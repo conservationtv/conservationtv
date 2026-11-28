@@ -941,7 +941,7 @@
         "operationId": "quotas.set",
         "x-operation-version": 1,
         "summary": "Set an organisation's quotas",
-        "description": "Replaces the organisation's limits (null is unlimited). Gatekeeper enforces them on new credentials and sessions at once, and closes live sessions over them at their next revalidation, newest first.",
+        "description": "Replaces the organisation's limits (null, or left out, is unlimited). Gatekeeper enforces them on new credentials and sessions at once, and closes live sessions over them at their next revalidation, newest first.",
         "responses": {
           "200": {
             "description": "The organisation's quotas",
@@ -1071,6 +1071,8 @@
                 "type": "object",
                 "properties": {
                   "max_sessions": {
+                    "default": null,
+                    "description": "Publisher and viewer sessions open at once. Monitors and stats readers are not counted.",
                     "anyOf": [
                       {
                         "type": "integer",
@@ -1080,10 +1082,11 @@
                       {
                         "type": "null"
                       }
-                    ],
-                    "description": "Publisher and viewer sessions open at once. Monitors and stats readers are not counted."
+                    ]
                   },
                   "max_monthly_bytes": {
+                    "default": null,
+                    "description": "Bytes sent and received in a calendar month (UTC): what ended sessions reported, and live ones are estimated to have moved.",
                     "anyOf": [
                       {
                         "type": "integer",
@@ -1093,14 +1096,9 @@
                       {
                         "type": "null"
                       }
-                    ],
-                    "description": "Bytes sent and received in a calendar month (UTC): what ended sessions reported, and live ones are estimated to have moved."
+                    ]
                   }
                 },
-                "required": [
-                  "max_sessions",
-                  "max_monthly_bytes"
-                ],
                 "additionalProperties": false
               }
             }
@@ -2489,6 +2487,8 @@
                 "type": "object",
                 "properties": {
                   "max_sessions": {
+                    "default": null,
+                    "description": "Publisher and viewer sessions open at once. Monitors and stats readers are not counted.",
                     "anyOf": [
                       {
                         "type": "integer",
@@ -2498,10 +2498,11 @@
                       {
                         "type": "null"
                       }
-                    ],
-                    "description": "Publisher and viewer sessions open at once. Monitors and stats readers are not counted."
+                    ]
                   },
                   "max_monthly_bytes": {
+                    "default": null,
+                    "description": "Bytes sent and received in a calendar month (UTC): what ended sessions reported, and live ones are estimated to have moved.",
                     "anyOf": [
                       {
                         "type": "integer",
@@ -2511,14 +2512,9 @@
                       {
                         "type": "null"
                       }
-                    ],
-                    "description": "Bytes sent and received in a calendar month (UTC): what ended sessions reported, and live ones are estimated to have moved."
+                    ]
                   }
                 },
-                "required": [
-                  "max_sessions",
-                  "max_monthly_bytes"
-                ],
                 "additionalProperties": false
               }
             }
@@ -4031,7 +4027,7 @@
             "operationId": "quotas.set",
             "x-operation-version": 1,
             "summary": "Set an organisation's quotas",
-            "description": "Replaces the organisation's limits (null is unlimited). Gatekeeper enforces them on new credentials and sessions at once, and closes live sessions over them at their next revalidation, newest first.",
+            "description": "Replaces the organisation's limits (null, or left out, is unlimited). Gatekeeper enforces them on new credentials and sessions at once, and closes live sessions over them at their next revalidation, newest first.",
             "responses": {
               "200": {
                 "description": "The organisation's quotas",
@@ -4113,6 +4109,8 @@
                     "type": "object",
                     "properties": {
                       "max_sessions": {
+                        "default": null,
+                        "description": "Publisher and viewer sessions open at once. Monitors and stats readers are not counted.",
                         "anyOf": [
                           {
                             "type": "integer",
@@ -4122,10 +4120,11 @@
                           {
                             "type": "null"
                           }
-                        ],
-                        "description": "Publisher and viewer sessions open at once. Monitors and stats readers are not counted."
+                        ]
                       },
                       "max_monthly_bytes": {
+                        "default": null,
+                        "description": "Bytes sent and received in a calendar month (UTC): what ended sessions reported, and live ones are estimated to have moved.",
                         "anyOf": [
                           {
                             "type": "integer",
@@ -4135,14 +4134,9 @@
                           {
                             "type": "null"
                           }
-                        ],
-                        "description": "Bytes sent and received in a calendar month (UTC): what ended sessions reported, and live ones are estimated to have moved."
+                        ]
                       }
                     },
-                    "required": [
-                      "max_sessions",
-                      "max_monthly_bytes"
-                    ],
                     "additionalProperties": false
                   }
                 }
@@ -6426,6 +6420,8 @@
                     "type": "object",
                     "properties": {
                       "max_sessions": {
+                        "default": null,
+                        "description": "Publisher and viewer sessions open at once. Monitors and stats readers are not counted.",
                         "anyOf": [
                           {
                             "type": "integer",
@@ -6435,10 +6431,11 @@
                           {
                             "type": "null"
                           }
-                        ],
-                        "description": "Publisher and viewer sessions open at once. Monitors and stats readers are not counted."
+                        ]
                       },
                       "max_monthly_bytes": {
+                        "default": null,
+                        "description": "Bytes sent and received in a calendar month (UTC): what ended sessions reported, and live ones are estimated to have moved.",
                         "anyOf": [
                           {
                             "type": "integer",
@@ -6448,14 +6445,9 @@
                           {
                             "type": "null"
                           }
-                        ],
-                        "description": "Bytes sent and received in a calendar month (UTC): what ended sessions reported, and live ones are estimated to have moved."
+                        ]
                       }
                     },
-                    "required": [
-                      "max_sessions",
-                      "max_monthly_bytes"
-                    ],
                     "additionalProperties": false
                   }
                 }

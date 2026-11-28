@@ -7,16 +7,16 @@ import { PutQuotasByOrganisationBodySchema, PutQuotasByOrganisationPathSchema } 
 
 export const QuotaSetV1ParamsSchema = z.object({
     organisation: PutQuotasByOrganisationPathSchema.shape.organisation.nonoptional(),
-    max_sessions: PutQuotasByOrganisationBodySchema.shape.max_sessions.nonoptional().describe('Publisher and viewer sessions open at once. Monitors and stats readers are not counted.'),
-    max_monthly_bytes: PutQuotasByOrganisationBodySchema.shape.max_monthly_bytes.nonoptional().describe('Bytes sent and received in a calendar month (UTC): what ended sessions reported, and live ones are estimated to have moved.')
+    max_sessions: PutQuotasByOrganisationBodySchema.shape.max_sessions.optional().describe('Publisher and viewer sessions open at once. Monitors and stats readers are not counted.'),
+    max_monthly_bytes: PutQuotasByOrganisationBodySchema.shape.max_monthly_bytes.optional().describe('Bytes sent and received in a calendar month (UTC): what ended sessions reported, and live ones are estimated to have moved.')
 });
 
 export type QuotaSetV1Params = z.infer<typeof QuotaSetV1ParamsSchema>;
 
 export type QuotaSetV1Input = {
     organisation: string;
-    max_sessions: number | null;
-    max_monthly_bytes: number | null;
+    max_sessions?: number | null;
+    max_monthly_bytes?: number | null;
 };
 
 export type QuotaSetV1Output = PutQuotasByOrganisationResponse;

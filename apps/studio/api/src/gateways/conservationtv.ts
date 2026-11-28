@@ -41,8 +41,8 @@ export const conservationtv = provider.builtin({
     // Where the exposure or preview is broadcast: its own path within its organisation's, which gatekeeper places
     // beneath this deployment's namespace on the relay, so the credential's root is the path to dial.
     const path = `${request.organisationId}/${request.delivery.id}`;
-    const publish = request.action === 'publish';
-    const credential = await moqToken(request.subject, path, publish, CONNECTION_LIFETIME_SECONDS);
+    const kind = request.action === 'publish' ? 'publisher' : 'viewer';
+    const credential = await moqToken(request.subject, path, kind, CONNECTION_LIFETIME_SECONDS);
     return {
       protocol: 'moq',
       relay: credential.relay,
@@ -54,7 +54,7 @@ export const conservationtv = provider.builtin({
   },
   // Live while the broadcast readers watch is announced beneath the organisation's path, or a route covering it is.
   live: async request => {
-    const credential = await moqToken(request.subject, request.organisationId, false, ANNOUNCED_TOKEN_SECONDS);
+    const credential = await moqToken(request.subject, request.organisationId, 'monitor', ANNOUNCED_TOKEN_SECONDS);
     const announced = await announcedPaths(credential.relay, credential.root, credential.token);
     const live = (deliveryId: string) => announced.has(`${deliveryId}/${MOQ_BROADCAST}`) || announced.has(deliveryId);
     return Object.fromEntries(request.deliveryIds.map(deliveryId => [deliveryId, live(deliveryId)]));

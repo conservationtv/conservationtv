@@ -24,9 +24,9 @@ const stack: StackOutputs['gatekeeper'] | undefined = process.env.STACK_OUTPUT_J
   ? StackOutputsSchema.parse(JSON.parse(process.env.STACK_OUTPUT_JSON)).gatekeeper
   : undefined;
 
-/** docker-compose's one relay, whose QUIC listener is :4433, which names itself `relay-1` on callbacks. */
+/** docker-compose's one relay, whose QUIC listener is :4433, which names itself `local` on callbacks. */
 const localRelays = [
-  { node: 'relay-1', url: 'https://localhost:4433/', latitude: 51.5, longitude: -0.12, capacity_kbps: 100_000 }
+  { node: 'local', url: 'https://localhost:4433/', latitude: 51.5, longitude: -0.12, capacity_kbps: 100_000 }
 ];
 
 /**

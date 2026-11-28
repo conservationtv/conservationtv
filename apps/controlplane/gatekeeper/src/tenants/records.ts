@@ -134,19 +134,21 @@ export async function listQuotas(namespace?: string) {
   );
 }
 
-/** A tenant's limits: null is unlimited. */
+/** A tenant's limits: null, or left out, is unlimited. */
 export const QuotaLimitsSchema = z.strictObject({
   max_sessions: z
     .int()
     .min(0)
     .max(1_000_000)
     .nullable()
+    .default(null)
     .describe('Publisher and viewer sessions open at once. Monitors and stats readers are not counted.'),
   max_monthly_bytes: z
     .int()
     .min(0)
     .max(Number.MAX_SAFE_INTEGER)
     .nullable()
+    .default(null)
     .describe(
       'Bytes sent and received in a calendar month (UTC): what ended sessions reported, and live ones are estimated to have moved.'
     )

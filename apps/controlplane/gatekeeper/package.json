@@ -25,6 +25,7 @@
     "local:down": "docker compose --profile relays down",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "db:seed": "tsx scripts/seed-local.ts",
     "test": "pnpm build && vitest run"
   },
   "dependencies": {

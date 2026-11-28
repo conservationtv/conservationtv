@@ -8,8 +8,8 @@ import { PutAdminApiQuotasByNamespaceByOrganisationBodySchema, PutAdminApiQuotas
 export const AdminQuotaSetV1ParamsSchema = z.object({
     namespace: PutAdminApiQuotasByNamespaceByOrganisationPathSchema.shape.namespace.nonoptional(),
     organisation: PutAdminApiQuotasByNamespaceByOrganisationPathSchema.shape.organisation.nonoptional(),
-    max_sessions: PutAdminApiQuotasByNamespaceByOrganisationBodySchema.shape.max_sessions.nonoptional().describe('Publisher and viewer sessions open at once. Monitors and stats readers are not counted.'),
-    max_monthly_bytes: PutAdminApiQuotasByNamespaceByOrganisationBodySchema.shape.max_monthly_bytes.nonoptional().describe('Bytes sent and received in a calendar month (UTC): what ended sessions reported, and live ones are estimated to have moved.')
+    max_sessions: PutAdminApiQuotasByNamespaceByOrganisationBodySchema.shape.max_sessions.optional().describe('Publisher and viewer sessions open at once. Monitors and stats readers are not counted.'),
+    max_monthly_bytes: PutAdminApiQuotasByNamespaceByOrganisationBodySchema.shape.max_monthly_bytes.optional().describe('Bytes sent and received in a calendar month (UTC): what ended sessions reported, and live ones are estimated to have moved.')
 });
 
 export type AdminQuotaSetV1Params = z.infer<typeof AdminQuotaSetV1ParamsSchema>;
@@ -17,8 +17,8 @@ export type AdminQuotaSetV1Params = z.infer<typeof AdminQuotaSetV1ParamsSchema>;
 export type AdminQuotaSetV1Input = {
     namespace: string;
     organisation: string;
-    max_sessions: number | null;
-    max_monthly_bytes: number | null;
+    max_sessions?: number | null;
+    max_monthly_bytes?: number | null;
 };
 
 export type AdminQuotaSetV1Output = PutAdminApiQuotasByNamespaceByOrganisationResponse;

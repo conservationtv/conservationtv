@@ -25,7 +25,7 @@ afterAll(async () => {
   await database.close();
 });
 
-/** A session of a fresh grant for `path` in the test namespace, on `relay-1`. */
+/** A session of a fresh grant for `path` in the test namespace, on `local`. */
 async function session(path = 'org-a/camera', options: GrantOptions = { publish: true }) {
   const { body } = await exchanged(await worker.exchange(moqGrant(path, options)));
   const credential = body.credentials!.moq!;
@@ -55,7 +55,7 @@ describe('the session ledger', () => {
     expect(await relays.connect(camera)).toBe(200);
     const [row] = await database.database.select().from(moqSessions);
     expect(row).toMatchObject({
-      node: 'relay-1',
+      node: 'local',
       id: camera.id,
       namespace: 'test',
       organisation: 'org-a',
@@ -130,7 +130,7 @@ describe('the session ledger', () => {
     expect(status).toBe(200);
     expect(body.sessions).toEqual([
       expect.objectContaining({
-        node: 'relay-1',
+        node: 'local',
         id: camera.id,
         organisation: 'org-a',
         subject: 'app:test',

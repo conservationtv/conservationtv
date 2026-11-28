@@ -83,16 +83,16 @@ export type QuotaGetOutput = GetQuotasResponse;
 
 export const QuotaSetParamsSchema = z.object({
     organisation: PutQuotasByOrganisationPathSchema.shape.organisation.nonoptional(),
-    max_sessions: PutQuotasByOrganisationBodySchema.shape.max_sessions.nonoptional().describe('Publisher and viewer sessions open at once. Monitors and stats readers are not counted.'),
-    max_monthly_bytes: PutQuotasByOrganisationBodySchema.shape.max_monthly_bytes.nonoptional().describe('Bytes sent and received in a calendar month (UTC): what ended sessions reported, and live ones are estimated to have moved.')
+    max_sessions: PutQuotasByOrganisationBodySchema.shape.max_sessions.optional().describe('Publisher and viewer sessions open at once. Monitors and stats readers are not counted.'),
+    max_monthly_bytes: PutQuotasByOrganisationBodySchema.shape.max_monthly_bytes.optional().describe('Bytes sent and received in a calendar month (UTC): what ended sessions reported, and live ones are estimated to have moved.')
 });
 
 export type QuotaSetParams = z.infer<typeof QuotaSetParamsSchema>;
 
 export type QuotaSetInput = {
     organisation: string;
-    max_sessions: number | null;
-    max_monthly_bytes: number | null;
+    max_sessions?: number | null;
+    max_monthly_bytes?: number | null;
 };
 
 export type QuotaSetOutput = PutQuotasByOrganisationResponse;
@@ -262,8 +262,8 @@ export type AdminQuotaDeleteOutput = DeleteAdminApiQuotasByNamespaceByOrganisati
 export const AdminQuotaSetParamsSchema = z.object({
     namespace: PutAdminApiQuotasByNamespaceByOrganisationPathSchema.shape.namespace.nonoptional(),
     organisation: PutAdminApiQuotasByNamespaceByOrganisationPathSchema.shape.organisation.nonoptional(),
-    max_sessions: PutAdminApiQuotasByNamespaceByOrganisationBodySchema.shape.max_sessions.nonoptional().describe('Publisher and viewer sessions open at once. Monitors and stats readers are not counted.'),
-    max_monthly_bytes: PutAdminApiQuotasByNamespaceByOrganisationBodySchema.shape.max_monthly_bytes.nonoptional().describe('Bytes sent and received in a calendar month (UTC): what ended sessions reported, and live ones are estimated to have moved.')
+    max_sessions: PutAdminApiQuotasByNamespaceByOrganisationBodySchema.shape.max_sessions.optional().describe('Publisher and viewer sessions open at once. Monitors and stats readers are not counted.'),
+    max_monthly_bytes: PutAdminApiQuotasByNamespaceByOrganisationBodySchema.shape.max_monthly_bytes.optional().describe('Bytes sent and received in a calendar month (UTC): what ended sessions reported, and live ones are estimated to have moved.')
 });
 
 export type AdminQuotaSetParams = z.infer<typeof AdminQuotaSetParamsSchema>;
@@ -271,8 +271,8 @@ export type AdminQuotaSetParams = z.infer<typeof AdminQuotaSetParamsSchema>;
 export type AdminQuotaSetInput = {
     namespace: string;
     organisation: string;
-    max_sessions: number | null;
-    max_monthly_bytes: number | null;
+    max_sessions?: number | null;
+    max_monthly_bytes?: number | null;
 };
 
 export type AdminQuotaSetOutput = PutAdminApiQuotasByNamespaceByOrganisationResponse;

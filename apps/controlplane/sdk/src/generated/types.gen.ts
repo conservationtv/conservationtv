@@ -319,11 +319,11 @@ export type PutQuotasByOrganisationData = {
         /**
          * Publisher and viewer sessions open at once. Monitors and stats readers are not counted.
          */
-        max_sessions: number | null;
+        max_sessions?: number | null;
         /**
          * Bytes sent and received in a calendar month (UTC): what ended sessions reported, and live ones are estimated to have moved.
          */
-        max_monthly_bytes: number | null;
+        max_monthly_bytes?: number | null;
     };
     path: {
         organisation: string;
@@ -926,11 +926,11 @@ export type PutAdminApiQuotasByNamespaceByOrganisationData = {
         /**
          * Publisher and viewer sessions open at once. Monitors and stats readers are not counted.
          */
-        max_sessions: number | null;
+        max_sessions?: number | null;
         /**
          * Bytes sent and received in a calendar month (UTC): what ended sessions reported, and live ones are estimated to have moved.
          */
-        max_monthly_bytes: number | null;
+        max_monthly_bytes?: number | null;
     };
     path: {
         namespace: string;

@@ -102,7 +102,7 @@ export default new Hono()
       ...operationVersion(1),
       summary: "Set an organisation's quotas",
       description:
-        "Replaces the organisation's limits (null is unlimited). Gatekeeper enforces them on new credentials and " +
+        "Replaces the organisation's limits (null, or left out, is unlimited). Gatekeeper enforces them on new credentials and " +
         'sessions at once, and closes live sessions over them at their next revalidation, newest first.',
       responses: responses("The organisation's quotas")
     }),

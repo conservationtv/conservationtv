@@ -55,7 +55,7 @@ const quotas = async (token = CONSUMER_TOKEN) => {
   return (await readJson<QuotaList>(response)).quotas;
 };
 
-/** A credential for the organisation's path, then a session of it on `relay-1`. */
+/** A credential for the organisation's path, then a session of it on `local`. */
 async function credential(path: string, options: GrantOptions = { publish: true }) {
   const exchange = await exchanged(await worker.exchange(moqGrant(path, options)));
   const moq = exchange.body.credentials?.moq;
@@ -98,7 +98,7 @@ describe('quotas', () => {
     const v1 = await exchanged(await worker.exchangeAt(1, moqGrant('org-a/three', { publish: true })));
     expect(v1.status).toBe(200);
     const late = {
-      node: 'relay-1',
+      node: 'local',
       id: sessionId(),
       path: `/${v1.body.credentials!.moq!.root}`,
       token: v1.body.credentials!.moq!.token

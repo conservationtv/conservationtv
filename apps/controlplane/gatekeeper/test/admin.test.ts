@@ -189,7 +189,7 @@ describe('grants', () => {
       expect.objectContaining({
         id: grantId,
         organisation: 'org-a',
-        moq: expect.objectContaining({ root: 'test/org-a/camera', kind: 'publisher', node: 'relay-1' }),
+        moq: expect.objectContaining({ root: 'test/org-a/camera', kind: 'publisher', node: 'local' }),
         revoked_at: null
       })
     ]);
@@ -241,7 +241,7 @@ describe('sessions, usage, quotas and relays', () => {
     expect((await admin('/quotas/other/org-x', { method: 'DELETE' })).status).toBe(404);
     expect((await admin('/relays')).body).toHaveProperty('relays', [
       expect.objectContaining({
-        node: 'relay-1',
+        node: 'local',
         capacity_kbps: 100_000,
         soft_budget_kbps: 70_000,
         hard_budget_kbps: 90_000,

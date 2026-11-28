@@ -86,8 +86,8 @@ export function buildCli<Commands extends Cli.CommandsMap, Vars extends z.ZodObj
             }
             return result;
         }
-    })).command(Cli.create('set', { description: 'Set an organisation\'s quotas\n\nReplaces the organisation\'s limits (null is unlimited). Gatekeeper enforces them on new credentials and sessions at once, and closes live sessions over them at their next revalidation, newest first.' }).command('v1', {
-        description: 'Set an organisation\'s quotas\n\nReplaces the organisation\'s limits (null is unlimited). Gatekeeper enforces them on new credentials and sessions at once, and closes live sessions over them at their next revalidation, newest first.',
+    })).command(Cli.create('set', { description: 'Set an organisation\'s quotas\n\nReplaces the organisation\'s limits (null, or left out, is unlimited). Gatekeeper enforces them on new credentials and sessions at once, and closes live sessions over them at their next revalidation, newest first.' }).command('v1', {
+        description: 'Set an organisation\'s quotas\n\nReplaces the organisation\'s limits (null, or left out, is unlimited). Gatekeeper enforces them on new credentials and sessions at once, and closes live sessions over them at their next revalidation, newest first.',
         options: cliOptions(QuotaSetV1ParamsSchema),
         run: async ({ options }) => {
             const client = await resolveClient();

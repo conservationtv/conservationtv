@@ -21,8 +21,8 @@ export const QuotaSchema = z.object({
 });
 
 export const PutAdminApiQuotasByNamespaceByOrganisationBodySchema = z.object({
-    max_sessions: z.int().gte(0).lte(1000000).nullable(),
-    max_monthly_bytes: z.int().gte(0).lte(9007199254740991).nullable()
+    max_sessions: z.int().gte(0).lte(1000000).nullish().default(null),
+    max_monthly_bytes: z.int().gte(0).lte(9007199254740991).nullish().default(null)
 });
 
 export const PutAdminApiQuotasByNamespaceByOrganisationPathSchema = z.object({
