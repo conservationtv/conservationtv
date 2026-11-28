@@ -1,4 +1,5 @@
-import { bearer, Client, type Grant } from '@conservationtv/controlplane-sdk';
+import { bearer, Client, type GrantExchangeInput, type GrantExchangeOutput } from '@conservationtv/controlplane-sdk';
+import type { GrantExchangeV1Output } from '@conservationtv/controlplane-sdk/versions';
 import {
   connectTestDatabase,
   CONSUMER_TOKEN,
@@ -17,6 +18,9 @@ export const DOCKER_HOST_ENTRY = { host: DOCKER_HOST, ipAddress: 'host-gateway' 
 
 export type ExampleGrant = ReturnType<typeof exampleGrant>;
 
+/** A grant at `grants.exchange` v2, with what its MoQ sessions carry and where their holder is. */
+export type GrantV2 = GrantExchangeInput;
+
 /** One relay callout as the gatekeeper saw and answered it. */
 export interface RelayCallout {
   path: string;
@@ -30,8 +34,12 @@ export interface GatekeeperServer {
   containerUrl: string;
   database: TestDatabase;
   callouts: RelayCallout[];
-  /** Exchange `grant` as the consumer, through the SDK. */
-  exchange(grant: ExampleGrant): Promise<Grant>;
+  /** The SDK as the test consumer. */
+  client: Client;
+  /** Exchange `grant` as the consumer, through the SDK, at `grants.exchange` v1. */
+  exchange(grant: ExampleGrant): Promise<GrantExchangeV1Output>;
+  /** Exchange `grant` as the consumer at the latest `grants.exchange`, placing its MoQ credential. */
+  exchangeLatest(grant: GrantV2): Promise<GrantExchangeOutput>;
   /** Clear state and start a fresh Worker isolate. */
   reset(): Promise<void>;
   stop(): Promise<void>;
@@ -47,12 +55,13 @@ function listen(fetch: (request: Request) => Promise<Response>): Promise<ServerT
  * Forward relay traffic to the production Worker bundle running in workerd, backed by container Postgres.
  * This host listener records callouts; all request handling runs through the Worker's real entrypoint.
  */
-export async function startGatekeeper(): Promise<GatekeeperServer> {
+export async function startGatekeeper(bindings?: Record<string, string>): Promise<GatekeeperServer> {
   const postgres = await new PostgreSqlContainer('postgres:18-alpine').start();
   const database = connectTestDatabase(postgres.getConnectionUri());
   await migrate(database.database, { migrationsFolder: MIGRATIONS_FOLDER });
+  await database.reset();
   const callouts: RelayCallout[] = [];
-  const worker = await startWorker({ connectionString: postgres.getConnectionUri() });
+  const worker = await startWorker({ connectionString: postgres.getConnectionUri(), bindings });
 
   const server = await listen(async request => {
     const { pathname, search } = new URL(request.url);
@@ -80,8 +89,14 @@ export async function startGatekeeper(): Promise<GatekeeperServer> {
     containerUrl: `http://${DOCKER_HOST}:${port}`,
     database,
     callouts,
+    client,
     async exchange(grant) {
       const result = await client.grants.exchange.v1(grant);
+      if (result instanceof Error) throw result;
+      return result;
+    },
+    async exchangeLatest(grant) {
+      const result = await client.grants.exchange.v2(grant);
       if (result instanceof Error) throw result;
       return result;
     },
