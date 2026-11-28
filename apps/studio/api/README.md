@@ -171,7 +171,8 @@ Migrations and schema tooling connect directly to Postgres on `:5434`. `db:up` s
 
 Gatekeeper names the relays and admits devices to them, so the API always runs against one. `pnpm dev` uses the local
 controlplane's (see [gatekeeper's README](../../controlplane/gatekeeper/README.md#develop)), with `.dev.vars`'s
-`GATEKEEPER_TOKEN=local-consumer-token`. `pnpm dev:staging` uses staging's instead, and reads its secrets from
+`GATEKEEPER_TOKEN=local-consumer-token`, the consumer gatekeeper's `pnpm db:seed` sets. Credentials are exchanged at
+`grants.exchange` v2, placed on the relay nearest the caller by the edge's position (none locally, so by load). `pnpm dev:staging` uses staging's instead, and reads its secrets from
 `.dev.vars.staging`, which replaces `.dev.vars`: copy `.dev.vars` and set `GATEKEEPER_TOKEN` to staging's `local`
 consumer token from 1Password (`gatekeeper_staging_local_consumer_token`). Gatekeeper places that consumer's MoQ paths
 beneath `local/`, apart from deployed staging's and previews'. Text bindings are never read from `.dev.vars` files, only from the environment.
