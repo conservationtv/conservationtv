@@ -1,6 +1,61 @@
 {
   "operations": {
     "grants.exchange": [
+      1,
+      2
+    ],
+    "sessions.list": [
+      1
+    ],
+    "usage.get": [
+      1
+    ],
+    "quotas.get": [
+      1
+    ],
+    "quotas.set": [
+      1
+    ],
+    "admin.identity.get": [
+      1
+    ],
+    "admin.consumers.list": [
+      1
+    ],
+    "admin.consumers.set": [
+      1
+    ],
+    "admin.consumers.update": [
+      1
+    ],
+    "admin.consumers.delete": [
+      1
+    ],
+    "admin.grants.list": [
+      1
+    ],
+    "admin.grants.revoke": [
+      1
+    ],
+    "admin.grants.revokeMatching": [
+      1
+    ],
+    "admin.sessions.list": [
+      1
+    ],
+    "admin.usage.get": [
+      1
+    ],
+    "admin.quotas.list": [
+      1
+    ],
+    "admin.quotas.set": [
+      1
+    ],
+    "admin.quotas.delete": [
+      1
+    ],
+    "admin.relays.list": [
       1
     ]
   }

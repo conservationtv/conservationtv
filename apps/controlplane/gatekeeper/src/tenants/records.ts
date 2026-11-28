@@ -1,0 +1,320 @@
+import { and, asc, desc, eq, gte, isNull, lt, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import { grants, irohLeases, moqSessions, quotas, usage } from '../db/schema.ts';
+import { useEnvironment } from '../env/env.ts';
+import { GatekeeperError } from '../errors.ts';
+import { moment } from '../placement/load.ts';
+import { relayStandings, type RelayStanding } from '../placement/place.ts';
+import { liveSessions, monthlyBytes } from './quotas.ts';
+import { periodFromMonth, periodOf, type Tenant } from './tenant.ts';
+
+// What the consumer-scoped and admin operations read and write. Consumer routes pass their own namespace; admin
+// routes pass the one asked for, or none for every namespace.
+
+const SEGMENT = /^(?!\.{1,2}$)[A-Za-z0-9._~-]{1,64}$/u;
+
+/** An organisation: one canonical path segment, the first of a consumer's roots. */
+export const OrganisationSchema = z.string().regex(SEGMENT, 'Expected one canonical path segment');
+export type Organisation = z.output<typeof OrganisationSchema>;
+
+/** A calendar month, `YYYY-MM`. */
+export const MonthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/u, 'Expected a month as YYYY-MM');
+export type Month = z.output<typeof MonthSchema>;
+
+/** How many records a list returns at most. */
+export const LimitSchema = z.coerce.number().int().min(1).max(500).default(100);
+export type Limit = z.output<typeof LimitSchema>;
+
+const timestamp = (date: Date) => date.toISOString().replace(/\.\d{3}Z$/u, 'Z');
+const optionalTimestamp = (date: Date | null) => (date === null ? null : timestamp(date));
+
+export interface SessionFilter {
+  namespace?: string;
+  organisation?: string;
+  node?: string;
+  limit: number;
+}
+
+/** What is live: the open sessions in the ledger, newest first, with whether each still revalidates. */
+export async function listSessions(filter: SessionFilter) {
+  const db = await useEnvironment().database();
+  const at = moment();
+  const rows = await db
+    .select()
+    .from(moqSessions)
+    .where(
+      and(
+        isNull(moqSessions.endedAt),
+        filter.namespace === undefined ? undefined : eq(moqSessions.namespace, filter.namespace),
+        filter.organisation === undefined ? undefined : eq(moqSessions.organisation, filter.organisation),
+        filter.node === undefined ? undefined : eq(moqSessions.node, filter.node)
+      )
+    )
+    .orderBy(desc(moqSessions.connectedAt))
+    .limit(filter.limit);
+  return rows.map(row => ({
+    node: row.node,
+    id: row.id,
+    grant_id: row.grantId,
+    namespace: row.namespace,
+    organisation: row.organisation,
+    subject: row.subject,
+    path: row.path,
+    transport: row.transport,
+    kind: row.kind,
+    weight_kbps: row.weightKbps,
+    connected_at: timestamp(row.connectedAt),
+    last_seen_at: timestamp(row.lastSeenAt),
+    /** False once it has stopped revalidating: it no longer counts against its relay or its quotas. */
+    live: row.lastSeenAt >= at.freshSince
+  }));
+}
+
+export interface UsageFilter {
+  namespace?: string;
+  organisation?: string;
+  /** `YYYY-MM`; the current month by default. */
+  month?: string;
+}
+
+/** Bytes and minutes per organisation for a month, from the sessions that ended in it. */
+export async function readUsage(filter: UsageFilter) {
+  const db = await useEnvironment().database();
+  const period =
+    filter.month === undefined ? periodOf(new Date(useEnvironment().clock())) : periodFromMonth(filter.month);
+  if (period === undefined) throw new GatekeeperError('not_found');
+  const rows = await db
+    .select()
+    .from(usage)
+    .where(
+      and(
+        eq(usage.period, period),
+        filter.namespace === undefined ? undefined : eq(usage.namespace, filter.namespace),
+        filter.organisation === undefined ? undefined : eq(usage.organisation, filter.organisation)
+      )
+    )
+    .orderBy(asc(usage.namespace), asc(usage.organisation));
+  return {
+    month: period.slice(0, 7),
+    organisations: rows.map(row => ({
+      namespace: row.namespace,
+      organisation: row.organisation,
+      bytes_sent: row.bytesSent,
+      bytes_received: row.bytesReceived,
+      minutes: Math.round((row.sessionSeconds / 60) * 100) / 100,
+      sessions: row.sessions
+    }))
+  };
+}
+
+/** Each organisation's limits in a namespace (or every namespace), with what counts against them now. */
+export async function listQuotas(namespace?: string) {
+  const db = await useEnvironment().database();
+  const at = moment();
+  const rows = await db
+    .select()
+    .from(quotas)
+    .where(namespace === undefined ? undefined : eq(quotas.namespace, namespace))
+    .orderBy(asc(quotas.namespace), asc(quotas.organisation));
+  return Promise.all(
+    rows.map(async row => {
+      const tenant = { namespace: row.namespace, organisation: row.organisation };
+      const [sessions, bytes] = await Promise.all([liveSessions(db, tenant, at), monthlyBytes(db, tenant, at)]);
+      return {
+        namespace: row.namespace,
+        organisation: row.organisation,
+        max_sessions: row.maxSessions,
+        max_monthly_bytes: row.maxMonthlyBytes,
+        /** What the limits are checked against: live publisher and viewer sessions, and this month's bytes so far. */
+        used: { sessions, monthly_bytes: Math.round(bytes) },
+        updated_at: timestamp(row.updatedAt),
+        updated_by: row.updatedBy
+      };
+    })
+  );
+}
+
+/** A tenant's limits: null is unlimited. */
+export const QuotaLimitsSchema = z.strictObject({
+  max_sessions: z
+    .int()
+    .min(0)
+    .max(1_000_000)
+    .nullable()
+    .describe('Publisher and viewer sessions open at once. Monitors and stats readers are not counted.'),
+  max_monthly_bytes: z
+    .int()
+    .min(0)
+    .max(Number.MAX_SAFE_INTEGER)
+    .nullable()
+    .describe(
+      'Bytes sent and received in a calendar month (UTC): what ended sessions reported, and live ones are estimated to have moved.'
+    )
+});
+export type QuotaLimits = z.output<typeof QuotaLimitsSchema>;
+
+/** Set a tenant's limits. Applied to new sessions at once, and to live ones at their next revalidation. */
+export async function setQuota(tenant: Tenant, limits: QuotaLimits, by: string) {
+  const db = await useEnvironment().database();
+  const now = new Date(useEnvironment().clock());
+  const values = {
+    maxSessions: limits.max_sessions,
+    maxMonthlyBytes: limits.max_monthly_bytes,
+    updatedAt: now,
+    updatedBy: by
+  };
+  await db
+    .insert(quotas)
+    .values({ ...tenant, ...values })
+    .onConflictDoUpdate({ target: [quotas.namespace, quotas.organisation], set: values });
+  const [quota] = (await listQuotas(tenant.namespace)).filter(entry => entry.organisation === tenant.organisation);
+  if (quota === undefined) throw new Error('The quota just set is missing');
+  console.info(JSON.stringify({ event: 'quota_set', ...tenant, ...limits, by }));
+  return quota;
+}
+
+/** Remove a tenant's limits, leaving it unlimited. */
+export async function deleteQuota(tenant: Tenant, by: string): Promise<void> {
+  const db = await useEnvironment().database();
+  const deleted = await db
+    .delete(quotas)
+    .where(and(eq(quotas.namespace, tenant.namespace), eq(quotas.organisation, tenant.organisation)))
+    .returning({ namespace: quotas.namespace });
+  if (deleted.length === 0) throw new GatekeeperError('not_found');
+  console.info(JSON.stringify({ event: 'quota_deleted', ...tenant, by }));
+}
+
+export const GrantStatusSchema = z.enum(['active', 'revoked', 'expired', 'all']).default('active');
+export type GrantStatus = z.output<typeof GrantStatusSchema>;
+
+export interface GrantFilter {
+  namespace?: string;
+  organisation?: string;
+  subject?: string;
+  status: GrantStatus;
+  /** Only grants issued before this one, by ID: the previous page's last. */
+  before?: string;
+  limit: number;
+}
+
+/** Grant audit records, newest first. */
+export async function listGrants(filter: GrantFilter) {
+  const db = await useEnvironment().database();
+  const now = new Date(useEnvironment().clock());
+  const status = {
+    active: and(isNull(grants.revokedAt), gte(grants.expiresAt, now)),
+    revoked: sql`${grants.revokedAt} is not null`,
+    expired: and(isNull(grants.revokedAt), lt(grants.expiresAt, now)),
+    all: undefined
+  }[filter.status];
+  const rows = await db
+    .select()
+    .from(grants)
+    .where(
+      and(
+        status,
+        filter.namespace === undefined ? undefined : eq(grants.namespace, filter.namespace),
+        filter.organisation === undefined ? undefined : eq(grants.organisation, filter.organisation),
+        filter.subject === undefined ? undefined : eq(grants.subject, filter.subject),
+        filter.before === undefined ? undefined : lt(grants.id, filter.before)
+      )
+    )
+    .orderBy(desc(grants.id))
+    .limit(filter.limit);
+  return rows.map(row => ({
+    id: row.id,
+    namespace: row.namespace,
+    organisation: row.organisation,
+    subject: row.subject,
+    moq:
+      row.moqRoot === null
+        ? null
+        : {
+            root: row.moqRoot,
+            publish: row.moqPublish ?? [],
+            subscribe: row.moqSubscribe ?? [],
+            kind: row.moqKind,
+            weight_kbps: row.moqWeightKbps,
+            node: row.moqNode
+          },
+    iroh_endpoint_id: row.irohEndpointId,
+    issued_at: timestamp(row.issuedAt),
+    expires_at: timestamp(row.expiresAt),
+    revoked_at: optionalTimestamp(row.revokedAt),
+    revoked_by: row.revokedBy
+  }));
+}
+
+export interface RevocationTarget {
+  id?: string;
+  namespace?: string;
+  organisation?: string;
+  subject?: string;
+}
+
+/**
+ * Revoke unrevoked grants: their Iroh leases stop admitting at once, and their MoQ sessions close at their next
+ * revalidation. Returns how many were revoked.
+ */
+export async function revokeGrants(target: RevocationTarget, by: string): Promise<number> {
+  const db = await useEnvironment().database();
+  const now = new Date(useEnvironment().clock());
+  const revoked = await db.transaction(async tx => {
+    // Each part of the target given narrows what is revoked; already revoked grants are left as they were.
+    const rows = await tx
+      .update(grants)
+      .set({ revokedAt: now, revokedBy: by, moqReservedUntil: null })
+      .where(
+        and(
+          isNull(grants.revokedAt),
+          target.id === undefined ? undefined : eq(grants.id, target.id),
+          target.namespace === undefined ? undefined : eq(grants.namespace, target.namespace),
+          target.organisation === undefined ? undefined : eq(grants.organisation, target.organisation),
+          target.subject === undefined ? undefined : eq(grants.subject, target.subject)
+        )
+      )
+      .returning({ id: grants.id });
+    for (const { id } of rows) {
+      await tx.update(irohLeases).set({ status: 'revoked' }).where(eq(irohLeases.grantId, id));
+    }
+    return rows.length;
+  });
+  console.info(JSON.stringify({ event: 'grants_revoked', ...target, count: revoked, by }));
+  return revoked;
+}
+
+/** A relay's state: silent, over a budget (hard first), or within both. */
+function relayState(standing: RelayStanding) {
+  if (standing.silent) return 'silent' as const;
+  if (standing.load > standing.hard) return 'over_hard' as const;
+  if (standing.load > standing.soft) return 'over_soft' as const;
+  return 'ok' as const;
+}
+
+/** Every configured relay: its budgets, expected load and health, and how many sessions it carries. */
+export async function listRelays() {
+  const db = await useEnvironment().database();
+  const at = moment();
+  const standings = await relayStandings(db, at);
+  const counts = await db
+    .select({ node: moqSessions.node, sessions: sql<number>`count(*)`.mapWith(Number) })
+    .from(moqSessions)
+    .where(and(isNull(moqSessions.endedAt), gte(moqSessions.lastSeenAt, at.freshSince)))
+    .groupBy(moqSessions.node);
+  const sessionsOn = new Map(counts.map(row => [row.node, row.sessions]));
+  const sessionsOf = (node: string) => sessionsOn.get(node) ?? 0;
+  return standings.map(standing => ({
+    node: standing.relay.node,
+    url: standing.relay.url,
+    latitude: standing.relay.latitude,
+    longitude: standing.relay.longitude,
+    capacity_kbps: standing.relay.capacity_kbps,
+    soft_budget_kbps: Math.round(standing.soft),
+    hard_budget_kbps: Math.round(standing.hard),
+    load_kbps: standing.load,
+    sessions: sessionsOf(standing.relay.node),
+    /** Silent relays have stopped revalidating their sessions and are passed over by placement. */
+    silent: standing.silent,
+    state: relayState(standing)
+  }));
+}

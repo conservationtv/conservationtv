@@ -28,14 +28,25 @@ export function operationIdOf(operation: IR.OperationObject): string | undefined
   return moved.data ?? operation.operationId;
 }
 
-/** The name an operation's Params exports start with: `grants.exchange` is `GrantExchange`. */
+/**
+ * The leading segment of an administrators' operation (`admin.sessions.list`), which keeps its name in its Params
+ * exports so they never collide with the same resource's ordinary operation (`sessions.list`).
+ */
+const ADMIN_SEGMENT = 'admin';
+
+/**
+ * The name an operation's Params exports start with: `grants.exchange` is `GrantExchange`, and
+ * `organisations.cameras.list` is `CameraList`. An administrators' operation keeps its prefix: `admin.sessions.list`
+ * is `AdminSessionList`.
+ */
 export function paramsBase(id: string): string {
   const parts = id.split('.');
   const [resource, action] = parts.slice(-2);
   if (parts.some(part => !part) || !resource || !action) {
     throw new Error(`Expected resource.action: ${id}`);
   }
-  return toCase(`${pluralize.singular(resource)}.${action}`, 'PascalCase');
+  const prefix = parts.length > 2 && parts[0] === ADMIN_SEGMENT ? `${ADMIN_SEGMENT}.` : '';
+  return toCase(`${prefix}${pluralize.singular(resource)}.${action}`, 'PascalCase');
 }
 
 /** One flat Params member: a header, path or query parameter, a body property, or a whole non-object body. */

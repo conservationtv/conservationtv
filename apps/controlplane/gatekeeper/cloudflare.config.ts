@@ -10,8 +10,12 @@ const StackOutputsSchema = z.object({
   gatekeeper: z.object({
     workerName: z.string(),
     hyperdriveId: z.string(),
-    moqRelayUrl: z.url(),
-    irohRelayUrl: z.url()
+    /** The MoQ relays gatekeeper places on, as MOQ_RELAYS (src/env/config.ts) reads them. */
+    moqRelays: z.array(z.record(z.string(), z.unknown())).min(1),
+    irohRelayUrl: z.url(),
+    /** The Access team and the admin application's audience, which admit administrators to /admin. */
+    accessTeamDomain: z.url(),
+    accessAud: z.string().min(1)
   })
 });
 type StackOutputs = z.output<typeof StackOutputsSchema>;
@@ -20,6 +24,19 @@ const stack: StackOutputs['gatekeeper'] | undefined = process.env.STACK_OUTPUT_J
   ? StackOutputsSchema.parse(JSON.parse(process.env.STACK_OUTPUT_JSON)).gatekeeper
   : undefined;
 
+/** docker-compose's one relay, whose QUIC listener is :4433, which names itself `relay-1` on callbacks. */
+const localRelays = [
+  { node: 'relay-1', url: 'https://localhost:4433/', latitude: 51.5, longitude: -0.12, capacity_kbps: 100_000 }
+];
+
+/**
+ * Who a stack's administrators are: Cloudflare Access, which gatekeeper verifies. Local development (no stack) acts as
+ * a fixed developer instead, and never has Access: the configuration refuses both.
+ */
+const administrators = stack
+  ? { ACCESS_TEAM_DOMAIN: bindings.text(stack.accessTeamDomain), ACCESS_AUD: bindings.text(stack.accessAud) }
+  : { ADMIN_DEV_IDENTITY: bindings.text(process.env.ADMIN_DEV_IDENTITY ?? 'developer@localhost') };
+
 export default defineConfig({
   worker: {
     /** Each stack's own Worker: `gatekeeper` for prod, `gatekeeper-<stack>` otherwise. */
@@ -27,20 +44,30 @@ export default defineConfig({
     compatibilityDate: '2026-09-25',
     compatibilityFlags: ['nodejs_compat'],
     entrypoint,
-    triggers: [triggers.scheduled({ schedule: '*/15 * * * *' })],
+    // Every minute: sessions that stopped revalidating are closed as lost and their relays marked silent.
+    triggers: [triggers.scheduled({ schedule: '* * * * *' })],
+    // The admin UI (apps/controlplane/admin, built into .admin/, see vite.config.ts) beneath /admin/. Every request goes
+    // to the Worker first, which serves the UI only to administrators.
+    assets: { runWorkerFirst: true, htmlHandling: 'none', notFoundHandling: 'none' },
     env: {
-      /** The MoQ relay credentials are for: docker-compose's, whose QUIC listener is :4433, locally. */
-      MOQ_RELAY_URL: bindings.text(stack?.moqRelayUrl ?? 'https://localhost:4433/'),
+      /** The admin UI: /admin/index.html and its assets beneath /admin/. */
+      ASSETS: bindings.assets(),
+      MOQ_RELAYS: bindings.text(JSON.stringify(stack?.moqRelays ?? localRelays)),
+      MOQ_BUDGET: bindings.text(JSON.stringify({ soft: 0.7, hard: 0.9 })),
+      MOQ_SESSION_WEIGHTS: bindings.text(JSON.stringify({ publisher: 4000, viewer: 1500, monitor: 50, stats: 50 })),
+      MOQ_REVALIDATE_SECONDS: bindings.text('60'),
+      MOQ_SILENCE_SECONDS: bindings.text('150'),
+      MOQ_RESERVATION_SECONDS: bindings.text('30'),
+      MOQ_BUSY_RETRY_SECONDS: bindings.text('15'),
       /** The Iroh relay leases admit endpoints to: docker-compose's, in plain HTTP dev mode, locally. */
       IROH_RELAY_URL: bindings.text(stack?.irohRelayUrl ?? 'http://localhost:3340/'),
       /** Endpoint IDs never admitted to the Iroh relay, as a JSON array; replaceable through .dev.vars. */
       DENIED_IROH_ENDPOINTS: bindings.text('[]'),
+      ...administrators,
       HYPERDRIVE: bindings.hyperdrive({
         id: stack?.hyperdriveId ?? placeholderHyperdriveId,
         dev: { connectionString: LOCAL_DATABASE_URL }
       }),
-      /** The environment's consumers, as a JSON array of `{ namespace, token }`; see .dev.vars.example. */
-      CONSUMERS: bindings.secret(),
       /** The control plane's MoQ signing key set; see .dev.vars.example. */
       MOQ_SIGNING_KEYS: bindings.secret(),
       /** Shared with the Iroh relay's `access.http.bearer_token`. */

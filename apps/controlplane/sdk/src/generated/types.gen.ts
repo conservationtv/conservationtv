@@ -21,6 +21,7 @@ export type Grant = {
     credentials: {
         moq?: {
             relay: string;
+            node: string;
             root: string;
             token: string;
             expires_at: string;
@@ -32,6 +33,82 @@ export type Grant = {
             expires_at: string;
         };
     };
+};
+
+export type Session = {
+    sessions: Array<{
+        node: string;
+        id: string;
+        grant_id: string | null;
+        namespace: string | null;
+        organisation: string | null;
+        subject: string | null;
+        path: string;
+        transport: string;
+        kind: 'publisher' | 'viewer' | 'monitor' | 'stats' | 'peer';
+        weight_kbps: number;
+        connected_at: string;
+        last_seen_at: string;
+        live: boolean;
+    }>;
+};
+
+export type Usage = {
+    month: string;
+    organisations: Array<{
+        namespace: string;
+        organisation: string;
+        bytes_sent: number;
+        bytes_received: number;
+        minutes: number;
+        sessions: number;
+    }>;
+};
+
+export type Quota = {
+    quotas: Array<{
+        namespace: string;
+        organisation: string;
+        max_sessions: number | null;
+        max_monthly_bytes: number | null;
+        used: {
+            sessions: number;
+            monthly_bytes: number;
+        };
+        updated_at: string;
+        updated_by: string;
+    }>;
+};
+
+export type Identity = {
+    identity: string;
+    kind: 'user' | 'service' | 'development';
+};
+
+export type Consumer = {
+    consumers: Array<{
+        namespace: string;
+        created_at: string;
+        updated_at: string;
+        updated_by: string;
+        suspended_at: string | null;
+    }>;
+};
+
+export type Relay = {
+    relays: Array<{
+        node: string;
+        url: string;
+        latitude: number;
+        longitude: number;
+        capacity_kbps: number;
+        soft_budget_kbps: number;
+        hard_budget_kbps: number;
+        load_kbps: number;
+        sessions: number;
+        silent: boolean;
+        state: 'silent' | 'over_hard' | 'over_soft' | 'ok';
+    }>;
 };
 
 export type GetHealthData = {
@@ -56,19 +133,30 @@ export type PostGrantsExchangeData = {
          * Who the credentials are for, recorded for audit, such as `app:device:42`.
          */
         subject: string;
+        expires_in: number;
         requested_capabilities: {
             moq?: {
                 root: string;
                 publish: Array<'' | string>;
                 subscribe: Array<'' | string>;
                 stats?: boolean;
+                /**
+                 * `publisher` sends media, `viewer` receives it, and `monitor` only checks briefly (what is announced). By default, a capability that may publish is a publisher and any other a viewer. Stats capabilities are always weighed as stats.
+                 */
+                kind?: 'publisher' | 'viewer' | 'monitor';
             };
             iroh?: {
                 endpoint_id: string;
                 action: 'connect';
             };
         };
-        expires_in: number;
+        /**
+         * The holder's approximate position, in degrees, such as the Cloudflare edge's for their request.
+         */
+        location?: {
+            latitude: number;
+            longitude: number;
+        };
     };
     path?: never;
     query?: never;
@@ -85,7 +173,7 @@ export type PostGrantsExchangeErrors = {
      */
     401: Error;
     /**
-     * The requested endpoint cannot be admitted
+     * The requested endpoint cannot be admitted (`invalid_endpoint_id`), or the organisation is over a quota (`quota_exceeded`)
      */
     403: Error;
     /**
@@ -93,7 +181,7 @@ export type PostGrantsExchangeErrors = {
      */
     412: Error;
     /**
-     * A dependency required to decide the request is unavailable
+     * Every relay is at its hard budget (`relay_busy`, retry after `Retry-After` seconds), or a dependency is unavailable
      */
     503: Error;
 };
@@ -108,3 +196,824 @@ export type PostGrantsExchangeResponses = {
 };
 
 export type PostGrantsExchangeResponse = PostGrantsExchangeResponses[keyof PostGrantsExchangeResponses];
+
+export type GetSessionsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        organisation?: string;
+        limit?: number;
+    };
+    url: '/sessions';
+};
+
+export type GetSessionsErrors = {
+    /**
+     * The request or its grant is malformed
+     */
+    400: Error;
+    /**
+     * The consumer token is missing or invalid
+     */
+    401: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * A dependency required to decide the request is unavailable
+     */
+    503: Error;
+};
+
+export type GetSessionsError = GetSessionsErrors[keyof GetSessionsErrors];
+
+export type GetSessionsResponses = {
+    /**
+     * The namespace's open sessions
+     */
+    200: Session;
+};
+
+export type GetSessionsResponse = GetSessionsResponses[keyof GetSessionsResponses];
+
+export type GetUsageData = {
+    body?: never;
+    path?: never;
+    query?: {
+        organisation?: string;
+        month?: string;
+    };
+    url: '/usage';
+};
+
+export type GetUsageErrors = {
+    /**
+     * The request or its grant is malformed
+     */
+    400: Error;
+    /**
+     * The consumer token is missing or invalid
+     */
+    401: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * A dependency required to decide the request is unavailable
+     */
+    503: Error;
+};
+
+export type GetUsageError = GetUsageErrors[keyof GetUsageErrors];
+
+export type GetUsageResponses = {
+    /**
+     * Usage per organisation
+     */
+    200: Usage;
+};
+
+export type GetUsageResponse = GetUsageResponses[keyof GetUsageResponses];
+
+export type GetQuotasData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/quotas';
+};
+
+export type GetQuotasErrors = {
+    /**
+     * The request or its grant is malformed
+     */
+    400: Error;
+    /**
+     * The consumer token is missing or invalid
+     */
+    401: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * A dependency required to decide the request is unavailable
+     */
+    503: Error;
+};
+
+export type GetQuotasError = GetQuotasErrors[keyof GetQuotasErrors];
+
+export type GetQuotasResponses = {
+    /**
+     * Quotas per organisation
+     */
+    200: Quota;
+};
+
+export type GetQuotasResponse = GetQuotasResponses[keyof GetQuotasResponses];
+
+export type PutQuotasByOrganisationData = {
+    body: {
+        /**
+         * Publisher and viewer sessions open at once. Monitors and stats readers are not counted.
+         */
+        max_sessions: number | null;
+        /**
+         * Bytes sent and received in a calendar month (UTC): what ended sessions reported, and live ones are estimated to have moved.
+         */
+        max_monthly_bytes: number | null;
+    };
+    path: {
+        organisation: string;
+    };
+    query?: never;
+    url: '/quotas/{organisation}';
+};
+
+export type PutQuotasByOrganisationErrors = {
+    /**
+     * The request or its grant is malformed
+     */
+    400: Error;
+    /**
+     * The consumer token is missing or invalid
+     */
+    401: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * A dependency required to decide the request is unavailable
+     */
+    503: Error;
+};
+
+export type PutQuotasByOrganisationError = PutQuotasByOrganisationErrors[keyof PutQuotasByOrganisationErrors];
+
+export type PutQuotasByOrganisationResponses = {
+    /**
+     * The organisation's quotas
+     */
+    200: {
+        namespace: string;
+        organisation: string;
+        max_sessions: number | null;
+        max_monthly_bytes: number | null;
+        used: {
+            sessions: number;
+            monthly_bytes: number;
+        };
+        updated_at: string;
+        updated_by: string;
+    };
+};
+
+export type PutQuotasByOrganisationResponse = PutQuotasByOrganisationResponses[keyof PutQuotasByOrganisationResponses];
+
+export type GetAdminApiIdentityData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/admin/api/identity';
+};
+
+export type GetAdminApiIdentityErrors = {
+    /**
+     * The request or its grant is malformed
+     */
+    400: Error;
+    /**
+     * Cloudflare Access has not admitted the request
+     */
+    401: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * A dependency required to decide the request is unavailable
+     */
+    503: Error;
+};
+
+export type GetAdminApiIdentityError = GetAdminApiIdentityErrors[keyof GetAdminApiIdentityErrors];
+
+export type GetAdminApiIdentityResponses = {
+    /**
+     * The administrator
+     */
+    200: Identity;
+};
+
+export type GetAdminApiIdentityResponse = GetAdminApiIdentityResponses[keyof GetAdminApiIdentityResponses];
+
+export type GetAdminApiConsumersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/admin/api/consumers';
+};
+
+export type GetAdminApiConsumersErrors = {
+    /**
+     * The request or its grant is malformed
+     */
+    400: Error;
+    /**
+     * Cloudflare Access has not admitted the request
+     */
+    401: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * A dependency required to decide the request is unavailable
+     */
+    503: Error;
+};
+
+export type GetAdminApiConsumersError = GetAdminApiConsumersErrors[keyof GetAdminApiConsumersErrors];
+
+export type GetAdminApiConsumersResponses = {
+    /**
+     * The consumers
+     */
+    200: Consumer;
+};
+
+export type GetAdminApiConsumersResponse = GetAdminApiConsumersResponses[keyof GetAdminApiConsumersResponses];
+
+export type DeleteAdminApiConsumersByNamespaceData = {
+    body?: never;
+    path: {
+        namespace: string;
+    };
+    query?: never;
+    url: '/admin/api/consumers/{namespace}';
+};
+
+export type DeleteAdminApiConsumersByNamespaceErrors = {
+    /**
+     * The request or its grant is malformed
+     */
+    400: Error;
+    /**
+     * Cloudflare Access has not admitted the request
+     */
+    401: Error;
+    /**
+     * There is nothing here by that name
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * A dependency required to decide the request is unavailable
+     */
+    503: Error;
+};
+
+export type DeleteAdminApiConsumersByNamespaceError = DeleteAdminApiConsumersByNamespaceErrors[keyof DeleteAdminApiConsumersByNamespaceErrors];
+
+export type DeleteAdminApiConsumersByNamespaceResponses = {
+    /**
+     * Removed
+     */
+    200: {
+        deleted: true;
+    };
+};
+
+export type DeleteAdminApiConsumersByNamespaceResponse = DeleteAdminApiConsumersByNamespaceResponses[keyof DeleteAdminApiConsumersByNamespaceResponses];
+
+export type PatchAdminApiConsumersByNamespaceData = {
+    body: {
+        suspended: boolean;
+    };
+    path: {
+        namespace: string;
+    };
+    query?: never;
+    url: '/admin/api/consumers/{namespace}';
+};
+
+export type PatchAdminApiConsumersByNamespaceErrors = {
+    /**
+     * The request or its grant is malformed
+     */
+    400: Error;
+    /**
+     * Cloudflare Access has not admitted the request
+     */
+    401: Error;
+    /**
+     * There is nothing here by that name
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * A dependency required to decide the request is unavailable
+     */
+    503: Error;
+};
+
+export type PatchAdminApiConsumersByNamespaceError = PatchAdminApiConsumersByNamespaceErrors[keyof PatchAdminApiConsumersByNamespaceErrors];
+
+export type PatchAdminApiConsumersByNamespaceResponses = {
+    /**
+     * The consumer
+     */
+    200: {
+        namespace: string;
+        created_at: string;
+        updated_at: string;
+        updated_by: string;
+        suspended_at: string | null;
+    };
+};
+
+export type PatchAdminApiConsumersByNamespaceResponse = PatchAdminApiConsumersByNamespaceResponses[keyof PatchAdminApiConsumersByNamespaceResponses];
+
+export type PutAdminApiConsumersByNamespaceData = {
+    body: {
+        token: string;
+    };
+    path: {
+        namespace: string;
+    };
+    query?: never;
+    url: '/admin/api/consumers/{namespace}';
+};
+
+export type PutAdminApiConsumersByNamespaceErrors = {
+    /**
+     * The request or its grant is malformed
+     */
+    400: Error;
+    /**
+     * Cloudflare Access has not admitted the request
+     */
+    401: Error;
+    /**
+     * There is nothing here by that name
+     */
+    404: Error;
+    /**
+     * Another consumer already holds that token
+     */
+    409: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * A dependency required to decide the request is unavailable
+     */
+    503: Error;
+};
+
+export type PutAdminApiConsumersByNamespaceError = PutAdminApiConsumersByNamespaceErrors[keyof PutAdminApiConsumersByNamespaceErrors];
+
+export type PutAdminApiConsumersByNamespaceResponses = {
+    /**
+     * The consumer, and whether anything changed
+     */
+    200: {
+        consumer: {
+            namespace: string;
+            created_at: string;
+            updated_at: string;
+            updated_by: string;
+            suspended_at: string | null;
+        };
+        changed: boolean;
+    };
+};
+
+export type PutAdminApiConsumersByNamespaceResponse = PutAdminApiConsumersByNamespaceResponses[keyof PutAdminApiConsumersByNamespaceResponses];
+
+export type GetAdminApiGrantsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        namespace?: string;
+        organisation?: string;
+        subject?: string;
+        status?: 'active' | 'revoked' | 'expired' | 'all';
+        before?: string;
+        limit?: number;
+    };
+    url: '/admin/api/grants';
+};
+
+export type GetAdminApiGrantsErrors = {
+    /**
+     * The request or its grant is malformed
+     */
+    400: Error;
+    /**
+     * Cloudflare Access has not admitted the request
+     */
+    401: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * A dependency required to decide the request is unavailable
+     */
+    503: Error;
+};
+
+export type GetAdminApiGrantsError = GetAdminApiGrantsErrors[keyof GetAdminApiGrantsErrors];
+
+export type GetAdminApiGrantsResponses = {
+    /**
+     * The grants
+     */
+    200: {
+        grants: Array<{
+            id: string;
+            namespace: string;
+            organisation: string | null;
+            subject: string;
+            moq: {
+                root: string;
+                publish: Array<string>;
+                subscribe: Array<string>;
+                kind: 'publisher' | 'viewer' | 'monitor' | 'stats' | 'peer' | null;
+                weight_kbps: number | null;
+                node: string | null;
+            } | null;
+            iroh_endpoint_id: string | null;
+            issued_at: string;
+            expires_at: string;
+            revoked_at: string | null;
+            revoked_by: string | null;
+        }>;
+    };
+};
+
+export type GetAdminApiGrantsResponse = GetAdminApiGrantsResponses[keyof GetAdminApiGrantsResponses];
+
+export type PostAdminApiGrantsByIdRevokeData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/admin/api/grants/{id}/revoke';
+};
+
+export type PostAdminApiGrantsByIdRevokeErrors = {
+    /**
+     * The request or its grant is malformed
+     */
+    400: Error;
+    /**
+     * Cloudflare Access has not admitted the request
+     */
+    401: Error;
+    /**
+     * There is nothing here by that name
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * A dependency required to decide the request is unavailable
+     */
+    503: Error;
+};
+
+export type PostAdminApiGrantsByIdRevokeError = PostAdminApiGrantsByIdRevokeErrors[keyof PostAdminApiGrantsByIdRevokeErrors];
+
+export type PostAdminApiGrantsByIdRevokeResponses = {
+    /**
+     * Revoked
+     */
+    200: {
+        revoked: number;
+    };
+};
+
+export type PostAdminApiGrantsByIdRevokeResponse = PostAdminApiGrantsByIdRevokeResponses[keyof PostAdminApiGrantsByIdRevokeResponses];
+
+export type PostAdminApiGrantsRevokeData = {
+    body: {
+        namespace: string;
+        organisation?: string;
+        subject?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/admin/api/grants/revoke';
+};
+
+export type PostAdminApiGrantsRevokeErrors = {
+    /**
+     * The request or its grant is malformed
+     */
+    400: Error;
+    /**
+     * Cloudflare Access has not admitted the request
+     */
+    401: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * A dependency required to decide the request is unavailable
+     */
+    503: Error;
+};
+
+export type PostAdminApiGrantsRevokeError = PostAdminApiGrantsRevokeErrors[keyof PostAdminApiGrantsRevokeErrors];
+
+export type PostAdminApiGrantsRevokeResponses = {
+    /**
+     * How many were revoked
+     */
+    200: {
+        revoked: number;
+    };
+};
+
+export type PostAdminApiGrantsRevokeResponse = PostAdminApiGrantsRevokeResponses[keyof PostAdminApiGrantsRevokeResponses];
+
+export type GetAdminApiSessionsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        namespace?: string;
+        organisation?: string;
+        node?: string;
+        limit?: number;
+    };
+    url: '/admin/api/sessions';
+};
+
+export type GetAdminApiSessionsErrors = {
+    /**
+     * The request or its grant is malformed
+     */
+    400: Error;
+    /**
+     * Cloudflare Access has not admitted the request
+     */
+    401: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * A dependency required to decide the request is unavailable
+     */
+    503: Error;
+};
+
+export type GetAdminApiSessionsError = GetAdminApiSessionsErrors[keyof GetAdminApiSessionsErrors];
+
+export type GetAdminApiSessionsResponses = {
+    /**
+     * The open sessions
+     */
+    200: Session;
+};
+
+export type GetAdminApiSessionsResponse = GetAdminApiSessionsResponses[keyof GetAdminApiSessionsResponses];
+
+export type GetAdminApiUsageData = {
+    body?: never;
+    path?: never;
+    query?: {
+        namespace?: string;
+        organisation?: string;
+        month?: string;
+    };
+    url: '/admin/api/usage';
+};
+
+export type GetAdminApiUsageErrors = {
+    /**
+     * The request or its grant is malformed
+     */
+    400: Error;
+    /**
+     * Cloudflare Access has not admitted the request
+     */
+    401: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * A dependency required to decide the request is unavailable
+     */
+    503: Error;
+};
+
+export type GetAdminApiUsageError = GetAdminApiUsageErrors[keyof GetAdminApiUsageErrors];
+
+export type GetAdminApiUsageResponses = {
+    /**
+     * Usage per organisation
+     */
+    200: Usage;
+};
+
+export type GetAdminApiUsageResponse = GetAdminApiUsageResponses[keyof GetAdminApiUsageResponses];
+
+export type GetAdminApiQuotasData = {
+    body?: never;
+    path?: never;
+    query?: {
+        namespace?: string;
+    };
+    url: '/admin/api/quotas';
+};
+
+export type GetAdminApiQuotasErrors = {
+    /**
+     * The request or its grant is malformed
+     */
+    400: Error;
+    /**
+     * Cloudflare Access has not admitted the request
+     */
+    401: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * A dependency required to decide the request is unavailable
+     */
+    503: Error;
+};
+
+export type GetAdminApiQuotasError = GetAdminApiQuotasErrors[keyof GetAdminApiQuotasErrors];
+
+export type GetAdminApiQuotasResponses = {
+    /**
+     * The quotas
+     */
+    200: Quota;
+};
+
+export type GetAdminApiQuotasResponse = GetAdminApiQuotasResponses[keyof GetAdminApiQuotasResponses];
+
+export type DeleteAdminApiQuotasByNamespaceByOrganisationData = {
+    body?: never;
+    path: {
+        namespace: string;
+        organisation: string;
+    };
+    query?: never;
+    url: '/admin/api/quotas/{namespace}/{organisation}';
+};
+
+export type DeleteAdminApiQuotasByNamespaceByOrganisationErrors = {
+    /**
+     * The request or its grant is malformed
+     */
+    400: Error;
+    /**
+     * Cloudflare Access has not admitted the request
+     */
+    401: Error;
+    /**
+     * There is nothing here by that name
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * A dependency required to decide the request is unavailable
+     */
+    503: Error;
+};
+
+export type DeleteAdminApiQuotasByNamespaceByOrganisationError = DeleteAdminApiQuotasByNamespaceByOrganisationErrors[keyof DeleteAdminApiQuotasByNamespaceByOrganisationErrors];
+
+export type DeleteAdminApiQuotasByNamespaceByOrganisationResponses = {
+    /**
+     * Removed
+     */
+    200: {
+        deleted: true;
+    };
+};
+
+export type DeleteAdminApiQuotasByNamespaceByOrganisationResponse = DeleteAdminApiQuotasByNamespaceByOrganisationResponses[keyof DeleteAdminApiQuotasByNamespaceByOrganisationResponses];
+
+export type PutAdminApiQuotasByNamespaceByOrganisationData = {
+    body: {
+        /**
+         * Publisher and viewer sessions open at once. Monitors and stats readers are not counted.
+         */
+        max_sessions: number | null;
+        /**
+         * Bytes sent and received in a calendar month (UTC): what ended sessions reported, and live ones are estimated to have moved.
+         */
+        max_monthly_bytes: number | null;
+    };
+    path: {
+        namespace: string;
+        organisation: string;
+    };
+    query?: never;
+    url: '/admin/api/quotas/{namespace}/{organisation}';
+};
+
+export type PutAdminApiQuotasByNamespaceByOrganisationErrors = {
+    /**
+     * The request or its grant is malformed
+     */
+    400: Error;
+    /**
+     * Cloudflare Access has not admitted the request
+     */
+    401: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * A dependency required to decide the request is unavailable
+     */
+    503: Error;
+};
+
+export type PutAdminApiQuotasByNamespaceByOrganisationError = PutAdminApiQuotasByNamespaceByOrganisationErrors[keyof PutAdminApiQuotasByNamespaceByOrganisationErrors];
+
+export type PutAdminApiQuotasByNamespaceByOrganisationResponses = {
+    /**
+     * The organisation's quotas
+     */
+    200: {
+        namespace: string;
+        organisation: string;
+        max_sessions: number | null;
+        max_monthly_bytes: number | null;
+        used: {
+            sessions: number;
+            monthly_bytes: number;
+        };
+        updated_at: string;
+        updated_by: string;
+    };
+};
+
+export type PutAdminApiQuotasByNamespaceByOrganisationResponse = PutAdminApiQuotasByNamespaceByOrganisationResponses[keyof PutAdminApiQuotasByNamespaceByOrganisationResponses];
+
+export type GetAdminApiRelaysData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/admin/api/relays';
+};
+
+export type GetAdminApiRelaysErrors = {
+    /**
+     * The request or its grant is malformed
+     */
+    400: Error;
+    /**
+     * Cloudflare Access has not admitted the request
+     */
+    401: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * A dependency required to decide the request is unavailable
+     */
+    503: Error;
+};
+
+export type GetAdminApiRelaysError = GetAdminApiRelaysErrors[keyof GetAdminApiRelaysErrors];
+
+export type GetAdminApiRelaysResponses = {
+    /**
+     * The relays
+     */
+    200: Relay;
+};
+
+export type GetAdminApiRelaysResponse = GetAdminApiRelaysResponses[keyof GetAdminApiRelaysResponses];

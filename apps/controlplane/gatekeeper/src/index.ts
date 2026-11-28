@@ -1,11 +1,14 @@
 import app from './app.ts';
 import { createEnvironment } from './env/config.ts';
 import { withEnvironment } from './env/env.ts';
-import { purgeExpiredState } from './maintenance.ts';
+import { maintain } from './maintenance.ts';
 
 export default {
   async fetch(request, env, ctx) {
-    const { environment, close } = createEnvironment({ database: env.HYPERDRIVE.connectionString });
+    const { environment, close } = createEnvironment({
+      database: env.HYPERDRIVE.connectionString,
+      assets: env.ASSETS
+    });
     try {
       return await withEnvironment(environment, () => app.fetch(request));
     } finally {
@@ -15,8 +18,8 @@ export default {
   async scheduled(_controller, env, ctx) {
     const { environment, close } = createEnvironment({ database: env.HYPERDRIVE.connectionString });
     try {
-      // Find & purge any expired grants in the database
-      await withEnvironment(environment, purgeExpiredState);
+      // Close sessions that stopped revalidating, mark their relays silent, and purge long-expired leases.
+      await withEnvironment(environment, maintain);
     } finally {
       ctx.waitUntil(close());
     }

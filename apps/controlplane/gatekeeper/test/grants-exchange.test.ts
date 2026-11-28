@@ -3,7 +3,7 @@ import { jwtVerify } from 'jose';
 import { afterAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import { GrantExchangeResultSchema } from './support/responses.ts';
 import { decodePayload, exampleGrant, randomEndpointId } from './support/consumer.ts';
-import { grants } from '../src/db/schema.ts';
+import { consumers, grants } from '../src/db/schema.ts';
 import { connectTestDatabase, CONSUMER_TOKEN, MOQ_KEY_ID, OTHER_CONSUMER, startWorker } from './support/harness.ts';
 
 const databaseUrl = inject('databaseUrl');
@@ -131,8 +131,16 @@ describe('consumer authentication', () => {
   });
 
   it('refuses every exchange while no consumer is configured', async () => {
-    await worker.restart({ CONSUMERS: '[]' });
+    await database.database.delete(consumers);
+    await expectError(await worker.exchange(exampleGrant()), 401, 'invalid_token');
     await expectError(await worker.exchange(exampleGrant(), ''), 401, 'invalid_token');
+  });
+
+  it("refuses a suspended consumer's token until it is resumed", async () => {
+    await database.database.update(consumers).set({ suspendedAt: new Date() }).where(eq(consumers.namespace, 'test'));
+    await expectError(await worker.exchange(exampleGrant()), 401, 'invalid_token');
+    await database.database.update(consumers).set({ suspendedAt: null }).where(eq(consumers.namespace, 'test'));
+    expect((await worker.exchange(exampleGrant())).status).toBe(200);
   });
 
   it('authenticates before reading the body', async () => {
@@ -238,24 +246,33 @@ describe('deployment configuration', () => {
   });
 
   it.each([
+    ['no relays', { MOQ_RELAYS: '[]' }],
     [
-      'a duplicate namespace',
-      [
-        { namespace: 'test', token: 'a' },
-        { namespace: 'test', token: 'b' }
-      ]
+      'a duplicate relay node',
+      {
+        MOQ_RELAYS: JSON.stringify([
+          { node: 'relay-1', url: 'https://localhost:4433/', latitude: 0, longitude: 0, capacity_kbps: 1000 },
+          { node: 'relay-1', url: 'https://localhost:4433/', latitude: 0, longitude: 0, capacity_kbps: 1000 }
+        ])
+      }
     ],
     [
-      'a duplicate token',
-      [
-        { namespace: 'test', token: 'a' },
-        { namespace: 'other', token: 'a' }
-      ]
+      'a relay without a capacity',
+      {
+        MOQ_RELAYS: JSON.stringify([
+          { node: 'relay-1', url: 'https://localhost:4433/', latitude: 0, longitude: 0, capacity_kbps: 0 }
+        ])
+      }
     ],
-    ['a namespace that is not one segment', [{ namespace: 'test/nested', token: 'a' }]],
-    ['an empty token', [{ namespace: 'test', token: '' }]]
-  ])('fails closed for %s in CONSUMERS', async (_name, consumers) => {
-    await worker.restart({ CONSUMERS: JSON.stringify(consumers) });
+    ['a soft budget above the hard one', { MOQ_BUDGET: JSON.stringify({ soft: 0.9, hard: 0.7 }) }],
+    ['a silence no longer than revalidation', { MOQ_SILENCE_SECONDS: '60' }],
+    ['Access without its audience', { ACCESS_TEAM_DOMAIN: 'https://team.cloudflareaccess.com' }],
+    [
+      'the development administrator alongside Access',
+      { ACCESS_TEAM_DOMAIN: 'https://team.cloudflareaccess.com', ACCESS_AUD: 'aud' }
+    ]
+  ])('fails closed for %s', async (_name, bindings) => {
+    await worker.restart(bindings);
     expect((await worker.request('/health')).status).toBe(500);
   });
 });

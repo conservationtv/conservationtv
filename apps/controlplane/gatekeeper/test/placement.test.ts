@@ -1,0 +1,203 @@
+import { afterAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { connectTestDatabase, startWorker } from './support/harness.ts';
+import {
+  exchanged,
+  type ExchangeBody,
+  type GrantOptions,
+  type Location,
+  moqGrant,
+  readJson,
+  relay,
+  sessionId,
+  type Session
+} from './support/relay.ts';
+
+// Three relays with small capacities, so their budgets are a handful of sessions: a publisher weighs 4000 kbit/s and
+// a viewer 1500. London and Amsterdam's soft budgets are 7000 and hard ones 9000; New York's are twice that.
+const RELAYS = [
+  { node: 'ldn', url: 'https://ldn.example/', latitude: 51.51, longitude: -0.13, capacity_kbps: 10_000 },
+  { node: 'ams', url: 'https://ams.example/', latitude: 52.37, longitude: 4.9, capacity_kbps: 10_000 },
+  { node: 'nyc', url: 'https://nyc.example/', latitude: 40.71, longitude: -74.01, capacity_kbps: 20_000 }
+];
+const LONDON = { latitude: 51.5, longitude: -0.1 };
+const AMSTERDAM = { latitude: 52.4, longitude: 4.9 };
+const NEW_YORK = { latitude: 40.7, longitude: -74 };
+
+const BINDINGS = { MOQ_RELAYS: JSON.stringify(RELAYS), MOQ_REVALIDATE_SECONDS: '1', MOQ_SILENCE_SECONDS: '2' };
+
+const databaseUrl = inject('databaseUrl');
+const database = connectTestDatabase(databaseUrl);
+const worker = await startWorker({ connectionString: databaseUrl, bindings: BINDINGS });
+const relays = relay(worker);
+
+beforeEach(async () => {
+  await worker.restart(BINDINGS);
+  await database.reset();
+});
+
+afterAll(async () => {
+  await worker.close();
+  await database.close();
+});
+
+/** Exchange a credential at version 2. */
+async function place(path: string, options: GrantOptions = {}) {
+  return exchanged(await worker.exchange(moqGrant(path, options)));
+}
+
+/** The node a credential is placed on. */
+async function nodeFor(path: string, options: GrantOptions = {}) {
+  const { status, body } = await place(path, options);
+  expect(status).toBe(200);
+  return body.credentials!.moq!.node;
+}
+
+/** A publisher placed near `location`, connected to the relay it was placed on. */
+async function publish(path: string, location: Location, node?: string): Promise<Session> {
+  const { body } = await place(path, { publish: true, location });
+  const moq = body.credentials!.moq!;
+  const session = { node: node ?? moq.node, id: sessionId(), path: `/${moq.root}`, token: moq.token };
+  expect(await relays.connect(session)).toBe(200);
+  return session;
+}
+
+/** A relay as `admin.relays.list` lists it. */
+interface RelayState {
+  node: string;
+  load_kbps: number;
+  state: string;
+}
+
+/** What `admin.relays.list` answers. */
+interface RelayList {
+  relays: RelayState[];
+}
+
+const relayStates = async () => {
+  const { relays: listed } = await readJson<RelayList>(await worker.request('/admin/api/relays'));
+  return new Map(listed.map(entry => [entry.node, entry]));
+};
+const stateOf = async (node: string) => {
+  const state = (await relayStates()).get(node);
+  if (state === undefined) throw new Error(`No relay ${node}`);
+  return state;
+};
+
+describe('placement', () => {
+  it('names the nearest relay to the location, or the least loaded without one', async () => {
+    expect(await nodeFor('org-a/a', { publish: true, location: LONDON })).toBe('ldn');
+    expect(await nodeFor('org-a/b', { publish: true, location: AMSTERDAM })).toBe('ams');
+    expect(await nodeFor('org-a/c', { publish: true, location: NEW_YORK })).toBe('nyc');
+    const { body } = await place('org-a/d', { publish: true });
+    // Each placed 4000; New York's fraction stays lowest.
+    expect(body.credentials?.moq).toMatchObject({ node: 'nyc', relay: 'https://nyc.example/' });
+  });
+
+  it('spills to the next nearest relay with headroom once the nearest is over its soft budget', async () => {
+    const nodes = [];
+    for (let index = 0; index < 4; index++)
+      nodes.push(await nodeFor(`org-a/${index}`, { publish: true, location: LONDON }));
+    expect(nodes).toEqual(['ldn', 'ams', 'nyc', 'nyc']);
+  });
+
+  it('takes the least loaded relay anywhere when every one is over its soft budget', async () => {
+    // Placed loads: London 8000 (over its soft 7000), Amsterdam 8000, New York 16000 (over its soft 14000).
+    for (const [node, count] of [
+      ['ldn', 2],
+      ['ams', 2],
+      ['nyc', 4]
+    ] as const) {
+      for (let index = 0; index < count; index++) {
+        await publish(`org-a/${node}-${index}`, LONDON, node);
+      }
+    }
+    // A viewer (1500): London and Amsterdam would reach 0.95 of capacity, beyond their hard budgets; New York 0.875.
+    expect(await nodeFor('org-a/view', { location: LONDON })).toBe('nyc');
+  });
+
+  it('refuses with a retry once nothing fits within a hard budget, and version 1 as unavailable', async () => {
+    for (const [node, count] of [
+      ['ldn', 2],
+      ['ams', 2],
+      ['nyc', 4]
+    ] as const) {
+      for (let index = 0; index < count; index++) await publish(`org-a/${node}-${index}`, LONDON, node);
+    }
+    const busy = await place('org-a/more', { publish: true, location: LONDON });
+    expect(busy).toMatchObject({ status: 503, retryAfter: '15', body: { error: 'relay_busy' } });
+    const v1 = await worker.exchangeAt(1, moqGrant('org-a/more', { publish: true }));
+    expect(v1.status).toBe(503);
+    expect((await readJson<ExchangeBody>(v1)).error).toBe('relay_unavailable');
+  });
+
+  it("holds a credential's weight on its relay until a session connects, then counts the session instead", async () => {
+    const { body } = await place('org-a/camera', { publish: true, location: LONDON });
+    expect((await stateOf('ldn')).load_kbps).toBe(4000);
+    const moq = body.credentials!.moq!;
+    const session = { node: 'ldn', id: sessionId(), path: `/${moq.root}`, token: moq.token };
+    expect(await relays.connect(session)).toBe(200);
+    expect((await stateOf('ldn')).load_kbps).toBe(4000);
+    expect(await relays.end(session)).toBe(204);
+    expect((await stateOf('ldn')).load_kbps).toBe(0);
+  });
+
+  it('releases a reservation no session takes up', async () => {
+    await worker.restart({ ...BINDINGS, MOQ_RESERVATION_SECONDS: '1' });
+    await place('org-a/camera', { publish: true, location: LONDON });
+    expect((await stateOf('ldn')).load_kbps).toBe(4000);
+    await new Promise(resolve => setTimeout(resolve, 1_100));
+    expect((await stateOf('ldn')).load_kbps).toBe(0);
+  });
+
+  it("puts a viewer on its publisher's relay until that relay reaches its soft budget", async () => {
+    await publish('org-a/camera', AMSTERDAM);
+    // Viewers in London follow the camera to Amsterdam: 4000 + 2 × 1500 = 7000, its soft budget.
+    expect(await nodeFor('org-a/camera', { location: LONDON })).toBe('ams');
+    expect(await nodeFor('org-a/camera', { location: LONDON })).toBe('ams');
+    expect(await nodeFor('org-a/camera', { location: LONDON })).toBe('ldn');
+    // A viewer of something else, or of another organisation's path, goes to its nearest.
+    expect(await nodeFor('org-a/other', { location: LONDON })).toBe('ldn');
+    expect(await nodeFor('org-b/camera', { location: LONDON })).toBe('ldn');
+    // A viewer of the whole organisation covers the camera's path too.
+    expect(await nodeFor('org-a', { location: NEW_YORK })).toBe('nyc');
+  });
+
+  it('passes over a relay whose sessions stop revalidating, until it is heard from again', async () => {
+    const camera = await publish('org-a/camera', LONDON);
+    await new Promise(resolve => setTimeout(resolve, 2_500));
+    expect((await stateOf('ldn')).state).toBe('silent');
+    expect(await nodeFor('org-a/next', { publish: true, location: LONDON })).toBe('ams');
+    // The silent relay's session no longer counts against it.
+    expect((await stateOf('ldn')).load_kbps).toBe(0);
+    expect(await relays.revalidate(camera)).toBe(200);
+    expect((await stateOf('ldn')).state).toBe('ok');
+    expect(await nodeFor('org-a/last', { location: LONDON })).toBe('ldn');
+  });
+
+  it('still places when every relay is silent, since gatekeeper cannot tell which is alive', async () => {
+    for (const location of [LONDON, AMSTERDAM, NEW_YORK]) await publish(`org-a/${location.latitude}`, location);
+    await new Promise(resolve => setTimeout(resolve, 2_500));
+    expect(await nodeFor('org-a/next', { publish: true, location: LONDON })).toBe('ldn');
+  });
+
+  it('refuses a session that would take its relay over its hard budget, wherever it was placed', async () => {
+    await publish('org-a/one', LONDON, 'ldn');
+    await publish('org-a/two', LONDON, 'ams');
+    await publish('org-a/three', LONDON, 'ldn');
+    // Placed on New York, but dialing London, which carries 8000: another 4000 would exceed its hard 9000.
+    const { body } = await place('org-a/four', { publish: true, location: NEW_YORK });
+    const moq = body.credentials!.moq!;
+    expect(moq.node).toBe('nyc');
+    const elsewhere = { node: 'ldn', id: sessionId(), path: `/${moq.root}`, token: moq.token };
+    expect(await relays.connect(elsewhere)).toBe(403);
+    expect(await relays.connect({ ...elsewhere, node: 'nyc' })).toBe(200);
+  });
+
+  it("never closes a running session for its relay's budget", async () => {
+    const camera = await publish('org-a/camera', LONDON);
+    const smaller = RELAYS.map(entry => ({ ...entry, capacity_kbps: 1_000 }));
+    await worker.restart({ ...BINDINGS, MOQ_RELAYS: JSON.stringify(smaller) });
+    expect(await relays.revalidate(camera)).toBe(200);
+    expect((await stateOf('ldn')).state).toBe('over_hard');
+  });
+});

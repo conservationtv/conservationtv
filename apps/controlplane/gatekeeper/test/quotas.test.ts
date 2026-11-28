@@ -1,0 +1,158 @@
+import { afterAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { usage } from '../src/db/schema.ts';
+import { connectTestDatabase, CONSUMER_TOKEN, OTHER_CONSUMER, startWorker } from './support/harness.ts';
+import { exchanged, type GrantOptions, moqGrant, readJson, relay, sessionId, type Session } from './support/relay.ts';
+
+const databaseUrl = inject('databaseUrl');
+const database = connectTestDatabase(databaseUrl);
+const worker = await startWorker({ connectionString: databaseUrl });
+const relays = relay(worker);
+
+beforeEach(async () => {
+  await worker.restart({});
+  await database.reset();
+});
+
+afterAll(async () => {
+  await worker.close();
+  await database.close();
+});
+
+/** An organisation's limits, as `quotas.set` takes them. */
+interface Limits {
+  max_sessions: number | null;
+  max_monthly_bytes: number | null;
+}
+
+/** What counts against a quota now. */
+interface Usage {
+  sessions: number;
+  monthly_bytes: number;
+}
+
+/** A quota as `quotas.get` lists it. */
+interface Quota extends Limits {
+  organisation: string;
+  used: Usage;
+}
+
+/** What `quotas.get` answers. */
+interface QuotaList {
+  quotas: Quota[];
+}
+
+const setQuota = async (organisation: string, limits: Limits, token = CONSUMER_TOKEN) => {
+  const response = await worker.request(`/quotas/${organisation}`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify(limits)
+  });
+  return { status: response.status, body: await readJson<Quota>(response) };
+};
+
+const quotas = async (token = CONSUMER_TOKEN) => {
+  const response = await worker.request('/quotas', { headers: { authorization: `Bearer ${token}` } });
+  return (await readJson<QuotaList>(response)).quotas;
+};
+
+/** A credential for the organisation's path, then a session of it on `relay-1`. */
+async function credential(path: string, options: GrantOptions = { publish: true }) {
+  const exchange = await exchanged(await worker.exchange(moqGrant(path, options)));
+  const moq = exchange.body.credentials?.moq;
+  const session: Session | undefined = moq && {
+    node: moq.node,
+    id: sessionId(),
+    path: `/${moq.root}`,
+    token: moq.token
+  };
+  return { ...exchange, session };
+}
+
+describe('quotas', () => {
+  it("sets and reads an organisation's limits, within the consumer's namespace", async () => {
+    const set = await setQuota('org-a', { max_sessions: 2, max_monthly_bytes: 1_000_000 });
+    expect(set).toEqual({
+      status: 200,
+      body: expect.objectContaining({
+        namespace: 'test',
+        organisation: 'org-a',
+        max_sessions: 2,
+        max_monthly_bytes: 1_000_000,
+        used: { sessions: 0, monthly_bytes: 0 },
+        updated_by: 'consumer:test'
+      })
+    });
+    expect(await quotas()).toHaveLength(1);
+    expect(await quotas(OTHER_CONSUMER.token)).toEqual([]);
+    expect((await setQuota('org-a', { max_sessions: -1, max_monthly_bytes: null })).status).toBe(400);
+    expect((await setQuota('../x', { max_sessions: 1, max_monthly_bytes: null })).status).toBe(404);
+  });
+
+  it('refuses a credential over the concurrent-session quota, then its session at the relay', async () => {
+    await setQuota('org-a', { max_sessions: 1, max_monthly_bytes: null });
+    const first = await credential('org-a/one');
+    expect(await relays.connect(first.session!)).toBe(200);
+    const second = await credential('org-a/two');
+    expect(second).toMatchObject({ status: 403, body: { error: 'quota_exceeded' } });
+    // A credential issued before the limit, or by version 1, is still refused when its session connects.
+    const v1 = await exchanged(await worker.exchangeAt(1, moqGrant('org-a/three', { publish: true })));
+    expect(v1.status).toBe(200);
+    const late = {
+      node: 'relay-1',
+      id: sessionId(),
+      path: `/${v1.body.credentials!.moq!.root}`,
+      token: v1.body.credentials!.moq!.token
+    };
+    expect(await relays.connect(late)).toBe(403);
+    // Other organisations and kinds that carry no media are unaffected.
+    expect((await credential('org-b/one')).status).toBe(200);
+    expect((await credential('org-a', { kind: 'monitor' })).status).toBe(200);
+    expect((await quotas())[0].used.sessions).toBe(1);
+  });
+
+  it('closes the newest sessions over a lowered limit at their revalidation', async () => {
+    const sessions: Session[] = [];
+    for (const path of ['org-a/one', 'org-a/two', 'org-a/three']) {
+      const { session } = await credential(path);
+      expect(await relays.connect(session!)).toBe(200);
+      sessions.push(session!);
+    }
+    await setQuota('org-a', { max_sessions: 2, max_monthly_bytes: null });
+    const statuses = [];
+    for (const session of sessions) statuses.push(await relays.revalidate(session));
+    expect(statuses).toEqual([200, 200, 403]);
+  });
+
+  it('refuses media once the month is over its bytes, but still admits monitors and stats', async () => {
+    const period = `${new Date().toISOString().slice(0, 7)}-01`;
+    await database.database.insert(usage).values({
+      namespace: 'test',
+      organisation: 'org-a',
+      period,
+      bytesSent: 600,
+      bytesReceived: 500,
+      sessionSeconds: 1,
+      sessions: 1
+    });
+    await setQuota('org-a', { max_sessions: null, max_monthly_bytes: 1_000 });
+    expect(await credential('org-a/camera')).toMatchObject({ status: 403, body: { error: 'quota_exceeded' } });
+    expect((await credential('org-a', { kind: 'monitor' })).status).toBe(200);
+    const stats = await worker.exchange({
+      subject: 'app:test',
+      requested_capabilities: { moq: { root: 'org-a', publish: [], subscribe: [''], stats: true } },
+      expires_in: 60
+    });
+    expect(stats.status).toBe(200);
+    expect((await quotas())[0].used.monthly_bytes).toBe(1_100);
+  });
+
+  it("counts a live session's estimated bytes, and closes it once they pass the quota", async () => {
+    // 4000 kbit/s is 500 kB a second: a session a second old has moved about half of this.
+    await setQuota('org-a', { max_sessions: null, max_monthly_bytes: 1_000_000 });
+    const { session } = await credential('org-a/camera');
+    expect(await relays.connect(session!)).toBe(200);
+    expect(await relays.revalidate(session!)).toBe(200);
+    await new Promise(resolve => setTimeout(resolve, 2_100));
+    expect(await relays.revalidate(session!)).toBe(403);
+  });
+});

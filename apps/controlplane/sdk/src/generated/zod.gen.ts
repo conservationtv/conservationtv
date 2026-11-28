@@ -19,6 +19,7 @@ export const GrantSchema = z.object({
     credentials: z.object({
         moq: z.object({
             relay: z.string(),
+            node: z.string(),
             root: z.string(),
             token: z.string(),
             expires_at: z.string()
@@ -32,6 +33,97 @@ export const GrantSchema = z.object({
     })
 });
 
+export const SessionSchema = z.object({
+    sessions: z.array(z.object({
+        node: z.string(),
+        id: z.string(),
+        grant_id: z.string().nullable(),
+        namespace: z.string().nullable(),
+        organisation: z.string().nullable(),
+        subject: z.string().nullable(),
+        path: z.string(),
+        transport: z.string(),
+        kind: z.enum([
+            'publisher',
+            'viewer',
+            'monitor',
+            'stats',
+            'peer'
+        ]),
+        weight_kbps: z.number(),
+        connected_at: z.string(),
+        last_seen_at: z.string(),
+        live: z.boolean()
+    }))
+});
+
+export const UsageSchema = z.object({
+    month: z.string(),
+    organisations: z.array(z.object({
+        namespace: z.string(),
+        organisation: z.string(),
+        bytes_sent: z.number(),
+        bytes_received: z.number(),
+        minutes: z.number(),
+        sessions: z.number()
+    }))
+});
+
+export const QuotaSchema = z.object({
+    quotas: z.array(z.object({
+        namespace: z.string(),
+        organisation: z.string(),
+        max_sessions: z.number().nullable(),
+        max_monthly_bytes: z.number().nullable(),
+        used: z.object({
+            sessions: z.number(),
+            monthly_bytes: z.number()
+        }),
+        updated_at: z.string(),
+        updated_by: z.string()
+    }))
+});
+
+export const IdentitySchema = z.object({
+    identity: z.string(),
+    kind: z.enum([
+        'user',
+        'service',
+        'development'
+    ])
+});
+
+export const ConsumerSchema = z.object({
+    consumers: z.array(z.object({
+        namespace: z.string(),
+        created_at: z.string(),
+        updated_at: z.string(),
+        updated_by: z.string(),
+        suspended_at: z.string().nullable()
+    }))
+});
+
+export const RelaySchema = z.object({
+    relays: z.array(z.object({
+        node: z.string(),
+        url: z.string(),
+        latitude: z.number(),
+        longitude: z.number(),
+        capacity_kbps: z.number(),
+        soft_budget_kbps: z.number(),
+        hard_budget_kbps: z.number(),
+        load_kbps: z.number(),
+        sessions: z.number(),
+        silent: z.boolean(),
+        state: z.enum([
+            'silent',
+            'over_hard',
+            'over_soft',
+            'ok'
+        ])
+    }))
+});
+
 /**
  * The server is ready
  */
@@ -41,22 +133,309 @@ export const PostGrantsExchangeBodySchema = z.object({
     subject: z.string().regex(/^[\x21-\x7e]{1,256}$/).register(z.globalRegistry, {
         description: 'Who the credentials are for, recorded for audit, such as `app:device:42`.'
     }),
+    expires_in: z.int().gte(1).lte(86400),
     requested_capabilities: z.object({
         moq: z.object({
             root: z.string().max(223),
             publish: z.array(z.union([z.literal(''), z.string().max(256)])).max(32),
             subscribe: z.array(z.union([z.literal(''), z.string().max(256)])).max(32),
-            stats: z.boolean().optional().default(false)
+            stats: z.boolean().optional().default(false),
+            kind: z.enum([
+                'publisher',
+                'viewer',
+                'monitor'
+            ]).register(z.globalRegistry, {
+                description: '`publisher` sends media, `viewer` receives it, and `monitor` only checks briefly (what is announced). By default, a capability that may publish is a publisher and any other a viewer. Stats capabilities are always weighed as stats.'
+            }).optional()
         }).optional(),
         iroh: z.object({
             endpoint_id: z.string().regex(/^[0-9a-f]{64}$/),
             action: z.literal('connect')
         }).optional()
     }),
-    expires_in: z.int().gte(1).lte(86400)
+    location: z.object({
+        latitude: z.number().gte(-90).lte(90),
+        longitude: z.number().gte(-180).lte(180)
+    }).register(z.globalRegistry, {
+        description: 'The holder\'s approximate position, in degrees, such as the Cloudflare edge\'s for their request.'
+    }).optional()
 });
 
 /**
  * The issued relay credentials
  */
 export const PostGrantsExchangeResponseSchema = GrantSchema;
+
+export const GetSessionsQuerySchema = z.object({
+    organisation: z.string().regex(/^(?!\.{1,2}$)[A-Za-z0-9._~-]{1,64}$/).optional(),
+    limit: z.int().gte(1).lte(500).optional().default(100)
+});
+
+/**
+ * The namespace's open sessions
+ */
+export const GetSessionsResponseSchema = SessionSchema;
+
+export const GetUsageQuerySchema = z.object({
+    organisation: z.string().regex(/^(?!\.{1,2}$)[A-Za-z0-9._~-]{1,64}$/).optional(),
+    month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional()
+});
+
+/**
+ * Usage per organisation
+ */
+export const GetUsageResponseSchema = UsageSchema;
+
+/**
+ * Quotas per organisation
+ */
+export const GetQuotasResponseSchema = QuotaSchema;
+
+export const PutQuotasByOrganisationBodySchema = z.object({
+    max_sessions: z.int().gte(0).lte(1000000).nullable(),
+    max_monthly_bytes: z.int().gte(0).lte(9007199254740991).nullable()
+});
+
+export const PutQuotasByOrganisationPathSchema = z.object({
+    organisation: z.string().regex(/^(?!\.{1,2}$)[A-Za-z0-9._~-]{1,64}$/)
+});
+
+/**
+ * The organisation's quotas
+ */
+export const PutQuotasByOrganisationResponseSchema = z.object({
+    namespace: z.string(),
+    organisation: z.string(),
+    max_sessions: z.number().nullable(),
+    max_monthly_bytes: z.number().nullable(),
+    used: z.object({
+        sessions: z.number(),
+        monthly_bytes: z.number()
+    }),
+    updated_at: z.string(),
+    updated_by: z.string()
+}).register(z.globalRegistry, {
+    description: 'The organisation\'s quotas'
+});
+
+/**
+ * The administrator
+ */
+export const GetAdminApiIdentityResponseSchema = IdentitySchema;
+
+/**
+ * The consumers
+ */
+export const GetAdminApiConsumersResponseSchema = ConsumerSchema;
+
+export const DeleteAdminApiConsumersByNamespacePathSchema = z.object({
+    namespace: z.string().regex(/^[a-z0-9-]{1,32}$/)
+});
+
+/**
+ * Removed
+ */
+export const DeleteAdminApiConsumersByNamespaceResponseSchema = z.object({
+    deleted: z.literal(true)
+}).register(z.globalRegistry, {
+    description: 'Removed'
+});
+
+export const PatchAdminApiConsumersByNamespaceBodySchema = z.object({
+    suspended: z.boolean()
+});
+
+export const PatchAdminApiConsumersByNamespacePathSchema = z.object({
+    namespace: z.string().regex(/^[a-z0-9-]{1,32}$/)
+});
+
+/**
+ * The consumer
+ */
+export const PatchAdminApiConsumersByNamespaceResponseSchema = z.object({
+    namespace: z.string(),
+    created_at: z.string(),
+    updated_at: z.string(),
+    updated_by: z.string(),
+    suspended_at: z.string().nullable()
+}).register(z.globalRegistry, {
+    description: 'The consumer'
+});
+
+export const PutAdminApiConsumersByNamespaceBodySchema = z.object({
+    token: z.string().min(32).max(512).regex(/^[\x21-\x7e]+$/)
+});
+
+export const PutAdminApiConsumersByNamespacePathSchema = z.object({
+    namespace: z.string().regex(/^[a-z0-9-]{1,32}$/)
+});
+
+/**
+ * The consumer, and whether anything changed
+ */
+export const PutAdminApiConsumersByNamespaceResponseSchema = z.object({
+    consumer: z.object({
+        namespace: z.string(),
+        created_at: z.string(),
+        updated_at: z.string(),
+        updated_by: z.string(),
+        suspended_at: z.string().nullable()
+    }),
+    changed: z.boolean()
+}).register(z.globalRegistry, {
+    description: 'The consumer, and whether anything changed'
+});
+
+export const GetAdminApiGrantsQuerySchema = z.object({
+    namespace: z.string().regex(/^[a-z0-9-]{1,32}$/).optional(),
+    organisation: z.string().regex(/^(?!\.{1,2}$)[A-Za-z0-9._~-]{1,64}$/).optional(),
+    subject: z.string().regex(/^[\x21-\x7e]{1,256}$/).optional(),
+    status: z.enum([
+        'active',
+        'revoked',
+        'expired',
+        'all'
+    ]).optional().default('active'),
+    before: z.string().regex(/^grt_[0-9A-Z]{26}$/).optional(),
+    limit: z.int().gte(1).lte(500).optional().default(100)
+});
+
+/**
+ * The grants
+ */
+export const GetAdminApiGrantsResponseSchema = z.object({
+    grants: z.array(z.object({
+        id: z.string(),
+        namespace: z.string(),
+        organisation: z.string().nullable(),
+        subject: z.string(),
+        moq: z.object({
+            root: z.string(),
+            publish: z.array(z.string()),
+            subscribe: z.array(z.string()),
+            kind: z.enum([
+                'publisher',
+                'viewer',
+                'monitor',
+                'stats',
+                'peer'
+            ]).nullable(),
+            weight_kbps: z.number().nullable(),
+            node: z.string().nullable()
+        }).nullable(),
+        iroh_endpoint_id: z.string().nullable(),
+        issued_at: z.string(),
+        expires_at: z.string(),
+        revoked_at: z.string().nullable(),
+        revoked_by: z.string().nullable()
+    }))
+}).register(z.globalRegistry, {
+    description: 'The grants'
+});
+
+export const PostAdminApiGrantsByIdRevokePathSchema = z.object({
+    id: z.string().regex(/^grt_[0-9A-Z]{26}$/)
+});
+
+/**
+ * Revoked
+ */
+export const PostAdminApiGrantsByIdRevokeResponseSchema = z.object({
+    revoked: z.number()
+}).register(z.globalRegistry, {
+    description: 'Revoked'
+});
+
+export const PostAdminApiGrantsRevokeBodySchema = z.object({
+    namespace: z.string().regex(/^[a-z0-9-]{1,32}$/),
+    organisation: z.string().regex(/^(?!\.{1,2}$)[A-Za-z0-9._~-]{1,64}$/).optional(),
+    subject: z.string().regex(/^[\x21-\x7e]{1,256}$/).optional()
+});
+
+/**
+ * How many were revoked
+ */
+export const PostAdminApiGrantsRevokeResponseSchema = z.object({
+    revoked: z.number()
+}).register(z.globalRegistry, {
+    description: 'How many were revoked'
+});
+
+export const GetAdminApiSessionsQuerySchema = z.object({
+    namespace: z.string().regex(/^[a-z0-9-]{1,32}$/).optional(),
+    organisation: z.string().regex(/^(?!\.{1,2}$)[A-Za-z0-9._~-]{1,64}$/).optional(),
+    node: z.string().min(1).max(64).optional(),
+    limit: z.int().gte(1).lte(500).optional().default(100)
+});
+
+/**
+ * The open sessions
+ */
+export const GetAdminApiSessionsResponseSchema = SessionSchema;
+
+export const GetAdminApiUsageQuerySchema = z.object({
+    namespace: z.string().regex(/^[a-z0-9-]{1,32}$/).optional(),
+    organisation: z.string().regex(/^(?!\.{1,2}$)[A-Za-z0-9._~-]{1,64}$/).optional(),
+    month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional()
+});
+
+/**
+ * Usage per organisation
+ */
+export const GetAdminApiUsageResponseSchema = UsageSchema;
+
+export const GetAdminApiQuotasQuerySchema = z.object({
+    namespace: z.string().regex(/^[a-z0-9-]{1,32}$/).optional()
+});
+
+/**
+ * The quotas
+ */
+export const GetAdminApiQuotasResponseSchema = QuotaSchema;
+
+export const DeleteAdminApiQuotasByNamespaceByOrganisationPathSchema = z.object({
+    namespace: z.string().regex(/^[a-z0-9-]{1,32}$/),
+    organisation: z.string().regex(/^(?!\.{1,2}$)[A-Za-z0-9._~-]{1,64}$/)
+});
+
+/**
+ * Removed
+ */
+export const DeleteAdminApiQuotasByNamespaceByOrganisationResponseSchema = z.object({
+    deleted: z.literal(true)
+}).register(z.globalRegistry, {
+    description: 'Removed'
+});
+
+export const PutAdminApiQuotasByNamespaceByOrganisationBodySchema = z.object({
+    max_sessions: z.int().gte(0).lte(1000000).nullable(),
+    max_monthly_bytes: z.int().gte(0).lte(9007199254740991).nullable()
+});
+
+export const PutAdminApiQuotasByNamespaceByOrganisationPathSchema = z.object({
+    namespace: z.string().regex(/^[a-z0-9-]{1,32}$/),
+    organisation: z.string().regex(/^(?!\.{1,2}$)[A-Za-z0-9._~-]{1,64}$/)
+});
+
+/**
+ * The organisation's quotas
+ */
+export const PutAdminApiQuotasByNamespaceByOrganisationResponseSchema = z.object({
+    namespace: z.string(),
+    organisation: z.string(),
+    max_sessions: z.number().nullable(),
+    max_monthly_bytes: z.number().nullable(),
+    used: z.object({
+        sessions: z.number(),
+        monthly_bytes: z.number()
+    }),
+    updated_at: z.string(),
+    updated_by: z.string()
+}).register(z.globalRegistry, {
+    description: 'The organisation\'s quotas'
+});
+
+/**
+ * The relays
+ */
+export const GetAdminApiRelaysResponseSchema = RelaySchema;
