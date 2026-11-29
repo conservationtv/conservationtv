@@ -307,8 +307,22 @@ function routesStage(input: StageInput): Stage {
     context,
     input.files.map(file => file.path)
   );
-  // A route that is listed only because the file around it changed is dropped from the operations' links below.
   return { ...base(input), kind: 'routes', routes };
+}
+
+/**
+ * A page's stages with each operation linked to its route only where the routes stage shows that route: one in a
+ * changed file whose own lines didn't change isn't drawn there, so the operation says where it is declared instead.
+ */
+function linkedRoutes(stages: readonly Stage[]): Stage[] {
+  const shown = new Set(stages.flatMap(stage => (stage.kind === 'routes' ? stage.routes.map(route => route.id) : [])));
+  return stages.map(stage => {
+    if (stage.kind !== 'operations') return stage;
+    const operations = stage.operations.map(operation =>
+      operation.route && !shown.has(operation.route) ? { ...operation, route: null } : operation
+    );
+    return { ...stage, operations };
+  });
 }
 
 /** The changed units of a page that name a table, as what uses it. */
@@ -386,6 +400,7 @@ function pageOf(reading: Reading, draft: Draft, pages: ReadonlyMap<string, strin
     if (definition.kind === 'exports') return exportsStage(input);
     return { ...base(input), kind: 'code' };
   });
+  const linked = linkedRoutes(stages);
   const depended = workspaceDependencies(project.manifest, new Set(pages.keys()));
   const stored = reading.checkout.files.some(file => file.startsWith(`${project.dir}/drizzle/`));
   return {
@@ -395,7 +410,7 @@ function pageOf(reading: Reading, draft: Draft, pages: ReadonlyMap<string, strin
     description: project.manifest.description ?? null,
     layout: project.layout,
     dependsOn: [...new Set(depended.map(name => pages.get(name) ?? ''))].filter(id => id && id !== project.id),
-    stages: stages.filter(stage => hasContent(stage) || ALWAYS.has(stage.id) || (stage.id === 'database' && stored))
+    stages: linked.filter(stage => hasContent(stage) || ALWAYS.has(stage.id) || (stage.id === 'database' && stored))
   };
 }
 

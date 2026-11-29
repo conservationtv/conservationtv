@@ -15,7 +15,7 @@
 //   REVIEW_URL=http://localhost:6423 pnpm signoff test   upload to a local review tool
 
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { CALLS_FILE, type CallsReport } from './calls.ts';
@@ -276,7 +276,11 @@ function keep(dir: string | undefined, outcome: Outcome): void {
   const folder = path.join(dir, outcome.result.sha, outcome.result.signoff);
   mkdirSync(folder, { recursive: true });
   for (const upload of outcome.uploads ?? []) {
-    if ('body' in upload) writeFileSync(path.join(folder, upload.name), upload.body);
+    // What a report held in memory is written; what it wrote to disk (a screen's shot) is copied beside it.
+    const to = path.join(folder, upload.name);
+    mkdirSync(path.dirname(to), { recursive: true });
+    if ('body' in upload) writeFileSync(to, upload.body);
+    else copyFileSync(upload.path, to);
   }
 }
 

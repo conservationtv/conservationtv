@@ -150,6 +150,8 @@ function ask(brief: string): Promise<PageNotes> {
         reject(error instanceof Error ? error : new Error(String(error)));
       }
     });
+    // An agent that exits before reading the whole brief closes the pipe: that is its failure, not the run's.
+    child.stdin.on('error', reject);
     child.stdin.end(brief);
   });
 }
