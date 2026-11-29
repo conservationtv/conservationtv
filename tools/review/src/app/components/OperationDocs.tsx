@@ -2,7 +2,13 @@ import { ToggleGroup, ToggleGroupItem } from '@conservationtv/ui/components/togg
 import { useState, type FC } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import type { OperationDoc, OperationDocs, ParameterDoc, ResponseDoc, SchemaNode } from '../../shared/operation.ts';
+import type {
+  OperationDoc,
+  OperationDocs,
+  ParameterDoc,
+  ResponseDoc,
+  SchemaNode
+} from '@conservationtv/runner/operation-docs';
 import type { ContractChange } from '../../shared/review.ts';
 import { constraints, fieldsOf, markOf, objectVariants, signature, typeLabel, type Mark } from '../schemas.ts';
 

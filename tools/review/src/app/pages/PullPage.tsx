@@ -8,6 +8,7 @@ import { pullQueries } from '../api.ts';
 import { Account } from '../components/Account.tsx';
 import { Avatar, RelativeTime, StateBadge } from '../components/common.tsx';
 import { ConversationView } from '../components/ConversationView.tsx';
+import { GuideView } from '../components/guide/GuideView.tsx';
 import { ReviewView } from '../components/ReviewView.tsx';
 import { StackBar } from '../components/StackBar.tsx';
 import { WeightBar } from '../components/WeightBar.tsx';
@@ -85,6 +86,9 @@ const PullHeader: FC<PullHeaderProps> = ({ review, tab }) => {
           <Link to={`/pr/${pull.number}`} className={tab === 'conversation' ? 'tab active' : 'tab'}>
             Conversation <TabCount>{comments}</TabCount>
           </Link>
+          <Link to={`/pr/${pull.number}/guide`} className={tab === 'guide' ? 'tab active' : 'tab'}>
+            Guide
+          </Link>
           <Link to={`/pr/${pull.number}/files`} className={tab === 'files' ? 'tab active' : 'tab'}>
             Review <TabCount>{review.files.length} files</TabCount>
           </Link>
@@ -96,12 +100,12 @@ const PullHeader: FC<PullHeaderProps> = ({ review, tab }) => {
   );
 };
 
-export type Tab = 'conversation' | 'files';
+export type Tab = 'conversation' | 'guide' | 'files';
 
 interface PullPageProps {
   number: number;
   tab: Tab;
-  /** The topic shown on the files tab. */
+  /** The page shown on the guide tab, or the topic shown on the files tab. */
   chapter: string | undefined;
 }
 
@@ -125,14 +129,12 @@ export const PullPage: FC<PullPageProps> = ({ number, tab, chapter }) => {
     );
   }
   return (
-    <div className={tab === 'files' ? 'shell files-shell' : 'shell'}>
+    <div className={tab === 'conversation' ? 'shell' : 'shell files-shell'}>
       <PullHeader review={data} tab={tab} />
       {/* Keyed by number: folds and viewed files belong to one pull request, not the next one in its stack. */}
-      {tab === 'files' ? (
-        <ReviewView key={number} review={data} chapter={chapter} />
-      ) : (
-        <ConversationView review={data} />
-      )}
+      {tab === 'files' ? <ReviewView key={number} review={data} chapter={chapter} /> : null}
+      {tab === 'guide' ? <GuideView key={number} review={data} pageId={chapter} /> : null}
+      {tab === 'conversation' ? <ConversationView review={data} /> : null}
     </div>
   );
 };

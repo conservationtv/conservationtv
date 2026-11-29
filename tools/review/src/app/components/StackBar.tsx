@@ -20,7 +20,7 @@ export const StackBar: FC<StackBarProps> = ({ stack, current, tab }) => {
         {stack.map(entry => (
           <li key={entry.number} className={entry.number === current ? 'current' : undefined}>
             <StateBadge state={entry.state} compact />
-            <Link to={`/pr/${entry.number}${tab === 'files' ? '/files' : ''}`} title={entry.title}>
+            <Link to={`/pr/${entry.number}${tab === 'conversation' ? '' : `/${tab}`}`} title={entry.title}>
               <span className="muted">#{entry.number}</span> {entry.title}
             </Link>
           </li>

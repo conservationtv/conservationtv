@@ -51,7 +51,7 @@ interface GutterContext {
 }
 
 /** What has happened to an entry since the chapter opened. */
-interface EntryState {
+export interface EntryState {
   folded?: boolean;
   /** The whole diff, for a file GitHub did not inline. */
   full?: FileDiffMetadata;
@@ -290,7 +290,7 @@ const EntryTitle: FC<EntryTitleProps> = ({ entry }) => {
 };
 
 /** An entry's header, drawn here so its line counts are GitHub's even when its diff has not been loaded. */
-const EntryHeader: FC<EntryHeaderProps> = ({ entry, folded, state, viewed, url, onToggle, onViewed }) => (
+export const EntryHeader: FC<EntryHeaderProps> = ({ entry, folded, state, viewed, url, onToggle, onViewed }) => (
   <div className={`file-header cat-${entry.category}${viewed ? ' viewed' : ''}`}>
     <button type="button" className="file-toggle" onClick={onToggle} aria-expanded={!folded}>
       <span className="chevron" aria-hidden>

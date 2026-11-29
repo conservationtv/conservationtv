@@ -11,10 +11,17 @@ import {
   type ReviewRequest
 } from '../shared/actions.ts';
 import { CALLS_FILE, CALLS_REPORT, CallsReportSchema } from '@conservationtv/runner/calls';
+import {
+  GUIDE_FILE,
+  GUIDE_REPORT,
+  GuideNotesSchema,
+  GuideReportSchema,
+  NOTES_FILE
+} from '@conservationtv/runner/guide';
 import { RunResultsSchema } from '@conservationtv/runner/results';
 import { SCENARIOS_FILE, SCENARIOS_REPORT, ScenarioReportSchema } from '@conservationtv/runner/scenarios';
 import { DeploysSchema } from '../shared/deploys.ts';
-import { OperationDocsSchema } from '../shared/operation.ts';
+import { OperationDocsSchema } from '@conservationtv/runner/operation-docs';
 import { ApiErrorSchema, PullListSchema, ReviewSchema } from '../shared/review.ts';
 
 /** The API's own explanation of a failure, else its status. */
@@ -101,6 +108,35 @@ export const callsQuery = (sha: string) =>
       if (!response.ok) throw await failure(response);
       return CallsReportSchema.parse(await response.json());
     },
+    staleTime: Infinity
+  });
+
+/** A file of the guide report at a commit (tools/runner), or null when none was uploaded. */
+async function guideFile<T extends z.ZodType>(sha: string, file: string, schema: T): Promise<z.output<T> | null> {
+  const response = await fetch(`/api/results/${sha}/${GUIDE_REPORT}/${file}`);
+  if (response.status === 404) return null;
+  if (!response.ok) throw await failure(response);
+  return schema.parse(await response.json());
+}
+
+/** The runner's guide at a commit: the pull request a page per project, each in stages; null when none was made. */
+export const guideQuery = (sha: string) =>
+  queryOptions({
+    queryKey: ['results', sha, GUIDE_REPORT] as const,
+    queryFn: () => guideFile(sha, GUIDE_FILE, GuideReportSchema),
+    staleTime: Infinity
+  });
+
+/** A file the guide report uploaded beside it at a commit, such as a screen's shot, by its path in the report. */
+export function guideFileUrl(sha: string, file: string): string {
+  return `/api/results/${sha}/${GUIDE_REPORT}/${file.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+/** What an agent wrote about the guide at a commit; null when none was asked to. */
+export const notesQuery = (sha: string) =>
+  queryOptions({
+    queryKey: ['results', sha, GUIDE_REPORT, 'notes'] as const,
+    queryFn: () => guideFile(sha, NOTES_FILE, GuideNotesSchema),
     staleTime: Infinity
   });
 
