@@ -1612,6 +1612,9 @@ importers:
       '@babel/types':
         specifier: 7.29.8
         version: 7.29.8
+      '@conservationtv/versioned-api':
+        specifier: workspace:*
+        version: link:../../packages/versioned-api
       zod:
         specifier: 'catalog:'
         version: 4.6.2

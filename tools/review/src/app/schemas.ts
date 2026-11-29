@@ -1,4 +1,4 @@
-import type { SchemaNode } from '../shared/operation.ts';
+import type { SchemaNode } from '@conservationtv/runner/operation-docs';
 
 // Reading JSON Schemas as documentation: a type as a reader writes it, the limits on a value, and how one field
 // differs from the same field before.

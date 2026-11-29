@@ -24,10 +24,10 @@ import { git } from './workspace.ts';
 // by commit, as every pull request against it shares it. The report directory (report.json and its images) is what is
 // uploaded; the review tool draws it from report.json.
 
-const WEB = 'apps/studio/web';
-const SCENARIOS = 'apps/studio/scenarios';
+export const WEB = 'apps/studio/web';
+export const SCENARIOS = 'apps/studio/scenarios';
 /** Built web apps, by commit: a merge base is built once for every pull request on it. */
-const BUILDS = path.join(homedir(), '.cache', 'conservationtv', 'studio-web');
+export const BUILDS = path.join(homedir(), '.cache', 'conservationtv', 'studio-web');
 /** The merge base's screenshots, by the base and what they were captured with: reused until either changes. */
 const BASE_SHOTS = path.join(homedir(), '.cache', 'conservationtv', 'studio-scenarios');
 /** How long a cached build or base capture is kept unused. */
@@ -52,7 +52,7 @@ const CAPTURED_WITH = [
 /** Pages captured at once: most of the machine's cores, from 4 to 12 (each is a browser page and its requests). */
 const CONCURRENCY = Math.min(12, Math.max(4, availableParallelism() - 2));
 /** Runs a command to completion, its output shown as it goes; fails with the command when it does. */
-function run(command: string, args: readonly string[], cwd: string): void {
+export function run(command: string, args: readonly string[], cwd: string): void {
   const result = spawnSync(command, args, {
     cwd,
     stdio: ['ignore', 'inherit', 'inherit'],
@@ -62,7 +62,7 @@ function run(command: string, args: readonly string[], cwd: string): void {
 }
 
 /** A worktree of a commit with the packages `filters` name installed from its own lockfile. */
-function installedWorktree(root: string, commit: string, filters: readonly string[]): string {
+export function installedWorktree(root: string, commit: string, filters: readonly string[]): string {
   const dir = mkdtempSync(path.join(tmpdir(), 'scenarios-'));
   git(root, ['worktree', 'add', '--detach', '--quiet', dir, commit]);
   const filterArgs = filters.flatMap(filter => ['--filter', filter]);
@@ -70,12 +70,12 @@ function installedWorktree(root: string, commit: string, filters: readonly strin
   return dir;
 }
 
-function removeWorktree(root: string, dir: string): void {
+export function removeWorktree(root: string, dir: string): void {
   spawnSync('git', ['worktree', 'remove', '--force', dir], { cwd: root });
 }
 
 /** Builds the web app's client bundle in a checkout, and keeps it under the commit's cache entry. */
-function buildWeb(checkout: string, commit: string): string {
+export function buildWeb(checkout: string, commit: string): string {
   run(path.join(checkout, WEB, 'node_modules', '.bin', 'react-router'), ['build'], path.join(checkout, WEB));
   const cached = path.join(BUILDS, commit);
   mkdirSync(BUILDS, { recursive: true });

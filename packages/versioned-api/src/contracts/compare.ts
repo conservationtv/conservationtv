@@ -68,7 +68,12 @@ interface Resolved {
 
 /** Resolve schema references without confusing property names or literal data with OpenAPI keywords. */
 class ContractCanonicalizer {
-  constructor(private readonly document: ReleaseDocument) {}
+  // A plain field, not a parameter property: the runner imports this file as Node runs it, with its types stripped.
+  private readonly document: ReleaseDocument;
+
+  constructor(document: ReleaseDocument) {
+    this.document = document;
+  }
 
   private resolve(value: ReleaseDocument, state: CanonicalState): Resolved {
     // References inside maps or literal data are ordinary property values. Cycles retain a stable reference marker.

@@ -1,0 +1,1525 @@
+/*
+ * The guide tab (src/app/components/guide): a rail of pages beside one long page, read top to bottom. The page's
+ * headings stack as it scrolls (the stage, then the file under it), so wherever the reader is, what they are in is
+ * named at the top. Imported into the components layer by styles.css, so utilities still win.
+ */
+
+.guide {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+
+  /* How tall the two headings that stay in view are: a file's sits under its stage's. */
+  --stage-head: 44px;
+}
+
+.guide-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+}
+
+.guide-scroll {
+  min-height: 0;
+  height: 100%;
+  overflow: auto;
+  scroll-padding-top: 0;
+}
+
+.guide-page {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 1.75rem 6rem;
+}
+
+/* The rail */
+
+.guide-rail {
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  padding: 0.75rem 0.5rem;
+  font-size: 13px;
+}
+
+.guide-rail > ol {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.guide-rail-page {
+  border-radius: 8px;
+  padding-bottom: 2px;
+}
+
+.guide-rail-page-current {
+  background: var(--muted);
+  padding-bottom: 6px;
+}
+
+.guide-rail-page-link {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.6rem 0.3rem;
+  color: var(--foreground);
+  border-radius: 8px;
+}
+
+.guide-rail-page-link:hover {
+  text-decoration: none;
+  background: var(--muted);
+}
+
+.guide-rail-page-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.guide-rail-page-current .guide-rail-page-name {
+  font-weight: 650;
+}
+
+.guide-rail-count {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+
+/* How much of a page is viewed, as a hairline under its name. */
+.guide-rail-meter {
+  display: block;
+  height: 2px;
+  margin: 0 0.6rem;
+  border-radius: 2px;
+  background: color-mix(in oklch, var(--border), transparent 30%);
+  overflow: hidden;
+}
+
+.guide-rail-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--success);
+  transition: width 0.2s;
+}
+
+.guide-rail-stages {
+  margin-top: 6px;
+  padding: 0 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.guide-rail-stage {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.28rem 0.45rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  color: var(--foreground);
+}
+
+.guide-rail-stage:hover {
+  background: color-mix(in oklch, var(--foreground) 6%, transparent);
+}
+
+.guide-rail-current {
+  background: var(--background);
+  box-shadow: 0 0 0 1px var(--border);
+  font-weight: 600;
+}
+
+.guide-rail-empty {
+  color: var(--muted-foreground);
+}
+
+.guide-rail-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A stage's number, wherever the stage is named. */
+.guide-stage-number {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--foreground) 9%, transparent);
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The top of a page */
+
+.guide-page-head {
+  padding: 2rem 0 1.5rem;
+}
+
+.guide-eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.guide-page-head h2 {
+  margin: 0.2rem 0 0.4rem;
+  font-size: 1.75rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+
+.guide-page-head h2 code {
+  margin-left: 0.4rem;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--muted-foreground);
+}
+
+.guide-page-description {
+  max-width: 78ch;
+  font-size: 15px;
+  color: color-mix(in oklch, var(--foreground) 78%, var(--background));
+}
+
+.guide-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+  margin: 1.1rem 0 1.25rem;
+}
+
+.guide-stat dt {
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+
+.guide-stat dd {
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.guide-outline {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 0.5rem;
+}
+
+.guide-outline button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.55rem;
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+  text-align: left;
+  cursor: pointer;
+}
+
+.guide-outline button:hover {
+  border-color: var(--border-strong);
+  background: var(--muted);
+}
+
+.guide-outline .guide-stage-number {
+  grid-row: span 2;
+  align-self: center;
+}
+
+.guide-outline-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.guide-outline-summary {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.guide-outline-empty button {
+  border-style: dashed;
+  background: none;
+}
+
+.guide-outline-empty .guide-outline-title {
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+
+.guide-page-foot {
+  margin-top: 3rem;
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 550;
+}
+
+/* A stage */
+
+.guide-stage {
+  margin-top: 2.25rem;
+}
+
+.guide-stage-head {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  height: var(--stage-head);
+  margin: 0 -0.5rem;
+  padding: 0 0.5rem;
+  background: var(--background);
+  border-bottom: 1px solid var(--border);
+}
+
+.guide-stage-head h3 {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.005em;
+}
+
+.guide-stage-summary {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+.guide-stage-progress {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+
+.guide-stage-done {
+  color: var(--success);
+}
+
+.guide-stage-empty {
+  margin-top: 1.25rem;
+}
+
+.guide-stage-empty .guide-stage-head {
+  position: static;
+  border-bottom-style: dashed;
+  color: var(--muted-foreground);
+}
+
+.guide-stage-empty h3 {
+  font-weight: 500;
+}
+
+.guide-stage-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding-top: 0.9rem;
+}
+
+.guide-stage-blurb {
+  max-width: 82ch;
+  font-size: 13.5px;
+  color: var(--muted-foreground);
+}
+
+/* Anything linked to lands below the stage's heading. */
+.guide-stage,
+.guide-card,
+.guide-route,
+.guide-file,
+.guide-migration {
+  scroll-margin-top: calc(var(--stage-head) + 8px);
+}
+
+.guide-stage {
+  scroll-margin-top: 0;
+}
+
+/* Files */
+
+.guide-files,
+.guide-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.guide-files {
+  gap: 1.25rem;
+}
+
+.guide-group-name {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin-top: 0.35rem;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+
+.guide-group-name code {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--foreground);
+}
+
+.guide-file {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  /* Clipped to its corners without becoming what its header sticks to. */
+  overflow: clip;
+  background: var(--background);
+}
+
+.guide-file-head {
+  position: sticky;
+  top: var(--stage-head);
+  z-index: 20;
+}
+
+.guide-file-open .guide-file-head {
+  border-bottom: 1px solid var(--border);
+}
+
+.guide-units {
+  display: grid;
+  grid-template-columns: auto max-content minmax(0, 1fr);
+  column-gap: 0.55rem;
+  row-gap: 2px;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in oklch, var(--muted) 45%, var(--background));
+  font-size: 12.5px;
+}
+
+/* Each unit is a row of the list's own columns, so every unit's name and facts line up. */
+.guide-unit {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: baseline;
+  min-height: 22px;
+}
+
+.guide-units-more {
+  grid-column: 1 / -1;
+}
+
+.guide-dot {
+  align-self: start;
+  margin-top: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+}
+
+.guide-unit-name {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.guide-unit-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 1rem;
+  color: var(--muted-foreground);
+}
+
+.guide-fact {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.guide-user {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+}
+
+.guide-user + .guide-user::before {
+  content: '·';
+  margin-right: 0.3rem;
+  color: var(--muted-foreground);
+}
+
+.guide-user-link,
+.guide-jump,
+.guide-more {
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  color: var(--primary);
+}
+
+.guide-user-link:hover,
+.guide-jump:hover,
+.guide-more:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.guide-jump {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.guide-more {
+  font-size: 12px;
+}
+
+.guide-chip {
+  display: inline-block;
+  padding: 0 0.4rem;
+  border-radius: 5px;
+  background: color-mix(in oklch, var(--foreground) 7%, transparent);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--foreground);
+  white-space: nowrap;
+}
+
+/* An operation this pull request changes, in the colour contracts have everywhere. */
+.guide-chip-link {
+  background: color-mix(in oklch, var(--cat-contract) 13%, transparent);
+  color: var(--cat-contract);
+}
+
+.guide-chip-link:hover {
+  text-decoration: none;
+  background: color-mix(in oklch, var(--cat-contract) 22%, transparent);
+}
+
+.guide-chip-link .text-muted-foreground {
+  color: inherit;
+  opacity: 0.7;
+}
+
+.guide-changed-calls {
+  align-items: center;
+  color: var(--muted-foreground);
+}
+
+.guide-tag {
+  margin-left: 0.5rem;
+  padding: 0 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+/* How a change is marked */
+
+.guide-badge {
+  flex: none;
+  display: inline-block;
+  padding: 0 0.45rem;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.7;
+  white-space: nowrap;
+}
+
+.guide-badge-added {
+  background: color-mix(in oklch, var(--success) 14%, transparent);
+  color: var(--success);
+}
+
+.guide-badge-changed {
+  background: color-mix(in oklch, var(--warning) 16%, transparent);
+  color: var(--warning);
+}
+
+.guide-badge-removed {
+  background: color-mix(in oklch, var(--destructive) 13%, transparent);
+  color: var(--destructive);
+}
+
+.guide-method {
+  flex: none;
+  min-width: 3.4rem;
+  text-align: center;
+  padding: 0 0.35rem;
+  border-radius: 5px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.7;
+  color: var(--muted-foreground);
+  background: color-mix(in oklch, var(--foreground) 8%, transparent);
+}
+
+.guide-method-get {
+  color: var(--cat-source);
+  background: color-mix(in oklch, var(--cat-source) 13%, transparent);
+}
+
+.guide-method-post {
+  color: var(--success);
+  background: color-mix(in oklch, var(--success) 13%, transparent);
+}
+
+.guide-method-patch,
+.guide-method-put {
+  color: var(--warning);
+  background: color-mix(in oklch, var(--warning) 15%, transparent);
+}
+
+.guide-method-delete {
+  color: var(--destructive);
+  background: color-mix(in oklch, var(--destructive) 12%, transparent);
+}
+
+.guide-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.guide-release {
+  color: var(--muted-foreground);
+}
+
+.guide-release-broken {
+  color: var(--destructive);
+  font-weight: 600;
+}
+
+/* Cards: an operation, an export */
+
+.guide-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: clip;
+  background: var(--background);
+}
+
+.guide-card-attention {
+  border-color: color-mix(in oklch, var(--destructive) 45%, var(--border));
+}
+
+.guide-card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 42px;
+  padding: 0.4rem 0.9rem;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in oklch, var(--muted) 60%, var(--background));
+}
+
+.guide-card-id {
+  flex: none;
+  margin-left: auto;
+  padding-left: 1rem;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.guide-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  padding: 0.9rem;
+}
+
+.guide-card-title {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.005em;
+}
+
+.guide-consequence {
+  margin-top: -0.55rem;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+.guide-consequence-attention {
+  color: var(--destructive);
+}
+
+.guide-call {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.guide-call-asks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+@media (max-width: 1280px) {
+  .guide-call-asks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.guide-panel {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: clip;
+}
+
+.guide-panel > figcaption {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.2rem 0.7rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+/* What comes back can run long: it is read in a window of its own rather than pushing the page down. */
+.guide-answer {
+  max-height: 21rem;
+  overflow: auto;
+}
+
+.guide-panel-empty {
+  padding: 0.5rem 0.7rem;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.guide-failures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.1rem;
+  padding: 0.45rem 0.7rem;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.guide-failures li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.guide-facts {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  gap: 0.45rem 0.75rem;
+  font-size: 13px;
+}
+
+.guide-facts dt {
+  color: var(--muted-foreground);
+}
+
+.guide-usages {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.guide-usage-where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.guide-usage-code {
+  margin-top: 0.2rem;
+  padding: 0.35rem 0.6rem;
+  border-left: 2px solid var(--border-strong);
+  background: color-mix(in oklch, var(--muted) 55%, var(--background));
+  border-radius: 0 6px 6px 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-x: auto;
+}
+
+.guide-fold {
+  border-top: 1px solid var(--border);
+  margin: 0 -0.9rem -0.9rem;
+  padding: 0;
+}
+
+.guide-fold + .guide-fold {
+  margin-top: -0.8rem;
+}
+
+.guide-fold > summary {
+  padding: 0.5rem 0.9rem;
+  font-size: 13px;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.guide-fold > summary:hover {
+  color: var(--foreground);
+}
+
+.guide-fold[open] > summary {
+  color: var(--foreground);
+  font-weight: 550;
+}
+
+.guide-fold > :not(summary) {
+  padding: 0 0.9rem 0.9rem;
+}
+
+.guide-signature {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: clip;
+}
+
+.guide-signature-more {
+  padding: 0.2rem 0.7rem;
+  border-top: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+}
+
+/* Every operation in a line each */
+
+.guide-index {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: clip;
+  font-size: 12.5px;
+}
+
+.guide-index tr {
+  cursor: pointer;
+}
+
+.guide-index tr:hover {
+  background: var(--muted);
+}
+
+.guide-index td {
+  padding: 0.3rem 0.6rem;
+  border-top: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.guide-index tr:first-child td {
+  border-top: 0;
+}
+
+.guide-index td:first-child {
+  width: 1%;
+}
+
+.guide-index td:nth-child(2) {
+  width: 1%;
+  padding-left: 0;
+}
+
+.guide-index-path {
+  max-width: 0;
+  width: 46%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.guide-index-id,
+.guide-index-uses {
+  color: var(--muted-foreground);
+}
+
+.guide-index-uses {
+  text-align: right;
+}
+
+.guide-attention {
+  display: flex;
+  gap: 0.6rem;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid color-mix(in oklch, var(--destructive) 40%, var(--border));
+  border-radius: 10px;
+  background: color-mix(in oklch, var(--destructive) 6%, var(--background));
+  font-size: 13px;
+  color: var(--destructive);
+}
+
+.guide-attention p {
+  color: var(--foreground);
+}
+
+.guide-generated {
+  border: 1px dashed var(--border-strong);
+  border-radius: 10px;
+}
+
+.guide-generated > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.85rem;
+  font-size: 13px;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.guide-generated > summary > span:first-child {
+  flex: 1;
+}
+
+.guide-generated > summary strong {
+  color: var(--foreground);
+}
+
+.guide-generated[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0 0.6rem 0.6rem;
+}
+
+.guide-generated[open] > summary {
+  padding-inline: 0.25rem;
+}
+
+.guide-generated-proof {
+  display: flex;
+  gap: 0.4rem;
+  padding: 0 0.25rem 0.25rem;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+
+/* Routes */
+
+.guide-routes {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: clip;
+}
+
+.guide-route {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.6rem 0.8rem;
+}
+
+.guide-route + .guide-route {
+  border-top: 1px solid var(--border);
+}
+
+.guide-route-head {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.guide-route-removed .guide-path {
+  text-decoration: line-through;
+  color: var(--muted-foreground);
+}
+
+.guide-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.guide-step {
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.guide-step code {
+  font-size: 11.5px;
+}
+
+.guide-step-added {
+  border-color: var(--success);
+  background: color-mix(in oklch, var(--success) 10%, transparent);
+}
+
+.guide-step-removed {
+  border-color: var(--destructive);
+  background: color-mix(in oklch, var(--destructive) 8%, transparent);
+  text-decoration: line-through;
+  color: var(--muted-foreground);
+}
+
+.guide-step-handler {
+  border-color: transparent;
+  background: var(--foreground);
+  color: var(--background);
+  font-weight: 600;
+}
+
+.guide-step-arrow {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  color: var(--muted-foreground);
+}
+
+.guide-route-calls {
+  margin: 0;
+  border: 0;
+}
+
+.guide-route-calls > summary {
+  padding: 0;
+  font-size: 12px;
+}
+
+.guide-route-calls > :not(summary) {
+  margin-top: 0.4rem;
+  padding: 0;
+}
+
+/* Tables of what changed: dependencies, environment, scripts */
+
+.guide-ledger {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: clip;
+  font-size: 13px;
+}
+
+.guide-ledger caption {
+  padding: 0 0 0.3rem 0.1rem;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+.guide-ledger td {
+  padding: 0.4rem 0.7rem;
+  border-top: 1px solid var(--border);
+  vertical-align: baseline;
+}
+
+.guide-ledger tr:first-child td {
+  border-top: 0;
+}
+
+.guide-ledger td:first-child {
+  width: 1%;
+}
+
+.guide-was {
+  display: block;
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+}
+
+/* Screens */
+
+.guide-screens {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: clip;
+}
+
+.guide-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.6rem 0.8rem;
+}
+
+.guide-screen + .guide-screen {
+  border-top: 1px solid var(--border);
+}
+
+.guide-screen-head {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.guide-screen-layouts {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.guide-screen-calls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.4rem;
+  font-size: 12px;
+}
+
+/* A screen's shot: a window onto the top of the page, opened full size when clicked. */
+.guide-shots {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0.35rem 0;
+}
+
+.guide-shot {
+  margin: 0;
+}
+
+.guide-shot a {
+  display: block;
+  max-height: 34rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--muted);
+}
+
+.guide-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.guide-shot figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.6rem;
+  padding-top: 0.3rem;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.guide-shot-issue {
+  color: var(--warning);
+}
+
+/* Database */
+
+.guide-migration {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--border);
+}
+
+.guide-migration-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 0.9rem;
+  font-size: 13px;
+}
+
+.guide-migration-head h4 {
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.guide-migration-head h4 code {
+  margin-left: 0.25rem;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+
+.guide-flagged {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid color-mix(in oklch, var(--warning) 45%, var(--border));
+  border-radius: 10px;
+  background: color-mix(in oklch, var(--warning) 7%, var(--background));
+  font-size: 13px;
+}
+
+.guide-flagged li {
+  display: flex;
+  gap: 0.55rem;
+  color: var(--warning);
+}
+
+.guide-flagged li > div {
+  min-width: 0;
+  color: var(--foreground);
+}
+
+.guide-flagged-sql {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 12px;
+  line-height: 1.5;
+  color: color-mix(in oklch, var(--foreground) 80%, var(--background));
+  overflow-wrap: anywhere;
+}
+
+.guide-tables {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(430px, 1fr));
+  gap: 0.6rem;
+  align-items: start;
+}
+
+.guide-table {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: clip;
+  font-size: 12.5px;
+}
+
+.guide-table-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.7rem;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in oklch, var(--muted) 60%, var(--background));
+}
+
+.guide-table-name {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.guide-columns {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.guide-columns td {
+  padding: 0.18rem 0.7rem;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+}
+
+.guide-columns td:first-child {
+  color: var(--foreground);
+  font-weight: 550;
+}
+
+.guide-columns tr:first-child td {
+  padding-top: 0.45rem;
+}
+
+.guide-columns tr:last-child td {
+  padding-bottom: 0.45rem;
+}
+
+.guide-column-removed td:first-child {
+  text-decoration: line-through;
+  color: var(--destructive);
+}
+
+.guide-constraints {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.45rem 0.7rem;
+  border-top: 1px solid var(--border);
+}
+
+.guide-constraints li {
+  display: grid;
+  grid-template-columns: 5.8rem minmax(0, 1fr);
+  gap: 0.5rem;
+  align-items: baseline;
+}
+
+.guide-constraints code {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.guide-constraint-kind {
+  font-size: 11px;
+  color: var(--muted-foreground);
+  background: none;
+}
+
+.guide-table-users {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.3rem;
+  padding: 0.45rem 0.7rem;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.guide-against {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: clip;
+}
+
+.guide-against-note {
+  padding: 0.5rem 0.75rem;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+.guide-against .guide-against-note {
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in oklch, var(--muted) 45%, var(--background));
+}
+
+/* What an agent said: ordinary text, read like the rest of the page. */
+
+.guide-note {
+  max-width: 92ch;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.guide-note .markdown > :first-child {
+  margin-top: 0;
+}
+
+.guide-note .markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.guide-file > .guide-note {
+  max-width: none;
+  padding: 0.6rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+/* A phone: the rail gives way to the page. */
+@media (max-width: 900px) {
+  .guide-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .guide-rail {
+    display: none;
+  }
+
+  .guide-page {
+    padding-inline: 0.75rem;
+  }
+
+  /*
+   * The operations index: each row becomes two lines that fit the screen, its change, method and path, then its id,
+   * release and callers, rather than one line the page scrolls sideways for.
+   */
+  .guide-index,
+  .guide-index tbody {
+    display: block;
+  }
+
+  .guide-index tr {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      'change method path'
+      'id id id'
+      'release release uses';
+    column-gap: 0.45rem;
+    row-gap: 0.15rem;
+    padding: 0.45rem 0.6rem;
+    border-top: 1px solid var(--border);
+  }
+
+  .guide-index tr:first-child {
+    border-top: 0;
+  }
+
+  .guide-index td,
+  .guide-index td:nth-child(2) {
+    width: auto;
+    max-width: none;
+    padding: 0;
+    border-top: 0;
+    min-width: 0;
+  }
+
+  .guide-index td:nth-child(1) {
+    grid-area: change;
+  }
+
+  .guide-index td:nth-child(2) {
+    grid-area: method;
+  }
+
+  .guide-index-path {
+    grid-area: path;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .guide-index-id {
+    grid-area: id;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .guide-index td:nth-child(5) {
+    grid-area: release;
+  }
+
+  .guide-index-uses {
+    grid-area: uses;
+  }
+
+  .guide-index-path code {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* A route's steps wrap within the screen, a long validator over two lines rather than off its edge. */
+  .guide-step {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  /* A handler's calls scroll sideways inside their own box, never the page. */
+  .guide-route,
+  .guide-route-calls,
+  .guide-route-calls > :not(summary) {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  /* A changed unit's name over its facts, each fact wrapping onto as many lines as its users need. */
+  .guide-units {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .guide-unit-facts {
+    grid-column: 2;
+  }
+
+  .guide-fact,
+  .guide-user {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .guide-chip {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  /* Dependencies, environment and scripts: each row's cells wrap onto further lines instead of widening the page. */
+  .guide-ledger,
+  .guide-ledger tbody {
+    display: block;
+  }
+
+  .guide-ledger caption {
+    display: block;
+  }
+
+  .guide-ledger tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.2rem 0.6rem;
+    padding: 0.4rem 0.7rem;
+    border-top: 1px solid var(--border);
+  }
+
+  .guide-ledger tr:first-child {
+    border-top: 0;
+  }
+
+  .guide-ledger td,
+  .guide-ledger td:first-child {
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    border-top: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* A migration's tables one to a row, each scrolling its own columns sideways if it must. */
+  .guide-tables {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .guide-table {
+    overflow-x: auto;
+  }
+
+  /* An operation's heading wraps, its id under its path, rather than pushing the card wider than the screen. */
+  .guide-card-head,
+  .guide-route-head,
+  .guide-screen-head {
+    flex-wrap: wrap;
+  }
+
+  .guide-card-id {
+    margin-left: 0;
+    padding-left: 0;
+    flex-basis: 100%;
+    overflow-wrap: anywhere;
+  }
+}

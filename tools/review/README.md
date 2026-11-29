@@ -18,6 +18,7 @@ requests around it. Nothing is written back; replies link to GitHub.
 | ------------------------ | -------------------------------------------------------------------------------------------- |
 | `/`                      | Open pull requests, each stack's members together, and the recently closed ones              |
 | `/pr/<number>`           | Its description and conversation, merge state and signoffs, contract changes                 |
+| `/pr/<number>/guide`     | The change a page per project, each one long page in stages; `/guide/<page>` for one of them |
 | `/pr/<number>/files`     | The change as topics, each with its calls, contract, migration, generated output and threads |
 | `/pr/<number>/files/all` | Every changed file as a tree: source code open, generated files folded                       |
 | `/results/<commit>`      | The signoffs and reports run at a commit, and each one's log                                 |
@@ -84,6 +85,29 @@ The files tab's **Screens** (and a card beside the conversation) draw the runner
 generated worlds (`apps/studio/scenarios`), light and dark, at the merge base and the head, each shot compared. They
 lead with what changed most, then what has issues; a shot opens large as it was, as it is, and as the changed pixels,
 with everything noted on the page. The images are served from the results bucket like any run's files.
+
+## Guide
+
+The guide tab draws the runner's guide report (`pnpm signoff guide`, [`tools/runner`](../runner)): the pull request a
+page per project, in the order the projects build on each other, each page one long scroll in stages (what it installs
+and reads from its environment, its operations, routes, services and database; a web app's screens, components and
+hooks; an agent's runtimes). Every changed file is in exactly one stage of one page, so reading each page to its end
+is reading the whole pull request, and a file marked viewed here is viewed everywhere.
+
+- **An operation** is drawn as a client meets it: the SDK call and CLI command that ask for it and what comes back,
+  filled in from its schemas ([`src/app/guide/example.ts`](src/app/guide/example.ts)), each compared with what it was
+  for one that changed; then whether a release has frozen it, the route that serves it, and every call of it in the
+  workspace. A released version changed or retired is said first.
+- **A route** is the steps a request passes through before its handler, with any added or removed marked, and its
+  handler's diffed call tree.
+- **A file** leads with the functions the pull request changed in it: what uses each, the tables it names, the
+  operations it calls. Threads sit on their lines, and lines take comments, as on the files tab.
+- **A migration** is the tables it creates or alters, column by column, the statements that change rows or drop
+  something, and, for the access policies, only what differs from the ones they replace.
+
+The stage's heading, then the file's, stay at the top of the page as it scrolls. An agent's notes, when the report was
+made with `--notes`, are drawn beside what they are of in their own colour, and can be switched off: nothing else on
+the page comes from a model.
 
 ## Topics
 

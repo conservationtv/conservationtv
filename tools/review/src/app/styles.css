@@ -1,4 +1,6 @@
 @import '@conservationtv/ui/globals.css';
+/* The guide tab's own rules, in the components layer with the rest of this file's. */
+@import './guide.css' layer(components);
 
 /* The ui package's globals scan apps/; the review tool's own classes are here. */
 @source '../';

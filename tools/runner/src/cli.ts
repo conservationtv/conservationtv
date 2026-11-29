@@ -7,15 +7,24 @@
 //   pnpm signoff --no-upload        give them without uploading anything
 //   pnpm signoff --no-signoff       run and upload, without giving any
 //   pnpm signoff calls --pr 157     make a report for any pull request, from a worktree of its head
+//   pnpm signoff guide --pr 157     the guide, laid out for reading (made from the calls report)
+//   pnpm signoff guide --notes      and an agent's notes on it (optional: the guide is whole without them)
+//   pnpm signoff guide --no-screens without shooting the web app's changed screens
 //   pnpm signoff scenarios          screenshot the web app at the merge base and the head (made anyway when named)
+//   pnpm signoff guide --out out    also keep what the reports wrote, under out/<commit>/<report>/
 //   REVIEW_URL=http://localhost:6423 pnpm signoff test   upload to a local review tool
 
 import { spawn, spawnSync } from 'node:child_process';
-import { rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { CALLS_FILE } from './calls.ts';
+import { CALLS_FILE, type CallsReport } from './calls.ts';
+import { GUIDE_FILE, NOTES_FILE, type GuideReport } from './guide.ts';
+import { openCheckout } from './guide/checkout.ts';
+import { notesFor, type About } from './guide/notes.ts';
+import { screenShots, type Shot } from './guide/screenshots.ts';
 import { callsReport } from './report-calls.ts';
+import { guideReport } from './report-guide.ts';
 import { filesUnder, scenariosReport } from './report-scenarios.ts';
 import { reports, type Report } from './reports.ts';
 import { LOG_FILE, RESULT_FILE, type RunResult } from './results.ts';
@@ -145,11 +154,70 @@ type Made = Pick<Outcome, 'log' | 'uploads' | 'cleanup'>;
 /** Makes one report at a checkout, against the merge base. */
 type Maker = (root: string, sha: string, base: string) => Promise<Made>;
 
+/** The calls report of a commit, kept once made: the guide is built from it too. */
+const madeCalls = new Map<string, Promise<CallsReport>>();
+
+function callsAt(root: string, sha: string, base: string): Promise<CallsReport> {
+  const made = madeCalls.get(sha) ?? callsReport(root, sha, base);
+  madeCalls.set(sha, made);
+  return made;
+}
+
 /** The calls report: the changed units and every use of them, as calls.json. */
 async function makeCalls(root: string, sha: string, base: string): Promise<Made> {
-  const calls = await callsReport(root, sha, base);
+  const calls = await callsAt(root, sha, base);
   const log = `Against ${base.slice(0, 7)}: ${calls.units.length} changed units, ${calls.calls.length} uses.\n`;
   return { log, uploads: [{ name: CALLS_FILE, body: JSON.stringify(calls) }] };
+}
+
+const AboutListSchema = z.array(z.object({ title: z.string(), body: z.string() }));
+type AboutList = z.output<typeof AboutListSchema>;
+
+/** What the pull request a commit heads says of itself; nothing, when GitHub knows of none. */
+function aboutPull(sha: string): About {
+  const found = spawnSync('gh', ['pr', 'list', '--search', sha, '--state', 'all', '--json', 'title,body'], {
+    encoding: 'utf8'
+  });
+  const pulls: AboutList = AboutListSchema.catch([]).parse(found.status === 0 ? JSON.parse(found.stdout) : []);
+  return pulls[0] ?? { title: '', body: '' };
+}
+
+/**
+ * The guide with its changed screens shot, when they can be; as it was, and why not, when they can't: a failed shot
+ * leaves the guide whole.
+ */
+function withScreens(root: string, sha: string, guide: GuideReport): Shot {
+  try {
+    return screenShots(root, sha, guide);
+  } catch (error) {
+    const why = error instanceof Error ? error.message : String(error);
+    return { guide, uploads: [], log: `No screens: ${why}`, cleanup: () => undefined };
+  }
+}
+
+/**
+ * Makes the guide report: every changed file in a stage of a page, as guide.json, with its changed screens shot in
+ * one world unless told not to; and, when notes are asked for, an agent's notes on it beside it, which the guide is
+ * whole without.
+ */
+function guideMaker(notes: boolean, screens: boolean): Maker {
+  return async (root, sha, base) => {
+    // The guide, then its screens shot onto it, then the notes on it: each a step the guide is whole without.
+    const made = await guideReport(root, sha, base, await callsAt(root, sha, base));
+    const shot = screens ? withScreens(root, sha, made) : null;
+    const guide = shot?.guide ?? made;
+    const stages = guide.pages.reduce((sum, page) => sum + page.stages.length, 0);
+    const uploads: Upload[] = [{ name: GUIDE_FILE, body: JSON.stringify(guide) }, ...(shot?.uploads ?? [])];
+    const lines = [`Against ${base.slice(0, 7)}: ${guide.pages.length} pages, ${stages} stages.`];
+    if (shot) lines.push(shot.log);
+    if (notes) {
+      const written = await notesFor(openCheckout(root, base), guide, aboutPull(sha));
+      const pages = Object.keys(written.notes.pages).length;
+      if (pages) uploads.push({ name: NOTES_FILE, body: JSON.stringify(written.notes) });
+      lines.push(`Notes on ${pages} of them, by ${written.notes.by}.`, ...written.failures);
+    }
+    return { log: `${lines.join('\n')}\n`, uploads, cleanup: shot?.cleanup };
+  };
 }
 
 /** The scenarios report: report.json and its images; CI's HTML page is left out, as the review tool draws the JSON. */
@@ -166,6 +234,7 @@ async function makeScenarios(root: string, sha: string, base: string): Promise<M
 /** How each report is made, by name. */
 const makers = new Map<string, Maker>([
   ['calls', makeCalls],
+  ['guide', guideMaker(false, true)],
   ['scenarios', makeScenarios]
 ]);
 
@@ -201,6 +270,20 @@ async function makeReport(report: Report, sha: string, where: () => Where): Prom
   }
 }
 
+/** Keeps what a report wrote in memory on disk too, under `<dir>/<commit>/<report>/`, when `--out` names a directory. */
+function keep(dir: string | undefined, outcome: Outcome): void {
+  if (!dir) return;
+  const folder = path.join(dir, outcome.result.sha, outcome.result.signoff);
+  mkdirSync(folder, { recursive: true });
+  for (const upload of outcome.uploads ?? []) {
+    // What a report held in memory is written; what it wrote to disk (a screen's shot) is copied beside it.
+    const to = path.join(folder, upload.name);
+    mkdirSync(path.dirname(to), { recursive: true });
+    if ('body' in upload) writeFileSync(to, upload.body);
+    else copyFileSync(upload.path, to);
+  }
+}
+
 /**
  * Uploads a run's log, then the files a report wrote (images by content, only those the review tool hasn't got), then
  * its result, which marks it complete; a failed upload is said, not fatal.
@@ -227,6 +310,8 @@ async function share(token: string | null, outcome: Outcome): Promise<boolean> {
 interface Sharing {
   token: string | null;
   give: boolean;
+  /** A directory to keep the reports' files in as well. */
+  out?: string;
 }
 
 /**
@@ -276,9 +361,10 @@ function pullRefs(number: number): PullCheckout {
 async function reportPull(
   number: number,
   chosenReports: readonly Report[],
-  token: string | null,
+  sharing: Sharing,
   named: boolean
 ): Promise<number> {
+  const { token } = sharing;
   const { root, head, base } = pullRefs(number);
   const dir = worktreeAt(root, head);
   try {
@@ -291,6 +377,7 @@ async function reportPull(
         continue;
       }
       const outcome = await makeReport(report, head, () => ({ root: dir, base }));
+      keep(sharing.out, outcome);
       await share(token, outcome);
       lines.push(summary(report, outcome));
     }
@@ -303,12 +390,12 @@ async function reportPull(
 }
 
 /** `--pr`: a pull request's reports. Signoffs are given only from a checkout of the commit, so naming one is refused. */
-function fromPull(number: number, names: readonly string[], choice: Chosen, noUpload: boolean): Promise<number> {
+function fromPull(number: number, names: readonly string[], choice: Chosen, sharing: Sharing): Promise<number> {
   if (names.some(name => signoffs.some(signoff => signoff.name === name))) {
     console.error('--pr makes reports only: sign a pull request off from a checkout of it.');
     return Promise.resolve(1);
   }
-  return reportPull(number, choice.reports, noUpload ? null : output('gh', ['auth', 'token']), names.length > 0);
+  return reportPull(number, choice.reports, sharing, names.length > 0);
 }
 
 /**
@@ -330,6 +417,7 @@ async function makeReports(
       continue;
     }
     const outcome = await makeReport(report, sha, () => ({ root: process.cwd(), base }));
+    keep(sharing.out, outcome);
     await share(sharing.token, outcome);
     lines.push(summary(report, outcome));
   }
@@ -346,20 +434,25 @@ async function main(): Promise<number> {
     options: {
       'no-upload': { type: 'boolean', default: false },
       'no-signoff': { type: 'boolean', default: false },
-      pr: { type: 'string' }
+      pr: { type: 'string' },
+      out: { type: 'string' },
+      notes: { type: 'boolean', default: false },
+      'no-screens': { type: 'boolean', default: false }
     }
   });
   const choice = chosen(positionals);
-  if (values.pr) return fromPull(Number(values.pr), positionals, choice, values['no-upload']);
+  makers.set('guide', guideMaker(values.notes, !values['no-screens']));
+  const sharing: Sharing = {
+    token: values['no-upload'] ? null : output('gh', ['auth', 'token']),
+    give: !values['no-signoff'],
+    out: values.out
+  };
+  if (values.pr) return fromPull(Number(values.pr), positionals, choice, sharing);
   if (changedFiles().length) {
     console.error('The working tree has changes: commit or stash them, so the signoffs are of the commit.');
     return 1;
   }
   const sha = output('git', ['rev-parse', 'HEAD']);
-  const sharing: Sharing = {
-    token: values['no-upload'] ? null : output('gh', ['auth', 'token']),
-    give: !values['no-signoff']
-  };
   const lines: string[] = [];
   let failed = false;
   // Reports first: they read the commit and change nothing.

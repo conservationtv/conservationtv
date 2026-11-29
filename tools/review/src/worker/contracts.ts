@@ -4,7 +4,7 @@ import {
   ReleaseDocumentSchema,
   type ReleaseDocument
 } from '@conservationtv/versioned-api/contracts/compare';
-import { z } from 'zod';
+import { locate } from '@conservationtv/runner/operation-docs';
 import type { ContractChange, ReviewFile } from '../shared/review.ts';
 import { GitHubError, useGitHub } from './github.ts';
 
@@ -24,61 +24,6 @@ export async function documentOrEmpty(sha: string, path: string): Promise<Releas
     if (error instanceof GitHubError && error.status === 404) return {};
     throw error;
   }
-}
-
-// An API document as far as finding an operation in it goes: the current operations under `paths`, and every
-// version still served, each in its own document, under `x-operation-contracts`.
-const OperationSchema = z.object({
-  operationId: z.string(),
-  'x-operation-version': z.int(),
-  summary: z.string().optional(),
-  description: z.string().optional()
-});
-type Operation = z.output<typeof OperationSchema>;
-const PathsSchema = z.object({
-  paths: z.record(z.string(), z.record(z.string(), z.json())).catch({}),
-  'x-operation-contracts': z.array(ReleaseDocumentSchema).catch([])
-});
-export type Paths = z.output<typeof PathsSchema>;
-
-export interface Located {
-  method: string;
-  path: string;
-  operation: Operation;
-  /** The operation and its path item as written, and the document their references point into. */
-  raw: z.output<ReturnType<typeof z.json>>;
-  item: Record<string, z.output<ReturnType<typeof z.json>>>;
-  document: ReleaseDocument;
-}
-
-function* operationsIn(document: ReleaseDocument): Generator<Located> {
-  const { paths } = PathsSchema.parse(document);
-  for (const [path, item] of Object.entries(paths)) {
-    for (const [method, raw] of Object.entries(item)) {
-      const operation = OperationSchema.safeParse(raw);
-      if (operation.success)
-        yield { method: method.toUpperCase(), path, operation: operation.data, raw, item, document };
-    }
-  }
-}
-
-/** Where `operationId@version` is served, and what it says of itself, from whichever document still has it. */
-export function locate(documents: readonly ReleaseDocument[], key: string): Located | undefined {
-  const at = key.lastIndexOf('@');
-  const id = key.slice(0, at);
-  const version = Number(key.slice(at + 1));
-  const all = documents.flatMap(document => [document, ...PathsSchema.parse(document)['x-operation-contracts']]);
-  for (const document of all) {
-    for (const located of operationsIn(document)) {
-      if (located.operation.operationId === id && located.operation['x-operation-version'] === version) return located;
-    }
-  }
-  return undefined;
-}
-
-/** A canonical contract, as the checks compare it, laid out to be read and diffed. */
-export function pretty(contract: string): string {
-  return `${JSON.stringify(JSON.parse(contract), null, 2)}\n`;
 }
 
 /**

@@ -22,6 +22,12 @@ export const reports: readonly Report[] = [
       "The functions the pull request changed and every use of them, as TypeScript's language server resolves them."
   },
   {
+    name: 'guide',
+    label: 'Guide',
+    meaning:
+      'The pull request laid out to be read: a page per app or package, each in stages from what it installs and serves down to what it stores.'
+  },
+  {
     name: 'scenarios',
     label: 'Screens',
     meaning:

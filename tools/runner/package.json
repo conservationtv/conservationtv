@@ -9,6 +9,8 @@
     "./results": "./src/results.ts",
     "./classify": "./src/classify.ts",
     "./calls": "./src/calls.ts",
+    "./guide": "./src/guide.ts",
+    "./operation-docs": "./src/operation-docs.ts",
     "./reports": "./src/reports.ts",
     "./scenarios": "./src/scenarios.ts"
   },
@@ -19,6 +21,7 @@
   "dependencies": {
     "@babel/parser": "7.29.9",
     "@babel/types": "7.29.8",
+    "@conservationtv/versioned-api": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {

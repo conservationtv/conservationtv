@@ -17,8 +17,14 @@ function cameraStream(id: string, name: string): StreamFact {
 const streams = [cameraStream('a', 'Serval'), cameraStream('b', 'Fox'), cameraStream('c', 'Otter')];
 const phone: StreamFact = { id: 'phone', name: 'Keeper phone', code: 'KP', sourceDeviceId: null, exposures: [] };
 
+/** What a test changes of the show: Otter's lock, and the stream taking it over. */
+interface FactOptions {
+  otter?: string;
+  takeoverStreamId?: string | null;
+}
+
 /** The show over three cameras, ranked Serval, Fox, Otter; Otter's camera can be locked. */
-function facts(options: { otter?: string; takeoverStreamId?: string | null } = {}): ShowFacts {
+function facts(options: FactOptions = {}): ShowFacts {
   return {
     show: {
       id: 'show',
@@ -86,7 +92,8 @@ describe('!swap', () => {
   });
 
   it('says why it cannot swap', () => {
-    const reply = (show: ShowFacts, words: string[]) => (planShowSwap(show, words, cameras) as { reply: string }).reply;
+    // Planned or not, a swap always says something in chat.
+    const reply = (show: ShowFacts, words: string[]) => planShowSwap(show, words, cameras).reply;
     expect(reply(facts(), ['1'])).toBe('Say which two cameras to swap.');
     expect(reply(facts(), ['1', '9'])).toBe('There is no camera at that position.');
     expect(reply(facts(), ['serval', '1'])).toBe('Those are the same camera.');
