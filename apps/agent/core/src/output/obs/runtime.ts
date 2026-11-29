@@ -83,6 +83,8 @@ export interface ObsRuntimeOptions {
   moq: MoqManifest;
   /** The MediaMTX release the programme and the streams go through, and streams delivered by URL are pulled by. */
   mediamtx: MediamtxManifest;
+  /** Binaries installed ahead of time, looked in before downloading any. */
+  binaryCache?: string;
   /** Where the program MediaMTX listens, on loopback. */
   programPorts: ProgramPorts;
   /** The port obs-websocket serves on, on this machine. */
@@ -182,7 +184,7 @@ export class ObsRuntime {
   private reporting: ReturnType<typeof setTimeout> | undefined = undefined;
 
   constructor(private readonly options: ObsRuntimeOptions) {
-    this.binaries = new BinaryStore({ directory: join(options.directory, 'binaries') });
+    this.binaries = new BinaryStore({ directory: join(options.directory, 'binaries'), cache: options.binaryCache });
     this.process = new AttachedProcess(options.directory, {
       name: PROCESS_NAME,
       probe: signal => listening(options.websocketPort, signal),

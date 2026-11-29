@@ -1,0 +1,7 @@
+version: 2
+updates:
+  # The agent image's base images, pinned by digest: bumped as their tags move, such as for a Debian security update.
+  - package-ecosystem: docker
+    directory: /apps/agent/docker
+    schedule:
+      interval: weekly

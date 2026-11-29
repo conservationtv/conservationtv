@@ -117,6 +117,20 @@ then is it moved into place, and its record saved:
   change asked for before it. Downloads and unpacking run side by side.
 - **Fetching** is `globalThis.fetch` unless the store is given a `fetch`, to add credentials or go through a mirror.
 
+### A cache filled ahead of time
+
+A store can be given a `cache`: another store's directory, filled ahead of time, such as when an image is built. A
+lookup tries it first, by the same version and checksum, so a binary that's there needs no download. It's only an
+optimisation: the store never writes to it (it may be read-only), prune, remove and clear leave it alone, and a cache
+that's missing or unreadable counts as empty. A binary that writes beside itself doesn't belong in one.
+
+```ts
+// When building: an ordinary store, installing into what will be the cache.
+await new BinaryStore({ directory: '/opt/agent/binaries' }).install(caddy, manifest, signal);
+// At runtime: found there, without a download.
+const binaries = new BinaryStore({ directory, cache: '/opt/agent/binaries' });
+```
+
 ### Where the records are kept
 
 The files have to be on disk to run, but the records of what's installed can be kept anywhere, the way converge

@@ -63,6 +63,8 @@ export interface MediamtxRuntimeOptions {
   binary: MediamtxManifest;
   /** The moq CLI release the publishers run, installed beside MediaMTX while there are any. */
   moq: MoqManifest;
+  /** Binaries installed ahead of time, looked in before downloading either. */
+  binaryCache?: string;
   /** The agent's identity, which the tokens MediaMTX admits by are signed as. */
   identity: DeviceIdentity;
   /** Where the gateway's endpoints are registered with the studio API while MediaMTX serves it (endpoints.ts). */
@@ -138,7 +140,7 @@ export class MediamtxRuntime {
   private startedAt: number | undefined = undefined;
 
   constructor(private readonly options: MediamtxRuntimeOptions) {
-    this.binaries = new BinaryStore({ directory: join(options.directory, 'binaries') });
+    this.binaries = new BinaryStore({ directory: join(options.directory, 'binaries'), cache: options.binaryCache });
     const { listening } = options;
     this.pushed = new PushedPublishers(join(options.directory, 'pushed'), listening.api, () => listening.reach.rtmp);
     this.journal = useJournal();

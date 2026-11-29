@@ -65,6 +65,7 @@ export function gatewayControllers(config: AgentConfiguration, identity: DeviceI
     directory: join(config.directory, 'mediamtx'),
     binary: MEDIAMTX_MANIFEST,
     moq: MOQ_MANIFEST,
+    binaryCache: config.binaryCache,
     identity,
     pins,
     listening,

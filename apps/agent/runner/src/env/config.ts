@@ -26,6 +26,11 @@ export const config = {
   /** A directory of the agent's own, where its runtimes keep what they install and run. */
   AGENT_DATA_DIR: z.string().min(1).default('data'),
   /**
+   * A directory of binaries installed ahead of time, looked in before downloading one: the image's own, which
+   * `src/seed.ts` fills when it's built. Never written to.
+   */
+  AGENT_BINARY_CACHE: z.string().min(1).optional(),
+  /**
    * A JSON file listing the peers the agent serves, `[{ endpointId, allow: { relayed, direct } }]`: whether each may
    * connect directly, learning the agent's IP addresses, or only through the relay. Without it, every peer is served
    * and may connect directly.
@@ -68,6 +73,7 @@ export const services = (variables: Variables) => {
     const name = variables.AGENT_NAME;
     const secretKey = variables.AGENT_SECRET_KEY;
     const directory = resolve(variables.AGENT_DATA_DIR);
+    const binaryCache = variables.AGENT_BINARY_CACHE;
     const peers = (() => {
       const file = variables.AGENT_PEERS_FILE;
       if (file === undefined) return undefined;
@@ -78,7 +84,7 @@ export const services = (variables: Variables) => {
     const mediamtx = { ports: variables.AGENT_MEDIAMTX_PORTS };
     const obsWebsocketPort = variables.AGENT_OBS_WEBSOCKET_PORT;
     if (variables.AGENT_MODE === 'direct') {
-      return new Agent({ type: 'direct', name, secretKey, directory, peers, mediamtx, obsWebsocketPort });
+      return new Agent({ type: 'direct', name, secretKey, directory, binaryCache, peers, mediamtx, obsWebsocketPort });
     }
 
     if (variables.STUDIO_API_URL === undefined) {
@@ -90,6 +96,7 @@ export const services = (variables: Variables) => {
       name,
       secretKey,
       directory,
+      binaryCache,
       peers,
       mediamtx,
       obsWebsocketPort,

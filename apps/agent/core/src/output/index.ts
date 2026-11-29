@@ -45,6 +45,7 @@ export function outputControllers(config: AgentConfiguration, identity: DeviceId
     binary: OBS_MANIFEST,
     moq: MOQ_MANIFEST,
     mediamtx: MEDIAMTX_MANIFEST,
+    binaryCache: config.binaryCache,
     programPorts: DEFAULT_PROGRAM_PORTS,
     websocketPort: config.obsWebsocketPort ?? DEFAULT_OBS_WEBSOCKET_PORT,
     node: config.node ?? { path: process.execPath },

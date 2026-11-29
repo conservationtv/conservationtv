@@ -5,6 +5,9 @@ services:
     build:
       context: ../../..
       dockerfile: apps/agent/docker/Dockerfile
+      args:
+        # lite, publisher or heavy: which binaries the image carries (the Dockerfile says).
+        VARIANT: ${AGENT_VARIANT:-lite}
     environment:
       AGENT_NAME: agent
       # `conservationtv` asks the studio API for its sessions; `direct` uses n0's relays and address lookup.
