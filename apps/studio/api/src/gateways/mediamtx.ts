@@ -9,7 +9,13 @@ import { useEnvironment } from '../env/env.ts';
 import { registeredEndpointUrls } from '../services/gateway-endpoints.ts';
 import { latestPoints } from '../services/subjects.ts';
 import { MEDIAMTX_PROTOCOLS, type MediamtxProtocol } from './mediamtx-protocols.ts';
-import { CONNECTION_LIFETIME_SECONDS, provider, type ConnectionAction, type ConnectionRequest } from './provider.ts';
+import {
+  CONNECTION_LIFETIME_SECONDS,
+  provider,
+  type ConnectionAction,
+  type ConnectionRequest,
+  type EncoderServer
+} from './provider.ts';
 
 // MediaMTX gateways admit connections by JWTs this API signs with the identity of the agent running the gateway: the
 // network's active agent's own Ed25519 key, which this API holds (src/topology/identity.ts) and the agent verifies
@@ -35,9 +41,9 @@ const READY_REPORT_SECONDS = 45;
 const GATEWAY_SIGNING_ALGORITHM = 'EdDSA';
 
 // Every MediaMTX protocol carries one path per connection, and a delivery is one path: the one picture its source
-// gives. HLS serves its playlist with no master playlist of other sizes.
-const INGEST = ['webrtc', 'rtsp', 'rtsps', 'rtmp', 'rtmps'] as const;
-const EGRESS = [...INGEST, 'hls'] as const;
+// gives. HLS serves its playlist with no master playlist of other sizes, and is read only.
+const EGRESS = MEDIAMTX_PROTOCOLS;
+const INGEST = EGRESS.filter((protocol): protocol is Exclude<MediamtxProtocol, 'hls'> => protocol !== 'hls');
 
 /**
  * Where the gateway's protocols' servers listen, as its network reaches them, in place of what the agent running it
@@ -168,14 +174,28 @@ const ENCODER_PROTOCOLS = ['rtmps', 'rtmp', 'webrtc'] as const satisfies readonl
  * `live?key=<key>`, and an encoder that takes a whole URL is given both joined. WHIP takes its endpoint and a bearer
  * token, which is the key itself.
  */
-function encoderServer(protocol: (typeof ENCODER_PROTOCOLS)[number], base: string, deliveryId: string, key: string) {
+function encoderServer(
+  protocol: (typeof ENCODER_PROTOCOLS)[number],
+  base: string,
+  deliveryId: string,
+  key: string
+): EncoderServer {
   const root = base.endsWith('/') ? base.slice(0, -1) : base;
   if (protocol === 'webrtc') {
-    return { protocol, url: endpoint(protocol, root, mediamtxPath(deliveryId), 'publish'), bearerToken: key };
+    const url = endpoint(protocol, root, mediamtxPath(deliveryId), 'publish');
+    const fields = [
+      { name: 'server', label: 'Server', value: url, secret: false },
+      { name: 'bearerToken', label: 'Bearer token', value: key, secret: true }
+    ];
+    return { protocol, url, fields };
   }
   const server = `${root}/${deliveryId}`;
   const streamKey = `live?key=${encodeURIComponent(key)}`;
-  return { protocol, url: `${server}/${streamKey}`, server, streamKey };
+  const fields = [
+    { name: 'server', label: 'Server', value: server, secret: false },
+    { name: 'streamKey', label: 'Stream key', value: streamKey, secret: true }
+  ];
+  return { protocol, url: `${server}/${streamKey}`, fields };
 }
 
 export const mediamtx = provider.organisation({
@@ -183,6 +203,9 @@ export const mediamtx = provider.organisation({
   ingest: INGEST,
   egress: EGRESS,
   settings: MediamtxSettingsSchema,
+  // The network's active agent runs it, and republishes what is pushed to it to conservation.tv; encoders are admitted
+  // by the stream's key, which it checks against the digest its configuration gives.
+  agent: true,
   live: request => readyDeliveries(request.organisationId, request.deliveryIds),
   // Each protocol whose server is known, from the gateway's settings or what its agent registered: as `serverUrl` finds
   // one. None while no agent runs it and nothing is overridden.

@@ -21,18 +21,19 @@ export type Relay = {
     authToken?: string;
 };
 
-export type ExposurePublisher = {
+export type DeliveryPublisher = {
     exposureId: string;
-    connect: PublisherConnect;
+    gatewayId: string;
+    connect: PublishConnect;
     path: string;
+    credentials: string;
 };
 
-export type PublisherConnect = {
+export type PublishConnect = {
     id: string;
     streamId: string;
     exposureId: string;
     action: 'publish';
-    protocol: 'moq';
 };
 
 export type MediamtxAuth = {
@@ -45,6 +46,13 @@ export type MediamtxTls = {
     certificate: string;
     privateKey: string;
     notAfter: string;
+};
+
+export type PreviewPublishConnect = {
+    id: string;
+    outputId: string;
+    previewId: string;
+    action: 'publish';
 };
 
 export type StatsConnect = {
@@ -63,14 +71,6 @@ export type WatchConnect = {
     exposureId: string;
     action: 'read';
     protocol: 'moq';
-};
-
-export type PreviewConnect = {
-    id: string;
-    outputId: string;
-    previewId: string;
-    action: 'publish';
-    protocol: string;
 };
 
 export type Health = {
@@ -242,6 +242,7 @@ export type Gateway = {
             [key: string]: unknown;
         };
         createdAt: null;
+        origin: 'manual' | 'connected';
     } | {
         id: string;
         builtin: boolean;
@@ -260,6 +261,7 @@ export type Gateway = {
             attemptedAt: string | null;
             error: string | null;
         } | null;
+        origin: 'manual' | 'connected';
     }>;
 };
 
@@ -322,11 +324,14 @@ export type Encoder = {
     key: string;
     keyCreatedAt: string;
     servers: Array<{
-        protocol: string;
+        protocol: 'moq' | 'rtsp' | 'rtmp' | 'webrtc' | 'rtsps' | 'rtmps' | 'srt' | 'hls';
         url: string;
-        server?: string;
-        streamKey?: string;
-        bearerToken?: string;
+        fields: Array<{
+            name: string;
+            label: string;
+            value: string;
+            secret: boolean;
+        }>;
     }>;
 };
 
@@ -901,6 +906,8 @@ export type IrohSession = {
 
 export type DeviceConfiguration = {
     mediamtx?: {
+        publishers: Array<DeliveryPublisher>;
+        auth: MediamtxAuth;
         paths: Array<{
             name: string;
             exposureId: string;
@@ -914,8 +921,6 @@ export type DeviceConfiguration = {
                 };
             };
         }>;
-        publishers: Array<ExposurePublisher>;
-        auth: MediamtxAuth;
         gatewayId: string;
         previews?: Array<{
             name: string;
@@ -927,42 +932,12 @@ export type DeviceConfiguration = {
             cameraId: string;
         }>;
     };
-    relays?: {
-        stats: Array<StatsConnect>;
-        watched: Array<WatchedExposure>;
-    };
-    cameras?: {
-        cameras: Array<{
-            id: string;
-            settings: {
-                driver: 'axis';
-                host: string;
-                resolutions: Array<string>;
-                rtspPort?: number;
-            } | {
-                driver: 'rtsp';
-                url: string;
-            };
-            credentials?: {
-                username: string;
-                password: string;
-            };
-            state: 'enabled' | 'locked' | 'disabled';
-        }>;
-        grants: {
-            issuer: string;
-        };
-    };
-    show?: {
-        id: string;
-        url: string;
-    };
     obs?: {
         previews: Array<{
+            connect: PreviewPublishConnect;
+            gatewayId: string;
             signer: string | null;
             previewId: string;
-            gatewayId: string;
-            connect: PreviewConnect;
         }>;
         output: {
             id: string;
@@ -993,6 +968,32 @@ export type DeviceConfiguration = {
             };
         };
     };
+    cameras?: {
+        cameras: Array<{
+            id: string;
+            settings: {
+                driver: 'axis';
+                host: string;
+                resolutions: Array<string>;
+                rtspPort?: number;
+            } | {
+                driver: 'rtsp';
+                url: string;
+            };
+            credentials?: {
+                username: string;
+                password: string;
+            };
+            state: 'enabled' | 'locked' | 'disabled';
+        }>;
+        grants: {
+            issuer: string;
+        };
+    };
+    show?: {
+        id: string;
+        url: string;
+    };
     chat?: {
         organisationId: string;
         channels: Array<{
@@ -1014,6 +1015,10 @@ export type DeviceConfiguration = {
             direct: boolean;
         };
     }>;
+    relays?: {
+        stats: Array<StatsConnect>;
+        watched: Array<WatchedExposure>;
+    };
 };
 
 export type DeviceAddress = {
@@ -3810,7 +3815,7 @@ export type PostOrganisationsByIdGatewaysData = {
          */
         name: string;
         /**
-         * The gateway implementation, such as `mediamtx`.
+         * The gateway implementation, such as `mediamtx`: one made from settings.
          */
         kind: 'mediamtx';
         /**
@@ -3877,6 +3882,7 @@ export type PostOrganisationsByIdGatewaysResponses = {
             [key: string]: unknown;
         };
         createdAt: string;
+        origin: 'manual' | 'connected';
     };
 };
 
@@ -3995,6 +4001,7 @@ export type GetOrganisationsByIdGatewaysByGatewayIdResponses = {
             [key: string]: unknown;
         };
         createdAt: null;
+        origin: 'manual' | 'connected';
     } | {
         id: string;
         builtin: boolean;
@@ -4013,6 +4020,7 @@ export type GetOrganisationsByIdGatewaysByGatewayIdResponses = {
             attemptedAt: string | null;
             error: string | null;
         } | null;
+        origin: 'manual' | 'connected';
     };
 };
 
@@ -4025,7 +4033,7 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdData = {
          */
         name?: string;
         /**
-         * The gateway implementation, such as `mediamtx`.
+         * The gateway implementation, such as `mediamtx`: one made from settings.
          */
         kind?: 'mediamtx';
         /**
@@ -4100,6 +4108,7 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdResponses = {
             [key: string]: unknown;
         };
         createdAt: string;
+        origin: 'manual' | 'connected';
     };
 };
 
@@ -5135,9 +5144,9 @@ export type PostOrganisationsByIdStreamsByStreamIdExposuresByExposureIdConnectio
          */
         action: 'read' | 'publish';
         /**
-         * One of the protocols the gateway is read by (to read), or published to (to publish), such as `webrtc`.
+         * The protocols the caller can send (to publish) or play (to read), in its order of preference, such as `moq` or `srt`.
          */
-        protocol: string;
+        protocols: Array<'moq' | 'webrtc' | 'rtsp' | 'rtsps' | 'rtmp' | 'rtmps' | 'srt' | 'hls'>;
     };
     path: {
         /**
@@ -7801,9 +7810,9 @@ export type PostOrganisationsByIdOutputsByOutputIdPreviewsByPreviewIdConnections
          */
         action: 'read' | 'publish';
         /**
-         * One of the protocols the gateway is read by (to read), or published to (to publish), such as `webrtc`.
+         * The protocols the caller can publish the preview by (to publish) or play it by (to read), in its order of preference, such as `moq` or `srt`.
          */
-        protocol: string;
+        protocols: Array<'moq' | 'webrtc' | 'rtsp' | 'rtsps' | 'rtmp' | 'rtmps' | 'srt' | 'hls'>;
     };
     path: {
         /**

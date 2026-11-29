@@ -377,6 +377,10 @@ Whichever, check that the two encodes' timestamps are close enough for `@moq/wat
 | `deviceConfiguration.get` v4                  | devices          | a path names no rendition; a publisher names the one `path` it reads; pushed paths        |
 | `deviceConfiguration.get` v4                  | devices          | `relays`: the stats to read and the exposures to watch; `mediamtx` has no `stats`         |
 | `organisations.members.grantPublisher`        | administrators   | give a member `streamPublisher`; `revokePublisher` takes it away                          |
+| `organisations.streams.exposures.connect` v3  | as v2            | `protocols`, in the caller's order of preference, in place of one `protocol`              |
+| `organisations.outputs.previews.connect` v3   | as v2            | `protocols`, in the caller's order of preference, in place of one `protocol`              |
+| `deviceConfiguration.get` v5                  | devices          | publishers and previews without a protocol; publishers at any gateway, with `credentials` |
+| `organisations.gateways.*` v2                 | as v1            | `list`, `get`, `create`, `update` gain `origin`: `manual` or `connected`                  |
 
 `get` returns the show's `lineup`, in order: each stream with its `position` (from 1), or none while it is skipped
 (`absence: locked`), and its `show_stream` settings; and `addable`, the streams that could be added, each with its
@@ -458,9 +462,9 @@ personal stream, is that member (see [Stream keys](#stream-keys)):
    default; or "On site at" a network with a MediaMTX gateway). Preferred: the publisher's own network, then
    conservation.tv, then any other internet gateway; then the publisher's order of protocols.
 2. The **ingest**: the stream's exposure at that gateway with no upstream and no pinned publisher, made if it has none.
-3. The **onward hop**, for an ingest that is not at conservation.tv: an exposure at conservation.tv whose upstream is
-   the ingest, made if it has none, which the agent running the ingest's gateway republishes by MoQ, as it does a
-   camera's.
+3. The **onward hop**, for an ingest at a gateway an agent runs (its provider's `onward`, docs/gateways.md): an
+   exposure at conservation.tv whose upstream is the ingest, made if it has none, which the agent running the
+   ingest's gateway republishes by MoQ, as it does a camera's. A gateway no agent runs has none.
 
 Both are kept, so a URL an encoder saved keeps working, and nobody configures them by hand. Then the publisher is
 given a short-lived credential for the ingest (an hour, as a reader's), or for an encoder, what to paste with the

@@ -13,11 +13,23 @@ export const EncoderSchema = z.object({
     key: z.string(),
     keyCreatedAt: z.string(),
     servers: z.array(z.object({
-        protocol: z.string(),
+        protocol: z.enum([
+            'moq',
+            'rtsp',
+            'rtmp',
+            'webrtc',
+            'rtsps',
+            'rtmps',
+            'srt',
+            'hls'
+        ]),
         url: z.string(),
-        server: z.string().optional(),
-        streamKey: z.string().optional(),
-        bearerToken: z.string().optional()
+        fields: z.array(z.object({
+            name: z.string(),
+            label: z.string(),
+            value: z.string(),
+            secret: z.boolean()
+        }))
     }))
 });
 

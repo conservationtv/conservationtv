@@ -21,6 +21,7 @@
     "@conservationtv/chat": "workspace:*",
     "@conservationtv/converge": "workspace:*",
     "@conservationtv/mediamtx": "workspace:*",
+    "@conservationtv/protocols": "workspace:*",
     "@conservationtv/reports": "workspace:*",
     "@conservationtv/shows": "workspace:*",
     "@conservationtv/store": "workspace:*",

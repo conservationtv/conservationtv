@@ -19,13 +19,14 @@ import type { PortMove } from '../../machine/ports.ts';
 import { type Journal, useJournal } from '../../reporting/journal.ts';
 import { createMediamtxAuthApp, serveMediamtxAuth } from './auth.ts';
 import { bindFailures, chooseMediamtxPorts, logEnd, rememberedPorts } from './chosen.ts';
-import { MoqPublisherSchema, renderConfig } from './config.ts';
+import { MediamtxForwardSchema, MoqPublisherSchema, renderConfig } from './config.ts';
 import { isMediamtxAlive, mediamtxVersion } from './control.ts';
 import { type EndpointRegistration, type RealisedEndpoint, realisedEndpoints } from './endpoints.ts';
 import type { GatewayListening } from './listening.ts';
 import { keyDigestsOf, MediamtxPathsSchema, MediamtxPreviewPathSchema } from './paths.ts';
 import { type MediamtxPortPins, PORT_USES, type PortRole } from './ports.ts';
 import { PushedPublishers } from './pushed.ts';
+import { Redactor } from './redact.ts';
 import { RelayCheck } from './relay-check.ts';
 import { removeTlsFiles, writeTlsFiles, type TlsFiles } from './tls.ts';
 
@@ -46,6 +47,8 @@ export const StreamsSpecSchema = z.object({
   auth: MediamtxAuthSchema.optional(),
   /** Exposures to publish to MoQ relays from what is served: each a moq CLI MediaMTX runs, checked on the relay by the agent. */
   publishers: z.array(MoqPublisherSchema).default([]),
+  /** Exposures to push to gateways by URL from what is served: each forwarded by MediaMTX itself. */
+  forwards: z.array(MediamtxForwardSchema).default([]),
   /** The certificate to serve TLS with, for the gateway's hostname; without it, everything is served in the clear. */
   tls: MediamtxTlsSchema.optional()
 });
@@ -121,6 +124,8 @@ export class MediamtxRuntime {
   readonly status$ = new BehaviorSubject<MediamtxStatus>(STOPPED);
   private readonly binaries: BinaryStore;
   private readonly process: AttachedProcess;
+  /** Hides what the forwards carry from MediaMTX's log. */
+  private readonly redactor = new Redactor();
   private readonly watching: Subscription[];
   private readonly configFile: string;
   private readonly tlsDirectory: string;
@@ -173,6 +178,15 @@ export class MediamtxRuntime {
     const available = await this.pushed.command(node.path);
     const tls = await this.writeTls(spec);
     this.serving = { spec, moq, available, tls };
+    // What its forwards and publishers carry is a secret: kept out of its log from before it is given them on.
+    const urls = [
+      ...spec.forwards.map(forward => forward.dest),
+      ...spec.publishers.map(publisher => publisher.connect)
+    ];
+    const tokens = spec.forwards.flatMap(({ whipBearerToken }) =>
+      whipBearerToken === undefined ? [] : [whipBearerToken]
+    );
+    this.redactor.set(urls, tokens);
     await this.recall();
     const run = {
       key: installed.id,
@@ -180,7 +194,8 @@ export class MediamtxRuntime {
       args: [this.configFile],
       cwd: directory,
       env: node.env,
-      prepare: () => this.prepare()
+      prepare: () => this.prepare(),
+      redact: this.redactor.redact
     };
     await this.process.ensure(run, signal).catch((error: Error) => this.explain(error));
     // Running, on the ports it was started on: whatever changed since is answered and reloaded in place on them.
@@ -362,10 +377,10 @@ export class MediamtxRuntime {
   private async render(): Promise<string> {
     if (this.serving === undefined) throw new Error('MediaMTX has no spec to serve');
     const { spec, moq, available, tls } = this.serving;
-    const { paths, previews, auth, publishers } = spec;
+    const { paths, previews, auth, publishers, forwards } = spec;
     const publishing = moq === undefined ? undefined : { moq: moq.path, publishers };
     const { ports, reach } = this.options.listening;
-    return renderConfig({ ports, reach, paths, previews, auth, publishing, available, tls });
+    return renderConfig({ ports, reach, paths, previews, auth, publishing, forwards, available, tls });
   }
 
   /**

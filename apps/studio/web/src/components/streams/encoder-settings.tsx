@@ -1,3 +1,5 @@
+import { isProtocol, protocolLabelOf, type Protocol } from '@conservationtv/protocols';
+import type { Encoder } from '@conservationtv/studio-sdk';
 import { Suspense, useState, type FC } from 'react';
 import { Button } from '@conservationtv/ui/components/button';
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@conservationtv/ui/components/item';
@@ -17,28 +19,26 @@ export interface EncoderSettingsProps {
   streamId: string;
 }
 
-/** What a protocol is called to its person, and what an encoder calls it. */
+/**
+ * Where OBS takes a protocol, for those it has a service of its own for: the rest are named alone. What to paste is
+ * the API's to say (`fields`), so a protocol the studio has no words for still lays out.
+ */
+const OBS_SERVICES = new Map<Protocol, string>([
+  ['rtmps', 'OBS: “Custom…” service'],
+  ['rtmp', 'on site; OBS: “Custom…” service'],
+  ['webrtc', 'WHIP; OBS: “WHIP” service'],
+  ['srt', 'OBS: “Custom…” service']
+]);
+
+/** What a protocol is called to its person, and where an encoder takes it. */
 function protocolName(protocol: string): string {
-  switch (protocol) {
-    case 'rtmps':
-      return 'RTMPS (OBS: “Custom…” service)';
-    case 'rtmp':
-      return 'RTMP, on site (OBS: “Custom…” service)';
-    case 'webrtc':
-      return 'WHIP (OBS: “WHIP” service)';
-    default:
-      return protocol;
-  }
+  const label = protocolLabelOf(protocol);
+  const service = isProtocol(protocol) ? OBS_SERVICES.get(protocol) : undefined;
+  return service === undefined ? label : `${label} (${service})`;
 }
 
 /** Where an encoder publishes by one protocol, as the API gives it. */
-interface Server {
-  protocol: string;
-  url: string;
-  server?: string;
-  streamKey?: string;
-  bearerToken?: string;
-}
+type Server = Encoder['servers'][number];
 
 /** The stream's encoder settings, asked for on a press: where it is, then what to paste, and replacing the key. */
 export const EncoderSettings: FC<EncoderSettingsProps> = ({ streamId }) => {
@@ -107,22 +107,24 @@ interface EncoderServerProps {
 }
 
 /**
- * What to paste for one protocol: a server and a stream key apart, for an encoder that asks for them so (OBS's RTMP);
- * otherwise the whole URL, with the bearer token beside it for WHIP.
+ * What to paste for one protocol: each value the API names, in the order an encoder asks for them (a server and a
+ * stream key apart for OBS's RTMP, an endpoint and a bearer token for WHIP, a stream ID and a passphrase for SRT),
+ * secrets hidden until shown; or the whole URL, for a protocol it names none for.
  */
-const EncoderServer: FC<EncoderServerProps> = ({ server }) => {
-  const apart = server.server !== undefined && server.streamKey !== undefined;
-  return (
-    <Item variant="outline" className="items-start">
-      <ItemContent className="min-w-0 gap-2">
-        <ItemTitle>{protocolName(server.protocol)}</ItemTitle>
-        <EncoderValue label="Server" value={apart ? (server.server ?? '') : server.url} />
-        {apart && <EncoderValue label="Stream key" value={server.streamKey ?? ''} secret />}
-        {server.bearerToken !== undefined && <EncoderValue label="Bearer token" value={server.bearerToken} secret />}
-      </ItemContent>
-    </Item>
-  );
-};
+const EncoderServer: FC<EncoderServerProps> = ({ server }) => (
+  <Item variant="outline" className="items-start">
+    <ItemContent className="min-w-0 gap-2">
+      <ItemTitle>{protocolName(server.protocol)}</ItemTitle>
+      {server.fields.length === 0 ? (
+        <EncoderValue label="URL" value={server.url} secret />
+      ) : (
+        server.fields.map(field => (
+          <EncoderValue key={field.name} label={field.label} value={field.value} secret={field.secret} />
+        ))
+      )}
+    </ItemContent>
+  </Item>
+);
 
 interface EncoderValueProps {
   label: string;

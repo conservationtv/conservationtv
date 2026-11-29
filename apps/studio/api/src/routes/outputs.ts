@@ -1,3 +1,4 @@
+import { PROTOCOL_IDS, ProtocolSchema } from '@conservationtv/protocols';
 import { Hono } from 'hono';
 import { describeRoute } from 'hono-openapi';
 import { z } from 'zod';
@@ -112,6 +113,14 @@ const PreviewProtocolSchema = z
   .max(60)
   .describe('One of the protocols the gateway is read by (to read), or published to (to publish), such as `webrtc`.');
 export type PreviewProtocol = z.output<typeof PreviewProtocolSchema>;
+const PreviewProtocolsSchema = z
+  .array(ProtocolSchema)
+  .min(1)
+  .max(PROTOCOL_IDS.length)
+  .describe(
+    'The protocols the caller can publish the preview by (to publish) or play it by (to read), in its order of preference, such as `moq` or `srt`.'
+  );
+export type PreviewProtocols = z.output<typeof PreviewProtocolsSchema>;
 const PreviewRenditionSchema = RenditionSchema.optional().describe(
   'The rendition to connect to: `default`, the one a preview offers, or left out.'
 );
@@ -818,8 +827,11 @@ export default new Hono()
     ),
     async c => {
       const { id, outputId, previewId } = c.req.valid('param');
-      const { rendition, ...ask } = c.req.valid('json');
-      const connection = await connectPreview({ organisationId: id, outputId, previewId }, ask);
+      const { rendition, action, protocol } = c.req.valid('json');
+      const connection = await connectPreview(
+        { organisationId: id, outputId, previewId },
+        { action, protocols: [protocol] }
+      );
       // After whatever refuses the connection otherwise, as when a preview listed what it offered.
       checkOffered(rendition);
       c.header('Cache-Control', 'no-store');
@@ -847,6 +859,38 @@ export default new Hono()
     requirePrincipal,
     validator('param', PreviewParamsSchema),
     validator('json', z.strictObject({ action: PreviewActionSchema, protocol: PreviewProtocolSchema })),
+    async c => {
+      const { id, outputId, previewId } = c.req.valid('param');
+      const { action, protocol } = c.req.valid('json');
+      const connection = await connectPreview(
+        { organisationId: id, outputId, previewId },
+        { action, protocols: [protocol] }
+      );
+      c.header('Cache-Control', 'no-store');
+      return c.json(connection, 200);
+    }
+  )
+  .post(
+    '/:outputId/previews/:previewId/connections',
+    describeRoute({
+      operationId: 'organisations.outputs.previews.connect',
+      ...operationVersion(3),
+      summary: 'Connect to a preview',
+      description: `${PREVIEW_CONNECT_DESCRIPTION} From this version the caller names every protocol it can send or play, in its order of preference (\`protocols\`), and the connection is by the first the gateway speaks for the action, preferring one it has a server for now; \`protocol\` in the answer says which. \`unsupported_protocol\` when it speaks none of them.`,
+      responses: {
+        200: { description: 'The connection details' },
+        400: invalidRequest,
+        401: noCaller,
+        403: previewConnectionRefused,
+        404: notFound,
+        412: versionMismatch,
+        422: unsupportedPreviewConnection,
+        503: gatewayUnavailable
+      }
+    }),
+    requirePrincipal,
+    validator('param', PreviewParamsSchema),
+    validator('json', z.strictObject({ action: PreviewActionSchema, protocols: PreviewProtocolsSchema })),
     async c => {
       const { id, outputId, previewId } = c.req.valid('param');
       const ask = c.req.valid('json');

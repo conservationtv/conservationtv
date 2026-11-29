@@ -1,4 +1,5 @@
 import { defineBinary, reportsVersion } from '@conservationtv/converge/binaries';
+import type { Protocol } from '@conservationtv/protocols';
 import type { z } from 'zod';
 
 /**
@@ -9,6 +10,15 @@ export const mediamtxBinary = defineBinary({ name: 'mediamtx', checks: [reportsV
 export type MediamtxManifest = z.output<typeof mediamtxBinary.schema>;
 
 const RELEASE = 'v1.21.2';
+
+/**
+ * The protocols the agent publishes an exposure or a preview by, in its order of preference, as it asks `connect` for
+ * where to: MoQ by the moq CLI, and the rest pushed by this MediaMTX's own `forward` (gateway/streams/builders/
+ * forwards.ts). The gateway's provider settles on the first it takes, so the order is the agent's alone to change. SRT
+ * before RTMPS, because MediaMTX's RTMPS push failed against Cloudflare Stream's ingest while its SRT push worked
+ * (docs/gateways.md): move RTMPS up once a MediaMTX release pushes it reliably.
+ */
+export const PUBLISH_PROTOCOLS = ['moq', 'srt', 'rtmps', 'rtmp'] as const satisfies readonly Protocol[];
 
 function release(file: string): string {
   return `https://github.com/bluenviron/mediamtx/releases/download/${RELEASE}/mediamtx_${RELEASE}_${file}`;

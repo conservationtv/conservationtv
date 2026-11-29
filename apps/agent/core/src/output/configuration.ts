@@ -1,8 +1,10 @@
 import type { Client } from '@conservationtv/studio-sdk';
 import { getLogger } from '@logtape/logtape';
-import { type DeviceConfiguration, keepLeases, leased, withToken } from '../studio.ts';
+import { PUBLISH_PROTOCOLS } from '../binaries/mediamtx.ts';
+import { pushDestination } from '../mediamtx/push.ts';
+import { type DeviceConfiguration, keepLeases, leased, type PreviewAsk, withToken } from '../studio.ts';
 import type { ChannelsSpec, ReportedChannel } from './channels/runtime.ts';
-import type { PreviewPublish } from './obs/program.ts';
+import { isPushedPreviewProtocol, type PreviewPublish } from './obs/program.ts';
 import type { ObsSpec } from './obs/runtime.ts';
 import type { ShowSpec } from './show/runtime.ts';
 
@@ -10,7 +12,9 @@ import type { ShowSpec } from './show/runtime.ts';
 // (system/configuration.ts):
 //
 //   obs       the `obs` section as it is, but for each preview, with where to publish it from
-//             `organisations.outputs.previews.connect`, kept until shortly before it expires;
+//             `organisations.outputs.previews.connect`, asked with every protocol the agent can send
+//             (`PUBLISH_PROTOCOLS`), kept until shortly before it expires: by MoQ, or pushed by URL as a forward of
+//             the programme;
 //   channels  its forwards whose channels have stats, each channel once, which the runtime reads with
 //             `organisations.channels.stats.get` as it reports, so no credential is kept for them;
 //   show      the `show` section as it is: the show driving OBS's scenes, absent when nothing in the studio does.
@@ -30,7 +34,7 @@ export interface OutputSpecs {
 
 /** The connection details `organisations.outputs.previews.connect` returns, whichever protocol. */
 type PreviewConnection = Exclude<
-  Awaited<ReturnType<Client['organisations']['outputs']['previews']['connect']['v2']>>,
+  Awaited<ReturnType<Client['organisations']['outputs']['previews']['connect']['v3']>>,
   Error
 >;
 
@@ -87,25 +91,27 @@ function previewKey(previewId: string, signer: string | null): string {
   return `${previewId}@${signer ?? ''}`;
 }
 
-/** The `previews.connect` ask the configuration gives for where to publish a preview. */
-type PreviewConnect = NonNullable<ObsSection['previews']>[number]['connect'];
-
 /**
  * Where to publish the preview: by MoQ, the relay URL to dial at its path, carrying its token as `?jwt=`, and the
- * broadcast under it; by RTMP(S), the URL to push to, carrying its token as `?jwt=`. From the lease `previews.connect`
- * gives (studio.ts), kept for the agent that signs it, `signer`: when another agent takes the gateway over, the token
- * it kept would be refused, so it is asked for again. Throws if the API refuses, or offers a protocol the agent can't
- * push.
+ * broadcast under it; by any other protocol the agent can send, the URL to push to as MediaMTX's `forward` names it,
+ * carrying its token as `?jwt=` (or, for WebRTC's WHIP, as its bearer token). From the lease `previews.connect` gives
+ * (studio.ts), asked with every protocol the agent can send, or, as an API from before version 3 says, the one it was
+ * told; kept for the agent that signs it, `signer`: when another agent takes the gateway over, the token it kept would
+ * be refused, so it is asked for again. Throws if the API refuses, or offers a protocol the agent can't push by.
  */
 async function previewTarget(
   studio: Client,
   connections: OutputLeases['previews'],
-  ask: PreviewConnect,
+  ask: PreviewAsk,
   signer: string | null
 ): Promise<PreviewPublish> {
-  // Version 1 for an API from before a preview stopped naming its rendition, which answers the same but for that.
   const { connect } = studio.organisations.outputs.previews;
-  const renew = () => (connect.version === 2 ? connect.v2(ask) : connect.v1(ask));
+  const { protocol: told = 'moq', ...asked } = ask;
+  // Version 1 for an API from before a preview stopped naming its rendition, which answers the same but for that.
+  const renew = () => {
+    if (connect.version === 3) return connect.v3({ ...asked, protocols: [...PUBLISH_PROTOCOLS] });
+    return connect.version === 2 ? connect.v2({ ...asked, protocol: told }) : connect.v1({ ...asked, protocol: told });
+  };
   // A lease kept for an earlier signer is no use now, and was forgotten as the spec was made (`obsSpec`).
   const key = previewKey(ask.previewId, signer);
   const connection = await leased(connections, key, renew);
@@ -114,7 +120,11 @@ async function previewTarget(
     return { protocol: 'moq', connect: withToken(url, connection.token), broadcast: connection.broadcast };
   }
   const { protocol } = connection;
-  if (protocol !== 'rtmp' && protocol !== 'rtmps') throw new Error(`Preview ${ask.previewId} is not pushed by RTMP`);
-  const url = new URL(connection.url);
-  return { protocol, url: withToken(url, connection.token) };
+  if (!isPushedPreviewProtocol(protocol)) {
+    throw new Error(`Preview ${ask.previewId} is published by ${protocol}, which the agent cannot push by`);
+  }
+  // Not `new URL` alone: what it throws for a URL it can't parse carries the URL, and with it the token.
+  if (!URL.canParse(connection.url)) throw new Error(`Preview ${ask.previewId} is pushed to a URL that can't be read`);
+  const { dest, whipBearerToken } = pushDestination(protocol, connection.url, connection.token);
+  return whipBearerToken === undefined ? { protocol, url: dest } : { protocol, url: dest, whipBearerToken };
 }

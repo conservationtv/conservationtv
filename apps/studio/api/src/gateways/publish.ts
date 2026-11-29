@@ -1,3 +1,4 @@
+import type { Protocol } from '@conservationtv/protocols';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { exposures, gateways, streams } from '../db/schema.ts';
 import { transaction, trustedTransaction, useDB } from '../db/transaction.ts';
@@ -11,7 +12,7 @@ import type { Settings } from '../topology/settings.ts';
 import { chooseIngest, type IngestCandidate } from './delivery.ts';
 import { selectGateway } from './connect.ts';
 import { BUILTIN_GATEWAYS, BUILTIN_GATEWAY_IDS, gatewayProvider } from './index.ts';
-import { servedProtocols, type ConnectionDetails, type EncoderServer } from './provider.ts';
+import { servedProtocols, type ConnectionDetails, type EncoderServer, type GatewayProvider } from './provider.ts';
 
 // Going live (docs/shows.md): publishing a pushed stream, one with no source device of its own (a phone, a PC, OBS).
 // The stream stands; its deliveries are made when they are needed. Someone going live says what they can send, and,
@@ -20,8 +21,9 @@ import { servedProtocols, type ConnectionDetails, type EncoderServer } from './p
 // exists, in one trusted transaction, once `requirePublisher` has decided what row-level security would:
 //
 //   ingest  an exposure of the stream at that gateway, with no upstream and no pinned publisher: what is published to;
-//   onward  at a gateway other than conservation.tv, an exposure at conservation.tv whose upstream is the ingest, which
-//           the agent running the ingest's gateway republishes by MoQ, as it does a camera's (src/configuration/plan).
+//   onward  at a gateway whose provider says so (`onward`: one an agent runs), an exposure at conservation.tv whose
+//           upstream is the ingest, which the agent running the ingest's gateway republishes by MoQ, as it does a
+//           camera's (src/configuration/plan). A gateway no agent runs has none: nothing could republish it.
 //
 // They are plumbing, made once and kept, so a URL an encoder saved keeps working. Then the publisher is given a
 // short-lived credential for the ingest at its gateway, as a reader is given one to read (`publishStream`), or, for an
@@ -36,7 +38,7 @@ const ONWARD_GATEWAY = 'conservationtv';
 
 /** What a publisher asks: the protocols it can send, in its order of preference, and the network it is on, if any. */
 export interface PublishAsk {
-  protocols: string[];
+  protocols: readonly string[];
   networkId: string | null;
 }
 
@@ -46,8 +48,11 @@ export interface PublishLocation {
   streamId: string;
 }
 
-/** The protocols an encoder that only takes a URL can send, in the order it is offered them. */
-const ENCODER_PROTOCOLS = ['rtmps', 'rtmp', 'webrtc'];
+/**
+ * The protocols an encoder that only takes a URL can send, in the order a gateway is chosen by them: what OBS and
+ * phones' streaming apps take. The gateway chosen offers each of its own that it has a server for (`encoder`).
+ */
+const ENCODER_PROTOCOLS = ['rtmps', 'srt', 'rtmp', 'webrtc'] as const satisfies readonly Protocol[];
 
 /** The member the caller publishes for: themselves, or the member whose browser's device signed. `forbidden` for any other device. */
 async function publishingUser(organisationId: string) {
@@ -62,12 +67,15 @@ async function publishingUser(organisationId: string) {
   return userId;
 }
 
+/** Which gateways may be published to: any, or only those an encoder that only takes a URL is given servers for. */
+type IngestFor = 'publisher' | 'encoder';
+
 /**
  * Every gateway of the organisation's and the built-in ones, as ingest candidates, each by the protocols it has a
  * server for now (`servedProtocols`), so a publisher is never handed one to be refused `gateway_unavailable`: built in
- * first, then oldest first.
+ * first, then oldest first. For an encoder, only those whose provider gives it servers (`encoder`).
  */
-async function ingestCandidates(organisationId: string): Promise<IngestCandidate[]> {
+async function ingestCandidates(organisationId: string, publisher: IngestFor): Promise<IngestCandidate[]> {
   const db = useDB();
   const own = await db
     .select({ id: gateways.id, kind: gateways.kind, networkId: gateways.networkId, settings: gateways.settings })
@@ -75,13 +83,14 @@ async function ingestCandidates(organisationId: string): Promise<IngestCandidate
     .where(eq(gateways.organisationId, organisationId))
     .orderBy(gateways.id);
   const served = await selectRegisteredProtocols(organisationId);
-  const builtin = BUILTIN_GATEWAY_IDS.map(id => ({
+  const takes = (provider: GatewayProvider) => publisher === 'publisher' || provider.encoder !== undefined;
+  const builtin = BUILTIN_GATEWAY_IDS.filter(id => takes(BUILTIN_GATEWAYS[id])).map(id => ({
     gatewayId: id,
     networkId: null,
     ingest: BUILTIN_GATEWAYS[id].ingest
   }));
   const registered = own.flatMap(gateway => {
-    const ingest = ingestOf(gateway, served.get(gateway.id) ?? new Set());
+    const ingest = ingestOf(gateway, served.get(gateway.id) ?? new Set(), takes);
     return ingest.length === 0 ? [] : [{ gatewayId: gateway.id, networkId: gateway.networkId, ingest }];
   });
   return [...builtin, ...registered];
@@ -94,10 +103,18 @@ interface OwnGateway {
   settings: Settings;
 }
 
-/** The protocols a gateway is published to that it has a server for now: none for a kind with no provider. */
-function ingestOf(gateway: OwnGateway, registered: ReadonlySet<string>): readonly string[] {
+/**
+ * The protocols a gateway is published to that it has a server for now: none for a kind with no provider, or one the
+ * publisher does not `take`.
+ */
+function ingestOf(
+  gateway: OwnGateway,
+  registered: ReadonlySet<string>,
+  takes: (provider: GatewayProvider) => boolean
+): readonly string[] {
   try {
     const provider = gatewayProvider(gateway.id, gateway.kind);
+    if (!takes(provider)) return [];
     return servedProtocols(provider, 'ingest', registered, gateway.settings);
   } catch {
     return [];
@@ -141,17 +158,20 @@ async function hasOnward(streamId: string, gatewayId: string, upstreamExposureId
 }
 
 /**
- * The stream's ingest at the gateway, made if it has none, and its onward hop to conservation.tv for a gateway that is
- * not conservation.tv, with whether either was made now (a change of configuration, audited as one). One chain change
- * of the stream at a time: the same lock `checkChain` takes.
+ * The stream's ingest at the gateway, made if it has none, and its onward hop to conservation.tv for a gateway whose
+ * provider says so (`onward`), with whether either was made now (a change of configuration, audited as one). One chain
+ * change of the stream at a time: the same lock `checkChain` takes.
  */
-async function ensureChain(organisationId: string, streamId: string, gatewayId: string) {
+async function ensureChain(organisationId: string, streamId: string, gateway: OwnGateway) {
   const db = useDB();
+  const gatewayId = gateway.id;
   await checkGateway(organisationId, gatewayId);
   await db.execute(sqlChainLock(streamId));
   const existing = await selectIngest(streamId, gatewayId);
   const ingestId = existing ?? (await insertExposure(organisationId, streamId, gatewayId, null));
-  const onward = gatewayId !== ONWARD_GATEWAY && !(await hasOnward(streamId, ONWARD_GATEWAY, ingestId));
+  const provider = gatewayProvider(gatewayId, gateway.kind);
+  const wanted = gatewayId !== ONWARD_GATEWAY && provider.onward;
+  const onward = wanted && !(await hasOnward(streamId, ONWARD_GATEWAY, ingestId));
   if (onward) await insertExposure(organisationId, streamId, ONWARD_GATEWAY, ingestId);
   return { ingestId, made: existing === undefined || onward };
 }
@@ -177,10 +197,12 @@ function sqlChainLock(streamId: string) {
  * with a source of its own, and `no_ingest` when no gateway they reach is published to by a protocol they named. With
  * whether its chain was made now.
  */
-function ingestTarget(location: PublishLocation, userId: string, ask: PublishAsk) {
+function ingestTarget(location: PublishLocation, userId: string, ask: PublishAsk, publisher: IngestFor) {
   const { organisationId, streamId } = location;
   return trustedTransaction(
     async () => {
+      // Refusals first, in the order row-level security would make them (membership and the right to publish, then
+      // the stream, then whose it is); then the gateway chosen, and its chain made, under the stream's lock.
       await requirePublisher(organisationId, userId);
       const db = useDB();
       const [stream] = await db
@@ -191,12 +213,14 @@ function ingestTarget(location: PublishLocation, userId: string, ask: PublishAsk
       if (stream === undefined) throw new ApiFailure('not_found');
       if (stream.sourceDeviceId !== null) throw new ApiFailure('not_pushed');
       await requireOwnStream(organisationId, streamId, userId);
-      const candidates = await ingestCandidates(organisationId);
+      const candidates = await ingestCandidates(organisationId, publisher);
       const chosen = chooseIngest(candidates, ask);
       if (chosen === undefined) throw new ApiFailure('no_ingest');
-      const { ingestId, made } = await ensureChain(organisationId, streamId, chosen.candidate.gatewayId);
       const gateway = await selectGateway(organisationId, chosen.candidate.gatewayId);
-      return { exposureId: ingestId, gateway, protocol: chosen.protocol, made };
+      const { ingestId, made } = await ensureChain(organisationId, streamId, gateway);
+      const registered = await selectRegisteredProtocols(organisationId);
+      const served = registered.get(gateway.id) ?? new Set<string>();
+      return { exposureId: ingestId, gateway, served, protocol: chosen.protocol, made };
     },
     { name: 'publish.ingest' }
   );
@@ -210,7 +234,7 @@ function ingestTarget(location: PublishLocation, userId: string, ask: PublishAsk
 export async function publishStream(location: PublishLocation, ask: PublishAsk) {
   const caller = usePrincipal();
   const userId = await publishingUser(location.organisationId);
-  const { exposureId, gateway, protocol, made } = await ingestTarget(location, userId, ask);
+  const { exposureId, gateway, served, protocol, made } = await ingestTarget(location, userId, ask, 'publisher');
   const provider = gatewayProvider(gateway.id, gateway.kind);
   const connection: ConnectionDetails = await provider.connect(
     {
@@ -219,9 +243,10 @@ export async function publishStream(location: PublishLocation, ask: PublishAsk) 
       delivery: { id: exposureId },
       subject: `${caller.kind}:${caller.id}`,
       action: 'publish',
-      protocol
+      protocols: [protocol]
     },
-    gateway.settings
+    gateway.settings,
+    served
   );
   return { exposureId, gatewayId: gateway.id, connection, made };
 }
@@ -236,7 +261,7 @@ export async function publishStream(location: PublishLocation, ask: PublishAsk) 
 export async function encoderIngest(location: PublishLocation, networkId: string | null) {
   const member = useUser();
   const ask = { protocols: ENCODER_PROTOCOLS, networkId };
-  const { exposureId, gateway } = await ingestTarget(location, member.id, ask);
+  const { exposureId, gateway } = await ingestTarget(location, member.id, ask, 'encoder');
   const { key, createdAt } = await transaction(() => ensureStreamKey(location.organisationId, location.streamId));
   const provider = gatewayProvider(gateway.id, gateway.kind);
   const request = { organisationId: location.organisationId, gatewayId: gateway.id, delivery: { id: exposureId }, key };

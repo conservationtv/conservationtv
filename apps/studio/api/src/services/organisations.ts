@@ -233,16 +233,17 @@ export async function updateProfile(organisationId: string, userId: string, chan
  * End the user's membership, with every role they hold at the organisation, not only the ones membership grants, and
  * the keys of their personal streams, which they may have copied into an encoder. Its profile and their personal
  * streams' records go by cascade, so the keys go first; their browsers there, which refer to it, must go first too
- * (src/services/browsers.ts).
+ * (src/services/browsers.ts). The streams whose keys went, as `dropPersonalStreamKeys` returns them.
  */
 export async function endMembership(organisationId: string, userId: string) {
   const db = useDB({ trusted: true });
   const access = useAccess();
   await access.at(organisationScope(organisationId)).revoke({ principal: user(userId) });
-  await dropPersonalStreamKeys(organisationId, userId);
+  const dropped = await dropPersonalStreamKeys(organisationId, userId);
   await db
     .delete(organisationMemberships)
     .where(and(eq(organisationMemberships.organisationId, organisationId), eq(organisationMemberships.userId, userId)));
+  return dropped;
 }
 
 /** Refuses the user unless they may remove the organisation's members: `forbidden`. */
@@ -283,12 +284,12 @@ export async function grantAdmin(organisationId: string, userId: string) {
 
 /**
  * Take the user's administrator role away, leaving their membership, and, if that leaves them without the right to
- * publish, their personal streams' keys. Revoking what they don't hold changes nothing.
+ * publish, their personal streams' keys. Revoking what they don't hold changes nothing. The streams whose keys went.
  */
 export async function revokeAdmin(organisationId: string, userId: string) {
   const access = useAccess();
   await access.at(organisationScope(organisationId)).revoke({ principal: user(userId), role: organisationAdmin });
-  await dropPersonalStreamKeys(organisationId, userId);
+  return dropPersonalStreamKeys(organisationId, userId);
 }
 
 /**
@@ -303,10 +304,10 @@ export async function grantPublisher(organisationId: string, userId: string) {
 /**
  * Take the right to go live away, as it was granted on its own: an administrator keeps it through their role. Once it
  * is gone, so are their personal streams' keys, which an encoder could otherwise go on publishing with. Revoking what
- * they don't hold changes nothing.
+ * they don't hold changes nothing. The streams whose keys went.
  */
 export async function revokePublisher(organisationId: string, userId: string) {
   const access = useAccess();
   await access.at(organisationScope(organisationId)).revoke({ principal: user(userId), role: streamPublisher });
-  await dropPersonalStreamKeys(organisationId, userId);
+  return dropPersonalStreamKeys(organisationId, userId);
 }

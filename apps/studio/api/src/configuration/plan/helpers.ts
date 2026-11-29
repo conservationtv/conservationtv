@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import {
@@ -12,7 +13,7 @@ import {
 } from '../../db/schema.ts';
 import { useDB } from '../../db/transaction.ts';
 import { useEnvironment } from '../../env/env.ts';
-import { BUILTIN_GATEWAY_IDS, BUILTIN_GATEWAYS } from '../../gateways/index.ts';
+import { AGENT_GATEWAY_KINDS, BUILTIN_GATEWAY_IDS, BUILTIN_GATEWAYS } from '../../gateways/index.ts';
 import type { AuthenticatedDevice } from '../../middleware/device.ts';
 import type { CameraPathSource, MediamtxAuth, PlannedCamera, PlannedPeer, PushSource } from './types.ts';
 
@@ -20,7 +21,10 @@ import type { CameraPathSource, MediamtxAuth, PlannedCamera, PlannedPeer, PushSo
 
 // Reading the topology.
 
-/** The MediaMTX gateway on the agent's network, which the agent runs while it is the network's active agent. */
+/**
+ * The gateway on the agent's network that an agent runs (a kind whose provider says so, `agent`: MediaMTX), which the
+ * agent runs while it is the network's active agent.
+ */
 export async function selectLocalGateway(device: AuthenticatedDevice) {
   const db = useDB({ trusted: true });
   const [agent] = await db
@@ -35,7 +39,7 @@ export async function selectLocalGateway(device: AuthenticatedDevice) {
       and(
         eq(gateways.organisationId, device.organisationId),
         eq(gateways.networkId, agent.networkId),
-        eq(gateways.kind, 'mediamtx')
+        inArray(gateways.kind, AGENT_GATEWAY_KINDS)
       )
     )
     .orderBy(gateways.id)
@@ -229,7 +233,7 @@ export async function selectRelayCoverage(organisationId: string): Promise<Cover
       and(
         eq(gateways.organisationId, agents.organisationId),
         eq(gateways.networkId, agents.networkId),
-        eq(gateways.kind, 'mediamtx')
+        inArray(gateways.kind, AGENT_GATEWAY_KINDS)
       )
     )
     .where(and(eq(agents.organisationId, organisationId), eq(agents.active, true)))
@@ -274,6 +278,16 @@ export function selectGatewayPreviews(organisationId: string, gatewayId: string)
  * stream's ingest, its publisher.
  */
 export type Feed = CameraPathSource | PushSource;
+
+/**
+ * The revision of what admits a stream's deliveries, as a publisher is told it: a digest of its key's digest, for a
+ * stream with a key, so it changes when the key is replaced or removed and says nothing of the key; `none` for one
+ * with no key, as every stream with a source of its own is.
+ */
+export function credentialsRevision(keySha256: string | undefined): string {
+  if (keySha256 === undefined) return 'none';
+  return createHash('sha256').update(`credentials:${keySha256}`).digest('hex').slice(0, 16);
+}
 
 /**
  * How tokens are checked by the agent's MediaMTX: as src/gateways/mediamtx.ts signs them, with the agent's own key,

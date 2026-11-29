@@ -1,15 +1,15 @@
-// The protocols a MediaMTX gateway is published to and read by (mediamtx.ts), and the URL schemes their servers have,
-// shared with the endpoints agents register for them (src/services/gateway-endpoints.ts).
+import type { Protocol } from '@conservationtv/protocols';
 
-export const MEDIAMTX_PROTOCOLS = ['webrtc', 'rtsp', 'rtsps', 'rtmp', 'rtmps', 'hls'] as const;
+// The protocols a MediaMTX gateway is read by (mediamtx.ts): the servers the agent running it registers
+// (src/services/gateway-endpoints.ts), each by the URL schemes the protocol's servers have (@conservationtv/protocols).
+// It is published to by all of them but HLS, which is read only.
+
+export const MEDIAMTX_PROTOCOLS = [
+  'webrtc',
+  'rtsp',
+  'rtsps',
+  'rtmp',
+  'rtmps',
+  'hls'
+] as const satisfies readonly Protocol[];
 export type MediamtxProtocol = (typeof MEDIAMTX_PROTOCOLS)[number];
-
-/** The scheme each protocol's server URL may have: HLS and WebRTC are HTTP servers, with TLS or without. */
-export const MEDIAMTX_SCHEMES = {
-  webrtc: ['http:', 'https:'],
-  rtsp: ['rtsp:'],
-  rtsps: ['rtsps:'],
-  rtmp: ['rtmp:'],
-  rtmps: ['rtmps:'],
-  hls: ['http:', 'https:']
-} as const satisfies Readonly<Record<MediamtxProtocol, readonly string[]>>;

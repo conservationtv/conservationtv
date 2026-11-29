@@ -15,11 +15,14 @@ export type Encoder = {
     key: string;
     keyCreatedAt: string;
     servers: Array<{
-        protocol: string;
+        protocol: 'moq' | 'rtsp' | 'rtmp' | 'webrtc' | 'rtsps' | 'rtmps' | 'srt' | 'hls';
         url: string;
-        server?: string;
-        streamKey?: string;
-        bearerToken?: string;
+        fields: Array<{
+            name: string;
+            label: string;
+            value: string;
+            secret: boolean;
+        }>;
     }>;
 };
 

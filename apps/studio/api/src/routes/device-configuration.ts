@@ -6,9 +6,11 @@ import {
   planConfiguration,
   type ProbingMediamtxConfiguration,
   withCameraUrls,
+  withNegotiation,
   withPathRenditions,
   withRelays
 } from '../configuration/plan/index.ts';
+import { withMoqPublishers } from '../configuration/protocols.ts';
 import { requireDevice, useDevice } from '../middleware/device.ts';
 import { invalidSignature, operationVersion, unavailable, versionMismatch } from './openapi.ts';
 
@@ -36,6 +38,10 @@ const CAMERAS_DESCRIPTION =
 const RELAYS_DESCRIPTION =
   "From this version each of `mediamtx`'s `publishers` names the one `path` it reads, and publishes it as one broadcast, whose catalog says what it carries; and `mediamtx` has no `stats`. `relays`, for an agent that covers some of the organisation's exposures on a gateway whose relays publish stats (each such exposure is covered by exactly one agent: the one that delivers it, otherwise the organisation's oldest active agent): the `stats` asks (`organisations.gateways.stats.connect`) for each such gateway, and the exposures it covers but does not publish (`watched`), each with the `connect` ask (`organisations.streams.exposures.connect`, `action: read`) to read its catalog back through the relay by. It reports what the relays carry of every exposure it covers, and whether they have it.";
 
+/** What version 5 changes. */
+const NEGOTIATION_DESCRIPTION =
+  "From this version the configuration says what to publish and where, never by which protocol. Each of `mediamtx`'s `publishers` is an exposure to publish at any gateway that is published to (`gatewayId`), not only by MoQ: its `connect` ask (`organisations.streams.exposures.connect`, version 3) names no protocol, and the agent adds every protocol it can send, in its order of preference; the answer's `protocol` says which the gateway settled on (`moq`: a MoQ publisher; any other: a URL to push the path to). `credentials` is the revision of what admits the exposure's stream: when it changes, as when the stream's key is replaced, ask `connect` again rather than keep a credential that lasts until it is replaced (one with no `expiresAt`). Each of `obs`'s `previews` likewise has a `connect` ask (`organisations.outputs.previews.connect`, version 3) that names no protocol. Versions before this one are told MoQ for every publisher, and only the exposures a gateway takes by it.";
+
 const responses = {
   200: { description: 'The configuration' },
   401: invalidSignature,
@@ -57,7 +63,7 @@ export default new Hono()
     async c => {
       const device = useDevice();
       const planned = await planConfiguration(device);
-      const { mediamtx, obs, show } = withCameraUrls(withPathRenditions(planned));
+      const { mediamtx, obs, show } = withCameraUrls(withPathRenditions(withMoqPublishers(planned)));
       const configuration: PlannedConfiguration = { mediamtx: mediamtx && withoutProbes(mediamtx), obs, show };
       c.header('Cache-Control', 'no-store');
       return c.json(configuration, 200);
@@ -76,7 +82,7 @@ export default new Hono()
     async c => {
       const device = useDevice();
       const planned = await planConfiguration(device);
-      const configuration = withCameraUrls(withPathRenditions(planned));
+      const configuration = withCameraUrls(withPathRenditions(withMoqPublishers(planned)));
       c.header('Cache-Control', 'no-store');
       return c.json(configuration, 200);
     }
@@ -94,7 +100,7 @@ export default new Hono()
     async c => {
       const device = useDevice();
       const planned = await planConfiguration(device);
-      const configuration = withPathRenditions(planned);
+      const configuration = withPathRenditions(withMoqPublishers(planned));
       c.header('Cache-Control', 'no-store');
       return c.json(configuration, 200);
     }
@@ -112,7 +118,25 @@ export default new Hono()
     async c => {
       const device = useDevice();
       const planned = await planConfiguration(device);
-      const configuration = withRelays(planned);
+      const configuration = withRelays(withMoqPublishers(planned));
+      c.header('Cache-Control', 'no-store');
+      return c.json(configuration, 200);
+    }
+  )
+  .get(
+    '/',
+    describeRoute({
+      operationId: 'deviceConfiguration.get',
+      ...operationVersion(5),
+      summary: "Read the signing device's configuration",
+      description: `${DESCRIPTION} ${CAMERAS_DESCRIPTION} ${RELAYS_DESCRIPTION} ${NEGOTIATION_DESCRIPTION}`,
+      responses
+    }),
+    requireDevice,
+    async c => {
+      const device = useDevice();
+      const planned = await planConfiguration(device);
+      const configuration = withNegotiation(planned);
       c.header('Cache-Control', 'no-store');
       return c.json(configuration, 200);
     }

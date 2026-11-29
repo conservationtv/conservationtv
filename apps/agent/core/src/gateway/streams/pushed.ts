@@ -6,6 +6,7 @@ import { getLogger } from '@logtape/logtape';
 import { moqPublishArgs } from '../../binaries/moq.ts';
 import { PathHolds } from '../../mediamtx/hold.ts';
 import type { MoqPublisher } from './config.ts';
+import { Redactor } from './redact.ts';
 
 const logger = getLogger(['agent', 'mediamtx', 'pushed']);
 
@@ -38,7 +39,10 @@ function runOf(publisher: MoqPublisher, moq: string, rtmp: string): Run {
   const key = createHash('sha256')
     .update(JSON.stringify([moq, args, publisher.connect]))
     .digest('hex');
-  return { key, binary: moq, args, env };
+  // Whatever the CLI says of the relay URL, its log says nothing of the token in it.
+  const redactor = new Redactor();
+  redactor.set([publisher.connect]);
+  return { key, binary: moq, args, env, redact: redactor.redact };
 }
 
 /** What the publishers are run with: the CLI. */
