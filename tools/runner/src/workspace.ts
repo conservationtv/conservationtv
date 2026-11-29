@@ -32,6 +32,14 @@ export function git(root: string, args: readonly string[]): string {
   return result.stdout;
 }
 
+/** The lines `git grep` finds: none, rather than a failure, when nothing matches (it exits 1 then). */
+export function gitGrep(root: string, args: readonly string[]): string[] {
+  const result = spawnSync('git', ['grep', ...args], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  if (result.status === 1 && !result.stderr.trim()) return [];
+  if (result.status !== 0) throw new Error(`git grep ${args.join(' ')} failed: ${result.stderr.trim()}`);
+  return result.stdout.split('\n').filter(Boolean);
+}
+
 /**
  * A worktree of a commit beside the checkout at `root`, sharing its installed dependencies, so the language server
  * resolves its imports as it does the checkout's. Remove it with `git worktree remove --force`.

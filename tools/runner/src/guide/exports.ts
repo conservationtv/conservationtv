@@ -2,7 +2,7 @@ import type { Node } from '@babel/types';
 import { z } from 'zod';
 import type { Lines } from '../calls.ts';
 import type { ExportGuide, Usage } from '../guide.ts';
-import { git } from '../workspace.ts';
+import { gitGrep } from '../workspace.ts';
 import { covers, touches, type Checkout } from './checkout.ts';
 import { usageAt } from './operations.ts';
 import type { Manifest, Project } from './projects.ts';
@@ -177,7 +177,7 @@ interface Context {
 function usesOf(context: Context, names: ReadonlySet<string>): Map<string, Usage[]> {
   const { checkout, project, projects } = context;
   const uses = new Map<string, Usage[]>();
-  const importing = git(checkout.root, ['grep', '-l', '-F', `'${project.name}`, '--', '*.ts', '*.tsx']).split('\n');
+  const importing = gitGrep(checkout.root, ['-l', '-F', `'${project.name}`, '--', '*.ts', '*.tsx']);
   for (const file of importing.filter(each => each && !each.startsWith(`${project.dir}/`))) {
     // Each line, past the imports, that says one of the names the file imported from the package.
     const text = checkout.head(file) ?? '';

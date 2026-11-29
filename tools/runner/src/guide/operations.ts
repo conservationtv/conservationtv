@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { classify } from '../classify.ts';
 import type { Change, OperationCall, OperationGuide, Usage } from '../guide.ts';
 import { describe, locate, operationParts } from '../operation-docs.ts';
-import { git } from '../workspace.ts';
+import { gitGrep } from '../workspace.ts';
 import { touches, type Checkout } from './checkout.ts';
 import { projectOf, workspaceDependencies, type Project } from './projects.ts';
 import { enclosing, syntaxOf } from './syntax.ts';
@@ -157,7 +157,7 @@ function callsIn(file: string, text: string, apis: readonly Api[]): FoundCall[] 
 
 /** Every call of an API operation in the workspace's hand-written code, at the head. */
 export function operationCalls(checkout: Checkout, projects: readonly Project[], apis: readonly Api[]): FoundCall[] {
-  const files = git(checkout.root, ['grep', '-l', '-E', '\\.v[0-9]+\\(', '--', '*.ts', '*.tsx']).split('\n');
+  const files = gitGrep(checkout.root, ['-l', '-E', '\\.v[0-9]+\\(', '--', '*.ts', '*.tsx']);
   return files
     .filter(file => file && classify(file, null).category === 'source')
     .flatMap(file => callsIn(file, checkout.head(file) ?? '', reachable(apis, projectOf(projects, file))));
