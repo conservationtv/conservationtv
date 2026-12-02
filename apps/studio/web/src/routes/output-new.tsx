@@ -36,7 +36,7 @@ const OutputNewRoute: FC = () => {
   const { data: shows } = useSuspenseQuery(showListQueryOptions(organisationId));
   const navigate = useNavigate();
   const create = useCreateOutput(organisationId);
-  const defaultValues: NewOutputInput = { name: '', driver: shows[0]?.id ?? '' };
+  const defaultValues: NewOutputInput = { name: '', driver: shows[0]?.id ?? '', render: 'obs' };
   const form = useForm({
     defaultValues,
     validators: { onSubmit: NewOutputSchema },
@@ -82,6 +82,18 @@ const OutputNewRoute: FC = () => {
                   ))}
                   <NativeSelectOption value="">No show yet</NativeSelectOption>
                   <NativeSelectOption value={EXTERNAL_DRIVER}>Driven from outside the studio</NativeSelectOption>
+                </SelectField>
+              )}
+            </form.Field>
+            <form.Field name="render">
+              {field => (
+                <SelectField
+                  field={field}
+                  label="Rendered by"
+                  description="The native runtime renders the show without OBS. It is experimental, and only a show drives it."
+                >
+                  <NativeSelectOption value="obs">OBS</NativeSelectOption>
+                  <NativeSelectOption value="native">Native (experimental)</NativeSelectOption>
                 </SelectField>
               )}
             </form.Field>

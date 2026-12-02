@@ -29,7 +29,8 @@ import type { ListedShow } from '@/queries/shows';
 // Who drives an output's scenes (docs/outputs.md): under `show` control, the show it follows, or nothing while it
 // follows none; under `external`, something outside the studio, over obs-websocket, which may read any of the
 // organisation's exposures. Choosing among the shows, switching between the two, and, for administrators, how to reach
-// OBS from outside, as its agent last reported it.
+// OBS from outside, as its agent last reported it. And what renders it (docs/native-render.md): OBS, or the native
+// runtime, which only a show drives.
 
 export interface ShowSelectProps {
   output: Output;
@@ -64,6 +65,44 @@ export const ShowSelect: FC<ShowSelectProps> = ({ output, shows }) => {
   );
 };
 
+/** What each renderer is called. */
+export const renderLabels = { obs: 'OBS', native: 'Native (experimental)' } as const satisfies Record<
+  Output['render'],
+  string
+>;
+
+export interface RenderSelectProps {
+  output: Output;
+}
+
+/**
+ * Chooses what renders the output: OBS, or the native runtime. Only OBS can be driven from outside the studio, so the
+ * choice is OBS alone under `external` control. Shows the choice being saved until it is.
+ */
+export const RenderSelect: FC<RenderSelectProps> = ({ output }) => {
+  const organisationId = useOrganisationId();
+  const update = useUpdateOutput(organisationId);
+  const value = update.isPending ? (update.variables.render ?? output.render) : output.render;
+  const external = output.control === 'external';
+  return (
+    <div className="flex flex-col gap-1">
+      <NativeSelect
+        size="sm"
+        aria-label={`What renders ${output.name}`}
+        value={value}
+        disabled={update.isPending || external}
+        onChange={event =>
+          update.mutate({ outputId: output.id, render: event.target.value === 'native' ? 'native' : 'obs' })
+        }
+      >
+        <NativeSelectOption value="obs">{renderLabels.obs}</NativeSelectOption>
+        <NativeSelectOption value="native">{renderLabels.native}</NativeSelectOption>
+      </NativeSelect>
+      <FormError error={update.error} />
+    </div>
+  );
+};
+
 export interface ControlDialogProps {
   output: Output;
 }
@@ -78,6 +117,8 @@ export const ControlDialog: FC<ControlDialogProps> = ({ output }) => {
   const update = useUpdateOutput(organisationId);
   const dialog = useDialog(update);
   const external = output.control === 'external';
+  // Only OBS can be driven from outside: a natively rendered output follows a show.
+  if (!external && output.render === 'native') return null;
   return (
     <AlertDialog {...dialog.props}>
       <AlertDialogTrigger render={<Button variant="ghost" size="sm" />}>

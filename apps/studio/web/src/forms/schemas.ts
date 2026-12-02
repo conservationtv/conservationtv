@@ -62,18 +62,24 @@ export type NameInput = z.input<typeof NameSchema>;
 export const EXTERNAL_DRIVER = 'external';
 
 /**
- * A new output: its name, and what drives its scenes, as one choice: a show's ID, empty for no show yet, or
- * `EXTERNAL_DRIVER` for something outside the studio. Becomes the API's `control` and `showId`.
+ * A new output: its name, what drives its scenes, as one choice: a show's ID, empty for no show yet, or
+ * `EXTERNAL_DRIVER` for something outside the studio; and what renders it, OBS or the native runtime, which only a
+ * show drives. Becomes the API's `control`, `showId` and `render`.
  */
 export const NewOutputSchema = z
   .object({
     name: z.string().trim().min(1, 'Enter a name.').max(120, 'Use 120 characters or fewer.'),
-    driver: z.string()
+    driver: z.string(),
+    render: z.enum(['obs', 'native'])
   })
-  .transform(({ name, driver }) =>
+  .refine(({ driver, render }) => driver !== EXTERNAL_DRIVER || render === 'obs', {
+    message: 'Only OBS can be driven from outside the studio.',
+    path: ['render']
+  })
+  .transform(({ name, driver, render }) =>
     driver === EXTERNAL_DRIVER
-      ? { name, control: 'external' as const, showId: null }
-      : { name, control: 'show' as const, showId: driver || null }
+      ? { name, control: 'external' as const, render, showId: null }
+      : { name, control: 'show' as const, render, showId: driver || null }
   );
 export type NewOutput = z.output<typeof NewOutputSchema>;
 export type NewOutputInput = z.input<typeof NewOutputSchema>;

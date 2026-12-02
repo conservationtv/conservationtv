@@ -4,6 +4,7 @@ import {
   ArrowSquareInIcon,
   BroadcastIcon,
   CloudIcon,
+  CpuIcon,
   FilmStripIcon,
   HardDrivesIcon,
   MonitorPlayIcon,
@@ -54,7 +55,13 @@ import {
 } from '@/components/common/page';
 import { StatusLabel } from '@/components/common/status';
 import { CONSERVATIONTV_GATEWAY, gatewayNameOf, type ListedGateway } from '@/components/gateways/gateways';
-import { ControlDialog, OutputControlDetails, ShowSelect } from '@/components/outputs/output-control';
+import {
+  ControlDialog,
+  OutputControlDetails,
+  RenderSelect,
+  renderLabels,
+  ShowSelect
+} from '@/components/outputs/output-control';
 import {
   inputGatewayHintOf,
   outputDetailOf,
@@ -307,6 +314,7 @@ const ConfigurationPanel: FC<OutputTabsProps> = ({ detail, choices }) => {
         </div>
         <ItemGroup className="gap-2">
           <DriverRow detail={detail} shows={choices.shows} />
+          <RenderRow detail={detail} />
           <AgentRow detail={detail} choices={choices} />
           <InputGatewayRow detail={detail} />
           <ProgrammeRow detail={detail} />
@@ -559,6 +567,41 @@ const DriverRow: FC<DriverRowProps> = ({ detail, shows }) => {
   );
 };
 
+/**
+ * What renders the output's programme: OBS, or the native runtime, with what that means, and for administrators,
+ * choosing. Changing it restarts what renders the programme; its channels see the offline segment meanwhile.
+ */
+const RenderRow: FC<RowProps> = ({ detail }) => {
+  const administrator = useIsAdministrator();
+  const { output } = detail;
+  const native = output.render === 'native';
+  return (
+    <Item variant="outline">
+      <ItemMedia variant="icon">
+        <CpuIcon />
+      </ItemMedia>
+      <ItemContent className="min-w-0">
+        <ItemTitle className="flex-wrap">
+          Rendered by
+          <span className="font-normal text-muted-foreground">{renderLabels[output.render]}</span>
+        </ItemTitle>
+        <ItemDescription>
+          {native
+            ? 'Its agent renders the show itself, without OBS: experimental. Its channels, previews and recorder are as they are with OBS.'
+            : output.control === 'external'
+              ? 'OBS, which something outside the studio drives. Only OBS can be driven from outside.'
+              : 'OBS, which its agent runs and the show drives.'}
+        </ItemDescription>
+      </ItemContent>
+      {administrator && (
+        <ItemActions>
+          <RenderSelect output={output} />
+        </ItemActions>
+      )}
+    </Item>
+  );
+};
+
 interface AgentRowProps extends RowProps {
   choices: OutputChoices;
 }
@@ -676,7 +719,7 @@ const RecorderRow: FC<RowProps> = ({ detail }) => {
         </ItemTitle>
         <ItemDescription>
           {recorder
-            ? `OBS records the programme alongside streaming it, on ${agent?.name ?? 'its agent'}.`
+            ? `${detail.output.render === 'native' ? 'The native runtime' : 'OBS'} records the programme alongside streaming it, on ${agent?.name ?? 'its agent'}.`
             : 'Off: nothing keeps a copy of the programme.'}
         </ItemDescription>
       </ItemContent>
