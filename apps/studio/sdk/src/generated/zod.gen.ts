@@ -28,6 +28,14 @@ export const RelaySchema = z.object({
     authToken: z.string().optional()
 });
 
+export const PreviewConnectSchema = z.object({
+    id: z.string(),
+    outputId: z.string(),
+    previewId: z.string(),
+    action: z.literal('publish'),
+    protocol: z.string()
+});
+
 export const PublisherConnectSchema = z.object({
     id: z.string(),
     streamId: z.string(),
@@ -70,14 +78,6 @@ export const WatchConnectSchema = z.object({
 export const WatchedExposureSchema = z.object({
     exposureId: z.string(),
     connect: WatchConnectSchema
-});
-
-export const PreviewConnectSchema = z.object({
-    id: z.string(),
-    outputId: z.string(),
-    previewId: z.string(),
-    action: z.literal('publish'),
-    protocol: z.string()
 });
 
 export const HealthSchema = z.object({
@@ -958,6 +958,7 @@ export const OutputSchema = z.object({
     createdAt: z.string(),
     showId: z.string().nullable(),
     control: z.enum(['external', 'show']),
+    render: z.enum(['obs', 'native']),
     inputGatewayId: z.string().nullable(),
     width: z.number(),
     height: z.number(),
@@ -1060,40 +1061,40 @@ export const IrohSessionSchema = z.object({
 });
 
 export const DeviceConfigurationSchema = z.object({
-    mediamtx: z.object({
-        paths: z.array(z.object({
-            name: z.string(),
-            exposureId: z.string(),
-            source: z.union([
-                z.object({
-                    cameraId: z.string()
-                }),
-                z.object({
-                    path: z.string()
-                }),
-                z.object({
-                    push: z.object({
-                        keySha256: z.string().nullable()
-                    })
-                })
-            ])
+    obs: z.object({
+        output: z.object({
+            render: z.enum(['obs', 'native']),
+            id: z.string(),
+            organisationId: z.string(),
+            control: z.enum(['external', 'show'])
+        }),
+        encoding: z.object({
+            width: z.number(),
+            height: z.number(),
+            fps: z.number(),
+            bitrateKbps: z.number(),
+            keyframeSeconds: z.number()
+        }),
+        forwards: z.array(z.object({
+            organisationId: z.string(),
+            channelId: z.string(),
+            forwardId: z.string(),
+            stats: z.boolean()
         })),
-        publishers: z.array(ExposurePublisherSchema),
-        auth: MediamtxAuthSchema,
-        gatewayId: z.string(),
         previews: z.array(z.object({
-            name: z.string(),
-            previewId: z.string()
-        })).optional(),
-        tls: MediamtxTlsSchema.optional(),
-        probes: z.array(z.object({
-            subjectId: z.string(),
-            cameraId: z.string()
-        }))
-    }).optional(),
-    relays: z.object({
-        stats: z.array(StatsConnectSchema),
-        watched: z.array(WatchedExposureSchema)
+            signer: z.string().nullable(),
+            previewId: z.string(),
+            gatewayId: z.string(),
+            connect: PreviewConnectSchema
+        })),
+        program: z.object({
+            subjectId: z.string()
+        }),
+        recording: z.object({
+            recorderId: z.string(),
+            kind: z.string(),
+            params: z.record(z.string(), z.unknown())
+        }).optional()
     }).optional(),
     cameras: z.object({
         cameras: z.array(z.object({
@@ -1128,39 +1129,36 @@ export const DeviceConfigurationSchema = z.object({
         id: z.string(),
         url: z.string()
     }).optional(),
-    obs: z.object({
+    mediamtx: z.object({
+        paths: z.array(z.object({
+            name: z.string(),
+            exposureId: z.string(),
+            source: z.union([
+                z.object({
+                    cameraId: z.string()
+                }),
+                z.object({
+                    path: z.string()
+                }),
+                z.object({
+                    push: z.object({
+                        keySha256: z.string().nullable()
+                    })
+                })
+            ])
+        })),
+        publishers: z.array(ExposurePublisherSchema),
+        auth: MediamtxAuthSchema,
+        gatewayId: z.string(),
         previews: z.array(z.object({
-            signer: z.string().nullable(),
-            previewId: z.string(),
-            gatewayId: z.string(),
-            connect: PreviewConnectSchema
-        })),
-        output: z.object({
-            id: z.string(),
-            organisationId: z.string(),
-            control: z.enum(['external', 'show'])
-        }),
-        encoding: z.object({
-            width: z.number(),
-            height: z.number(),
-            fps: z.number(),
-            bitrateKbps: z.number(),
-            keyframeSeconds: z.number()
-        }),
-        forwards: z.array(z.object({
-            organisationId: z.string(),
-            channelId: z.string(),
-            forwardId: z.string(),
-            stats: z.boolean()
-        })),
-        program: z.object({
-            subjectId: z.string()
-        }),
-        recording: z.object({
-            recorderId: z.string(),
-            kind: z.string(),
-            params: z.record(z.string(), z.unknown())
-        }).optional()
+            name: z.string(),
+            previewId: z.string()
+        })).optional(),
+        tls: MediamtxTlsSchema.optional(),
+        probes: z.array(z.object({
+            subjectId: z.string(),
+            cameraId: z.string()
+        }))
     }).optional(),
     chat: z.object({
         organisationId: z.string(),
@@ -1188,7 +1186,11 @@ export const DeviceConfigurationSchema = z.object({
             relayed: z.boolean(),
             direct: z.boolean()
         })
-    }))
+    })),
+    relays: z.object({
+        stats: z.array(StatsConnectSchema),
+        watched: z.array(WatchedExposureSchema)
+    }).optional()
 });
 
 export const DeviceAddressSchema = z.object({
@@ -3436,6 +3438,7 @@ export const GetOrganisationsByIdOutputsResponseSchema = z.object({
         createdAt: z.string(),
         showId: z.string().nullable(),
         control: z.enum(['external', 'show']),
+        render: z.enum(['obs', 'native']),
         inputGatewayId: z.string().nullable(),
         width: z.number(),
         height: z.number(),
@@ -3475,6 +3478,9 @@ export const PostOrganisationsByIdOutputsBodySchema = z.object({
     control: z.enum(['show', 'external']).register(z.globalRegistry, {
         description: 'Who drives OBS\'s scenes: `show`, the show the output follows, or `external`, something outside the studio, for which the output reads any of the organisation\'s exposures and follows no show.'
     }).optional(),
+    render: z.enum(['obs', 'native']).register(z.globalRegistry, {
+        description: 'What renders the programme: `obs`, an OBS the agent runs (the default), or `native`, vignette\'s native runtime (experimental), which composites, mixes and encodes the show itself and is driven by the show only.'
+    }).optional(),
     showId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish(),
     inputGatewayId: z.union([
         z.enum(['conservationtv']),
@@ -3510,6 +3516,7 @@ export const PostOrganisationsByIdOutputsResponseSchema = z.object({
     id: z.string(),
     name: z.string(),
     control: z.enum(['external', 'show']),
+    render: z.enum(['obs', 'native']),
     showId: z.string().nullable(),
     inputGatewayId: z.string().nullable(),
     width: z.number(),
@@ -3559,6 +3566,9 @@ export const PatchOrganisationsByIdOutputsByOutputIdBodySchema = z.object({
     control: z.enum(['show', 'external']).register(z.globalRegistry, {
         description: 'Who drives OBS\'s scenes: `show`, the show the output follows, or `external`, something outside the studio, for which the output reads any of the organisation\'s exposures and follows no show.'
     }).optional(),
+    render: z.enum(['obs', 'native']).register(z.globalRegistry, {
+        description: 'What renders the programme: `obs`, an OBS the agent runs (the default), or `native`, vignette\'s native runtime (experimental), which composites, mixes and encodes the show itself and is driven by the show only.'
+    }).optional(),
     showId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish(),
     inputGatewayId: z.union([
         z.enum(['conservationtv']),
@@ -3597,6 +3607,7 @@ export const PatchOrganisationsByIdOutputsByOutputIdResponseSchema = z.object({
     id: z.string(),
     name: z.string(),
     control: z.enum(['external', 'show']),
+    render: z.enum(['obs', 'native']),
     showId: z.string().nullable(),
     inputGatewayId: z.string().nullable(),
     width: z.number(),

@@ -21,6 +21,14 @@ export type Relay = {
     authToken?: string;
 };
 
+export type PreviewConnect = {
+    id: string;
+    outputId: string;
+    previewId: string;
+    action: 'publish';
+    protocol: string;
+};
+
 export type ExposurePublisher = {
     exposureId: string;
     connect: PublisherConnect;
@@ -63,14 +71,6 @@ export type WatchConnect = {
     exposureId: string;
     action: 'read';
     protocol: 'moq';
-};
-
-export type PreviewConnect = {
-    id: string;
-    outputId: string;
-    previewId: string;
-    action: 'publish';
-    protocol: string;
 };
 
 export type Health = {
@@ -807,6 +807,7 @@ export type Output = {
     createdAt: string;
     showId: string | null;
     control: 'external' | 'show';
+    render: 'obs' | 'native';
     inputGatewayId: string | null;
     width: number;
     height: number;
@@ -900,36 +901,42 @@ export type IrohSession = {
 };
 
 export type DeviceConfiguration = {
-    mediamtx?: {
-        paths: Array<{
-            name: string;
-            exposureId: string;
-            source: {
-                cameraId: string;
-            } | {
-                path: string;
-            } | {
-                push: {
-                    keySha256: string | null;
-                };
-            };
+    obs?: {
+        output: {
+            render: 'obs' | 'native';
+            id: string;
+            organisationId: string;
+            control: 'external' | 'show';
+        };
+        encoding: {
+            width: number;
+            height: number;
+            fps: number;
+            bitrateKbps: number;
+            keyframeSeconds: number;
+        };
+        forwards: Array<{
+            organisationId: string;
+            channelId: string;
+            forwardId: string;
+            stats: boolean;
         }>;
-        publishers: Array<ExposurePublisher>;
-        auth: MediamtxAuth;
-        gatewayId: string;
-        previews?: Array<{
-            name: string;
+        previews: Array<{
+            signer: string | null;
             previewId: string;
+            gatewayId: string;
+            connect: PreviewConnect;
         }>;
-        tls?: MediamtxTls;
-        probes: Array<{
+        program: {
             subjectId: string;
-            cameraId: string;
-        }>;
-    };
-    relays?: {
-        stats: Array<StatsConnect>;
-        watched: Array<WatchedExposure>;
+        };
+        recording?: {
+            recorderId: string;
+            kind: string;
+            params: {
+                [key: string]: unknown;
+            };
+        };
     };
     cameras?: {
         cameras: Array<{
@@ -957,41 +964,32 @@ export type DeviceConfiguration = {
         id: string;
         url: string;
     };
-    obs?: {
-        previews: Array<{
-            signer: string | null;
-            previewId: string;
-            gatewayId: string;
-            connect: PreviewConnect;
-        }>;
-        output: {
-            id: string;
-            organisationId: string;
-            control: 'external' | 'show';
-        };
-        encoding: {
-            width: number;
-            height: number;
-            fps: number;
-            bitrateKbps: number;
-            keyframeSeconds: number;
-        };
-        forwards: Array<{
-            organisationId: string;
-            channelId: string;
-            forwardId: string;
-            stats: boolean;
-        }>;
-        program: {
-            subjectId: string;
-        };
-        recording?: {
-            recorderId: string;
-            kind: string;
-            params: {
-                [key: string]: unknown;
+    mediamtx?: {
+        paths: Array<{
+            name: string;
+            exposureId: string;
+            source: {
+                cameraId: string;
+            } | {
+                path: string;
+            } | {
+                push: {
+                    keySha256: string | null;
+                };
             };
-        };
+        }>;
+        publishers: Array<ExposurePublisher>;
+        auth: MediamtxAuth;
+        gatewayId: string;
+        previews?: Array<{
+            name: string;
+            previewId: string;
+        }>;
+        tls?: MediamtxTls;
+        probes: Array<{
+            subjectId: string;
+            cameraId: string;
+        }>;
     };
     chat?: {
         organisationId: string;
@@ -1014,6 +1012,10 @@ export type DeviceConfiguration = {
             direct: boolean;
         };
     }>;
+    relays?: {
+        stats: Array<StatsConnect>;
+        watched: Array<WatchedExposure>;
+    };
 };
 
 export type DeviceAddress = {
@@ -6832,6 +6834,7 @@ export type GetOrganisationsByIdOutputsResponses = {
             createdAt: string;
             showId: string | null;
             control: 'external' | 'show';
+            render: 'obs' | 'native';
             inputGatewayId: string | null;
             width: number;
             height: number;
@@ -6877,6 +6880,10 @@ export type PostOrganisationsByIdOutputsData = {
          * Who drives OBS's scenes: `show`, the show the output follows, or `external`, something outside the studio, for which the output reads any of the organisation's exposures and follows no show.
          */
         control?: 'show' | 'external';
+        /**
+         * What renders the programme: `obs`, an OBS the agent runs (the default), or `native`, vignette's native runtime (experimental), which composites, mixes and encodes the show itself and is driven by the show only.
+         */
+        render?: 'obs' | 'native';
         /**
          * The show the output follows: one of the organisation's, or null for none. Only under `show` control.
          */
@@ -6953,6 +6960,7 @@ export type PostOrganisationsByIdOutputsResponses = {
         id: string;
         name: string;
         control: 'external' | 'show';
+        render: 'obs' | 'native';
         showId: string | null;
         inputGatewayId: string | null;
         width: number;
@@ -7081,6 +7089,10 @@ export type PatchOrganisationsByIdOutputsByOutputIdData = {
          */
         control?: 'show' | 'external';
         /**
+         * What renders the programme: `obs`, an OBS the agent runs (the default), or `native`, vignette's native runtime (experimental), which composites, mixes and encodes the show itself and is driven by the show only.
+         */
+        render?: 'obs' | 'native';
+        /**
          * The show the output follows: one of the organisation's, or null for none. Only under `show` control.
          */
         showId?: string | null;
@@ -7168,6 +7180,7 @@ export type PatchOrganisationsByIdOutputsByOutputIdResponses = {
         id: string;
         name: string;
         control: 'external' | 'show';
+        render: 'obs' | 'native';
         showId: string | null;
         inputGatewayId: string | null;
         width: number;

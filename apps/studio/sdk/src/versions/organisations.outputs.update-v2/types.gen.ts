@@ -10,17 +10,17 @@ export type Error = {
 };
 
 export type Output = {
-    id: string;
     name: string;
-    control: 'external' | 'show';
+    id: string;
+    createdAt: string;
     showId: string | null;
+    control: 'external' | 'show';
     inputGatewayId: string | null;
     width: number;
     height: number;
     fps: number;
     bitrateKbps: number;
     keyframeSeconds: number;
-    createdAt: string;
 };
 
 export type PatchOrganisationsByIdOutputsByOutputIdData = {

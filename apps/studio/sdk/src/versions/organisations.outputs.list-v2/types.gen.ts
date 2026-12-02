@@ -12,20 +12,12 @@ export type Error = {
 export type Output = {
     outputs: Array<{
         name: string;
-        id: string;
-        createdAt: string;
-        showId: string | null;
-        control: 'external' | 'show';
-        inputGatewayId: string | null;
-        width: number;
-        height: number;
-        fps: number;
-        bitrateKbps: number;
-        keyframeSeconds: number;
         device: {
             createdAt: string;
             deviceId: string;
         } | null;
+        id: string;
+        createdAt: string;
         recorders: Array<{
             params: {
                 [key: string]: unknown;
@@ -34,6 +26,14 @@ export type Output = {
             createdAt: string;
             kind: 'obs';
         }>;
+        showId: string | null;
+        control: 'external' | 'show';
+        inputGatewayId: string | null;
+        width: number;
+        height: number;
+        fps: number;
+        bitrateKbps: number;
+        keyframeSeconds: number;
         forwards: Array<{
             id: string;
             createdAt: string;

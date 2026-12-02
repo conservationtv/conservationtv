@@ -10,8 +10,18 @@ export const ErrorSchema = z.object({
 export const OutputSchema = z.object({
     outputs: z.array(z.object({
         name: z.string(),
+        device: z.object({
+            createdAt: z.string(),
+            deviceId: z.string()
+        }).nullable(),
         id: z.string(),
         createdAt: z.string(),
+        recorders: z.array(z.object({
+            params: z.record(z.string(), z.unknown()),
+            id: z.string(),
+            createdAt: z.string(),
+            kind: z.literal('obs')
+        })),
         showId: z.string().nullable(),
         control: z.enum(['external', 'show']),
         inputGatewayId: z.string().nullable(),
@@ -20,16 +30,6 @@ export const OutputSchema = z.object({
         fps: z.number(),
         bitrateKbps: z.number(),
         keyframeSeconds: z.number(),
-        device: z.object({
-            createdAt: z.string(),
-            deviceId: z.string()
-        }).nullable(),
-        recorders: z.array(z.object({
-            params: z.record(z.string(), z.unknown()),
-            id: z.string(),
-            createdAt: z.string(),
-            kind: z.literal('obs')
-        })),
         forwards: z.array(z.object({
             id: z.string(),
             createdAt: z.string(),

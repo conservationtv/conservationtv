@@ -1567,6 +1567,7 @@ export const OutputCreateParamsSchema = z.object({
     id: PostOrganisationsByIdOutputsPathSchema.shape.id.nonoptional().describe('The organisation.'),
     name: PostOrganisationsByIdOutputsBodySchema.shape.name.nonoptional().describe('What the output is called in the studio.'),
     control: PostOrganisationsByIdOutputsBodySchema.shape.control.optional().describe('Who drives OBS\'s scenes: `show`, the show the output follows, or `external`, something outside the studio, for which the output reads any of the organisation\'s exposures and follows no show.'),
+    render: PostOrganisationsByIdOutputsBodySchema.shape.render.optional().describe('What renders the programme: `obs`, an OBS the agent runs (the default), or `native`, vignette\'s native runtime (experimental), which composites, mixes and encodes the show itself and is driven by the show only.'),
     showId: PostOrganisationsByIdOutputsBodySchema.shape.showId.optional().describe('The show the output follows: one of the organisation\'s, or null for none. Only under `show` control.'),
     inputGatewayId: PostOrganisationsByIdOutputsBodySchema.shape.inputGatewayId.optional().describe('The one gateway the output reads every stream from, built in or the organisation\'s own, whatever else delivers them; null lets each stream\'s read choose (`organisations.streams.connect`).'),
     width: PostOrganisationsByIdOutputsBodySchema.shape.width.optional().describe('The programme\'s width in pixels: even.'),
@@ -1582,6 +1583,7 @@ export type OutputCreateInput = {
     id: string;
     name: string;
     control?: 'show' | 'external';
+    render?: 'obs' | 'native';
     showId?: string | null;
     inputGatewayId?: 'conservationtv' | string | null;
     width?: number;
@@ -1626,6 +1628,7 @@ export const OutputUpdateParamsSchema = z.object({
     outputId: PatchOrganisationsByIdOutputsByOutputIdPathSchema.shape.outputId.nonoptional().describe('The output.'),
     name: PatchOrganisationsByIdOutputsByOutputIdBodySchema.shape.name.optional().describe('What the output is called in the studio.'),
     control: PatchOrganisationsByIdOutputsByOutputIdBodySchema.shape.control.optional().describe('Who drives OBS\'s scenes: `show`, the show the output follows, or `external`, something outside the studio, for which the output reads any of the organisation\'s exposures and follows no show.'),
+    render: PatchOrganisationsByIdOutputsByOutputIdBodySchema.shape.render.optional().describe('What renders the programme: `obs`, an OBS the agent runs (the default), or `native`, vignette\'s native runtime (experimental), which composites, mixes and encodes the show itself and is driven by the show only.'),
     showId: PatchOrganisationsByIdOutputsByOutputIdBodySchema.shape.showId.optional().describe('The show the output follows: one of the organisation\'s, or null for none. Only under `show` control.'),
     inputGatewayId: PatchOrganisationsByIdOutputsByOutputIdBodySchema.shape.inputGatewayId.optional().describe('The one gateway the output reads every stream from, built in or the organisation\'s own, whatever else delivers them; null lets each stream\'s read choose (`organisations.streams.connect`).'),
     width: PatchOrganisationsByIdOutputsByOutputIdBodySchema.shape.width.optional().describe('The programme\'s width in pixels: even.'),
@@ -1642,6 +1645,7 @@ export type OutputUpdateInput = {
     outputId: string;
     name?: string;
     control?: 'show' | 'external';
+    render?: 'obs' | 'native';
     showId?: string | null;
     inputGatewayId?: 'conservationtv' | string | null;
     width?: number;
