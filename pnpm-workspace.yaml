@@ -49,6 +49,8 @@ catalog:
 # Keep providers and workspace packages on the same Pulumi runtime.
 overrides:
   '@pulumi/pulumi': 'catalog:'
+  # TEMPORARY: vignette's unreleased native runtime branch, until it is published. Not for merging.
+  '@strangecyan/vignette': 'link:/Volumes/Orchard SSD R1/T3/worktrees/vignette/t3-7291f81f-e29056d86068b17d/packages/vignette'
   # Better Auth accepts two kysely majors; one resolution keeps a single drizzle-orm instance across the workspace.
   kysely: 0.29.6
   # valibot's optional TypeScript peer would split hono-openapi by each package's TypeScript. Route metadata is keyed
