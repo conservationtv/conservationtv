@@ -17,8 +17,10 @@ import {
 import {
   OUTPUT_CONTROLS,
   OUTPUT_RECORDER_KINDS,
+  OUTPUT_RENDERS,
   type OutputControl,
-  type OutputRecorderKind
+  type OutputRecorderKind,
+  type OutputRender
 } from '../../topology/output-recorder-kinds.ts';
 import type { Settings } from '../../topology/settings.ts';
 import { encrypted, Utf8Schema } from '../encrypted.ts';
@@ -34,11 +36,13 @@ const oneOf = (column: string, values: readonly string[]) =>
   sql.raw(`${column} in (${values.map(value => `'${value}'`).join(', ')})`);
 
 /**
- * Something going out (docs/outputs.md): one OBS, on its agent (`output_device`), streaming a programme encoded as
- * this says, with the programme MediaMTX behind it that forwards, previews and records it. Who drives OBS's scenes is
- * its `control`: `show`, the show it follows (`show_id`, none to follow nothing yet), or `external`, something outside
- * the studio, for which the output reads any of its organisation's exposures (src/gateways/connect.ts). An external
- * output follows no show. Its `input_gateway_id`, when set, is the one gateway (built in, or the organisation's own) it
+ * Something going out (docs/outputs.md): one renderer on its agent (`output_device`), streaming a programme encoded as
+ * this says, with the programme MediaMTX behind it that forwards, previews and records it. The renderer is its
+ * `render`: `obs`, an OBS (the default), or `native`, vignette's native runtime (docs/native-render.md). Who drives
+ * OBS's scenes is its `control`: `show`, the show it follows (`show_id`, none to follow nothing yet), or `external`,
+ * something outside the studio, for which the output reads any of its organisation's exposures
+ * (src/gateways/connect.ts). An external output follows no show, and renders with OBS: the native runtime is driven by
+ * the show only. Its `input_gateway_id`, when set, is the one gateway (built in, or the organisation's own) it
  * reads every stream from, whatever else delivers them; none lets each stream's read choose (src/gateways/connect.ts).
  * The programme's encoding defaults to 1080p30 at 6000 kbps with 2-second keyframes, Twitch's
  * ceiling for unpartnered channels, and the size of MediaMTX's built-in offline slate, which the programme's fallback
@@ -59,6 +63,7 @@ export const outputs = withAccess(
         .references(() => organisations.id, { onDelete: 'cascade' }),
       name: text('name').notNull(),
       control: text('control').$type<OutputControl>().default('show').notNull(),
+      render: text('render').$type<OutputRender>().default('obs').notNull(),
       showId: uuid('show_id'),
       // A built-in gateway's slug or one of the organisation's gateways, as an exposure's is.
       inputGatewayId: text('input_gateway_id'),
@@ -74,6 +79,9 @@ export const outputs = withAccess(
       check('output_control', oneOf('control', OUTPUT_CONTROLS)),
       // An externally controlled output follows no show.
       check('output_external_show', sql`${t.control} = 'show' or ${t.showId} is null`),
+      check('output_render', oneOf('render', OUTPUT_RENDERS)),
+      // Only OBS can be driven from outside the studio.
+      check('output_external_obs', sql`${t.control} = 'show' or ${t.render} = 'obs'`),
       foreignKey({
         name: 'output_show_fk',
         columns: [t.organisationId, t.showId],

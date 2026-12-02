@@ -30,9 +30,10 @@ import {
   updateOutput,
   updateOutputForward,
   updateOutputRecorder,
-  withoutInputGateway
+  withoutInputGateway,
+  withoutRender
 } from '../services/outputs.ts';
-import { OUTPUT_CONTROLS, OUTPUT_RECORDER_KINDS } from '../topology/output-recorder-kinds.ts';
+import { OUTPUT_CONTROLS, OUTPUT_RECORDER_KINDS, OUTPUT_RENDERS } from '../topology/output-recorder-kinds.ts';
 import { checkOffered, RenditionSchema, withRenditions } from '../topology/renditions.ts';
 import { SettingsSchema } from '../topology/settings.ts';
 import { GatewayIdSchema } from './gateways.ts';
@@ -76,6 +77,12 @@ const OutputControlSchema = z
     "Who drives OBS's scenes: `show`, the show the output follows, or `external`, something outside the studio, for which the output reads any of the organisation's exposures and follows no show."
   );
 export type OutputControl = z.output<typeof OutputControlSchema>;
+const OutputRenderSchema = z
+  .enum(OUTPUT_RENDERS)
+  .describe(
+    "What renders the programme: `obs`, an OBS the agent runs (the default), or `native`, vignette's native runtime (experimental), which composites, mixes and encodes the show itself and is driven by the show only."
+  );
+export type OutputRender = z.output<typeof OutputRenderSchema>;
 const OutputShowSchema = z
   .uuid()
   .nullable()
@@ -153,15 +160,19 @@ const EncodingFields = {
   keyframeSeconds: KeyframeSchema.optional()
 };
 
-/** Who drives an output and the show it follows, as a body may give them. */
+/** Who drives an output, what renders it, and the show it follows, as a body may give them. */
 interface OutputDriving {
   control?: OutputControl;
+  render?: OutputRender;
   showId?: OutputShow;
 }
 
 /** Whether a body names no show under `external` control, which follows none. */
 const noShowWhenExternal = (body: OutputDriving) =>
   body.control !== 'external' || body.showId === undefined || body.showId === null;
+
+/** Whether a body asks for no native renderer under `external` control, which only OBS can be. */
+const noNativeWhenExternal = (body: OutputDriving) => body.control !== 'external' || body.render !== 'native';
 
 // An organisation's outputs (src/services/outputs.ts): each one OBS on one agent, with the forwards that send its
 // programme to channels, the previews that publish it to gateways to be read, and the recorders that record it, in the
@@ -209,6 +220,32 @@ export default new Hono()
       summary: "List an organisation's outputs",
       description:
         'Each with its input gateway, device (null for none), forwards, previews and recorders, as `organisations.outputs.get` reads one. Empty for organisations you are not a member of.',
+      responses: {
+        200: { description: 'The outputs, oldest first, each with its forwards, previews and recorders, oldest first' },
+        400: invalidRequest,
+        401: unauthenticated,
+        412: versionMismatch,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    validator('param', OrganisationParamsSchema),
+    async c => {
+      const { id } = c.req.valid('param');
+      const rows = await transaction(() => listOutputs(id));
+      c.header('Cache-Control', 'no-store');
+      // As they were before outputs had a renderer.
+      return c.json({ outputs: rows.map(withoutRender) }, 200);
+    }
+  )
+  .get(
+    '/',
+    describeRoute({
+      operationId: 'organisations.outputs.list',
+      ...operationVersion(3),
+      summary: "List an organisation's outputs",
+      description:
+        'Each with what renders it, its input gateway, device (null for none), forwards, previews and recorders, as `organisations.outputs.get` reads one. Empty for organisations you are not a member of.',
       responses: {
         200: { description: 'The outputs, oldest first, each with its forwards, previews and recorders, oldest first' },
         400: invalidRequest,
@@ -304,6 +341,49 @@ export default new Hono()
       const body = c.req.valid('json');
       const row = await transaction(() => createOutput(id, body));
       c.header('Cache-Control', 'no-store');
+      return c.json(withoutRender(row), 201);
+    }
+  )
+  .post(
+    '/',
+    describeRoute({
+      operationId: 'organisations.outputs.create',
+      ...operationVersion(3),
+      summary: 'Create an output',
+      description:
+        "Administrators only. Under `show` control (the default) it follows the show given, if any; under `external`, none. The programme's encoding defaults to 1920×1080 at 30 fps, 6000 kbps, with 2-second keyframes. It reads every stream from its `inputGatewayId` when that names one (built in, or the organisation's own: `invalid_reference` otherwise), and each from whichever suits it when null, the default. It renders with `render`: `obs` (the default), or `native`, vignette's native runtime (experimental), which only a show drives: `native` under `external` control is invalid. It goes out once it has a device.",
+      responses: {
+        201: { description: 'The new output' },
+        400: invalidRequest,
+        401: unauthenticated,
+        403: forbidden,
+        412: versionMismatch,
+        422: invalidReference,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    audited('configuration'),
+    validator('param', OrganisationParamsSchema),
+    validator(
+      'json',
+      z
+        .strictObject({
+          name: OutputNameSchema,
+          control: OutputControlSchema.optional(),
+          render: OutputRenderSchema.optional(),
+          showId: OutputShowSchema.optional(),
+          inputGatewayId: InputGatewaySchema.optional(),
+          ...EncodingFields
+        })
+        .refine(noShowWhenExternal, 'An externally controlled output follows no show')
+        .refine(noNativeWhenExternal, 'Only OBS can be driven from outside the studio')
+    ),
+    async c => {
+      const { id } = c.req.valid('param');
+      const body = c.req.valid('json');
+      const row = await transaction(() => createOutput(id, body));
+      c.header('Cache-Control', 'no-store');
       return c.json(row, 201);
     }
   )
@@ -341,6 +421,33 @@ export default new Hono()
       summary: 'Read an output',
       description:
         'With its input gateway (`inputGatewayId`, null for none), its device (null for none), forwards, previews and recorders.',
+      responses: {
+        200: { description: 'The output' },
+        400: invalidRequest,
+        401: unauthenticated,
+        404: notFound,
+        412: versionMismatch,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    validator('param', OutputParamsSchema),
+    async c => {
+      const { id, outputId } = c.req.valid('param');
+      const row = await transaction(() => getOutputWithTopology(id, outputId));
+      if (!row) throw new ApiFailure('not_found');
+      c.header('Cache-Control', 'no-store');
+      return c.json(withoutRender(row), 200);
+    }
+  )
+  .get(
+    '/:outputId',
+    describeRoute({
+      operationId: 'organisations.outputs.get',
+      ...operationVersion(3),
+      summary: 'Read an output',
+      description:
+        'With what renders it (`render`), its input gateway (`inputGatewayId`, null for none), its device (null for none), forwards, previews and recorders.',
       responses: {
         200: { description: 'The output' },
         400: invalidRequest,
@@ -438,6 +545,52 @@ export default new Hono()
         })
         .refine(changes => Object.keys(changes).length > 0, 'Provide at least one field to change')
         .refine(noShowWhenExternal, 'An externally controlled output follows no show')
+    ),
+    async c => {
+      const { id, outputId } = c.req.valid('param');
+      const body = c.req.valid('json');
+      const row = await transaction(() => updateOutput(id, outputId, body));
+      c.header('Cache-Control', 'no-store');
+      return c.json(withoutRender(row), 200);
+    }
+  )
+  .patch(
+    '/:outputId',
+    describeRoute({
+      operationId: 'organisations.outputs.update',
+      ...operationVersion(3),
+      summary: 'Update an output',
+      description:
+        "Administrators only: rename it, change its programme's encoding, the show it follows, who drives it, what renders it (`render`: `obs` or `native`, the native runtime, which only a show drives, so `native` under `external` control is a conflict), or the one gateway it reads every stream from (`inputGatewayId`: built in, or the organisation's own, else `invalid_reference`; null to let each stream's read choose). Changes only the fields given; `external` control leaves the show it followed, and a show under `external` control is a conflict.",
+      responses: {
+        200: { description: 'The updated output, without its device, forwards, previews and recorders' },
+        400: invalidRequest,
+        401: unauthenticated,
+        403: forbidden,
+        404: notFound,
+        409: conflict,
+        412: versionMismatch,
+        422: invalidReference,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    audited('configuration'),
+    validator('param', OutputParamsSchema),
+    validator(
+      'json',
+      z
+        .strictObject({
+          name: OutputNameSchema.optional(),
+          control: OutputControlSchema.optional(),
+          render: OutputRenderSchema.optional(),
+          showId: OutputShowSchema.optional(),
+          inputGatewayId: InputGatewaySchema.optional(),
+          ...EncodingFields
+        })
+        .refine(changes => Object.keys(changes).length > 0, 'Provide at least one field to change')
+        .refine(noShowWhenExternal, 'An externally controlled output follows no show')
+        .refine(noNativeWhenExternal, 'Only OBS can be driven from outside the studio')
     ),
     async c => {
       const { id, outputId } = c.req.valid('param');

@@ -6,8 +6,10 @@ import {
   planConfiguration,
   type ProbingMediamtxConfiguration,
   withCameraUrls,
+  withoutRender,
   withPathRenditions,
-  withRelays
+  withRelays,
+  withRenderedRelays
 } from '../configuration/plan/index.ts';
 import { requireDevice, useDevice } from '../middleware/device.ts';
 import { invalidSignature, operationVersion, unavailable, versionMismatch } from './openapi.ts';
@@ -31,6 +33,10 @@ const RENDITIONS_DESCRIPTION =
 /** What version 3 adds, which later versions keep. */
 const CAMERAS_DESCRIPTION =
   "From version 3 the agent is given its cameras as they are registered, rather than URLs made from them. `cameras`, for a network's active agent: the cameras on its network and those its streams are pulled from, each with the `settings` its driver reads, its `credentials`, and its `state`, and the `issuer` of the grants that admit commands to them: it controls an `enabled` one for whoever presents a grant this API signed as the agent, for the agent, to the presenting device (`organisations.cameras.control.connect`). A `mediamtx` path's `source` is then a `cameraId` to pull, or another path, and each of its `probes` a `cameraId` to ask. `chat`, for an output's agent while the output goes out to a Twitch channel and the organisation has chat commands: the `channels` whose chat to listen to, by login, and the `commands` to listen for, each told to this API when used (`organisations.chatCommands.trigger`). `peers`, always: every other agent and browser of the organisation, by endpoint ID, with whether each may connect directly or through the relay alone; the agent serves no one else. Each of `obs`'s `previews` also has its `signer`: the key ID of the agent that signs tokens for its gateway, the network's active agent for a MediaMTX gateway, or null for a built-in gateway or one no agent runs; a token kept for a preview is asked for again when it changes, as when another agent becomes the network's active agent.";
+
+/** What version 5 adds. */
+const RENDER_DESCRIPTION =
+  "From this version `obs`'s `output` also has its `render`: `obs`, an OBS of the agent's own, or `native`, vignette's native runtime (experimental), which renders the show itself and streams the programme as OBS would, only under `show` control. Agents that ask for an earlier version are told nothing of it, and run OBS.";
 
 /** What version 4 changes. */
 const RELAYS_DESCRIPTION =
@@ -56,7 +62,7 @@ export default new Hono()
     requireDevice,
     async c => {
       const device = useDevice();
-      const planned = await planConfiguration(device);
+      const planned = withoutRender(await planConfiguration(device));
       const { mediamtx, obs, show } = withCameraUrls(withPathRenditions(planned));
       const configuration: PlannedConfiguration = { mediamtx: mediamtx && withoutProbes(mediamtx), obs, show };
       c.header('Cache-Control', 'no-store');
@@ -75,7 +81,7 @@ export default new Hono()
     requireDevice,
     async c => {
       const device = useDevice();
-      const planned = await planConfiguration(device);
+      const planned = withoutRender(await planConfiguration(device));
       const configuration = withCameraUrls(withPathRenditions(planned));
       c.header('Cache-Control', 'no-store');
       return c.json(configuration, 200);
@@ -93,7 +99,7 @@ export default new Hono()
     requireDevice,
     async c => {
       const device = useDevice();
-      const planned = await planConfiguration(device);
+      const planned = withoutRender(await planConfiguration(device));
       const configuration = withPathRenditions(planned);
       c.header('Cache-Control', 'no-store');
       return c.json(configuration, 200);
@@ -111,8 +117,26 @@ export default new Hono()
     requireDevice,
     async c => {
       const device = useDevice();
-      const planned = await planConfiguration(device);
+      const planned = withoutRender(await planConfiguration(device));
       const configuration = withRelays(planned);
+      c.header('Cache-Control', 'no-store');
+      return c.json(configuration, 200);
+    }
+  )
+  .get(
+    '/',
+    describeRoute({
+      operationId: 'deviceConfiguration.get',
+      ...operationVersion(5),
+      summary: "Read the signing device's configuration",
+      description: `${DESCRIPTION} ${CAMERAS_DESCRIPTION} ${RELAYS_DESCRIPTION} ${RENDER_DESCRIPTION}`,
+      responses
+    }),
+    requireDevice,
+    async c => {
+      const device = useDevice();
+      const planned = await planConfiguration(device);
+      const configuration = withRenderedRelays(planned);
       c.header('Cache-Control', 'no-store');
       return c.json(configuration, 200);
     }

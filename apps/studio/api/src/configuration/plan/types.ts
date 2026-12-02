@@ -2,7 +2,7 @@ import type { CameraCredentials, CameraSettings } from '@conservationtv/cameras'
 import type { ChatAudience } from '@conservationtv/chat';
 import { z } from 'zod';
 import type { CameraState } from '../../cameras/states.ts';
-import type { OutputControl } from '../../topology/output-recorder-kinds.ts';
+import type { OutputControl, OutputRender } from '../../topology/output-recorder-kinds.ts';
 import { RenditionSchema, type Rendition } from '../../topology/renditions.ts';
 import type { Settings } from '../../topology/settings.ts';
 
@@ -480,7 +480,34 @@ export interface PlannedMediamtxConfiguration extends DeliveringMediamtxConfigur
   stats: StatsConnect[];
 }
 
-/** A device's configuration as planned, which each version says its own way. */
+/** A device's configuration as planned, as versions 1 to 4 start from it, without what renders the output. */
 export interface PlannedDeviceConfiguration extends Omit<DeliveringConfiguration, 'mediamtx'> {
   mediamtx?: PlannedMediamtxConfiguration;
+}
+
+// From version 5 the output says what renders it.
+
+/**
+ * The output an agent runs, from version 5: also what renders it. `obs`: an OBS of the agent's own, as before.
+ * `native`: vignette's native runtime (experimental), which composites, mixes and encodes the show itself and streams
+ * the programme to the same programme MediaMTX; only under `show` control. Versions before 5 say nothing of it, and
+ * an agent that asks for them runs OBS whatever the output says.
+ */
+export interface RenderedObsOutput extends ObsOutput {
+  render: OutputRender;
+}
+
+/** The `obs` runtime from version 5: its output says what renders it. */
+export interface RenderedObsConfiguration extends Omit<SignedObsConfiguration, 'output'> {
+  output: RenderedObsOutput;
+}
+
+/** What a device runs, from version 5 of `deviceConfiguration.get`. */
+export interface RenderingConfiguration extends Omit<DeliveringConfiguration, 'obs'> {
+  obs?: RenderedObsConfiguration;
+}
+
+/** A device's configuration as planned, which each version says its own way. */
+export interface RenderedPlannedConfiguration extends Omit<PlannedDeviceConfiguration, 'obs'> {
+  obs?: RenderedObsConfiguration;
 }

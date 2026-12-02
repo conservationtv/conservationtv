@@ -11,7 +11,7 @@ import {
 } from '../db/schema.ts';
 import { useAccess, useDB } from '../db/transaction.ts';
 import { checkGateway } from '../topology/exposures.ts';
-import type { OutputControl, OutputRecorderKind } from '../topology/output-recorder-kinds.ts';
+import type { OutputControl, OutputRecorderKind, OutputRender } from '../topology/output-recorder-kinds.ts';
 import type { Settings } from '../topology/settings.ts';
 import { unchanged } from '../topology/transaction.ts';
 import { organisationScope } from './organisations.ts';
@@ -35,6 +35,7 @@ export interface OutputEncoding {
 export interface NewOutput extends Partial<OutputEncoding> {
   name: string;
   control?: OutputControl;
+  render?: OutputRender;
   showId?: string | null;
   inputGatewayId?: string | null;
 }
@@ -42,6 +43,7 @@ export interface NewOutput extends Partial<OutputEncoding> {
 export interface OutputChanges extends Partial<OutputEncoding> {
   name?: string;
   control?: OutputControl;
+  render?: OutputRender;
   showId?: string | null;
   inputGatewayId?: string | null;
 }
@@ -80,6 +82,7 @@ const OUTPUT_COLUMNS = {
   id: true,
   name: true,
   control: true,
+  render: true,
   showId: true,
   inputGatewayId: true,
   width: true,
@@ -103,6 +106,7 @@ const OUTPUT_RETURNING = {
   id: outputs.id,
   name: outputs.name,
   control: outputs.control,
+  render: outputs.render,
   showId: outputs.showId,
   inputGatewayId: outputs.inputGatewayId,
   width: outputs.width,
@@ -118,9 +122,20 @@ interface InputGatewayed {
   inputGatewayId: string | null;
 }
 
-/** An output as the operations before outputs had an input gateway return it. */
-export function withoutInputGateway<Output extends InputGatewayed>(output: Output) {
-  const { inputGatewayId: _inputGatewayId, ...rest } = output;
+/** What an output is read with from the versions that say what renders it, which earlier versions leave out. */
+interface Rendered {
+  render: OutputRender;
+}
+
+/** An output as the operations before outputs had a renderer return it. */
+export function withoutRender<Output extends Rendered>(output: Output) {
+  const { render: _render, ...rest } = output;
+  return rest;
+}
+
+/** An output as the operations before outputs had an input gateway, or a renderer, return it. */
+export function withoutInputGateway<Output extends InputGatewayed & Rendered>(output: Output) {
+  const { inputGatewayId: _inputGatewayId, ...rest } = withoutRender(output);
   return rest;
 }
 
@@ -171,9 +186,10 @@ export async function createOutput(organisationId: string, payload: NewOutput) {
 }
 
 /**
- * Rename the output, change its encoding, who drives it, or its input gateway: `external` leaves the show it followed;
- * a show given under `external` control is a `conflict`; an input gateway that is neither built in nor the
- * organisation's is an `invalid_reference`. `forbidden` or `not_found` when the write reaches no row.
+ * Rename the output, change its encoding, who drives it, what renders it, or its input gateway: `external` leaves the
+ * show it followed; a show given under `external` control, or `external` control of a `native` output, is a
+ * `conflict`; an input gateway that is neither built in nor the organisation's is an `invalid_reference`. `forbidden`
+ * or `not_found` when the write reaches no row.
  */
 export async function updateOutput(organisationId: string, outputId: string, changes: OutputChanges) {
   const db = useDB();
@@ -183,6 +199,7 @@ export async function updateOutput(organisationId: string, outputId: string, cha
     .set({
       name: changes.name,
       control: changes.control,
+      render: changes.render,
       showId,
       inputGatewayId: changes.inputGatewayId,
       width: changes.width,
@@ -423,6 +440,7 @@ export async function selectDeviceOutput(deviceId: string) {
       outputId: outputs.id,
       organisationId: outputs.organisationId,
       control: outputs.control,
+      render: outputs.render,
       showId: outputs.showId
     })
     .from(outputDevices)
