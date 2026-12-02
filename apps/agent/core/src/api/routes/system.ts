@@ -1,9 +1,11 @@
+import type { KeyStatus } from '@conservationtv/converge';
 import { operationVersion, versionMismatch } from '@conservationtv/versioned-api/server';
 import { Hono } from 'hono';
 import { describeRoute } from 'hono-openapi';
 import type { MetricsSpec } from '../../gateway/metrics/runtime.ts';
 import type { RelayTrafficSpec } from '../../gateway/relay-traffic/runtime.ts';
 import type { StreamsSpec } from '../../gateway/streams/runtime.ts';
+import type { ObsSpec, ObsStatus } from '../../output/obs/runtime.ts';
 import { useSystem } from '../../system/system.ts';
 
 // The versions of `system.spec` released before an exposure was one path name the rendition each path and publisher
@@ -64,6 +66,22 @@ function metricsWithRenditions({ paths, ...metrics }: MetricsSpec) {
   return { ...metrics, paths: named };
 }
 
+// The versions of `system.get` and `system.spec` released before an output said what renders it name no `render`:
+// OBS rendered every output then.
+
+/** The `obs` key's status as those versions say it. */
+function obsStatusUnrendered({ runtime, apply }: KeyStatus<ObsStatus>) {
+  const { render: _render, ...unrendered } = runtime;
+  return { runtime: unrendered, apply };
+}
+
+/** The `obs` key's spec as those versions say it. */
+function obsSpecUnrendered(obs: ObsSpec | undefined) {
+  if (obs === undefined) return undefined;
+  const { render: _render, ...output } = obs.output;
+  return { ...obs, output };
+}
+
 export default new Hono()
   .get(
     '/',
@@ -84,7 +102,7 @@ export default new Hono()
       // As it was before cameras were probed: each key named, in the order it always was.
       const { machine, streams, metrics, relayTraffic, obs, channels, show } = await system.status();
       c.header('Cache-Control', 'no-store');
-      return c.json({ machine, streams, metrics, relayTraffic, obs, channels, show }, 200);
+      return c.json({ machine, streams, metrics, relayTraffic, obs: obsStatusUnrendered(obs), channels, show }, 200);
     }
   )
   .get(
@@ -104,9 +122,9 @@ export default new Hono()
     async c => {
       const system = useSystem();
       // As it was before the agent controlled cameras, listened to chat, or was told its peers.
-      const { cameras: _cameras, chat: _chat, peers: _peers, ...status } = await system.status();
+      const { cameras: _cameras, chat: _chat, peers: _peers, obs, ...status } = await system.status();
       c.header('Cache-Control', 'no-store');
-      return c.json(status, 200);
+      return c.json({ ...status, obs: obsStatusUnrendered(obs) }, 200);
     }
   )
   .get(
@@ -119,6 +137,28 @@ export default new Hono()
         "Each runtime's live status, and whether it has accepted its latest spec. Live, never stored: after a restart " +
         'it is rebuilt from the runtimes. From this version, with `cameras`, the cameras it controls and who holds ' +
         'each; `chat`, the chat it listens to for commands; and `peers`, how many devices it serves.',
+      responses: {
+        200: { description: "Every runtime's status" },
+        412: versionMismatch
+      }
+    }),
+    async c => {
+      const system = useSystem();
+      const { obs, ...status } = await system.status();
+      c.header('Cache-Control', 'no-store');
+      return c.json({ ...status, obs: obsStatusUnrendered(obs) }, 200);
+    }
+  )
+  .get(
+    '/',
+    describeRoute({
+      operationId: 'system.get',
+      ...operationVersion(4),
+      summary: "Read the agent's runtimes",
+      description:
+        "Each runtime's live status, and whether it has accepted its latest spec. Live, never stored: after a restart " +
+        'it is rebuilt from the runtimes. With `cameras`, `chat` and `peers`. From this version `obs` says what ' +
+        'renders the programme (`render`): OBS, or the native runtime.',
       responses: {
         200: { description: "Every runtime's status" },
         412: versionMismatch
@@ -153,7 +193,7 @@ export default new Hono()
       };
       c.header('Cache-Control', 'no-store');
 
-      return c.json({ machine, ...named, obs, channels, show }, 200);
+      return c.json({ machine, ...named, obs: obsSpecUnrendered(obs), channels, show }, 200);
     }
   )
   .get(
@@ -171,8 +211,9 @@ export default new Hono()
     async c => {
       const system = useSystem();
       // As it was while an exposure named its renditions.
-      const { streams, metrics, relayTraffic, ...spec } = system.spec();
+      const { streams, metrics, relayTraffic, obs, ...spec } = system.spec();
       const named = {
+        obs: obsSpecUnrendered(obs),
         ...(streams && { streams: streamsWithRenditions(streams) }),
         ...(metrics && { metrics: metricsWithRenditions(metrics) }),
         ...(relayTraffic && { relayTraffic: relayTrafficUnwatched(relayTraffic) })
@@ -192,6 +233,31 @@ export default new Hono()
         'With `probes`: the cameras it asks whether they are there. From this version an exposure is one path: no ' +
         "path names a rendition, and each of `streams`'s `publishers` names the one `path` it publishes; and " +
         '`relayTraffic` names the exposures it covers without publishing them, which it watches on the relay (`watched`).',
+      responses: {
+        200: { description: 'The current system specification' },
+        412: versionMismatch
+      }
+    }),
+    async c => {
+      const system = useSystem();
+      const { streams, obs, ...spec } = system.spec();
+      c.header('Cache-Control', 'no-store');
+
+      return c.json(
+        { ...spec, obs: obsSpecUnrendered(obs), ...(streams && { streams: withoutKeyDigests(streams) }) },
+        200
+      );
+    }
+  )
+  .get(
+    '/spec',
+    describeRoute({
+      operationId: 'system.spec',
+      ...operationVersion(4),
+      summary: "Read the agent's currently defined spec",
+      description:
+        "With `probes`; an exposure is one path. From this version the `obs` spec's `output` says what renders the " +
+        'programme (`render`): `obs`, or `native`, the native runtime.',
       responses: {
         200: { description: 'The current system specification' },
         412: versionMismatch

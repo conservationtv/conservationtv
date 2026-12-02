@@ -6,7 +6,14 @@ import { z } from 'zod';
 import { eventStream } from '../../cameras/events.ts';
 import { useCameraControl, verifyGrant } from '../../cameras/index.ts';
 import type { AgentEnv } from '../app.ts';
-import { cameraFailed, cameraHeld, grantRefused, invalidRequest, unknownCamera, unsupportedCommand } from '../openapi.ts';
+import {
+  cameraFailed,
+  cameraHeld,
+  grantRefused,
+  invalidRequest,
+  unknownCamera,
+  unsupportedCommand
+} from '../openapi.ts';
 
 // The agent's cameras, controlled by the contract every kind of camera shares (`@conservationtv/cameras`): what each
 // can do, where it points, and the commands it takes. Any peer the agent serves may look; a command needs a grant the

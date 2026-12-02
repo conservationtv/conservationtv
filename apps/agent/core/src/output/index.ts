@@ -16,20 +16,22 @@ import { ShowRuntime, ShowSpecSchema } from './show/runtime.ts';
 // The output: what the agent sends out (docs/outputs.md). Its keys, from the configuration's `obs` and `show` sections
 // (configuration.ts):
 //
-//   obs       an OBS of the agent's own, streaming whatever is on its programme to the program MediaMTX, between it
-//             and the channels, previews and recordings it goes to, and the exposures it plays; and the programme's
-//             reports (obs/). It drives no scenes;
+//   obs       what renders the programme, an OBS of the agent's own or vignette's native runtime (renderer.ts),
+//             streaming it to the program MediaMTX, between it and the channels, previews and recordings it goes to,
+//             and the exposures it plays; and the programme's reports (obs/, native/). It drives no scenes;
 //   channels  what the channels' platforms say of them, which needs no OBS (channels/);
-//   show      the show driving OBS's scenes, while the output follows one (show/). Without it, something outside the
-//             studio drives them, or nothing does;
+//   show      the show driving the programme's scenes, while the output follows one (show/). Without it, something
+//             outside the studio drives OBS's, or nothing does;
 //   chat      the chat of the channels it goes out to, listened to for the organisation's commands (chat/), from the
 //             configuration's `chat` section as it is.
 //
 // In obs/: settings.ts says where OBS's configuration lives and what the agent writes there, program.ts the program
-// MediaMTX between OBS and everything up- and downstream, inputs.ts how the exposures OBS reads are relayed, watchdog.ts
-// what keeps OBS streaming and recording, program-metrics.ts what is reported of the programme, and runtime.ts puts
-// them together. In show/: show-stream.ts how the show is followed, ctv-stream.ts how the exposures it places are
-// played, and runtime.ts the target driving OBS. The releases they run are in binaries/.
+// MediaMTX between the renderer and everything up- and downstream, inputs.ts how the exposures the renderer reads are
+// relayed, watchdog.ts what keeps OBS streaming and recording, obs-renderer.ts OBS rendering the programme,
+// program-metrics.ts what is reported of the programme, and runtime.ts puts them together; native/renderer.ts is the
+// native runtime rendering it. In show/: show-stream.ts how the show is followed, and runtime.ts the renderer following
+// it. The `ctv-stream` plugin both renderers play the show's streams with is a Rust executable of its own
+// (apps/agent/ctv-stream). The releases they run are in binaries/.
 
 export { outputSpecs, type OutputLeases, type OutputSpecs } from './configuration.ts';
 export { ChatSpecSchema, type ChatSpec, type ChatStatus } from './chat/runtime.ts';
@@ -48,7 +50,9 @@ export function outputControllers(config: AgentConfiguration, identity: DeviceId
     programPorts: DEFAULT_PROGRAM_PORTS,
     websocketPort: config.obsWebsocketPort ?? DEFAULT_OBS_WEBSOCKET_PORT,
     node: config.node ?? { path: process.execPath },
-    studio
+    studio,
+    ctvStream: config.ctvStream ?? (process.env.CTV_STREAM_PLUGIN || 'ctv-stream'),
+    nativeRuntime: () => config.nativeRuntime ?? (process.env.VIGNETTE_NATIVE_BINARY || undefined)
   });
   const show = new ShowRuntime(obs, identity);
   const channels = new ChannelStatsRuntime();

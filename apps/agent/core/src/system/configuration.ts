@@ -11,6 +11,7 @@ import { REPORT_INTERVAL_MS } from '../reporting/sampler.ts';
 import {
   type DeliveringConfiguration,
   type DeviceConfiguration,
+  type RenderingConfiguration,
   type PulledPath,
   type RelaysSection,
   type UrlProbe,
@@ -88,8 +89,8 @@ export async function watchStudioConfiguration(signal: AbortSignal, apply: Apply
 }
 
 /**
- * One answer from the studio API, signed as the agent's device: at version 4, which serves each exposure at one path,
- * where the API serves it; otherwise at version 3, which gives the agent its cameras and who signs each preview's
+ * One answer from the studio API, signed as the agent's device: at version 5, which says what renders the output, where
+ * the API serves it; otherwise at version 4, which serves each exposure at one path, the output rendered by OBS; otherwise at version 3, which gives the agent its cameras and who signs each preview's
  * tokens; otherwise at version 2, which says what to probe by URL, each preview signed by no one, so its token is kept
  * until it expires; and otherwise at version 1, as an API from before cameras were probed gives it, with nothing to
  * probe. Before version 4 each path and publisher names its rendition (`onePathEach`).
@@ -97,7 +98,8 @@ export async function watchStudioConfiguration(signal: AbortSignal, apply: Apply
 async function askConfiguration(studio: Client): Promise<DeviceConfiguration> {
   await studio.handshake();
   const { get } = studio.deviceConfiguration;
-  if (get.version === 4) return withCameraUrls(answered(await get.v4()));
+  if (get.version === 5) return withCameraUrls(answered(await get.v5()));
+  if (get.version === 4) return withCameraUrls(rendered(answered(await get.v4())));
   if (get.version === 3) return fromVersion3(answered(await get.v3()));
   if (get.version === 2) return fromVersion2(answered(await get.v2()));
   return fromVersion1(answered(await get.v1()));
@@ -109,9 +111,24 @@ function answered<Answer>(answer: Answer | Error): Answer {
   return answer;
 }
 
+/** The `obs` section as versions before 5 give it, before the output said what renders it. */
+type UnrenderedObsSection = NonNullable<VersionAnswer<'v4'>['obs']>;
+
+/** A configuration from before the output said what renders it. */
+interface Unrendered {
+  obs?: UnrenderedObsSection;
+}
+
+/** A configuration from before the output said what renders it: OBS, as it always did. */
+function rendered<Configuration extends Unrendered>(configuration: Configuration) {
+  const { obs, ...rest } = configuration;
+  if (obs === undefined) return rest;
+  return { ...rest, obs: { ...obs, output: { ...obs.output, render: 'obs' as const } } };
+}
+
 /** The configuration as version 3 gives it, as the agent works from it. */
 function fromVersion3(configuration: VersionAnswer<'v3'>): DeviceConfiguration {
-  const { mediamtx, ...rest } = configuration;
+  const { mediamtx, ...rest } = rendered(configuration);
   if (mediamtx === undefined) return withCameraUrls(rest);
   const { stats, ...section } = onePathEach(mediamtx);
   return withCameraUrls({ ...rest, mediamtx: section, relays: publishedRelays(stats) });
@@ -140,7 +157,7 @@ function publishedRelays(stats: RelaysSection['stats']): RelaysSection | undefin
 }
 
 /** What a version of `deviceConfiguration.get` answers. */
-type VersionAnswer<Version extends 'v1' | 'v2' | 'v3'> = Exclude<
+type VersionAnswer<Version extends 'v1' | 'v2' | 'v3' | 'v4'> = Exclude<
   Awaited<ReturnType<Client['deviceConfiguration']['get'][Version]>>,
   Error
 >;
@@ -150,9 +167,10 @@ type UnsignedObsSection = NonNullable<
   Exclude<Awaited<ReturnType<Client['deviceConfiguration']['get']['v2']>>, Error>['obs']
 >;
 
-/** An `obs` section from before previews said who signs their tokens: each signed by no one. */
+/** An `obs` section from before previews said who signs their tokens: each signed by no one, rendered by OBS. */
 function unsigned(obs: UnsignedObsSection): NonNullable<DeviceConfiguration['obs']> {
-  return { ...obs, previews: obs.previews.map(preview => ({ ...preview, signer: null })) };
+  const previews = obs.previews.map(preview => ({ ...preview, signer: null }));
+  return { ...obs, output: { ...obs.output, render: 'obs' }, previews };
 }
 
 /** What versions before 4 call the one rendition every path and publisher delivers. */
@@ -206,7 +224,7 @@ function onePathEach<Path extends RenditionPath, Connect, Section extends object
  * or probe naming a camera the configuration doesn't have is left out. A pushed path has no source, and the digest of
  * the key an encoder may push to it with, if its stream has one.
  */
-function withCameraUrls(configuration: DeliveringConfiguration): DeviceConfiguration {
+function withCameraUrls(configuration: RenderingConfiguration): DeviceConfiguration {
   const { mediamtx, ...rest } = configuration;
   if (mediamtx === undefined) return rest;
   const cameras = new Map((configuration.cameras?.cameras ?? []).map(camera => [camera.id, camera]));

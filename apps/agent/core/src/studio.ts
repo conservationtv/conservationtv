@@ -10,6 +10,9 @@ export const [withStudio, useStudio] = createStore<Client>('studio');
  */
 export type DeliveringConfiguration = Exclude<Awaited<ReturnType<Client['deviceConfiguration']['get']['v4']>>, Error>;
 
+/** The configuration as version 5 returns it: as version 4 does, with what renders the output. */
+export type RenderingConfiguration = Exclude<Awaited<ReturnType<Client['deviceConfiguration']['get']['v5']>>, Error>;
+
 /** The `mediamtx` section as version 4 gives it. */
 type DeliveringMediamtx = NonNullable<DeliveringConfiguration['mediamtx']>;
 
@@ -46,10 +49,11 @@ export interface MediamtxSection extends Omit<DeliveringMediamtx, 'paths' | 'pro
 
 /**
  * What only version 3 and later say: the cameras to control, the chat to listen to, and the peers to serve; and who
- * signs each preview's tokens, as signed by no one before it.
+ * signs each preview's tokens, as signed by no one before it; and what only version 5 says, what renders the output,
+ * OBS before it.
  */
 type Reach = Partial<Pick<DeliveringConfiguration, 'cameras' | 'chat' | 'peers'>> &
-  Pick<DeliveringConfiguration, 'obs' | 'show'>;
+  Pick<RenderingConfiguration, 'obs' | 'show'>;
 
 /**
  * The `relays` section as version 4 gives it: where to read the relays' stats, and the exposures the agent covers but
@@ -61,8 +65,8 @@ export type RelaysSection = NonNullable<DeliveringConfiguration['relays']>;
  * The configuration the agent works from, whichever version the studio API serves: a section for each part of the
  * agent to run (system/configuration.ts), each turned into its keys' specs by that part (gateway/configuration.ts,
  * output/configuration.ts). Its `mediamtx` section is as version 4 gives it, with URLs: from version 3 the agent makes
- * them itself, from the cameras it is given. Its `obs` section is as version 3 and later give it, and its `relays` as
- * version 4 does.
+ * them itself, from the cameras it is given. Its `obs` section is as version 5 gives it, and its `relays` as version 4
+ * does.
  */
 export interface DeviceConfiguration extends Reach {
   mediamtx?: MediamtxSection;

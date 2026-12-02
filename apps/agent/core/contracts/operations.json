@@ -6,12 +6,14 @@
     "system.get": [
       1,
       2,
-      3
+      3,
+      4
     ],
     "system.spec": [
       1,
       2,
-      3
+      3,
+      4
     ],
     "cameras.list": [
       1
