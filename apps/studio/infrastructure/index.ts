@@ -127,7 +127,8 @@ const databaseBranch = cloneOf
       },
       { protect: true }
     );
-// A branch's roles go with it, so a restored clone needs new ones.
+// A branch's roles go with it, so a restored clone needs new ones. The restore brings the source's along too, under
+// the same names (a role's `name` is only PlanetScale's label for it), so a clone's are named for its stack.
 const databaseRole = (name: string, inheritedRoles: string[]) =>
   new planetscale.PostgresBranchRole(
     `studio-database-${name}`,
@@ -135,7 +136,7 @@ const databaseRole = (name: string, inheritedRoles: string[]) =>
       organization: planetscaleOrganization,
       database: databaseBranch.database,
       branch: databaseBranch.name,
-      name,
+      name: cloneOf ? `${name}_${stack}` : name,
       inheritedRoles
     },
     { replaceWith: [databaseBranch] }
