@@ -7,20 +7,18 @@ import { isBuiltinGateway, isSingularGateway } from '../gateways/index.ts';
 // What the database cannot check about exposures on its own. An exposure's gateway, as a show's preview's, is a built-in
 // gateway's slug or one of its organisation's gateways, so no foreign key holds it: it must name a gateway that exists,
 // and a gateway cannot go while exposures or previews use it, or an output reads from it. A chain of upstreams must
-// never loop. A singular gateway (src/gateways/provider.ts), with one place for a delivery, holds one exposure or
-// preview at a time. Each check runs after the write it guards, so a principal who may not write has already been
+// never loop. A singular gateway (src/gateways/provider.ts), with one place for a stream, holds one exposure at a time,
+// and no previews. Each check runs after the write it guards, so a principal who may not write has already been
 // refused by row-level security, and takes the lock that serialises it with the writes it races. Where one write takes
 // several, it takes them in one order: its stream's chain lock, then the gateway's row, then a singular gateway's own.
 
 /**
- * Refuses an exposure or preview whose gateway is not there for its organisation (`invalid_reference`), or, placed at
- * a singular gateway, one that would share it with another delivery (`in_use`). `delivery` is the exposure or preview
- * placed there: its ID once written, null for one about to be, and absent for what only reads from the gateway, such as
- * an output's input.
+ * Refuses a gateway that is not there for the organisation (`invalid_reference`): what an exposure or a preview is
+ * placed at, or an output reads from. Whether it is singular, for what is placed there.
  */
-export async function checkGateway(organisationId: string, gatewayId: string, delivery?: string | null) {
+export async function checkGateway(organisationId: string, gatewayId: string): Promise<boolean> {
   const db = useDB();
-  if (isBuiltinGateway(gatewayId)) return;
+  if (isBuiltinGateway(gatewayId)) return false;
   // Shares the gateway's row lock, so its concurrent removal, or a change of its kind, waits for this write, or this
   // for it.
   const [gateway] = await db
@@ -29,49 +27,54 @@ export async function checkGateway(organisationId: string, gatewayId: string, de
     .where(and(eq(gateways.organisationId, organisationId), eq(gateways.id, gatewayId)))
     .for('share');
   if (!gateway) throw new ApiFailure('invalid_reference');
-  if (delivery === undefined || !isSingularGateway(gateway.id, gateway.kind)) return;
-  // Deliveries are placed at a singular gateway one at a time, so of two placed at once the second sees the first.
-  // Taken after the stream's chain lock wherever both are (`checkChain`, src/gateways/publish.ts), never before it.
-  await db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`singular-gateway:${gatewayId}`}, 0))`);
-  await checkVacant(gatewayId, delivery);
+  return isSingularGateway(gateway.id, gateway.kind);
 }
 
 /**
- * Refuses a gateway, whose kind has just changed in this transaction, that holds more deliveries than its kind has
- * places for (`in_use`): a singular one with more than one exposure or preview. The change holds the gateway's row,
- * so every delivery placed there is either already written, and counted, or waits and is checked against the new kind.
+ * Refuses an exposure whose gateway is not there for its organisation (`invalid_reference`), or, at a singular
+ * gateway, one that would share it with another (`in_use`). `exposureId` is the exposure placed there: its ID once
+ * written, null for one about to be.
+ */
+export async function checkExposureGateway(organisationId: string, gatewayId: string, exposureId: string | null) {
+  const singular = await checkGateway(organisationId, gatewayId);
+  if (!singular) return;
+  const db = useDB();
+  // Exposures are placed at a singular gateway one at a time, so of two placed at once the second sees the first.
+  // Taken after the stream's chain lock wherever both are (`checkChain`, src/gateways/publish.ts), never before it.
+  await db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`singular-gateway:${gatewayId}`}, 0))`);
+  const [other] = await db
+    .select({ id: exposures.id })
+    .from(exposures)
+    .where(and(eq(exposures.gatewayId, gatewayId), exposureId === null ? undefined : ne(exposures.id, exposureId)))
+    .limit(1);
+  if (other) throw new ApiFailure('in_use', { cause: 'The gateway holds another exposure' });
+}
+
+/**
+ * Refuses a preview whose gateway is not there for its organisation (`invalid_reference`), or is singular
+ * (`unsupported_gateway`): its one place is a stream's.
+ */
+export async function checkPreviewGateway(organisationId: string, gatewayId: string) {
+  const singular = await checkGateway(organisationId, gatewayId);
+  if (singular) throw new ApiFailure('unsupported_gateway', { cause: 'A singular gateway takes no previews' });
+}
+
+/**
+ * Refuses a gateway, whose kind has just changed in this transaction, that holds what its kind has no place for
+ * (`in_use`): a singular one with a preview, or more than one exposure. The change holds the gateway's row, so
+ * whatever is placed there is either already written, and counted, or waits and is checked against the new kind.
  */
 export async function checkGatewayHolds(gatewayId: string, kind: string) {
   if (!isSingularGateway(gatewayId, kind)) return;
   const db = useDB();
-  const held = await db.select({ id: exposures.id }).from(exposures).where(eq(exposures.gatewayId, gatewayId)).limit(2);
-  const previewed = await db
+  const [previewed] = await db
     .select({ id: outputPreviews.id })
     .from(outputPreviews)
     .where(eq(outputPreviews.gatewayId, gatewayId))
-    .limit(2);
-  if (held.length + previewed.length > 1) {
-    throw new ApiFailure('in_use', { cause: 'The gateway holds more than one delivery' });
-  }
-}
-
-/** Refuses a delivery at a singular gateway that already holds another: an exposure or a preview but this one. */
-async function checkVacant(gatewayId: string, delivery: string | null) {
-  const db = useDB();
-  const [exposure] = await db
-    .select({ id: exposures.id })
-    .from(exposures)
-    .where(and(eq(exposures.gatewayId, gatewayId), delivery === null ? undefined : ne(exposures.id, delivery)))
     .limit(1);
-  if (exposure) throw new ApiFailure('in_use', { cause: 'The gateway holds another exposure' });
-  const [preview] = await db
-    .select({ id: outputPreviews.id })
-    .from(outputPreviews)
-    .where(
-      and(eq(outputPreviews.gatewayId, gatewayId), delivery === null ? undefined : ne(outputPreviews.id, delivery))
-    )
-    .limit(1);
-  if (preview) throw new ApiFailure('in_use', { cause: 'The gateway holds a preview' });
+  if (previewed) throw new ApiFailure('in_use', { cause: 'The gateway holds a preview' });
+  const held = await db.select({ id: exposures.id }).from(exposures).where(eq(exposures.gatewayId, gatewayId)).limit(2);
+  if (held.length > 1) throw new ApiFailure('in_use', { cause: 'The gateway holds more than one exposure' });
 }
 
 /**

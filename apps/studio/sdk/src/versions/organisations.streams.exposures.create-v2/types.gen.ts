@@ -74,7 +74,7 @@ export type PostOrganisationsByIdStreamsByStreamIdExposuresErrors = {
      */
     404: Error;
     /**
-     * The gateway holds one delivery at a time, and already holds another exposure or preview (`in_use`)
+     * The gateway holds one exposure at a time, and already holds another (`in_use`)
      */
     409: Error;
     /**

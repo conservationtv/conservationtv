@@ -7,7 +7,7 @@ import { reportedDeliveries } from './reported.ts';
 
 // An IRLrelays relay (https://irlrelays.com): a hosted relay a camera or bonded encoder publishes to (SRT, SRTLA, RTMP
 // or RIST), and that OBS, here an output's agent, reads by SRT. One relay carries one stream, so the gateway is
-// singular: it holds one delivery at a time, and is published to only when it is named.
+// singular: it holds one exposure at a time, takes no previews, and is published to only when it is named.
 //
 // IRLrelays has no API: everything about a relay is copied from its dashboard, and is secret, so it is the gateway's
 // credentials, never its settings: the address each protocol publishes to, the OBS playback URL readers read, and the

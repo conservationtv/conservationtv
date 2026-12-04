@@ -8,7 +8,7 @@ import type { Settings } from '../topology/settings.ts';
 // and with what short-lived credential; and, for a kind that can say, which deliveries there are live now, from the
 // gateway's own source of truth; and, for a kind an encoder that only takes a URL can publish to, what that encoder is
 // given to paste (`encoder`). A kind may also hold secrets an organisation registers it with (`credentials`), written
-// but never read back by request sessions, may have one place for a delivery alone (`singular`), and may say where an
+// but never read back by request sessions, may have one place for a stream alone (`singular`), and may say where an
 // agent reads the gateway's stats: by MoQ for a built-in relay (`stats`), or a page to poll for an organisation's own
 // (`page`), either of which has an agent cover each delivery there. Built-in gateways are providers too, configured by
 // the deployment instead of by settings.
@@ -127,9 +127,9 @@ interface ProviderDefinition<Ingest extends string, Egress extends string, Gatew
    */
   served?: (registered: ReadonlySet<string>, settings: GatewaySettings) => ReadonlySet<string>;
   /**
-   * Whether the gateway has one place for a delivery, such as a hosted relay with one publish address, rather than one
-   * per delivery. A singular gateway holds one exposure or preview at a time (src/topology/exposures.ts), and is only
-   * published to when it is named (src/gateways/publish.ts), never chosen.
+   * Whether the gateway has one place for a stream, such as a hosted relay with one publish address, rather than one
+   * per delivery. A singular gateway holds one exposure at a time and takes no previews (src/topology/exposures.ts),
+   * and is only published to when it is named (src/gateways/publish.ts), never chosen.
    */
   singular?: boolean;
 }
@@ -243,7 +243,7 @@ export interface GatewayProvider {
   encoder?: (request: EncoderRequest, settings: Settings) => Promise<EncoderServer[]>;
   /** Absent for a gateway that serves all its protocols always. */
   served?: (registered: ReadonlySet<string>, settings: Settings) => ReadonlySet<string>;
-  /** True for a gateway with one place for a delivery: absent for one with a place per delivery. */
+  /** True for a gateway with one place for a stream: absent for one with a place per delivery. */
   singular?: boolean;
 }
 

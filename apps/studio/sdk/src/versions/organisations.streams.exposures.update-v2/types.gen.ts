@@ -78,7 +78,7 @@ export type PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdErrors =
      */
     404: Error;
     /**
-     * The upstream exposure would lead back to this exposure, or the gateway holds one delivery at a time and already holds another (`in_use`)
+     * The upstream exposure would lead back to this exposure, or the gateway holds one exposure at a time and already holds another (`in_use`)
      */
     409: Error;
     /**

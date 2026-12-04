@@ -126,7 +126,7 @@ export default new Hono()
       ...operationVersion(2),
       summary: 'Add a gateway',
       description:
-        'Administrators only. Somewhere streams are delivered to: on a network, or (`networkId` null) the internet. Its `kind` decides the protocols it is published to and read by, and the `settings` and `credentials` (never returned) it is registered with. An `irlrelays` gateway is singular: it holds one exposure or preview at a time, and a stream is published to it only when it is named.',
+        'Administrators only. Somewhere streams are delivered to: on a network, or (`networkId` null) the internet. Its `kind` decides the protocols it is published to and read by, and the `settings` and `credentials` (never returned) it is registered with. An `irlrelays` gateway is singular: it holds one exposure at a time, takes no previews, and a stream is published to it only when it is named.',
       responses: {
         201: { description: 'The new gateway' },
         400: invalidRequest,
@@ -270,7 +270,7 @@ export default new Hono()
       ...operationVersion(2),
       summary: 'Update a gateway',
       description:
-        'Administrators only, and never a built-in gateway. Changes only the fields given; `settings` are replaced whole, and checked against its kind, as `credentials` are when given (`null` clears them; they are never returned). A change of `kind` clears its credentials unless new ones are given, and is refused (`in_use`) for a kind that holds one delivery at a time while the gateway holds more than one exposure or preview.',
+        'Administrators only, and never a built-in gateway. Changes only the fields given; `settings` are replaced whole, and checked against its kind, as `credentials` are when given (`null` clears them; they are never returned). A change of `kind` clears its credentials unless new ones are given, and is refused (`in_use`) for a kind that holds one exposure at a time, and no previews, while the gateway holds more than one exposure, or a preview.',
       responses: {
         200: { description: 'The updated gateway' },
         400: invalidRequest,

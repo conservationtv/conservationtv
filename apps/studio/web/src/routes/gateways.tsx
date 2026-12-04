@@ -2,7 +2,7 @@ import type { FC } from 'react';
 import { useSuspenseQueries } from '@tanstack/react-query';
 import { Link, Outlet } from 'react-router';
 import { BroadcastIcon, CaretDownIcon, CloudIcon, PlusIcon, ShareNetworkIcon } from '@phosphor-icons/react';
-import type { Device, Network, Output, Stream } from '@conservationtv/studio-sdk';
+import type { Device, Network, Stream } from '@conservationtv/studio-sdk';
 import { Badge } from '@conservationtv/ui/components/badge';
 import { Button } from '@conservationtv/ui/components/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@conservationtv/ui/components/collapsible';
@@ -50,7 +50,6 @@ import { deviceListQueryOptions } from '@/queries/devices';
 import { gatewayListQueryOptions } from '@/queries/gateways';
 import { networkListQueryOptions } from '@/queries/networks';
 import { organisationStatusQueryOptions } from '@/queries/organisations';
-import { outputListQueryOptions } from '@/queries/outputs';
 import { streamListQueryOptions } from '@/queries/streams';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Gateways · conservation.tv studio' }];
@@ -63,14 +62,12 @@ export const meta: Route.MetaFunction = () => [{ title: 'Gateways · conservatio
 const GatewaysRoute: FC = () => {
   const organisationId = useOrganisationId();
   const administrator = useIsAdministrator();
-  const [gatewaysQuery, networksQuery, streamsQuery, devicesQuery, outputsQuery] = useSuspenseQueries({
+  const [gatewaysQuery, networksQuery, streamsQuery, devicesQuery] = useSuspenseQueries({
     queries: [
       gatewayListQueryOptions(organisationId),
       networkListQueryOptions(organisationId),
       streamListQueryOptions(organisationId),
       deviceListQueryOptions(organisationId),
-      // Whose previews are at a relay, which holds one delivery: a stream or a preview.
-      outputListQueryOptions(organisationId),
       // What each runner's health reads (SubjectHealth), loaded with the page.
       organisationStatusQueryOptions(organisationId)
     ]
@@ -126,7 +123,7 @@ const GatewaysRoute: FC = () => {
                   <RelayGatewayRow
                     key={gateway.id}
                     gateway={gateway}
-                    holds={relayHolds(streamsQuery.data, outputsQuery.data, gateway.id)}
+                    streamCount={streamCountOf(streamsQuery.data, gateway.id)}
                   />
                 );
               }
@@ -203,24 +200,16 @@ const BuiltinGatewayRow: FC<BuiltinGatewayRowProps> = ({ gateway, streamCount })
   );
 };
 
-/** What a relay holds, in words: the one delivery it has a place for, a stream or an output's preview, or nothing. */
-function relayHolds(streams: Stream[], outputs: Output[], gatewayId: string): string {
-  if (streamCountOf(streams, gatewayId) > 0) return 'Holds a stream';
-  const previewed = outputs.some(output => output.previews.some(preview => preview.gatewayId === gatewayId));
-  return previewed ? 'Holds a preview' : 'Free';
-}
-
 interface RelayGatewayRowProps {
   gateway: ListedGateway;
-  /** What it holds, in words (`relayHolds`). */
-  holds: string;
+  streamCount: number;
 }
 
 /**
- * An IRLrelays relay: hosted, so on the internet and run by nobody of the organisation's, and holding one delivery at
- * a time: a stream, which its encoder settings send to it by name, or an output's preview.
+ * An IRLrelays relay: hosted, so on the internet and run by nobody of the organisation's, and holding one stream at a
+ * time, which a stream's encoder settings send to it by name. It takes no previews.
  */
-const RelayGatewayRow: FC<RelayGatewayRowProps> = ({ gateway, holds }) => {
+const RelayGatewayRow: FC<RelayGatewayRowProps> = ({ gateway, streamCount }) => {
   const administrator = useIsAdministrator();
   return (
     <Item variant="outline">
@@ -232,7 +221,7 @@ const RelayGatewayRow: FC<RelayGatewayRowProps> = ({ gateway, holds }) => {
           <span className="truncate">{gateway.name}</span>
         </ItemTitle>
         <ItemDescription>
-          {gatewayKindLabelOf(gateway.kind)} · Internet · {holds}
+          {gatewayKindLabelOf(gateway.kind)} · Internet · {streamCount === 0 ? 'Free' : 'Holds a stream'}
         </ItemDescription>
       </ItemContent>
       {administrator && (

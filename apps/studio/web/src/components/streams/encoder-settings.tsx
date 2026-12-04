@@ -42,7 +42,7 @@ function protocolName(protocol: string, relayed: boolean): string {
 
 /** Why the API refuses a relay (`in_use`), which it says only as a conflict. */
 const RELAY_IN_USE =
-  'That relay already carries another stream, or an output’s preview. A relay carries one at a time: remove that one’s delivery to it first.';
+  'That relay already carries another stream. A relay carries one at a time: remove that stream’s delivery to it first.';
 
 /** Where an encoder publishes by one protocol, as the API gives it. */
 interface Server {

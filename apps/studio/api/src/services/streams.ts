@@ -2,7 +2,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { exposures, recorders, shows, showStreams, streams } from '../db/schema.ts';
 import { useDB } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
-import { checkChain, checkGateway } from '../topology/exposures.ts';
+import { checkChain, checkExposureGateway } from '../topology/exposures.ts';
 import type { ExposureParams, Settings } from '../topology/settings.ts';
 import { unchanged } from '../topology/transaction.ts';
 
@@ -203,7 +203,7 @@ export async function createExposure(organisationId: string, streamId: string, p
       params: exposures.params,
       createdAt: exposures.createdAt
     });
-  await checkGateway(organisationId, payload.gatewayId, row!.id);
+  await checkExposureGateway(organisationId, payload.gatewayId, row!.id);
   return row!;
 }
 
@@ -243,7 +243,7 @@ export async function updateExposure(
   if (!row) throw await unchanged(exposures.id, exposureId);
   // The chain before the gateway: the order going live takes their locks in (src/gateways/publish.ts).
   if (changes.upstreamExposureId) await checkChain(streamId, exposureId);
-  if (changes.gatewayId !== undefined) await checkGateway(organisationId, row.gatewayId, row.id);
+  if (changes.gatewayId !== undefined) await checkExposureGateway(organisationId, row.gatewayId, row.id);
   return row;
 }
 

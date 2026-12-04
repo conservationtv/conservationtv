@@ -25,7 +25,7 @@ import {
 import { Switch } from '@conservationtv/ui/components/switch';
 
 import { FormError } from '@/components/common/form-error';
-import type { ListedGateway } from '@/components/gateways/gateways';
+import { isRelayGateway, type ListedGateway } from '@/components/gateways/gateways';
 import type { ForwardPart, PreviewPart } from '@/components/outputs/output-detail';
 import { useDialog } from '@/hooks/use-dialog';
 import { useOrganisationId } from '@/hooks/use-organisation';
@@ -149,11 +149,16 @@ export interface AddPreviewMenuProps {
   gateways: ListedGateway[];
 }
 
-/** Previews the output at a gateway it isn't previewed at yet: conservation.tv, or one of the organisation's own. */
+/**
+ * Previews the output at a gateway it isn't previewed at yet: conservation.tv, or one of the organisation's own that
+ * takes previews, which an IRLrelays relay does not.
+ */
 export const AddPreviewMenu: FC<AddPreviewMenuProps> = ({ output, gateways }) => {
   const organisationId = useOrganisationId();
   const create = useCreatePreview(organisationId);
-  const available = gateways.filter(gateway => !output.previews.some(preview => preview.gatewayId === gateway.id));
+  // A relay takes no previews: its one place is a stream's, and nobody could watch one there in the browser.
+  const previewable = gateways.filter(gateway => !isRelayGateway(gateway));
+  const available = previewable.filter(gateway => !output.previews.some(preview => preview.gatewayId === gateway.id));
   return (
     <div className="flex items-center gap-3">
       <FormError error={create.error} />

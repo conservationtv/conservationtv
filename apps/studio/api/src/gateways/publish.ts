@@ -6,7 +6,7 @@ import { useDevice } from '../middleware/device.ts';
 import { usePrincipal, useUser } from '../middleware/principal.ts';
 import { selectRegisteredProtocols } from '../services/gateway-endpoints.ts';
 import { ensureStreamKey, requireOwnStream, requirePublisher, selectBrowserUser } from '../services/publishing.ts';
-import { checkGateway } from '../topology/exposures.ts';
+import { checkExposureGateway } from '../topology/exposures.ts';
 import type { Settings } from '../topology/settings.ts';
 import { chooseIngest, type IngestCandidate } from './delivery.ts';
 import { selectGateway } from './connect.ts';
@@ -26,7 +26,7 @@ import { servedProtocols, type ConnectionDetails, type EncoderServer } from './p
 // An internet gateway no agent runs, such as an IRLrelays relay, has no onward hop: nothing would republish it, and its
 // readers (an output's agent) read it there.
 //
-// A singular gateway (src/gateways/provider.ts), with one place for a delivery, is never chosen: it is published to
+// A singular gateway (src/gateways/provider.ts), with one place for a stream, is never chosen: it is published to
 // only when the publisher names it (`gatewayId`), and then only by the stream it already holds, or while it holds
 // nothing (`in_use` otherwise, src/topology/exposures.ts).
 //
@@ -172,14 +172,14 @@ async function hasOnward(streamId: string, gatewayId: string, upstreamExposureId
  * The stream's ingest at the gateway, made if it has none, and its onward hop to conservation.tv for a gateway on a
  * network, whose agent republishes it, with whether either was made now (a change of configuration, audited as one).
  * One chain change of the stream at a time: the same lock `checkChain` takes. `in_use` for a singular gateway that
- * holds another delivery.
+ * holds another stream's exposure.
  */
 async function ensureChain(organisationId: string, streamId: string, gateway: IngestCandidate) {
   const db = useDB();
   const { gatewayId } = gateway;
   await db.execute(sqlChainLock(streamId));
   const existing = await selectIngest(streamId, gatewayId);
-  await checkGateway(organisationId, gatewayId, existing ?? null);
+  await checkExposureGateway(organisationId, gatewayId, existing ?? null);
   const ingestId = existing ?? (await insertExposure(organisationId, streamId, gatewayId, null));
   const republished = gatewayId !== ONWARD_GATEWAY && gateway.networkId !== null;
   const onward = republished && !(await hasOnward(streamId, ONWARD_GATEWAY, ingestId));

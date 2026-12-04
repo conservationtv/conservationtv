@@ -65,7 +65,7 @@ export function checkGatewayCredentials(kind: string, credentials: Credentials |
   provider.checkCredentials(credentials);
 }
 
-/** Whether the gateway holds one delivery at a time (`singular`): false for one with no provider. */
+/** Whether the gateway holds one stream's exposure at a time (`singular`): false for one with no provider. */
 export function isSingularGateway(gatewayId: string, kind: string): boolean {
   try {
     return gatewayProvider(gatewayId, kind).singular === true;

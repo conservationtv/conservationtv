@@ -4090,7 +4090,7 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdErrors = {
      */
     404: Error;
     /**
-     * The kind holds one delivery at a time, and the gateway holds more than one exposure or preview (`in_use`)
+     * The kind holds one exposure at a time and no previews, and the gateway holds more than one exposure, or a preview (`in_use`)
      */
     409: Error;
     /**
@@ -4797,7 +4797,7 @@ export type PutOrganisationsByIdStreamsByStreamIdEncoderErrors = {
      */
     404: Error;
     /**
-     * The stream comes from a source of its own, such as a camera (`not_pushed`), or the gateway named holds one delivery at a time and already holds another (`in_use`)
+     * The stream comes from a source of its own, such as a camera (`not_pushed`), or the gateway named holds one exposure at a time and already holds another (`in_use`)
      */
     409: Error;
     /**
@@ -4987,7 +4987,7 @@ export type PostOrganisationsByIdStreamsByStreamIdExposuresErrors = {
      */
     404: Error;
     /**
-     * The gateway holds one delivery at a time, and already holds another exposure or preview (`in_use`)
+     * The gateway holds one exposure at a time, and already holds another (`in_use`)
      */
     409: Error;
     /**
@@ -5131,7 +5131,7 @@ export type PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdErrors =
      */
     404: Error;
     /**
-     * The upstream exposure would lead back to this exposure, or the gateway holds one delivery at a time and already holds another (`in_use`)
+     * The upstream exposure would lead back to this exposure, or the gateway holds one exposure at a time and already holds another (`in_use`)
      */
     409: Error;
     /**

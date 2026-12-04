@@ -10,7 +10,7 @@ import {
   outputs
 } from '../db/schema.ts';
 import { useAccess, useDB } from '../db/transaction.ts';
-import { checkGateway } from '../topology/exposures.ts';
+import { checkGateway, checkPreviewGateway } from '../topology/exposures.ts';
 import type { OutputControl, OutputRecorderKind } from '../topology/output-recorder-kinds.ts';
 import type { Settings } from '../topology/settings.ts';
 import { unchanged } from '../topology/transaction.ts';
@@ -305,14 +305,17 @@ export async function deleteOutputForward(organisationId: string, outputId: stri
   if (deleted.length === 0) throw await unchanged(outputForwards.id, forwardId);
 }
 
-/** Preview the output at a gateway: `invalid_reference` for one that is not there, `conflict` for one it is at. */
+/**
+ * Preview the output at a gateway: `invalid_reference` for one that is not there, `unsupported_gateway` for a singular
+ * one, which takes none, `conflict` for one it is at.
+ */
 export async function createOutputPreview(organisationId: string, outputId: string, gatewayId: string) {
   const db = useDB();
   const [row] = await db
     .insert(outputPreviews)
     .values({ organisationId, outputId, gatewayId })
     .returning({ id: outputPreviews.id, gatewayId: outputPreviews.gatewayId, createdAt: outputPreviews.createdAt });
-  await checkGateway(organisationId, gatewayId, row!.id);
+  await checkPreviewGateway(organisationId, gatewayId);
   return row!;
 }
 

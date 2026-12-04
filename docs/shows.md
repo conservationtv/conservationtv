@@ -531,16 +531,19 @@ from request sessions, written but never returned, and read only by the provider
 publish addresses (`srtla`, `srt`, `rist` URLs, `rtmp` as server and stream key, at least one), the `playback` SRT URL,
 and the private NOALBS `stats` URL.
 
-A provider may be **singular** (`singular`, src/gateways/provider.ts): one place for a delivery, not one per delivery.
+A provider may be **singular** (`singular`, src/gateways/provider.ts): one place for a stream, not one per delivery.
 Such a gateway:
 
-- holds one exposure or preview at a time: placing another is refused (`in_use`), checked after the write under a
-  lock of the gateway's own, so two placed at once are checked one after the other (`checkGateway`,
+- holds one exposure at a time: placing another is refused (`in_use`), checked after the write under a lock of the
+  gateway's own, so two placed at once are checked one after the other (`checkExposureGateway`,
   src/topology/exposures.ts). Only a singular gateway takes it, after its row's shared lock, and after the stream's
   chain lock wherever a write takes both, so going live and changing an exposure cannot deadlock. Reads (an output's
   input gateway) do not count.
+- takes no previews: an output's preview there is refused (`unsupported_gateway`, `checkPreviewGateway`). Its one
+  place is a stream's, and a preview there would have no one to watch it: members read a preview in the browser, which
+  cannot read SRT.
 - cannot become singular while it holds more: changing a gateway's kind to a singular one is refused (`in_use`) while
-  it holds more than one exposure or preview (`checkGatewayHolds`).
+  it holds a preview, or more than one exposure (`checkGatewayHolds`).
 - is never chosen by `chooseIngest`: it is published to only when it is named (`gatewayId` on
   `organisations.streams.encoder.ensure`), and only by the stream it already holds, or while it holds nothing. It stays
   that stream's until its exposure there is removed.
