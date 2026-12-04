@@ -22,7 +22,8 @@ import type { StreamsSpec } from './streams/runtime.ts';
 //   metrics       what each path delivers, a forward's path for its exposure;
 //   relayTraffic  from `relays`: where to read the relays' stats of what they carry from
 //                 `organisations.gateways.stats.connect`, each exposure the agent covers by the path its broadcast is
-//                 at, without the URL or its token, and each it covers but does not publish, to watch on the relay.
+//                 at, without the URL or its token, each it covers but does not publish, to watch on the relay, and
+//                 each it covers on a relay that answers with a stats page, with the page to poll.
 //
 // The studio API has every exposure of the organisation on such a relay covered by exactly one agent: the one that
 // publishes it, otherwise one it picks (docs/shows.md, Health and stats without an agent). An agent that runs no
@@ -169,7 +170,8 @@ async function forgetFailedPush(leases: GatewayLeases, exposureId: string): Prom
 /**
  * The `relayTraffic` key's spec, of the `relays` section: the relays' stats to read, from `stats.connect`; each
  * exposure the agent covers by the path its broadcast is beneath on the relay, of those it publishes (`publishers`,
- * the `streams` spec's) and those it watches; and each it watches, with where to read it from `connect`. Absent
+ * the `streams` spec's) and those it watches; each it watches, with where to read it from `connect`; and each it
+ * covers on a relay that answers with a stats page, with the page, as the section gives it. Absent
  * without a section, or with nothing to read. With stats but no exposures, as when none's credentials could be had
  * this time, the relays are still followed: finalising would drop what is pending and the counters the next rates are
  * measured from, for exposures that are back with the next ask.
@@ -200,11 +202,17 @@ export async function relayTrafficSpec(
       logger.error('Watching {exposureId} on the relay is unavailable: {error}', { exposureId, error });
     }
   }
-  if (sources.length === 0 && watched.length === 0) return undefined;
+  // A page in a format this agent does not read is left out: nothing is reported about its exposure.
+  const read = (relays.pages ?? []).filter(page => page.format === PAGE_FORMAT);
+  const pages = read.map(({ exposureId, url }) => ({ exposureId, url }));
+  if (sources.length === 0 && watched.length === 0 && pages.length === 0) return undefined;
   const covered = [...publishers, ...watched];
   const exposures = covered.map(({ exposureId, connect }) => ({ exposureId, prefix: `${pathOf(connect)}/` }));
-  return { sources, exposures, watched };
+  return { sources, exposures, watched, pages };
 }
+
+/** The stats page format the agent reads: an SRT Live Server's (relay-traffic/pages.ts). */
+const PAGE_FORMAT = 'srt-live-server';
 
 /** Forgets the stats and watch leases of what the `relays` section, if any, no longer names. */
 function keepRelayLeases(relays: RelaysSection | undefined, leases: GatewayLeases): void {

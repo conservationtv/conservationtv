@@ -21,18 +21,19 @@ export type Relay = {
     authToken?: string;
 };
 
-export type ExposurePublisher = {
+export type DeliveryPublisher = {
     exposureId: string;
-    connect: PublisherConnect;
+    gatewayId: string;
+    connect: PublishConnect;
     path: string;
+    credentials: string;
 };
 
-export type PublisherConnect = {
+export type PublishConnect = {
     id: string;
     streamId: string;
     exposureId: string;
     action: 'publish';
-    protocol: 'moq';
 };
 
 export type MediamtxAuth = {
@@ -45,6 +46,13 @@ export type MediamtxTls = {
     certificate: string;
     privateKey: string;
     notAfter: string;
+};
+
+export type PreviewPublishConnect = {
+    id: string;
+    outputId: string;
+    previewId: string;
+    action: 'publish';
 };
 
 export type StatsConnect = {
@@ -65,12 +73,10 @@ export type WatchConnect = {
     protocol: 'moq';
 };
 
-export type PreviewConnect = {
-    id: string;
-    outputId: string;
-    previewId: string;
-    action: 'publish';
-    protocol: string;
+export type RelayPage = {
+    exposureId: string;
+    format: 'srt-live-server';
+    url: string;
 };
 
 export type Health = {
@@ -233,16 +239,6 @@ export type Agent = {
 
 export type Gateway = {
     gateways: Array<{
-        id: 'conservationtv';
-        builtin: true;
-        name: string;
-        kind: string;
-        networkId: null;
-        settings: {
-            [key: string]: unknown;
-        };
-        createdAt: null;
-    } | {
         id: string;
         builtin: boolean;
         name: string;
@@ -260,6 +256,18 @@ export type Gateway = {
             attemptedAt: string | null;
             error: string | null;
         } | null;
+        origin: 'manual' | 'connected';
+    } | {
+        id: 'conservationtv';
+        builtin: true;
+        name: string;
+        kind: string;
+        networkId: null;
+        settings: {
+            [key: string]: unknown;
+        };
+        createdAt: null;
+        origin: 'manual' | 'connected';
     }>;
 };
 
@@ -322,11 +330,14 @@ export type Encoder = {
     key: string;
     keyCreatedAt: string;
     servers: Array<{
-        protocol: string;
+        protocol: 'moq' | 'rtsp' | 'rtmp' | 'webrtc' | 'rtsps' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls';
         url: string;
-        server?: string;
-        streamKey?: string;
-        bearerToken?: string;
+        fields: Array<{
+            name: string;
+            label: string;
+            value: string;
+            secret: boolean;
+        }>;
     }>;
 };
 
@@ -922,6 +933,8 @@ export type IrohSession = {
 
 export type DeviceConfiguration = {
     mediamtx?: {
+        publishers: Array<DeliveryPublisher>;
+        auth: MediamtxAuth;
         paths: Array<{
             name: string;
             exposureId: string;
@@ -935,8 +948,6 @@ export type DeviceConfiguration = {
                 };
             };
         }>;
-        publishers: Array<ExposurePublisher>;
-        auth: MediamtxAuth;
         gatewayId: string;
         previews?: Array<{
             name: string;
@@ -948,63 +959,12 @@ export type DeviceConfiguration = {
             cameraId: string;
         }>;
     };
-    relays?: {
-        stats: Array<StatsConnect>;
-        watched: Array<WatchedExposure>;
-    };
-    chat?: {
-        standard: Array<{
-            name: 'slots' | 'ptzhome' | 'ptzload' | 'ptzlist' | 'ptzpan' | 'ptztilt' | 'ptzzoom' | 'ptzset' | 'ptzseta' | 'ptzmove' | 'ptzcenter' | 'ptzfocusa' | 'swap' | 'scenecams' | 'takeover' | 'livecams' | 'mute' | 'unmute' | 'setvolume' | 'getvolume' | 'resetvolume';
-            words: Array<string>;
-            audience: 'broadcaster' | 'everyone' | 'subscriber' | 'vip' | 'moderator';
-            cooldownSeconds: number;
-            target: 'camera' | 'show';
-        }>;
-        organisationId: string;
-        channels: Array<{
-            channelId: string;
-            platform: 'twitch';
-            login: string;
-        }>;
-        commands: Array<{
-            id: string;
-            name: string;
-            audience: 'broadcaster' | 'everyone' | 'subscriber' | 'vip' | 'moderator';
-            cooldownSeconds: number;
-        }>;
-    };
-    cameras?: {
-        cameras: Array<{
-            id: string;
-            settings: {
-                driver: 'axis';
-                host: string;
-                resolutions: Array<string>;
-                rtspPort?: number;
-            } | {
-                driver: 'rtsp';
-                url: string;
-            };
-            credentials?: {
-                username: string;
-                password: string;
-            };
-            state: 'enabled' | 'locked' | 'disabled';
-        }>;
-        grants: {
-            issuer: string;
-        };
-    };
-    show?: {
-        id: string;
-        url: string;
-    };
     obs?: {
         previews: Array<{
+            connect: PreviewPublishConnect;
+            gatewayId: string;
             signer: string | null;
             previewId: string;
-            gatewayId: string;
-            connect: PreviewConnect;
         }>;
         output: {
             id: string;
@@ -1034,6 +994,58 @@ export type DeviceConfiguration = {
                 [key: string]: unknown;
             };
         };
+    };
+    relays?: {
+        stats: Array<StatsConnect>;
+        watched: Array<WatchedExposure>;
+        pages?: Array<RelayPage>;
+    };
+    cameras?: {
+        cameras: Array<{
+            id: string;
+            settings: {
+                driver: 'axis';
+                host: string;
+                resolutions: Array<string>;
+                rtspPort?: number;
+            } | {
+                driver: 'rtsp';
+                url: string;
+            };
+            credentials?: {
+                username: string;
+                password: string;
+            };
+            state: 'enabled' | 'locked' | 'disabled';
+        }>;
+        grants: {
+            issuer: string;
+        };
+    };
+    show?: {
+        id: string;
+        url: string;
+    };
+    chat?: {
+        standard: Array<{
+            name: 'slots' | 'ptzhome' | 'ptzload' | 'ptzlist' | 'ptzpan' | 'ptztilt' | 'ptzzoom' | 'ptzset' | 'ptzseta' | 'ptzmove' | 'ptzcenter' | 'ptzfocusa' | 'swap' | 'scenecams' | 'takeover' | 'livecams' | 'mute' | 'unmute' | 'setvolume' | 'getvolume' | 'resetvolume';
+            words: Array<string>;
+            audience: 'broadcaster' | 'everyone' | 'subscriber' | 'vip' | 'moderator';
+            cooldownSeconds: number;
+            target: 'camera' | 'show';
+        }>;
+        organisationId: string;
+        channels: Array<{
+            channelId: string;
+            platform: 'twitch';
+            login: string;
+        }>;
+        commands: Array<{
+            id: string;
+            name: string;
+            audience: 'broadcaster' | 'everyone' | 'subscriber' | 'vip' | 'moderator';
+            cooldownSeconds: number;
+        }>;
     };
     peers: Array<{
         endpointId: string;
@@ -3838,9 +3850,9 @@ export type PostOrganisationsByIdGatewaysData = {
          */
         name: string;
         /**
-         * The gateway implementation, such as `mediamtx`.
+         * The gateway implementation, such as `mediamtx`, or `irlrelays` for an IRLrelays relay: one made from settings.
          */
-        kind: 'mediamtx';
+        kind: 'mediamtx' | 'irlrelays';
         /**
          * A network of the organisation, or null for the internet.
          */
@@ -3851,6 +3863,12 @@ export type PostOrganisationsByIdGatewaysData = {
         settings?: {
             [key: string]: Schema0;
         };
+        /**
+         * Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's `publish` addresses by protocol (`srt`, `srtla`, `rist` URLs; `rtmp` as `server` and `streamKey`), its OBS `playback` SRT URL, and its private NOALBS `stats` URL. Null for none, as a `mediamtx` gateway has.
+         */
+        credentials?: {
+            [key: string]: Schema0;
+        } | null;
     };
     path: {
         /**
@@ -3875,6 +3893,10 @@ export type PostOrganisationsByIdGatewaysErrors = {
      * The resource is visible, but this account may not do this to it
      */
     403: Error;
+    /**
+     * The credentials stand for what another of the organisation's gateways does, such as the same relay (`conflict`)
+     */
+    409: Error;
     /**
      * The selected operation version is not served
      */
@@ -3905,6 +3927,7 @@ export type PostOrganisationsByIdGatewaysResponses = {
             [key: string]: unknown;
         };
         createdAt: string;
+        origin: 'manual' | 'connected';
     };
 };
 
@@ -4023,6 +4046,7 @@ export type GetOrganisationsByIdGatewaysByGatewayIdResponses = {
             [key: string]: unknown;
         };
         createdAt: null;
+        origin: 'manual' | 'connected';
     } | {
         id: string;
         builtin: boolean;
@@ -4041,6 +4065,7 @@ export type GetOrganisationsByIdGatewaysByGatewayIdResponses = {
             attemptedAt: string | null;
             error: string | null;
         } | null;
+        origin: 'manual' | 'connected';
     };
 };
 
@@ -4053,10 +4078,6 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdData = {
          */
         name?: string;
         /**
-         * The gateway implementation, such as `mediamtx`.
-         */
-        kind?: 'mediamtx';
-        /**
          * A network of the organisation, or null for the internet.
          */
         networkId?: string | null;
@@ -4066,6 +4087,12 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdData = {
         settings?: {
             [key: string]: Schema0;
         };
+        /**
+         * Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's `publish` addresses by protocol (`srt`, `srtla`, `rist` URLs; `rtmp` as `server` and `streamKey`), its OBS `playback` SRT URL, and its private NOALBS `stats` URL. Null for none, as a `mediamtx` gateway has.
+         */
+        credentials?: {
+            [key: string]: Schema0;
+        } | null;
     };
     path: {
         /**
@@ -4099,6 +4126,10 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdErrors = {
      */
     404: Error;
     /**
+     * The credentials stand for what another of the organisation's gateways does, such as the same relay (`conflict`)
+     */
+    409: Error;
+    /**
      * The selected operation version is not served
      */
     412: Error;
@@ -4128,6 +4159,7 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdResponses = {
             [key: string]: unknown;
         };
         createdAt: string;
+        origin: 'manual' | 'connected';
     };
 };
 
@@ -4765,6 +4797,10 @@ export type PutOrganisationsByIdStreamsByStreamIdEncoderData = {
          * The organisation's network the encoder publishes from, such as OBS on a site's own network, which reaches that network's gateways as well as the internet's; null (the default) for the internet alone.
          */
         networkId?: string | null;
+        /**
+         * One of the organisation's gateways to publish to, and no other: how a singular one, such as an IRLrelays relay, is published to, which is never chosen otherwise. Absent to choose one as `networkId` says.
+         */
+        gatewayId?: string;
     };
     path: {
         /**
@@ -4798,7 +4834,7 @@ export type PutOrganisationsByIdStreamsByStreamIdEncoderErrors = {
      */
     404: Error;
     /**
-     * The stream comes from a source of its own, such as a camera: only a stream with none is published to
+     * The stream comes from a source of its own, such as a camera (`not_pushed`), or the gateway named holds one exposure at a time and already holds another (`in_use`)
      */
     409: Error;
     /**
@@ -4988,6 +5024,10 @@ export type PostOrganisationsByIdStreamsByStreamIdExposuresErrors = {
      */
     404: Error;
     /**
+     * The gateway holds one exposure at a time, and already holds another (`in_use`)
+     */
+    409: Error;
+    /**
      * The selected operation version is not served
      */
     412: Error;
@@ -5077,10 +5117,6 @@ export type DeleteOrganisationsByIdStreamsByStreamIdExposuresByExposureIdRespons
 export type PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdData = {
     body: {
         /**
-         * The gateway the stream is delivered to: built in, or the organisation's own.
-         */
-        gatewayId?: 'conservationtv' | string;
-        /**
          * The device that publishes the exposure to its gateway, or null for whichever the system chooses.
          */
         publisherDeviceId?: string | null;
@@ -5163,9 +5199,9 @@ export type PostOrganisationsByIdStreamsByStreamIdExposuresByExposureIdConnectio
          */
         action: 'read' | 'publish';
         /**
-         * One of the protocols the gateway is read by (to read), or published to (to publish), such as `webrtc`.
+         * The protocols the caller can send (to publish) or play (to read), in its order of preference, such as `moq` or `srt`.
          */
-        protocol: string;
+        protocols: Array<'moq' | 'webrtc' | 'rtsp' | 'rtsps' | 'rtmp' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls'>;
     };
     path: {
         /**
@@ -5376,10 +5412,6 @@ export type PatchOrganisationsByIdStreamsByStreamIdRecordersByRecorderIdData = {
          * The exposure of this stream to record.
          */
         exposureId?: string;
-        /**
-         * The recording implementation.
-         */
-        kind?: string;
         /**
          * Settings validated by the implementation that reads them.
          */
@@ -7681,6 +7713,10 @@ export type PatchOrganisationsByIdOutputsByOutputIdForwardsByForwardIdErrors = {
      */
     404: Error;
     /**
+     * Another output's forward to the same channel is on: a channel is on for one output at a time (`conflict`)
+     */
+    409: Error;
+    /**
      * The selected operation version is not served
      */
     412: Error;
@@ -7958,9 +7994,9 @@ export type PostOrganisationsByIdOutputsByOutputIdPreviewsByPreviewIdConnections
          */
         action: 'read' | 'publish';
         /**
-         * One of the protocols the gateway is read by (to read), or published to (to publish), such as `webrtc`.
+         * The protocols the caller can publish the preview by (to publish) or play it by (to read), in its order of preference, such as `moq` or `srt`.
          */
-        protocol: string;
+        protocols: Array<'moq' | 'webrtc' | 'rtsp' | 'rtsps' | 'rtmp' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls'>;
     };
     path: {
         /**

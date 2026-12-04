@@ -51,6 +51,12 @@ export const WatchedExposureSchema = z.object({
     connect: WatchConnectSchema
 });
 
+export const RelayPageSchema = z.object({
+    exposureId: z.string(),
+    format: z.literal('srt-live-server'),
+    url: z.string()
+});
+
 export const PreviewConnectSchema = z.object({
     id: z.string(),
     outputId: z.string(),
@@ -93,7 +99,8 @@ export const DeviceConfigurationSchema = z.object({
     }).optional(),
     relays: z.object({
         stats: z.array(StatsConnectSchema),
-        watched: z.array(WatchedExposureSchema)
+        watched: z.array(WatchedExposureSchema),
+        pages: z.array(RelayPageSchema).optional()
     }).optional(),
     chat: z.object({
         standard: z.array(z.object({

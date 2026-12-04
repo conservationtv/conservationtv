@@ -50,6 +50,10 @@ export const PROTOCOLS = {
   rtmps: { label: 'RTMPS', transport: 'url', schemes: { secure: 'rtmps' } },
   // Encrypted by its passphrase, not TLS: no certificate is needed to serve it.
   srt: { label: 'SRT', transport: 'url', schemes: { secure: 'srt' } },
+  // SRT over several links at once, as bonded encoders send it: encrypted by SRT's passphrase too.
+  srtla: { label: 'SRTLA', transport: 'url', schemes: { secure: 'srtla' } },
+  // Encrypted only by a pre-shared key its URL may or may not carry, so taken as plain.
+  rist: { label: 'RIST', transport: 'url', schemes: { plain: 'rist' } },
   hls: { label: 'HLS', transport: 'url', schemes: { secure: 'https', plain: 'http' } }
 } as const satisfies Record<string, ProtocolFacts>;
 

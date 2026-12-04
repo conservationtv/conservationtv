@@ -682,6 +682,9 @@
                   "nodes": {
                     "type": "number"
                   },
+                  "pages": {
+                    "type": "number"
+                  },
                   "lastSampledAt": {
                     "anyOf": [
                       {
@@ -701,6 +704,7 @@
                   "lastError",
                   "sources",
                   "nodes",
+                  "pages",
                   "lastSampledAt"
                 ]
               },
@@ -2486,12 +2490,31 @@
                               "broadcast"
                             ]
                           }
+                        },
+                        "pages": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "exposureId": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "exposureId",
+                              "url"
+                            ]
+                          }
                         }
                       },
                       "required": [
                         "sources",
                         "exposures",
-                        "watched"
+                        "watched",
+                        "pages"
                       ]
                     },
                     "probes": {
@@ -4278,6 +4301,9 @@
                       "nodes": {
                         "type": "number"
                       },
+                      "pages": {
+                        "type": "number"
+                      },
                       "lastSampledAt": {
                         "anyOf": [
                           {
@@ -4297,6 +4323,7 @@
                       "lastError",
                       "sources",
                       "nodes",
+                      "pages",
                       "lastSampledAt"
                     ]
                   },
@@ -5764,6 +5791,9 @@
                       "nodes": {
                         "type": "number"
                       },
+                      "pages": {
+                        "type": "number"
+                      },
                       "lastSampledAt": {
                         "anyOf": [
                           {
@@ -5783,6 +5813,7 @@
                       "lastError",
                       "sources",
                       "nodes",
+                      "pages",
                       "lastSampledAt"
                     ]
                   },
@@ -7404,6 +7435,9 @@
                       "nodes": {
                         "type": "number"
                       },
+                      "pages": {
+                        "type": "number"
+                      },
                       "lastSampledAt": {
                         "anyOf": [
                           {
@@ -7423,6 +7457,7 @@
                       "lastError",
                       "sources",
                       "nodes",
+                      "pages",
                       "lastSampledAt"
                     ]
                   },
@@ -8997,11 +9032,30 @@
                         "prefix"
                       ]
                     }
+                  },
+                  "pages": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "exposureId": {
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "exposureId",
+                        "url"
+                      ]
+                    }
                   }
                 },
                 "required": [
                   "sources",
-                  "exposures"
+                  "exposures",
+                  "pages"
                 ]
               },
               "metrics": {
@@ -9505,11 +9559,30 @@
                         "prefix"
                       ]
                     }
+                  },
+                  "pages": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "exposureId": {
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "exposureId",
+                        "url"
+                      ]
+                    }
                   }
                 },
                 "required": [
                   "sources",
-                  "exposures"
+                  "exposures",
+                  "pages"
                 ]
               },
               "metrics": {
@@ -10394,12 +10467,31 @@
                         "broadcast"
                       ]
                     }
+                  },
+                  "pages": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "exposureId": {
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "exposureId",
+                        "url"
+                      ]
+                    }
                   }
                 },
                 "required": [
                   "sources",
                   "exposures",
-                  "watched"
+                  "watched",
+                  "pages"
                 ]
               },
               "probes": {

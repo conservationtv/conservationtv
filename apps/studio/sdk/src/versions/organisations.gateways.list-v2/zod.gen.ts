@@ -9,15 +9,6 @@ export const ErrorSchema = z.object({
 
 export const GatewaySchema = z.object({
     gateways: z.array(z.union([z.object({
-            id: z.literal('conservationtv'),
-            builtin: z.literal(true),
-            name: z.string(),
-            kind: z.string(),
-            networkId: z.null(),
-            settings: z.record(z.string(), z.unknown()),
-            createdAt: z.null(),
-            origin: z.enum(['manual', 'connected'])
-        }), z.object({
             id: z.string(),
             builtin: z.boolean(),
             name: z.string(),
@@ -33,6 +24,15 @@ export const GatewaySchema = z.object({
                 attemptedAt: z.string().nullable(),
                 error: z.string().nullable()
             }).nullable(),
+            origin: z.enum(['manual', 'connected'])
+        }), z.object({
+            id: z.literal('conservationtv'),
+            builtin: z.literal(true),
+            name: z.string(),
+            kind: z.string(),
+            networkId: z.null(),
+            settings: z.record(z.string(), z.unknown()),
+            createdAt: z.null(),
             origin: z.enum(['manual', 'connected'])
         })]))
 });

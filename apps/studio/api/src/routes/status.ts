@@ -1,9 +1,10 @@
 import { Hono } from 'hono';
 import { describeRoute } from 'hono-openapi';
 import { z } from 'zod';
-import { BUILTIN_GATEWAY_IDS, BUILTIN_GATEWAYS, gatewayProvider } from '../gateways/index.ts';
+import { selectStatsGatewayIds } from '../configuration/plan/helpers.ts';
+import { gatewayProvider } from '../gateways/index.ts';
 import { organisationStatus } from '../health/status.ts';
-import { transaction } from '../db/transaction.ts';
+import { transaction, trustedTransaction } from '../db/transaction.ts';
 import { requirePrincipal } from '../middleware/principal.ts';
 import { listAgents } from '../services/agents.ts';
 import { listCameras } from '../services/cameras.ts';
@@ -67,8 +68,11 @@ export default new Hono().get(
       const streams = topology.placedStreams.get(showId) ?? [];
       return { id: showId, name, streams };
     });
-    // Every exposure on a relay that publishes stats has an agent covering it (src/configuration/plan/helpers.ts).
-    const statsGatewayIds = BUILTIN_GATEWAY_IDS.filter(gatewayId => BUILTIN_GATEWAYS[gatewayId].stats !== undefined);
+    // Every exposure on a relay that publishes stats has an agent covering it (src/configuration/plan/helpers.ts):
+    // read by trusted code, since which of the organisation's own relays do is in their credentials.
+    const statsGatewayIds = await trustedTransaction(() => selectStatsGatewayIds(id), {
+      name: 'status.stats_gateways'
+    });
     // A delivery at a gateway whose provider can say nothing of its health is unknown, not off (src/gateways/provider.ts).
     const unknownHealthGatewayIds = topology.gateways
       .filter(gateway => healthOf(gateway.id, gateway.kind) === 'unknown')

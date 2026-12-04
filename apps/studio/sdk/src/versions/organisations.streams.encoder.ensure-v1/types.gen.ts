@@ -15,7 +15,7 @@ export type Encoder = {
     key: string;
     keyCreatedAt: string;
     servers: Array<{
-        protocol: 'moq' | 'rtsp' | 'rtmp' | 'webrtc' | 'rtsps' | 'rtmps' | 'srt' | 'hls';
+        protocol: 'moq' | 'rtsp' | 'rtmp' | 'webrtc' | 'rtsps' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls';
         url: string;
         fields: Array<{
             name: string;
@@ -32,6 +32,10 @@ export type PutOrganisationsByIdStreamsByStreamIdEncoderData = {
          * The organisation's network the encoder publishes from, such as OBS on a site's own network, which reaches that network's gateways as well as the internet's; null (the default) for the internet alone.
          */
         networkId?: string | null;
+        /**
+         * One of the organisation's gateways to publish to, and no other: how a singular one, such as an IRLrelays relay, is published to, which is never chosen otherwise. Absent to choose one as `networkId` says.
+         */
+        gatewayId?: string;
     };
     path: {
         /**
@@ -65,7 +69,7 @@ export type PutOrganisationsByIdStreamsByStreamIdEncoderErrors = {
      */
     404: Error;
     /**
-     * The stream comes from a source of its own, such as a camera: only a stream with none is published to
+     * The stream comes from a source of its own, such as a camera (`not_pushed`), or the gateway named holds one exposure at a time and already holds another (`in_use`)
      */
     409: Error;
     /**

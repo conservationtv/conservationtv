@@ -1,4 +1,4 @@
-import { exposureSubject, pathMetrics } from '@conservationtv/reports';
+import { pathMetrics } from '@conservationtv/reports';
 import { and, eq } from 'drizzle-orm';
 import { importJWK, SignJWT } from 'jose';
 import { z } from 'zod';
@@ -7,7 +7,6 @@ import { trustedTransaction, useDB } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
 import { useEnvironment } from '../env/env.ts';
 import { registeredEndpointUrls } from '../services/gateway-endpoints.ts';
-import { latestPoints } from '../services/subjects.ts';
 import { MEDIAMTX_PROTOCOLS, type MediamtxProtocol } from './mediamtx-protocols.ts';
 import {
   CONNECTION_LIFETIME_SECONDS,
@@ -16,6 +15,7 @@ import {
   type ConnectionRequest,
   type EncoderServer
 } from './provider.ts';
+import { reportedDeliveries } from './reported.ts';
 
 // MediaMTX gateways admit connections by JWTs this API signs with the identity of the agent running the gateway: the
 // network's active agent's own Ed25519 key, which this API holds (src/topology/identity.ts) and the agent verifies
@@ -31,11 +31,8 @@ import {
 //
 // What is live on it is what the agent running it last said of each path: a delivery is live while its path is ready
 // (`path.ready`; an agent from before a delivery had one path may say so of several), as reported within the last few
-// report intervals. One nothing has said
+// report intervals (src/gateways/reported.ts). One nothing has said
 // anything of so recently, as while no agent runs the gateway, it cannot say of.
-
-/** How recent a path's last report must be to say whether it is ready now: three of the agent's 15-second reports. */
-const READY_REPORT_SECONDS = 45;
 
 /** How gateway tokens are signed: by the agent's Ed25519 identity, as JOSE names it. */
 const GATEWAY_SIGNING_ALGORITHM = 'EdDSA';
@@ -142,25 +139,6 @@ async function mediamtxToken(request: ConnectionRequest, path: string, issuedAt:
 }
 
 /**
- * Whether each delivery is live, by its paths' last reports: any one ready, by the last value reported of it. Read by
- * trusted code, for deliveries the caller has already seen; null for one with no report so recent.
- */
-async function readyDeliveries(organisationId: string, deliveryIds: readonly string[]) {
-  const subjectIds = deliveryIds.map(exposureSubject);
-  const { name, unit } = pathMetrics.ready;
-  const points = await trustedTransaction(
-    () => latestPoints(organisationId, { subjectIds, name, unit, seconds: READY_REPORT_SECONDS }),
-    { name: 'gateway.live' }
-  );
-  return Object.fromEntries(
-    deliveryIds.map(deliveryId => {
-      const paths = points.filter(point => point.subjectId === exposureSubject(deliveryId));
-      return [deliveryId, paths.length === 0 ? null : paths.some(path => path.last >= 1)];
-    })
-  );
-}
-
-/**
  * The protocols an encoder is offered, in the order it is told of them: RTMP over TLS, plain RTMP (on site, where TLS
  * is not worth a failure), and WHIP. SRT is served by the agent's MediaMTX but no agent registers where (no
  * `MEDIAMTX_PROTOCOLS` entry), so it is not offered yet.
@@ -206,7 +184,7 @@ export const mediamtx = provider.organisation({
   // The network's active agent runs it, and republishes what is pushed to it to conservation.tv; encoders are admitted
   // by the stream's key, which it checks against the digest its configuration gives.
   agent: true,
-  live: request => readyDeliveries(request.organisationId, request.deliveryIds),
+  live: request => reportedDeliveries(request.organisationId, request.deliveryIds, pathMetrics.ready),
   // Each protocol whose server is known, from the gateway's settings or what its agent registered: as `serverUrl` finds
   // one. None while no agent runs it and nothing is overridden.
   served: (registered, settings) => {

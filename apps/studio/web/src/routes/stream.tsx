@@ -61,7 +61,7 @@ import {
   EditExposureDialog,
   type ExposureChoices
 } from '@/components/streams/exposure-dialogs';
-import { CONSERVATIONTV_GATEWAY, gatewayNameOf } from '@/components/gateways/gateways';
+import { CONSERVATIONTV_GATEWAY, gatewayNameOf, isRelayGateway } from '@/components/gateways/gateways';
 import { EncoderSettings } from '@/components/streams/encoder-settings';
 import { LocalRead } from '@/components/streams/local-read';
 import { MoqRead } from '@/components/streams/output-read';
@@ -273,6 +273,43 @@ const PushedStreamEncoder: FC<PushedStreamEncoderProps> = ({ stream }) => {
   return <EncoderSettings streamId={stream.id} />;
 };
 
+interface StreamSourceProps {
+  detail: StreamDetail;
+  cameras: Camera[];
+}
+
+/**
+ * Where the stream comes from. A stream is made as a camera's or as one published to, and stays that, so an
+ * administrator swaps a camera's stream to another camera and nothing else; anyone else reads what it is.
+ */
+const StreamSource: FC<StreamSourceProps> = ({ detail, cameras }) => {
+  const administrator = useIsAdministrator();
+  const { stream, source } = detail;
+  if (administrator && stream.sourceDeviceId !== null) {
+    return <SourceSelect stream={stream} cameras={cameras} source={source} />;
+  }
+  return source?.name ?? 'None: published to it';
+};
+
+interface DeliveryActionsProps {
+  choices: ExposureChoices;
+  delivery: Delivery;
+}
+
+/**
+ * What an administrator does to a delivery: change what feeds it and who sends it, or remove it. A relay's delivery is
+ * only what is published to it, so nothing about it changes: it is only removed.
+ */
+const DeliveryActions: FC<DeliveryActionsProps> = ({ choices, delivery }) => {
+  const relayed = delivery.gateway !== undefined && isRelayGateway(delivery.gateway);
+  return (
+    <ItemActions>
+      {!relayed && <EditExposureDialog choices={choices} delivery={delivery} />}
+      <DeleteExposureDialog choices={choices} delivery={delivery} />
+    </ItemActions>
+  );
+};
+
 /** The stream's name and source, its delivery drawn and as rows to change, its traffic, and deleting it. */
 const ConfigurationPanel: FC<StreamTabsProps> = ({ detail, choices, cameras }) => {
   const administrator = useIsAdministrator();
@@ -297,11 +334,7 @@ const ConfigurationPanel: FC<StreamTabsProps> = ({ detail, choices, cameras }) =
           <Fact>
             <FactLabel>Source</FactLabel>
             <FactValue className="overflow-visible">
-              {administrator ? (
-                <SourceSelect stream={stream} cameras={cameras} source={detail.source} />
-              ) : (
-                (detail.source?.name ?? 'None: published to it')
-              )}
+              <StreamSource detail={detail} cameras={cameras} />
             </FactValue>
           </Fact>
           <Fact>
@@ -333,12 +366,7 @@ const ConfigurationPanel: FC<StreamTabsProps> = ({ detail, choices, cameras }) =
                 {section.deliveries.map(delivery => (
                   <DeliveryRow key={delivery.exposure.id}>
                     <DeliverySummary delivery={delivery} />
-                    {administrator && (
-                      <ItemActions>
-                        <EditExposureDialog choices={choices} delivery={delivery} />
-                        <DeleteExposureDialog choices={choices} delivery={delivery} />
-                      </ItemActions>
-                    )}
+                    {administrator && <DeliveryActions choices={choices} delivery={delivery} />}
                   </DeliveryRow>
                 ))}
               </DeliveryRows>

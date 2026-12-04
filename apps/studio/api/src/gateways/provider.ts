@@ -27,7 +27,20 @@ import type { Settings } from '../topology/settings.ts';
 //   origin       `manual`, made from settings by `organisations.gateways.create` (the default), or `connected`, made
 //                by a flow of the kind's own, whose `update` changes only its name;
 //   encoder      what an encoder that only takes a URL is given to paste, for a kind it can publish to: none;
-//   served       which of its protocols it has a server for now, given what is registered for it: all, always.
+//   served       which of its protocols it has a server for now, given what is registered for it: all, always;
+//   singular     whether it has one place for a stream alone, rather than one per delivery: false. A singular gateway
+//                holds one exposure at a time, takes no previews, and is published to only when it is named;
+//   stats, page  where an agent reads the gateway's relay stats, by MoQ for a built-in relay (`stats`) or a page to
+//                poll for an organisation's own (`page`), either of which has an agent cover each delivery there: none.
+//
+// And of an organisation's kinds alone:
+//
+//   credentials  the secrets a gateway of the kind is registered with, written but never read back by request
+//                sessions: none, so any given are refused;
+//   hosted       whether its gateways are someone else's, on the internet, never on a network of the organisation's:
+//                false;
+//   identity     what a gateway registered with its credentials stands for outside this API, unique per organisation,
+//                so one relay is never registered twice: nothing.
 //
 // Define one in its own file with `provider.organisation` or `provider.builtin`, and list it in src/gateways/index.ts.
 
@@ -186,6 +199,12 @@ interface ProviderDefinition<Ingest extends Protocol, Egress extends Protocol, G
    * be refused as `gateway_unavailable`. Absent for a gateway that serves all of them always.
    */
   served?: (registered: ReadonlySet<string>, settings: GatewaySettings) => ReadonlySet<string>;
+  /**
+   * Whether the gateway has one place for a stream, such as a hosted relay with one publish address, rather than one
+   * per delivery. A singular gateway holds one exposure at a time and takes no previews (src/topology/exposures.ts),
+   * and is only published to when it is named (src/gateways/publish.ts), never chosen.
+   */
+  singular?: boolean;
 }
 
 /** What an encoder is to be given for publishing one delivery. */
@@ -252,6 +271,15 @@ export interface StatsConnection {
   expiresAt?: string;
 }
 
+/**
+ * A stats page a gateway's relay answers with, which an agent polls to report what the relay has: an SRT Live Server's
+ * (NOALBS's `SrtLiveServer` stream server), `publishers` by publisher while something publishes.
+ */
+export interface StatsPage {
+  format: 'srt-live-server';
+  url: string;
+}
+
 interface OrganisationProviderDefinition<
   Ingest extends Protocol,
   Egress extends Protocol,
@@ -261,6 +289,29 @@ interface OrganisationProviderDefinition<
   settings: SettingsSchema;
   /** How a gateway of the kind is made. `manual` when left out. */
   origin?: GatewayOrigin;
+  /**
+   * The secrets a gateway of this kind is registered with, checked whenever they are given: absent for a kind that has
+   * none, whose gateways are refused any. The provider reads them itself, by trusted code (`gatewayCredentials`).
+   */
+  credentials?: z.ZodType<Credentials, Credentials>;
+  /**
+   * The stats page of a gateway registered with these credentials, for a kind whose relays answer with one: null for
+   * a gateway registered without. Every delivery at a gateway with one is covered by an agent of the organisation's,
+   * which polls it and reports what it says (src/configuration/plan/helpers.ts, `selectRelayCoverage`). Its URL is a
+   * secret: only trusted code asks, for an agent's configuration.
+   */
+  page?: (credentials: Credentials | null) => StatsPage | null;
+  /**
+   * Whether gateways of this kind are someone else's, run on the internet, such as a hosted relay: never on a network
+   * of the organisation's, where its agent would be taken to run it.
+   */
+  hosted?: boolean;
+  /**
+   * What a gateway registered with these credentials stands for outside this API, for a kind whose gateways do: a
+   * hosted relay's own address, say. Two gateways of an organisation's cannot stand for the same thing, so one relay
+   * with one place is never registered as two. Null for a gateway registered with nothing to tell it by.
+   */
+  identity?: (credentials: Credentials | null) => string | null;
 }
 
 interface BuiltinProviderDefinition<
@@ -299,6 +350,8 @@ export interface GatewayProvider {
   encoder?: (request: EncoderRequest, settings: Settings) => Promise<EncoderServer[]>;
   /** Absent for a gateway that serves all its protocols always. */
   served?: (registered: ReadonlySet<string>, settings: Settings) => ReadonlySet<string>;
+  /** True for a gateway with one place for a stream: absent for one with a place per delivery. */
+  singular?: boolean;
 }
 
 /**
@@ -335,10 +388,23 @@ export function negotiate(
   const candidates = asked.filter((protocol): protocol is Protocol => spoken.some(spoke => spoke === protocol));
   return candidates.find(protocol => served.includes(protocol)) ?? candidates[0];
 }
+/** A gateway's secrets, as they are stored: a JSON object, whose shape is its kind's. */
+export type Credentials = Settings;
 
 export interface OrganisationProvider extends GatewayProvider {
   /** Refuses settings a gateway of this kind cannot be registered with, as `invalid_settings`. */
   checkSettings: (settings: Settings) => void;
+  /**
+   * Refuses credentials a gateway of this kind cannot be registered with (null for none), as `invalid_settings`:
+   * any, for a kind that takes none; none, for one that needs them.
+   */
+  checkCredentials: (credentials: Credentials | null) => void;
+  /** Absent for a kind whose relays answer with no stats page. */
+  page?: (credentials: Credentials | null) => StatsPage | null;
+  /** True for a kind whose gateways are hosted on the internet: absent for one that may be on a network. */
+  hosted?: boolean;
+  /** Absent for a kind whose gateways stand for nothing outside this API. */
+  identity?: (credentials: Credentials | null) => string | null;
 }
 
 export interface BuiltinProvider<Kind extends string = string> extends GatewayProvider {
@@ -394,7 +460,8 @@ export const provider = {
     definition: OrganisationProviderDefinition<Ingest, Egress, SettingsSchema>
   ): OrganisationProvider {
     const { name, ingest, egress, live, stats, encoder, served, credentialsChanged, playable, removal } = definition;
-    const schema = definition.settings;
+    const { singular, page, hosted, identity } = definition;
+    const { settings: schema, credentials } = definition;
     const parse = (settings: Settings) => {
       // Settings were checked when they were written; a gateway that fails now predates a change to its kind.
       const parsed = schema.safeParse(settings);
@@ -420,8 +487,20 @@ export const provider = {
       credentialsChanged: credentialsChanged && (request => credentialsChanged(withSettings(request))),
       playable: playable && (request => playable(withSettings(request))),
       removal: removal && (request => removal(withSettings(request))),
+      singular,
+      page,
+      hosted,
+      identity,
       checkSettings: settings => {
         const parsed = schema.safeParse(settings);
+        if (!parsed.success) throw new ApiFailure('invalid_settings', { cause: parsed.error });
+      },
+      checkCredentials: given => {
+        if (credentials === undefined) {
+          if (given !== null) throw new ApiFailure('invalid_settings', { cause: 'This kind takes no credentials' });
+          return;
+        }
+        const parsed = credentials.safeParse(given);
         if (!parsed.success) throw new ApiFailure('invalid_settings', { cause: parsed.error });
       },
       connect: connector(definition, parse, servedOf)
@@ -433,6 +512,7 @@ export const provider = {
   ): BuiltinProvider<Kind> {
     const { name, kind, ingest, egress, stats, live, encoder, served, credentialsChanged, playable, removal } =
       definition;
+    const { singular } = definition;
     return {
       name,
       kind,
@@ -447,6 +527,7 @@ export const provider = {
       credentialsChanged,
       playable,
       removal,
+      singular,
       connect: connector(
         definition,
         settings => settings,

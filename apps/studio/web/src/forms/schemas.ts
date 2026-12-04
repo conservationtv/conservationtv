@@ -336,21 +336,80 @@ export const GatewaySchema = z
 export type Gateway = z.output<typeof GatewaySchema>;
 export type GatewayInput = z.input<typeof GatewaySchema>;
 
+/** A relay's address for one protocol, as its dashboard gives it: with one of the schemes given, or empty for none. */
+function relayUrl(schemes: readonly string[], example: string, required = false) {
+  return z
+    .string()
+    .trim()
+    .refine(
+      url => (url === '' && !required) || (URL.canParse(url) && schemes.includes(new URL(url).protocol)),
+      required ? `Enter a URL such as ${example}.` : `Enter a URL such as ${example}, or leave it empty.`
+    );
+}
+
 /**
- * Delivering a stream to a gateway: what feeds it (another of the stream's exposures, or the empty string for its
- * source), and the device pinned to publish it (the empty string to let the system choose).
+ * An IRLrelays relay: its name, and everything its dashboard gives, which are its credentials: where each protocol
+ * publishes (at least one), the OBS playback URL, and the private stats URL NOALBS reads.
  */
-export const ExposureSchema = z.object({
-  gatewayId: z.string().min(1, 'Choose a gateway.'),
+export const RelayGatewaySchema = z
+  .object({
+    name: z.string().trim().min(1, 'Enter a name.').max(120, 'Use 120 characters or fewer.'),
+    srtla: relayUrl(['srtla:'], 'srtla://relay.example.com:4002?streamid=…'),
+    srt: relayUrl(['srt:'], 'srt://relay.example.com:4001?streamid=…'),
+    rist: relayUrl(['rist:'], 'rist://relay.example.com:5000'),
+    rtmpServer: relayUrl(['rtmp:', 'rtmps:'], 'rtmp://relay.example.com/live'),
+    rtmpStreamKey: z.string().trim(),
+    playback: relayUrl(['srt:'], 'srt://relay.example.com:4000?streamid=…', true),
+    stats: relayUrl(['https:'], 'https://relay.example.com/stats/…')
+  })
+  .refine(relay => (relay.rtmpServer === '') === (relay.rtmpStreamKey === ''), {
+    message: 'Enter both the RTMP server and its stream key, or neither.',
+    path: ['rtmpStreamKey']
+  })
+  .refine(relay => [relay.srtla, relay.srt, relay.rist, relay.rtmpServer].some(url => url !== ''), {
+    message: 'Enter at least one address to publish to.',
+    path: ['srtla']
+  })
+  .transform(relay => ({
+    name: relay.name,
+    credentials: {
+      // Only the addresses given: the API refuses an empty one.
+      publish: {
+        ...(relay.srtla !== '' && { srtla: relay.srtla }),
+        ...(relay.srt !== '' && { srt: relay.srt }),
+        ...(relay.rist !== '' && { rist: relay.rist }),
+        ...(relay.rtmpServer !== '' && { rtmp: { server: relay.rtmpServer, streamKey: relay.rtmpStreamKey } })
+      },
+      playback: relay.playback,
+      ...(relay.stats !== '' && { stats: relay.stats })
+    }
+  }));
+export type RelayGateway = z.output<typeof RelayGatewaySchema>;
+export type RelayGatewayInput = z.input<typeof RelayGatewaySchema>;
+
+/**
+ * What can change about a delivery once it is made: what feeds it (another of the stream's exposures, or the empty
+ * string for its source), and the device pinned to publish it (the empty string to let the system choose).
+ */
+export const ExposureFeedSchema = z.object({
   upstreamExposureId: z.string().transform(id => id || null),
   publisherDeviceId: z.string().transform(id => id || null)
 });
+export type ExposureFeed = z.output<typeof ExposureFeedSchema>;
+export type ExposureFeedInput = z.input<typeof ExposureFeedSchema>;
+
+/** Delivering a stream to a gateway, which the delivery stays at, with what feeds it and who publishes it. */
+export const ExposureSchema = ExposureFeedSchema.extend({ gatewayId: z.string().min(1, 'Choose a gateway.') });
 export type Exposure = z.output<typeof ExposureSchema>;
 export type ExposureInput = z.input<typeof ExposureSchema>;
 
-/** Recording one of a stream's exposures, the largest picture it carries, by a kind of recorder. */
-export const RecorderSchema = z.object({
-  exposureId: z.string().min(1, 'Choose a delivery to record.'),
+/** What can change about a recorder once it is made: which of its stream's exposures it records. */
+export const RecorderDeliverySchema = z.object({ exposureId: z.string().min(1, 'Choose a delivery to record.') });
+export type RecorderDelivery = z.output<typeof RecorderDeliverySchema>;
+export type RecorderDeliveryInput = z.input<typeof RecorderDeliverySchema>;
+
+/** Recording one of a stream's exposures, the largest picture it carries, by a kind of recorder, which it stays. */
+export const RecorderSchema = RecorderDeliverySchema.extend({
   kind: z.string().trim().min(1, 'Enter the kind of recorder.').max(60, 'Use 60 characters or fewer.')
 });
 export type Recorder = z.output<typeof RecorderSchema>;

@@ -465,10 +465,11 @@ A stream stands; its deliveries are made when they are needed. Someone going liv
 what they can send, and the API picks the gateway and makes sure the chain of exposures exists
 (src/gateways/publish.ts).
 
-| Publisher                 | Sends             | Lands on                                         |
-| ------------------------- | ----------------- | ------------------------------------------------ |
-| A browser, phone or PC    | MoQ               | conservation.tv directly                         |
-| OBS, a phone's stream app | RTMPS, RTMP, WHIP | a MediaMTX gateway, on a network or the internet |
+| Publisher                 | Sends                  | Lands on                                         |
+| ------------------------- | ---------------------- | ------------------------------------------------ |
+| A browser, phone or PC    | MoQ                    | conservation.tv directly                         |
+| OBS, a phone's stream app | RTMPS, RTMP, WHIP      | a MediaMTX gateway, on a network or the internet |
+| A phone or bonded encoder | SRTLA, SRT, RIST, RTMP | an IRLrelays relay, when it is named             |
 
 ### The chain
 
@@ -484,9 +485,10 @@ personal stream, is that member (see [Stream keys](#stream-keys)):
    default; or "On site at" a network with a MediaMTX gateway). Preferred: the publisher's own network, then
    conservation.tv, then any other internet gateway; then the publisher's order of protocols.
 2. The **ingest**: the stream's exposure at that gateway with no upstream and no pinned publisher, made if it has none.
-3. The **onward hop**, for an ingest at a gateway an agent runs (its provider's `onward`, docs/gateways.md): an
-   exposure at conservation.tv whose upstream is the ingest, made if it has none, which the agent running the
-   ingest's gateway republishes by MoQ, as it does a camera's. A gateway no agent runs has none.
+3. The **onward hop**, for an ingest at a gateway an agent runs (its provider's `onward`, docs/gateways.md) on a
+   network: an exposure at conservation.tv whose upstream is the ingest, made if it has none, which the agent running
+   the ingest's gateway republishes by MoQ, as it does a camera's. A gateway no agent runs, such as an IRLrelays relay,
+   or one on the internet, has none: nothing would republish it.
 
 Both are kept, so a URL an encoder saved keeps working, and nobody configures them by hand. Then the publisher is
 given a short-lived credential for the ingest (an hour, as a reader's), or for an encoder, what to paste with the
@@ -545,6 +547,87 @@ an app and a stream name, joining them into the path, with the stream name's que
 An app that takes one URL is given `rtmps://<gateway host>:1936/<exposure>/live?key=<key>`. SRT is served by the
 agent's MediaMTX but no agent registers where (`MEDIAMTX_PROTOCOLS` has no `srt`), so it is not offered yet.
 
+### Singular gateways: IRLrelays relays
+
+An IRLrelays relay (src/gateways/irlrelays.ts, kind `irlrelays`) is a hosted relay with one publish address: one
+stream at a time, from a phone or a bonded encoder, read by an output's agent from its OBS playback URL by SRT and
+pulled into OBS's input as an RTSP or RTMP gateway is (apps/agent/core/src/output/obs/relay.ts). A browser cannot
+read SRT, so the studio shows such a stream's card. IRLrelays has no API, so everything about a relay is copied from
+its dashboard into the gateway's `credentials` (`organisations.gateways.create`/`update` version 2): encrypted, hidden
+from request sessions, written but never returned, and read only by the provider in trusted code. They are the
+publish addresses (`srtla`, `srt`, `rist` URLs, `rtmp` as server and stream key, at least one), the `playback` SRT URL,
+and the private NOALBS `stats` URL.
+
+A provider may be **singular** (`singular`, src/gateways/provider.ts): one place for a stream, not one per delivery.
+Such a gateway:
+
+- holds one exposure at a time: placing another is refused (`in_use`), checked after the write under a lock of the
+  gateway's own, so two placed at once are checked one after the other (`checkExposureGateway`,
+  src/topology/exposures.ts). Only a singular gateway takes it, after its row's shared lock, and after the stream's
+  chain lock wherever a write takes both, so going live and changing an exposure cannot deadlock. Reads (an output's
+  input gateway) do not count.
+- holds a pushed stream's ingest and nothing else: an exposure there has no upstream and no pinned publisher, and its
+  stream has no source (`unsupported_delivery` otherwise). Whoever pushes the stream publishes it there; no agent runs
+  the gateway, so none could send a camera's stream to it or republish another exposure into it.
+- feeds nothing: an exposure there cannot be another's upstream (`unsupported_delivery`, `checkUpstreamGateway`),
+  since nothing would publish from it.
+- takes no previews: an output's preview there is refused (`unsupported_delivery`, `checkPreviewGateway`). Its one
+  place is a stream's, and a preview there would have no one to watch it: members read a preview in the browser, which
+  cannot read SRT.
+- never becomes singular, or stops being: a gateway's kind is what it was made as
+  ([Made as, and one at a time](#made-as-and-one-at-a-time)).
+- is never chosen by `chooseIngest`: it is published to only when it is named (`gatewayId` on
+  `organisations.streams.encoder.ensure`), and only by the stream it already holds, or while it holds nothing. It stays
+  that stream's until its exposure there is removed.
+- answers `encoder.ensure` with its own addresses, which carry what admits them and ignore the stream's key, and
+  `connect` with them too, with no token and no expiry. So whoever is given the playback URL keeps it: an account
+  removed from the organisation, or an agent taken away, can still read the relay until its URLs are changed at
+  IRLrelays and registered again. Nothing here can revoke them, since IRLrelays has no API.
+
+An IRLrelays relay is hosted (`hosted`): on the internet and no network, so a network for one is refused
+(`invalid_settings`). And it is one gateway however often it is entered: a provider may say what its credentials stand
+for (`identity`, a relay's playback URL), kept as a keyed digest beside them and unique in the organisation, so the
+same relay registered twice is refused (`conflict`). Two gateways for one relay would each think it free.
+
+A relay registered with its stats URL is a relay that publishes stats, as conservation.tv's are
+([Health and stats without an agent](#health-and-stats-without-an-agent)): an agent of the organisation's covers its
+delivery, polls the page and reports what it says. The relay answers as an SRT Live Server's stats page (NOALBS's
+`SrtLiveServer` stream server, whatever the relay is published by): it has the stream while `publishers` names
+anyone. This API never asks the page itself. Its health is judged as any relay's from those reports, and it is live
+while the agent last said the relay has it ([Knowing it is live](#knowing-it-is-live)). Registered without a stats
+URL, or while the organisation has no active agent, nothing is set to report about it: its delivery is `unknown` to
+the status (src/health/status.ts), not `off`, since whoever pushes the stream may well be publishing it.
+
+### Made as, and one at a time
+
+Some of what a thing is said to be when it is made is what it is, and changing it would make another thing under the
+same ID, with everything that pointed at the old one now pointing at something else. Those cannot be changed: the
+column is left out of what request sessions may update and held by a trigger (`immutable`, src/db/schemas/), the
+operations' current versions do not take the field, and a released version that still does is refused when it gives a
+different value (`immutable`, 422, src/topology/immutable.ts). To have the other thing, remove it and make one.
+
+- A gateway's `kind`. A MediaMTX server on a network and a hosted relay share nothing: settings, credentials, who runs
+  it, what it can hold.
+- An exposure's `gatewayId`. A delivery is a delivery somewhere: its readers, its health and its recorders are that
+  place's. What feeds it and who sends it still change.
+- A recorder's `kind`, a stream's and an output's alike: the implementation that acts on it, and what its `params`
+  mean.
+- Whether a stream has a source. One made with a camera stays a camera's, and one made without stays pushed
+  (`sourceDeviceId` to or from null is refused): a pushed stream has stream keys, publishers and standing chains a
+  camera's never has, and a camera's has an agent pulling it. Its camera may be swapped for another camera.
+
+And some references the schema would take name what cannot do the job:
+
+- A stream's source is a camera (`invalid_reference` for an agent or a browser): it is what an agent pulls from.
+- A pinned publisher is an agent or a browser (`invalid_reference` for a camera): a camera is pulled from, and sends
+  nothing itself.
+
+A channel is on for one output at a time: a platform takes one encoder's stream for a channel, so two outputs sending
+at once would fight over it. An output's forward to a channel another output's forward is on for is refused
+(`conflict`) while it is on, whether it is made on or switched on (`organisations.outputs.forwards.update` version 2
+says so; a unique index on the forwards that are on keeps it). A channel can still be off for any number of outputs,
+so handing a channel from one output to another is switching it off on one and on on the other.
+
 ### Stream keys
 
 One per pushed stream, in `stream_key`, made by the first `encoder.ensure`, read again by it (so a member can copy it
@@ -600,6 +683,9 @@ opens the page is told an administrator can let them, on the Members settings. "
     exposure is live while `<exposure>/live.hang`, the broadcast its readers watch, is announced.
   - A MediaMTX gateway: whether the exposure's path was ready (`path.ready`) in the last report its agent sent, within
     45 seconds. Unknown with no report so recent. A pushed path is ready while someone publishes to it.
+  - An IRLrelays relay: whether the agent covering it last said the relay has it (`relay.announced`), from its NOALBS
+    stats page, within 45 seconds (see [Singular gateways](#singular-gateways-irlrelays-relays)). Unknown with no
+    report so recent, as for a relay registered without a stats URL.
   - A gateway that cannot be asked, or fails to answer, leaves its exposures unknown (`live: null`), not the read.
 - A show's controls offer a pushed stream that is live, and is not already its takeover, with **Preview** (arm it; not
   while another takeover is on air, which arming would replace) and **Take over** (arm it and put it on air).
@@ -608,16 +694,19 @@ opens the page is told an administrator can let them, on the Members settings. "
 ## Health and stats without an agent
 
 A gateway is observed per gateway, not per publisher. The agent that runs a MediaMTX gateway reports every path on it,
-a pushed one included. Every exposure of the organisation on a gateway whose relays publish stats (conservation.tv) is
-**covered** by exactly one agent (`selectRelayCoverage`, src/configuration/plan/helpers.ts), which reports what the
-relays carry of it (its traffic, from the stats broadcast) and whether the relay has it (`relay.announced`):
+a pushed one included. Every exposure of the organisation on a gateway whose relays publish stats is **covered** by
+exactly one agent (`selectRelayCoverage`, src/configuration/plan/helpers.ts), which reports what the relays carry of
+it and whether the relay has it (`relay.announced`). Two kinds of gateway publish stats: conservation.tv, by MoQ (its
+traffic, from the stats broadcast), and an organisation's own gateway whose kind answers with a stats page (`page`,
+src/gateways/provider.ts) and is registered with where it is, an IRLrelays relay with its stats URL. The agent is
+chosen the same way for both:
 
 1. The agent that delivers it, as the configuration plans it: its pinned publisher, or with none the active agent whose
    MediaMTX gateway its upstream is on, while that agent runs a gateway. It covers the exposure whether or not it can
    publish it right now (a camera switched off, an upstream it cannot read).
 2. Otherwise the organisation's **oldest active agent** (the lowest ID: IDs are UUIDv7): an exposure a browser
-   publishes straight to the relay, one whose upstream no agent delivers, one pinned to a device that runs no gateway.
-   It need not run a gateway itself.
+   publishes straight to the relay, one an encoder publishes to an IRLrelays relay, one whose upstream no agent
+   delivers, one pinned to a device that runs no gateway. It need not run a gateway itself.
 
 The fallback is chosen from rows alone, never from who is online or reporting, so every agent that asks works out the
 same answer, and it changes only when that agent is removed or stops being its network's active agent. An agent that is
@@ -636,6 +725,20 @@ does for what it publishes (apps/agent/core/src/gateway/relay-traffic/runtime.ts
 being announced is the only sign anyone is publishing it at all. Its traffic is charted, never judged: a relay asks a
 publisher only for what viewers take, so little received says only that little was watched. Versions 1 to 3 still name
 the stats of the gateways an agent publishes to inside `mediamtx`, and those agents report only what they publish.
+
+An exposure covered on a relay with a stats page is in `relays.pages` instead: the page's URL, a secret handed to the
+agent as a camera's credentials are, and the format it answers in. The agent polls it every 5 seconds
+(apps/agent/core/src/gateway/relay-traffic/pages.ts) and reports the same two things under the same names: whether
+the relay has the exposure (`relay.announced`: the page names a publisher) and what it receives of it
+(`relay.ingest.bitrate`: the publishers' `bitrate`). A page that cannot be read adds nothing for that sample, so a
+relay that stops answering goes quiet, and then stale, rather than being reported as without its stream. Agents from
+before `pages` ignore it, and report nothing about those exposures.
+
+The status (`organisations.status.get`, src/health/status.ts) treats a delivery nothing is set to report about as
+`off`: an output's parts with no agent, a delivery no agent delivers. One case is different. A pushed stream's
+delivery at a gateway no agent runs, pinned to no device and published from no other exposure, is published by
+whoever pushes it, so having no agent does not switch it off. While nothing covers it (no active agent, or a relay
+that publishes no stats) it is `unknown`: "Nothing is set to report about it".
 
 A publisher that is the studio's own code (a browser) may report as a second opinion; an encoder cannot. The browser
 files no reports yet: it would sign as its own device for each, and what it would say (bitrate, frame rate) the gateway
@@ -741,5 +844,15 @@ it was, and everything else is only typechecked, linted and unit-tested.
   reading each part's status from `organisations.status.get`. Typechecked and linted, never seen in a browser.
 - The warnings of what an output cannot reach, and an output's **Reads streams from** setting: typechecked, linted and
   served by the scenarios' `site-only` world, never seen in a browser.
+- An IRLrelays relay end to end: no relay has been bought, so the dashboard's URL shapes, the stats page's answer
+  (`publishers`, each with a `bitrate` in kilobits a second), and the agent's MediaMTX pulling the playback URL by SRT
+  were taken from IRLrelays' guides and NOALBS's `SrtLiveServer` format, never exercised. The singular check, the
+  agent polling a stats page and the health that follows, and the relay's studio views are typechecked and linted
+  only.
+- What is made as it is, and one at a time ([Made as, and one at a time](#made-as-and-one-at-a-time)): the grants,
+  the triggers, the relay's unique identity and the one forward on for a channel were tried in a scratch database with
+  every migration applied (2026-12-04). The refusals the API adds on top (`immutable`, `unsupported_delivery`, a camera
+  as a publisher, a source that is not a camera) are typechecked and linted, never called; the studio's dialogs for
+  them were never seen in a browser.
 - Revoking reads: nothing does yet ([How long a read lasts](#how-long-a-read-lasts)), so a show's reads still last
   an hour.

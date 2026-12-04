@@ -311,10 +311,12 @@ organisation revokes every grant at it. Device routes run their queries with
 ### Gateways and exposures
 
 A `gateway` is somewhere streams are delivered to: on a network, or (`networkId` null) the internet. Its `kind` is one
-of the gateway providers (`src/gateways/`): only `mediamtx` so far, on a network, which that network's active agent
-runs, so it fails over with the agent. The provider decides how a publisher delivers to it (its ingest protocols) and
-how readers read it (its egress protocols), and the `settings` it is registered with, such as where its servers
-listen (422 `invalid_settings` otherwise).
+of the gateway providers (`src/gateways/`): `mediamtx`, on a network, which that network's active agent runs, so it
+fails over with the agent; or `irlrelays`, a hosted relay on the internet that holds one pushed stream at a time
+(`docs/shows.md`, Singular gateways). Its kind is what it was made as, and never changes (422 `immutable`: remove it
+and make another). The provider decides how a publisher delivers to it (its ingest protocols) and how readers read it
+(its egress protocols), and the `settings` it is registered with, such as where its servers listen (422
+`invalid_settings` otherwise).
 
 Every organisation also has the built-in gateways (`src/gateways/index.ts`), such as `conservationtv`, a MoQ relay:
 defined in code rather than stored, always on the internet, and identified by their slug. Where each one is belongs to
@@ -325,8 +327,9 @@ An `exposure` delivers a stream to one gateway, built in or the organisation's o
 and, where its protocol can carry them (a MoQ broadcast's catalog), smaller pictures beside it, which the system
 decides from what the source can do and nobody configures (none yet: see `docs/shows.md`, Delivery). Its `gatewayId` is a slug or a UUID, and no foreign key: the code checks that it
 names a gateway of the organisation (422 `invalid_reference`), and refuses removing a gateway an exposure uses (409
-`in_use`). Its publisher, the device that sends it there, is `publisherDeviceId` when pinned, or (null) whichever the
-configuration builders choose: the source camera itself when its capabilities allow, or an agent on its network. What
+`in_use`). It stays at the gateway it was made at (`immutable` for another: remove it and make one there). Its
+publisher, the device that sends it there, is `publisherDeviceId` when pinned, an agent or a browser and never a camera
+(422 `invalid_reference`), or (null) whichever the configuration builders choose: an agent on its network. What
 it publishes is the stream's source, or `upstreamExposureId`, another exposure of the same stream, so exposures chain:
 a camera into MediaMTX on its network, then an agent from there to a relay on the internet. A chain cannot loop (409
 `exposure_cycle`), and an exposure another uses as its upstream cannot be deleted (409 `in_use`). The database checks

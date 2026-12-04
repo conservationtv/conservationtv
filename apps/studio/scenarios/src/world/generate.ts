@@ -893,7 +893,24 @@ function outputsOf(build: Build, shows: ShowRow[], channels: ChannelRow[]) {
     if (show) show.outputs.push({ name: output.name, id: output.id });
     if (deviceId) outputControls[id] = controlOf(build, rng, id, deviceId);
   }
+  oneOutputAChannel(outputs);
   return { outputs, outputControls };
+}
+
+/**
+ * A channel is on for one output at a time, as the API keeps it: where several outputs' forwards to one channel came
+ * out switched on, the first output's stays on and the others' are switched off. Decided after every output is made,
+ * so no output's own draws move.
+ */
+function oneOutputAChannel(outputs: OutputRow[]): void {
+  const taken = new Set<string>();
+  for (const output of outputs) {
+    for (const forward of output.forwards) {
+      if (!forward.enabled) continue;
+      if (taken.has(forward.channelId)) forward.enabled = false;
+      else taken.add(forward.channelId);
+    }
+  }
 }
 
 /**

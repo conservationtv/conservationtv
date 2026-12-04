@@ -338,7 +338,8 @@
       1
     ],
     "organisations.outputs.forwards.update": [
-      1
+      1,
+      2
     ],
     "organisations.outputs.forwards.delete": [
       1

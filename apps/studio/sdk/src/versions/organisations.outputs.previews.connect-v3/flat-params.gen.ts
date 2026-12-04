@@ -20,7 +20,7 @@ export type PreviewConnectV3Input = {
     outputId: string;
     previewId: string;
     action: 'read' | 'publish';
-    protocols: Array<'moq' | 'webrtc' | 'rtsp' | 'rtsps' | 'rtmp' | 'rtmps' | 'srt' | 'hls'>;
+    protocols: Array<'moq' | 'webrtc' | 'rtsp' | 'rtsps' | 'rtmp' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls'>;
 };
 
 export type PreviewConnectV3Output = PostOrganisationsByIdOutputsByOutputIdPreviewsByPreviewIdConnectionsResponse;

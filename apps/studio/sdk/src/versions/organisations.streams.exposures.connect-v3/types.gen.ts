@@ -18,7 +18,7 @@ export type PostOrganisationsByIdStreamsByStreamIdExposuresByExposureIdConnectio
         /**
          * The protocols the caller can send (to publish) or play (to read), in its order of preference, such as `moq` or `srt`.
          */
-        protocols: Array<'moq' | 'webrtc' | 'rtsp' | 'rtsps' | 'rtmp' | 'rtmps' | 'srt' | 'hls'>;
+        protocols: Array<'moq' | 'webrtc' | 'rtsp' | 'rtsps' | 'rtmp' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls'>;
     };
     path: {
         /**

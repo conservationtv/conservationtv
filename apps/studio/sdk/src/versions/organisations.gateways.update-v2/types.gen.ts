@@ -33,10 +33,6 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdData = {
          */
         name?: string;
         /**
-         * The gateway implementation, such as `mediamtx`: one made from settings.
-         */
-        kind?: 'mediamtx';
-        /**
          * A network of the organisation, or null for the internet.
          */
         networkId?: string | null;
@@ -46,6 +42,12 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdData = {
         settings?: {
             [key: string]: Schema0;
         };
+        /**
+         * Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's `publish` addresses by protocol (`srt`, `srtla`, `rist` URLs; `rtmp` as `server` and `streamKey`), its OBS `playback` SRT URL, and its private NOALBS `stats` URL. Null for none, as a `mediamtx` gateway has.
+         */
+        credentials?: {
+            [key: string]: Schema0;
+        } | null;
     };
     path: {
         /**
@@ -78,6 +80,10 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdErrors = {
      * The resource does not exist or is not visible to this account
      */
     404: Error;
+    /**
+     * The credentials stand for what another of the organisation's gateways does, such as the same relay (`conflict`)
+     */
+    409: Error;
     /**
      * The selected operation version is not served
      */

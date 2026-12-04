@@ -25,7 +25,8 @@ import {
 import { Switch } from '@conservationtv/ui/components/switch';
 
 import { FormError } from '@/components/common/form-error';
-import type { ListedGateway } from '@/components/gateways/gateways';
+import { isRelayGateway, type ListedGateway } from '@/components/gateways/gateways';
+import { conflictAs } from '@/lib/conflict';
 import type { ForwardPart, PreviewPart } from '@/components/outputs/output-detail';
 import { useDialog } from '@/hooks/use-dialog';
 import { useOrganisationId } from '@/hooks/use-organisation';
@@ -45,6 +46,9 @@ import {
 // channels whose chat controls it; the gateways it is previewed at; and whether OBS records it. Each is a control to
 // compose into a row where the page lists them.
 
+/** Why the API refuses to send an output to a channel (`conflict`): a platform takes one encoder's stream for it. */
+const CHANNEL_TAKEN = 'Another output is sending to that channel. Switch it off there first.';
+
 export interface AddForwardMenuProps {
   output: Output;
   channels: Channel[];
@@ -52,7 +56,7 @@ export interface AddForwardMenuProps {
 
 /**
  * Forwards the output to one of the organisation's channels it doesn't go to yet, on from the start; or, when there
- * are none left, says where channels are added.
+ * are none left, says where channels are added. A channel another output is sending to is refused, and says so.
  */
 export const AddForwardMenu: FC<AddForwardMenuProps> = ({ output, channels }) => {
   const organisationId = useOrganisationId();
@@ -60,7 +64,7 @@ export const AddForwardMenu: FC<AddForwardMenuProps> = ({ output, channels }) =>
   const available = channels.filter(channel => !output.forwards.some(forward => forward.channelId === channel.id));
   return (
     <div className="flex items-center gap-3">
-      <FormError error={create.error} />
+      <FormError error={conflictAs(create.error, CHANNEL_TAKEN)} />
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="outline" size="sm" loading={create.isPending} />}>
           <PlusIcon />
@@ -96,14 +100,17 @@ export interface ForwardControlProps {
   part: ForwardPart;
 }
 
-/** Turns a forward on or off, showing the choice being saved until it is. Off keeps the channel the output's. */
+/**
+ * Turns a forward on or off, showing the choice being saved until it is. Off keeps the channel the output's. Turning
+ * one on while another output sends to its channel is refused, and says so.
+ */
 export const ForwardSwitch: FC<ForwardControlProps> = ({ outputId, part }) => {
   const organisationId = useOrganisationId();
   const update = useUpdateForward(organisationId);
   const checked = update.isPending ? update.variables.enabled : part.forward.enabled;
   return (
     <div className="flex items-center gap-2">
-      <FormError error={update.error} />
+      <FormError error={conflictAs(update.error, CHANNEL_TAKEN)} />
       <Switch
         aria-label={`Send the programme to ${part.name}`}
         checked={checked}
@@ -241,11 +248,16 @@ export interface AddPreviewMenuProps {
   gateways: ListedGateway[];
 }
 
-/** Previews the output at a gateway it isn't previewed at yet: conservation.tv, or one of the organisation's own. */
+/**
+ * Previews the output at a gateway it isn't previewed at yet: conservation.tv, or one of the organisation's own that
+ * takes previews, which an IRLrelays relay does not.
+ */
 export const AddPreviewMenu: FC<AddPreviewMenuProps> = ({ output, gateways }) => {
   const organisationId = useOrganisationId();
   const create = useCreatePreview(organisationId);
-  const available = gateways.filter(gateway => !output.previews.some(preview => preview.gatewayId === gateway.id));
+  // A relay takes no previews: its one place is a stream's, and nobody could watch one there in the browser.
+  const previewable = gateways.filter(gateway => !isRelayGateway(gateway));
+  const available = previewable.filter(gateway => !output.previews.some(preview => preview.gatewayId === gateway.id));
   return (
     <div className="flex items-center gap-3">
       <FormError error={create.error} />

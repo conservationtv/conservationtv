@@ -53,6 +53,12 @@ export type WatchConnect = {
     protocol: 'moq';
 };
 
+export type RelayPage = {
+    exposureId: string;
+    format: 'srt-live-server';
+    url: string;
+};
+
 export type PreviewConnect = {
     id: string;
     outputId: string;
@@ -92,6 +98,7 @@ export type DeviceConfiguration = {
     relays?: {
         stats: Array<StatsConnect>;
         watched: Array<WatchedExposure>;
+        pages?: Array<RelayPage>;
     };
     chat?: {
         standard: Array<{

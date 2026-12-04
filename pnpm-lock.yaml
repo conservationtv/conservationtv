@@ -303,6 +303,9 @@ importers:
       '@conservationtv/mediamtx':
         specifier: workspace:*
         version: link:../../../packages/mediamtx
+      '@conservationtv/protocols':
+        specifier: workspace:*
+        version: link:../../../packages/protocols
       '@conservationtv/reports':
         specifier: workspace:*
         version: link:../../../packages/reports
@@ -844,6 +847,9 @@ importers:
       '@conservationtv/email':
         specifier: workspace:*
         version: link:../../../packages/email
+      '@conservationtv/protocols':
+        specifier: workspace:*
+        version: link:../../../packages/protocols
       '@conservationtv/reports':
         specifier: workspace:*
         version: link:../../../packages/reports
@@ -1083,6 +1089,9 @@ importers:
       '@conservationtv/chat':
         specifier: workspace:*
         version: link:../../../packages/chat
+      '@conservationtv/protocols':
+        specifier: workspace:*
+        version: link:../../../packages/protocols
       '@conservationtv/reports':
         specifier: workspace:*
         version: link:../../../packages/reports
@@ -1379,6 +1388,16 @@ importers:
       tsx:
         specifier: 4.23.15
         version: 4.23.15
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+
+  packages/protocols:
+    dependencies:
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.2
+    devDependencies:
       typescript:
         specifier: 'catalog:'
         version: 7.0.2

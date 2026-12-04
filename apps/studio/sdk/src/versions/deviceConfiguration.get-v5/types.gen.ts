@@ -61,6 +61,12 @@ export type WatchConnect = {
     protocol: 'moq';
 };
 
+export type RelayPage = {
+    exposureId: string;
+    format: 'srt-live-server';
+    url: string;
+};
+
 export type DeviceConfiguration = {
     mediamtx?: {
         publishers: Array<DeliveryPublisher>;
@@ -125,6 +131,11 @@ export type DeviceConfiguration = {
             };
         };
     };
+    relays?: {
+        stats: Array<StatsConnect>;
+        watched: Array<WatchedExposure>;
+        pages?: Array<RelayPage>;
+    };
     cameras?: {
         cameras: Array<{
             id: string;
@@ -152,6 +163,13 @@ export type DeviceConfiguration = {
         url: string;
     };
     chat?: {
+        standard: Array<{
+            name: 'slots' | 'ptzhome' | 'ptzload' | 'ptzlist' | 'ptzpan' | 'ptztilt' | 'ptzzoom' | 'ptzset' | 'ptzseta' | 'ptzmove' | 'ptzcenter' | 'ptzfocusa' | 'swap' | 'scenecams' | 'takeover' | 'livecams' | 'mute' | 'unmute' | 'setvolume' | 'getvolume' | 'resetvolume';
+            words: Array<string>;
+            audience: 'broadcaster' | 'everyone' | 'subscriber' | 'vip' | 'moderator';
+            cooldownSeconds: number;
+            target: 'camera' | 'show';
+        }>;
         organisationId: string;
         channels: Array<{
             channelId: string;
@@ -172,10 +190,6 @@ export type DeviceConfiguration = {
             direct: boolean;
         };
     }>;
-    relays?: {
-        stats: Array<StatsConnect>;
-        watched: Array<WatchedExposure>;
-    };
 };
 
 export type GetDeviceConfigurationData = {

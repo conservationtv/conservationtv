@@ -26,6 +26,7 @@ import { NetworkReferenceSchema, SettingsSchema } from '../topology/settings.ts'
 import {
   forbidden,
   gatewayUnavailable,
+  duplicateGateway,
   inUse,
   invalidGateway,
   invalidRequest,
@@ -56,8 +57,16 @@ export type GatewayName = z.output<typeof GatewayNameSchema>;
  */
 const GatewayKindSchema = z
   .enum(MANUAL_GATEWAY_KIND_IDS)
-  .describe('The gateway implementation, such as `mediamtx`: one made from settings.');
+  .describe(
+    'The gateway implementation, such as `mediamtx`, or `irlrelays` for an IRLrelays relay: one made from settings.'
+  );
+/** The kinds version 1 takes: MediaMTX alone, as it was released. */
+const GatewayKindV1Schema = z.enum(['mediamtx']).describe('The gateway implementation, such as `mediamtx`.');
+export type GatewayKindV1 = z.output<typeof GatewayKindV1Schema>;
 export type GatewayKind = z.output<typeof GatewayKindSchema>;
+const GatewayCredentialsSchema = SettingsSchema.nullable().describe(
+  "Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's `publish` addresses by protocol (`srt`, `srtla`, `rist` URLs; `rtmp` as `server` and `streamKey`), its OBS `playback` SRT URL, and its private NOALBS `stats` URL. Null for none, as a `mediamtx` gateway has."
+);
 
 // An organisation's gateways, in the principal's request session: members read them, administrators manage them. A
 // gateway's network must belong to the same organisation, which the database's composite foreign key enforces. The
@@ -146,7 +155,7 @@ export default new Hono()
       'json',
       z.strictObject({
         name: GatewayNameSchema,
-        kind: GatewayKindSchema,
+        kind: GatewayKindV1Schema,
         networkId: NetworkReferenceSchema.default(null),
         settings: SettingsSchema.default({})
       })
@@ -166,12 +175,13 @@ export default new Hono()
       ...operationVersion(2),
       summary: 'Add a gateway',
       description:
-        "Administrators only. Somewhere streams are delivered to: on a network, or (`networkId` null) the internet. Its `kind` decides the protocols it is published to and read by, and the `settings` it is registered with. From version 2 each gateway says how it was made (`origin`): `manual`, from settings by `organisations.gateways.create`, or `connected`, by its kind's own connection flow (`organisations.gateways.<kind>.*`); `kind` is any kind there is, as a string.",
+        "Administrators only. Somewhere streams are delivered to: on a network, or (`networkId` null) the internet. Its `kind` decides the protocols it is published to and read by, and the `settings` and `credentials` (never returned) it is registered with. An `irlrelays` gateway is singular: it holds one exposure at a time, takes no previews, and a stream is published to it only when it is named; it is hosted on the internet, so takes no `networkId`, and one relay is registered once: credentials that stand for what another of the organisation's gateways does are refused (`conflict`). From version 2 each gateway says how it was made (`origin`): `manual`, from settings by `organisations.gateways.create`, or `connected`, by its kind's own connection flow (`organisations.gateways.<kind>.*`); `kind` is any kind there is, as a string.",
       responses: {
         201: { description: 'The new gateway' },
         400: invalidRequest,
         401: unauthenticated,
         403: forbidden,
+        409: duplicateGateway,
         412: versionMismatch,
         422: invalidGateway,
         503: unavailable
@@ -186,7 +196,8 @@ export default new Hono()
         name: GatewayNameSchema,
         kind: GatewayKindSchema,
         networkId: NetworkReferenceSchema.default(null),
-        settings: SettingsSchema.default({})
+        settings: SettingsSchema.default({}),
+        credentials: GatewayCredentialsSchema.default(null)
       })
     ),
     async c => {
@@ -317,7 +328,7 @@ export default new Hono()
       z
         .strictObject({
           name: GatewayNameSchema.optional(),
-          kind: GatewayKindSchema.optional(),
+          kind: GatewayKindV1Schema.optional(),
           networkId: NetworkReferenceSchema.optional(),
           settings: SettingsSchema.optional()
         })
@@ -339,13 +350,14 @@ export default new Hono()
       ...operationVersion(2),
       summary: 'Update a gateway',
       description:
-        "Administrators only, and never a built-in gateway. Changes only the fields given; `settings` are replaced whole, and checked against its kind. A gateway made by its kind's own connection flow (`origin: connected`) changes only its `name`: `unsupported_gateway` for anything else. From version 2 each gateway says how it was made (`origin`): `manual`, from settings by `organisations.gateways.create`, or `connected`, by its kind's own connection flow (`organisations.gateways.<kind>.*`); `kind` is any kind there is, as a string.",
+        "Administrators only, and never a built-in gateway. Changes only the fields given; `settings` are replaced whole, and checked against its kind, as `credentials` are when given (`null` clears them; they are never returned). Its `kind` is what it was made as and cannot be changed: remove the gateway and add another. A gateway of a kind hosted on the internet, as an `irlrelays` relay is, takes no `networkId`. Credentials that stand for what another of the organisation's gateways does, the same relay again, are refused (`conflict`). A gateway made by its kind's own connection flow (`origin: connected`) changes only its `name`: `unsupported_gateway` for anything else. From version 2 each gateway says how it was made (`origin`): `manual`, from settings by `organisations.gateways.create`, or `connected`, by its kind's own connection flow (`organisations.gateways.<kind>.*`); `kind` is any kind there is, as a string.",
       responses: {
         200: { description: 'The updated gateway' },
         400: invalidRequest,
         401: unauthenticated,
         403: forbidden,
         404: notFound,
+        409: duplicateGateway,
         412: versionMismatch,
         422: invalidGateway,
         503: unavailable
@@ -359,9 +371,9 @@ export default new Hono()
       z
         .strictObject({
           name: GatewayNameSchema.optional(),
-          kind: GatewayKindSchema.optional(),
           networkId: NetworkReferenceSchema.optional(),
-          settings: SettingsSchema.optional()
+          settings: SettingsSchema.optional(),
+          credentials: GatewayCredentialsSchema.optional()
         })
         .refine(changes => Object.keys(changes).length > 0, 'Provide at least one field to change')
     ),

@@ -11,13 +11,7 @@ import { ConnectionActionSchema } from '../gateways/provider.ts';
 import { transaction, trustedTransaction } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
 import { requirePrincipal, useUser } from '../middleware/principal.ts';
-import {
-  deleteStreamKey,
-  ensurePersonalStream,
-  replaceStreamKey,
-  requirePublisher,
-  updateStreamAndKey
-} from '../services/publishing.ts';
+import { deleteStreamKey, ensurePersonalStream, replaceStreamKey, requirePublisher } from '../services/publishing.ts';
 import { audited } from '../audit/audit.ts';
 import { streamCredentialsChanged } from '../services/credentials.ts';
 import {
@@ -33,6 +27,7 @@ import {
   listStreams,
   updateExposure,
   updateRecorder,
+  updateStream,
   withoutCode
 } from '../services/streams.ts';
 import {
@@ -53,6 +48,7 @@ import {
   gatewayUnavailable,
   inUse,
   exposureInUse,
+  gatewayHeld,
   invalidExposureReference,
   invalidRecorderReference,
   invalidRecorderRendition,
@@ -63,6 +59,7 @@ import {
   notFound,
   notPublisher,
   notPushed,
+  notPushedOrGatewayHeld,
   operationVersion,
   unauthenticated,
   streamConnectionRefused,
@@ -122,6 +119,13 @@ const EncoderNetworkSchema = z
     "The organisation's network the encoder publishes from, such as OBS on a site's own network, which reaches that network's gateways as well as the internet's; null (the default) for the internet alone."
   );
 export type EncoderNetwork = z.output<typeof EncoderNetworkSchema>;
+const EncoderGatewaySchema = z
+  .uuid()
+  .optional()
+  .describe(
+    "One of the organisation's gateways to publish to, and no other: how a singular one, such as an IRLrelays relay, is published to, which is never chosen otherwise. Absent to choose one as `networkId` says."
+  );
+export type EncoderGateway = z.output<typeof EncoderGatewaySchema>;
 const PersonalDeviceParamsSchema = OrganisationParamsSchema.extend({
   device: z.enum(PERSONAL_DEVICES).describe('The kind of device you go live from.')
 });
@@ -315,7 +319,8 @@ export default new Hono()
       operationId: 'organisations.streams.create',
       ...operationVersion(2),
       summary: 'Create a stream',
-      description: 'Administrators only. Refused (`conflict`) for a `code` another of its streams has.',
+      description:
+        'Administrators only. Refused (`conflict`) for a `code` another of its streams has. With a `sourceDeviceId`, a camera (`invalid_reference` for any other device), it comes from that camera; with none it is pushed, by a browser or an encoder. Which it is cannot be changed later.',
       responses: {
         201: { description: 'The new stream' },
         400: invalidRequest,
@@ -478,8 +483,7 @@ export default new Hono()
     async c => {
       const { id, streamId } = c.req.valid('param');
       const body = c.req.valid('json');
-      const { row, keyRemoved } = await transaction(() => updateStreamAndKey(id, streamId, body));
-      if (keyRemoved) await streamCredentialsChanged(id, [streamId]);
+      const row = await transaction(() => updateStream(id, streamId, body));
       c.header('Cache-Control', 'no-store');
       return c.json(withoutCode(row), 200);
     }
@@ -491,7 +495,7 @@ export default new Hono()
       ...operationVersion(2),
       summary: 'Update a stream',
       description:
-        "Administrators only: rename it, change its short `code` (refused as `conflict` when another of its streams has it), or change its source device. The stream's identity stays the same when its camera changes. A stream given a source device loses its encoders' key, if it had one.",
+        "Administrators only: rename it, change its short `code` (refused as `conflict` when another of its streams has it), or change the camera it comes from. The stream's identity stays the same when its camera changes. Whether it comes from a source or is pushed is what it was made as: giving a pushed stream a source, or taking a stream's source away, is refused (`immutable`); remove the stream and make another. A source is a camera (`invalid_reference` for any other device).",
       responses: {
         200: { description: 'The updated stream, without its exposures and recorders' },
         400: invalidRequest,
@@ -520,8 +524,7 @@ export default new Hono()
     async c => {
       const { id, streamId } = c.req.valid('param');
       const body = c.req.valid('json');
-      const { row, keyRemoved } = await transaction(() => updateStreamAndKey(id, streamId, body));
-      if (keyRemoved) await streamCredentialsChanged(id, [streamId]);
+      const row = await transaction(() => updateStream(id, streamId, body));
       c.header('Cache-Control', 'no-store');
       return c.json(row, 200);
     }
@@ -580,14 +583,14 @@ export default new Hono()
       ...operationVersion(1),
       summary: 'Get where an encoder publishes a stream',
       description:
-        "Members with the right to publish (`streamPublisher`, which administrators hold), for a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). What to paste into an encoder that only takes a URL, such as OBS or a phone's streaming app: for each protocol the chosen gateway's servers are known for (such as `rtmps`, `rtmp`, `webrtc` for WHIP, or `srt`), the whole `url`, and the `fields` an encoder that asks for them apart takes, in the order it asks, each with its `name` (`server`, `streamKey`, `bearerToken`, `streamId`, `passphrase`), what encoders call it (`label`), its `value`, and whether it is a `secret`. They carry the stream's `key`, made now if it has none, which lasts until it is replaced, or a secret of the gateway's own that follows it. The gateway is one that gives an encoder servers, chosen as `organisations.streams.connect` chooses one to publish to, from those on the network named as `networkId` (an encoder on site) and the internet's (null, the default), and the stream's exposure there is made if it has none, with one at conservation.tv the agent running it republishes to, for a gateway an agent runs; so the URL keeps working. A new one is served once the gateway's agent next asks for its configuration, within about half a minute.",
+        "Members with the right to publish (`streamPublisher`, which administrators hold), for a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). What to paste into an encoder that only takes a URL, such as OBS or a phone's streaming app: for each protocol the chosen gateway's servers are known for (such as `rtmps`, `rtmp`, `webrtc` for WHIP, or `srt`), the whole `url`, and the `fields` an encoder that asks for them apart takes, in the order it asks, each with its `name` (`server`, `streamKey`, `bearerToken`, `streamId`, `passphrase`), what encoders call it (`label`), its `value`, and whether it is a `secret`. They carry the stream's `key`, made now if it has none, which lasts until it is replaced, or a secret of the gateway's own that follows it. The gateway is one that gives an encoder servers, chosen as `organisations.streams.connect` chooses one to publish to, from those on the network named as `networkId` (an encoder on site) and the internet's (null, the default), and the stream's exposure there is made if it has none, with one at conservation.tv the agent running it republishes to, for a gateway an agent runs; so the URL keeps working. A new one is served once the gateway's agent next asks for its configuration, within about half a minute. Naming `gatewayId` publishes to that gateway alone: for an IRLrelays relay, which is never chosen otherwise, its own addresses (`srtla`, `srt`, `rist`, `rtmp`), which ignore the key, with no onward hop; `in_use` (409) while it holds another stream.",
       responses: {
         200: { description: 'Where an encoder publishes, and the key' },
         400: invalidRequest,
         401: unauthenticated,
         403: notPublisher,
         404: notFound,
-        409: notPushed,
+        409: notPushedOrGatewayHeld,
         412: versionMismatch,
         422: noIngest,
         503: gatewayUnavailable
@@ -596,11 +599,11 @@ export default new Hono()
     requirePrincipal,
     audited('secrets'),
     validator('param', StreamParamsSchema),
-    validator('json', z.strictObject({ networkId: EncoderNetworkSchema })),
+    validator('json', z.strictObject({ networkId: EncoderNetworkSchema, gatewayId: EncoderGatewaySchema })),
     async c => {
       const { id, streamId } = c.req.valid('param');
-      const { networkId } = c.req.valid('json');
-      const ingest = await encoderIngest({ organisationId: id, streamId }, networkId);
+      const { networkId, gatewayId } = c.req.valid('json');
+      const ingest = await encoderIngest({ organisationId: id, streamId }, networkId, gatewayId);
       c.header('Cache-Control', 'no-store');
       return c.json(ingest, 200);
     }
@@ -742,13 +745,14 @@ export default new Hono()
       ...operationVersion(2),
       summary: 'Expose a stream',
       description:
-        'Administrators only. Declares how the stream is delivered: to which gateway, and by which publisher from which upstream. The gateway decides the protocols it is read by. It carries the picture its source gives, and smaller ones where its protocol can and its source can make them, which the system decides.',
+        "Administrators only. Declares how the stream is delivered: to which gateway, and by which publisher from which upstream. The gateway decides the protocols it is read by. It carries the picture its source gives, and smaller ones where its protocol can and its source can make them, which the system decides. A pinned publisher is an agent or a browser, never a camera (`invalid_reference`). A gateway that holds one stream, as an `irlrelays` relay does, takes only a pushed stream's exposure with no upstream and no pinned publisher, and nothing is published from one there (`unsupported_delivery`).",
       responses: {
         201: { description: 'The new exposure' },
         400: invalidRequest,
         401: unauthenticated,
         403: forbidden,
         404: notFound,
+        409: gatewayHeld,
         412: versionMismatch,
         422: invalidExposureReference,
         503: unavailable
@@ -828,7 +832,7 @@ export default new Hono()
       ...operationVersion(2),
       summary: 'Update an exposure',
       description:
-        'Administrators only. Changes only the fields given; `params` is replaced whole. Refused if its upstream would lead back to it.',
+        'Administrators only. Changes only the fields given; `params` is replaced whole. Refused if its upstream would lead back to it. Its gateway is what it was made at and cannot be changed: remove the exposure and make another. A pinned publisher is an agent or a browser, never a camera (`invalid_reference`), and nothing is published from an exposure at a gateway that holds one stream (`unsupported_delivery`).',
       responses: {
         200: { description: 'The updated exposure' },
         400: invalidRequest,
@@ -848,7 +852,6 @@ export default new Hono()
       'json',
       z
         .strictObject({
-          gatewayId: GatewaySchema.optional(),
           publisherDeviceId: PublisherDeviceSchema.optional(),
           upstreamExposureId: UpstreamExposureSchema.optional(),
           params: ExposureParamsSchema.optional()
@@ -1128,7 +1131,8 @@ export default new Hono()
       operationId: 'organisations.streams.recorders.update',
       ...operationVersion(2),
       summary: 'Update a recorder',
-      description: 'Administrators only. Changes only the fields given; `params` is replaced whole.',
+      description:
+        'Administrators only. Changes only the fields given; `params` is replaced whole. Its `kind` is what it was made as and cannot be changed: remove the recorder and make another.',
       responses: {
         200: { description: 'The updated recorder' },
         400: invalidRequest,
@@ -1148,7 +1152,6 @@ export default new Hono()
       z
         .strictObject({
           exposureId: z.uuid().optional().describe('The exposure of this stream to record.'),
-          kind: RecorderKindSchema.optional(),
           params: SettingsSchema.optional()
         })
         .refine(changes => Object.keys(changes).length > 0, 'Provide at least one field to change')

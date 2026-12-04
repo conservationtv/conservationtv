@@ -19,10 +19,12 @@ export const PostOrganisationsByIdStreamsByStreamIdExposuresByExposureIdConnecti
         'rtmp',
         'rtmps',
         'srt',
+        'srtla',
+        'rist',
         'hls'
     ]).register(z.globalRegistry, {
         description: 'A delivery protocol, such as `moq`, `webrtc` or `srt`.'
-    })).min(1).max(8).register(z.globalRegistry, {
+    })).min(1).max(10).register(z.globalRegistry, {
         description: 'The protocols the caller can send (to publish) or play (to read), in its order of preference, such as `moq` or `srt`.'
     })
 });

@@ -28,18 +28,19 @@ export const RelaySchema = z.object({
     authToken: z.string().optional()
 });
 
-export const PublisherConnectSchema = z.object({
+export const PublishConnectSchema = z.object({
     id: z.string(),
     streamId: z.string(),
     exposureId: z.string(),
-    action: z.literal('publish'),
-    protocol: z.literal('moq')
+    action: z.literal('publish')
 });
 
-export const ExposurePublisherSchema = z.object({
+export const DeliveryPublisherSchema = z.object({
     exposureId: z.string(),
-    connect: PublisherConnectSchema,
-    path: z.string()
+    gatewayId: z.string(),
+    connect: PublishConnectSchema,
+    path: z.string(),
+    credentials: z.string()
 });
 
 export const MediamtxAuthSchema = z.object({
@@ -52,6 +53,13 @@ export const MediamtxTlsSchema = z.object({
     certificate: z.string(),
     privateKey: z.string(),
     notAfter: z.string()
+});
+
+export const PreviewPublishConnectSchema = z.object({
+    id: z.string(),
+    outputId: z.string(),
+    previewId: z.string(),
+    action: z.literal('publish')
 });
 
 export const StatsConnectSchema = z.object({
@@ -72,12 +80,10 @@ export const WatchedExposureSchema = z.object({
     connect: WatchConnectSchema
 });
 
-export const PreviewConnectSchema = z.object({
-    id: z.string(),
-    outputId: z.string(),
-    previewId: z.string(),
-    action: z.literal('publish'),
-    protocol: z.string()
+export const RelayPageSchema = z.object({
+    exposureId: z.string(),
+    format: z.literal('srt-live-server'),
+    url: z.string()
 });
 
 export const HealthSchema = z.object({
@@ -263,14 +269,6 @@ export const AgentSchema = z.object({
 
 export const GatewaySchema = z.object({
     gateways: z.array(z.union([z.object({
-            id: z.literal('conservationtv'),
-            builtin: z.literal(true),
-            name: z.string(),
-            kind: z.string(),
-            networkId: z.null(),
-            settings: z.record(z.string(), z.unknown()),
-            createdAt: z.null()
-        }), z.object({
             id: z.string(),
             builtin: z.boolean(),
             name: z.string(),
@@ -285,7 +283,17 @@ export const GatewaySchema = z.object({
                 notAfter: z.string().nullable(),
                 attemptedAt: z.string().nullable(),
                 error: z.string().nullable()
-            }).nullable()
+            }).nullable(),
+            origin: z.enum(['manual', 'connected'])
+        }), z.object({
+            id: z.literal('conservationtv'),
+            builtin: z.literal(true),
+            name: z.string(),
+            kind: z.string(),
+            networkId: z.null(),
+            settings: z.record(z.string(), z.unknown()),
+            createdAt: z.null(),
+            origin: z.enum(['manual', 'connected'])
         })]))
 });
 
@@ -344,11 +352,25 @@ export const EncoderSchema = z.object({
     key: z.string(),
     keyCreatedAt: z.string(),
     servers: z.array(z.object({
-        protocol: z.string(),
+        protocol: z.enum([
+            'moq',
+            'rtsp',
+            'rtmp',
+            'webrtc',
+            'rtsps',
+            'rtmps',
+            'srt',
+            'srtla',
+            'rist',
+            'hls'
+        ]),
         url: z.string(),
-        server: z.string().optional(),
-        streamKey: z.string().optional(),
-        bearerToken: z.string().optional()
+        fields: z.array(z.object({
+            name: z.string(),
+            label: z.string(),
+            value: z.string(),
+            secret: z.boolean()
+        }))
     }))
 });
 
@@ -1109,6 +1131,8 @@ export const IrohSessionSchema = z.object({
 
 export const DeviceConfigurationSchema = z.object({
     mediamtx: z.object({
+        publishers: z.array(DeliveryPublisherSchema),
+        auth: MediamtxAuthSchema,
         paths: z.array(z.object({
             name: z.string(),
             exposureId: z.string(),
@@ -1126,8 +1150,6 @@ export const DeviceConfigurationSchema = z.object({
                 })
             ])
         })),
-        publishers: z.array(ExposurePublisherSchema),
-        auth: MediamtxAuthSchema,
         gatewayId: z.string(),
         previews: z.array(z.object({
             name: z.string(),
@@ -1139,9 +1161,77 @@ export const DeviceConfigurationSchema = z.object({
             cameraId: z.string()
         }))
     }).optional(),
+    obs: z.object({
+        previews: z.array(z.object({
+            connect: PreviewPublishConnectSchema,
+            gatewayId: z.string(),
+            signer: z.string().nullable(),
+            previewId: z.string()
+        })),
+        output: z.object({
+            id: z.string(),
+            organisationId: z.string(),
+            control: z.enum(['external', 'show'])
+        }),
+        encoding: z.object({
+            width: z.number(),
+            height: z.number(),
+            fps: z.number(),
+            bitrateKbps: z.number(),
+            keyframeSeconds: z.number()
+        }),
+        forwards: z.array(z.object({
+            organisationId: z.string(),
+            channelId: z.string(),
+            forwardId: z.string(),
+            stats: z.boolean()
+        })),
+        program: z.object({
+            subjectId: z.string()
+        }),
+        recording: z.object({
+            recorderId: z.string(),
+            kind: z.string(),
+            params: z.record(z.string(), z.unknown())
+        }).optional()
+    }).optional(),
     relays: z.object({
         stats: z.array(StatsConnectSchema),
-        watched: z.array(WatchedExposureSchema)
+        watched: z.array(WatchedExposureSchema),
+        pages: z.array(RelayPageSchema).optional()
+    }).optional(),
+    cameras: z.object({
+        cameras: z.array(z.object({
+            id: z.string(),
+            settings: z.union([
+                z.object({
+                    driver: z.literal('axis'),
+                    host: z.string(),
+                    resolutions: z.array(z.string()),
+                    rtspPort: z.number().optional()
+                }),
+                z.object({
+                    driver: z.literal('rtsp'),
+                    url: z.string()
+                })
+            ]),
+            credentials: z.object({
+                username: z.string(),
+                password: z.string()
+            }).optional(),
+            state: z.enum([
+                'enabled',
+                'locked',
+                'disabled'
+            ])
+        })),
+        grants: z.object({
+            issuer: z.string()
+        })
+    }).optional(),
+    show: z.object({
+        id: z.string(),
+        url: z.string()
     }).optional(),
     chat: z.object({
         standard: z.array(z.object({
@@ -1197,73 +1287,6 @@ export const DeviceConfigurationSchema = z.object({
             ]),
             cooldownSeconds: z.number()
         }))
-    }).optional(),
-    cameras: z.object({
-        cameras: z.array(z.object({
-            id: z.string(),
-            settings: z.union([
-                z.object({
-                    driver: z.literal('axis'),
-                    host: z.string(),
-                    resolutions: z.array(z.string()),
-                    rtspPort: z.number().optional()
-                }),
-                z.object({
-                    driver: z.literal('rtsp'),
-                    url: z.string()
-                })
-            ]),
-            credentials: z.object({
-                username: z.string(),
-                password: z.string()
-            }).optional(),
-            state: z.enum([
-                'enabled',
-                'locked',
-                'disabled'
-            ])
-        })),
-        grants: z.object({
-            issuer: z.string()
-        })
-    }).optional(),
-    show: z.object({
-        id: z.string(),
-        url: z.string()
-    }).optional(),
-    obs: z.object({
-        previews: z.array(z.object({
-            signer: z.string().nullable(),
-            previewId: z.string(),
-            gatewayId: z.string(),
-            connect: PreviewConnectSchema
-        })),
-        output: z.object({
-            id: z.string(),
-            organisationId: z.string(),
-            control: z.enum(['external', 'show'])
-        }),
-        encoding: z.object({
-            width: z.number(),
-            height: z.number(),
-            fps: z.number(),
-            bitrateKbps: z.number(),
-            keyframeSeconds: z.number()
-        }),
-        forwards: z.array(z.object({
-            organisationId: z.string(),
-            channelId: z.string(),
-            forwardId: z.string(),
-            stats: z.boolean()
-        })),
-        program: z.object({
-            subjectId: z.string()
-        }),
-        recording: z.object({
-            recorderId: z.string(),
-            kind: z.string(),
-            params: z.record(z.string(), z.unknown())
-        }).optional()
     }).optional(),
     peers: z.array(z.object({
         endpointId: z.string(),
@@ -2304,13 +2327,16 @@ export const PostOrganisationsByIdGatewaysBodySchema = z.object({
     name: z.string().min(1).max(120).register(z.globalRegistry, {
         description: 'The gateway name.'
     }),
-    kind: z.enum(['mediamtx']).register(z.globalRegistry, {
-        description: 'The gateway implementation, such as `mediamtx`.'
+    kind: z.enum(['mediamtx', 'irlrelays']).register(z.globalRegistry, {
+        description: 'The gateway implementation, such as `mediamtx`, or `irlrelays` for an IRLrelays relay: one made from settings.'
     }),
     networkId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish().default(null),
     settings: z.record(z.string(), Schema0Schema).register(z.globalRegistry, {
         description: 'Settings validated by the implementation that reads them.'
-    }).optional().default({})
+    }).optional().default({}),
+    credentials: z.record(z.string(), Schema0Schema).register(z.globalRegistry, {
+        description: 'Settings validated by the implementation that reads them.'
+    }).nullish().default(null)
 });
 
 export const PostOrganisationsByIdGatewaysPathSchema = z.object({
@@ -2329,7 +2355,8 @@ export const PostOrganisationsByIdGatewaysResponseSchema = z.object({
     kind: z.string(),
     networkId: z.string().nullable(),
     settings: z.record(z.string(), z.unknown()),
-    createdAt: z.string()
+    createdAt: z.string(),
+    origin: z.enum(['manual', 'connected'])
 }).register(z.globalRegistry, {
     description: 'The new gateway'
 });
@@ -2372,7 +2399,8 @@ export const GetOrganisationsByIdGatewaysByGatewayIdResponseSchema = z.union([
         kind: z.string(),
         networkId: z.null(),
         settings: z.record(z.string(), z.unknown()),
-        createdAt: z.null()
+        createdAt: z.null(),
+        origin: z.enum(['manual', 'connected'])
     }),
     z.object({
         id: z.string(),
@@ -2389,7 +2417,8 @@ export const GetOrganisationsByIdGatewaysByGatewayIdResponseSchema = z.union([
             notAfter: z.string().nullable(),
             attemptedAt: z.string().nullable(),
             error: z.string().nullable()
-        }).nullable()
+        }).nullable(),
+        origin: z.enum(['manual', 'connected'])
     })
 ]);
 
@@ -2397,13 +2426,13 @@ export const PatchOrganisationsByIdGatewaysByGatewayIdBodySchema = z.object({
     name: z.string().min(1).max(120).register(z.globalRegistry, {
         description: 'The gateway name.'
     }).optional(),
-    kind: z.enum(['mediamtx']).register(z.globalRegistry, {
-        description: 'The gateway implementation, such as `mediamtx`.'
-    }).optional(),
     networkId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish(),
     settings: z.record(z.string(), Schema0Schema).register(z.globalRegistry, {
         description: 'Settings validated by the implementation that reads them.'
-    }).optional()
+    }).optional(),
+    credentials: z.record(z.string(), Schema0Schema).register(z.globalRegistry, {
+        description: 'Settings validated by the implementation that reads them.'
+    }).nullish()
 });
 
 export const PatchOrganisationsByIdGatewaysByGatewayIdPathSchema = z.object({
@@ -2426,7 +2455,8 @@ export const PatchOrganisationsByIdGatewaysByGatewayIdResponseSchema = z.object(
     kind: z.string(),
     networkId: z.string().nullable(),
     settings: z.record(z.string(), z.unknown()),
-    createdAt: z.string()
+    createdAt: z.string(),
+    origin: z.enum(['manual', 'connected'])
 }).register(z.globalRegistry, {
     description: 'The updated gateway'
 });
@@ -2665,7 +2695,10 @@ export const PostOrganisationsByIdStreamsByStreamIdConnectionsResponseSchema = z
 });
 
 export const PutOrganisationsByIdStreamsByStreamIdEncoderBodySchema = z.object({
-    networkId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish().default(null)
+    networkId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish().default(null),
+    gatewayId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'One of the organisation\'s gateways to publish to, and no other: how a singular one, such as an IRLrelays relay, is published to, which is never chosen otherwise. Absent to choose one as `networkId` says.'
+    }).optional()
 });
 
 export const PutOrganisationsByIdStreamsByStreamIdEncoderPathSchema = z.object({
@@ -2756,10 +2789,6 @@ export const DeleteOrganisationsByIdStreamsByStreamIdExposuresByExposureIdRespon
 });
 
 export const PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdBodySchema = z.object({
-    gatewayId: z.union([
-        z.enum(['conservationtv']),
-        z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-    ]).optional(),
     publisherDeviceId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish(),
     upstreamExposureId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish(),
     params: z.record(z.string(), Schema0Schema).optional()
@@ -2786,8 +2815,21 @@ export const PostOrganisationsByIdStreamsByStreamIdExposuresByExposureIdConnecti
     action: z.enum(['read', 'publish']).register(z.globalRegistry, {
         description: 'Whether to read the exposure from its gateway, or publish it there.'
     }),
-    protocol: z.string().min(1).max(60).register(z.globalRegistry, {
-        description: 'One of the protocols the gateway is read by (to read), or published to (to publish), such as `webrtc`.'
+    protocols: z.array(z.enum([
+        'moq',
+        'webrtc',
+        'rtsp',
+        'rtsps',
+        'rtmp',
+        'rtmps',
+        'srt',
+        'srtla',
+        'rist',
+        'hls'
+    ]).register(z.globalRegistry, {
+        description: 'A delivery protocol, such as `moq`, `webrtc` or `srt`.'
+    })).min(1).max(10).register(z.globalRegistry, {
+        description: 'The protocols the caller can send (to publish) or play (to read), in its order of preference, such as `moq` or `srt`.'
     })
 });
 
@@ -2871,9 +2913,6 @@ export const DeleteOrganisationsByIdStreamsByStreamIdRecordersByRecorderIdRespon
 export const PatchOrganisationsByIdStreamsByStreamIdRecordersByRecorderIdBodySchema = z.object({
     exposureId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
         description: 'The exposure of this stream to record.'
-    }).optional(),
-    kind: z.string().min(1).max(60).register(z.globalRegistry, {
-        description: 'The recording implementation.'
     }).optional(),
     params: z.record(z.string(), Schema0Schema).register(z.globalRegistry, {
         description: 'Settings validated by the implementation that reads them.'
@@ -3951,8 +3990,21 @@ export const PostOrganisationsByIdOutputsByOutputIdPreviewsByPreviewIdConnection
     action: z.enum(['read', 'publish']).register(z.globalRegistry, {
         description: 'Whether to read the preview from its gateway, or publish it there.'
     }),
-    protocol: z.string().min(1).max(60).register(z.globalRegistry, {
-        description: 'One of the protocols the gateway is read by (to read), or published to (to publish), such as `webrtc`.'
+    protocols: z.array(z.enum([
+        'moq',
+        'webrtc',
+        'rtsp',
+        'rtsps',
+        'rtmp',
+        'rtmps',
+        'srt',
+        'srtla',
+        'rist',
+        'hls'
+    ]).register(z.globalRegistry, {
+        description: 'A delivery protocol, such as `moq`, `webrtc` or `srt`.'
+    })).min(1).max(10).register(z.globalRegistry, {
+        description: 'The protocols the caller can publish the preview by (to publish) or play it by (to read), in its order of preference, such as `moq` or `srt`.'
     })
 });
 

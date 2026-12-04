@@ -20,7 +20,7 @@ export type ExposureConnectV3Input = {
     streamId: string;
     exposureId: string;
     action: 'read' | 'publish';
-    protocols: Array<'moq' | 'webrtc' | 'rtsp' | 'rtsps' | 'rtmp' | 'rtmps' | 'srt' | 'hls'>;
+    protocols: Array<'moq' | 'webrtc' | 'rtsp' | 'rtsps' | 'rtmp' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls'>;
 };
 
 export type ExposureConnectV3Output = PostOrganisationsByIdStreamsByStreamIdExposuresByExposureIdConnectionsResponse;

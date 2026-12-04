@@ -11,17 +11,6 @@ export type Error = {
 
 export type Gateway = {
     gateways: Array<{
-        id: 'conservationtv';
-        builtin: true;
-        name: string;
-        kind: string;
-        networkId: null;
-        settings: {
-            [key: string]: unknown;
-        };
-        createdAt: null;
-        origin: 'manual' | 'connected';
-    } | {
         id: string;
         builtin: boolean;
         name: string;
@@ -39,6 +28,17 @@ export type Gateway = {
             attemptedAt: string | null;
             error: string | null;
         } | null;
+        origin: 'manual' | 'connected';
+    } | {
+        id: 'conservationtv';
+        builtin: true;
+        name: string;
+        kind: string;
+        networkId: null;
+        settings: {
+            [key: string]: unknown;
+        };
+        createdAt: null;
         origin: 'manual' | 'connected';
     }>;
 };

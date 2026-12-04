@@ -27,7 +27,13 @@ import { NativeSelectOption } from '@conservationtv/ui/components/native-select'
 
 import { FormError } from '@/components/common/form-error';
 import type { Delivery, StreamRecorder } from '@/components/streams/stream-detail';
-import { RecorderSchema, type Recorder, type RecorderInput } from '@/forms/schemas';
+import {
+  RecorderDeliverySchema,
+  RecorderSchema,
+  type Recorder,
+  type RecorderDeliveryInput,
+  type RecorderInput
+} from '@/forms/schemas';
 import { SelectField } from '@/forms/select-field';
 import { TextField } from '@/forms/text-field';
 import { useDialog } from '@/hooks/use-dialog';
@@ -35,7 +41,7 @@ import { useOrganisationId } from '@/hooks/use-organisation';
 import { useCreateRecorder, useDeleteRecorder, useUpdateRecorder } from '@/queries/streams';
 
 // Adding, changing and removing a stream's recorders: each records one of its deliveries, the largest picture it
-// carries. Nothing acts on a recorder yet, which the page says where it lists them.
+// carries, by the kind it was made as. Nothing acts on a recorder yet, which the page says where it lists them.
 
 export interface AddRecorderDialogProps {
   streamId: string;
@@ -87,35 +93,53 @@ export interface RecorderDialogProps {
   deliveries: Delivery[];
 }
 
-/** Changes what a recorder records, or its kind; the form starts from what is stored each time the dialog opens. */
+/**
+ * Changes which delivery a recorder records; the form starts from what is stored each time the dialog opens. Its kind
+ * is what it was made as: for another, it is removed and one added.
+ */
 export const EditRecorderDialog: FC<RecorderDialogProps> = ({ streamId, recorder, deliveries }) => {
   const organisationId = useOrganisationId();
   const update = useUpdateRecorder(organisationId);
-  const defaultValues: RecorderInput = {
-    exposureId: recorder.exposureId,
-    kind: recorder.kind
-  };
-  const dialog = useDialog(update);
+  const defaultValues: RecorderDeliveryInput = { exposureId: recorder.exposureId };
+  const form = useForm({
+    defaultValues,
+    validators: { onSubmit: RecorderDeliverySchema },
+    onSubmit: ({ value }) =>
+      dialog.mutate({ streamId, recorderId: recorder.id, ...RecorderDeliverySchema.parse(value) })
+  });
+  const dialog = useDialog(update, { onOpen: () => form.reset() });
   return (
     <Dialog {...dialog.props}>
       <DialogTrigger render={<Button variant="ghost" size="sm" />}>Edit</DialogTrigger>
       <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Edit the recorder</DialogTitle>
-        </DialogHeader>
-        {/* Mounted only while open, so it starts from what is stored each time. */}
-        <RecorderForm
-          deliveries={deliveries}
-          defaultValues={defaultValues}
-          onSubmit={changes => dialog.mutate({ streamId, recorderId: recorder.id, ...changes })}
+        <form
+          onSubmit={event => {
+            event.preventDefault();
+            form.handleSubmit();
+          }}
         >
-          <FormError error={update.error} />
+          <DialogHeader>
+            <DialogTitle>Edit the recorder</DialogTitle>
+            <DialogDescription>
+              It stays a {recorder.kind} recorder: for another kind, remove it and add one.
+            </DialogDescription>
+          </DialogHeader>
+          <FieldGroup className="py-4">
+            <form.Field name="exposureId">
+              {field => (
+                <SelectField field={field} label="Delivery">
+                  <DeliveryOptions deliveries={deliveries} />
+                </SelectField>
+              )}
+            </form.Field>
+            <FormError error={update.error} />
+          </FieldGroup>
           <DialogFooter>
             <Button type="submit" loading={update.isPending}>
               Save
             </Button>
           </DialogFooter>
-        </RecorderForm>
+        </form>
       </DialogContent>
     </Dialog>
   );
@@ -155,6 +179,19 @@ export const DeleteRecorderDialog: FC<DeleteRecorderDialogProps> = ({ streamId, 
   );
 };
 
+interface DeliveryOptionsProps {
+  deliveries: Delivery[];
+}
+
+/** The stream's deliveries, as a select's options: what a recorder can record. */
+const DeliveryOptions: FC<DeliveryOptionsProps> = ({ deliveries }) => {
+  return deliveries.map(delivery => (
+    <NativeSelectOption key={delivery.exposure.id} value={delivery.exposure.id}>
+      {delivery.name}
+    </NativeSelectOption>
+  ));
+};
+
 interface RecorderFormProps {
   deliveries: Delivery[];
   defaultValues: RecorderInput;
@@ -163,7 +200,7 @@ interface RecorderFormProps {
   children: ReactNode;
 }
 
-/** A recorder's fields: the delivery it records, and its kind. */
+/** A new recorder's fields: the delivery it records, and the kind it is made as. */
 const RecorderForm: FC<RecorderFormProps> = ({ deliveries, defaultValues, onSubmit, children }) => {
   const form = useForm({
     defaultValues,
@@ -181,11 +218,7 @@ const RecorderForm: FC<RecorderFormProps> = ({ deliveries, defaultValues, onSubm
         <form.Field name="exposureId">
           {field => (
             <SelectField field={field} label="Delivery">
-              {deliveries.map(delivery => (
-                <NativeSelectOption key={delivery.exposure.id} value={delivery.exposure.id}>
-                  {delivery.name}
-                </NativeSelectOption>
-              ))}
+              <DeliveryOptions deliveries={deliveries} />
             </SelectField>
           )}
         </form.Field>

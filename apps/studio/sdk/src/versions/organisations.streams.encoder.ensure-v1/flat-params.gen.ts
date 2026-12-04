@@ -8,7 +8,8 @@ import { PutOrganisationsByIdStreamsByStreamIdEncoderBodySchema, PutOrganisation
 export const EncoderEnsureV1ParamsSchema = z.object({
     id: PutOrganisationsByIdStreamsByStreamIdEncoderPathSchema.shape.id.nonoptional().describe('The organisation.'),
     streamId: PutOrganisationsByIdStreamsByStreamIdEncoderPathSchema.shape.streamId.nonoptional().describe('The stream.'),
-    networkId: PutOrganisationsByIdStreamsByStreamIdEncoderBodySchema.shape.networkId.optional().describe('The organisation\'s network the encoder publishes from, such as OBS on a site\'s own network, which reaches that network\'s gateways as well as the internet\'s; null (the default) for the internet alone.')
+    networkId: PutOrganisationsByIdStreamsByStreamIdEncoderBodySchema.shape.networkId.optional().describe('The organisation\'s network the encoder publishes from, such as OBS on a site\'s own network, which reaches that network\'s gateways as well as the internet\'s; null (the default) for the internet alone.'),
+    gatewayId: PutOrganisationsByIdStreamsByStreamIdEncoderBodySchema.shape.gatewayId.optional().describe('One of the organisation\'s gateways to publish to, and no other: how a singular one, such as an IRLrelays relay, is published to, which is never chosen otherwise. Absent to choose one as `networkId` says.')
 });
 
 export type EncoderEnsureV1Params = z.infer<typeof EncoderEnsureV1ParamsSchema>;
@@ -17,6 +18,7 @@ export type EncoderEnsureV1Input = {
     id: string;
     streamId: string;
     networkId?: string | null;
+    gatewayId?: string;
 };
 
 export type EncoderEnsureV1Output = PutOrganisationsByIdStreamsByStreamIdEncoderResponse;

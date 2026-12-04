@@ -13,6 +13,7 @@ export {
   PublishConnectSchema,
   PublishedRenditionSchema,
   PublisherConnectSchema,
+  RelayPageSchema,
   StatsConnectSchema,
   WatchConnectSchema,
   WatchedExposureSchema,
@@ -26,6 +27,7 @@ export {
   type PublishConnect,
   type PublishedRendition,
   type PublisherConnect,
+  type RelayPage,
   type StatsConnect,
   type WatchConnect,
   type WatchedExposure

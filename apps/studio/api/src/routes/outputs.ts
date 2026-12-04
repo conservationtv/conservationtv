@@ -40,6 +40,7 @@ import { checkOffered, RenditionSchema, withRenditions } from '../topology/rendi
 import { SettingsSchema } from '../topology/settings.ts';
 import { GatewayIdSchema } from './gateways.ts';
 import {
+  channelForwarded,
   conflict,
   forbidden,
   gatewayUnavailable,
@@ -698,6 +699,37 @@ export default new Hono()
         401: unauthenticated,
         403: forbidden,
         404: notFound,
+        412: versionMismatch,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    audited('configuration'),
+    validator('param', ForwardParamsSchema),
+    validator('json', z.strictObject({ enabled: ForwardEnabledSchema })),
+    async c => {
+      const { id, outputId, forwardId } = c.req.valid('param');
+      const { enabled } = c.req.valid('json');
+      const row = await transaction(() => updateOutputForward(id, outputId, forwardId, enabled));
+      c.header('Cache-Control', 'no-store');
+      return c.json(row, 200);
+    }
+  )
+  .patch(
+    '/:outputId/forwards/:forwardId',
+    describeRoute({
+      operationId: 'organisations.outputs.forwards.update',
+      ...operationVersion(2),
+      summary: 'Turn a forward on or off',
+      description:
+        "Administrators only. A forward that is off is not sent the programme. A channel is on for one output at a time, since a platform takes one encoder's stream for a channel: turning one on while another output's forward to the same channel is on is refused (`conflict`); turn that one off first.",
+      responses: {
+        200: { description: 'The updated forward' },
+        400: invalidRequest,
+        401: unauthenticated,
+        403: forbidden,
+        404: notFound,
+        409: channelForwarded,
         412: versionMismatch,
         503: unavailable
       }

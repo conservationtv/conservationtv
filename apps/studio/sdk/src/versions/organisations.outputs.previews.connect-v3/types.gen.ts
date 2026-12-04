@@ -18,7 +18,7 @@ export type PostOrganisationsByIdOutputsByOutputIdPreviewsByPreviewIdConnections
         /**
          * The protocols the caller can publish the preview by (to publish) or play it by (to read), in its order of preference, such as `moq` or `srt`.
          */
-        protocols: Array<'moq' | 'webrtc' | 'rtsp' | 'rtsps' | 'rtmp' | 'rtmps' | 'srt' | 'hls'>;
+        protocols: Array<'moq' | 'webrtc' | 'rtsp' | 'rtsps' | 'rtmp' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls'>;
     };
     path: {
         /**

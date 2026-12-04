@@ -59,6 +59,12 @@ export const WatchedExposureSchema = z.object({
     connect: WatchConnectSchema
 });
 
+export const RelayPageSchema = z.object({
+    exposureId: z.string(),
+    format: z.literal('srt-live-server'),
+    url: z.string()
+});
+
 export const DeviceConfigurationSchema = z.object({
     mediamtx: z.object({
         publishers: z.array(DeliveryPublisherSchema),
@@ -125,6 +131,11 @@ export const DeviceConfigurationSchema = z.object({
             params: z.record(z.string(), z.unknown())
         }).optional()
     }).optional(),
+    relays: z.object({
+        stats: z.array(StatsConnectSchema),
+        watched: z.array(WatchedExposureSchema),
+        pages: z.array(RelayPageSchema).optional()
+    }).optional(),
     cameras: z.object({
         cameras: z.array(z.object({
             id: z.string(),
@@ -159,6 +170,41 @@ export const DeviceConfigurationSchema = z.object({
         url: z.string()
     }).optional(),
     chat: z.object({
+        standard: z.array(z.object({
+            name: z.enum([
+                'slots',
+                'ptzhome',
+                'ptzload',
+                'ptzlist',
+                'ptzpan',
+                'ptztilt',
+                'ptzzoom',
+                'ptzset',
+                'ptzseta',
+                'ptzmove',
+                'ptzcenter',
+                'ptzfocusa',
+                'swap',
+                'scenecams',
+                'takeover',
+                'livecams',
+                'mute',
+                'unmute',
+                'setvolume',
+                'getvolume',
+                'resetvolume'
+            ]),
+            words: z.array(z.string()),
+            audience: z.enum([
+                'broadcaster',
+                'everyone',
+                'subscriber',
+                'vip',
+                'moderator'
+            ]),
+            cooldownSeconds: z.number(),
+            target: z.enum(['camera', 'show'])
+        })),
         organisationId: z.string(),
         channels: z.array(z.object({
             channelId: z.string(),
@@ -184,11 +230,7 @@ export const DeviceConfigurationSchema = z.object({
             relayed: z.boolean(),
             direct: z.boolean()
         })
-    })),
-    relays: z.object({
-        stats: z.array(StatsConnectSchema),
-        watched: z.array(WatchedExposureSchema)
-    }).optional()
+    }))
 });
 
 /**

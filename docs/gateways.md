@@ -67,6 +67,17 @@ Each capability has a default, so a kind says only how it differs:
 | `origin`             | `manual`                                    | `manual`: made by `organisations.gateways.create` from settings. `connected`: by its own flow, and `update` changes only its name |
 | `encoder`            | none                                        | What an encoder that only takes a URL pastes: `{ protocol, url, fields }`, each field named, labelled, and secret or not          |
 | `served`             | all, always                                 | Which of its protocols have a server now, given what is registered for it                                                         |
+| `singular`           | `false`                                     | One place for a stream alone: holds one exposure at a time, takes no previews, published to only when named (docs/shows.md)       |
+| `stats`, `page`      | none                                        | Where an agent reads its relays' stats: by MoQ (`stats`, built in) or a page to poll (`page`), so an agent covers each delivery   |
+| `credentials`        | none                                        | An organisation's kind's secrets, written but never read back by request sessions: any given are refused without it               |
+| `hosted`             | `false`                                     | An organisation's kind run by someone else on the internet: a network for one is refused                                          |
+| `identity`           | none                                        | What a gateway's credentials stand for outside this API, unique in the organisation, so one relay is never registered twice       |
+
+An IRLrelays relay (`src/gateways/irlrelays.ts`) is the kind that declares the most: published to by `srt`, `srtla`,
+`rtmp` and `rist` and read by `srt`, `singular`, `hosted`, with `credentials` (its dashboard's addresses), an
+`identity` (its playback URL) and a stats `page`. It admits encoders by its `own` addresses, which IRLrelays has no
+API to replace, so its `credentialsChanged` does nothing; no agent runs it, so it has no `onward` hop, and its
+`health` is the agent covering its stats page's.
 
 Gateway responses from `organisations.gateways.*` version 2 carry `kind` as any string, with `origin` beside it, so a
 client tells made from connected without knowing every kind. `create`'s body takes only `manual` kinds; a connected

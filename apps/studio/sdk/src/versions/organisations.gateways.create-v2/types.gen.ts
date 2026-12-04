@@ -33,9 +33,9 @@ export type PostOrganisationsByIdGatewaysData = {
          */
         name: string;
         /**
-         * The gateway implementation, such as `mediamtx`: one made from settings.
+         * The gateway implementation, such as `mediamtx`, or `irlrelays` for an IRLrelays relay: one made from settings.
          */
-        kind: 'mediamtx';
+        kind: 'mediamtx' | 'irlrelays';
         /**
          * A network of the organisation, or null for the internet.
          */
@@ -46,6 +46,12 @@ export type PostOrganisationsByIdGatewaysData = {
         settings?: {
             [key: string]: Schema0;
         };
+        /**
+         * Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's `publish` addresses by protocol (`srt`, `srtla`, `rist` URLs; `rtmp` as `server` and `streamKey`), its OBS `playback` SRT URL, and its private NOALBS `stats` URL. Null for none, as a `mediamtx` gateway has.
+         */
+        credentials?: {
+            [key: string]: Schema0;
+        } | null;
     };
     path: {
         /**
@@ -70,6 +76,10 @@ export type PostOrganisationsByIdGatewaysErrors = {
      * The resource is visible, but this account may not do this to it
      */
     403: Error;
+    /**
+     * The credentials stand for what another of the organisation's gateways does, such as the same relay (`conflict`)
+     */
+    409: Error;
     /**
      * The selected operation version is not served
      */

@@ -7,11 +7,11 @@ import { useDevice } from '../middleware/device.ts';
 import { usePrincipal, useUser } from '../middleware/principal.ts';
 import { selectRegisteredProtocols } from '../services/gateway-endpoints.ts';
 import { ensureStreamKey, requireOwnStream, requirePublisher, selectBrowserUser } from '../services/publishing.ts';
-import { checkGateway } from '../topology/exposures.ts';
+import { checkExposureGateway } from '../topology/exposures.ts';
 import type { Settings } from '../topology/settings.ts';
 import { chooseIngest, type IngestCandidate } from './delivery.ts';
 import { selectGateway } from './connect.ts';
-import { BUILTIN_GATEWAYS, BUILTIN_GATEWAY_IDS, gatewayProvider } from './index.ts';
+import { BUILTIN_GATEWAYS, BUILTIN_GATEWAY_IDS, gatewayProvider, isSingularGateway } from './index.ts';
 import { servedProtocols, type ConnectionDetails, type EncoderServer, type GatewayProvider } from './provider.ts';
 
 // Going live (docs/shows.md): publishing a pushed stream, one with no source device of its own (a phone, a PC, OBS).
@@ -21,9 +21,15 @@ import { servedProtocols, type ConnectionDetails, type EncoderServer, type Gatew
 // exists, in one trusted transaction, once `requirePublisher` has decided what row-level security would:
 //
 //   ingest  an exposure of the stream at that gateway, with no upstream and no pinned publisher: what is published to;
-//   onward  at a gateway whose provider says so (`onward`: one an agent runs), an exposure at conservation.tv whose
-//           upstream is the ingest, which the agent running the ingest's gateway republishes by MoQ, as it does a
-//           camera's (src/configuration/plan). A gateway no agent runs has none: nothing could republish it.
+//   onward  at a gateway whose provider says so (`onward`: one an agent runs) on a network, an exposure at
+//           conservation.tv whose upstream is the ingest, which the agent running the ingest's gateway republishes by
+//           MoQ, as it does a camera's (src/configuration/plan). A gateway no agent runs, such as an IRLrelays relay,
+//           or one on the internet, which no network's agent runs, has none: nothing could republish it, and its
+//           readers (an output's agent) read it there.
+//
+// A singular gateway (src/gateways/provider.ts), with one place for a stream, is never chosen: it is published to
+// only when the publisher names it (`gatewayId`), and then only by the stream it already holds, or while it holds
+// nothing (`in_use` otherwise, src/topology/exposures.ts).
 //
 // They are plumbing, made once and kept, so a URL an encoder saved keeps working. Then the publisher is given a
 // short-lived credential for the ingest at its gateway, as a reader is given one to read (`publishStream`), or, for an
@@ -36,10 +42,14 @@ import { servedProtocols, type ConnectionDetails, type EncoderServer, type Gatew
 /** The gateway conservation.tv readers watch from, which an ingest elsewhere is republished to. */
 const ONWARD_GATEWAY = 'conservationtv';
 
-/** What a publisher asks: the protocols it can send, in its order of preference, and the network it is on, if any. */
+/**
+ * What a publisher asks: the protocols it can send, in its order of preference, the network it is on, if any, and the
+ * one gateway it publishes to, if it names one.
+ */
 export interface PublishAsk {
   protocols: readonly string[];
   networkId: string | null;
+  gatewayId?: string;
 }
 
 /** A stream, by where it is published: `organisations/{organisationId}/streams/{streamId}`. */
@@ -50,9 +60,10 @@ export interface PublishLocation {
 
 /**
  * The protocols an encoder that only takes a URL can send, in the order a gateway is chosen by them: what OBS and
- * phones' streaming apps take. The gateway chosen offers each of its own that it has a server for (`encoder`).
+ * phones' streaming apps take, SRTLA and RIST last, which only a hosted relay is published to so far. The gateway
+ * chosen offers each of its own that it has a server for (`encoder`).
  */
-const ENCODER_PROTOCOLS = ['rtmps', 'srt', 'rtmp', 'webrtc'] as const satisfies readonly Protocol[];
+const ENCODER_PROTOCOLS = ['rtmps', 'srt', 'rtmp', 'webrtc', 'srtla', 'rist'] as const satisfies readonly Protocol[];
 
 /** The member the caller publishes for: themselves, or the member whose browser's device signed. `forbidden` for any other device. */
 async function publishingUser(organisationId: string) {
@@ -73,9 +84,26 @@ type IngestFor = 'publisher' | 'encoder';
 /**
  * Every gateway of the organisation's and the built-in ones, as ingest candidates, each by the protocols it has a
  * server for now (`servedProtocols`), so a publisher is never handed one to be refused `gateway_unavailable`: built in
- * first, then oldest first. For an encoder, only those whose provider gives it servers (`encoder`).
+ * first, then oldest first. For an encoder, only those whose provider gives it servers (`encoder`). Only the one named,
+ * when one is; and a singular gateway only when it is named.
  */
-async function ingestCandidates(organisationId: string, publisher: IngestFor): Promise<IngestCandidate[]> {
+async function ingestCandidates(
+  organisationId: string,
+  publisher: IngestFor,
+  named: string | undefined
+): Promise<IngestCandidate[]> {
+  const candidates = await everyIngest(organisationId, publisher);
+  if (named !== undefined) return candidates.filter(candidate => candidate.gatewayId === named);
+  return candidates.filter(candidate => !candidate.singular);
+}
+
+/** An ingest candidate, with whether its gateway is singular: published to only when it is named. */
+interface EveryIngest extends IngestCandidate {
+  singular: boolean;
+}
+
+/** Every gateway of the organisation's and the built-in ones, as ingest candidates, with whether each is singular. */
+async function everyIngest(organisationId: string, publisher: IngestFor): Promise<EveryIngest[]> {
   const db = useDB();
   const own = await db
     .select({ id: gateways.id, kind: gateways.kind, networkId: gateways.networkId, settings: gateways.settings })
@@ -87,11 +115,13 @@ async function ingestCandidates(organisationId: string, publisher: IngestFor): P
   const builtin = BUILTIN_GATEWAY_IDS.filter(id => takes(BUILTIN_GATEWAYS[id])).map(id => ({
     gatewayId: id,
     networkId: null,
-    ingest: BUILTIN_GATEWAYS[id].ingest
+    ingest: BUILTIN_GATEWAYS[id].ingest,
+    singular: false
   }));
   const registered = own.flatMap(gateway => {
     const ingest = ingestOf(gateway, served.get(gateway.id) ?? new Set(), takes);
-    return ingest.length === 0 ? [] : [{ gatewayId: gateway.id, networkId: gateway.networkId, ingest }];
+    const singular = isSingularGateway(gateway.id, gateway.kind);
+    return ingest.length === 0 ? [] : [{ gatewayId: gateway.id, networkId: gateway.networkId, ingest, singular }];
   });
   return [...builtin, ...registered];
 }
@@ -159,21 +189,25 @@ async function hasOnward(streamId: string, gatewayId: string, upstreamExposureId
 
 /**
  * The stream's ingest at the gateway, made if it has none, and its onward hop to conservation.tv for a gateway whose
- * provider says so (`onward`), with whether either was made now (a change of configuration, audited as one). One chain
- * change of the stream at a time: the same lock `checkChain` takes.
+ * provider says so (`onward`) on a network, whose agent republishes it, with whether either was made now (a change of
+ * configuration, audited as one), and the gateway as it is read. One chain change of the stream at a time: the same
+ * lock `checkChain` takes. `in_use` for a singular gateway that holds another stream's exposure.
  */
-async function ensureChain(organisationId: string, streamId: string, gateway: OwnGateway) {
+async function ensureChain(organisationId: string, streamId: string, gateway: IngestCandidate) {
   const db = useDB();
-  const gatewayId = gateway.id;
-  await checkGateway(organisationId, gatewayId);
+  const { gatewayId } = gateway;
   await db.execute(sqlChainLock(streamId));
   const existing = await selectIngest(streamId, gatewayId);
+  // Its ingest: fed by whoever pushes the stream, so with no upstream and no pinned publisher.
+  const ingest = { id: existing ?? null, streamId, publisherDeviceId: null, upstreamExposureId: null };
+  await checkExposureGateway(organisationId, gatewayId, ingest);
   const ingestId = existing ?? (await insertExposure(organisationId, streamId, gatewayId, null));
-  const provider = gatewayProvider(gatewayId, gateway.kind);
-  const wanted = gatewayId !== ONWARD_GATEWAY && provider.onward;
-  const onward = wanted && !(await hasOnward(streamId, ONWARD_GATEWAY, ingestId));
+  const read = await selectGateway(organisationId, gatewayId);
+  const provider = gatewayProvider(gatewayId, read.kind);
+  const republished = gatewayId !== ONWARD_GATEWAY && provider.onward && gateway.networkId !== null;
+  const onward = republished && !(await hasOnward(streamId, ONWARD_GATEWAY, ingestId));
   if (onward) await insertExposure(organisationId, streamId, ONWARD_GATEWAY, ingestId);
-  return { ingestId, made: existing === undefined || onward };
+  return { ingestId, made: existing === undefined || onward, gateway: read };
 }
 
 /** A new exposure of the stream, unpinned: the system decides who sends it. */
@@ -213,11 +247,10 @@ function ingestTarget(location: PublishLocation, userId: string, ask: PublishAsk
       if (stream === undefined) throw new ApiFailure('not_found');
       if (stream.sourceDeviceId !== null) throw new ApiFailure('not_pushed');
       await requireOwnStream(organisationId, streamId, userId);
-      const candidates = await ingestCandidates(organisationId, publisher);
+      const candidates = await ingestCandidates(organisationId, publisher, ask.gatewayId);
       const chosen = chooseIngest(candidates, ask);
       if (chosen === undefined) throw new ApiFailure('no_ingest');
-      const gateway = await selectGateway(organisationId, chosen.candidate.gatewayId);
-      const { ingestId, made } = await ensureChain(organisationId, streamId, gateway);
+      const { ingestId, made, gateway } = await ensureChain(organisationId, streamId, chosen.candidate);
       const registered = await selectRegisteredProtocols(organisationId);
       const served = registered.get(gateway.id) ?? new Set<string>();
       return { exposureId: ingestId, gateway, served, protocol: chosen.protocol, made };
@@ -253,14 +286,15 @@ export async function publishStream(location: PublishLocation, ask: PublishAsk) 
 
 /**
  * Where an encoder that only takes a URL publishes the stream: its standing ingest at a gateway that admits an encoder
- * by the stream's key, on the network the member says it is on or the internet, made if need be; the key, read in the
- * member's request session (made now if the stream has none); and, for each protocol the gateway's servers are known
- * for, what to paste. Members only, with the right to publish. `gateway_unavailable` when none of its servers is
- * known, as while no agent runs it.
+ * by the stream's key, on the network the member says it is on or the internet, or the one gateway they name, made if
+ * need be; the key, read in the member's request session (made now if the stream has none); and, for each protocol the
+ * gateway's servers are known for, what to paste. A gateway with addresses of its own, such as an IRLrelays relay, is
+ * pasted those, and ignores the key. Members only, with the right to publish. `gateway_unavailable` when none of its
+ * servers is known, as while no agent runs it.
  */
-export async function encoderIngest(location: PublishLocation, networkId: string | null) {
+export async function encoderIngest(location: PublishLocation, networkId: string | null, gatewayId?: string) {
   const member = useUser();
-  const ask = { protocols: ENCODER_PROTOCOLS, networkId };
+  const ask = { protocols: ENCODER_PROTOCOLS, networkId, gatewayId };
   const { exposureId, gateway } = await ingestTarget(location, member.id, ask, 'encoder');
   const { key, createdAt } = await transaction(() => ensureStreamKey(location.organisationId, location.streamId));
   const provider = gatewayProvider(gateway.id, gateway.kind);

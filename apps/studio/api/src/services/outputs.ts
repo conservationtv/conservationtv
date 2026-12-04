@@ -1,5 +1,5 @@
 import { device } from '@conservationtv/umbrella';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { channelBroadcaster } from '../db/roles.ts';
 import {
   channels,
@@ -13,7 +13,8 @@ import {
 } from '../db/schema.ts';
 import { useAccess, useDB } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
-import { checkGateway } from '../topology/exposures.ts';
+import { checkGateway, checkPreviewGateway } from '../topology/exposures.ts';
+import { checkImmutable } from '../topology/immutable.ts';
 import type { OutputControl, OutputRecorderKind } from '../topology/output-recorder-kinds.ts';
 import type { Settings } from '../topology/settings.ts';
 import { unchanged } from '../topology/transaction.ts';
@@ -361,14 +362,17 @@ export async function deleteOutputForward(organisationId: string, outputId: stri
   if (deleted.length === 0) throw await unchanged(outputForwards.id, forwardId);
 }
 
-/** Preview the output at a gateway: `invalid_reference` for one that is not there, `conflict` for one it is at. */
+/**
+ * Preview the output at a gateway: `invalid_reference` for one that is not there, `unsupported_delivery` for a singular
+ * one, which takes none, `conflict` for one it is at.
+ */
 export async function createOutputPreview(organisationId: string, outputId: string, gatewayId: string) {
   const db = useDB();
   const [row] = await db
     .insert(outputPreviews)
     .values({ organisationId, outputId, gatewayId })
     .returning({ id: outputPreviews.id, gatewayId: outputPreviews.gatewayId, createdAt: outputPreviews.createdAt });
-  await checkGateway(organisationId, gatewayId);
+  await checkPreviewGateway(organisationId, gatewayId);
   return row!;
 }
 
@@ -403,7 +407,10 @@ export async function createOutputRecorder(organisationId: string, outputId: str
   return row!;
 }
 
-/** Change the recorder: `forbidden` or `not_found` when the write reaches no row. */
+/**
+ * Change the recorder: `forbidden` or `not_found` when the write reaches no row. Its kind is what it was made as
+ * (`immutable` for another: src/topology/immutable.ts).
+ */
 export async function updateOutputRecorder(
   organisationId: string,
   outputId: string,
@@ -413,7 +420,7 @@ export async function updateOutputRecorder(
   const db = useDB();
   const [row] = await db
     .update(outputRecorders)
-    .set({ kind: changes.kind, params: changes.params })
+    .set({ params: changes.params ?? sql`${outputRecorders.params}` })
     .where(
       and(
         eq(outputRecorders.organisationId, organisationId),
@@ -428,6 +435,7 @@ export async function updateOutputRecorder(
       createdAt: outputRecorders.createdAt
     });
   if (!row) throw await unchanged(outputRecorders.id, recorderId);
+  checkImmutable(changes.kind, row.kind);
   return row;
 }
 

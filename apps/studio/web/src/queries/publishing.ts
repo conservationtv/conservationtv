@@ -90,12 +90,22 @@ export async function askToPublish(
   return result;
 }
 
-/** Where an encoder publishes a stream, and its key: made for it if need be, on the network it is on or the internet. */
+/** Where an encoder publishes: the network it is on (null for the internet), or the one gateway it sends to. */
+export interface EncoderPlace {
+  networkId: string | null;
+  gatewayId?: string;
+}
+
+/**
+ * Where an encoder publishes a stream, and its key: made for it if need be, on the network it is on or the internet,
+ * or at the gateway it names, such as an IRLrelays relay.
+ */
 export function useEnsureEncoder(organisationId: string, streamId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async (networkId: string | null) => {
-      const result = await api.organisations.streams.encoder.ensure.v1({ id: organisationId, streamId, networkId });
+    mutationFn: async ({ networkId, gatewayId }: EncoderPlace) => {
+      const parameters = { id: organisationId, streamId, networkId, gatewayId };
+      const result = await api.organisations.streams.encoder.ensure.v1(parameters);
       if (result instanceof Error) throw result;
       return result;
     },
