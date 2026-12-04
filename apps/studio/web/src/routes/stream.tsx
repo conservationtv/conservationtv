@@ -1,11 +1,8 @@
-import { Suspense, useState, type FC } from 'react';
+import { Suspense, type FC } from 'react';
 import { useSuspenseQueries } from '@tanstack/react-query';
 import { NetworkIcon, PlayIcon, RecordIcon, VideoCameraIcon, XIcon } from '@phosphor-icons/react';
-import { useLocation } from 'react-router';
 import { parseAsBoolean, useQueryState } from 'nuqs';
-import { z } from 'zod';
 import type { Camera, Device, Stream } from '@conservationtv/studio-sdk';
-import { Alert, AlertAction, AlertDescription, AlertTitle } from '@conservationtv/ui/components/alert';
 import { Button } from '@conservationtv/ui/components/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@conservationtv/ui/components/empty';
 import {
@@ -166,7 +163,6 @@ const StreamView: FC<StreamViewProps> = ({ streamId }) => {
           <PinButton label={stream.name} kind="stream" />
         </PageActions>
       </PageHeader>
-      <DeliveryFailureNote />
       <StreamTabs detail={detail} choices={choices} cameras={camerasQuery.data} planned={planned} />
     </>
   );
@@ -187,30 +183,6 @@ function planNamesOf(plan: Plan, devices: Device[], stream: Stream): PlanNames {
     ...stream.exposures.map(exposure => [exposure.id, gateways.get(exposure.gatewayId) ?? 'Unknown gateway'] as const)
   ]);
 }
-
-/** What the new-stream page passes on when a delivery it asked for was refused after the stream was made. */
-const DeliveryFailureSchema = z.object({ deliveryFailure: z.string() });
-type DeliveryFailure = z.output<typeof DeliveryFailureSchema>;
-
-/** Says which delivery the new-stream page couldn't make, and why, until it is dismissed or the page is left. */
-const DeliveryFailureNote: FC = () => {
-  const location = useLocation();
-  const [dismissed, setDismissed] = useState(false);
-  const parsed = DeliveryFailureSchema.safeParse(location.state);
-  if (!parsed.success || dismissed) return null;
-  const failure: DeliveryFailure = parsed.data;
-  return (
-    <Alert variant="destructive">
-      <AlertTitle>The stream was made, but not all of its deliveries</AlertTitle>
-      <AlertDescription>{failure.deliveryFailure} Add the rest from Configuration below.</AlertDescription>
-      <AlertAction>
-        <Button variant="ghost" size="icon-sm" aria-label="Dismiss" onClick={() => setDismissed(true)}>
-          <XIcon />
-        </Button>
-      </AlertAction>
-    </Alert>
-  );
-};
 
 /** An ID that names no stream of this organisation: deleted, or never one. */
 const StreamNotFound: FC = () => {

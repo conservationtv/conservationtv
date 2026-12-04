@@ -196,9 +196,6 @@
     "organisations.streams.connect": [
       1
     ],
-    "organisations.streams.encoder.ensure": [
-      1
-    ],
     "organisations.streams.exposures.publishing.get": [
       1
     ],
@@ -267,6 +264,9 @@
     "organisations.topology.get": [
       1,
       2
+    ],
+    "organisations.plan.propose": [
+      1
     ],
     "organisations.plan.get": [
       1

@@ -183,3 +183,29 @@ export const PlanSchema = z
   })
   .meta({ id: 'Plan' });
 export type Plan = z.output<typeof PlanSchema>;
+
+export const ProposedDeliverySchema = z
+  .object({
+    gatewayId: z.string().describe('The gateway the delivery is to.'),
+    feedGatewayId: z
+      .string()
+      .nullable()
+      .describe("The gateway of the proposed delivery that feeds it: null for one fed by the stream's origin."),
+    pinnedDeviceId: z.string().nullable().describe('The device pinned to carry it: null for one the plan chooses.')
+  })
+  .meta({ id: 'PlanProposedDelivery' });
+/** A delivery a stream would be made with. */
+export type ProposedDelivery = z.output<typeof ProposedDeliverySchema>;
+
+export const StreamProposalSchema = z
+  .object({
+    deliveries: z.array(ProposedDeliverySchema).describe('The deliveries, in the order they would be made.'),
+    legs: z
+      .array(LegSchema)
+      .describe(
+        "The plan's leg into each, were the stream made: each named by its gateway's ID, as it has no delivery yet."
+      )
+  })
+  .meta({ id: 'PlanStreamProposal' });
+/** What is proposed, and the plan's leg into each delivery of it, each named by its gateway's ID. */
+export type StreamProposal = z.output<typeof StreamProposalSchema>;

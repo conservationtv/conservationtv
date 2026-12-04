@@ -4,9 +4,10 @@
 import { recordOf } from '../../../api/src/gateways/index.ts';
 import type { Facts, GatewayFact, Origin } from '../../../api/src/plan/facts.ts';
 import { plan } from '../../../api/src/plan/plan.ts';
+import { proposeStream } from '../../../api/src/plan/propose.ts';
 import { planGateways, routes } from '../../../api/src/plan/routes.ts';
 import { BUILTIN_GATEWAY_ID } from './generate.ts';
-import type { PublishingGetV1Output } from '@conservationtv/studio-sdk/versions';
+import type { PlanProposeV1Input, PublishingGetV1Output } from '@conservationtv/studio-sdk/versions';
 import type { World } from './model.ts';
 
 interface Identified {
@@ -43,11 +44,17 @@ export function factsOf(world: World, organisationId: string): Facts {
     record: recordOf(id, kind, kind === 'irlrelays')
   }));
   const enabled = new Set(world.cameras.filter(camera => camera.state === 'enabled').map(camera => camera.id));
+  const networks = new Map(world.devices.map(device => [device.id, device.networkId]));
   const streams = [...world.streams].sort(byId).map(stream => {
     const origin: Origin =
       stream.sourceDeviceId === null
         ? { kind: 'publisher' }
-        : { kind: 'camera', deviceId: stream.sourceDeviceId, enabled: enabled.has(stream.sourceDeviceId) };
+        : {
+            kind: 'camera',
+            deviceId: stream.sourceDeviceId,
+            networkId: networks.get(stream.sourceDeviceId) ?? null,
+            enabled: enabled.has(stream.sourceDeviceId)
+          };
     const deliveries = [...stream.exposures].sort(oldestFirst).map(exposure => ({
       id: exposure.id,
       gatewayId: exposure.gatewayId,
@@ -112,4 +119,29 @@ export function publishingOf(world: World, streamId: string, exposureId: string)
     }
   ];
   return { ...publishing, encoders: true, admission: 'streamKey', key, servers };
+}
+
+/** A stream that is not made yet, as `organisations.plan.propose` is asked of it. */
+type StreamAsk = Omit<PlanProposeV1Input, 'id'>;
+
+/** What the stream asked for would be made with, as `organisations.plan.propose` answers it: the API's own proposal. */
+export function proposalOf(world: World, organisationId: string, ask: StreamAsk) {
+  const facts = factsOf(world, organisationId);
+  const sourceDeviceId = ask.sourceDeviceId ?? null;
+  const device = world.devices.find(candidate => candidate.id === sourceDeviceId);
+  const camera = world.cameras.find(candidate => candidate.id === sourceDeviceId);
+  const origin: Origin =
+    sourceDeviceId === null
+      ? { kind: 'publisher' }
+      : {
+          kind: 'camera',
+          deviceId: sourceDeviceId,
+          networkId: device?.networkId ?? null,
+          enabled: camera?.state === 'enabled'
+        };
+  return proposeStream(facts, {
+    origin,
+    gatewayIds: ask.gatewayIds ?? [],
+    publisherDeviceId: ask.publisherDeviceId ?? null
+  });
 }

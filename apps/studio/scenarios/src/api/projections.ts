@@ -23,6 +23,8 @@ import {
   type OrganisationListV1Output,
   type OutputListV2Output,
   type PlanGetV1Output,
+  type PlanProposeV1Output,
+  PlanProposeV1ParamsSchema,
   type PublishingGetV1Output,
   type ShowGetV2Output,
   type ShowListV2Output,
@@ -52,7 +54,7 @@ import { withStreamRenditions } from '../../../api/src/topology/renditions.ts';
 import { BUILTIN_GATEWAY_ID } from '../world/generate.ts';
 import { queryMetrics } from '../world/metrics.ts';
 import { focusOrganisation, type World } from '../world/model.ts';
-import { planOf, publishingOf } from '../world/plan.ts';
+import { planOf, proposalOf, publishingOf } from '../world/plan.ts';
 import { placedStreamsOf, showFactsOf, unreachableOf, type ShowSources } from '../world/shows.ts';
 
 // Each operation the mock API answers, as a selection from the world: `<operation ID>@<version>` to what the API's
@@ -101,6 +103,7 @@ export type ProjectedResponse =
   | OrganisationListV1Output
   | OutputListV2Output
   | PlanGetV1Output
+  | PlanProposeV1Output
   | PublishingGetV1Output
   | ShowGetV2Output
   | ShowListV2Output
@@ -113,6 +116,9 @@ export type Projection = (call: Call) => ProjectedResponse;
 
 /** A metrics query's body, as the contract has it: its parameters but the organisation, which is in the path. */
 const MetricQueryBodySchema = MetricQueryV1ParamsSchema.omit({ id: true });
+
+/** A stream proposal's body, as the contract has it: its parameters but the organisation, which is in the path. */
+const StreamAskBodySchema = PlanProposeV1ParamsSchema.omit({ id: true });
 
 const notFound = (what: string) => new ApiError(404, 'not_found', `No ${what} by that ID`);
 
@@ -356,6 +362,11 @@ export const PROJECTIONS = new Map(
     },
     'organisations.topology.get@2': (call): TopologyGetV2Output => topologyOf(scope(call)),
     'organisations.plan.get@1': (call): PlanGetV1Output => planOf(scope(call), call.params.id ?? ''),
+    'organisations.plan.propose@1': (call): PlanProposeV1Output => {
+      const body = StreamAskBodySchema.safeParse(call.body);
+      if (!body.success) throw new ApiError(400, 'invalid_request', body.error.message);
+      return proposalOf(scope(call), call.params.id ?? '', body.data);
+    },
     'organisations.status.get@1': (call): StatusGetV1Output => statusOf(scope(call)),
     'organisations.browser.ensure@1': unsimulated,
     'organisations.cameras.control.connect@1': unsimulated,

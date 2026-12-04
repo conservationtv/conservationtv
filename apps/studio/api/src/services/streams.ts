@@ -6,6 +6,7 @@ import { checkChain, checkExposureGateway, checkPublisher, checkUpstreamGateway 
 import { checkImmutable } from '../topology/immutable.ts';
 import type { ExposureParams, Settings } from '../topology/settings.ts';
 import { unchanged } from '../topology/transaction.ts';
+import type { ProposedDelivery } from '../plan/propose.ts';
 
 // An organisation's streams, each with the exposures that deliver it and the recorders that record them. The database's
 // composite foreign keys keep every reference inside one organisation, and stream; what they cannot check, an
@@ -133,6 +134,33 @@ export async function createStream(organisationId: string, payload: NewStream) {
     });
   if (row!.sourceDeviceId !== null) await checkSource(organisationId, row!.sourceDeviceId);
   return row!;
+}
+
+/**
+ * Create a stream with its deliveries, in the caller's one write: each proposed delivery (src/plan/propose.ts) in turn,
+ * fed by the exposure made for the one that feeds it. A delivery refused as `createExposure` refuses one refuses the
+ * stream with it, so a stream is never left with part of what was asked for.
+ */
+export async function createStreamDelivered(
+  organisationId: string,
+  payload: NewStream,
+  deliveries: readonly ProposedDelivery[]
+) {
+  const row = await createStream(organisationId, payload);
+  const made = new Map<string, string>();
+  const exposures = [];
+  for (const delivery of deliveries) {
+    const upstreamExposureId = delivery.feedGatewayId === null ? null : (made.get(delivery.feedGatewayId) ?? null);
+    const exposure = await createExposure(organisationId, row.id, {
+      gatewayId: delivery.gatewayId,
+      publisherDeviceId: delivery.pinnedDeviceId,
+      upstreamExposureId,
+      params: {}
+    });
+    made.set(delivery.gatewayId, exposure.id);
+    exposures.push(exposure);
+  }
+  return { ...row, exposures };
 }
 
 /**

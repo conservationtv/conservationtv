@@ -49,7 +49,7 @@ export function delivery(id: string, gatewayId: string, overrides: Partial<Deliv
 
 /** A camera's stream: its camera is switched on unless said otherwise. */
 export function cameraStream(id: string, deliveries: DeliveryFact[], enabled = true): StreamFact {
-  return { id, name: id, origin: { kind: 'camera', deviceId: `camera-${id}`, enabled }, deliveries };
+  return { id, name: id, origin: { kind: 'camera', deviceId: `camera-${id}`, networkId: 'hide', enabled }, deliveries };
 }
 
 /** A publisher's stream: pushed by a person's device or encoder. */

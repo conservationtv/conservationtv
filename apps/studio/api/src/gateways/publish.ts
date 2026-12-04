@@ -1,4 +1,3 @@
-import type { Protocol } from '@conservationtv/protocols';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { exposures, gateways, streams } from '../db/schema.ts';
 import { transaction, trustedTransaction, useDB } from '../db/transaction.ts';
@@ -6,13 +5,7 @@ import { ApiFailure } from '../errors.ts';
 import { useDevice } from '../middleware/device.ts';
 import { usePrincipal, useUser } from '../middleware/principal.ts';
 import { selectRegisteredProtocols } from '../services/gateway-endpoints.ts';
-import {
-  ensureStreamKey,
-  getStreamKey,
-  requireOwnStream,
-  requirePublisher,
-  selectBrowserUser
-} from '../services/publishing.ts';
+import { getStreamKey, requireOwnStream, requirePublisher, selectBrowserUser } from '../services/publishing.ts';
 import { checkExposureGateway } from '../topology/exposures.ts';
 import type { Settings } from '../topology/settings.ts';
 import { chooseIngest, type IngestCandidate } from './delivery.ts';
@@ -45,7 +38,7 @@ import {
 //
 // They are plumbing, made once and kept, so a URL an encoder saved keeps working. Then the publisher is given a
 // short-lived credential for the ingest at its gateway, as a reader is given one to read (`publishStream`), or, for an
-// encoder that only takes a URL, where to publish with the stream's key (`encoderIngest`).
+// encoder that only takes a URL, what to publish one of its deliveries with (`deliveryPublishing`), which makes nothing.
 //
 // Who publishes: a member with the right to (`streamPublisher`, which administrators hold), signed in, or their
 // browser's own device, signing as it, on their behalf. No other device publishes a pushed stream. A member's personal
@@ -69,13 +62,6 @@ export interface PublishLocation {
   organisationId: string;
   streamId: string;
 }
-
-/**
- * The protocols an encoder that only takes a URL can send, in the order a gateway is chosen by them: what OBS and
- * phones' streaming apps take, SRTLA and RIST last, which only a hosted relay is published to so far. The gateway
- * chosen offers each of its own that it has a server for (`encoder`).
- */
-const ENCODER_PROTOCOLS = ['rtmps', 'srt', 'rtmp', 'webrtc', 'srtla', 'rist'] as const satisfies readonly Protocol[];
 
 /** The member the caller publishes for: themselves, or the member whose browser's device signed. `forbidden` for any other device. */
 async function publishingUser(organisationId: string) {
@@ -294,26 +280,6 @@ export async function publishStream(location: PublishLocation, ask: PublishAsk) 
     served
   );
   return { exposureId, gatewayId: gateway.id, connection, made };
-}
-
-/**
- * Where an encoder that only takes a URL publishes the stream: its standing ingest at a gateway that admits an encoder
- * by the stream's key, on the network the member says it is on or the internet, or the one gateway they name, made if
- * need be; the key, read in the member's request session (made now if the stream has none); and, for each protocol the
- * gateway's servers are known for, what to paste. A gateway with addresses of its own, such as an IRLrelays relay, is
- * pasted those, and ignores the key. Members only, with the right to publish. `gateway_unavailable` when none of its
- * servers is known, as while no agent runs it.
- */
-export async function encoderIngest(location: PublishLocation, networkId: string | null, gatewayId?: string) {
-  const member = useUser();
-  const ask = { protocols: ENCODER_PROTOCOLS, networkId, gatewayId };
-  const { exposureId, gateway } = await ingestTarget(location, member.id, ask, 'encoder');
-  const { key, createdAt } = await transaction(() => ensureStreamKey(location.organisationId, location.streamId));
-  const provider = gatewayProvider(gateway.id, gateway.kind);
-  const request = { organisationId: location.organisationId, gatewayId: gateway.id, delivery: { id: exposureId }, key };
-  const servers: EncoderServer[] = provider.encoder ? await provider.encoder(request, gateway.settings) : [];
-  if (servers.length === 0) throw new ApiFailure('gateway_unavailable', { cause: 'No server of the gateway is known' });
-  return { exposureId, gatewayId: gateway.id, key, keyCreatedAt: createdAt, servers };
 }
 
 /** What someone outside the organisation publishes one delivery of a pushed stream with. */

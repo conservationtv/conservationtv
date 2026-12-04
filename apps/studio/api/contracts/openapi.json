@@ -1393,87 +1393,6 @@
           "createdAt"
         ]
       },
-      "Encoder": {
-        "type": "object",
-        "properties": {
-          "exposureId": {
-            "type": "string"
-          },
-          "gatewayId": {
-            "type": "string"
-          },
-          "key": {
-            "type": "string"
-          },
-          "keyCreatedAt": {
-            "type": "string"
-          },
-          "servers": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "protocol": {
-                  "type": "string",
-                  "enum": [
-                    "moq",
-                    "rtsp",
-                    "rtmp",
-                    "webrtc",
-                    "rtsps",
-                    "rtmps",
-                    "srt",
-                    "srtla",
-                    "rist",
-                    "hls"
-                  ]
-                },
-                "url": {
-                  "type": "string"
-                },
-                "fields": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "name": {
-                        "type": "string"
-                      },
-                      "label": {
-                        "type": "string"
-                      },
-                      "value": {
-                        "type": "string"
-                      },
-                      "secret": {
-                        "type": "boolean"
-                      }
-                    },
-                    "required": [
-                      "name",
-                      "label",
-                      "value",
-                      "secret"
-                    ]
-                  }
-                }
-              },
-              "required": [
-                "protocol",
-                "url",
-                "fields"
-              ]
-            }
-          }
-        },
-        "required": [
-          "exposureId",
-          "gatewayId",
-          "key",
-          "keyCreatedAt",
-          "servers"
-        ]
-      },
       "Publishing": {
         "type": "object",
         "properties": {
@@ -13008,7 +12927,7 @@
         "operationId": "organisations.streams.create",
         "x-operation-version": 2,
         "summary": "Create a stream",
-        "description": "Administrators only. Refused (`conflict`) for a `code` another of its streams has. With a `sourceDeviceId`, a camera (`invalid_reference` for any other device), it comes from that camera; with none it is pushed, by a browser or an encoder. Which it is cannot be changed later.",
+        "description": "Administrators only. Refused (`conflict`) for a `code` another of its streams has. With a `sourceDeviceId`, a camera (`invalid_reference` for any other device), it comes from that camera; with none it is pushed, by a browser or an encoder. Which it is cannot be changed later. With `gatewayIds`, it is made with a delivery to each, in one write: what feeds each and who is pinned to it are what `organisations.plan.propose` answers for the same ask, and a delivery that is refused, as `organisations.streams.exposures.create` would refuse it, refuses the stream with it. `publisherDeviceId` is the device a pushed stream is published by, pinned to the deliveries it feeds. The answer's `exposures` are the deliveries made, in the order they were.",
         "responses": {
           "201": {
             "description": "The new stream",
@@ -13017,6 +12936,55 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "exposures": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "gatewayId": {
+                            "type": "string"
+                          },
+                          "publisherDeviceId": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "upstreamExposureId": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "params": {
+                            "type": "object",
+                            "additionalProperties": {}
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "gatewayId",
+                          "publisherDeviceId",
+                          "upstreamExposureId",
+                          "params",
+                          "createdAt"
+                        ]
+                      }
+                    },
                     "id": {
                       "type": "string"
                     },
@@ -13048,6 +13016,7 @@
                     }
                   },
                   "required": [
+                    "exposures",
                     "id",
                     "name",
                     "code",
@@ -13181,6 +13150,42 @@
                       }
                     ],
                     "description": "The device the stream comes from, such as its camera, or null for none yet."
+                  },
+                  "gatewayIds": {
+                    "default": [],
+                    "description": "The gateways to deliver it to, in the order chosen: one that is not there is left out.",
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "conservationtv"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        }
+                      ],
+                      "description": "The gateway."
+                    }
+                  },
+                  "publisherDeviceId": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The device that publishes the exposure to its gateway, or null for whichever the system chooses."
                   }
                 },
                 "required": [
@@ -14031,172 +14036,12 @@
         ]
       }
     },
-    "/organisations/{id}/streams/{streamId}/encoder": {
-      "put": {
-        "operationId": "organisations.streams.encoder.ensure",
-        "x-operation-version": 1,
-        "summary": "Get where an encoder publishes a stream",
-        "description": "Members with the right to publish (`streamPublisher`, which administrators hold), for a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). What to paste into an encoder that only takes a URL, such as OBS or a phone's streaming app: for each protocol the chosen gateway's servers are known for (such as `rtmps`, `rtmp`, `webrtc` for WHIP, or `srt`), the whole `url`, and the `fields` an encoder that asks for them apart takes, in the order it asks, each with its `name` (`server`, `streamKey`, `bearerToken`, `streamId`, `passphrase`), what encoders call it (`label`), its `value`, and whether it is a `secret`. They carry the stream's `key`, made now if it has none, which lasts until it is replaced, or a secret of the gateway's own that follows it. The gateway is one that gives an encoder servers, chosen as `organisations.streams.connect` chooses one to publish to, from those on the network named as `networkId` (an encoder on site) and the internet's (null, the default), and the stream's exposure there is made if it has none, with one at conservation.tv the agent running it republishes to, for a gateway an agent runs; so the URL keeps working. A new one is served once the gateway's agent next asks for its configuration, within about half a minute. Naming `gatewayId` publishes to that gateway alone: for an IRLrelays relay, which is never chosen otherwise, its own addresses (`srtla`, `srt`, `rist`, `rtmp`), which ignore the key, with no onward hop; `in_use` (409) while it holds another stream.",
-        "responses": {
-          "200": {
-            "description": "Where an encoder publishes, and the key",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Encoder"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The request is malformed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No signed-in session was presented",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The account may see the stream but not publish it: only members holding `streamPublisher` do, which administrators hold",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "The resource does not exist or is not visible to this account",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "The stream comes from a source of its own, such as a camera (`not_pushed`), or the gateway named holds one exposure at a time and already holds another (`in_use`)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "412": {
-            "description": "The selected operation version is not served",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "No gateway that takes an encoder by the stream key is where the encoder says it is (the internet, or the network named), or none of its servers is known",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "The database is unavailable, or the gateway is not configured or cannot issue credentials right now",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-            },
-            "required": true,
-            "description": "The organisation."
-          },
-          {
-            "in": "path",
-            "name": "streamId",
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-            },
-            "required": true,
-            "description": "The stream."
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "networkId": {
-                    "default": null,
-                    "description": "The organisation's network the encoder publishes from, such as OBS on a site's own network, which reaches that network's gateways as well as the internet's; null (the default) for the internet alone.",
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "format": "uuid",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "gatewayId": {
-                    "description": "One of the organisation's gateways to publish to, and no other: how a singular one, such as an IRLrelays relay, is published to, which is never chosen otherwise. Absent to choose one as `networkId` says.",
-                    "type": "string",
-                    "format": "uuid",
-                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                  }
-                },
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "x-operation-versions": [
-          1
-        ]
-      }
-    },
     "/organisations/{id}/streams/{streamId}/exposures/{exposureId}/publishing": {
       "get": {
         "operationId": "organisations.streams.exposures.publishing.get",
         "x-operation-version": 1,
         "summary": "Read what an encoder publishes a delivery with",
-        "description": "Members with the right to publish (`streamPublisher`, which administrators hold), for a delivery of a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). What someone outside the organisation publishes this delivery with, as it stands: nothing is chosen and nothing is made, unlike `organisations.streams.encoder.ensure`. `encoders` is whether its gateway gives an encoder that only takes a URL anything to paste (false for one published to only from the studio, such as conservation.tv). `admission` is how the gateway admits one: by the stream's key (`streamKey`), or by addresses of its own that carry what admits them (`own`), as a hosted relay's do. `key` is the stream's, null while it has none (`organisations.streams.key.replace` makes one). `servers` is what to paste for each protocol the gateway's servers are known for, as `encoder.ensure` gives them: empty while the stream has no key a gateway that admits by one could use, or while none of the gateway's servers is known, as while no agent runs it.",
+        "description": "Members with the right to publish (`streamPublisher`, which administrators hold), for a delivery of a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). What someone outside the organisation publishes this delivery with, as it stands: nothing is chosen and nothing is made. `encoders` is whether its gateway gives an encoder that only takes a URL anything to paste (false for one published to only from the studio, such as conservation.tv). `admission` is how the gateway admits one: by the stream's key (`streamKey`), or by addresses of its own that carry what admits them (`own`), as a hosted relay's do. `key` is the stream's, null while it has none (`organisations.streams.key.replace` makes one). `servers` is what to paste for each protocol the gateway's servers are known for (such as `rtmps`, `rtmp`, `webrtc` for WHIP, or `srt`): the whole `url`, and the `fields` an encoder that asks for them apart takes, in the order it asks, each with its `name` (`server`, `streamKey`, `bearerToken`, `streamId`, `passphrase`), what encoders call it (`label`), its `value`, and whether it is a `secret`. Empty while the stream has no key a gateway that admits by one could use, or while none of the gateway's servers is known, as while no agent runs it.",
         "responses": {
           "200": {
             "description": "What an encoder publishes the delivery with",
@@ -14314,7 +14159,7 @@
         "operationId": "organisations.streams.key.replace",
         "x-operation-version": 1,
         "summary": "Replace a stream's key",
-        "description": "Members with the right to publish (`streamPublisher`, which administrators hold), for a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). A new key for encoders to publish the stream with, in place of any it had: an encoder with the old one is refused once the gateway's agent next asks for its configuration, within about half a minute, and one already publishing carries on until it reconnects. `organisations.streams.encoder.ensure` gives it with where to paste it.",
+        "description": "Members with the right to publish (`streamPublisher`, which administrators hold), for a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). A new key for encoders to publish the stream with, in place of any it had: an encoder with the old one is refused once the gateway's agent next asks for its configuration, within about half a minute, and one already publishing carries on until it reconnects. `organisations.streams.exposures.publishing.get` gives it with where to paste it, for each of the stream's deliveries.",
         "responses": {
           "200": {
             "description": "The new key",
@@ -14429,7 +14274,7 @@
         "operationId": "organisations.streams.key.delete",
         "x-operation-version": 1,
         "summary": "Remove a stream's key",
-        "description": "Members with the right to publish (`streamPublisher`, which administrators hold); a member's own stream (`organisations.streams.personal.ensure`) only for that member or an administrator (`forbidden` for anyone else). No encoder publishes the stream by a key from the gateway's agent's next configuration on, until `organisations.streams.encoder.ensure` makes another. `not_found` for a stream with none.",
+        "description": "Members with the right to publish (`streamPublisher`, which administrators hold); a member's own stream (`organisations.streams.personal.ensure`) only for that member or an administrator (`forbidden` for anyone else). No encoder publishes the stream by a key from the gateway's agent's next configuration on, until `organisations.streams.key.replace` makes another. `not_found` for a stream with none.",
         "responses": {
           "204": {
             "description": "Removed"
@@ -16802,6 +16647,405 @@
         "x-operation-versions": [
           1,
           2
+        ]
+      }
+    },
+    "/organisations/{id}/plan/proposals": {
+      "post": {
+        "operationId": "organisations.plan.propose",
+        "x-operation-version": 1,
+        "summary": "Propose a stream",
+        "description": "Members: what a stream would be made with, were it made now, and how the plan would move it. Nothing is written. Given where it would come from (`sourceDeviceId`, a camera, or null for one published to) and the gateways it would go to, `deliveries` is what `organisations.streams.create` makes for the same ask, in the order it makes them: a delivery at a gateway an agent of the organisation runs on a network is fed by the stream's origin; any other is fed by the first of those, if there is one, which that gateway's agent sends on, and otherwise by the origin, a camera's pinned to the active agent of the camera's network, the only device placed to pull it. A gateway that holds one signal is fed by the origin and never pinned. `publisherDeviceId` is pinned to the deliveries a published stream's origin feeds, but one at a gateway that holds one signal. `legs` is the plan's leg into each (`organisations.plan.get`), each named by its gateway's ID: who would carry and watch it, or why it could not run.",
+        "responses": {
+          "200": {
+            "description": "The proposal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deliveries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "gatewayId": {
+                            "type": "string"
+                          },
+                          "feedGatewayId": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "pinnedDeviceId": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "gatewayId",
+                          "feedGatewayId",
+                          "pinnedDeviceId"
+                        ]
+                      }
+                    },
+                    "legs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "signal": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "stream",
+                                  "programme"
+                                ]
+                              },
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "id"
+                            ]
+                          },
+                          "from": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "camera",
+                                  "publisher",
+                                  "delivery",
+                                  "programme"
+                                ]
+                              },
+                              "id": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "id"
+                            ]
+                          },
+                          "gatewayId": {
+                            "type": "string"
+                          },
+                          "carrier": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "device",
+                                      "external",
+                                      "agent"
+                                    ]
+                                  },
+                                  "id": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "id"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "hostAgentId": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "held": {
+                            "type": "boolean"
+                          },
+                          "accepts": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "moq",
+                                "rtsp",
+                                "rtmp",
+                                "webrtc",
+                                "rtsps",
+                                "rtmps",
+                                "srt",
+                                "srtla",
+                                "rist",
+                                "hls"
+                              ]
+                            }
+                          },
+                          "runs": {
+                            "type": "boolean"
+                          },
+                          "reasons": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "code": {
+                                  "type": "string",
+                                  "enum": [
+                                    "no_carrier",
+                                    "carrier_runs_no_gateway",
+                                    "camera_off",
+                                    "gateway_missing",
+                                    "gateway_accepts_nothing",
+                                    "feed_missing",
+                                    "feed_not_running",
+                                    "feed_carried_elsewhere",
+                                    "publisher_needs_own_gateway",
+                                    "no_agent"
+                                  ]
+                                },
+                                "about": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "code",
+                                "about"
+                              ]
+                            }
+                          },
+                          "observer": {
+                            "type": "object",
+                            "properties": {
+                              "means": {
+                                "type": "string",
+                                "enum": [
+                                  "stats",
+                                  "hostAgent",
+                                  "statsPage",
+                                  "none",
+                                  "carrier"
+                                ]
+                              },
+                              "agentId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "means",
+                              "agentId"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "signal",
+                          "from",
+                          "gatewayId",
+                          "carrier",
+                          "hostAgentId",
+                          "held",
+                          "accepts",
+                          "runs",
+                          "reasons",
+                          "observer"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "deliveries",
+                    "legs"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session was presented",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or is not visible to this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The selected operation version is not served",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "required": true,
+            "description": "The organisation."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sourceDeviceId": {
+                    "default": null,
+                    "description": "The camera the stream would come from: null for one published to.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "gatewayIds": {
+                    "default": [],
+                    "description": "The gateways to deliver it to, in the order chosen: one that is not there is left out.",
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "conservationtv"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        }
+                      ],
+                      "description": "The gateway."
+                    }
+                  },
+                  "publisherDeviceId": {
+                    "default": null,
+                    "description": "The device a stream that is published to would be published by: null for whoever is given what to send to.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "x-operation-versions": [
+          1
         ]
       }
     },
@@ -41852,6 +42096,55 @@
           "Stream": {
             "type": "object",
             "properties": {
+              "exposures": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "gatewayId": {
+                      "type": "string"
+                    },
+                    "publisherDeviceId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "upstreamExposureId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "gatewayId",
+                    "publisherDeviceId",
+                    "upstreamExposureId",
+                    "params",
+                    "createdAt"
+                  ]
+                }
+              },
               "id": {
                 "type": "string"
               },
@@ -41883,6 +42176,7 @@
               }
             },
             "required": [
+              "exposures",
               "id",
               "name",
               "code",
@@ -41898,7 +42192,7 @@
             "operationId": "organisations.streams.create",
             "x-operation-version": 2,
             "summary": "Create a stream",
-            "description": "Administrators only. Refused (`conflict`) for a `code` another of its streams has. With a `sourceDeviceId`, a camera (`invalid_reference` for any other device), it comes from that camera; with none it is pushed, by a browser or an encoder. Which it is cannot be changed later.",
+            "description": "Administrators only. Refused (`conflict`) for a `code` another of its streams has. With a `sourceDeviceId`, a camera (`invalid_reference` for any other device), it comes from that camera; with none it is pushed, by a browser or an encoder. Which it is cannot be changed later. With `gatewayIds`, it is made with a delivery to each, in one write: what feeds each and who is pinned to it are what `organisations.plan.propose` answers for the same ask, and a delivery that is refused, as `organisations.streams.exposures.create` would refuse it, refuses the stream with it. `publisherDeviceId` is the device a pushed stream is published by, pinned to the deliveries it feeds. The answer's `exposures` are the deliveries made, in the order they were.",
             "responses": {
               "201": {
                 "description": "The new stream",
@@ -42043,6 +42337,42 @@
                           }
                         ],
                         "description": "The device the stream comes from, such as its camera, or null for none yet."
+                      },
+                      "gatewayIds": {
+                        "default": [],
+                        "description": "The gateways to deliver it to, in the order chosen: one that is not there is left out.",
+                        "maxItems": 20,
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "conservationtv"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            }
+                          ],
+                          "description": "The gateway."
+                        }
+                      },
+                      "publisherDeviceId": {
+                        "default": null,
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The device that publishes the exposure to its gateway, or null for whichever the system chooses."
                       }
                     },
                     "required": [
@@ -43619,295 +43949,6 @@
               "error_description"
             ]
           },
-          "Encoder": {
-            "type": "object",
-            "properties": {
-              "exposureId": {
-                "type": "string"
-              },
-              "gatewayId": {
-                "type": "string"
-              },
-              "key": {
-                "type": "string"
-              },
-              "keyCreatedAt": {
-                "type": "string"
-              },
-              "servers": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "protocol": {
-                      "type": "string",
-                      "enum": [
-                        "moq",
-                        "rtsp",
-                        "rtmp",
-                        "webrtc",
-                        "rtsps",
-                        "rtmps",
-                        "srt",
-                        "srtla",
-                        "rist",
-                        "hls"
-                      ]
-                    },
-                    "url": {
-                      "type": "string"
-                    },
-                    "fields": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "name": {
-                            "type": "string"
-                          },
-                          "label": {
-                            "type": "string"
-                          },
-                          "value": {
-                            "type": "string"
-                          },
-                          "secret": {
-                            "type": "boolean"
-                          }
-                        },
-                        "required": [
-                          "name",
-                          "label",
-                          "value",
-                          "secret"
-                        ]
-                      }
-                    }
-                  },
-                  "required": [
-                    "protocol",
-                    "url",
-                    "fields"
-                  ]
-                }
-              }
-            },
-            "required": [
-              "exposureId",
-              "gatewayId",
-              "key",
-              "keyCreatedAt",
-              "servers"
-            ]
-          }
-        }
-      },
-      "paths": {
-        "/organisations/{id}/streams/{streamId}/encoder": {
-          "put": {
-            "operationId": "organisations.streams.encoder.ensure",
-            "x-operation-version": 1,
-            "summary": "Get where an encoder publishes a stream",
-            "description": "Members with the right to publish (`streamPublisher`, which administrators hold), for a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). What to paste into an encoder that only takes a URL, such as OBS or a phone's streaming app: for each protocol the chosen gateway's servers are known for (such as `rtmps`, `rtmp`, `webrtc` for WHIP, or `srt`), the whole `url`, and the `fields` an encoder that asks for them apart takes, in the order it asks, each with its `name` (`server`, `streamKey`, `bearerToken`, `streamId`, `passphrase`), what encoders call it (`label`), its `value`, and whether it is a `secret`. They carry the stream's `key`, made now if it has none, which lasts until it is replaced, or a secret of the gateway's own that follows it. The gateway is one that gives an encoder servers, chosen as `organisations.streams.connect` chooses one to publish to, from those on the network named as `networkId` (an encoder on site) and the internet's (null, the default), and the stream's exposure there is made if it has none, with one at conservation.tv the agent running it republishes to, for a gateway an agent runs; so the URL keeps working. A new one is served once the gateway's agent next asks for its configuration, within about half a minute. Naming `gatewayId` publishes to that gateway alone: for an IRLrelays relay, which is never chosen otherwise, its own addresses (`srtla`, `srt`, `rist`, `rtmp`), which ignore the key, with no onward hop; `in_use` (409) while it holds another stream.",
-            "responses": {
-              "200": {
-                "description": "Where an encoder publishes, and the key",
-                "content": {
-                  "application/json": {
-                    "schema": {
-                      "$ref": "#/components/schemas/Encoder"
-                    }
-                  }
-                }
-              },
-              "400": {
-                "description": "The request is malformed",
-                "content": {
-                  "application/json": {
-                    "schema": {
-                      "$ref": "#/components/schemas/Error"
-                    }
-                  }
-                }
-              },
-              "401": {
-                "description": "No signed-in session was presented",
-                "content": {
-                  "application/json": {
-                    "schema": {
-                      "$ref": "#/components/schemas/Error"
-                    }
-                  }
-                }
-              },
-              "403": {
-                "description": "The account may see the stream but not publish it: only members holding `streamPublisher` do, which administrators hold",
-                "content": {
-                  "application/json": {
-                    "schema": {
-                      "$ref": "#/components/schemas/Error"
-                    }
-                  }
-                }
-              },
-              "404": {
-                "description": "The resource does not exist or is not visible to this account",
-                "content": {
-                  "application/json": {
-                    "schema": {
-                      "$ref": "#/components/schemas/Error"
-                    }
-                  }
-                }
-              },
-              "409": {
-                "description": "The stream comes from a source of its own, such as a camera (`not_pushed`), or the gateway named holds one exposure at a time and already holds another (`in_use`)",
-                "content": {
-                  "application/json": {
-                    "schema": {
-                      "$ref": "#/components/schemas/Error"
-                    }
-                  }
-                }
-              },
-              "412": {
-                "description": "The selected operation version is not served",
-                "content": {
-                  "application/json": {
-                    "schema": {
-                      "$ref": "#/components/schemas/Error"
-                    }
-                  }
-                }
-              },
-              "422": {
-                "description": "No gateway that takes an encoder by the stream key is where the encoder says it is (the internet, or the network named), or none of its servers is known",
-                "content": {
-                  "application/json": {
-                    "schema": {
-                      "$ref": "#/components/schemas/Error"
-                    }
-                  }
-                }
-              },
-              "503": {
-                "description": "The database is unavailable, or the gateway is not configured or cannot issue credentials right now",
-                "content": {
-                  "application/json": {
-                    "schema": {
-                      "$ref": "#/components/schemas/Error"
-                    }
-                  }
-                }
-              }
-            },
-            "parameters": [
-              {
-                "in": "path",
-                "name": "id",
-                "schema": {
-                  "type": "string",
-                  "format": "uuid",
-                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                },
-                "required": true,
-                "description": "The organisation."
-              },
-              {
-                "in": "path",
-                "name": "streamId",
-                "schema": {
-                  "type": "string",
-                  "format": "uuid",
-                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                },
-                "required": true,
-                "description": "The stream."
-              },
-              {
-                "in": "header",
-                "name": "Operation-Version",
-                "required": true,
-                "description": "Selects this immutable operation contract.",
-                "schema": {
-                  "type": "string",
-                  "const": "1"
-                }
-              }
-            ],
-            "requestBody": {
-              "required": true,
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "properties": {
-                      "networkId": {
-                        "default": null,
-                        "description": "The organisation's network the encoder publishes from, such as OBS on a site's own network, which reaches that network's gateways as well as the internet's; null (the default) for the internet alone.",
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "format": "uuid",
-                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "gatewayId": {
-                        "description": "One of the organisation's gateways to publish to, and no other: how a singular one, such as an IRLrelays relay, is published to, which is never chosen otherwise. Absent to choose one as `networkId` says.",
-                        "type": "string",
-                        "format": "uuid",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                      }
-                    },
-                    "additionalProperties": false
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "openapi": "3.1.0",
-      "info": {
-        "title": "Studio API",
-        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
-        "version": "0.1.0"
-      },
-      "components": {
-        "responses": {
-          "InvalidRequest": {
-            "description": "The request is invalid",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        },
-        "schemas": {
-          "Error": {
-            "type": "object",
-            "properties": {
-              "error": {
-                "type": "string"
-              },
-              "error_description": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "error",
-              "error_description"
-            ]
-          },
           "Publishing": {
             "type": "object",
             "properties": {
@@ -44023,7 +44064,7 @@
             "operationId": "organisations.streams.exposures.publishing.get",
             "x-operation-version": 1,
             "summary": "Read what an encoder publishes a delivery with",
-            "description": "Members with the right to publish (`streamPublisher`, which administrators hold), for a delivery of a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). What someone outside the organisation publishes this delivery with, as it stands: nothing is chosen and nothing is made, unlike `organisations.streams.encoder.ensure`. `encoders` is whether its gateway gives an encoder that only takes a URL anything to paste (false for one published to only from the studio, such as conservation.tv). `admission` is how the gateway admits one: by the stream's key (`streamKey`), or by addresses of its own that carry what admits them (`own`), as a hosted relay's do. `key` is the stream's, null while it has none (`organisations.streams.key.replace` makes one). `servers` is what to paste for each protocol the gateway's servers are known for, as `encoder.ensure` gives them: empty while the stream has no key a gateway that admits by one could use, or while none of the gateway's servers is known, as while no agent runs it.",
+            "description": "Members with the right to publish (`streamPublisher`, which administrators hold), for a delivery of a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). What someone outside the organisation publishes this delivery with, as it stands: nothing is chosen and nothing is made. `encoders` is whether its gateway gives an encoder that only takes a URL anything to paste (false for one published to only from the studio, such as conservation.tv). `admission` is how the gateway admits one: by the stream's key (`streamKey`), or by addresses of its own that carry what admits them (`own`), as a hosted relay's do. `key` is the stream's, null while it has none (`organisations.streams.key.replace` makes one). `servers` is what to paste for each protocol the gateway's servers are known for (such as `rtmps`, `rtmp`, `webrtc` for WHIP, or `srt`): the whole `url`, and the `fields` an encoder that asks for them apart takes, in the order it asks, each with its `name` (`server`, `streamKey`, `bearerToken`, `streamId`, `passphrase`), what encoders call it (`label`), its `value`, and whether it is a `secret`. Empty while the stream has no key a gateway that admits by one could use, or while none of the gateway's servers is known, as while no agent runs it.",
             "responses": {
               "200": {
                 "description": "What an encoder publishes the delivery with",
@@ -44204,7 +44245,7 @@
             "operationId": "organisations.streams.key.replace",
             "x-operation-version": 1,
             "summary": "Replace a stream's key",
-            "description": "Members with the right to publish (`streamPublisher`, which administrators hold), for a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). A new key for encoders to publish the stream with, in place of any it had: an encoder with the old one is refused once the gateway's agent next asks for its configuration, within about half a minute, and one already publishing carries on until it reconnects. `organisations.streams.encoder.ensure` gives it with where to paste it.",
+            "description": "Members with the right to publish (`streamPublisher`, which administrators hold), for a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). A new key for encoders to publish the stream with, in place of any it had: an encoder with the old one is refused once the gateway's agent next asks for its configuration, within about half a minute, and one already publishing carries on until it reconnects. `organisations.streams.exposures.publishing.get` gives it with where to paste it, for each of the stream's deliveries.",
             "responses": {
               "200": {
                 "description": "The new key",
@@ -44369,7 +44410,7 @@
             "operationId": "organisations.streams.key.delete",
             "x-operation-version": 1,
             "summary": "Remove a stream's key",
-            "description": "Members with the right to publish (`streamPublisher`, which administrators hold); a member's own stream (`organisations.streams.personal.ensure`) only for that member or an administrator (`forbidden` for anyone else). No encoder publishes the stream by a key from the gateway's agent's next configuration on, until `organisations.streams.encoder.ensure` makes another. `not_found` for a stream with none.",
+            "description": "Members with the right to publish (`streamPublisher`, which administrators hold); a member's own stream (`organisations.streams.personal.ensure`) only for that member or an administrator (`forbidden` for anyone else). No encoder publishes the stream by a key from the gateway's agent's next configuration on, until `organisations.streams.key.replace` makes another. `not_found` for a stream with none.",
             "responses": {
               "204": {
                 "description": "Removed"
@@ -52986,6 +53027,456 @@
                 }
               }
             ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "Plan": {
+            "type": "object",
+            "properties": {
+              "deliveries": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "gatewayId": {
+                      "type": "string"
+                    },
+                    "feedGatewayId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "pinnedDeviceId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "gatewayId",
+                    "feedGatewayId",
+                    "pinnedDeviceId"
+                  ]
+                }
+              },
+              "legs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "signal": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "stream",
+                            "programme"
+                          ]
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "id"
+                      ]
+                    },
+                    "from": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "camera",
+                            "publisher",
+                            "delivery",
+                            "programme"
+                          ]
+                        },
+                        "id": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "id"
+                      ]
+                    },
+                    "gatewayId": {
+                      "type": "string"
+                    },
+                    "carrier": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "device",
+                                "external",
+                                "agent"
+                              ]
+                            },
+                            "id": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "hostAgentId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "held": {
+                      "type": "boolean"
+                    },
+                    "accepts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "moq",
+                          "rtsp",
+                          "rtmp",
+                          "webrtc",
+                          "rtsps",
+                          "rtmps",
+                          "srt",
+                          "srtla",
+                          "rist",
+                          "hls"
+                        ]
+                      }
+                    },
+                    "runs": {
+                      "type": "boolean"
+                    },
+                    "reasons": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "no_carrier",
+                              "carrier_runs_no_gateway",
+                              "camera_off",
+                              "gateway_missing",
+                              "gateway_accepts_nothing",
+                              "feed_missing",
+                              "feed_not_running",
+                              "feed_carried_elsewhere",
+                              "publisher_needs_own_gateway",
+                              "no_agent"
+                            ]
+                          },
+                          "about": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "about"
+                        ]
+                      }
+                    },
+                    "observer": {
+                      "type": "object",
+                      "properties": {
+                        "means": {
+                          "type": "string",
+                          "enum": [
+                            "stats",
+                            "hostAgent",
+                            "statsPage",
+                            "none",
+                            "carrier"
+                          ]
+                        },
+                        "agentId": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "means",
+                        "agentId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "signal",
+                    "from",
+                    "gatewayId",
+                    "carrier",
+                    "hostAgentId",
+                    "held",
+                    "accepts",
+                    "runs",
+                    "reasons",
+                    "observer"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "deliveries",
+              "legs"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/organisations/{id}/plan/proposals": {
+          "post": {
+            "operationId": "organisations.plan.propose",
+            "x-operation-version": 1,
+            "summary": "Propose a stream",
+            "description": "Members: what a stream would be made with, were it made now, and how the plan would move it. Nothing is written. Given where it would come from (`sourceDeviceId`, a camera, or null for one published to) and the gateways it would go to, `deliveries` is what `organisations.streams.create` makes for the same ask, in the order it makes them: a delivery at a gateway an agent of the organisation runs on a network is fed by the stream's origin; any other is fed by the first of those, if there is one, which that gateway's agent sends on, and otherwise by the origin, a camera's pinned to the active agent of the camera's network, the only device placed to pull it. A gateway that holds one signal is fed by the origin and never pinned. `publisherDeviceId` is pinned to the deliveries a published stream's origin feeds, but one at a gateway that holds one signal. `legs` is the plan's leg into each (`organisations.plan.get`), each named by its gateway's ID: who would carry and watch it, or why it could not run.",
+            "responses": {
+              "200": {
+                "description": "The proposal",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Plan"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "No signed-in session was presented",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "404": {
+                "description": "The resource does not exist or is not visible to this account",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "The database is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "path",
+                "name": "id",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The organisation."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "1"
+                }
+              }
+            ],
+            "requestBody": {
+              "required": true,
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "sourceDeviceId": {
+                        "default": null,
+                        "description": "The camera the stream would come from: null for one published to.",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "gatewayIds": {
+                        "default": [],
+                        "description": "The gateways to deliver it to, in the order chosen: one that is not there is left out.",
+                        "maxItems": 20,
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "conservationtv"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            }
+                          ],
+                          "description": "The gateway."
+                        }
+                      },
+                      "publisherDeviceId": {
+                        "default": null,
+                        "description": "The device a stream that is published to would be published by: null for whoever is given what to send to.",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
           }
         }
       }

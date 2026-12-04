@@ -324,23 +324,6 @@ export type Personal = {
     createdAt: string;
 };
 
-export type Encoder = {
-    exposureId: string;
-    gatewayId: string;
-    key: string;
-    keyCreatedAt: string;
-    servers: Array<{
-        protocol: 'moq' | 'rtsp' | 'rtmp' | 'webrtc' | 'rtsps' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls';
-        url: string;
-        fields: Array<{
-            name: string;
-            label: string;
-            value: string;
-            secret: boolean;
-        }>;
-    }>;
-};
-
 export type Publishing = {
     exposureId: string;
     gatewayId: string;
@@ -4433,6 +4416,14 @@ export type PostOrganisationsByIdStreamsData = {
          * The device the stream comes from, such as its camera, or null for none yet.
          */
         sourceDeviceId?: string | null;
+        /**
+         * The gateway.
+         */
+        gatewayIds?: Array<'conservationtv' | string>;
+        /**
+         * The device that publishes the exposure to its gateway, or null for whichever the system chooses.
+         */
+        publisherDeviceId?: string | null;
     };
     path: {
         /**
@@ -4482,6 +4473,16 @@ export type PostOrganisationsByIdStreamsResponses = {
      * The new stream
      */
     201: {
+        exposures: Array<{
+            id: string;
+            gatewayId: string;
+            publisherDeviceId: string | null;
+            upstreamExposureId: string | null;
+            params: {
+                [key: string]: unknown;
+            };
+            createdAt: string;
+        }>;
         id: string;
         name: string;
         code: string | null;
@@ -4863,77 +4864,6 @@ export type PostOrganisationsByIdStreamsByStreamIdConnectionsResponses = {
 };
 
 export type PostOrganisationsByIdStreamsByStreamIdConnectionsResponse = PostOrganisationsByIdStreamsByStreamIdConnectionsResponses[keyof PostOrganisationsByIdStreamsByStreamIdConnectionsResponses];
-
-export type PutOrganisationsByIdStreamsByStreamIdEncoderData = {
-    body: {
-        /**
-         * The organisation's network the encoder publishes from, such as OBS on a site's own network, which reaches that network's gateways as well as the internet's; null (the default) for the internet alone.
-         */
-        networkId?: string | null;
-        /**
-         * One of the organisation's gateways to publish to, and no other: how a singular one, such as an IRLrelays relay, is published to, which is never chosen otherwise. Absent to choose one as `networkId` says.
-         */
-        gatewayId?: string;
-    };
-    path: {
-        /**
-         * The organisation.
-         */
-        id: string;
-        /**
-         * The stream.
-         */
-        streamId: string;
-    };
-    query?: never;
-    url: '/organisations/{id}/streams/{streamId}/encoder';
-};
-
-export type PutOrganisationsByIdStreamsByStreamIdEncoderErrors = {
-    /**
-     * The request is malformed
-     */
-    400: Error;
-    /**
-     * No signed-in session was presented
-     */
-    401: Error;
-    /**
-     * The account may see the stream but not publish it: only members holding `streamPublisher` do, which administrators hold
-     */
-    403: Error;
-    /**
-     * The resource does not exist or is not visible to this account
-     */
-    404: Error;
-    /**
-     * The stream comes from a source of its own, such as a camera (`not_pushed`), or the gateway named holds one exposure at a time and already holds another (`in_use`)
-     */
-    409: Error;
-    /**
-     * The selected operation version is not served
-     */
-    412: Error;
-    /**
-     * No gateway that takes an encoder by the stream key is where the encoder says it is (the internet, or the network named), or none of its servers is known
-     */
-    422: Error;
-    /**
-     * The database is unavailable, or the gateway is not configured or cannot issue credentials right now
-     */
-    503: Error;
-};
-
-export type PutOrganisationsByIdStreamsByStreamIdEncoderError = PutOrganisationsByIdStreamsByStreamIdEncoderErrors[keyof PutOrganisationsByIdStreamsByStreamIdEncoderErrors];
-
-export type PutOrganisationsByIdStreamsByStreamIdEncoderResponses = {
-    /**
-     * Where an encoder publishes, and the key
-     */
-    200: Encoder;
-};
-
-export type PutOrganisationsByIdStreamsByStreamIdEncoderResponse = PutOrganisationsByIdStreamsByStreamIdEncoderResponses[keyof PutOrganisationsByIdStreamsByStreamIdEncoderResponses];
 
 export type GetOrganisationsByIdStreamsByStreamIdExposuresByExposureIdPublishingData = {
     body?: never;
@@ -6132,6 +6062,99 @@ export type GetOrganisationsByIdTopologyResponses = {
 };
 
 export type GetOrganisationsByIdTopologyResponse = GetOrganisationsByIdTopologyResponses[keyof GetOrganisationsByIdTopologyResponses];
+
+export type PostOrganisationsByIdPlanProposalsData = {
+    body: {
+        /**
+         * The camera the stream would come from: null for one published to.
+         */
+        sourceDeviceId?: string | null;
+        /**
+         * The gateway.
+         */
+        gatewayIds?: Array<'conservationtv' | string>;
+        /**
+         * The device a stream that is published to would be published by: null for whoever is given what to send to.
+         */
+        publisherDeviceId?: string | null;
+    };
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/plan/proposals';
+};
+
+export type PostOrganisationsByIdPlanProposalsErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type PostOrganisationsByIdPlanProposalsError = PostOrganisationsByIdPlanProposalsErrors[keyof PostOrganisationsByIdPlanProposalsErrors];
+
+export type PostOrganisationsByIdPlanProposalsResponses = {
+    /**
+     * The proposal
+     */
+    200: {
+        deliveries: Array<{
+            gatewayId: string;
+            feedGatewayId: string | null;
+            pinnedDeviceId: string | null;
+        }>;
+        legs: Array<{
+            id: string;
+            signal: {
+                kind: 'stream' | 'programme';
+                id: string;
+            };
+            from: {
+                kind: 'camera' | 'publisher' | 'delivery' | 'programme';
+                id: string | null;
+            };
+            gatewayId: string;
+            carrier: {
+                kind: 'device' | 'external' | 'agent';
+                id: string | null;
+            } | null;
+            hostAgentId: string | null;
+            held: boolean;
+            accepts: Array<'moq' | 'rtsp' | 'rtmp' | 'webrtc' | 'rtsps' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls'>;
+            runs: boolean;
+            reasons: Array<{
+                code: 'no_carrier' | 'carrier_runs_no_gateway' | 'camera_off' | 'gateway_missing' | 'gateway_accepts_nothing' | 'feed_missing' | 'feed_not_running' | 'feed_carried_elsewhere' | 'publisher_needs_own_gateway' | 'no_agent';
+                about: string | null;
+            }>;
+            observer: {
+                means: 'stats' | 'hostAgent' | 'statsPage' | 'none' | 'carrier';
+                agentId: string | null;
+            };
+        }>;
+    };
+};
+
+export type PostOrganisationsByIdPlanProposalsResponse = PostOrganisationsByIdPlanProposalsResponses[keyof PostOrganisationsByIdPlanProposalsResponses];
 
 export type GetOrganisationsByIdPlanData = {
     body?: never;

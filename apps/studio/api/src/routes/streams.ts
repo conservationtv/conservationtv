@@ -5,7 +5,7 @@ import { createMiddleware } from 'hono/factory';
 import { describeRoute } from 'hono-openapi';
 import { z } from 'zod';
 import { connectExposure, connectStream } from '../gateways/connect.ts';
-import { deliveryPublishing, encoderIngest, publishStream } from '../gateways/publish.ts';
+import { deliveryPublishing, publishStream } from '../gateways/publish.ts';
 import { liveExposures } from '../gateways/live.ts';
 import { ConnectionActionSchema } from '../gateways/provider.ts';
 import { transaction, trustedTransaction } from '../db/transaction.ts';
@@ -18,6 +18,7 @@ import {
   createExposure,
   createRecorder,
   createStream,
+  createStreamDelivered,
   deleteExposure,
   deleteRecorder,
   deleteStream,
@@ -41,6 +42,7 @@ import {
 import { PERSONAL_DEVICES } from '../topology/personal-devices.ts';
 import { ExposureParamsSchema, SettingsSchema } from '../topology/settings.ts';
 import { GatewayIdSchema } from './gateways.ts';
+import { ProposedGatewaysSchema, proposeFor } from './plan.ts';
 import {
   conflict,
   connectionRefused,
@@ -55,11 +57,9 @@ import {
   invalidReference,
   invalidRequest,
   noCaller,
-  noIngest,
   notFound,
   notPublisher,
   notPushed,
-  notPushedOrGatewayHeld,
   operationVersion,
   unauthenticated,
   streamConnectionRefused,
@@ -320,7 +320,7 @@ export default new Hono()
       ...operationVersion(2),
       summary: 'Create a stream',
       description:
-        'Administrators only. Refused (`conflict`) for a `code` another of its streams has. With a `sourceDeviceId`, a camera (`invalid_reference` for any other device), it comes from that camera; with none it is pushed, by a browser or an encoder. Which it is cannot be changed later.',
+        "Administrators only. Refused (`conflict`) for a `code` another of its streams has. With a `sourceDeviceId`, a camera (`invalid_reference` for any other device), it comes from that camera; with none it is pushed, by a browser or an encoder. Which it is cannot be changed later. With `gatewayIds`, it is made with a delivery to each, in one write: what feeds each and who is pinned to it are what `organisations.plan.propose` answers for the same ask, and a delivery that is refused, as `organisations.streams.exposures.create` would refuse it, refuses the stream with it. `publisherDeviceId` is the device a pushed stream is published by, pinned to the deliveries it feeds. The answer's `exposures` are the deliveries made, in the order they were.",
       responses: {
         201: { description: 'The new stream' },
         400: invalidRequest,
@@ -340,13 +340,18 @@ export default new Hono()
       z.strictObject({
         name: StreamNameSchema,
         code: StreamCodeSchema.default(null),
-        sourceDeviceId: SourceDeviceSchema.default(null)
+        sourceDeviceId: SourceDeviceSchema.default(null),
+        gatewayIds: ProposedGatewaysSchema,
+        publisherDeviceId: PublisherDeviceSchema.default(null)
       })
     ),
     async c => {
       const { id } = c.req.valid('param');
-      const body = c.req.valid('json');
-      const row = await transaction(() => createStream(id, body));
+      const { gatewayIds, publisherDeviceId, ...stream } = c.req.valid('json');
+      const ask = { sourceDeviceId: stream.sourceDeviceId, gatewayIds, publisherDeviceId };
+      // What it is made with is decided from the whole topology before anything is written: the write is the member's.
+      const deliveries = gatewayIds.length === 0 ? [] : (await proposeFor(id, ask)).deliveries;
+      const row = await transaction(() => createStreamDelivered(id, stream, deliveries));
       c.header('Cache-Control', 'no-store');
       return c.json(row, 201);
     }
@@ -576,38 +581,6 @@ export default new Hono()
       return c.json(published, 200);
     }
   )
-  .put(
-    '/:streamId/encoder',
-    describeRoute({
-      operationId: 'organisations.streams.encoder.ensure',
-      ...operationVersion(1),
-      summary: 'Get where an encoder publishes a stream',
-      description:
-        "Members with the right to publish (`streamPublisher`, which administrators hold), for a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). What to paste into an encoder that only takes a URL, such as OBS or a phone's streaming app: for each protocol the chosen gateway's servers are known for (such as `rtmps`, `rtmp`, `webrtc` for WHIP, or `srt`), the whole `url`, and the `fields` an encoder that asks for them apart takes, in the order it asks, each with its `name` (`server`, `streamKey`, `bearerToken`, `streamId`, `passphrase`), what encoders call it (`label`), its `value`, and whether it is a `secret`. They carry the stream's `key`, made now if it has none, which lasts until it is replaced, or a secret of the gateway's own that follows it. The gateway is one that gives an encoder servers, chosen as `organisations.streams.connect` chooses one to publish to, from those on the network named as `networkId` (an encoder on site) and the internet's (null, the default), and the stream's exposure there is made if it has none, with one at conservation.tv the agent running it republishes to, for a gateway an agent runs; so the URL keeps working. A new one is served once the gateway's agent next asks for its configuration, within about half a minute. Naming `gatewayId` publishes to that gateway alone: for an IRLrelays relay, which is never chosen otherwise, its own addresses (`srtla`, `srt`, `rist`, `rtmp`), which ignore the key, with no onward hop; `in_use` (409) while it holds another stream.",
-      responses: {
-        200: { description: 'Where an encoder publishes, and the key' },
-        400: invalidRequest,
-        401: unauthenticated,
-        403: notPublisher,
-        404: notFound,
-        409: notPushedOrGatewayHeld,
-        412: versionMismatch,
-        422: noIngest,
-        503: gatewayUnavailable
-      }
-    }),
-    requirePrincipal,
-    audited('secrets'),
-    validator('param', StreamParamsSchema),
-    validator('json', z.strictObject({ networkId: EncoderNetworkSchema, gatewayId: EncoderGatewaySchema })),
-    async c => {
-      const { id, streamId } = c.req.valid('param');
-      const { networkId, gatewayId } = c.req.valid('json');
-      const ingest = await encoderIngest({ organisationId: id, streamId }, networkId, gatewayId);
-      c.header('Cache-Control', 'no-store');
-      return c.json(ingest, 200);
-    }
-  )
   .get(
     '/:streamId/exposures/:exposureId/publishing',
     describeRoute({
@@ -615,7 +588,7 @@ export default new Hono()
       ...operationVersion(1),
       summary: 'Read what an encoder publishes a delivery with',
       description:
-        "Members with the right to publish (`streamPublisher`, which administrators hold), for a delivery of a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). What someone outside the organisation publishes this delivery with, as it stands: nothing is chosen and nothing is made, unlike `organisations.streams.encoder.ensure`. `encoders` is whether its gateway gives an encoder that only takes a URL anything to paste (false for one published to only from the studio, such as conservation.tv). `admission` is how the gateway admits one: by the stream's key (`streamKey`), or by addresses of its own that carry what admits them (`own`), as a hosted relay's do. `key` is the stream's, null while it has none (`organisations.streams.key.replace` makes one). `servers` is what to paste for each protocol the gateway's servers are known for, as `encoder.ensure` gives them: empty while the stream has no key a gateway that admits by one could use, or while none of the gateway's servers is known, as while no agent runs it.",
+        "Members with the right to publish (`streamPublisher`, which administrators hold), for a delivery of a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). What someone outside the organisation publishes this delivery with, as it stands: nothing is chosen and nothing is made. `encoders` is whether its gateway gives an encoder that only takes a URL anything to paste (false for one published to only from the studio, such as conservation.tv). `admission` is how the gateway admits one: by the stream's key (`streamKey`), or by addresses of its own that carry what admits them (`own`), as a hosted relay's do. `key` is the stream's, null while it has none (`organisations.streams.key.replace` makes one). `servers` is what to paste for each protocol the gateway's servers are known for (such as `rtmps`, `rtmp`, `webrtc` for WHIP, or `srt`): the whole `url`, and the `fields` an encoder that asks for them apart takes, in the order it asks, each with its `name` (`server`, `streamKey`, `bearerToken`, `streamId`, `passphrase`), what encoders call it (`label`), its `value`, and whether it is a `secret`. Empty while the stream has no key a gateway that admits by one could use, or while none of the gateway's servers is known, as while no agent runs it.",
       responses: {
         200: { description: 'What an encoder publishes the delivery with' },
         400: invalidRequest,
@@ -643,7 +616,7 @@ export default new Hono()
       ...operationVersion(1),
       summary: "Replace a stream's key",
       description:
-        "Members with the right to publish (`streamPublisher`, which administrators hold), for a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). A new key for encoders to publish the stream with, in place of any it had: an encoder with the old one is refused once the gateway's agent next asks for its configuration, within about half a minute, and one already publishing carries on until it reconnects. `organisations.streams.encoder.ensure` gives it with where to paste it.",
+        "Members with the right to publish (`streamPublisher`, which administrators hold), for a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). A new key for encoders to publish the stream with, in place of any it had: an encoder with the old one is refused once the gateway's agent next asks for its configuration, within about half a minute, and one already publishing carries on until it reconnects. `organisations.streams.exposures.publishing.get` gives it with where to paste it, for each of the stream's deliveries.",
       responses: {
         200: { description: 'The new key' },
         400: invalidRequest,
@@ -674,7 +647,7 @@ export default new Hono()
       ...operationVersion(1),
       summary: "Remove a stream's key",
       description:
-        "Members with the right to publish (`streamPublisher`, which administrators hold); a member's own stream (`organisations.streams.personal.ensure`) only for that member or an administrator (`forbidden` for anyone else). No encoder publishes the stream by a key from the gateway's agent's next configuration on, until `organisations.streams.encoder.ensure` makes another. `not_found` for a stream with none.",
+        "Members with the right to publish (`streamPublisher`, which administrators hold); a member's own stream (`organisations.streams.personal.ensure`) only for that member or an administrator (`forbidden` for anyone else). No encoder publishes the stream by a key from the gateway's agent's next configuration on, until `organisations.streams.key.replace` makes another. `not_found` for a stream with none.",
       responses: {
         204: { description: 'Removed' },
         400: invalidRequest,

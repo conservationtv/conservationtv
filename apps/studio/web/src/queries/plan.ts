@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query';
-import type { PlanGetV1Output } from '@conservationtv/studio-sdk/versions';
+import type { PlanGetV1Output, PlanProposeV1Output } from '@conservationtv/studio-sdk/versions';
 
 import { api } from '@/lib/api';
 
@@ -51,3 +51,27 @@ export function gatewayRecordsOf(plan: Plan): GatewayRecords {
 export function holdsOne(records: GatewayRecords, gatewayId: string): boolean {
   return records.get(gatewayId)?.capacity === 'one';
 }
+
+/** A stream that is not made yet: where it would come from, the gateways it would go to, and who would publish it. */
+export interface StreamAsk {
+  sourceDeviceId: string | null;
+  gatewayIds: string[];
+  publisherDeviceId: string | null;
+}
+
+export type StreamProposal = PlanProposeV1Output;
+export type ProposedDelivery = StreamProposal['deliveries'][number];
+
+/**
+ * What the stream asked for would be made with, and how the plan would move it (`organisations.plan.propose`): what
+ * `organisations.streams.create` makes for the same ask. Nothing is written by asking.
+ */
+export const streamProposalQueryOptions = (organisationId: string, ask: StreamAsk) =>
+  queryOptions({
+    queryKey: ['plan', organisationId, 'proposal', ask] as const,
+    queryFn: async () => {
+      const result = await api.organisations.plan.propose.v1({ id: organisationId, ...ask });
+      if (result instanceof Error) throw result;
+      return result;
+    }
+  });

@@ -1,5 +1,5 @@
-import { eq } from 'drizzle-orm';
-import { agents, devices, gateways } from '../db/schema.ts';
+import { and, eq } from 'drizzle-orm';
+import { agents, cameras, devices, gateways } from '../db/schema.ts';
 import { useDB } from '../db/transaction.ts';
 import { BUILTIN_GATEWAY_IDS, BUILTIN_GATEWAYS, gatewayStatsPage, recordOf } from '../gateways/index.ts';
 import type { StatsPage } from '../gateways/provider.ts';
@@ -52,7 +52,7 @@ export async function loadFacts(organisationId: string): Promise<LoadedFacts> {
   const streamRows = await db.query.streams.findMany({
     columns: { id: true, name: true, sourceDeviceId: true },
     with: {
-      sourceDevice: { columns: {}, with: { camera: { columns: { state: true } } } },
+      sourceDevice: { columns: { networkId: true }, with: { camera: { columns: { state: true } } } },
       exposures: {
         columns: { id: true, gatewayId: true, upstreamExposureId: true, publisherDeviceId: true },
         orderBy: { id: 'asc' }
@@ -65,7 +65,9 @@ export async function loadFacts(organisationId: string): Promise<LoadedFacts> {
     // Only a camera can be pulled from, and only while it is switched on.
     const enabled = sourceDevice?.camera?.state === 'enabled';
     const origin: Origin =
-      sourceDeviceId === null ? { kind: 'publisher' } : { kind: 'camera', deviceId: sourceDeviceId, enabled };
+      sourceDeviceId === null
+        ? { kind: 'publisher' }
+        : { kind: 'camera', deviceId: sourceDeviceId, networkId: sourceDevice?.networkId ?? null, enabled };
     const deliveries = exposures.map(exposure => ({
       id: exposure.id,
       gatewayId: exposure.gatewayId,
@@ -88,4 +90,24 @@ export async function loadFacts(organisationId: string): Promise<LoadedFacts> {
   const outputs = outputRows.map(({ device, ...output }) => ({ ...output, agentId: device?.deviceId ?? null }));
 
   return { facts: { organisationId, agents: agentRows, gateways: [...builtin, ...own], streams, outputs }, pages };
+}
+
+/**
+ * Where a stream that is not made yet would come from: the camera named, as the facts say a stream's origin, or a
+ * publisher for none. A device that is no camera, or not the organisation's, is a camera that is not switched on.
+ */
+export async function loadOrigin(organisationId: string, sourceDeviceId: string | null): Promise<Origin> {
+  if (sourceDeviceId === null) return { kind: 'publisher' };
+  const db = useDB({ trusted: true });
+  const [row] = await db
+    .select({ networkId: devices.networkId, state: cameras.state })
+    .from(devices)
+    .leftJoin(cameras, eq(cameras.id, devices.id))
+    .where(and(eq(devices.organisationId, organisationId), eq(devices.id, sourceDeviceId)));
+  return {
+    kind: 'camera',
+    deviceId: sourceDeviceId,
+    networkId: row?.networkId ?? null,
+    enabled: row?.state === 'enabled'
+  };
 }

@@ -127,6 +127,7 @@ import type { OutputUpdateV1Input, OutputUpdateV1Output } from '../versions/orga
 import type { OutputUpdateV2Input, OutputUpdateV2Output } from '../versions/organisations.outputs.update-v2/flat-params.gen.js';
 import type { OutputUpdateRecorderV1Input, OutputUpdateRecorderV1Output } from '../versions/organisations.outputs.updateRecorder-v1/flat-params.gen.js';
 import type { PlanGetV1Input, PlanGetV1Output } from '../versions/organisations.plan.get-v1/flat-params.gen.js';
+import type { PlanProposeV1Input, PlanProposeV1Output } from '../versions/organisations.plan.propose-v1/flat-params.gen.js';
 import type { ControlUpdateV1Input, ControlUpdateV1Output } from '../versions/organisations.shows.controls.update-v1/flat-params.gen.js';
 import type { ShowCreateV1Input, ShowCreateV1Output } from '../versions/organisations.shows.create-v1/flat-params.gen.js';
 import type { ShowDeleteV1Input, ShowDeleteV1Output } from '../versions/organisations.shows.delete-v1/flat-params.gen.js';
@@ -144,7 +145,6 @@ import type { StreamConnectV1Input, StreamConnectV1Output } from '../versions/or
 import type { StreamCreateV1Input, StreamCreateV1Output } from '../versions/organisations.streams.create-v1/flat-params.gen.js';
 import type { StreamCreateV2Input, StreamCreateV2Output } from '../versions/organisations.streams.create-v2/flat-params.gen.js';
 import type { StreamDeleteV1Input, StreamDeleteV1Output } from '../versions/organisations.streams.delete-v1/flat-params.gen.js';
-import type { EncoderEnsureV1Input, EncoderEnsureV1Output } from '../versions/organisations.streams.encoder.ensure-v1/flat-params.gen.js';
 import type { ExposureConnectV1Input, ExposureConnectV1Output } from '../versions/organisations.streams.exposures.connect-v1/flat-params.gen.js';
 import type { ExposureConnectV2Input, ExposureConnectV2Output } from '../versions/organisations.streams.exposures.connect-v2/flat-params.gen.js';
 import type { ExposureConnectV3Input, ExposureConnectV3Output } from '../versions/organisations.streams.exposures.connect-v3/flat-params.gen.js';
@@ -769,7 +769,9 @@ export class Client extends ClientCore {
                         { in: 'path', key: 'id' },
                         { in: 'body', key: 'name' },
                         { in: 'body', key: 'code' },
-                        { in: 'body', key: 'sourceDeviceId' }
+                        { in: 'body', key: 'sourceDeviceId' },
+                        { in: 'body', key: 'gatewayIds' },
+                        { in: 'body', key: 'publisherDeviceId' }
                     ]
                 }) }),
             personal: {
@@ -819,18 +821,6 @@ export class Client extends ClientCore {
                         { in: 'body', key: 'networkId' }
                     ]
                 }) }),
-            encoder: {
-                ensure: this.versioned('organisations.streams.encoder.ensure', { v1: operation<EncoderEnsureV1Output, EncoderEnsureV1Input>({
-                        method: 'PUT',
-                        url: '/organisations/{id}/streams/{streamId}/encoder',
-                        fields: [
-                            { in: 'path', key: 'id' },
-                            { in: 'path', key: 'streamId' },
-                            { in: 'body', key: 'networkId' },
-                            { in: 'body', key: 'gatewayId' }
-                        ]
-                    }) })
-            },
             exposures: {
                 publishing: {
                     get: this.versioned('organisations.streams.exposures.publishing.get', { v1: operation<PublishingGetV1Output, PublishingGetV1Input>({
@@ -1118,6 +1108,16 @@ export class Client extends ClientCore {
                 }) })
         },
         plan: {
+            propose: this.versioned('organisations.plan.propose', { v1: operation<PlanProposeV1Output, PlanProposeV1Input>({
+                    method: 'POST',
+                    url: '/organisations/{id}/plan/proposals',
+                    fields: [
+                        { in: 'path', key: 'id' },
+                        { in: 'body', key: 'sourceDeviceId' },
+                        { in: 'body', key: 'gatewayIds' },
+                        { in: 'body', key: 'publisherDeviceId' }
+                    ]
+                }) }),
             get: this.versioned('organisations.plan.get', { v1: operation<PlanGetV1Output, PlanGetV1Input>({
                     method: 'GET',
                     url: '/organisations/{id}/plan',

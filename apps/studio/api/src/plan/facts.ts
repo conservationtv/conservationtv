@@ -51,6 +51,8 @@ export type Origin = CameraOrigin | PublisherOrigin;
 export interface CameraOrigin {
   kind: 'camera';
   deviceId: string;
+  /** The network the camera is on: null for a source on none. */
+  networkId: string | null;
   /** Whether the camera is switched on: false for one that is off, or a source that is no camera at all. */
   enabled: boolean;
 }

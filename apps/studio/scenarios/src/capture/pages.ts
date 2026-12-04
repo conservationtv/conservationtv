@@ -41,6 +41,7 @@ const ORGANISATION_PAGES: OrganisationPage[] = [
   { id: 'controls', title: 'Controls', path: '/controls' },
   { id: 'live', title: 'Go live', path: '/live' },
   { id: 'streams', title: 'Streams', path: '/streams' },
+  { id: 'streams/new', title: 'New stream', path: '/streams/new' },
   { id: 'streams/detail', title: 'Stream', path: '/streams', detail: 'streams' },
   { id: 'streams/pushed', title: 'Pushed stream', path: '/streams', detail: 'pushed' },
   {

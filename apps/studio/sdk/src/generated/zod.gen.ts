@@ -346,34 +346,6 @@ export const PersonalSchema = z.object({
     createdAt: z.string()
 });
 
-export const EncoderSchema = z.object({
-    exposureId: z.string(),
-    gatewayId: z.string(),
-    key: z.string(),
-    keyCreatedAt: z.string(),
-    servers: z.array(z.object({
-        protocol: z.enum([
-            'moq',
-            'rtsp',
-            'rtmp',
-            'webrtc',
-            'rtsps',
-            'rtmps',
-            'srt',
-            'srtla',
-            'rist',
-            'hls'
-        ]),
-        url: z.string(),
-        fields: z.array(z.object({
-            name: z.string(),
-            label: z.string(),
-            value: z.string(),
-            secret: z.boolean()
-        }))
-    }))
-});
-
 export const PublishingSchema = z.object({
     exposureId: z.string(),
     gatewayId: z.string(),
@@ -2709,7 +2681,11 @@ export const PostOrganisationsByIdStreamsBodySchema = z.object({
         description: 'The stream name.'
     }),
     code: z.string().regex(/^[A-Z0-9]{1,4}$/).nullish().default(null),
-    sourceDeviceId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish().default(null)
+    sourceDeviceId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish().default(null),
+    gatewayIds: z.array(z.union([z.enum(['conservationtv']), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)])).max(20).register(z.globalRegistry, {
+        description: 'The gateway.'
+    }).optional().default([]),
+    publisherDeviceId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish().default(null)
 });
 
 export const PostOrganisationsByIdStreamsPathSchema = z.object({
@@ -2722,6 +2698,14 @@ export const PostOrganisationsByIdStreamsPathSchema = z.object({
  * The new stream
  */
 export const PostOrganisationsByIdStreamsResponseSchema = z.object({
+    exposures: z.array(z.object({
+        id: z.string(),
+        gatewayId: z.string(),
+        publisherDeviceId: z.string().nullable(),
+        upstreamExposureId: z.string().nullable(),
+        params: z.record(z.string(), z.unknown()),
+        createdAt: z.string()
+    })),
     id: z.string(),
     name: z.string(),
     code: z.string().nullable(),
@@ -2860,27 +2844,6 @@ export const PostOrganisationsByIdStreamsByStreamIdConnectionsResponseSchema = z
 }).register(z.globalRegistry, {
     description: 'The exposure chosen, and how to connect to it'
 });
-
-export const PutOrganisationsByIdStreamsByStreamIdEncoderBodySchema = z.object({
-    networkId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish().default(null),
-    gatewayId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
-        description: 'One of the organisation\'s gateways to publish to, and no other: how a singular one, such as an IRLrelays relay, is published to, which is never chosen otherwise. Absent to choose one as `networkId` says.'
-    }).optional()
-});
-
-export const PutOrganisationsByIdStreamsByStreamIdEncoderPathSchema = z.object({
-    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
-        description: 'The organisation.'
-    }),
-    streamId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
-        description: 'The stream.'
-    })
-});
-
-/**
- * Where an encoder publishes, and the key
- */
-export const PutOrganisationsByIdStreamsByStreamIdEncoderResponseSchema = EncoderSchema;
 
 export const GetOrganisationsByIdStreamsByStreamIdExposuresByExposureIdPublishingPathSchema = z.object({
     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
@@ -3359,6 +3322,98 @@ export const GetOrganisationsByIdTopologyPathSchema = z.object({
  * The topology
  */
 export const GetOrganisationsByIdTopologyResponseSchema = TopologySchema;
+
+export const PostOrganisationsByIdPlanProposalsBodySchema = z.object({
+    sourceDeviceId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish().default(null),
+    gatewayIds: z.array(z.union([z.enum(['conservationtv']), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)])).max(20).register(z.globalRegistry, {
+        description: 'The gateway.'
+    }).optional().default([]),
+    publisherDeviceId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish().default(null)
+});
+
+export const PostOrganisationsByIdPlanProposalsPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    })
+});
+
+/**
+ * The proposal
+ */
+export const PostOrganisationsByIdPlanProposalsResponseSchema = z.object({
+    deliveries: z.array(z.object({
+        gatewayId: z.string(),
+        feedGatewayId: z.string().nullable(),
+        pinnedDeviceId: z.string().nullable()
+    })),
+    legs: z.array(z.object({
+        id: z.string(),
+        signal: z.object({
+            kind: z.enum(['stream', 'programme']),
+            id: z.string()
+        }),
+        from: z.object({
+            kind: z.enum([
+                'camera',
+                'publisher',
+                'delivery',
+                'programme'
+            ]),
+            id: z.string().nullable()
+        }),
+        gatewayId: z.string(),
+        carrier: z.object({
+            kind: z.enum([
+                'device',
+                'external',
+                'agent'
+            ]),
+            id: z.string().nullable()
+        }).nullable(),
+        hostAgentId: z.string().nullable(),
+        held: z.boolean(),
+        accepts: z.array(z.enum([
+            'moq',
+            'rtsp',
+            'rtmp',
+            'webrtc',
+            'rtsps',
+            'rtmps',
+            'srt',
+            'srtla',
+            'rist',
+            'hls'
+        ])),
+        runs: z.boolean(),
+        reasons: z.array(z.object({
+            code: z.enum([
+                'no_carrier',
+                'carrier_runs_no_gateway',
+                'camera_off',
+                'gateway_missing',
+                'gateway_accepts_nothing',
+                'feed_missing',
+                'feed_not_running',
+                'feed_carried_elsewhere',
+                'publisher_needs_own_gateway',
+                'no_agent'
+            ]),
+            about: z.string().nullable()
+        })),
+        observer: z.object({
+            means: z.enum([
+                'stats',
+                'hostAgent',
+                'statsPage',
+                'none',
+                'carrier'
+            ]),
+            agentId: z.string().nullable()
+        })
+    }))
+}).register(z.globalRegistry, {
+    description: 'The proposal'
+});
 
 export const GetOrganisationsByIdPlanPathSchema = z.object({
     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
