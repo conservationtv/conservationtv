@@ -9,6 +9,9 @@ import type { InputRelays } from '../obs/inputs.ts';
 // (apps/studio/api/src/gateways/connect.ts); the input never changes when the delivery does. A source moved to
 // another stream is another path, so it has no `update`: vignette makes it afresh.
 //
+// It declares no readiness: an `ffmpeg_source` is ready by vignette's default once OBS has decoded its first frame,
+// which is when a slot's `<Pending hold>` (packages/shows) lets the picture it replaced go.
+//
 // The input carries the stream's sound (`audio: true`), so vignette's OBS target converges the source's audio channel
 // on it (volume, mute, sync offset), and mutes it when the source has none (`audio={false}`). A stream placed only for
 // its sound (a source without a picture) needs nothing different here: vignette places a pictureless source's input
