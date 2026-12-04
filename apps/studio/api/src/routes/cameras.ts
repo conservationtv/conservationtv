@@ -330,7 +330,10 @@ export default new Hono()
     requirePrincipal,
     audited('configuration'),
     validator('param', CameraParamsSchema),
-    validator('json', CameraChangesSchema.refine(changes => Object.keys(changes).length > 0, AT_LEAST_ONE)),
+    validator(
+      'json',
+      CameraChangesSchema.refine(changes => Object.keys(changes).length > 0, AT_LEAST_ONE)
+    ),
     async c => {
       const { id, cameraId } = c.req.valid('param');
       const body = c.req.valid('json');
@@ -356,10 +359,13 @@ export default new Hono()
     requirePrincipal,
     audited('configuration'),
     validator('param', CameraParamsSchema),
-    validator('json', CameraChangesSchema.extend({ aliases: AliasesSchema.optional() }).refine(
+    validator(
+      'json',
+      CameraChangesSchema.extend({ aliases: AliasesSchema.optional() }).refine(
         changes => Object.keys(changes).length > 0,
         AT_LEAST_ONE
-      )),
+      )
+    ),
     async c => {
       const { id, cameraId } = c.req.valid('param');
       const body = c.req.valid('json');

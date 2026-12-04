@@ -37,6 +37,9 @@ import type {
   ObsConfiguration,
   PlannedCamera,
   PlannedDeviceConfiguration,
+  RenderedObsConfiguration,
+  RenderedPlannedConfiguration,
+  RenderingConfiguration,
   PlannedMediamtxConfiguration,
   PlannedPath,
   PlannedProbe,
@@ -88,7 +91,7 @@ export type * from './types.ts';
 // (src/gateways/certificates.ts): pointed at the agent's preferred address, and issued or renewed when due.
 
 /** The signing device's configuration, read by trusted code: a device principal cannot read the topology. */
-export async function planConfiguration(device: AuthenticatedDevice): Promise<PlannedDeviceConfiguration> {
+export async function planConfiguration(device: AuthenticatedDevice): Promise<RenderedPlannedConfiguration> {
   if (device.kind !== 'agent') {
     throw new Error('Currently planning configuration is only supported for agents.');
   }
@@ -98,6 +101,22 @@ export async function planConfiguration(device: AuthenticatedDevice): Promise<Pl
   const { obs, show, chat } = await planOutput(device);
   const { cameras, peers } = await planReach(device, gateway?.cameras ?? []);
   return { mediamtx: gateway?.configuration, relays, cameras, obs, show, chat, peers };
+}
+
+/** The configuration as versions 1 to 4 start from it: the output says nothing of what renders it. */
+export function withoutRender(configuration: RenderedPlannedConfiguration): PlannedDeviceConfiguration {
+  const { obs, ...rest } = configuration;
+  if (obs === undefined) return rest;
+  const { render: _render, ...output } = obs.output;
+  return { ...rest, obs: { ...obs, output } };
+}
+
+/** The configuration as version 5 returns it: as version 4 does, with what renders the output. */
+export function withRenderedRelays(configuration: RenderedPlannedConfiguration): RenderingConfiguration {
+  const { obs, ...rest } = configuration;
+  // `rest` has no `obs`, so neither has what version 4 makes of it.
+  const { obs: _unrendered, ...delivering } = withRelays(rest);
+  return obs === undefined ? delivering : { ...delivering, obs };
 }
 
 /** The configuration as version 4 returns it: where to read the relays' stats is `relays`'s alone. */
@@ -287,7 +306,7 @@ async function planRelays(
 
 /** The output's runtimes, for the agent it runs on: `obs`, and `show` while it follows a show. */
 interface PlannedOutput {
-  obs?: SignedObsConfiguration;
+  obs?: RenderedObsConfiguration;
   show?: ShowConfiguration;
   chat?: ChatConfiguration;
 }
@@ -311,11 +330,11 @@ async function planOutput(device: AuthenticatedDevice): Promise<PlannedOutput> {
   );
   if (planned === undefined) return {};
   const { output, plan, gatewayKinds, commands, signers } = planned;
-  const { outputId, organisationId, control, showId } = output;
+  const { outputId, organisationId, control, render, showId } = output;
   const { forwards, previews, recorders, ...encoding } = plan;
   const [recorder] = recorders;
-  const obs: SignedObsConfiguration = {
-    output: { id: outputId, organisationId, control },
+  const obs: RenderedObsConfiguration = {
+    output: { id: outputId, organisationId, control, render },
     encoding,
     forwards: forwards.map(forward => ({
       organisationId,

@@ -202,6 +202,7 @@ export const SystemSchema = z.object({
     }),
     obs: z.object({
         runtime: z.object({
+            render: z.enum(['obs', 'native']).nullable(),
             version: z.string().nullable(),
             installing: z.boolean(),
             output: z.string().nullable(),
@@ -537,7 +538,8 @@ export const GetSystemSpecResponseSchema = z.object({
         output: z.object({
             id: z.string(),
             organisationId: z.string(),
-            control: z.enum(['external', 'show'])
+            control: z.enum(['external', 'show']),
+            render: z.enum(['obs', 'native'])
         }),
         encoding: z.object({
             width: z.number(),

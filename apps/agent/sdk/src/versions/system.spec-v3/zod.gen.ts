@@ -43,6 +43,46 @@ export const SystemSchema = z.object({
             notAfter: z.string()
         }).optional()
     }).optional(),
+    obs: z.object({
+        output: z.object({
+            id: z.string(),
+            organisationId: z.string(),
+            control: z.enum(['external', 'show'])
+        }),
+        encoding: z.object({
+            width: z.number(),
+            height: z.number(),
+            fps: z.number(),
+            bitrateKbps: z.number(),
+            keyframeSeconds: z.number()
+        }),
+        forwards: z.array(z.object({
+            organisationId: z.string(),
+            channelId: z.string(),
+            forwardId: z.string()
+        })),
+        previews: z.array(z.object({
+            previewId: z.string(),
+            publish: z.union([
+                z.object({
+                    protocol: z.literal('moq'),
+                    connect: z.string(),
+                    broadcast: z.string()
+                }),
+                z.object({
+                    protocol: z.enum(['rtmp', 'rtmps']),
+                    url: z.string()
+                })
+            ])
+        })),
+        program: z.object({
+            subjectId: z.string()
+        }),
+        recording: z.object({
+            recorderId: z.string(),
+            kind: z.string()
+        }).optional()
+    }).optional(),
     machine: z.object({
         intervalMs: z.number()
     }).optional(),
@@ -100,46 +140,6 @@ export const SystemSchema = z.object({
                 password: z.string()
             }).optional()
         }))
-    }).optional(),
-    obs: z.object({
-        output: z.object({
-            id: z.string(),
-            organisationId: z.string(),
-            control: z.enum(['external', 'show'])
-        }),
-        encoding: z.object({
-            width: z.number(),
-            height: z.number(),
-            fps: z.number(),
-            bitrateKbps: z.number(),
-            keyframeSeconds: z.number()
-        }),
-        forwards: z.array(z.object({
-            organisationId: z.string(),
-            channelId: z.string(),
-            forwardId: z.string()
-        })),
-        previews: z.array(z.object({
-            previewId: z.string(),
-            publish: z.union([
-                z.object({
-                    protocol: z.literal('moq'),
-                    connect: z.string(),
-                    broadcast: z.string()
-                }),
-                z.object({
-                    protocol: z.enum(['rtmp', 'rtmps']),
-                    url: z.string()
-                })
-            ])
-        })),
-        program: z.object({
-            subjectId: z.string()
-        }),
-        recording: z.object({
-            recorderId: z.string(),
-            kind: z.string()
-        }).optional()
     }).optional(),
     channels: z.object({
         channels: z.array(z.object({

@@ -25,7 +25,7 @@ export const outputListQueryOptions = (organisationId: string) =>
   queryOptions({
     queryKey: ['outputs', organisationId, 'list'] as const,
     queryFn: async () => {
-      const result = await api.organisations.outputs.list.v2({ id: organisationId });
+      const result = await api.organisations.outputs.list.v3({ id: organisationId });
       if (result instanceof Error) throw result;
       return result.outputs;
     }
@@ -103,7 +103,7 @@ export function useCreateOutput(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (output: Omit<OutputCreateParams, 'id'>) => {
-      const result = await api.organisations.outputs.create.v2({ id: organisationId, ...output });
+      const result = await api.organisations.outputs.create.v3({ id: organisationId, ...output });
       if (result instanceof Error) throw result;
       return result;
     },
@@ -120,7 +120,7 @@ export function useUpdateOutput(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (changes: Omit<OutputUpdateParams, 'id'>) => {
-      const result = await api.organisations.outputs.update.v2({ id: organisationId, ...changes });
+      const result = await api.organisations.outputs.update.v3({ id: organisationId, ...changes });
       if (result instanceof Error) throw result;
       return result;
     },

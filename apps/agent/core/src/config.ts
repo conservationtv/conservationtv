@@ -48,6 +48,18 @@ interface BaseConfiguration {
    * by `process.execPath` as it is.
    */
   node?: NodeCommand;
+  /**
+   * The `ctv-stream` source plugin executable (apps/agent/ctv-stream), which OBS and the native runtime play the show's
+   * streams with. Without it, `CTV_STREAM_PLUGIN`, else `ctv-stream` on the `PATH`. Only for an agent that is a show's
+   * output.
+   */
+  ctvStream?: string;
+  /**
+   * vignette's native runtime executable (`vignette-native`, inside its app bundle on macOS), for an output rendered
+   * natively (docs/native-render.md). Without it, `VIGNETTE_NATIVE_BINARY`. No release is pinned for the agent to
+   * download yet.
+   */
+  nativeRuntime?: string;
 }
 
 /** An agent on its own, on n0's public relays and address lookup, that never calls the studio API. Any key will do. */

@@ -16,7 +16,8 @@ import { agentSystemQueryOptions } from '@/queries/agent-system';
 // and how far it has caught up, or something outside the studio), whether it streams, and which of the output's
 // channels the programme is being sent to. Nothing here comes from the studio API.
 
-type ObsRuntime = System['obs']['runtime'];
+/** The `obs` key's runtime as `system.get` v1 reports it: without what renders the programme, which v4 adds. */
+type ObsRuntime = Omit<System['obs']['runtime'], 'render'>;
 type ShowRuntime = System['show']['runtime'];
 type ShowPhase = NonNullable<ShowRuntime['phase']>;
 type ProcessState = ObsRuntime['state'];

@@ -57,6 +57,11 @@ export const AgentLive: FC<AgentLiveProps> = ({ publicId }) => {
 
 type MachineSample = System['machine']['runtime']['latest'];
 
+/** The `obs` key as `system.get` v1 reports it: without what renders the programme, which v4 adds. */
+interface ObsKey extends Omit<System['obs'], 'runtime'> {
+  runtime: Omit<System['obs']['runtime'], 'render'>;
+}
+
 interface MachineProps {
   machine: MachineSample;
 }
@@ -197,7 +202,7 @@ const MediamtxRuntime: FC<MediamtxRuntimeProps> = ({ streams }) => {
 };
 
 interface ObsRuntimeProps {
-  obs: System['obs'];
+  obs: ObsKey;
 }
 
 /** OBS, which an agent that runs an output runs; a line saying it isn't in use on one that doesn't. */

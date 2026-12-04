@@ -1,17 +1,20 @@
 import { join } from 'node:path';
 import { BinaryStore, type Installed } from '@conservationtv/converge/binaries';
-import { AttachedProcess, type ProcessStatus, STOPPED as PROCESS_STOPPED } from '@conservationtv/converge/process';
+import { type ProcessStatus, STOPPED as PROCESS_STOPPED } from '@conservationtv/converge/process';
 import { recorderSubject } from '@conservationtv/reports';
 import type { Client } from '@conservationtv/studio-sdk';
 import { getLogger } from '@logtape/logtape';
+import type { StreamMessage } from '@strangecyan/vignette';
 import { BehaviorSubject, type Subscription } from 'rxjs';
 import { z } from 'zod';
 import { type MediamtxManifest, mediamtxBinary } from '../../binaries/mediamtx.ts';
 import { type MoqManifest, moqBinary } from '../../binaries/moq.ts';
 import { type ObsManifest, obsBinary } from '../../binaries/obs.ts';
 import type { NodeCommand } from '../../config.ts';
+import { NativeRenderer } from '../native/renderer.ts';
+import type { FollowedShow, ProgramRenderer, RenderKind } from '../renderer.ts';
 import { InputRelays, type InputsStatus } from './inputs.ts';
-import { listening } from './loopback.ts';
+import { ObsRenderer, type ObsWebsocket } from './obs-renderer.ts';
 import {
   PROGRAM_KEY,
   ProgramMediamtx,
@@ -21,14 +24,7 @@ import {
   type ProgramStatus
 } from './program.ts';
 import { ProgramMetrics, type ProgramMetricsStatus } from './program-metrics.ts';
-import { obsLaunch, websocketPassword, writeObsProfile, writeObsSettings } from './settings.ts';
-import {
-  type ProgramScene,
-  type RecordingState,
-  type RecordingTarget,
-  type StreamingState,
-  StreamingWatchdog
-} from './watchdog.ts';
+import type { ProgramScene, RecordingState, RecordingTarget, StreamingState } from './watchdog.ts';
 
 const logger = getLogger(['agent', 'obs']);
 
@@ -50,13 +46,21 @@ const ControlSchema = z.enum(['show', 'external']);
 export type Control = z.output<typeof ControlSchema>;
 
 /**
- * The output to send out (src/configuration in the studio API): the output, its organisation, and who drives its
- * scenes; how to encode its programme, the channels to forward it to, whose ingests the agent asks for, the previews
- * to publish it to, the recorder recording it, and the subject its reports are about. What the channels' platforms say
- * of them is the `channels` key's to report (output/channels/); following a show is the `show` key's (output/show/).
+ * What renders the programme (renderer.ts): `obs`, an OBS of the agent's own, or `native`, vignette's native runtime,
+ * which only a show drives. An API from before outputs had a renderer says nothing, which is OBS.
+ */
+const RenderSchema = z.enum(['obs', 'native']).default('obs');
+export type Render = z.output<typeof RenderSchema>;
+
+/**
+ * The output to send out (src/configuration in the studio API): the output, its organisation, who drives its scenes and
+ * what renders them; how to encode its programme, the channels to forward it to, whose ingests the agent asks for, the
+ * previews to publish it to, the recorder recording it, and the subject its reports are about. What the channels'
+ * platforms say of them is the `channels` key's to report (output/channels/); following a show is the `show` key's
+ * (output/show/).
  */
 export const ObsSpecSchema = z.object({
-  output: z.object({ id: z.string(), organisationId: z.string(), control: ControlSchema }),
+  output: z.object({ id: z.string(), organisationId: z.string(), control: ControlSchema, render: RenderSchema }),
   encoding: EncodingSchema,
   forwards: z.array(z.object({ organisationId: z.string(), channelId: z.string(), forwardId: z.string() })),
   previews: z.array(ProgramPreviewSchema),
@@ -65,12 +69,9 @@ export const ObsSpecSchema = z.object({
 });
 export type ObsSpec = z.output<typeof ObsSpecSchema>;
 
-/** The scene collection OBS runs under each control: never the same, so neither overwrites the other's scenes. */
-const COLLECTIONS = { show: 'vignette', external: 'external' } as const satisfies Record<Control, string>;
-
 /** How often to ask for the channels' ingests again: a stream key reset on Twitch is picked up within this. */
 const INGEST_REFRESH_MS = 30 * 60_000;
-/** How soon to ask again when an ingest could not be read, or how to reach OBS could not be reported. */
+/** How soon to ask again when an ingest could not be read. */
 const RETRY_MS = 60_000;
 
 /** The room the runtime is given, and the releases it runs. */
@@ -91,24 +92,30 @@ export interface ObsRuntimeOptions {
   node: NodeCommand;
   /** The studio API, as the agent's device, for read sessions, the channels' ingests, and reporting control. */
   studio: Client;
+  /** The `ctv-stream` source plugin, which either renderer plays the show's streams with. */
+  ctvStream: string;
+  /** The native runtime's executable, when there is one. */
+  nativeRuntime: () => string | undefined;
 }
 
 export interface ObsStatus extends ProcessStatus {
-  /** The version of OBS running, or being started. */
+  /** What renders the programme. */
+  render: RenderKind | null;
+  /** The version of OBS (or the native runtime) running, or being started. */
   version: string | null;
   /** Whether a binary is being downloaded and checked. */
   installing: boolean;
-  /** The output being sent out, who drives its scenes, and the scene collection OBS runs for it. */
+  /** The output being sent out, who drives its scenes, and the scene collection OBS runs for it (none natively). */
   output: string | null;
   control: Control | null;
   collection: string | null;
-  /** Whether OBS is streaming the programme. */
+  /** Whether the programme is being streamed. */
   streaming: StreamingState;
-  /** Whether OBS is recording the programme, while the output has a recorder. */
+  /** Whether the programme is being recorded, while the output has a recorder. */
   recording: RecordingState | null;
   /** The program MediaMTX, and the channels and previews it sends to. */
   program: ProgramStatus | null;
-  /** The streams relayed for OBS to play. */
+  /** The streams relayed for the renderer to play. */
   inputs: InputsStatus;
   /** The programme's reports. */
   reports: ProgramMetricsStatus | null;
@@ -116,6 +123,7 @@ export interface ObsStatus extends ProcessStatus {
 
 const STOPPED: ObsStatus = {
   ...PROCESS_STOPPED,
+  render: null,
   version: null,
   installing: false,
   output: null,
@@ -128,66 +136,43 @@ const STOPPED: ObsStatus = {
   reports: null
 };
 
-/** OBS's executable name, as `ps` reports it. */
-const PROCESS_NAME = process.platform === 'win32' ? 'obs64' : 'OBS';
+/** The only recorder kind there is: the renderer recording the programme alongside streaming it. */
+const RENDERER_RECORDER = 'obs';
 
-/** The only recorder kind there is: OBS recording the programme alongside streaming it. */
-const OBS_RECORDER = 'obs';
-
-/** A first start scans plugins, and macOS checks a new app: OBS may take a while to answer. */
-const READY_TIMEOUT_MS = 60_000;
-
-/** Where obs-websocket answers on this machine, and its password. */
-export interface ObsWebsocket {
-  url: string;
-  password: string;
-}
-
-/** What the agent reports of how to drive OBS from outside (`organisations.outputs.control.report`). */
-interface ControlReport {
-  id: string;
-  outputId: string;
-  websocketPort: number;
-  websocketPassword: string;
-  sceneCollection: string;
-  inputUrl: string;
+/** What the `show` key follows the show with, and when it is to follow it again: whenever this changes. */
+export interface Rendering {
+  /** Which renderer, and what it renders with: another one is another target to follow with. */
+  readonly key: string;
+  follow(stream: AsyncIterable<StreamMessage>): Promise<FollowedShow>;
 }
 
 /**
- * The `obs` key, fulfilled by an OBS of the agent's own: installed by the runtime, started with a configuration it
- * writes (obs-websocket on its port, with its password, and the scene collection of the output's control), and lived
- * and died with the agent. OBS streams whatever is on its programme to the program MediaMTX, which forwards, previews
- * and records it; the streams OBS reads are relayed into the same MediaMTX (inputs.ts). What is on screen is not this
- * runtime's: the `show` key drives the scenes, or something outside the studio does, which reads how to reach OBS
- * from the studio API, as this reports it. OBS runs on Windows and macOS only (binaries/obs.ts).
- *
- * Stopping OBS is something it takes for a crash, so each launch clears that first (settings.ts).
+ * The `obs` key: the output's programme, rendered by OBS or by vignette's native runtime as the spec's `render` says
+ * (renderer.ts), and everything around it either way: the program MediaMTX the renderer streams to, which forwards,
+ * previews and falls back to its offline segment while the renderer is gone; the streams the renderer plays, relayed
+ * into the same MediaMTX (inputs.ts); and the programme's reports, from the MediaMTX and the renderer's reading. What
+ * is on screen is the `show` key's, through `rendering$`, or under `external` control something outside the studio's.
  */
 export class ObsRuntime {
   readonly status$ = new BehaviorSubject<ObsStatus>(STOPPED);
-  /** The streams OBS plays, relayed while it reads them: what the `show` key's sources read too. */
+  /** How the `show` key follows the show now: none until a renderer runs. */
+  readonly rendering$ = new BehaviorSubject<Rendering | undefined>(undefined);
+  /** The streams the renderer plays, relayed while it reads them: what the `show` key's sources read too. */
   readonly inputs: InputRelays;
   private readonly binaries: BinaryStore;
-  private readonly process: AttachedProcess;
   private readonly program: ProgramMediamtx;
   private readonly metrics: ProgramMetrics;
   private readonly watching: Subscription[];
-  private watchdog: StreamingWatchdog | undefined = undefined;
-  /** The scene whatever drives OBS has on program: what the watchdog restores, and none to leave scenes alone. */
-  private programScene: ProgramScene | undefined = undefined;
+  private readonly obs: ObsRenderer;
+  private readonly native: NativeRenderer;
+  /** The renderer running now, and what follows its status. */
+  private renderer: ProgramRenderer | undefined = undefined;
+  private rendererWatch: Subscription | undefined = undefined;
   private forwards: ObsSpec['forwards'] = [];
   private refresh: ReturnType<typeof setTimeout> | undefined = undefined;
-  /** What was last reported of how to drive OBS, and when to try reporting again after a failure. */
-  private reported: string | undefined = undefined;
-  private reporting: ReturnType<typeof setTimeout> | undefined = undefined;
 
   constructor(private readonly options: ObsRuntimeOptions) {
     this.binaries = new BinaryStore({ directory: join(options.directory, 'binaries') });
-    this.process = new AttachedProcess(options.directory, {
-      name: PROCESS_NAME,
-      probe: signal => listening(options.websocketPort, signal),
-      readyTimeoutMs: READY_TIMEOUT_MS
-    });
     this.program = new ProgramMediamtx(join(options.directory, 'program'), options.programPorts, options.node.env);
     this.inputs = new InputRelays({
       studio: options.studio,
@@ -195,9 +180,22 @@ export class ObsRuntime {
       node: options.node.path,
       directory: join(options.directory, 'inputs')
     });
-    this.metrics = new ProgramMetrics(this.program, () => this.watchdog?.reading$.value ?? null);
+    this.metrics = new ProgramMetrics(this.program, () => this.renderer?.reading$.value ?? null);
+    this.obs = new ObsRenderer({
+      directory: options.directory,
+      vignetteDirectory: this.vignetteDirectory,
+      binary: options.binary,
+      websocketPort: options.websocketPort,
+      ctvStream: options.ctvStream,
+      studio: options.studio,
+      install: (binary, manifest, signal) => this.installed(binary, manifest, signal)
+    });
+    this.native = new NativeRenderer({
+      directory: join(options.directory, 'native'),
+      binary: options.nativeRuntime,
+      ctvStream: options.ctvStream
+    });
     this.watching = [
-      this.process.status$.subscribe(status => this.update(status)),
       this.program.status$.subscribe(program => this.update({ program })),
       this.inputs.status$.subscribe(inputs => this.update({ inputs })),
       this.metrics.status$.subscribe(reports => this.update({ reports }))
@@ -210,64 +208,60 @@ export class ObsRuntime {
   }
 
   /** Where obs-websocket answers on this machine, and its password. */
-  async websocket(): Promise<ObsWebsocket> {
-    const password = await websocketPassword(this.options.directory);
-    return { url: `ws://127.0.0.1:${String(this.options.websocketPort)}`, password };
+  websocket(): Promise<ObsWebsocket> {
+    return this.obs.websocket();
   }
 
   /** Restore `scene` to program whenever OBS comes back on its empty starting scene; with none, leave scenes alone. */
   driveProgram(scene: ProgramScene | undefined): void {
-    this.programScene = scene;
+    this.obs.driveProgram(scene);
   }
 
   /**
-   * Installs OBS, moq and MediaMTX if need be; has the program MediaMTX running, forwarding to the spec's channels,
-   * publishing to its previews, and relaying the streams OBS reads; has OBS running with obs-websocket on, the
-   * agent's profile, streaming to it, and the collection of the spec's control; then the watchdog keeping OBS
-   * streaming (and recording, with a recorder), the programme's reports, and how to drive OBS reported. Resolves once
-   * OBS answers.
+   * Installs moq and MediaMTX if need be; has the program MediaMTX running, forwarding to the spec's channels,
+   * publishing to its previews, and relaying the streams the renderer reads; then the spec's renderer streaming to it
+   * (and recording, with a recorder), in place of the other if that ran; and the programme's reports. Resolves once the
+   * renderer runs.
    */
   async execute(spec: ObsSpec, signal: AbortSignal): Promise<void> {
-    if (process.platform !== 'win32' && process.platform !== 'darwin') {
-      throw new Error(`OBS agents run on Windows and macOS, not ${process.platform}`);
-    }
-    const { directory, websocketPort } = this.options;
     const { output } = spec;
-    const collection = COLLECTIONS[output.control];
-    this.update({ output: output.id, control: output.control, collection });
-    const installed = await this.installed(obsBinary, this.options.binary, signal);
-    this.update({ version: installed.version });
+    this.update({ output: output.id, control: output.control, render: output.render });
     const moq = await this.installed(moqBinary, this.options.moq, signal);
     const mediamtx = await this.installed(mediamtxBinary, this.options.mediamtx, signal);
     await this.program.ensure(mediamtx, moq.path, signal);
     await this.forward(spec.forwards);
     await this.program.setPreviews(spec.previews);
     await this.inputs.serve(output.organisationId, { moq: moq.path, mediamtx: mediamtx.path });
-    const { password } = await this.websocket();
-    const launch = obsLaunch(installed.path, directory, collection);
-    await writeObsSettings(launch.config, websocketPort, password);
-    await writeObsProfile(launch.config, spec.encoding, { server: this.program.server, key: PROGRAM_KEY }, collection);
-    // Another collection is another launch: OBS is restarted into it. So is another server, which OBS reads from its
-    // profile only as it starts: the program MediaMTX was started again on another port, its own being taken.
-    const key = `${installed.id}:${collection}:${this.program.server}`;
-    await this.process.ensure(
-      { key, binary: installed.path, args: launch.args, cwd: launch.cwd, env: launch.env },
-      signal
-    );
-    const watchdog = this.watch(password);
+    const renderer = await this.switchTo(output.render);
+    const inputTemplate = this.program.inputTemplate;
+    const programTarget = { server: this.program.server, key: PROGRAM_KEY };
+    await renderer.ensure(spec, { program: programTarget, inputTemplate, encoding: spec.encoding }, signal);
     const recording = this.recordingTarget(spec.recording);
-    watchdog.record(recording);
+    renderer.record(recording);
     const recorder = recording === undefined ? undefined : recorderSubject(recording.recorderId);
     this.metrics.apply({ program: spec.program.subjectId, recorder });
-    void this.report({
-      id: output.organisationId,
-      outputId: output.id,
-      websocketPort,
-      websocketPassword: password,
-      sceneCollection: collection,
-      inputUrl: this.program.inputTemplate
-    });
-    for (const binary of [installed, moq, mediamtx]) await this.binaries.prune(binary, { spare: 1 });
+    // The `show` key follows the show again whenever the renderer, or what its sources read with, changes.
+    const key = `${renderer.kind}\n${inputTemplate}\n${this.program.server}`;
+    if (this.rendering$.value?.key !== key) {
+      this.rendering$.next({ key, follow: stream => renderer.follow(stream) });
+    }
+    for (const binary of [moq, mediamtx]) await this.binaries.prune(binary, { spare: 1 });
+  }
+
+  /** The renderer of `kind`, the other stopped first if it ran. */
+  private async switchTo(kind: RenderKind): Promise<ProgramRenderer> {
+    const renderer = kind === 'native' ? this.native : this.obs;
+    if (this.renderer === renderer) return renderer;
+    const previous = this.renderer;
+    this.renderer = renderer;
+    this.rendererWatch?.unsubscribe();
+    if (previous !== undefined) {
+      logger.info('Rendering the programme with {kind} instead', { kind });
+      this.rendering$.next(undefined);
+      await previous.finalize();
+    }
+    this.rendererWatch = renderer.status$.subscribe(status => this.update(status));
+    return renderer;
   }
 
   /**
@@ -303,43 +297,13 @@ export class ObsRuntime {
   }
 
   /**
-   * Report how to drive OBS from outside, when it differs from what was last reported: tried again a minute on if the
-   * studio API doesn't take it.
-   */
-  private async report(report: ControlReport): Promise<void> {
-    clearTimeout(this.reporting);
-    const text = JSON.stringify(report);
-    if (text === this.reported) return;
-    const { studio } = this.options;
-    const result = await studio.organisations.outputs.control.report.v1(report).catch((error: Error) => error);
-    if (result instanceof Error) {
-      logger.warn('How to drive OBS could not be reported: {error}', { error: result });
-      this.reporting = setTimeout(() => void this.report(report), RETRY_MS);
-      return;
-    }
-    this.reported = text;
-  }
-
-  /** The watchdog keeping OBS streaming, made once with the password it connects with. */
-  private watch(password: string): StreamingWatchdog {
-    if (this.watchdog !== undefined) return this.watchdog;
-    const url = `ws://127.0.0.1:${String(this.options.websocketPort)}`;
-    const watchdog = new StreamingWatchdog(url, password, () => this.programScene?.());
-    this.watching.push(watchdog.state$.subscribe(streaming => this.update({ streaming })));
-    this.watching.push(watchdog.recording$.subscribe(recording => this.update({ recording })));
-    watchdog.start();
-    this.watchdog = watchdog;
-    return watchdog;
-  }
-
-  /**
-   * Where OBS records for the spec's recorder: a directory of the recorder's own in the runtime's. None without a
-   * recorder, or for a kind this agent doesn't know.
+   * Where the renderer records for the spec's recorder: a directory of the recorder's own in the runtime's. None
+   * without a recorder, or for a kind this agent doesn't know.
    */
   private recordingTarget(recording: ObsSpec['recording']): RecordingTarget | undefined {
     if (recording === undefined) return undefined;
     const { recorderId, kind } = recording;
-    if (kind !== OBS_RECORDER) {
+    if (kind !== RENDERER_RECORDER) {
       logger.error('Recorder {recorderId} is of a kind this agent cannot record: {kind}', { recorderId, kind });
       return undefined;
     }
@@ -356,35 +320,37 @@ export class ObsRuntime {
     if (found !== undefined) return found;
     this.update({ installing: true });
     try {
-      return await this.binaries.install(binary, manifest, signal);
+      const installed = await this.binaries.install(binary, manifest, signal);
+      if (binary === obsBinary) await this.binaries.prune(installed, { spare: 1 });
+      return installed;
     } finally {
       this.update({ installing: false });
     }
   }
 
-  /** The key is absent: stop watching and relaying, and stop OBS, then the program MediaMTX. */
+  /** The key is absent: stop relaying, the renderer, then the program MediaMTX. */
   async finalize(): Promise<void> {
     clearTimeout(this.refresh);
-    clearTimeout(this.reporting);
-    this.reported = undefined;
+    this.rendering$.next(undefined);
     this.metrics.stop();
-    await this.watchdog?.stop();
-    this.watchdog = undefined;
     await this.inputs.stop();
-    await this.process.stop();
+    this.rendererWatch?.unsubscribe();
+    this.rendererWatch = undefined;
+    await this.renderer?.finalize();
+    this.renderer = undefined;
     await this.program.stop();
-    this.update({ program: null, output: null, control: null, collection: null });
+    this.status$.next({ ...STOPPED, inputs: this.status$.value.inputs });
   }
 
-  /** The agent is stopping, and OBS and the program MediaMTX go with it. */
+  /** The agent is stopping, and the renderer and the program MediaMTX go with it. */
   dispose(): void {
     clearTimeout(this.refresh);
-    clearTimeout(this.reporting);
     this.metrics.stop();
-    void this.watchdog?.stop();
     this.inputs.dispose();
+    this.rendererWatch?.unsubscribe();
     for (const subscription of this.watching) subscription.unsubscribe();
-    this.process.dispose();
+    this.obs.dispose();
+    this.native.dispose();
     this.program.dispose();
   }
 

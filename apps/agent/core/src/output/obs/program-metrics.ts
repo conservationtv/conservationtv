@@ -15,22 +15,22 @@ import {
   type SamplerStatus
 } from '../../reporting/sampler.ts';
 import { PROGRAM_PATH, type ProgramDestination } from './program.ts';
-import type { ObsReading } from './watchdog.ts';
+import type { RendererReading } from '../renderer.ts';
 
 // The program's reports, from the output agent: every few seconds, a read of the program MediaMTX's metrics page
-// (as the gateway MediaMTX's is read, mediamtx/metrics-page.ts) and the watchdog's latest read of obs-websocket
-// (watchdog.ts); every interval, each subject's samples summarised (least, greatest, mean and last) and submitted
-// (reporting/sampler.ts):
+// (as the gateway MediaMTX's is read, mediamtx/metrics-page.ts) and the renderer's latest reading (../renderer.ts: OBS's
+// watchdog's read of obs-websocket, or the native runtime's statistics); every interval, each subject's samples
+// summarised (least, greatest, mean and last) and submitted (reporting/sampler.ts):
 //
 //   program:<showId>       `show/program`: whether it is ready, what it receives, and whether it plays the offline
-//                          segment because OBS isn't publishing to it; and OBS's frame rate, skipped frames, and its
-//                          stream's congestion and reconnecting (`GetStats`, `GetStreamStatus`).
+//                          segment because the renderer isn't publishing to it; and the renderer's frame rate, skipped
+//                          frames, and its stream's congestion and reconnecting (OBS's `GetStats`, `GetStreamStatus`).
 //   forward:<forwardId>    what each forward destination of `show/program` is sent, and whether it is forwarding. The
 //                          destinations are told apart by their place in the path's `forward` list (`pos`), which the
 //                          program MediaMTX says the subject of (`destinations`, program.ts).
 //   preview:<previewId>    a preview pushed by RTMP is a forward destination too, reported as one. A preview published
 //                          by MoQ is its CLI's RTMP read of the preview's own path: what it reads, and whether it does.
-//   recorder:<recorderId>  whether OBS records, and how big the recording is so far (`GetRecordStatus`).
+//   recorder:<recorderId>  whether the renderer records, and how big the recording is so far (OBS's `GetRecordStatus`).
 //
 // A read that fails samples nothing: a gap, not zeroes. Rates need two reads, so the first after a start has none.
 
@@ -90,12 +90,12 @@ export class ProgramMetrics {
   private subjects: ProgramSubjects | undefined = undefined;
   /** The last reads, for the rates the next ones move at. */
   private previous: Read | undefined = undefined;
-  private previousObs: ObsReading | undefined = undefined;
+  private previousReading: RendererReading | undefined = undefined;
 
-  /** @param obs The watchdog's latest read of OBS, or null while it doesn't answer. */
+  /** @param renderer The renderer's latest reading, or null while it has none. */
   constructor(
     private readonly source: ProgramSource,
-    private readonly obs: () => ObsReading | null
+    private readonly renderer: () => RendererReading | null
   ) {
     this.sampler = new Sampler<ProgramReads>({
       stopped: { lastScrapedAt: null },
@@ -115,7 +115,7 @@ export class ProgramMetrics {
   stop(): void {
     this.subjects = undefined;
     this.previous = undefined;
-    this.previousObs = undefined;
+    this.previousReading = undefined;
     this.sampler.stop();
   }
 
@@ -126,7 +126,7 @@ export class ProgramMetrics {
   private async sample(samples: IntervalSamples): Promise<void> {
     const subjects = this.subjects;
     if (subjects === undefined) return;
-    this.sampleObs(samples, subjects);
+    this.sampleRenderer(samples, subjects);
     const { read } = await readMetricsPage(this.source.metricsUrl);
     const previous = this.previous;
     // Rates move between this read and the previous one, so there are none on the first.
@@ -164,21 +164,21 @@ export class ProgramMetrics {
     }
   }
 
-  /** OBS's latest reading, once: its frame rate, skipped frames, its stream's state, and its recording's. */
-  private sampleObs(samples: IntervalSamples, subjects: ProgramSubjects): void {
-    const reading = this.obs();
-    if (reading === null || reading.at === this.previousObs?.at) return;
-    const previous = this.previousObs;
-    this.previousObs = reading;
-    const { stats, stream, record } = reading;
+  /** The renderer's latest reading, once: its frame rate, skipped frames, its stream's state, and its recording's. */
+  private sampleRenderer(samples: IntervalSamples, subjects: ProgramSubjects): void {
+    const reading = this.renderer();
+    if (reading === null || reading.at === this.previousReading?.at) return;
+    const previous = this.previousReading;
+    this.previousReading = reading;
     const subject = subjects.program;
-    samples.add(subject, programMetrics.fps, stats.activeFps);
-    samples.add(subject, programMetrics.congestion, stream.outputCongestion);
-    samples.add(subject, programMetrics.reconnecting, stream.outputReconnecting ? 1 : 0);
+    samples.add(subject, programMetrics.fps, reading.fps);
+    samples.add(subject, programMetrics.congestion, reading.congestion);
+    samples.add(subject, programMetrics.reconnecting, reading.reconnecting ? 1 : 0);
     if (previous !== undefined) sampleSkipped(samples, subject, reading, previous);
+    const { record } = reading;
     if (subjects.recorder === undefined || record === undefined) return;
-    samples.add(subjects.recorder, recorderMetrics.active, record.outputActive ? 1 : 0);
-    samples.add(subjects.recorder, recorderMetrics.bytes, record.outputBytes);
+    samples.add(subjects.recorder, recorderMetrics.active, record.active ? 1 : 0);
+    samples.add(subjects.recorder, recorderMetrics.bytes, record.bytes);
   }
 }
 
@@ -210,13 +210,17 @@ function sampleDestination(
   if (rate !== undefined) samples.add(subject, metrics.egressBitrate, rate);
 }
 
-/** How many frames a second OBS skipped rendering and encoding between two readings. */
-function sampleSkipped(samples: IntervalSamples, subject: string, reading: ObsReading, previous: ObsReading): void {
+/** How many frames a second the renderer skipped rendering and encoding between two readings. */
+function sampleSkipped(
+  samples: IntervalSamples,
+  subject: string,
+  reading: RendererReading,
+  previous: RendererReading
+): void {
   const seconds = (reading.at - previous.at) / 1000;
   if (seconds <= 0) return;
-  const { stats } = reading;
   const render = samples.values(subject, programMetrics.renderSkipped);
-  addRate(render, stats.renderSkippedFrames, previous.stats.renderSkippedFrames, seconds, 1);
+  addRate(render, reading.renderSkipped, previous.renderSkipped, seconds, 1);
   const output = samples.values(subject, programMetrics.outputSkipped);
-  addRate(output, stats.outputSkippedFrames, previous.stats.outputSkippedFrames, seconds, 1);
+  addRate(output, reading.outputSkipped, previous.outputSkipped, seconds, 1);
 }

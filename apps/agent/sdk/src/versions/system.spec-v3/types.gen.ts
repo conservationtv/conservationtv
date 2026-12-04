@@ -42,6 +42,43 @@ export type System = {
             notAfter: string;
         };
     };
+    obs?: {
+        output: {
+            id: string;
+            organisationId: string;
+            control: 'external' | 'show';
+        };
+        encoding: {
+            width: number;
+            height: number;
+            fps: number;
+            bitrateKbps: number;
+            keyframeSeconds: number;
+        };
+        forwards: Array<{
+            organisationId: string;
+            channelId: string;
+            forwardId: string;
+        }>;
+        previews: Array<{
+            previewId: string;
+            publish: {
+                protocol: 'moq';
+                connect: string;
+                broadcast: string;
+            } | {
+                protocol: 'rtmp' | 'rtmps';
+                url: string;
+            };
+        }>;
+        program: {
+            subjectId: string;
+        };
+        recording?: {
+            recorderId: string;
+            kind: string;
+        };
+    };
     machine?: {
         intervalMs: number;
     };
@@ -92,43 +129,6 @@ export type System = {
                 password: string;
             };
         }>;
-    };
-    obs?: {
-        output: {
-            id: string;
-            organisationId: string;
-            control: 'external' | 'show';
-        };
-        encoding: {
-            width: number;
-            height: number;
-            fps: number;
-            bitrateKbps: number;
-            keyframeSeconds: number;
-        };
-        forwards: Array<{
-            organisationId: string;
-            channelId: string;
-            forwardId: string;
-        }>;
-        previews: Array<{
-            previewId: string;
-            publish: {
-                protocol: 'moq';
-                connect: string;
-                broadcast: string;
-            } | {
-                protocol: 'rtmp' | 'rtmps';
-                url: string;
-            };
-        }>;
-        program: {
-            subjectId: string;
-        };
-        recording?: {
-            recorderId: string;
-            kind: string;
-        };
     };
     channels?: {
         channels: Array<{

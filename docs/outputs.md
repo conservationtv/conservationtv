@@ -1,5 +1,8 @@
 # Outputs and shows
 
+> An output's programme can also be rendered by vignette's native runtime instead of OBS (`render: native`,
+> experimental): see [native-render.md](native-render.md).
+
 OBS automation and monitoring don't depend on vignette. An **output** is one OBS on one agent, plus what goes out
 from it. A **show** is what is on screen. A show drives an output's scenes only when the output follows it. Otherwise
 something outside the studio drives them, and the studio still keeps OBS running, streaming, forwarded, previewed,

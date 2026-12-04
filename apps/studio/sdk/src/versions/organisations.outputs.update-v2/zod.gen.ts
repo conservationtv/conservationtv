@@ -8,17 +8,17 @@ export const ErrorSchema = z.object({
 });
 
 export const OutputSchema = z.object({
-    id: z.string(),
     name: z.string(),
-    control: z.enum(['external', 'show']),
+    id: z.string(),
+    createdAt: z.string(),
     showId: z.string().nullable(),
+    control: z.enum(['external', 'show']),
     inputGatewayId: z.string().nullable(),
     width: z.number(),
     height: z.number(),
     fps: z.number(),
     bitrateKbps: z.number(),
-    keyframeSeconds: z.number(),
-    createdAt: z.string()
+    keyframeSeconds: z.number()
 });
 
 export const PatchOrganisationsByIdOutputsByOutputIdBodySchema = z.object({

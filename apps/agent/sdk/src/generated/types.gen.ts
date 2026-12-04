@@ -179,6 +179,7 @@ export type System = {
     };
     obs: {
         runtime: {
+            render: 'obs' | 'native' | null;
             version: string | null;
             installing: boolean;
             output: string | null;
@@ -515,6 +516,7 @@ export type GetSystemSpecResponses = {
                 id: string;
                 organisationId: string;
                 control: 'external' | 'show';
+                render: 'obs' | 'native';
             };
             encoding: {
                 width: number;

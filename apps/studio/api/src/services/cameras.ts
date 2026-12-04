@@ -140,7 +140,9 @@ export async function requireFreeAliases(organisationId: string, cameraId: strin
     .select({ name: devices.name, aliases: cameras.aliases })
     .from(cameras)
     .innerJoin(devices, eq(devices.id, cameras.id))
-    .where(and(eq(cameras.organisationId, organisationId), cameraId === undefined ? undefined : ne(cameras.id, cameraId)));
+    .where(
+      and(eq(cameras.organisationId, organisationId), cameraId === undefined ? undefined : ne(cameras.id, cameraId))
+    );
   const taken = new Set(others.flatMap(other => [other.name, ...other.aliases]).map(chatName));
   if (aliases.some(alias => taken.has(chatName(alias)))) throw new ApiFailure('conflict');
 }

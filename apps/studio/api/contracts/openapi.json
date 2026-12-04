@@ -91,6 +91,34 @@
           "url"
         ]
       },
+      "PreviewConnect": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "outputId": {
+            "type": "string"
+          },
+          "previewId": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "const": "publish"
+          },
+          "protocol": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "outputId",
+          "previewId",
+          "action",
+          "protocol"
+        ]
+      },
       "ExposurePublisher": {
         "type": "object",
         "properties": {
@@ -232,34 +260,6 @@
           "id",
           "streamId",
           "exposureId",
-          "action",
-          "protocol"
-        ]
-      },
-      "PreviewConnect": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "outputId": {
-            "type": "string"
-          },
-          "previewId": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string",
-            "const": "publish"
-          },
-          "protocol": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "outputId",
-          "previewId",
           "action",
           "protocol"
         ]
@@ -3882,6 +3882,13 @@
               "show"
             ]
           },
+          "render": {
+            "type": "string",
+            "enum": [
+              "obs",
+              "native"
+            ]
+          },
           "inputGatewayId": {
             "anyOf": [
               {
@@ -4012,6 +4019,7 @@
           "createdAt",
           "showId",
           "control",
+          "render",
           "inputGatewayId",
           "width",
           "height",
@@ -4299,6 +4307,286 @@
       "DeviceConfiguration": {
         "type": "object",
         "properties": {
+          "obs": {
+            "type": "object",
+            "properties": {
+              "output": {
+                "type": "object",
+                "properties": {
+                  "render": {
+                    "type": "string",
+                    "enum": [
+                      "obs",
+                      "native"
+                    ]
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "organisationId": {
+                    "type": "string"
+                  },
+                  "control": {
+                    "type": "string",
+                    "enum": [
+                      "external",
+                      "show"
+                    ]
+                  }
+                },
+                "required": [
+                  "render",
+                  "id",
+                  "organisationId",
+                  "control"
+                ]
+              },
+              "encoding": {
+                "type": "object",
+                "properties": {
+                  "width": {
+                    "type": "number"
+                  },
+                  "height": {
+                    "type": "number"
+                  },
+                  "fps": {
+                    "type": "number"
+                  },
+                  "bitrateKbps": {
+                    "type": "number"
+                  },
+                  "keyframeSeconds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "width",
+                  "height",
+                  "fps",
+                  "bitrateKbps",
+                  "keyframeSeconds"
+                ]
+              },
+              "forwards": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "organisationId": {
+                      "type": "string"
+                    },
+                    "channelId": {
+                      "type": "string"
+                    },
+                    "forwardId": {
+                      "type": "string"
+                    },
+                    "stats": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "organisationId",
+                    "channelId",
+                    "forwardId",
+                    "stats"
+                  ]
+                }
+              },
+              "previews": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "signer": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "previewId": {
+                      "type": "string"
+                    },
+                    "gatewayId": {
+                      "type": "string"
+                    },
+                    "connect": {
+                      "$ref": "#/components/schemas/PreviewConnect"
+                    }
+                  },
+                  "required": [
+                    "signer",
+                    "previewId",
+                    "gatewayId",
+                    "connect"
+                  ]
+                }
+              },
+              "program": {
+                "type": "object",
+                "properties": {
+                  "subjectId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "subjectId"
+                ]
+              },
+              "recording": {
+                "type": "object",
+                "properties": {
+                  "recorderId": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "params": {
+                    "type": "object",
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "recorderId",
+                  "kind",
+                  "params"
+                ]
+              }
+            },
+            "required": [
+              "output",
+              "encoding",
+              "forwards",
+              "previews",
+              "program"
+            ]
+          },
+          "cameras": {
+            "type": "object",
+            "properties": {
+              "cameras": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "settings": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "driver": {
+                              "type": "string",
+                              "const": "axis"
+                            },
+                            "host": {
+                              "type": "string"
+                            },
+                            "resolutions": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "rtspPort": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "driver",
+                            "host",
+                            "resolutions"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "driver": {
+                              "type": "string",
+                              "const": "rtsp"
+                            },
+                            "url": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "driver",
+                            "url"
+                          ]
+                        }
+                      ]
+                    },
+                    "credentials": {
+                      "type": "object",
+                      "properties": {
+                        "username": {
+                          "type": "string"
+                        },
+                        "password": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "username",
+                        "password"
+                      ]
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "enabled",
+                        "locked",
+                        "disabled"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "settings",
+                    "state"
+                  ]
+                }
+              },
+              "grants": {
+                "type": "object",
+                "properties": {
+                  "issuer": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "issuer"
+                ]
+              }
+            },
+            "required": [
+              "cameras",
+              "grants"
+            ]
+          },
+          "show": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "url"
+            ]
+          },
           "mediamtx": {
             "type": "object",
             "properties": {
@@ -4433,299 +4721,6 @@
               "probes"
             ]
           },
-          "relays": {
-            "type": "object",
-            "properties": {
-              "stats": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/StatsConnect"
-                }
-              },
-              "watched": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/WatchedExposure"
-                }
-              }
-            },
-            "required": [
-              "stats",
-              "watched"
-            ]
-          },
-          "cameras": {
-            "type": "object",
-            "properties": {
-              "cameras": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string"
-                    },
-                    "settings": {
-                      "anyOf": [
-                        {
-                          "type": "object",
-                          "properties": {
-                            "driver": {
-                              "type": "string",
-                              "const": "axis"
-                            },
-                            "host": {
-                              "type": "string"
-                            },
-                            "resolutions": {
-                              "type": "array",
-                              "items": {
-                                "type": "string"
-                              }
-                            },
-                            "rtspPort": {
-                              "type": "number"
-                            }
-                          },
-                          "required": [
-                            "driver",
-                            "host",
-                            "resolutions"
-                          ]
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "driver": {
-                              "type": "string",
-                              "const": "rtsp"
-                            },
-                            "url": {
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "driver",
-                            "url"
-                          ]
-                        }
-                      ]
-                    },
-                    "credentials": {
-                      "type": "object",
-                      "properties": {
-                        "username": {
-                          "type": "string"
-                        },
-                        "password": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "username",
-                        "password"
-                      ]
-                    },
-                    "state": {
-                      "type": "string",
-                      "enum": [
-                        "enabled",
-                        "locked",
-                        "disabled"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "settings",
-                    "state"
-                  ]
-                }
-              },
-              "grants": {
-                "type": "object",
-                "properties": {
-                  "issuer": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "issuer"
-                ]
-              }
-            },
-            "required": [
-              "cameras",
-              "grants"
-            ]
-          },
-          "show": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "url": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "id",
-              "url"
-            ]
-          },
-          "obs": {
-            "type": "object",
-            "properties": {
-              "previews": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "signer": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "previewId": {
-                      "type": "string"
-                    },
-                    "gatewayId": {
-                      "type": "string"
-                    },
-                    "connect": {
-                      "$ref": "#/components/schemas/PreviewConnect"
-                    }
-                  },
-                  "required": [
-                    "signer",
-                    "previewId",
-                    "gatewayId",
-                    "connect"
-                  ]
-                }
-              },
-              "output": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  },
-                  "organisationId": {
-                    "type": "string"
-                  },
-                  "control": {
-                    "type": "string",
-                    "enum": [
-                      "external",
-                      "show"
-                    ]
-                  }
-                },
-                "required": [
-                  "id",
-                  "organisationId",
-                  "control"
-                ]
-              },
-              "encoding": {
-                "type": "object",
-                "properties": {
-                  "width": {
-                    "type": "number"
-                  },
-                  "height": {
-                    "type": "number"
-                  },
-                  "fps": {
-                    "type": "number"
-                  },
-                  "bitrateKbps": {
-                    "type": "number"
-                  },
-                  "keyframeSeconds": {
-                    "type": "number"
-                  }
-                },
-                "required": [
-                  "width",
-                  "height",
-                  "fps",
-                  "bitrateKbps",
-                  "keyframeSeconds"
-                ]
-              },
-              "forwards": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "organisationId": {
-                      "type": "string"
-                    },
-                    "channelId": {
-                      "type": "string"
-                    },
-                    "forwardId": {
-                      "type": "string"
-                    },
-                    "stats": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "organisationId",
-                    "channelId",
-                    "forwardId",
-                    "stats"
-                  ]
-                }
-              },
-              "program": {
-                "type": "object",
-                "properties": {
-                  "subjectId": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "subjectId"
-                ]
-              },
-              "recording": {
-                "type": "object",
-                "properties": {
-                  "recorderId": {
-                    "type": "string"
-                  },
-                  "kind": {
-                    "type": "string"
-                  },
-                  "params": {
-                    "type": "object",
-                    "additionalProperties": {}
-                  }
-                },
-                "required": [
-                  "recorderId",
-                  "kind",
-                  "params"
-                ]
-              }
-            },
-            "required": [
-              "previews",
-              "output",
-              "encoding",
-              "forwards",
-              "program"
-            ]
-          },
           "chat": {
             "type": "object",
             "properties": {
@@ -4824,6 +4819,27 @@
                 "allow"
               ]
             }
+          },
+          "relays": {
+            "type": "object",
+            "properties": {
+              "stats": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/StatsConnect"
+                }
+              },
+              "watched": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/WatchedExposure"
+                }
+              }
+            },
+            "required": [
+              "stats",
+              "watched"
+            ]
           }
         },
         "required": [
@@ -17855,9 +17871,9 @@
     "/organisations/{id}/outputs": {
       "get": {
         "operationId": "organisations.outputs.list",
-        "x-operation-version": 2,
+        "x-operation-version": 3,
         "summary": "List an organisation's outputs",
-        "description": "Each with its input gateway, device (null for none), forwards, previews and recorders, as `organisations.outputs.get` reads one. Empty for organisations you are not a member of.",
+        "description": "Each with what renders it, its input gateway, device (null for none), forwards, previews and recorders, as `organisations.outputs.get` reads one. Empty for organisations you are not a member of.",
         "responses": {
           "200": {
             "description": "The outputs, oldest first, each with its forwards, previews and recorders, oldest first",
@@ -17895,6 +17911,13 @@
                             "enum": [
                               "external",
                               "show"
+                            ]
+                          },
+                          "render": {
+                            "type": "string",
+                            "enum": [
+                              "obs",
+                              "native"
                             ]
                           },
                           "inputGatewayId": {
@@ -18027,6 +18050,7 @@
                           "createdAt",
                           "showId",
                           "control",
+                          "render",
                           "inputGatewayId",
                           "width",
                           "height",
@@ -18104,14 +18128,15 @@
         ],
         "x-operation-versions": [
           1,
-          2
+          2,
+          3
         ]
       },
       "post": {
         "operationId": "organisations.outputs.create",
-        "x-operation-version": 2,
+        "x-operation-version": 3,
         "summary": "Create an output",
-        "description": "Administrators only. Under `show` control (the default) it follows the show given, if any; under `external`, none. The programme's encoding defaults to 1920×1080 at 30 fps, 6000 kbps, with 2-second keyframes. It reads every stream from its `inputGatewayId` when that names one (built in, or the organisation's own: `invalid_reference` otherwise), and each from whichever suits it when null, the default. It goes out once it has a device.",
+        "description": "Administrators only. Under `show` control (the default) it follows the show given, if any; under `external`, none. The programme's encoding defaults to 1920×1080 at 30 fps, 6000 kbps, with 2-second keyframes. It reads every stream from its `inputGatewayId` when that names one (built in, or the organisation's own: `invalid_reference` otherwise), and each from whichever suits it when null, the default. It renders with `render`: `obs` (the default), or `native`, vignette's native runtime (experimental), which only a show drives: `native` under `external` control is invalid. It goes out once it has a device.",
         "responses": {
           "201": {
             "description": "The new output",
@@ -18131,6 +18156,13 @@
                       "enum": [
                         "external",
                         "show"
+                      ]
+                    },
+                    "render": {
+                      "type": "string",
+                      "enum": [
+                        "obs",
+                        "native"
                       ]
                     },
                     "showId": {
@@ -18176,6 +18208,7 @@
                     "id",
                     "name",
                     "control",
+                    "render",
                     "showId",
                     "inputGatewayId",
                     "width",
@@ -18284,6 +18317,14 @@
                     ],
                     "description": "Who drives OBS's scenes: `show`, the show the output follows, or `external`, something outside the studio, for which the output reads any of the organisation's exposures and follows no show."
                   },
+                  "render": {
+                    "type": "string",
+                    "enum": [
+                      "obs",
+                      "native"
+                    ],
+                    "description": "What renders the programme: `obs`, an OBS the agent runs (the default), or `native`, vignette's native runtime (experimental), which composites, mixes and encodes the show itself and is driven by the show only."
+                  },
                   "showId": {
                     "anyOf": [
                       {
@@ -18364,16 +18405,17 @@
         },
         "x-operation-versions": [
           1,
-          2
+          2,
+          3
         ]
       }
     },
     "/organisations/{id}/outputs/{outputId}": {
       "get": {
         "operationId": "organisations.outputs.get",
-        "x-operation-version": 2,
+        "x-operation-version": 3,
         "summary": "Read an output",
-        "description": "With its input gateway (`inputGatewayId`, null for none), its device (null for none), forwards, previews and recorders.",
+        "description": "With what renders it (`render`), its input gateway (`inputGatewayId`, null for none), its device (null for none), forwards, previews and recorders.",
         "responses": {
           "200": {
             "description": "The output",
@@ -18462,14 +18504,15 @@
         ],
         "x-operation-versions": [
           1,
-          2
+          2,
+          3
         ]
       },
       "patch": {
         "operationId": "organisations.outputs.update",
-        "x-operation-version": 2,
+        "x-operation-version": 3,
         "summary": "Update an output",
-        "description": "Administrators only: rename it, change its programme's encoding, the show it follows, who drives it, or the one gateway it reads every stream from (`inputGatewayId`: built in, or the organisation's own, else `invalid_reference`; null to let each stream's read choose). Changes only the fields given; `external` control leaves the show it followed, and a show under `external` control is a conflict.",
+        "description": "Administrators only: rename it, change its programme's encoding, the show it follows, who drives it, what renders it (`render`: `obs` or `native`, the native runtime, which only a show drives, so `native` under `external` control is a conflict), or the one gateway it reads every stream from (`inputGatewayId`: built in, or the organisation's own, else `invalid_reference`; null to let each stream's read choose). Changes only the fields given; `external` control leaves the show it followed, and a show under `external` control is a conflict.",
         "responses": {
           "200": {
             "description": "The updated output, without its device, forwards, previews and recorders",
@@ -18489,6 +18532,13 @@
                       "enum": [
                         "external",
                         "show"
+                      ]
+                    },
+                    "render": {
+                      "type": "string",
+                      "enum": [
+                        "obs",
+                        "native"
                       ]
                     },
                     "showId": {
@@ -18534,6 +18584,7 @@
                     "id",
                     "name",
                     "control",
+                    "render",
                     "showId",
                     "inputGatewayId",
                     "width",
@@ -18673,6 +18724,14 @@
                     ],
                     "description": "Who drives OBS's scenes: `show`, the show the output follows, or `external`, something outside the studio, for which the output reads any of the organisation's exposures and follows no show."
                   },
+                  "render": {
+                    "type": "string",
+                    "enum": [
+                      "obs",
+                      "native"
+                    ],
+                    "description": "What renders the programme: `obs`, an OBS the agent runs (the default), or `native`, vignette's native runtime (experimental), which composites, mixes and encodes the show itself and is driven by the show only."
+                  },
                   "showId": {
                     "anyOf": [
                       {
@@ -18750,7 +18809,8 @@
         },
         "x-operation-versions": [
           1,
-          2
+          2,
+          3
         ]
       },
       "delete": {
@@ -24138,9 +24198,9 @@
     "/device-configuration": {
       "get": {
         "operationId": "deviceConfiguration.get",
-        "x-operation-version": 4,
+        "x-operation-version": 5,
         "summary": "Read the signing device's configuration",
-        "description": "What the signing device runs, derived from the topology whenever it asks: a section for each runtime it is to run, and none for those it isn't. `mediamtx`, for a network's active agent on a network with a MediaMTX gateway: the gateway (and how it checks readers' tokens), the MediaMTX `paths` it serves, each delivering an exposure from a `source` that is a URL to pull while it is read (a camera's, credentials included) or another of its paths, the `publishers` it runs, each publishing an exposure by MoQ from one of its paths, with the `connect` ask for where to publish and the token to do so, and the `stats` asks (`organisations.gateways.stats.connect`) for the traffic stats of the gateways it publishes to that publish them. `obs`, for the agent an output runs on (`organisations.outputs.setDevice`): the `output`, its organisation, and its `control`, who drives OBS's scenes (`show`: the `show` runtime; `external`: something outside the studio, which reads how to reach OBS from `organisations.outputs.control.get`, the agent having reported it with `organisations.outputs.control.report`, and plays any of the organisation's exposures through it), the `encoding` the programme is sent at, the `forwards`, one for each channel the output has an enabled forward to, naming the forward and the channel whose server and stream key it reads with `organisations.channels.ingest`, and whether the channel has `stats` it reads with `organisations.channels.stats.get` and reports about `channel:<channelId>`, the `previews` it publishes the programme to, each with the `connect` ask (`organisations.outputs.previews.connect`) for where to and its token, the `recording` it makes alongside streaming, when the output has a recorder, and the `program`'s subject ID, to report about it against; it reads each exposure OBS plays with `organisations.streams.exposures.connect`. `show`, for that agent while the output follows a show under `show` control: the show's `id`, and the `url` it signs a WebSocket upgrade to as the device to follow it. A device with no section runs nothing. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`, over an empty body. From version 3 the agent is given its cameras as they are registered, rather than URLs made from them. `cameras`, for a network's active agent: the cameras on its network and those its streams are pulled from, each with the `settings` its driver reads, its `credentials`, and its `state`, and the `issuer` of the grants that admit commands to them: it controls an `enabled` one for whoever presents a grant this API signed as the agent, for the agent, to the presenting device (`organisations.cameras.control.connect`). A `mediamtx` path's `source` is then a `cameraId` to pull, or another path, and each of its `probes` a `cameraId` to ask. `chat`, for an output's agent while the output goes out to a Twitch channel and the organisation has chat commands: the `channels` whose chat to listen to, by login, and the `commands` to listen for, each told to this API when used (`organisations.chatCommands.trigger`). `peers`, always: every other agent and browser of the organisation, by endpoint ID, with whether each may connect directly or through the relay alone; the agent serves no one else. Each of `obs`'s `previews` also has its `signer`: the key ID of the agent that signs tokens for its gateway, the network's active agent for a MediaMTX gateway, or null for a built-in gateway or one no agent runs; a token kept for a preview is asked for again when it changes, as when another agent becomes the network's active agent. From this version each of `mediamtx`'s `publishers` names the one `path` it reads, and publishes it as one broadcast, whose catalog says what it carries; and `mediamtx` has no `stats`. `relays`, for an agent that covers some of the organisation's exposures on a gateway whose relays publish stats (each such exposure is covered by exactly one agent: the one that delivers it, otherwise the organisation's oldest active agent): the `stats` asks (`organisations.gateways.stats.connect`) for each such gateway, and the exposures it covers but does not publish (`watched`), each with the `connect` ask (`organisations.streams.exposures.connect`, `action: read`) to read its catalog back through the relay by. It reports what the relays carry of every exposure it covers, and whether they have it.",
+        "description": "What the signing device runs, derived from the topology whenever it asks: a section for each runtime it is to run, and none for those it isn't. `mediamtx`, for a network's active agent on a network with a MediaMTX gateway: the gateway (and how it checks readers' tokens), the MediaMTX `paths` it serves, each delivering an exposure from a `source` that is a URL to pull while it is read (a camera's, credentials included) or another of its paths, the `publishers` it runs, each publishing an exposure by MoQ from one of its paths, with the `connect` ask for where to publish and the token to do so, and the `stats` asks (`organisations.gateways.stats.connect`) for the traffic stats of the gateways it publishes to that publish them. `obs`, for the agent an output runs on (`organisations.outputs.setDevice`): the `output`, its organisation, and its `control`, who drives OBS's scenes (`show`: the `show` runtime; `external`: something outside the studio, which reads how to reach OBS from `organisations.outputs.control.get`, the agent having reported it with `organisations.outputs.control.report`, and plays any of the organisation's exposures through it), the `encoding` the programme is sent at, the `forwards`, one for each channel the output has an enabled forward to, naming the forward and the channel whose server and stream key it reads with `organisations.channels.ingest`, and whether the channel has `stats` it reads with `organisations.channels.stats.get` and reports about `channel:<channelId>`, the `previews` it publishes the programme to, each with the `connect` ask (`organisations.outputs.previews.connect`) for where to and its token, the `recording` it makes alongside streaming, when the output has a recorder, and the `program`'s subject ID, to report about it against; it reads each exposure OBS plays with `organisations.streams.exposures.connect`. `show`, for that agent while the output follows a show under `show` control: the show's `id`, and the `url` it signs a WebSocket upgrade to as the device to follow it. A device with no section runs nothing. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`, over an empty body. From version 3 the agent is given its cameras as they are registered, rather than URLs made from them. `cameras`, for a network's active agent: the cameras on its network and those its streams are pulled from, each with the `settings` its driver reads, its `credentials`, and its `state`, and the `issuer` of the grants that admit commands to them: it controls an `enabled` one for whoever presents a grant this API signed as the agent, for the agent, to the presenting device (`organisations.cameras.control.connect`). A `mediamtx` path's `source` is then a `cameraId` to pull, or another path, and each of its `probes` a `cameraId` to ask. `chat`, for an output's agent while the output goes out to a Twitch channel and the organisation has chat commands: the `channels` whose chat to listen to, by login, and the `commands` to listen for, each told to this API when used (`organisations.chatCommands.trigger`). `peers`, always: every other agent and browser of the organisation, by endpoint ID, with whether each may connect directly or through the relay alone; the agent serves no one else. Each of `obs`'s `previews` also has its `signer`: the key ID of the agent that signs tokens for its gateway, the network's active agent for a MediaMTX gateway, or null for a built-in gateway or one no agent runs; a token kept for a preview is asked for again when it changes, as when another agent becomes the network's active agent. From this version each of `mediamtx`'s `publishers` names the one `path` it reads, and publishes it as one broadcast, whose catalog says what it carries; and `mediamtx` has no `stats`. `relays`, for an agent that covers some of the organisation's exposures on a gateway whose relays publish stats (each such exposure is covered by exactly one agent: the one that delivers it, otherwise the organisation's oldest active agent): the `stats` asks (`organisations.gateways.stats.connect`) for each such gateway, and the exposures it covers but does not publish (`watched`), each with the `connect` ask (`organisations.streams.exposures.connect`, `action: read`) to read its catalog back through the relay by. It reports what the relays carry of every exposure it covers, and whether they have it. From this version `obs`'s `output` also has its `render`: `obs`, an OBS of the agent's own, or `native`, vignette's native runtime (experimental), which renders the show itself and streams the programme as OBS would, only under `show` control. Agents that ask for an earlier version are told nothing of it, and run OBS.",
         "responses": {
           "200": {
             "description": "The configuration",
@@ -24187,7 +24247,8 @@
           1,
           2,
           3,
-          4
+          4,
+          5
         ]
       }
     },
@@ -52704,6 +52765,312 @@
                     "name": {
                       "type": "string"
                     },
+                    "device": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "createdAt": {
+                              "type": "string"
+                            },
+                            "deviceId": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "createdAt",
+                            "deviceId"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "recorders": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "params": {
+                            "type": "object",
+                            "additionalProperties": {}
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "const": "obs"
+                          }
+                        },
+                        "required": [
+                          "params",
+                          "id",
+                          "createdAt",
+                          "kind"
+                        ]
+                      }
+                    },
+                    "showId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "control": {
+                      "type": "string",
+                      "enum": [
+                        "external",
+                        "show"
+                      ]
+                    },
+                    "inputGatewayId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "width": {
+                      "type": "number"
+                    },
+                    "height": {
+                      "type": "number"
+                    },
+                    "fps": {
+                      "type": "number"
+                    },
+                    "bitrateKbps": {
+                      "type": "number"
+                    },
+                    "keyframeSeconds": {
+                      "type": "number"
+                    },
+                    "forwards": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "channelId": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "createdAt",
+                          "enabled",
+                          "channelId"
+                        ]
+                      }
+                    },
+                    "previews": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "gatewayId": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "createdAt",
+                          "gatewayId"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "device",
+                    "id",
+                    "createdAt",
+                    "recorders",
+                    "showId",
+                    "control",
+                    "inputGatewayId",
+                    "width",
+                    "height",
+                    "fps",
+                    "bitrateKbps",
+                    "keyframeSeconds",
+                    "forwards",
+                    "previews"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "outputs"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/organisations/{id}/outputs": {
+          "get": {
+            "operationId": "organisations.outputs.list",
+            "x-operation-version": 2,
+            "summary": "List an organisation's outputs",
+            "description": "Each with its input gateway, device (null for none), forwards, previews and recorders, as `organisations.outputs.get` reads one. Empty for organisations you are not a member of.",
+            "responses": {
+              "200": {
+                "description": "The outputs, oldest first, each with its forwards, previews and recorders, oldest first",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Output"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "No signed-in session was presented",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "The database is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "path",
+                "name": "id",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The organisation."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "2"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "Output": {
+            "type": "object",
+            "properties": {
+              "outputs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
                     "id": {
                       "type": "string"
                     },
@@ -52725,6 +53092,13 @@
                       "enum": [
                         "external",
                         "show"
+                      ]
+                    },
+                    "render": {
+                      "type": "string",
+                      "enum": [
+                        "obs",
+                        "native"
                       ]
                     },
                     "inputGatewayId": {
@@ -52857,6 +53231,7 @@
                     "createdAt",
                     "showId",
                     "control",
+                    "render",
                     "inputGatewayId",
                     "width",
                     "height",
@@ -52881,9 +53256,9 @@
         "/organisations/{id}/outputs": {
           "get": {
             "operationId": "organisations.outputs.list",
-            "x-operation-version": 2,
+            "x-operation-version": 3,
             "summary": "List an organisation's outputs",
-            "description": "Each with its input gateway, device (null for none), forwards, previews and recorders, as `organisations.outputs.get` reads one. Empty for organisations you are not a member of.",
+            "description": "Each with what renders it, its input gateway, device (null for none), forwards, previews and recorders, as `organisations.outputs.get` reads one. Empty for organisations you are not a member of.",
             "responses": {
               "200": {
                 "description": "The outputs, oldest first, each with its forwards, previews and recorders, oldest first",
@@ -52955,7 +53330,7 @@
                 "description": "Selects this immutable operation contract.",
                 "schema": {
                   "type": "string",
-                  "const": "2"
+                  "const": "3"
                 }
               }
             ]
@@ -53279,18 +53654,14 @@
           "Output": {
             "type": "object",
             "properties": {
-              "id": {
-                "type": "string"
-              },
               "name": {
                 "type": "string"
               },
-              "control": {
-                "type": "string",
-                "enum": [
-                  "external",
-                  "show"
-                ]
+              "id": {
+                "type": "string"
+              },
+              "createdAt": {
+                "type": "string"
               },
               "showId": {
                 "anyOf": [
@@ -53300,6 +53671,13 @@
                   {
                     "type": "null"
                   }
+                ]
+              },
+              "control": {
+                "type": "string",
+                "enum": [
+                  "external",
+                  "show"
                 ]
               },
               "inputGatewayId": {
@@ -53326,23 +53704,20 @@
               },
               "keyframeSeconds": {
                 "type": "number"
-              },
-              "createdAt": {
-                "type": "string"
               }
             },
             "required": [
-              "id",
               "name",
-              "control",
+              "id",
+              "createdAt",
               "showId",
+              "control",
               "inputGatewayId",
               "width",
               "height",
               "fps",
               "bitrateKbps",
-              "keyframeSeconds",
-              "createdAt"
+              "keyframeSeconds"
             ]
           }
         }
@@ -53469,6 +53844,334 @@
                           "external"
                         ],
                         "description": "Who drives OBS's scenes: `show`, the show the output follows, or `external`, something outside the studio, for which the output reads any of the organisation's exposures and follows no show."
+                      },
+                      "showId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The show the output follows: one of the organisation's, or null for none. Only under `show` control."
+                      },
+                      "inputGatewayId": {
+                        "anyOf": [
+                          {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "conservationtv"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              }
+                            ],
+                            "description": "The gateway."
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The one gateway the output reads every stream from, built in or the organisation's own, whatever else delivers them; null lets each stream's read choose (`organisations.streams.connect`)."
+                      },
+                      "width": {
+                        "type": "integer",
+                        "minimum": 160,
+                        "maximum": 3840,
+                        "multipleOf": 2,
+                        "description": "The programme's width in pixels: even."
+                      },
+                      "height": {
+                        "type": "integer",
+                        "minimum": 90,
+                        "maximum": 2160,
+                        "multipleOf": 2,
+                        "description": "The programme's height in pixels: even."
+                      },
+                      "fps": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 60,
+                        "description": "The programme's frame rate."
+                      },
+                      "bitrateKbps": {
+                        "type": "integer",
+                        "minimum": 500,
+                        "maximum": 50000,
+                        "description": "The programme's constant video bitrate, in kbps."
+                      },
+                      "keyframeSeconds": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 10,
+                        "description": "The programme's keyframe interval, in seconds."
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "Output": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "control": {
+                "type": "string",
+                "enum": [
+                  "external",
+                  "show"
+                ]
+              },
+              "render": {
+                "type": "string",
+                "enum": [
+                  "obs",
+                  "native"
+                ]
+              },
+              "showId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "inputGatewayId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "width": {
+                "type": "number"
+              },
+              "height": {
+                "type": "number"
+              },
+              "fps": {
+                "type": "number"
+              },
+              "bitrateKbps": {
+                "type": "number"
+              },
+              "keyframeSeconds": {
+                "type": "number"
+              },
+              "createdAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "control",
+              "render",
+              "showId",
+              "inputGatewayId",
+              "width",
+              "height",
+              "fps",
+              "bitrateKbps",
+              "keyframeSeconds",
+              "createdAt"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/organisations/{id}/outputs": {
+          "post": {
+            "operationId": "organisations.outputs.create",
+            "x-operation-version": 3,
+            "summary": "Create an output",
+            "description": "Administrators only. Under `show` control (the default) it follows the show given, if any; under `external`, none. The programme's encoding defaults to 1920×1080 at 30 fps, 6000 kbps, with 2-second keyframes. It reads every stream from its `inputGatewayId` when that names one (built in, or the organisation's own: `invalid_reference` otherwise), and each from whichever suits it when null, the default. It renders with `render`: `obs` (the default), or `native`, vignette's native runtime (experimental), which only a show drives: `native` under `external` control is invalid. It goes out once it has a device.",
+            "responses": {
+              "201": {
+                "description": "The new output",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Output"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "No signed-in session was presented",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "403": {
+                "description": "The resource is visible, but this account may not do this to it",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "422": {
+                "description": "A referenced resource does not exist, is not visible to this account, or belongs to another organisation",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "The database is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "path",
+                "name": "id",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The organisation."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "3"
+                }
+              }
+            ],
+            "requestBody": {
+              "required": true,
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120,
+                        "description": "What the output is called in the studio."
+                      },
+                      "control": {
+                        "type": "string",
+                        "enum": [
+                          "show",
+                          "external"
+                        ],
+                        "description": "Who drives OBS's scenes: `show`, the show the output follows, or `external`, something outside the studio, for which the output reads any of the organisation's exposures and follows no show."
+                      },
+                      "render": {
+                        "type": "string",
+                        "enum": [
+                          "obs",
+                          "native"
+                        ],
+                        "description": "What renders the programme: `obs`, an OBS the agent runs (the default), or `native`, vignette's native runtime (experimental), which composites, mixes and encodes the show itself and is driven by the show only."
                       },
                       "showId": {
                         "anyOf": [
@@ -53899,6 +54602,322 @@
               "name": {
                 "type": "string"
               },
+              "device": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "createdAt": {
+                        "type": "string"
+                      },
+                      "deviceId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "createdAt",
+                      "deviceId"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "recorders": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "const": "obs"
+                    }
+                  },
+                  "required": [
+                    "params",
+                    "id",
+                    "createdAt",
+                    "kind"
+                  ]
+                }
+              },
+              "showId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "control": {
+                "type": "string",
+                "enum": [
+                  "external",
+                  "show"
+                ]
+              },
+              "inputGatewayId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "width": {
+                "type": "number"
+              },
+              "height": {
+                "type": "number"
+              },
+              "fps": {
+                "type": "number"
+              },
+              "bitrateKbps": {
+                "type": "number"
+              },
+              "keyframeSeconds": {
+                "type": "number"
+              },
+              "forwards": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "channelId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "createdAt",
+                    "enabled",
+                    "channelId"
+                  ]
+                }
+              },
+              "previews": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "gatewayId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "createdAt",
+                    "gatewayId"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "name",
+              "device",
+              "id",
+              "createdAt",
+              "recorders",
+              "showId",
+              "control",
+              "inputGatewayId",
+              "width",
+              "height",
+              "fps",
+              "bitrateKbps",
+              "keyframeSeconds",
+              "forwards",
+              "previews"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/organisations/{id}/outputs/{outputId}": {
+          "get": {
+            "operationId": "organisations.outputs.get",
+            "x-operation-version": 2,
+            "summary": "Read an output",
+            "description": "With its input gateway (`inputGatewayId`, null for none), its device (null for none), forwards, previews and recorders.",
+            "responses": {
+              "200": {
+                "description": "The output",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Output"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "No signed-in session was presented",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "404": {
+                "description": "The resource does not exist or is not visible to this account",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "The database is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "path",
+                "name": "id",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The organisation."
+              },
+              {
+                "in": "path",
+                "name": "outputId",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The output."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "2"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "Output": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
               "id": {
                 "type": "string"
               },
@@ -53920,6 +54939,13 @@
                 "enum": [
                   "external",
                   "show"
+                ]
+              },
+              "render": {
+                "type": "string",
+                "enum": [
+                  "obs",
+                  "native"
                 ]
               },
               "inputGatewayId": {
@@ -54052,6 +55078,7 @@
               "createdAt",
               "showId",
               "control",
+              "render",
               "inputGatewayId",
               "width",
               "height",
@@ -54070,9 +55097,9 @@
         "/organisations/{id}/outputs/{outputId}": {
           "get": {
             "operationId": "organisations.outputs.get",
-            "x-operation-version": 2,
+            "x-operation-version": 3,
             "summary": "Read an output",
-            "description": "With its input gateway (`inputGatewayId`, null for none), its device (null for none), forwards, previews and recorders.",
+            "description": "With what renders it (`render`), its input gateway (`inputGatewayId`, null for none), its device (null for none), forwards, previews and recorders.",
             "responses": {
               "200": {
                 "description": "The output",
@@ -54165,7 +55192,7 @@
                 "description": "Selects this immutable operation contract.",
                 "schema": {
                   "type": "string",
-                  "const": "2"
+                  "const": "3"
                 }
               }
             ]
@@ -54517,18 +55544,14 @@
           "Output": {
             "type": "object",
             "properties": {
-              "id": {
-                "type": "string"
-              },
               "name": {
                 "type": "string"
               },
-              "control": {
-                "type": "string",
-                "enum": [
-                  "external",
-                  "show"
-                ]
+              "id": {
+                "type": "string"
+              },
+              "createdAt": {
+                "type": "string"
               },
               "showId": {
                 "anyOf": [
@@ -54538,6 +55561,13 @@
                   {
                     "type": "null"
                   }
+                ]
+              },
+              "control": {
+                "type": "string",
+                "enum": [
+                  "external",
+                  "show"
                 ]
               },
               "inputGatewayId": {
@@ -54564,23 +55594,20 @@
               },
               "keyframeSeconds": {
                 "type": "number"
-              },
-              "createdAt": {
-                "type": "string"
               }
             },
             "required": [
-              "id",
               "name",
-              "control",
+              "id",
+              "createdAt",
               "showId",
+              "control",
               "inputGatewayId",
               "width",
               "height",
               "fps",
               "bitrateKbps",
-              "keyframeSeconds",
-              "createdAt"
+              "keyframeSeconds"
             ]
           }
         }
@@ -54738,6 +55765,362 @@
                           "external"
                         ],
                         "description": "Who drives OBS's scenes: `show`, the show the output follows, or `external`, something outside the studio, for which the output reads any of the organisation's exposures and follows no show."
+                      },
+                      "showId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The show the output follows: one of the organisation's, or null for none. Only under `show` control."
+                      },
+                      "inputGatewayId": {
+                        "anyOf": [
+                          {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "conservationtv"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              }
+                            ],
+                            "description": "The gateway."
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The one gateway the output reads every stream from, built in or the organisation's own, whatever else delivers them; null lets each stream's read choose (`organisations.streams.connect`)."
+                      },
+                      "width": {
+                        "type": "integer",
+                        "minimum": 160,
+                        "maximum": 3840,
+                        "multipleOf": 2,
+                        "description": "The programme's width in pixels: even."
+                      },
+                      "height": {
+                        "type": "integer",
+                        "minimum": 90,
+                        "maximum": 2160,
+                        "multipleOf": 2,
+                        "description": "The programme's height in pixels: even."
+                      },
+                      "fps": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 60,
+                        "description": "The programme's frame rate."
+                      },
+                      "bitrateKbps": {
+                        "type": "integer",
+                        "minimum": 500,
+                        "maximum": 50000,
+                        "description": "The programme's constant video bitrate, in kbps."
+                      },
+                      "keyframeSeconds": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 10,
+                        "description": "The programme's keyframe interval, in seconds."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "Output": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "control": {
+                "type": "string",
+                "enum": [
+                  "external",
+                  "show"
+                ]
+              },
+              "render": {
+                "type": "string",
+                "enum": [
+                  "obs",
+                  "native"
+                ]
+              },
+              "showId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "inputGatewayId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "width": {
+                "type": "number"
+              },
+              "height": {
+                "type": "number"
+              },
+              "fps": {
+                "type": "number"
+              },
+              "bitrateKbps": {
+                "type": "number"
+              },
+              "keyframeSeconds": {
+                "type": "number"
+              },
+              "createdAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "control",
+              "render",
+              "showId",
+              "inputGatewayId",
+              "width",
+              "height",
+              "fps",
+              "bitrateKbps",
+              "keyframeSeconds",
+              "createdAt"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/organisations/{id}/outputs/{outputId}": {
+          "patch": {
+            "operationId": "organisations.outputs.update",
+            "x-operation-version": 3,
+            "summary": "Update an output",
+            "description": "Administrators only: rename it, change its programme's encoding, the show it follows, who drives it, what renders it (`render`: `obs` or `native`, the native runtime, which only a show drives, so `native` under `external` control is a conflict), or the one gateway it reads every stream from (`inputGatewayId`: built in, or the organisation's own, else `invalid_reference`; null to let each stream's read choose). Changes only the fields given; `external` control leaves the show it followed, and a show under `external` control is a conflict.",
+            "responses": {
+              "200": {
+                "description": "The updated output, without its device, forwards, previews and recorders",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Output"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "No signed-in session was presented",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "403": {
+                "description": "The resource is visible, but this account may not do this to it",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "404": {
+                "description": "The resource does not exist or is not visible to this account",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "409": {
+                "description": "The change conflicts with the current state of the resource",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "422": {
+                "description": "A referenced resource does not exist, is not visible to this account, or belongs to another organisation",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "The database is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "path",
+                "name": "id",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The organisation."
+              },
+              {
+                "in": "path",
+                "name": "outputId",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The output."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "3"
+                }
+              }
+            ],
+            "requestBody": {
+              "required": true,
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120,
+                        "description": "What the output is called in the studio."
+                      },
+                      "control": {
+                        "type": "string",
+                        "enum": [
+                          "show",
+                          "external"
+                        ],
+                        "description": "Who drives OBS's scenes: `show`, the show the output follows, or `external`, something outside the studio, for which the output reads any of the organisation's exposures and follows no show."
+                      },
+                      "render": {
+                        "type": "string",
+                        "enum": [
+                          "obs",
+                          "native"
+                        ],
+                        "description": "What renders the programme: `obs`, an OBS the agent runs (the default), or `native`, vignette's native runtime (experimental), which composites, mixes and encodes the show itself and is driven by the show only."
                       },
                       "showId": {
                         "anyOf": [
@@ -66940,6 +68323,824 @@
                 "schema": {
                   "type": "string",
                   "const": "4"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "PreviewConnect": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "outputId": {
+                "type": "string"
+              },
+              "previewId": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string",
+                "const": "publish"
+              },
+              "protocol": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "outputId",
+              "previewId",
+              "action",
+              "protocol"
+            ]
+          },
+          "ExposurePublisher": {
+            "type": "object",
+            "properties": {
+              "exposureId": {
+                "type": "string"
+              },
+              "connect": {
+                "$ref": "#/components/schemas/PublisherConnect"
+              },
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "exposureId",
+              "connect",
+              "path"
+            ]
+          },
+          "PublisherConnect": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "streamId": {
+                "type": "string"
+              },
+              "exposureId": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string",
+                "const": "publish"
+              },
+              "protocol": {
+                "type": "string",
+                "const": "moq"
+              }
+            },
+            "required": [
+              "id",
+              "streamId",
+              "exposureId",
+              "action",
+              "protocol"
+            ]
+          },
+          "MediamtxAuth": {
+            "type": "object",
+            "properties": {
+              "issuer": {
+                "type": "string"
+              },
+              "audience": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "issuer",
+              "audience"
+            ]
+          },
+          "MediamtxTls": {
+            "type": "object",
+            "properties": {
+              "hostname": {
+                "type": "string"
+              },
+              "certificate": {
+                "type": "string"
+              },
+              "privateKey": {
+                "type": "string"
+              },
+              "notAfter": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "hostname",
+              "certificate",
+              "privateKey",
+              "notAfter"
+            ]
+          },
+          "StatsConnect": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "gatewayId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "gatewayId"
+            ]
+          },
+          "WatchedExposure": {
+            "type": "object",
+            "properties": {
+              "exposureId": {
+                "type": "string"
+              },
+              "connect": {
+                "$ref": "#/components/schemas/WatchConnect"
+              }
+            },
+            "required": [
+              "exposureId",
+              "connect"
+            ]
+          },
+          "WatchConnect": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "streamId": {
+                "type": "string"
+              },
+              "exposureId": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string",
+                "const": "read"
+              },
+              "protocol": {
+                "type": "string",
+                "const": "moq"
+              }
+            },
+            "required": [
+              "id",
+              "streamId",
+              "exposureId",
+              "action",
+              "protocol"
+            ]
+          },
+          "DeviceConfiguration": {
+            "type": "object",
+            "properties": {
+              "obs": {
+                "type": "object",
+                "properties": {
+                  "output": {
+                    "type": "object",
+                    "properties": {
+                      "render": {
+                        "type": "string",
+                        "enum": [
+                          "obs",
+                          "native"
+                        ]
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "organisationId": {
+                        "type": "string"
+                      },
+                      "control": {
+                        "type": "string",
+                        "enum": [
+                          "external",
+                          "show"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "render",
+                      "id",
+                      "organisationId",
+                      "control"
+                    ]
+                  },
+                  "encoding": {
+                    "type": "object",
+                    "properties": {
+                      "width": {
+                        "type": "number"
+                      },
+                      "height": {
+                        "type": "number"
+                      },
+                      "fps": {
+                        "type": "number"
+                      },
+                      "bitrateKbps": {
+                        "type": "number"
+                      },
+                      "keyframeSeconds": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "width",
+                      "height",
+                      "fps",
+                      "bitrateKbps",
+                      "keyframeSeconds"
+                    ]
+                  },
+                  "forwards": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "organisationId": {
+                          "type": "string"
+                        },
+                        "channelId": {
+                          "type": "string"
+                        },
+                        "forwardId": {
+                          "type": "string"
+                        },
+                        "stats": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "organisationId",
+                        "channelId",
+                        "forwardId",
+                        "stats"
+                      ]
+                    }
+                  },
+                  "previews": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "signer": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "previewId": {
+                          "type": "string"
+                        },
+                        "gatewayId": {
+                          "type": "string"
+                        },
+                        "connect": {
+                          "$ref": "#/components/schemas/PreviewConnect"
+                        }
+                      },
+                      "required": [
+                        "signer",
+                        "previewId",
+                        "gatewayId",
+                        "connect"
+                      ]
+                    }
+                  },
+                  "program": {
+                    "type": "object",
+                    "properties": {
+                      "subjectId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "subjectId"
+                    ]
+                  },
+                  "recording": {
+                    "type": "object",
+                    "properties": {
+                      "recorderId": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "params": {
+                        "type": "object",
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "recorderId",
+                      "kind",
+                      "params"
+                    ]
+                  }
+                },
+                "required": [
+                  "output",
+                  "encoding",
+                  "forwards",
+                  "previews",
+                  "program"
+                ]
+              },
+              "cameras": {
+                "type": "object",
+                "properties": {
+                  "cameras": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "settings": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "driver": {
+                                  "type": "string",
+                                  "const": "axis"
+                                },
+                                "host": {
+                                  "type": "string"
+                                },
+                                "resolutions": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "rtspPort": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "driver",
+                                "host",
+                                "resolutions"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "driver": {
+                                  "type": "string",
+                                  "const": "rtsp"
+                                },
+                                "url": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "driver",
+                                "url"
+                              ]
+                            }
+                          ]
+                        },
+                        "credentials": {
+                          "type": "object",
+                          "properties": {
+                            "username": {
+                              "type": "string"
+                            },
+                            "password": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "username",
+                            "password"
+                          ]
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "enabled",
+                            "locked",
+                            "disabled"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "settings",
+                        "state"
+                      ]
+                    }
+                  },
+                  "grants": {
+                    "type": "object",
+                    "properties": {
+                      "issuer": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "issuer"
+                    ]
+                  }
+                },
+                "required": [
+                  "cameras",
+                  "grants"
+                ]
+              },
+              "show": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "url"
+                ]
+              },
+              "mediamtx": {
+                "type": "object",
+                "properties": {
+                  "paths": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "exposureId": {
+                          "type": "string"
+                        },
+                        "source": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "cameraId": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "cameraId"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "path": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "path"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "push": {
+                                  "type": "object",
+                                  "properties": {
+                                    "keySha256": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "keySha256"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "push"
+                              ]
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "exposureId",
+                        "source"
+                      ]
+                    }
+                  },
+                  "publishers": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/ExposurePublisher"
+                    }
+                  },
+                  "auth": {
+                    "$ref": "#/components/schemas/MediamtxAuth"
+                  },
+                  "gatewayId": {
+                    "type": "string"
+                  },
+                  "previews": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "previewId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "previewId"
+                      ]
+                    }
+                  },
+                  "tls": {
+                    "$ref": "#/components/schemas/MediamtxTls"
+                  },
+                  "probes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "subjectId": {
+                          "type": "string"
+                        },
+                        "cameraId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "subjectId",
+                        "cameraId"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "paths",
+                  "publishers",
+                  "auth",
+                  "gatewayId",
+                  "probes"
+                ]
+              },
+              "chat": {
+                "type": "object",
+                "properties": {
+                  "organisationId": {
+                    "type": "string"
+                  },
+                  "channels": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "channelId": {
+                          "type": "string"
+                        },
+                        "platform": {
+                          "type": "string",
+                          "const": "twitch"
+                        },
+                        "login": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "channelId",
+                        "platform",
+                        "login"
+                      ]
+                    }
+                  },
+                  "commands": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "audience": {
+                          "type": "string",
+                          "enum": [
+                            "broadcaster",
+                            "everyone",
+                            "subscriber",
+                            "vip",
+                            "moderator"
+                          ]
+                        },
+                        "cooldownSeconds": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "audience",
+                        "cooldownSeconds"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "organisationId",
+                  "channels",
+                  "commands"
+                ]
+              },
+              "peers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "endpointId": {
+                      "type": "string"
+                    },
+                    "allow": {
+                      "type": "object",
+                      "properties": {
+                        "relayed": {
+                          "type": "boolean"
+                        },
+                        "direct": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "relayed",
+                        "direct"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "endpointId",
+                    "allow"
+                  ]
+                }
+              },
+              "relays": {
+                "type": "object",
+                "properties": {
+                  "stats": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/StatsConnect"
+                    }
+                  },
+                  "watched": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/WatchedExposure"
+                    }
+                  }
+                },
+                "required": [
+                  "stats",
+                  "watched"
+                ]
+              }
+            },
+            "required": [
+              "peers"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/device-configuration": {
+          "get": {
+            "operationId": "deviceConfiguration.get",
+            "x-operation-version": 5,
+            "summary": "Read the signing device's configuration",
+            "description": "What the signing device runs, derived from the topology whenever it asks: a section for each runtime it is to run, and none for those it isn't. `mediamtx`, for a network's active agent on a network with a MediaMTX gateway: the gateway (and how it checks readers' tokens), the MediaMTX `paths` it serves, each delivering an exposure from a `source` that is a URL to pull while it is read (a camera's, credentials included) or another of its paths, the `publishers` it runs, each publishing an exposure by MoQ from one of its paths, with the `connect` ask for where to publish and the token to do so, and the `stats` asks (`organisations.gateways.stats.connect`) for the traffic stats of the gateways it publishes to that publish them. `obs`, for the agent an output runs on (`organisations.outputs.setDevice`): the `output`, its organisation, and its `control`, who drives OBS's scenes (`show`: the `show` runtime; `external`: something outside the studio, which reads how to reach OBS from `organisations.outputs.control.get`, the agent having reported it with `organisations.outputs.control.report`, and plays any of the organisation's exposures through it), the `encoding` the programme is sent at, the `forwards`, one for each channel the output has an enabled forward to, naming the forward and the channel whose server and stream key it reads with `organisations.channels.ingest`, and whether the channel has `stats` it reads with `organisations.channels.stats.get` and reports about `channel:<channelId>`, the `previews` it publishes the programme to, each with the `connect` ask (`organisations.outputs.previews.connect`) for where to and its token, the `recording` it makes alongside streaming, when the output has a recorder, and the `program`'s subject ID, to report about it against; it reads each exposure OBS plays with `organisations.streams.exposures.connect`. `show`, for that agent while the output follows a show under `show` control: the show's `id`, and the `url` it signs a WebSocket upgrade to as the device to follow it. A device with no section runs nothing. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`, over an empty body. From version 3 the agent is given its cameras as they are registered, rather than URLs made from them. `cameras`, for a network's active agent: the cameras on its network and those its streams are pulled from, each with the `settings` its driver reads, its `credentials`, and its `state`, and the `issuer` of the grants that admit commands to them: it controls an `enabled` one for whoever presents a grant this API signed as the agent, for the agent, to the presenting device (`organisations.cameras.control.connect`). A `mediamtx` path's `source` is then a `cameraId` to pull, or another path, and each of its `probes` a `cameraId` to ask. `chat`, for an output's agent while the output goes out to a Twitch channel and the organisation has chat commands: the `channels` whose chat to listen to, by login, and the `commands` to listen for, each told to this API when used (`organisations.chatCommands.trigger`). `peers`, always: every other agent and browser of the organisation, by endpoint ID, with whether each may connect directly or through the relay alone; the agent serves no one else. Each of `obs`'s `previews` also has its `signer`: the key ID of the agent that signs tokens for its gateway, the network's active agent for a MediaMTX gateway, or null for a built-in gateway or one no agent runs; a token kept for a preview is asked for again when it changes, as when another agent becomes the network's active agent. From this version each of `mediamtx`'s `publishers` names the one `path` it reads, and publishes it as one broadcast, whose catalog says what it carries; and `mediamtx` has no `stats`. `relays`, for an agent that covers some of the organisation's exposures on a gateway whose relays publish stats (each such exposure is covered by exactly one agent: the one that delivers it, otherwise the organisation's oldest active agent): the `stats` asks (`organisations.gateways.stats.connect`) for each such gateway, and the exposures it covers but does not publish (`watched`), each with the `connect` ask (`organisations.streams.exposures.connect`, `action: read`) to read its catalog back through the relay by. It reports what the relays carry of every exposure it covers, and whether they have it. From this version `obs`'s `output` also has its `render`: `obs`, an OBS of the agent's own, or `native`, vignette's native runtime (experimental), which renders the show itself and streams the programme as OBS would, only under `show` control. Agents that ask for an earlier version are told nothing of it, and run OBS.",
+            "responses": {
+              "200": {
+                "description": "The configuration",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/DeviceConfiguration"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "The signature is missing, wrong, stale or replayed, its device is unknown, or the body does not match its digest",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "The database is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "5"
                 }
               }
             ]

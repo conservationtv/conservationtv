@@ -297,19 +297,23 @@
     ],
     "organisations.outputs.list": [
       1,
-      2
+      2,
+      3
     ],
     "organisations.outputs.create": [
       1,
-      2
+      2,
+      3
     ],
     "organisations.outputs.get": [
       1,
-      2
+      2,
+      3
     ],
     "organisations.outputs.update": [
       1,
-      2
+      2,
+      3
     ],
     "organisations.outputs.delete": [
       1
@@ -428,7 +432,8 @@
       1,
       2,
       3,
-      4
+      4,
+      5
     ],
     "deviceAddresses.replace": [
       1
