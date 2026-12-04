@@ -169,6 +169,19 @@ export const SystemSchema = z.object({
                 'moderator'
             ]),
             cooldownSeconds: z.number()
+        })),
+        standard: z.array(z.object({
+            name: z.string(),
+            words: z.array(z.string()),
+            audience: z.enum([
+                'broadcaster',
+                'everyone',
+                'subscriber',
+                'vip',
+                'moderator'
+            ]),
+            cooldownSeconds: z.number(),
+            target: z.enum(['camera', 'show'])
         }))
     }).optional(),
     peers: z.object({
