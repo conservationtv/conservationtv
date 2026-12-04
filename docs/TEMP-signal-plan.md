@@ -12,35 +12,35 @@
 
 ### The nouns, as stored
 
-| Stored thing | Means | Notes |
-| --- | --- | --- |
-| `stream` | A lasting feed. `source_device_id` set: a camera's. Null: "pushed" (a phone, PC, OBS, encoder). | Pushed has no column of its own; it is re-derived as `source === null` in five files. |
-| `exposure` | A stream at a gateway. | Plays four roles, told apart only by null patterns: a camera's delivery, a pushed ingest, an onward copy, a relay's one slot. No uniqueness per stream and gateway. |
-| `gateway` | A place streams are held. Kinds: built-in `conservationtv` (code only, no row), `mediamtx`, `irlrelays`. | `exposure.gateway_id` is text mixing slugs and UUIDs, no foreign key. Capability is spread over `kind`, eleven provider flags, `settings`, `credentials`, endpoints and certificates. |
-| `gateway_endpoint` | "Protocol X of this gateway listens at this URL", leased by the agent that runs it. | |
-| `stream_key`, `personal_stream` | A pushed stream's one encoder secret; a member's phone or computer stream. | |
-| `output` (+ `output_device`) | One OBS on one agent, and what goes out from it. | |
-| `output_preview` | The programme at a gateway. | An exposure in all but table: same providers, same ID namespace, a mirrored `connect` with the same three versions. |
-| `output_forward` (+ `channel`) | The programme sent to a channel (Twitch, an RTMP destination). One output per channel at a time. | A third "media sent to a place by a protocol", with its own credential read (`channels.ingest`). |
-| `recorder`, `output_recorder` | A recording of an exposure; of a programme. | Nothing acts on stream recorders. |
-| `show`, `show_stream` | What is on screen: lineup, slots, takeover, mix. | Not part of this problem, apart from "which streams can be added" and "which can an output reach". |
+| Stored thing                    | Means                                                                                                    | Notes                                                                                                                                                                                 |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stream`                        | A lasting feed. `source_device_id` set: a camera's. Null: "pushed" (a phone, PC, OBS, encoder).          | Pushed has no column of its own; it is re-derived as `source === null` in five files.                                                                                                 |
+| `exposure`                      | A stream at a gateway.                                                                                   | Plays four roles, told apart only by null patterns: a camera's delivery, a pushed ingest, an onward copy, a relay's one slot. No uniqueness per stream and gateway.                   |
+| `gateway`                       | A place streams are held. Kinds: built-in `conservationtv` (code only, no row), `mediamtx`, `irlrelays`. | `exposure.gateway_id` is text mixing slugs and UUIDs, no foreign key. Capability is spread over `kind`, eleven provider flags, `settings`, `credentials`, endpoints and certificates. |
+| `gateway_endpoint`              | "Protocol X of this gateway listens at this URL", leased by the agent that runs it.                      |                                                                                                                                                                                       |
+| `stream_key`, `personal_stream` | A pushed stream's one encoder secret; a member's phone or computer stream.                               |                                                                                                                                                                                       |
+| `output` (+ `output_device`)    | One OBS on one agent, and what goes out from it.                                                         |                                                                                                                                                                                       |
+| `output_preview`                | The programme at a gateway.                                                                              | An exposure in all but table: same providers, same ID namespace, a mirrored `connect` with the same three versions.                                                                   |
+| `output_forward` (+ `channel`)  | The programme sent to a channel (Twitch, an RTMP destination). One output per channel at a time.         | A third "media sent to a place by a protocol", with its own credential read (`channels.ingest`).                                                                                      |
+| `recorder`, `output_recorder`   | A recording of an exposure; of a programme.                                                              | Nothing acts on stream recorders.                                                                                                                                                     |
+| `show`, `show_stream`           | What is on screen: lineup, slots, takeover, mix.                                                         | Not part of this problem, apart from "which streams can be added" and "which can an output reach".                                                                                    |
 
 ### The decisions, and where each is made
 
 Every row below is a planning decision. None is stored, and no two share code.
 
-| Decision | Made by | Where | Pure? | Tested? |
-| --- | --- | --- | --- | --- |
-| Which deliveries a new stream gets, fed by what, published by whom | The **browser** | `web/src/components/streams/new-stream-plan.ts` (a hand mirror of the API's planner), then N non-atomic `exposures.create` calls | Yes | No |
-| Where a pushed stream lands, and its onward copy | The API, as a side effect of asking for a credential | `chooseIngest` + `ensureChain` (`gateways/publish.ts`), reached from `streams.connect` publish and from `encoder.ensure` | Half | Half |
-| Which agent serves or publishes each exposure | The API, per agent poll | `delivered()` SQL predicate and `planActiveAgent` (`configuration/plan`), again in `publishes()` (`gateways/connect.ts`), again in `selectRelayCoverage` | No (reads the database, the environment, MediaMTX path names) | No |
-| Which agent observes a delivery nobody of ours publishes | The API | `selectRelayCoverage` | No | No |
-| Which delivery a reader reads | The API, at each read | `chooseDelivery` (`gateways/delivery.ts`), with health and liveness fetched around it | Yes | Yes |
-| Whether a show's output can reach a stream | The API | `shows/reach.ts` (reuses `reachable`, ignores protocols) | Yes | Yes |
-| Which protocol a hop uses | Negotiated at credential time, per hop, per agent poll | `negotiate` (`gateways/provider.ts`); the preference lists live on the **agent** (`PUBLISH_PROTOCOLS`, `PULLED_PROTOCOLS`), which also re-validates the answer in three places and retries with a plain-protocol list | Yes / no | No |
-| How a hop is actually run | The agent | Six separate "read a local path, send it elsewhere" implementations (two MediaMTX hooks, an agent-run CLI, two MediaMTX forwards, a private pulling MediaMTX), with four credential-renewal schemes | No | No (the agent has no tests) |
-| Whether something is "live" | Three ways | `streams.live.list` (ask the gateway), `subject_state` (agent reports judged over 120 s), the web's `isFed` (has a source) | — | Partly |
-| What a gateway can do | Scattered | Provider flags in the API; literal protocol lists and five `isRelayGateway` filters in the web app | — | No |
+| Decision                                                           | Made by                                                | Where                                                                                                                                                                                                                 | Pure?                                                         | Tested?                     |
+| ------------------------------------------------------------------ | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | --------------------------- |
+| Which deliveries a new stream gets, fed by what, published by whom | The **browser**                                        | `web/src/components/streams/new-stream-plan.ts` (a hand mirror of the API's planner), then N non-atomic `exposures.create` calls                                                                                      | Yes                                                           | No                          |
+| Where a pushed stream lands, and its onward copy                   | The API, as a side effect of asking for a credential   | `chooseIngest` + `ensureChain` (`gateways/publish.ts`), reached from `streams.connect` publish and from `encoder.ensure`                                                                                              | Half                                                          | Half                        |
+| Which agent serves or publishes each exposure                      | The API, per agent poll                                | `delivered()` SQL predicate and `planActiveAgent` (`configuration/plan`), again in `publishes()` (`gateways/connect.ts`), again in `selectRelayCoverage`                                                              | No (reads the database, the environment, MediaMTX path names) | No                          |
+| Which agent observes a delivery nobody of ours publishes           | The API                                                | `selectRelayCoverage`                                                                                                                                                                                                 | No                                                            | No                          |
+| Which delivery a reader reads                                      | The API, at each read                                  | `chooseDelivery` (`gateways/delivery.ts`), with health and liveness fetched around it                                                                                                                                 | Yes                                                           | Yes                         |
+| Whether a show's output can reach a stream                         | The API                                                | `shows/reach.ts` (reuses `reachable`, ignores protocols)                                                                                                                                                              | Yes                                                           | Yes                         |
+| Which protocol a hop uses                                          | Negotiated at credential time, per hop, per agent poll | `negotiate` (`gateways/provider.ts`); the preference lists live on the **agent** (`PUBLISH_PROTOCOLS`, `PULLED_PROTOCOLS`), which also re-validates the answer in three places and retries with a plain-protocol list | Yes / no                                                      | No                          |
+| How a hop is actually run                                          | The agent                                              | Six separate "read a local path, send it elsewhere" implementations (two MediaMTX hooks, an agent-run CLI, two MediaMTX forwards, a private pulling MediaMTX), with four credential-renewal schemes                   | No                                                            | No (the agent has no tests) |
+| Whether something is "live"                                        | Three ways                                             | `streams.live.list` (ask the gateway), `subject_state` (agent reports judged over 120 s), the web's `isFed` (has a source)                                                                                            | —                                                             | Partly                      |
+| What a gateway can do                                              | Scattered                                              | Provider flags in the API; literal protocol lists and five `isRelayGateway` filters in the web app                                                                                                                    | —                                                             | No                          |
 
 ### How a signal moves today
 
@@ -63,14 +63,14 @@ arrow.
 
 What the backpack evening showed, each traced to its cause:
 
-| What happened | Cause |
-| --- | --- |
-| The relay's publish details live in an "Encoder" section, not with the stream's other connection details. | Publishing in is not modelled as a hop. `encoder.ensure` is a credential read that also creates deliveries. |
-| A relay delivery cannot be added from "Add delivery", only as a side effect of opening encoder settings. | Deliveries are created by four routes (the browser's plan, `exposures.create`, `streams.connect`, `encoder.ensure`), each with its own rules. |
-| The stream could not be added to a show, with no reason given. | "Published" is one of three notions of live, and nothing explains which fact is missing. |
-| The browser tile says "Loading" for ever. | Whether a reader can play a delivery (browser + SRT-only relay: never) is known to no one before the read fails. |
-| OBS shows black and the studio says the stream is healthy. | A read is not a planned hop, so nothing observes it or reports its failure against anything. |
-| The stream page says "publisher chosen by the system" and never who, by what protocol, or why not. | The plan exists only as each agent's private configuration. There is nothing to show. |
+| What happened                                                                                             | Cause                                                                                                                                         |
+| --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| The relay's publish details live in an "Encoder" section, not with the stream's other connection details. | Publishing in is not modelled as a hop. `encoder.ensure` is a credential read that also creates deliveries.                                   |
+| A relay delivery cannot be added from "Add delivery", only as a side effect of opening encoder settings.  | Deliveries are created by four routes (the browser's plan, `exposures.create`, `streams.connect`, `encoder.ensure`), each with its own rules. |
+| The stream could not be added to a show, with no reason given.                                            | "Published" is one of three notions of live, and nothing explains which fact is missing.                                                      |
+| The browser tile says "Loading" for ever.                                                                 | Whether a reader can play a delivery (browser + SRT-only relay: never) is known to no one before the read fails.                              |
+| OBS shows black and the studio says the stream is healthy.                                                | A read is not a planned hop, so nothing observes it or reports its failure against anything.                                                  |
+| The stream page says "publisher chosen by the system" and never who, by what protocol, or why not.        | The plan exists only as each agent's private configuration. There is nothing to show.                                                         |
 
 Structural causes:
 
@@ -92,14 +92,14 @@ Structural causes:
 
 ### Six concepts
 
-| Concept | Is | Replaces |
-| --- | --- | --- |
-| **Signal** | A live picture with sound that has an identity: a **stream** or an output's **programme**. Its **origin** is a camera (pulled), a publisher (pushed by a person's device or encoder) or an output (mixed). | `stream`; the programme as a special case; "pushed" as a null |
-| **Gateway** | A place a signal is held, to be read or handed on. Described by data, not by kind checks (below). A channel is a gateway that accepts and offers nothing to read. | `gateway` kinds, built-ins, `channel` as a destination |
-| **Delivery** | A signal at a gateway. One table, one set of operations. Stored: the signal, the gateway, what feeds it (the origin or another delivery), an optional pinned carrier, whether it is on. | `exposure`, `output_preview`, `output_forward`, the "encoder", ingest, onward hop |
-| **Leg** | One movement of a signal, derived and never stored: from (origin or delivery) to (delivery or reader), by a **carrier**, over a **protocol**, admitted by a credential, watched by an **observer**. | paths, publishers, forwards, previews, watched, pages, inputs, pulls |
-| **Plan** | Every leg of an organisation, with a reason wherever one cannot run. A pure function of the topology. | `planActiveAgent`, `delivered`, `selectRelayCoverage`, `new-stream-plan.ts`, `ensureChain`, `reach.ts` |
-| **Connection** | The address and credential for one end of one leg, given to the leg's carrier or reader. | `exposures.connect`, `previews.connect`, `streams.connect`, `stats.connect`, `channels.ingest`, `encoder.ensure` |
+| Concept        | Is                                                                                                                                                                                                         | Replaces                                                                                                         |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| **Signal**     | A live picture with sound that has an identity: a **stream** or an output's **programme**. Its **origin** is a camera (pulled), a publisher (pushed by a person's device or encoder) or an output (mixed). | `stream`; the programme as a special case; "pushed" as a null                                                    |
+| **Gateway**    | A place a signal is held, to be read or handed on. Described by data, not by kind checks (below). A channel is a gateway that accepts and offers nothing to read.                                          | `gateway` kinds, built-ins, `channel` as a destination                                                           |
+| **Delivery**   | A signal at a gateway. One table, one set of operations. Stored: the signal, the gateway, what feeds it (the origin or another delivery), an optional pinned carrier, whether it is on.                    | `exposure`, `output_preview`, `output_forward`, the "encoder", ingest, onward hop                                |
+| **Leg**        | One movement of a signal, derived and never stored: from (origin or delivery) to (delivery or reader), by a **carrier**, over a **protocol**, admitted by a credential, watched by an **observer**.        | paths, publishers, forwards, previews, watched, pages, inputs, pulls                                             |
+| **Plan**       | Every leg of an organisation, with a reason wherever one cannot run. A pure function of the topology.                                                                                                      | `planActiveAgent`, `delivered`, `selectRelayCoverage`, `new-stream-plan.ts`, `ensureChain`, `reach.ts`           |
+| **Connection** | The address and credential for one end of one leg, given to the leg's carrier or reader.                                                                                                                   | `exposures.connect`, `previews.connect`, `streams.connect`, `stats.connect`, `channels.ingest`, `encoder.ensure` |
 
 A **carrier** is whoever moves a leg: an agent, a browser, or an **external** party we give details to and do not
 control (an encoder, a backpack, OBS on someone's laptop).
@@ -108,15 +108,15 @@ control (an encoder, a backpack, OBS on someone's laptop).
 
 A kind's provider declares one record. Nothing outside the provider asks what kind a gateway is.
 
-| Field | Values | conservation.tv | Site gateway | IRLrelays relay | Twitch channel |
-| --- | --- | --- | --- | --- | --- |
-| `accepts` | protocols in | moq | rtsp(s), rtmp(s), webrtc, srt (those registered) | srt, srtla, rist, rtmp | rtmps |
-| `offers` | protocols out | moq | rtsp(s), rtmp(s), hls, webrtc | srt | none |
-| `capacity` | `many`, `one` | many | many | one | one |
-| `host` | `platform`, `agent`, `hosted` | platform | agent | hosted | hosted |
-| `reach` | `internet`, a network | internet | its network | internet | internet |
-| `admits` | `token`, `streamKey`, `ownAddress` | token | token, streamKey | ownAddress | ownAddress |
-| `observed` | `hostAgent`, `stats`, `statsPage`, `platform`, `none` | stats | hostAgent | statsPage or none | platform |
+| Field      | Values                                                | conservation.tv | Site gateway                                     | IRLrelays relay        | Twitch channel |
+| ---------- | ----------------------------------------------------- | --------------- | ------------------------------------------------ | ---------------------- | -------------- |
+| `accepts`  | protocols in                                          | moq             | rtsp(s), rtmp(s), webrtc, srt (those registered) | srt, srtla, rist, rtmp | rtmps          |
+| `offers`   | protocols out                                         | moq             | rtsp(s), rtmp(s), hls, webrtc                    | srt                    | none           |
+| `capacity` | `many`, `one`                                         | many            | many                                             | one                    | one            |
+| `host`     | `platform`, `agent`, `hosted`                         | platform        | agent                                            | hosted                 | hosted         |
+| `reach`    | `internet`, a network                                 | internet        | its network                                      | internet               | internet       |
+| `admits`   | `token`, `streamKey`, `ownAddress`                    | token           | token, streamKey                                 | ownAddress             | ownAddress     |
+| `observed` | `hostAgent`, `stats`, `statsPage`, `platform`, `none` | stats           | hostAgent                                        | statsPage or none      | platform       |
 
 Setup that is truly a kind's own (IRLrelays' dashboard fields, Twitch's OAuth, MediaMTX's URL overrides, TLS
 certificates) stays in the API under that kind, outside the planner. The planner sees only the record.
@@ -143,15 +143,15 @@ A leg, in full:
 
 ```ts
 interface Leg {
-  id: string;                    // stable: derived from what it joins, so reports and credentials name it
-  signal: SignalRef;             // a stream or a programme
+  id: string; // stable: derived from what it joins, so reports and credentials name it
+  signal: SignalRef; // a stream or a programme
   from: OriginRef | DeliveryRef;
   to: DeliveryRef | ReaderRef;
   carrier: AgentRef | BrowserRef | External | null;
-  protocol: Protocol | null;     // first of the carrier's that the far end takes; null with a reason
+  protocol: Protocol | null; // first of the carrier's that the far end takes; null with a reason
   admission: 'token' | 'streamKey' | 'ownAddress';
   observer: AgentRef | 'platform' | null;
-  because: Reason[];             // why this carrier, this protocol; or why it cannot run
+  because: Reason[]; // why this carrier, this protocol; or why it cannot run
 }
 ```
 
@@ -238,14 +238,34 @@ Each step ships alone and leaves the system working. Branch `changebyjames/signa
    - Done: what a new stream is made with is decided in one pure place (`delivery.defaults`), proposed before it is
      made (`organisations.plan.propose`) and made with it in one write (`streams.create` with `gatewayIds`). The
      browser's copy of the planner is deleted.
+   - Done: which gateway a publisher going live is sent to, and which delivery a reader is given, are rules
+     (`route.ingest`, `route.delivery`), the same ones the plan's reader routes are said by (`route.reader`).
    - Left: `organisations.streams.connect` (`publish`) still makes a pushed stream's chain when someone goes live.
-     It is a press, and audited, but its choice of ingest and its onward hop are still its own code
-     (`src/gateways/publish.ts`), not rules.
+     It is a press, and audited, but the onward hop it adds is still its own code (`src/gateways/publish.ts`).
    - Left: one liveness. `live`, a subject's state and `failing` are still three answers.
 4. **Not started. Collapse the tables and operations.** Previews, then forwards, become deliveries of a programme;
-   one `connect` per leg; gateways get a typed reference. Old operation versions kept as shims where frozen.
-5. **Not started. Clean the agent contract.** The concept-level configuration version; the agent's one
-   leg-to-mechanism module; protocol orders stated by the agent and applied by the planner.
+   one `connect` per leg; gateways get a typed reference. Old operation versions kept as shims where frozen. This is
+   the step with migrations in it, on a database every worktree shares: it wants a go-ahead of its own.
+5. **Mostly done. Clean the agent contract.**
+   - Done: an agent's part of the plan in the plan's words (`src/plan/duties.ts`, rule `agent.duty`): for each
+     delivery that is its business, whether it holds or sends it, and from what. `organisations.plan.get` answers
+     every agent's, and the agent page shows it ("What it is doing").
+   - Done: what a gateway serves to do its duties is one rule, `agent.serve`, in a package the studio API and the
+     agent share (`@conservationtv/duties`). The API says the released configurations (versions 1 to 5) from it.
+   - Done: `deviceConfiguration.get` version 6. Sections `gateway` (duties, cameras to probe, previews held) and
+     `output`; nothing named for what the agent runs. The agent turns duties into what it runs in one module
+     (`apps/agent/core/src/gateway/duties.ts`) by the same rule. Checked: on 20,000 random topologies what the agent
+     makes of version 6 is exactly what version 5 tells it. Agents in the field keep asking for the versions they
+     know.
+   - Done: who plays and sends what, in what order, is said once (`@conservationtv/protocols`: `AGENT_PLAYS`,
+     `AGENT_SENDS`, `BROWSER_PLAYS`), asked with by the agent and planned from by the API.
+   - Left: an agent of an older build may have another order; the plan says what a current one would do. Agents
+     reporting their own orders (a stored fact per device) closes that.
+   - Left: on the agent, how a leg is carried is still several modules (MoQ publisher, forward, OBS's pull, preview
+     push), each with its own renewal. One leg-to-mechanism table is the agent-side half of this step.
+   - Left: version 6's `output` section is version 5's `obs`, renamed. Its previews and forwards become duties when
+     step 4 makes them deliveries. Two schema names in the contract still say MediaMTX (`MediamtxAuth`,
+     `MediamtxTls`): they are shared with frozen versions.
 
 ### Rules
 
@@ -268,10 +288,11 @@ export type CopyCarrierOutput = rule.output<typeof CopyCarrierRule>;
   exports `FooInput` and `FooOutput` inferred from it (`require-rule-io-types`).
 - A rule is for a decision someone will ask "why?" of. Lookups and ordering stay plain functions (`plan.ts`).
 
-The rules today (`src/plan/rules.ts`): `carrier`, `carrier.pinned`, `carrier.copy`, `carrier.origin`, `held`,
-`observer`, `reasons.place`, `reasons.feed`, `reasons.origin`, `reasons.programme`, `delivery.defaults`,
-`route.reader`. Still to become rules: the projection to an agent's configuration (`project.ts`), which gateway a
-publisher going live is sent to, and, on the agent, which mechanism carries a leg.
+The rules today (`src/plan/rules.ts`, and `agent.serve` in `@conservationtv/duties`): `carrier`, `carrier.pinned`,
+`carrier.copy`, `carrier.origin`, `held`, `observer`, `reasons.place`, `reasons.feed`, `reasons.origin`,
+`reasons.programme`, `delivery.defaults`, `route.delivery`, `route.ingest`, `route.reader`, `agent.duty`,
+`agent.serve`. Still to become rules: the onward hop made when a publisher goes live, and, on the agent, which
+mechanism carries a leg.
 
 ## 5. To decide
 

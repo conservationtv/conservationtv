@@ -26,7 +26,7 @@ import { deviceAddressListQueryOptions } from '@/queries/devices';
 import { outputControlQueryOptions, useUpdateOutput } from '@/queries/outputs';
 import type { ListedShow } from '@/queries/shows';
 
-// Who drives an output's scenes (docs/outputs.md): under `show` control, the show it follows, or nothing while it
+// Who drives an output's scenes: under `show` control, the show it follows, or nothing while it
 // follows none; under `external`, something outside the studio, over obs-websocket, which may read any of the
 // organisation's exposures. Choosing among the shows, switching between the two, and, for administrators, how to reach
 // OBS from outside, as its agent last reported it.

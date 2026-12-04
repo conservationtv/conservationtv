@@ -11,13 +11,7 @@ import type { Settings } from '../topology/settings.ts';
 import { chooseIngest, type IngestCandidate } from './delivery.ts';
 import { selectGateway } from './connect.ts';
 import { BUILTIN_GATEWAYS, BUILTIN_GATEWAY_IDS, gatewayProvider, isSingularGateway } from './index.ts';
-import {
-  servedProtocols,
-  type Admission,
-  type ConnectionDetails,
-  type EncoderServer,
-  type GatewayProvider
-} from './provider.ts';
+import { servedProtocols, type Admission, type ConnectionDetails, type EncoderServer } from './provider.ts';
 
 // Going live (docs/shows.md): publishing a pushed stream, one with no source device of its own (a phone, a PC, OBS).
 // The stream stands; its deliveries are made when they are needed. Someone going live says what they can send, and,
@@ -76,21 +70,13 @@ async function publishingUser(organisationId: string) {
   return userId;
 }
 
-/** Which gateways may be published to: any, or only those an encoder that only takes a URL is given servers for. */
-type IngestFor = 'publisher' | 'encoder';
-
 /**
  * Every gateway of the organisation's and the built-in ones, as ingest candidates, each by the protocols it has a
  * server for now (`servedProtocols`), so a publisher is never handed one to be refused `gateway_unavailable`: built in
- * first, then oldest first. For an encoder, only those whose provider gives it servers (`encoder`). Only the one named,
- * when one is; and a singular gateway only when it is named.
+ * first, then oldest first. Only the one named, when one is; and a singular gateway only when it is named.
  */
-async function ingestCandidates(
-  organisationId: string,
-  publisher: IngestFor,
-  named: string | undefined
-): Promise<IngestCandidate[]> {
-  const candidates = await everyIngest(organisationId, publisher);
+async function ingestCandidates(organisationId: string, named: string | undefined): Promise<IngestCandidate[]> {
+  const candidates = await everyIngest(organisationId);
   if (named !== undefined) return candidates.filter(candidate => candidate.gatewayId === named);
   return candidates.filter(candidate => !candidate.singular);
 }
@@ -101,7 +87,7 @@ interface EveryIngest extends IngestCandidate {
 }
 
 /** Every gateway of the organisation's and the built-in ones, as ingest candidates, with whether each is singular. */
-async function everyIngest(organisationId: string, publisher: IngestFor): Promise<EveryIngest[]> {
+async function everyIngest(organisationId: string): Promise<EveryIngest[]> {
   const db = useDB();
   const own = await db
     .select({ id: gateways.id, kind: gateways.kind, networkId: gateways.networkId, settings: gateways.settings })
@@ -109,15 +95,14 @@ async function everyIngest(organisationId: string, publisher: IngestFor): Promis
     .where(eq(gateways.organisationId, organisationId))
     .orderBy(gateways.id);
   const served = await selectRegisteredProtocols(organisationId);
-  const takes = (provider: GatewayProvider) => publisher === 'publisher' || provider.encoder !== undefined;
-  const builtin = BUILTIN_GATEWAY_IDS.filter(id => takes(BUILTIN_GATEWAYS[id])).map(id => ({
+  const builtin = BUILTIN_GATEWAY_IDS.map(id => ({
     gatewayId: id,
     networkId: null,
     ingest: BUILTIN_GATEWAYS[id].ingest,
     singular: false
   }));
   const registered = own.flatMap(gateway => {
-    const ingest = ingestOf(gateway, served.get(gateway.id) ?? new Set(), takes);
+    const ingest = ingestOf(gateway, served.get(gateway.id) ?? new Set());
     const singular = isSingularGateway(gateway.id, gateway.kind);
     return ingest.length === 0 ? [] : [{ gatewayId: gateway.id, networkId: gateway.networkId, ingest, singular }];
   });
@@ -135,14 +120,9 @@ interface OwnGateway {
  * The protocols a gateway is published to that it has a server for now: none for a kind with no provider, or one the
  * publisher does not `take`.
  */
-function ingestOf(
-  gateway: OwnGateway,
-  registered: ReadonlySet<string>,
-  takes: (provider: GatewayProvider) => boolean
-): readonly string[] {
+function ingestOf(gateway: OwnGateway, registered: ReadonlySet<string>): readonly string[] {
   try {
     const provider = gatewayProvider(gateway.id, gateway.kind);
-    if (!takes(provider)) return [];
     return servedProtocols(provider, 'ingest', registered, gateway.settings);
   } catch {
     return [];
@@ -229,7 +209,7 @@ function sqlChainLock(streamId: string) {
  * with a source of its own, and `no_ingest` when no gateway they reach is published to by a protocol they named. With
  * whether its chain was made now.
  */
-function ingestTarget(location: PublishLocation, userId: string, ask: PublishAsk, publisher: IngestFor) {
+function ingestTarget(location: PublishLocation, userId: string, ask: PublishAsk) {
   const { organisationId, streamId } = location;
   return trustedTransaction(
     async () => {
@@ -245,7 +225,7 @@ function ingestTarget(location: PublishLocation, userId: string, ask: PublishAsk
       if (stream === undefined) throw new ApiFailure('not_found');
       if (stream.sourceDeviceId !== null) throw new ApiFailure('not_pushed');
       await requireOwnStream(organisationId, streamId, userId);
-      const candidates = await ingestCandidates(organisationId, publisher, ask.gatewayId);
+      const candidates = await ingestCandidates(organisationId, ask.gatewayId);
       const chosen = chooseIngest(candidates, ask);
       if (chosen === undefined) throw new ApiFailure('no_ingest');
       const { ingestId, made, gateway } = await ensureChain(organisationId, streamId, chosen.candidate);
@@ -265,7 +245,7 @@ function ingestTarget(location: PublishLocation, userId: string, ask: PublishAsk
 export async function publishStream(location: PublishLocation, ask: PublishAsk) {
   const caller = usePrincipal();
   const userId = await publishingUser(location.organisationId);
-  const { exposureId, gateway, served, protocol, made } = await ingestTarget(location, userId, ask, 'publisher');
+  const { exposureId, gateway, served, protocol, made } = await ingestTarget(location, userId, ask);
   const provider = gatewayProvider(gateway.id, gateway.kind);
   const connection: ConnectionDetails = await provider.connect(
     {

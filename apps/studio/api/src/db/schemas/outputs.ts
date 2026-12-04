@@ -35,7 +35,7 @@ const oneOf = (column: string, values: readonly string[]) =>
   sql.raw(`${column} in (${values.map(value => `'${value}'`).join(', ')})`);
 
 /**
- * Something going out (docs/outputs.md): one OBS, on its agent (`output_device`), streaming a programme encoded as
+ * Something going out: one OBS, on its agent (`output_device`), streaming a programme encoded as
  * this says, with the programme MediaMTX behind it that forwards, previews and records it. Who drives OBS's scenes is
  * its `control`: `show`, the show it follows (`show_id`, none to follow nothing yet), or `external`, something outside
  * the studio, for which the output reads any of its organisation's exposures (src/gateways/connect.ts). An external

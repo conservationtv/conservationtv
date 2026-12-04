@@ -13,7 +13,7 @@ import { DEFAULT_PROGRAM_PORTS } from './obs/program.ts';
 import { ObsRuntime, ObsSpecSchema } from './obs/runtime.ts';
 import { ShowRuntime, ShowSpecSchema } from './show/runtime.ts';
 
-// The output: what the agent sends out (docs/outputs.md). Its keys, from the configuration's `obs` and `show` sections
+// The output: what the agent sends out. Its keys, from the configuration's `obs` and `show` sections
 // (configuration.ts):
 //
 //   obs       an OBS of the agent's own, streaming whatever is on its programme to the program MediaMTX, between it

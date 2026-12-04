@@ -17,7 +17,7 @@ import { listening } from './loopback.ts';
 const logger = getLogger(['agent', 'obs', 'program']);
 
 // The program MediaMTX: a MediaMTX of the obs runtime's own, between OBS and everything it sends or plays, so OBS can
-// come and go without anyone downstream noticing (docs/obs-agent.md):
+// come and go without anyone downstream noticing:
 //
 //   inputs/<stream>
 //                  each stream OBS plays, by whoever drives its scenes, whatever delivers it, so an input never changes
