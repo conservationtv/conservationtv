@@ -77,7 +77,7 @@ const SPEC_FILE = 'spec.json';
 /** The spec of an agent that has none saved: sampling its machine, and MediaMTX up, until the studio says more. */
 const INITIAL_SPEC: SystemSpec<AgentControllers> = {
   machine: { intervalMs: REPORT_INTERVAL_MS },
-  streams: { paths: [], previews: [], publishers: [] },
+  streams: { paths: [], previews: [], publishers: [], forwards: [] },
   metrics: { intervalMs: REPORT_INTERVAL_MS, paths: [] }
 };
 

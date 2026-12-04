@@ -1,7 +1,8 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { gatewayCertificates, gateways } from '../db/schema.ts';
 import { useDB } from '../db/transaction.ts';
-import { checkGatewaySettings } from '../gateways/index.ts';
+import { checkGatewaySettings, gatewayKind, originOf } from '../gateways/index.ts';
+import { ApiFailure } from '../errors.ts';
 import { checkGatewayUnused } from '../topology/exposures.ts';
 import type { Settings } from '../topology/settings.ts';
 import { unchanged } from '../topology/transaction.ts';
@@ -33,9 +34,9 @@ export interface GatewayChanges {
  * The organisation's gateways, oldest first, each with its hostname and certificate (`tls`) once it has been given one
  * (src/gateways/certificates.ts): null until then, and for every gateway when the deployment has no GATEWAY_DOMAIN.
  */
-export function listGateways(organisationId: string, filter: GatewayFilter) {
+export async function listGateways(organisationId: string, filter: GatewayFilter) {
   const db = useDB();
-  return db
+  const rows = await db
     .select({
       id: gateways.id,
       builtin: sql<boolean>`false`,
@@ -62,6 +63,7 @@ export function listGateways(organisationId: string, filter: GatewayFilter) {
       )
     )
     .orderBy(gateways.id);
+  return rows;
 }
 
 /** One of the organisation's gateways, if it is visible, with its hostname and certificate as the list has them. */
@@ -118,7 +120,8 @@ export async function createGateway(organisationId: string, payload: NewGateway)
 
 /**
  * Change the gateway: `forbidden` or `not_found` when the write reaches no row, and its kind's refusal when a change to
- * its kind or settings leaves them unfit.
+ * its kind or settings leaves them unfit. A gateway made by its kind's own connection flow (`origin: connected`) only
+ * changes its name: `unsupported_gateway` for anything else, or for making one of those from settings.
  */
 export async function updateGateway(organisationId: string, gatewayId: string, changes: GatewayChanges) {
   const db = useDB();
@@ -136,18 +139,45 @@ export async function updateGateway(organisationId: string, gatewayId: string, c
       createdAt: gateways.createdAt
     });
   if (!row) throw await unchanged(gateways.id, gatewayId);
+  const { name: _name, ...made } = changes;
+  const changesMade = Object.values(made).some(change => change !== undefined);
+  if (changesMade && originOf(row.id, row.kind) === 'connected') throw new ApiFailure('unsupported_gateway');
   // Only a change to what its kind reads, the kind itself or its settings, can make them unfit.
   if (changes.kind !== undefined || changes.settings !== undefined) checkGatewaySettings(row.kind, row.settings);
   return row;
 }
 
-/** Remove the gateway: `forbidden` or `not_found` when the write reaches no row, `in_use` while exposures use it. */
+/**
+ * Remove the gateway: `forbidden` or `not_found` when the write reaches no row, `in_use` while exposures use it. With
+ * what its kind cleans up outside this database once the removal is committed (`removeGatewayOutside`).
+ */
 export async function deleteGateway(organisationId: string, gatewayId: string) {
   const db = useDB();
   const deleted = await db
     .delete(gateways)
     .where(and(eq(gateways.organisationId, organisationId), eq(gateways.id, gatewayId)))
-    .returning({ id: gateways.id });
+    .returning({ id: gateways.id, kind: gateways.kind, settings: gateways.settings });
   if (deleted.length === 0) throw await unchanged(gateways.id, gatewayId);
   await checkGatewayUnused(gatewayId);
+  return deleted[0]!;
+}
+
+/** A gateway as it was removed: what its kind's `removal` is asked with. */
+export interface RemovedGateway {
+  id: string;
+  kind: string;
+  settings: Settings;
+}
+
+/**
+ * Clean up what the removed gateway's kind keeps outside this database (`removal`, src/gateways/provider.ts), after
+ * the removal is committed: a failure is logged, not the caller's, since the gateway is gone either way.
+ */
+export async function removeGatewayOutside(organisationId: string, gateway: RemovedGateway) {
+  try {
+    const removal = gatewayKind(gateway.kind).removal;
+    await removal?.({ organisationId, gatewayId: gateway.id, settings: gateway.settings });
+  } catch (error) {
+    console.warn(JSON.stringify({ event: 'gateway_removal_failed', gatewayId: gateway.id, cause: String(error) }));
+  }
 }

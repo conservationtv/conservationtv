@@ -4,6 +4,13 @@ import { describeRoute } from 'hono-openapi';
 import type { MetricsSpec } from '../../gateway/metrics/runtime.ts';
 import type { RelayTrafficSpec } from '../../gateway/relay-traffic/runtime.ts';
 import type { StreamsSpec } from '../../gateway/streams/runtime.ts';
+import type {
+  MoqPreviewPublish,
+  PreviewPublish,
+  ProgramPreview,
+  PushedPreviewPublish
+} from '../../output/obs/program.ts';
+import type { ObsSpec } from '../../output/obs/runtime.ts';
 import { useSystem } from '../../system/system.ts';
 
 // The versions of `system.spec` released before an exposure was one path name the rendition each path and publisher
@@ -39,9 +46,9 @@ function withoutKeyDigests({ paths, ...streams }: StreamsSpec) {
   return { ...streams, paths: spoken };
 }
 
-/** The `streams` spec as those versions say it. */
+/** The `streams` spec as those versions say it: without the exposures it pushes by URL, which they never named. */
 function streamsWithRenditions(spec: StreamsSpec) {
-  const { paths, publishers, ...streams } = withoutKeyDigests(spec);
+  const { paths, publishers, forwards: _forwards, ...streams } = withoutKeyDigests(spec);
   const named: RenditionPath<SpokenPath>[] = paths;
   const published = publishers.map(({ path, ...publisher }) => {
     const renditions: PublishedRendition[] = [{ rendition: 'default', path }];
@@ -56,6 +63,40 @@ function streamsWithRenditions(spec: StreamsSpec) {
  */
 function relayTrafficUnwatched({ watched: _watched, ...relayTraffic }: RelayTrafficSpec) {
   return relayTraffic;
+}
+
+/** The protocols those versions name a preview pushed by. */
+const RTMP_PUSHES = new Set(['rtmp', 'rtmps']);
+
+/** A preview pushed by RTMP(S), as those versions say it: with no bearer token. */
+type RtmpPushedPublish = Omit<PushedPreviewPublish, 'protocol' | 'whipBearerToken'> & RtmpPush;
+
+/** A preview as those versions say it: published by MoQ, or pushed by RTMP(S) alone. */
+interface RtmpPreview extends Omit<ProgramPreview, 'publish'> {
+  publish: MoqPreviewPublish | RtmpPushedPublish;
+}
+
+/** How those versions say a preview is pushed: by RTMP(S). */
+interface RtmpPush {
+  protocol: 'rtmp' | 'rtmps';
+}
+
+/** Whether a preview is pushed by a protocol those versions name. */
+function isRtmpPush(publish: PreviewPublish): publish is PushedPreviewPublish & RtmpPush {
+  return RTMP_PUSHES.has(publish.protocol);
+}
+
+/**
+ * The `obs` spec as the versions before 3 say it: each preview published by MoQ or pushed by RTMP(S), as they named
+ * them; one pushed by any other protocol is left out.
+ */
+function obsByRtmp({ previews, ...obs }: ObsSpec) {
+  const spoken = previews.flatMap(({ previewId, publish }): RtmpPreview[] => {
+    if (publish.protocol === 'moq') return [{ previewId, publish }];
+    if (!isRtmpPush(publish)) return [];
+    return [{ previewId, publish: { protocol: publish.protocol, url: publish.url } }];
+  });
+  return { ...obs, previews: spoken };
 }
 
 /** The `metrics` spec as those versions say it. */
@@ -149,11 +190,12 @@ export default new Hono()
       const named = {
         ...(streams && { streams: streamsWithRenditions(streams) }),
         ...(metrics && { metrics: metricsWithRenditions(metrics) }),
-        ...(relayTraffic && { relayTraffic: relayTrafficUnwatched(relayTraffic) })
+        ...(relayTraffic && { relayTraffic: relayTrafficUnwatched(relayTraffic) }),
+        ...(obs && { obs: obsByRtmp(obs) })
       };
       c.header('Cache-Control', 'no-store');
 
-      return c.json({ machine, ...named, obs, channels, show }, 200);
+      return c.json({ machine, ...named, channels, show }, 200);
     }
   )
   .get(
@@ -171,11 +213,12 @@ export default new Hono()
     async c => {
       const system = useSystem();
       // As it was while an exposure named its renditions.
-      const { streams, metrics, relayTraffic, ...spec } = system.spec();
+      const { streams, metrics, relayTraffic, obs, ...spec } = system.spec();
       const named = {
         ...(streams && { streams: streamsWithRenditions(streams) }),
         ...(metrics && { metrics: metricsWithRenditions(metrics) }),
-        ...(relayTraffic && { relayTraffic: relayTrafficUnwatched(relayTraffic) })
+        ...(relayTraffic && { relayTraffic: relayTrafficUnwatched(relayTraffic) }),
+        ...(obs && { obs: obsByRtmp(obs) })
       };
       c.header('Cache-Control', 'no-store');
 

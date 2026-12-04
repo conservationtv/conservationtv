@@ -45,6 +45,12 @@ export interface Run {
   prepare?(signal: AbortSignal): Promise<void>;
   /** Run once the process answers, whether already running, started or restarted, and before `ensure` resolves. */
   configure?(signal: AbortSignal): Promise<void>;
+  /**
+   * Each line the process writes, as it is to go in its log: with the secrets it may name hidden, say. Asked of every
+   * line as it is written, so it may hide what is a secret now, which a process that reloads its config can change
+   * without starting again. As it is when left out.
+   */
+  redact?(line: string): string;
 }
 
 export interface ProcessStatus {
@@ -271,7 +277,18 @@ export class AttachedProcess {
     if (await answering(this.definition))
       throw new Error(`Something else is answering in place of ${this.definition.name}`);
     await mkdir(this.directory, { recursive: true });
-    const log = { file: this.log, append: true };
+    const file = { file: this.log, append: true };
+    const { redact } = run;
+    // Each line through `redact`, when the run has one, on its way to the file.
+    const log =
+      redact === undefined
+        ? file
+        : ([
+            function* (line: string) {
+              yield redact(line);
+            },
+            file
+          ] as const);
     // `reject: false`: an exit is reported through `exited`, never as an unhandled rejection.
     const subprocess = execa(run.binary, run.args, {
       cwd: run.cwd ?? this.directory,

@@ -1,3 +1,4 @@
+import type { Protocol } from '@conservationtv/protocols';
 import { deviceSubject, programSubject } from '@conservationtv/reports';
 import { cameraOrigin } from '@conservationtv/cameras';
 import type { AuthenticatedDevice } from '../../middleware/device.ts';
@@ -34,11 +35,14 @@ import type {
   StandardChatConfiguration,
   ControllingConfiguration,
   DeliveringConfiguration,
-  ExposurePublisher,
+  MoqDeviceConfiguration,
+  NegotiatingConfiguration,
   ObsConfiguration,
   PlannedCamera,
   PlannedDeviceConfiguration,
+  PlannedDeliveryPublisher,
   PlannedMediamtxConfiguration,
+  PlannedObsConfiguration,
   PlannedPath,
   PlannedProbe,
   ProbingConfiguration,
@@ -47,6 +51,7 @@ import type {
   ShowConfiguration,
   SignedObsConfiguration
 } from './types.ts';
+import { credentialsRevision } from './helpers.ts';
 
 export type * from './types.ts';
 
@@ -68,7 +73,10 @@ export type * from './types.ts';
 // agent is told only the digest of. What the agent does with a hop depends on where it is delivered:
 //
 //   serves    an exposure of its own gateway: a path, pulled from the camera or the upstream's path;
-//   publishes an exposure of another gateway, by MoQ: read from the upstream's path, or one pulling the camera.
+//   publishes an exposure of another gateway that is published to at all: read from the upstream's path, or one
+//             pulling the camera. The plan says what to publish and where; how is the agent's to ask, by the protocols
+//             it can send (`connect`), and the gateway's provider's to settle on (src/gateways/provider.ts). Versions
+//             before 5 are told MoQ, and only the hops a gateway takes by it (src/configuration/protocols.ts).
 //
 // Either way an exposure carries the camera's own picture. Smaller pictures beside it, in a MoQ broadcast's catalog,
 // are for the publisher to add from what the source can do (docs/shows.md, Delivery): none does yet.
@@ -80,10 +88,14 @@ export type * from './types.ts';
 // and stats without an agent). Versions before 4 follow the stats of the gateways their publishers publish to, and
 // report only about those.
 //
-// The configuration says exactly what the agent runs, MediaMTX paths and MoQ publishers, so the agent decides nothing
-// itself. Planning reads the agent's part of the topology, then decides from it alone. What it cannot plan yet
-// (smaller pictures, upstreams another device delivers, publishing by other protocols) is left out. Versions before 4
-// say the same with each path and publisher at the `default` rendition (`withPathRenditions`).
+// The configuration says exactly what the agent runs, MediaMTX paths and publishers, so the agent decides nothing
+// itself but the protocol it publishes by. Planning reads the agent's part of the topology, then decides from it alone.
+// What it cannot plan yet (smaller pictures, upstreams another device delivers) is left out. Versions before 4 say the
+// same with each path and publisher at the `default` rendition (`withPathRenditions`).
+//
+// Each publisher carries a revision of what admits its stream (`credentials`): a digest of its key's, for a pushed
+// stream, so when the key is replaced or removed the agent asks for a credential again, rather than finding out by being
+// refused, for a gateway whose provider admits by secrets of its own that follow the key (src/gateways/provider.ts).
 //
 // After the plan, outside its transaction since it waits on the network, the gateway's hostname and certificate
 // (src/gateways/certificates.ts): pointed at the agent's preferred address, and issued or renewed when due.
@@ -101,8 +113,29 @@ export async function planConfiguration(device: AuthenticatedDevice): Promise<Pl
   return { mediamtx: gateway?.configuration, relays, cameras, obs, show, chat, peers };
 }
 
+/**
+ * The configuration as version 5 returns it: as planned, without what the plan keeps for earlier versions, the gateways'
+ * ingest and the stats asks `relays` has.
+ */
+export function withNegotiation(configuration: PlannedDeviceConfiguration): NegotiatingConfiguration {
+  const { mediamtx, obs, ...rest } = configuration;
+  const negotiating: NegotiatingConfiguration = rest;
+  if (obs !== undefined) {
+    const previews = obs.previews.map(({ ingest: _ingest, ...preview }) => preview);
+    negotiating.obs = { ...obs, previews };
+  }
+  if (mediamtx !== undefined) {
+    const { stats: _stats, publishers, ...delivering } = mediamtx;
+    negotiating.mediamtx = {
+      ...delivering,
+      publishers: publishers.map(({ ingest: _ingest, ...publisher }) => publisher)
+    };
+  }
+  return negotiating;
+}
+
 /** The configuration as version 4 returns it: where to read the relays' stats is `relays`'s alone. */
-export function withRelays(configuration: PlannedDeviceConfiguration): DeliveringConfiguration {
+export function withRelays(configuration: MoqDeviceConfiguration): DeliveringConfiguration {
   const { mediamtx, ...rest } = configuration;
   if (mediamtx === undefined) return rest;
   const { stats: _stats, ...delivering } = mediamtx;
@@ -114,7 +147,7 @@ export function withRelays(configuration: PlannedDeviceConfiguration): Deliverin
  * publisher publishing that one rendition from it, which agents from before version 4 join into the broadcast readers
  * watch, as they would several.
  */
-export function withPathRenditions(configuration: PlannedDeviceConfiguration): ControllingConfiguration {
+export function withPathRenditions(configuration: MoqDeviceConfiguration): ControllingConfiguration {
   // Those agents follow the stats of the gateways they publish to, and watch nothing: `relays` is not theirs.
   const { mediamtx, relays: _relays, chat: planned, ...withoutChat } = configuration;
   const chat = planned && withoutStandard(planned);
@@ -272,7 +305,7 @@ function sourceCameras(configuration: PlannedMediamtxConfiguration, streams: Str
  */
 async function planRelays(
   device: AuthenticatedDevice,
-  publishers: ExposurePublisher[]
+  publishers: PlannedDeliveryPublisher[]
 ): Promise<RelaysConfiguration | undefined> {
   const coverage = await trustedTransaction(() => selectRelayCoverage(device.organisationId), {
     name: 'configuration.relays'
@@ -299,7 +332,7 @@ async function planRelays(
 
 /** The output's runtimes, for the agent it runs on: `obs`, and `show` while it follows a show. */
 interface PlannedOutput {
-  obs?: SignedObsConfiguration;
+  obs?: PlannedObsConfiguration;
   show?: ShowConfiguration;
   chat?: StandardChatConfiguration;
 }
@@ -327,7 +360,7 @@ async function planOutput(device: AuthenticatedDevice): Promise<PlannedOutput> {
   const { outputId, organisationId, control, showId } = output;
   const { forwards, controlChannels, previews, recorders, ...encoding } = plan;
   const [recorder] = recorders;
-  const obs: SignedObsConfiguration = {
+  const obs: PlannedObsConfiguration = {
     output: { id: outputId, organisationId, control },
     encoding,
     forwards: forwards.map(forward => ({
@@ -340,13 +373,8 @@ async function planOutput(device: AuthenticatedDevice): Promise<PlannedOutput> {
       previewId: preview.id,
       gatewayId: preview.gatewayId,
       signer: signers.get(preview.gatewayId) ?? null,
-      connect: {
-        id: organisationId,
-        outputId,
-        previewId: preview.id,
-        action: 'publish',
-        protocol: previewProtocol(preview.gatewayId, gatewayKinds)
-      }
+      connect: { id: organisationId, outputId, previewId: preview.id, action: 'publish' },
+      ingest: ingestOf(preview.gatewayId, gatewayKinds)
     })),
     ...(recorder && { recording: { recorderId: recorder.id, kind: recorder.kind, params: recorder.params } }),
     program: { subjectId: programSubject(outputId) }
@@ -388,10 +416,13 @@ function planChat(
   return { organisationId, channels, commands, standard };
 }
 
-/** How an output publishes a preview: by MoQ to a gateway that takes it, otherwise RTMP. */
-function previewProtocol(gatewayId: string, gatewayKinds: Map<string, string>) {
-  const provider = gatewayProvider(gatewayId, gatewayKinds.get(gatewayId) ?? '');
-  return provider.ingest.includes('moq') ? 'moq' : 'rtmp';
+/** What the gateway is published to by: none for a kind with no provider, whose deliveries nothing publishes. */
+function ingestOf(gatewayId: string, gatewayKinds: Map<string, string>): readonly Protocol[] {
+  try {
+    return gatewayProvider(gatewayId, gatewayKinds.get(gatewayId) ?? '').ingest;
+  } catch {
+    return [];
+  }
 }
 
 /** What planning an active agent decides from: its MediaMTX gateway, and each stream it delivers some of. */
@@ -407,7 +438,7 @@ interface PlanningInput {
 
 function planActiveAgent(input: PlanningInput): PlannedMediamtxConfiguration {
   const paths: ServedPath[] = [];
-  const publishers: ExposurePublisher[] = [];
+  const publishers: PlannedDeliveryPublisher[] = [];
   const auth = mediamtxAuth(input.gatewayId);
 
   for (const stream of input.streams) {
@@ -425,7 +456,8 @@ function planActiveAgent(input: PlanningInput): PlannedMediamtxConfiguration {
       if (done !== undefined) return done;
       planned.set(exposure.id, null);
       const serves = exposure.gatewayId === input.gatewayId;
-      if (!serves && !publishesByMoq(exposure)) return null;
+      const ingest = ingestOf(exposure.gatewayId, input.gatewayKinds);
+      if (!serves && ingest.length === 0) return null;
       const feed = feedOf(exposure);
       if (feed === undefined) return null;
 
@@ -440,14 +472,11 @@ function planActiveAgent(input: PlanningInput): PlannedMediamtxConfiguration {
       if (!serves) {
         publishers.push({
           exposureId: exposure.id,
-          connect: {
-            id: input.organisationId,
-            streamId: stream.id,
-            exposureId: exposure.id,
-            action: 'publish',
-            protocol: 'moq'
-          },
-          path: local
+          gatewayId: exposure.gatewayId,
+          connect: { id: input.organisationId, streamId: stream.id, exposureId: exposure.id, action: 'publish' },
+          path: local,
+          credentials: credentialsRevision(input.keyDigests.get(stream.id)),
+          ingest
         });
       }
       return local;
@@ -474,12 +503,6 @@ function planActiveAgent(input: PlanningInput): PlannedMediamtxConfiguration {
     const pushFeed = (exposure: ExposureInput): Feed | undefined => {
       if (exposure.gatewayId !== input.gatewayId) return undefined;
       return { push: { keySha256: input.keyDigests.get(stream.id) ?? null } };
-    };
-
-    /** Whether the hop's gateway takes it by MoQ, the only protocol agents publish by. */
-    const publishesByMoq = (exposure: ExposureInput) => {
-      const provider = gatewayProvider(exposure.gatewayId, input.gatewayKinds.get(exposure.gatewayId) ?? '');
-      return provider.ingest.includes('moq');
     };
 
     for (const exposure of stream.exposures) plan(exposure);
@@ -509,7 +532,7 @@ function cameraProbes(streams: StreamInput[]): CameraProbe[] {
  * The gateways the agent publishes to whose relays publish the traffic stats of what they carry, each once: what
  * versions before 4 follow.
  */
-function statsGateways(input: PlanningInput, publishers: ExposurePublisher[]): string[] {
+function statsGateways(input: PlanningInput, publishers: PlannedDeliveryPublisher[]): string[] {
   const published = new Set(publishers.map(publisher => publisher.exposureId));
   const gateways = input.streams
     .flatMap(stream => stream.exposures)

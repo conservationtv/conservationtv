@@ -37,6 +37,9 @@ export const conservationtv = provider.builtin({
   kind: 'moq-relay',
   ingest: ['moq'],
   egress: ['moq'],
+  // No agent runs it, but an agent of the organisation's covers every delivery on it (`selectRelayCoverage`,
+  // src/configuration/plan/helpers.ts), reporting what the relays carry, so its health is reported as any other's.
+  health: 'agent',
   connect: async request => {
     // Where the exposure or preview is broadcast: its own path within its organisation's, which gatekeeper places
     // beneath this deployment's namespace on the relay, so the credential's root is the path to dial.

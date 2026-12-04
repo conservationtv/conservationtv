@@ -2,7 +2,7 @@ import { ApiFailure } from '../errors.ts';
 import type { Settings } from '../topology/settings.ts';
 import { conservationtv } from './conservationtv.ts';
 import { mediamtx } from './mediamtx.ts';
-import type { GatewayProvider, OrganisationProvider } from './provider.ts';
+import type { GatewayOrigin, GatewayProvider, OrganisationProvider } from './provider.ts';
 
 // Every gateway provider (src/gateways/provider.ts), and so every gateway this API connects callers to.
 
@@ -26,15 +26,30 @@ export type BuiltinGatewayId = keyof typeof BUILTIN_GATEWAYS;
 export const BUILTIN_GATEWAY_IDS = keysOf(BUILTIN_GATEWAYS);
 
 export type GatewayKind = keyof typeof GATEWAY_KINDS;
-/** The kinds organisations register gateways of, for the schemas that accept them. */
+/** The kinds organisations register gateways of. */
 export const GATEWAY_KIND_IDS = keysOf(GATEWAY_KINDS);
+
+// SAFETY: MediaMTX, a kind made from settings, is always registered, so at least one is left.
+const manualKindIds = GATEWAY_KIND_IDS.filter(kind => GATEWAY_KINDS[kind].origin === 'manual') as [
+  GatewayKind,
+  ...GatewayKind[]
+];
+
+/**
+ * The kinds `organisations.gateways.create` makes from settings (`origin: manual`), for its body's enum: a kind made by
+ * a connection flow of its own is left out. Adding one is additive to the operations that take them.
+ */
+export const MANUAL_GATEWAY_KIND_IDS = manualKindIds;
+
+/** The kinds the network's active agent runs, as the plan and the endpoints it registers look for its gateway. */
+export const AGENT_GATEWAY_KINDS: string[] = GATEWAY_KIND_IDS.filter(kind => GATEWAY_KINDS[kind].agent);
 
 export function isBuiltinGateway(gatewayId: string): gatewayId is BuiltinGatewayId {
   return Object.hasOwn(BUILTIN_GATEWAYS, gatewayId);
 }
 
 /** The provider of an organisation's gateways of this kind; `unsupported_gateway` if there is none. */
-function gatewayKind(kind: string): OrganisationProvider {
+export function gatewayKind(kind: string): OrganisationProvider {
   if (!Object.hasOwn(GATEWAY_KINDS, kind)) throw new ApiFailure('unsupported_gateway');
   // SAFETY: `kind` is one of GATEWAY_KINDS' own keys.
   return GATEWAY_KINDS[kind as GatewayKind];
@@ -53,6 +68,29 @@ export function gatewayProvider(gatewayId: string, kind: string): GatewayProvide
 export function checkGatewaySettings(kind: string, settings: Settings) {
   const provider = gatewayKind(kind);
   provider.checkSettings(settings);
+}
+
+/** A gateway, by its ID and its kind. */
+interface KindedGateway {
+  id: string;
+  kind: string;
+}
+
+/**
+ * The gateway with how it was made beside its kind, as the gateway routes return it from version 2: `manual`, from
+ * settings, or `connected`, by a flow of its kind's own; so a client can tell them apart without knowing every kind.
+ */
+export function withOrigin<Gateway extends KindedGateway>(gateway: Gateway) {
+  return { ...gateway, origin: originOf(gateway.id, gateway.kind) };
+}
+
+/** How a gateway of the kind was made, as the gateway routes say beside it: `manual` for a kind with no provider. */
+export function originOf(gatewayId: string, kind: string): GatewayOrigin {
+  try {
+    return gatewayProvider(gatewayId, kind).origin;
+  } catch {
+    return 'manual';
+  }
 }
 
 /** A built-in gateway as the gateway routes return it, in the shape of an organisation's own. */

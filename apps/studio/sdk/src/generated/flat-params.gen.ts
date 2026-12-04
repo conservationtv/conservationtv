@@ -742,7 +742,7 @@ export type GatewayListOutput = GetOrganisationsByIdGatewaysResponse;
 export const GatewayCreateParamsSchema = z.object({
     id: PostOrganisationsByIdGatewaysPathSchema.shape.id.nonoptional().describe('The organisation.'),
     name: PostOrganisationsByIdGatewaysBodySchema.shape.name.nonoptional().describe('The gateway name.'),
-    kind: PostOrganisationsByIdGatewaysBodySchema.shape.kind.nonoptional().describe('The gateway implementation, such as `mediamtx`.'),
+    kind: PostOrganisationsByIdGatewaysBodySchema.shape.kind.nonoptional().describe('The gateway implementation, such as `mediamtx`: one made from settings.'),
     networkId: PostOrganisationsByIdGatewaysBodySchema.shape.networkId.optional().describe('A network of the organisation, or null for the internet.'),
     settings: PostOrganisationsByIdGatewaysBodySchema.shape.settings.optional().describe('Settings validated by the implementation that reads them.')
 });
@@ -793,7 +793,7 @@ export const GatewayUpdateParamsSchema = z.object({
     id: PatchOrganisationsByIdGatewaysByGatewayIdPathSchema.shape.id.nonoptional().describe('The organisation.'),
     gatewayId: PatchOrganisationsByIdGatewaysByGatewayIdPathSchema.shape.gatewayId.nonoptional().describe('The gateway.'),
     name: PatchOrganisationsByIdGatewaysByGatewayIdBodySchema.shape.name.optional().describe('The gateway name.'),
-    kind: PatchOrganisationsByIdGatewaysByGatewayIdBodySchema.shape.kind.optional().describe('The gateway implementation, such as `mediamtx`.'),
+    kind: PatchOrganisationsByIdGatewaysByGatewayIdBodySchema.shape.kind.optional().describe('The gateway implementation, such as `mediamtx`: one made from settings.'),
     networkId: PatchOrganisationsByIdGatewaysByGatewayIdBodySchema.shape.networkId.optional().describe('A network of the organisation, or null for the internet.'),
     settings: PatchOrganisationsByIdGatewaysByGatewayIdBodySchema.shape.settings.optional().describe('Settings validated by the implementation that reads them.')
 });
@@ -1080,7 +1080,7 @@ export const ExposureConnectParamsSchema = z.object({
     streamId: PostOrganisationsByIdStreamsByStreamIdExposuresByExposureIdConnectionsPathSchema.shape.streamId.nonoptional().describe('The stream.'),
     exposureId: PostOrganisationsByIdStreamsByStreamIdExposuresByExposureIdConnectionsPathSchema.shape.exposureId.nonoptional().describe('The exposure.'),
     action: PostOrganisationsByIdStreamsByStreamIdExposuresByExposureIdConnectionsBodySchema.shape.action.nonoptional().describe('Whether to read the exposure from its gateway, or publish it there.'),
-    protocol: PostOrganisationsByIdStreamsByStreamIdExposuresByExposureIdConnectionsBodySchema.shape.protocol.nonoptional().describe('One of the protocols the gateway is read by (to read), or published to (to publish), such as `webrtc`.')
+    protocols: PostOrganisationsByIdStreamsByStreamIdExposuresByExposureIdConnectionsBodySchema.shape.protocols.nonoptional().describe('The protocols the caller can send (to publish) or play (to read), in its order of preference, such as `moq` or `srt`.')
 });
 
 export type ExposureConnectParams = z.infer<typeof ExposureConnectParamsSchema>;
@@ -1090,7 +1090,7 @@ export type ExposureConnectInput = {
     streamId: string;
     exposureId: string;
     action: 'read' | 'publish';
-    protocol: string;
+    protocols: Array<'moq' | 'webrtc' | 'rtsp' | 'rtsps' | 'rtmp' | 'rtmps' | 'srt' | 'hls'>;
 };
 
 export type ExposureConnectOutput = PostOrganisationsByIdStreamsByStreamIdExposuresByExposureIdConnectionsResponse;
@@ -1854,7 +1854,7 @@ export const PreviewConnectParamsSchema = z.object({
     outputId: PostOrganisationsByIdOutputsByOutputIdPreviewsByPreviewIdConnectionsPathSchema.shape.outputId.nonoptional().describe('The output.'),
     previewId: PostOrganisationsByIdOutputsByOutputIdPreviewsByPreviewIdConnectionsPathSchema.shape.previewId.nonoptional().describe('The preview.'),
     action: PostOrganisationsByIdOutputsByOutputIdPreviewsByPreviewIdConnectionsBodySchema.shape.action.nonoptional().describe('Whether to read the preview from its gateway, or publish it there.'),
-    protocol: PostOrganisationsByIdOutputsByOutputIdPreviewsByPreviewIdConnectionsBodySchema.shape.protocol.nonoptional().describe('One of the protocols the gateway is read by (to read), or published to (to publish), such as `webrtc`.')
+    protocols: PostOrganisationsByIdOutputsByOutputIdPreviewsByPreviewIdConnectionsBodySchema.shape.protocols.nonoptional().describe('The protocols the caller can publish the preview by (to publish) or play it by (to read), in its order of preference, such as `moq` or `srt`.')
 });
 
 export type PreviewConnectParams = z.infer<typeof PreviewConnectParamsSchema>;
@@ -1864,7 +1864,7 @@ export type PreviewConnectInput = {
     outputId: string;
     previewId: string;
     action: 'read' | 'publish';
-    protocol: string;
+    protocols: Array<'moq' | 'webrtc' | 'rtsp' | 'rtsps' | 'rtmp' | 'rtmps' | 'srt' | 'hls'>;
 };
 
 export type PreviewConnectOutput = PostOrganisationsByIdOutputsByOutputIdPreviewsByPreviewIdConnectionsResponse;

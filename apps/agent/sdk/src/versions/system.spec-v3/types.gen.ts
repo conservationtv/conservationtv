@@ -30,6 +30,12 @@ export type System = {
             connect: string;
             broadcast: string;
         }>;
+        forwards: Array<{
+            exposureId: string;
+            path: string;
+            dest: string;
+            whipBearerToken?: string;
+        }>;
         gatewayId?: string;
         auth?: {
             issuer: string;
@@ -118,8 +124,9 @@ export type System = {
                 connect: string;
                 broadcast: string;
             } | {
-                protocol: 'rtmp' | 'rtmps';
+                protocol: 'rtmp' | 'rtmps' | 'srt';
                 url: string;
+                whipBearerToken?: string;
             };
         }>;
         program: {

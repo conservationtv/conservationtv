@@ -6,10 +6,12 @@ import { forwardSubject, previewSubject } from '@conservationtv/reports';
 import { getLogger } from '@logtape/logtape';
 import { BehaviorSubject } from 'rxjs';
 import { z } from 'zod';
+import { PUBLISH_PROTOCOLS } from '../../binaries/mediamtx.ts';
 import { moqPublishCommand } from '../../binaries/moq.ts';
 import { choosePorts, type PortUse, type PortWanted } from '../../machine/ports.ts';
 import { common, renderYaml } from '../../mediamtx/config.ts';
 import { PortSchema } from '../../gateway/streams/ports.ts';
+import { Redactor } from '../../gateway/streams/redact.ts';
 import { listening } from './loopback.ts';
 
 const logger = getLogger(['agent', 'obs', 'program']);
@@ -94,8 +96,29 @@ export interface ProgramForward {
 const MoqPreviewPublishSchema = z.object({ protocol: z.literal('moq'), connect: z.string(), broadcast: z.string() });
 export type MoqPreviewPublish = z.output<typeof MoqPreviewPublishSchema>;
 
-/** A preview pushed by RTMP(S): to `url`, carrying its token as `?jwt=`. */
-const PushedPreviewPublishSchema = z.object({ protocol: z.enum(['rtmp', 'rtmps']), url: z.string() });
+/** A protocol a preview is pushed by. */
+type PushedPreviewProtocol = Exclude<(typeof PUBLISH_PROTOCOLS)[number], 'moq'>;
+
+/** The protocols a preview is pushed by, as a forward of the program: every one the agent publishes by but MoQ. */
+// SAFETY: `PUBLISH_PROTOCOLS` names protocols besides MoQ, so at least one is left.
+const PUSHED_PREVIEW_PROTOCOLS = PUBLISH_PROTOCOLS.filter(
+  (protocol): protocol is PushedPreviewProtocol => protocol !== 'moq'
+) as [PushedPreviewProtocol, ...PushedPreviewProtocol[]];
+
+/** Whether a preview pushed by the protocol is a forward of the program. */
+export function isPushedPreviewProtocol(protocol: string): protocol is (typeof PUSHED_PREVIEW_PROTOCOLS)[number] {
+  return PUSHED_PREVIEW_PROTOCOLS.some(pushed => pushed === protocol);
+}
+
+/**
+ * A preview pushed by URL: to `url`, as MediaMTX's `forward` names it, carrying its token as `?jwt=`, or for WHIP the
+ * token to present as `whipBearerToken`.
+ */
+const PushedPreviewPublishSchema = z.object({
+  protocol: z.enum(PUSHED_PREVIEW_PROTOCOLS),
+  url: z.string(),
+  whipBearerToken: z.string().optional()
+});
 export type PushedPreviewPublish = z.output<typeof PushedPreviewPublishSchema>;
 
 /**
@@ -215,7 +238,11 @@ const programServer = new MediamtxConfigBuilder<ProgramServing>(({ ports }, conf
 const programPaths = new MediamtxConfigBuilder<ProgramServing>((serving, config) => {
   // MediaMTX's RTMP(S) destinations take the stream key after `#`; a preview's token is in its URL's query.
   const forwards = serving.forwards.map(forward => ({ dest: `${forward.url}#${forward.key}` }));
-  const previews = serving.previews.flatMap(preview => (isPushed(preview) ? [{ dest: preview.publish.url }] : []));
+  const previews = serving.previews.flatMap(preview => {
+    if (!isPushed(preview)) return [];
+    const { url: dest, whipBearerToken } = preview.publish;
+    return [whipBearerToken === undefined ? { dest } : { dest, whipBearerToken }];
+  });
   config.paths[PROGRAM_PATH] = {
     source: 'publisher',
     alwaysAvailable: true,
@@ -253,6 +280,8 @@ export class ProgramMediamtx {
   private readonly configFile: string;
   private forwards: ProgramForward[] = [];
   private previews: ProgramPreview[] = [];
+  /** Hides what the forwards and pushed previews carry (stream keys, tokens) from MediaMTX's log. */
+  private readonly redactor = new Redactor();
   /** The moq CLI the MoQ previews are published by, once installed. */
   private moq: string | undefined = undefined;
   /** The inputs being relayed, by path, for the status alone: each is read on demand by the one path pattern. */
@@ -336,8 +365,9 @@ export class ProgramMediamtx {
     await this.write();
     const { directory, env } = this;
     const prepare = () => this.prepare();
+    const { redact } = this.redactor;
     await this.process.ensure(
-      { key: binary.id, binary: binary.path, args: [this.configFile], cwd: directory, env, prepare },
+      { key: binary.id, binary: binary.path, args: [this.configFile], cwd: directory, env, prepare, redact },
       signal
     );
   }
@@ -386,13 +416,28 @@ export class ProgramMediamtx {
   /** Forward the program to exactly these ingests. */
   async setForwards(forwards: ProgramForward[]): Promise<void> {
     this.forwards = forwards;
+    this.hideSecrets();
     await this.write();
   }
 
   /** Publish the program to exactly these previews. */
   async setPreviews(previews: ProgramPreview[]): Promise<void> {
     this.previews = previews;
+    this.hideSecrets();
     await this.write();
+  }
+
+  /** Keeps what the forwards and previews are given now out of MediaMTX's log: before it is given them. */
+  private hideSecrets(): void {
+    const forwards = this.forwards.map(forward => forward.url);
+    const keys = this.forwards.map(forward => forward.key);
+    const pushed = this.previews.filter(isPushed);
+    const previews = pushed.map(preview => preview.publish.url);
+    const tokens = pushed.flatMap(({ publish }) =>
+      publish.whipBearerToken === undefined ? [] : [publish.whipBearerToken]
+    );
+    const moq = this.previews.flatMap(({ publish }) => (publish.protocol === 'moq' ? [publish.connect] : []));
+    this.redactor.set([...forwards, ...previews, ...moq], [...keys, ...tokens]);
   }
 
   /**

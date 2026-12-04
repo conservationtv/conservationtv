@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { streamCredentialsChanged } from '../services/credentials.ts';
 import { describeRoute } from 'hono-openapi';
 import { z } from 'zod';
 import { transaction, trustedTransaction } from '../db/transaction.ts';
@@ -302,15 +303,16 @@ export default new Hono()
       const memberId = userId === 'me' ? principal.id : userId;
       // Anyone may end their own membership; ending someone else's needs the remove permission. Either way the
       // organisation must keep an administrator other than the member leaving, counting only active grants.
-      await trustedTransaction(async () => {
+      const dropped = await trustedTransaction(async () => {
         await lockOrganisation(id, principal.id);
         const membership = await getMembership(id, memberId);
         if (!membership) throw new ApiFailure('not_found');
         if (membership.userId !== principal.id) await requireMemberRemoval(id, principal.id);
         await keepAnotherAdmin(id, membership.userId);
         await deleteMemberBrowsers(id, membership.userId);
-        await endMembership(id, membership.userId);
+        return endMembership(id, membership.userId);
       });
+      await streamCredentialsChanged(id, dropped);
       return c.body(null, 204);
     }
   )
@@ -374,14 +376,15 @@ export default new Hono()
       const principal = useUser();
       const { id, userId } = c.req.valid('param');
       const memberId = userId === 'me' ? principal.id : userId;
-      await trustedTransaction(async () => {
+      const dropped = await trustedTransaction(async () => {
         await lockOrganisation(id, principal.id);
         await requireAdmin(id, principal.id);
         const membership = await getMembership(id, memberId);
         if (!membership) throw new ApiFailure('not_found');
         await keepAnotherAdmin(id, membership.userId);
-        await revokeAdmin(id, membership.userId);
+        return revokeAdmin(id, membership.userId);
       });
+      await streamCredentialsChanged(id, dropped);
       return c.body(null, 204);
     }
   )
@@ -445,13 +448,14 @@ export default new Hono()
       const principal = useUser();
       const { id, userId } = c.req.valid('param');
       const memberId = userId === 'me' ? principal.id : userId;
-      await trustedTransaction(async () => {
+      const dropped = await trustedTransaction(async () => {
         await lockOrganisation(id, principal.id);
         await requireAdmin(id, principal.id);
         const membership = await getMembership(id, memberId);
         if (!membership) throw new ApiFailure('not_found');
-        await revokePublisher(id, membership.userId);
+        return revokePublisher(id, membership.userId);
       });
+      await streamCredentialsChanged(id, dropped);
       return c.body(null, 204);
     }
   )

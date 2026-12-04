@@ -147,19 +147,23 @@
       1
     ],
     "organisations.gateways.list": [
-      1
+      1,
+      2
     ],
     "organisations.gateways.create": [
-      1
+      1,
+      2
     ],
     "organisations.gateways.get": [
-      1
+      1,
+      2
     ],
     "organisations.gateways.listEndpoints": [
       1
     ],
     "organisations.gateways.update": [
-      1
+      1,
+      2
     ],
     "organisations.gateways.delete": [
       1
@@ -217,7 +221,8 @@
     ],
     "organisations.streams.exposures.connect": [
       1,
-      2
+      2,
+      3
     ],
     "organisations.streams.recorders.create": [
       1,
@@ -352,7 +357,8 @@
     ],
     "organisations.outputs.previews.connect": [
       1,
-      2
+      2,
+      3
     ],
     "organisations.outputs.createRecorder": [
       1
@@ -447,7 +453,8 @@
       1,
       2,
       3,
-      4
+      4,
+      5
     ],
     "deviceAddresses.replace": [
       1

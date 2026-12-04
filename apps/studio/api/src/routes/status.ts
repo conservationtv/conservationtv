@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { describeRoute } from 'hono-openapi';
 import { z } from 'zod';
-import { BUILTIN_GATEWAY_IDS, BUILTIN_GATEWAYS } from '../gateways/index.ts';
+import { BUILTIN_GATEWAY_IDS, BUILTIN_GATEWAYS, gatewayProvider } from '../gateways/index.ts';
 import { organisationStatus } from '../health/status.ts';
 import { transaction } from '../db/transaction.ts';
 import { requirePrincipal } from '../middleware/principal.ts';
@@ -17,6 +17,15 @@ import {
   versionMismatch
 } from './openapi.ts';
 import { readTopology } from './topology.ts';
+
+/** Where a gateway's deliveries' health comes from: `agent` for a kind with no provider, whose deliveries nothing reads. */
+function healthOf(gatewayId: string, kind: string) {
+  try {
+    return gatewayProvider(gatewayId, kind).health;
+  } catch {
+    return 'agent';
+  }
+}
 
 const OrganisationParamsSchema = z.object({ id: z.uuid().describe('The organisation.') });
 export type OrganisationParams = z.output<typeof OrganisationParamsSchema>;
@@ -60,7 +69,12 @@ export default new Hono().get(
     });
     // Every exposure on a relay that publishes stats has an agent covering it (src/configuration/plan/helpers.ts).
     const statsGatewayIds = BUILTIN_GATEWAY_IDS.filter(gatewayId => BUILTIN_GATEWAYS[gatewayId].stats !== undefined);
-    const status = organisationStatus({ ...topology, shows, agents, cameras, statsGatewayIds });
+    // A delivery at a gateway whose provider can say nothing of its health is unknown, not off (src/gateways/provider.ts).
+    const unknownHealthGatewayIds = topology.gateways
+      .filter(gateway => healthOf(gateway.id, gateway.kind) === 'unknown')
+      .map(gateway => gateway.id);
+    const inputs = { ...topology, shows, agents, cameras, statsGatewayIds, unknownHealthGatewayIds };
+    const status = organisationStatus(inputs);
     c.header('Cache-Control', 'no-store');
     return c.json(status, 200);
   }

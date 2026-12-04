@@ -135,6 +135,11 @@ export interface StatusInputs {
    * organisation's while it has an active one. None when left out.
    */
   statsGatewayIds?: readonly string[];
+  /**
+   * The gateways whose provider can say nothing of a delivery's health (`health: unknown`, src/gateways/provider.ts):
+   * one there that no agent is set to report about is `unknown`, not `off`, since nothing could. None when left out.
+   */
+  unknownHealthGatewayIds?: readonly string[];
 }
 
 /** One subject in the signal's path: what it is called, and what feeds it. */
@@ -328,9 +333,15 @@ function sourceNode(stream: StreamInput, { devices, cameras }: StatusInputs, pro
   return { subjectId: deviceSubject(source.id), kind, name: source.name, fedBy: [], unreported };
 }
 
+/** Why nothing reports about a delivery no agent is set to deliver. */
+const UNDELIVERED = 'No agent is set to deliver it';
+
 /** A stream's nodes: its source, then its exposures, each fed by its upstream, or the source without one. */
 function streamNodes(stream: StreamInput, inputs: StatusInputs): Node[] {
   const delivered = deliveredExposures(stream, inputs);
+  // At a gateway nothing reports the health of, a delivery no agent delivers is unknown, not off: it may be live.
+  const unknownHealth = new Set(inputs.unknownHealthGatewayIds ?? []);
+  const unknowable = (exposure: ExposureInput) => unknownHealth.has(exposure.gatewayId);
   const source = sourceNode(stream, inputs, delivered.size > 0);
   // A camera that is switched off feeds none of its stream's deliveries: nothing is asked to deliver them.
   const cameraOff =
@@ -345,7 +356,7 @@ function streamNodes(stream: StreamInput, inputs: StatusInputs): Node[] {
       kind: `Delivery to ${gateway?.name ?? 'a gateway'}`,
       name: stream.name,
       fedBy: feeder === undefined ? [] : [feeder],
-      unreported: cameraOff ?? (delivered.has(exposure.id) ? undefined : 'No agent is set to deliver it')
+      unreported: cameraOff ?? (delivered.has(exposure.id) || unknowable(exposure) ? undefined : UNDELIVERED)
     };
   });
   return source === undefined ? exposures : [source, ...exposures];

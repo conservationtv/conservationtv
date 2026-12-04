@@ -1,3 +1,4 @@
+import { PROTOCOL_IDS, ProtocolSchema } from '@conservationtv/protocols';
 import { createStore } from '@conservationtv/store';
 import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
@@ -18,6 +19,7 @@ import {
   updateStreamAndKey
 } from '../services/publishing.ts';
 import { audited } from '../audit/audit.ts';
+import { streamCredentialsChanged } from '../services/credentials.ts';
 import {
   createExposure,
   createRecorder,
@@ -154,6 +156,14 @@ const ConnectionProtocolSchema = z
   .max(60)
   .describe('One of the protocols the gateway is read by (to read), or published to (to publish), such as `webrtc`.');
 export type ConnectionProtocol = z.output<typeof ConnectionProtocolSchema>;
+const ConnectionProtocolsSchema = z
+  .array(ProtocolSchema)
+  .min(1)
+  .max(PROTOCOL_IDS.length)
+  .describe(
+    'The protocols the caller can send (to publish) or play (to read), in its order of preference, such as `moq` or `srt`.'
+  );
+export type ConnectionProtocols = z.output<typeof ConnectionProtocolsSchema>;
 const ConnectionRenditionSchema = RenditionSchema.optional().describe(
   'The rendition to connect to: `default`, the one every exposure offers, or left out.'
 );
@@ -468,7 +478,8 @@ export default new Hono()
     async c => {
       const { id, streamId } = c.req.valid('param');
       const body = c.req.valid('json');
-      const row = await transaction(() => updateStreamAndKey(id, streamId, body));
+      const { row, keyRemoved } = await transaction(() => updateStreamAndKey(id, streamId, body));
+      if (keyRemoved) await streamCredentialsChanged(id, [streamId]);
       c.header('Cache-Control', 'no-store');
       return c.json(withoutCode(row), 200);
     }
@@ -509,7 +520,8 @@ export default new Hono()
     async c => {
       const { id, streamId } = c.req.valid('param');
       const body = c.req.valid('json');
-      const row = await transaction(() => updateStreamAndKey(id, streamId, body));
+      const { row, keyRemoved } = await transaction(() => updateStreamAndKey(id, streamId, body));
+      if (keyRemoved) await streamCredentialsChanged(id, [streamId]);
       c.header('Cache-Control', 'no-store');
       return c.json(row, 200);
     }
@@ -568,7 +580,7 @@ export default new Hono()
       ...operationVersion(1),
       summary: 'Get where an encoder publishes a stream',
       description:
-        "Members with the right to publish (`streamPublisher`, which administrators hold), for a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). What to paste into an encoder that only takes a URL, such as OBS or a phone's streaming app: for each protocol the chosen gateway's servers are known for (`rtmps`, `rtmp`, `webrtc` for WHIP), the whole `url`, and the `server` and `streamKey` an encoder that asks for them apart takes (RTMP), or the `bearerToken` (WHIP). They carry the stream's `key`, made now if it has none, which lasts until it is replaced. The gateway is a MediaMTX one, chosen as `organisations.streams.connect` chooses one to publish to, from those on the network named as `networkId` (an encoder on site) and the internet's (null, the default), and the stream's exposure there is made if it has none, with one at conservation.tv its agent republishes to; so the URL keeps working. A new one is served once the gateway's agent next asks for its configuration, within about half a minute.",
+        "Members with the right to publish (`streamPublisher`, which administrators hold), for a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). What to paste into an encoder that only takes a URL, such as OBS or a phone's streaming app: for each protocol the chosen gateway's servers are known for (such as `rtmps`, `rtmp`, `webrtc` for WHIP, or `srt`), the whole `url`, and the `fields` an encoder that asks for them apart takes, in the order it asks, each with its `name` (`server`, `streamKey`, `bearerToken`, `streamId`, `passphrase`), what encoders call it (`label`), its `value`, and whether it is a `secret`. They carry the stream's `key`, made now if it has none, which lasts until it is replaced, or a secret of the gateway's own that follows it. The gateway is one that gives an encoder servers, chosen as `organisations.streams.connect` chooses one to publish to, from those on the network named as `networkId` (an encoder on site) and the internet's (null, the default), and the stream's exposure there is made if it has none, with one at conservation.tv the agent running it republishes to, for a gateway an agent runs; so the URL keeps working. A new one is served once the gateway's agent next asks for its configuration, within about half a minute.",
       responses: {
         200: { description: 'Where an encoder publishes, and the key' },
         400: invalidRequest,
@@ -619,6 +631,7 @@ export default new Hono()
       const { id, streamId } = c.req.valid('param');
       const member = useUser();
       const row = await transaction(() => replaceStreamKey(id, streamId, member.id));
+      await streamCredentialsChanged(id, [streamId]);
       c.header('Cache-Control', 'no-store');
       return c.json(row, 200);
     }
@@ -648,6 +661,7 @@ export default new Hono()
       const { id, streamId } = c.req.valid('param');
       const member = useUser();
       await transaction(() => deleteStreamKey(id, streamId, member.id));
+      await streamCredentialsChanged(id, [streamId]);
       return c.body(null, 204);
     }
   )
@@ -906,8 +920,9 @@ export default new Hono()
     ),
     async c => {
       const { id, streamId, exposureId } = c.req.valid('param');
-      const { rendition, ...ask } = c.req.valid('json');
-      const connection = await connectExposure({ organisationId: id, streamId, exposureId }, ask);
+      const { rendition, action, protocol } = c.req.valid('json');
+      const location = { organisationId: id, streamId, exposureId };
+      const connection = await connectExposure(location, { action, protocols: [protocol] });
       // After whatever refuses the connection otherwise, as when the exposure listed what it offered.
       checkOffered(rendition);
       c.header('Cache-Control', 'no-store');
@@ -935,6 +950,36 @@ export default new Hono()
     requirePrincipal,
     validator('param', ExposurePathParamsSchema),
     validator('json', z.strictObject({ action: ConnectionActionSchema, protocol: ConnectionProtocolSchema })),
+    async c => {
+      const { id, streamId, exposureId } = c.req.valid('param');
+      const { action, protocol } = c.req.valid('json');
+      const location = { organisationId: id, streamId, exposureId };
+      const connection = await connectExposure(location, { action, protocols: [protocol] });
+      c.header('Cache-Control', 'no-store');
+      return c.json(connection, 200);
+    }
+  )
+  .post(
+    '/:streamId/exposures/:exposureId/connections',
+    describeRoute({
+      operationId: 'organisations.streams.exposures.connect',
+      ...operationVersion(3),
+      summary: 'Connect to an exposure',
+      description: `${CONNECT_DESCRIPTION} From this version the caller names every protocol it can send or play, in its order of preference (\`protocols\`), as it does to \`organisations.streams.connect\`, and the connection is by the first the gateway speaks for the action, preferring one it has a server for now; \`protocol\` in the answer says which. \`unsupported_protocol\` when it speaks none of them. A URL that carries its own credential, such as a stream key, has no \`token\`, and one that lasts until it is replaced no \`expiresAt\`: keep it until the publisher's configuration says the delivery's credentials changed, or it is refused.`,
+      responses: {
+        200: { description: 'The connection details' },
+        400: invalidRequest,
+        401: noCaller,
+        403: connectionRefused,
+        404: notFound,
+        412: versionMismatch,
+        422: unsupportedConnection,
+        503: gatewayUnavailable
+      }
+    }),
+    requirePrincipal,
+    validator('param', ExposurePathParamsSchema),
+    validator('json', z.strictObject({ action: ConnectionActionSchema, protocols: ConnectionProtocolsSchema })),
     async c => {
       const { id, streamId, exposureId } = c.req.valid('param');
       const ask = c.req.valid('json');

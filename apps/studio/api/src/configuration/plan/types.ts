@@ -1,3 +1,4 @@
+import type { Protocol } from '@conservationtv/protocols';
 import type { CameraCredentials, CameraSettings } from '@conservationtv/cameras';
 import type { ChatAudience, StandardCommandName, StandardTarget } from '@conservationtv/chat';
 import { z } from 'zod';
@@ -497,13 +498,108 @@ export interface DeliveringConfiguration extends Omit<ControllingConfiguration, 
   chat?: StandardChatConfiguration;
 }
 
-/** The `mediamtx` runtime as planned: as version 4 says it, with the stats asks versions before it are told. */
-export interface PlannedMediamtxConfiguration extends DeliveringMediamtxConfiguration {
+/**
+ * The `mediamtx` runtime as versions before 5 are told it (src/configuration/protocols.ts): as version 4 says it,
+ * with the stats asks versions before it are told.
+ */
+export interface MoqMediamtxConfiguration extends DeliveringMediamtxConfiguration {
   /** The gateways it publishes to whose relays publish stats: what versions 1 to 3 follow, for its publishers alone. */
   stats: StatsConnect[];
 }
 
+/** A device's configuration as versions before 5 are told it, which each says its own way. */
+export interface MoqDeviceConfiguration extends Omit<DeliveringConfiguration, 'mediamtx'> {
+  mediamtx?: MoqMediamtxConfiguration;
+}
+
+// From version 5 the plan says what to publish and where, never by which protocol: the agent asks `connect` with the
+// protocols it can send, and the gateway's provider settles on one (src/gateways/provider.ts).
+
+/**
+ * The `connect` ask (`organisations.streams.exposures.connect`, version 3) for where a publisher publishes, from
+ * version 5: the agent adds the protocols it can send.
+ */
+export const PublishConnectSchema = z
+  .object({ id: z.string(), streamId: z.string(), exposureId: z.string(), action: z.literal('publish') })
+  .meta({ id: 'PublishConnect' });
+export type PublishConnect = z.output<typeof PublishConnectSchema>;
+
+/**
+ * An exposure the agent publishes, from version 5: the `connect` ask for where to (kept out of the plan, so a renewed
+ * credential leaves the plan as it was), the gateway it is delivered to, the `path` of its MediaMTX it reads it from,
+ * and the revision of what admits it (`credentials`): when that changes, as when the stream's key is replaced, a
+ * credential kept for it is asked for again.
+ */
+export const DeliveryPublisherSchema = z
+  .object({
+    exposureId: z.string(),
+    gatewayId: z.string(),
+    connect: PublishConnectSchema,
+    path: z.string(),
+    credentials: z.string()
+  })
+  .meta({ id: 'DeliveryPublisher' });
+export type DeliveryPublisher = z.output<typeof DeliveryPublisherSchema>;
+
+/** The `mediamtx` runtime from version 5: each publisher by what and where it publishes, not how. */
+export interface NegotiatingMediamtxConfiguration extends Omit<DeliveringMediamtxConfiguration, 'publishers'> {
+  publishers: DeliveryPublisher[];
+}
+
+/**
+ * The `connect` ask (`organisations.outputs.previews.connect`, version 3) for where an output's agent publishes a
+ * preview of its programme, from version 5: the agent adds the protocols it can send.
+ */
+export const PreviewPublishConnectSchema = z
+  .object({ id: z.string(), outputId: z.string(), previewId: z.string(), action: z.literal('publish') })
+  .meta({ id: 'PreviewPublishConnect' });
+export type PreviewPublishConnect = z.output<typeof PreviewPublishConnectSchema>;
+
+/** A preview the programme is published to, from version 5: as version 3's, by the `connect` ask without a protocol. */
+export interface NegotiatingObsPreview extends Omit<SignedObsPreview, 'connect'> {
+  connect: PreviewPublishConnect;
+}
+
+/** The `obs` runtime, from version 5: each preview by what and where it publishes, not how. */
+export interface NegotiatingObsConfiguration extends Omit<SignedObsConfiguration, 'previews'> {
+  previews: NegotiatingObsPreview[];
+}
+
+/** What a device runs, from version 5 of `deviceConfiguration.get`: as in version 4, with its publishers negotiating. */
+export interface NegotiatingConfiguration extends Omit<DeliveringConfiguration, 'mediamtx' | 'obs'> {
+  mediamtx?: NegotiatingMediamtxConfiguration;
+  obs?: NegotiatingObsConfiguration;
+}
+
+/**
+ * What the gateway something is delivered to is published by, which the plan does not choose from: kept beside a
+ * publisher or a preview for the versions that are told one protocol (src/configuration/protocols.ts), and left out of
+ * what any version returns.
+ */
+export interface GatewayIngest {
+  ingest: readonly Protocol[];
+}
+
+/** A publisher as planned: as version 5 says it, with its gateway's ingest. */
+export interface PlannedDeliveryPublisher extends DeliveryPublisher, GatewayIngest {}
+
+/** A preview as planned: as version 5 says it, with its gateway's ingest. */
+export interface PlannedObsPreview extends NegotiatingObsPreview, GatewayIngest {}
+
+/** The `mediamtx` runtime as planned: as version 5 says it, with the stats asks versions before 4 are told. */
+export interface PlannedMediamtxConfiguration extends Omit<NegotiatingMediamtxConfiguration, 'publishers'> {
+  publishers: PlannedDeliveryPublisher[];
+  /** The gateways it publishes to whose relays publish stats: what versions 1 to 3 follow, for its publishers alone. */
+  stats: StatsConnect[];
+}
+
+/** The `obs` runtime as planned. */
+export interface PlannedObsConfiguration extends Omit<NegotiatingObsConfiguration, 'previews'> {
+  previews: PlannedObsPreview[];
+}
+
 /** A device's configuration as planned, which each version says its own way. */
-export interface PlannedDeviceConfiguration extends Omit<DeliveringConfiguration, 'mediamtx'> {
+export interface PlannedDeviceConfiguration extends Omit<NegotiatingConfiguration, 'mediamtx' | 'obs'> {
   mediamtx?: PlannedMediamtxConfiguration;
+  obs?: PlannedObsConfiguration;
 }
