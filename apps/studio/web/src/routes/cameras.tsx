@@ -19,7 +19,15 @@ import {
 import type { Route } from './+types/cameras';
 import { CameraStateBadge } from '@/components/cameras/camera-state-badge';
 import { cameraAddressOf, cameraDriverLabelOf, cameraStateDetailsOf } from '@/components/cameras/cameras';
-import { Page, PageActions, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
+import {
+  BackLink,
+  Page,
+  PageActions,
+  PageDescription,
+  PageHeader,
+  PageHeading,
+  PageTitle
+} from '@/components/common/page';
 import { networkNameOf } from '@/components/devices/devices';
 import { SubjectHealth } from '@/components/devices/subject-health';
 import { deviceSubjectId } from '@/components/devices/subjects';
@@ -51,6 +59,7 @@ const CamerasRoute: FC = () => {
   const cameras = camerasQuery.data;
   return (
     <Page>
+      <BackLink to="..">Overview</BackLink>
       <PageHeader>
         <PageHeading>
           <PageTitle>Cameras</PageTitle>

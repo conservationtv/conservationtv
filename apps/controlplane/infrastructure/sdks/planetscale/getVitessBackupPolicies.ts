@@ -28,10 +28,6 @@ export interface GetVitessBackupPoliciesArgs {
 export interface GetVitessBackupPoliciesResult {
     readonly database: string;
     readonly datas: outputs.GetVitessBackupPoliciesData[];
-    /**
-     * The provider-assigned unique ID for this managed resource.
-     */
-    readonly id: string;
     readonly organization: string;
 }
 export function getVitessBackupPoliciesOutput(args: GetVitessBackupPoliciesOutputArgs, opts?: pulumi.InvokeOutputOptions): pulumi.Output<GetVitessBackupPoliciesResult> {

@@ -37,10 +37,6 @@ export interface GetVitessBranchPasswordsResult {
     readonly branch: string;
     readonly database: string;
     readonly datas: outputs.GetVitessBranchPasswordsData[];
-    /**
-     * The provider-assigned unique ID for this managed resource.
-     */
-    readonly id: string;
     readonly organization: string;
     readonly q?: string;
     readonly readOnlyRegionId?: string;

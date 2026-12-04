@@ -14,6 +14,8 @@ import {
 } from '@/components/signal/signal-context';
 import { item, members, raisedMembers, spring } from '@/components/signal/signal-motion';
 import { Appear, Caret, Swap } from '@/components/signal/signal-presence';
+import { PRESSABLE, pressable } from '@/components/signal/signal-press';
+import type { SignalThingProps } from '@/components/signal/signal-things';
 
 // A group of sources that opens and shuts: a network, or a subgroup inside one (the same parts, nested). One at each
 // level is open at a time. The map and the stack draw it differently and share these: the group, what's pressed to
@@ -96,7 +98,7 @@ export const SignalGroupShut: FC<SignalGroupShutProps> = ({ className, children 
   );
 };
 
-export interface SignalGroupNoteProps {
+export interface SignalGroupNoteProps extends SignalThingProps {
   tone?: 'default' | 'destructive';
   /** What it says; a change of words swaps in place. */
   children: string;
@@ -104,22 +106,34 @@ export interface SignalGroupNoteProps {
 
 /**
  * A line under the group's label, not beside it, so the label's line has room for the dots whatever the column's
- * width. It fades back with the label when something off the group is picked.
+ * width. It fades back with the label when something off the group is picked. Takes a thing's props (useSignalThing),
+ * and is pressable while they have a click to do: the network's agent, say.
  */
-export const SignalGroupNote: FC<SignalGroupNoteProps> = ({ tone = 'default', children }) => {
+export const SignalGroupNote: FC<SignalGroupNoteProps> = ({
+  tone = 'default',
+  children,
+  onClick,
+  onKeyDown,
+  ...props
+}) => {
   const group = useSignalGroup();
   const standing = useSignalStanding(group.id);
   return (
-    <div
-      className={cn(
-        'flex pl-5.5 text-custom-11 transition-opacity duration-200',
-        tone === 'destructive' ? 'text-destructive' : 'text-muted-foreground',
-        standing.dimmed && 'opacity-25'
-      )}
-    >
-      <Swap id={children} className="truncate">
-        {children}
-      </Swap>
+    <div className="flex pl-5.5">
+      <div
+        {...props}
+        {...pressable(onClick, onKeyDown)}
+        className={cn(
+          'flex min-w-0 rounded-sm text-custom-11 transition-opacity duration-200',
+          tone === 'destructive' ? 'text-destructive' : 'text-muted-foreground',
+          onClick && [PRESSABLE, 'hover:text-foreground'],
+          standing.dimmed && 'opacity-25'
+        )}
+      >
+        <Swap id={children} className="truncate">
+          {children}
+        </Swap>
+      </div>
     </div>
   );
 };

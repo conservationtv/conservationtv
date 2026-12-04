@@ -45,7 +45,8 @@ import {
 } from '@conservationtv/ui/components/sidebar';
 import { useSidebar } from '@conservationtv/ui/hooks/use-sidebar';
 
-import { useMayPublish, useOrganisation, useOrganisationId } from '@/hooks/use-organisation';
+import { PublishersOnly } from '@/components/app/organisation';
+import { useOrganisation, useOrganisationId } from '@/hooks/use-organisation';
 import { organisationListQueryOptions } from '@/queries/organisations';
 
 /**
@@ -151,16 +152,6 @@ export const OrganisationSidebar: FC = () => {
   );
 };
 
-interface PublishersOnlyProps {
-  children: ReactNode;
-}
-
-/** What only those who may go live see (`streamPublisher`, which administrators hold): nothing for anyone else. */
-export const PublishersOnly: FC<PublishersOnlyProps> = ({ children }) => {
-  const mayPublish = useMayPublish();
-  return mayPublish ? children : null;
-};
-
 interface SidebarNavItemProps {
   /** Relative to the organisation: `streams`, or `.` for its overview. */
   to: string;
@@ -231,10 +222,4 @@ const OrganisationSwitcher: FC = () => {
       </DropdownMenuContent>
     </DropdownMenu>
   );
-};
-
-/** The organisation's name, for the app bar over its pages on a phone. Suspends until the organisation has loaded. */
-export const OrganisationName: FC = () => {
-  const organisation = useOrganisation();
-  return organisation.name;
 };

@@ -680,7 +680,7 @@ export interface GetPostgresBouncersData {
      */
     name: string;
     /**
-     * PgBouncer parameter overrides, nested by namespace, e.g. { pgbouncer = {<span pulumi-lang-nodejs=" defaultPoolSize " pulumi-lang-dotnet=" DefaultPoolSize " pulumi-lang-go=" defaultPoolSize " pulumi-lang-python=" default_pool_size " pulumi-lang-yaml=" defaultPoolSize " pulumi-lang-java=" defaultPoolSize "> default_pool_size </span>= "100" } }. Omitted parameters are reset to their defaults.
+     * PgBouncer parameter overrides, nested by namespace, e.g. { pgbouncer = {<span pulumi-lang-nodejs=" defaultPoolSize " pulumi-lang-dotnet=" DefaultPoolSize " pulumi-lang-go=" defaultPoolSize " pulumi-lang-python=" default_pool_size " pulumi-lang-yaml=" defaultPoolSize " pulumi-lang-java=" defaultPoolSize " pulumi-lang-hcl=" default_pool_size "> defaultPoolSize </span>= "100" } }. Omitted parameters are reset to their defaults.
      */
     parameters: {[key: string]: {[key: string]: string}};
     /**

@@ -19,7 +19,7 @@ import {
 import type { Route } from './+types/channels';
 import { ChannelPlatformState } from '@/components/channels/platform-state';
 import { FormError } from '@/components/common/form-error';
-import { Page, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
+import { BackLink, Page, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
 import { channelListQueryOptions, useConnectTwitch, useDeleteChannel } from '@/queries/channels';
 import { outputListQueryOptions } from '@/queries/outputs';
 
@@ -46,6 +46,7 @@ const ChannelsRoute: FC<Route.ComponentProps> = ({ params }) => {
   const { channels } = channelsQuery.data;
   return (
     <Page>
+      <BackLink to="..">Overview</BackLink>
       <PageHeader>
         <PageHeading>
           <PageTitle>Channels</PageTitle>

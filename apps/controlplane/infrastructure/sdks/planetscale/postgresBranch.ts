@@ -36,6 +36,7 @@ export class PostgresBranch extends pulumi.CustomResource {
 
     declare public /*out*/ readonly actor: pulumi.Output<outputs.PostgresBranchActor>;
     /**
+     * **NOTE:** This field is write-only and its value will not be updated in state as part of read operations.
      * If provided, restores the backup's schema and data to the new branch. Must have `restore_production_branch_backup(s)` or `restore_backup(s)` access to do this. Requires replacement if changed.
      */
     declare public readonly backupId: pulumi.Output<string | undefined>;
@@ -44,7 +45,7 @@ export class PostgresBranch extends pulumi.CustomResource {
      */
     declare public readonly clusterSize: pulumi.Output<string>;
     /**
-     * Database name slug from <span pulumi-lang-nodejs="`listDatabases`" pulumi-lang-dotnet="`ListDatabases`" pulumi-lang-go="`listDatabases`" pulumi-lang-python="`list_databases`" pulumi-lang-yaml="`listDatabases`" pulumi-lang-java="`listDatabases`">`list_databases`</span>. Example: `app-db`.
+     * Database name slug from <span pulumi-lang-nodejs="`listDatabases`" pulumi-lang-dotnet="`ListDatabases`" pulumi-lang-go="`listDatabases`" pulumi-lang-python="`list_databases`" pulumi-lang-yaml="`listDatabases`" pulumi-lang-java="`listDatabases`" pulumi-lang-hcl="`list_databases`">`listDatabases`</span>. Example: `app-db`.
      */
     declare public readonly database: pulumi.Output<string>;
     /**
@@ -68,11 +69,11 @@ export class PostgresBranch extends pulumi.CustomResource {
      */
     declare public readonly name: pulumi.Output<string>;
     /**
-     * Organization name slug from <span pulumi-lang-nodejs="`listOrganizations`" pulumi-lang-dotnet="`ListOrganizations`" pulumi-lang-go="`listOrganizations`" pulumi-lang-python="`list_organizations`" pulumi-lang-yaml="`listOrganizations`" pulumi-lang-java="`listOrganizations`">`list_organizations`</span>. Example: <span pulumi-lang-nodejs="`acme`" pulumi-lang-dotnet="`Acme`" pulumi-lang-go="`acme`" pulumi-lang-python="`acme`" pulumi-lang-yaml="`acme`" pulumi-lang-java="`acme`">`acme`</span>.
+     * Organization name slug from <span pulumi-lang-nodejs="`listOrganizations`" pulumi-lang-dotnet="`ListOrganizations`" pulumi-lang-go="`listOrganizations`" pulumi-lang-python="`list_organizations`" pulumi-lang-yaml="`listOrganizations`" pulumi-lang-java="`listOrganizations`" pulumi-lang-hcl="`list_organizations`">`listOrganizations`</span>. Example: <span pulumi-lang-nodejs="`acme`" pulumi-lang-dotnet="`Acme`" pulumi-lang-go="`acme`" pulumi-lang-python="`acme`" pulumi-lang-yaml="`acme`" pulumi-lang-java="`acme`" pulumi-lang-hcl="`acme`">`acme`</span>.
      */
     declare public readonly organization: pulumi.Output<string>;
     /**
-     * Postgres parameter overrides, nested by namespace (pgconf, pgbouncer, patroni), e.g. { pgconf = {<span pulumi-lang-nodejs=" maxConnections " pulumi-lang-dotnet=" MaxConnections " pulumi-lang-go=" maxConnections " pulumi-lang-python=" max_connections " pulumi-lang-yaml=" maxConnections " pulumi-lang-java=" maxConnections "> max_connections </span>= "200" } }. Omitted parameters are reset to their defaults.
+     * Postgres parameter overrides, nested by namespace (pgconf, pgbouncer, patroni), e.g. { pgconf = {<span pulumi-lang-nodejs=" maxConnections " pulumi-lang-dotnet=" MaxConnections " pulumi-lang-go=" maxConnections " pulumi-lang-python=" max_connections " pulumi-lang-yaml=" maxConnections " pulumi-lang-java=" maxConnections " pulumi-lang-hcl=" max_connections "> maxConnections </span>= "200" } }. Omitted parameters are reset to their defaults.
      */
     declare public readonly parameters: pulumi.Output<{[key: string]: {[key: string]: string}}>;
     /**
@@ -93,6 +94,7 @@ export class PostgresBranch extends pulumi.CustomResource {
      */
     declare public /*out*/ readonly replicas: pulumi.Output<number>;
     /**
+     * **NOTE:** This field is write-only and its value will not be updated in state as part of read operations.
      * Restore from a point-in-time recovery timestamp (e.g. 2023-01-01T00:00:00Z). Available only for PostgreSQL databases. Requires replacement if changed.
      */
     declare public readonly restorePoint: pulumi.Output<string | undefined>;
@@ -145,7 +147,7 @@ export class PostgresBranch extends pulumi.CustomResource {
             if (args?.organization === undefined && !opts.urn) {
                 throw new Error("Missing required property 'organization'");
             }
-            resourceInputs["backupId"] = args?.backupId;
+            resourceInputs["backupId"] = args?.backupId ? pulumi.secret(args.backupId) : undefined;
             resourceInputs["clusterSize"] = args?.clusterSize;
             resourceInputs["database"] = args?.database;
             resourceInputs["deleteDescendants"] = args?.deleteDescendants;
@@ -156,7 +158,7 @@ export class PostgresBranch extends pulumi.CustomResource {
             resourceInputs["parameters"] = args?.parameters;
             resourceInputs["parentBranch"] = args?.parentBranch;
             resourceInputs["region"] = args?.region;
-            resourceInputs["restorePoint"] = args?.restorePoint;
+            resourceInputs["restorePoint"] = args?.restorePoint ? pulumi.secret(args.restorePoint) : undefined;
             resourceInputs["actor"] = undefined /*out*/;
             resourceInputs["htmlUrl"] = undefined /*out*/;
             resourceInputs["ready"] = undefined /*out*/;
@@ -166,6 +168,8 @@ export class PostgresBranch extends pulumi.CustomResource {
             resourceInputs["url"] = undefined /*out*/;
         }
         opts = pulumi.mergeOptions(utilities.resourceOptsDefaults(), opts);
+        const secretOpts = { additionalSecretOutputs: ["backupId", "restorePoint"] };
+        opts = pulumi.mergeOptions(opts, secretOpts);
         super(PostgresBranch.__pulumiType, name, resourceInputs, opts, false /*dependency*/, utilities.getPackage());
     }
 }
@@ -176,6 +180,7 @@ export class PostgresBranch extends pulumi.CustomResource {
 export interface PostgresBranchState {
     actor?: pulumi.Input<inputs.PostgresBranchActor | undefined>;
     /**
+     * **NOTE:** This field is write-only and its value will not be updated in state as part of read operations.
      * If provided, restores the backup's schema and data to the new branch. Must have `restore_production_branch_backup(s)` or `restore_backup(s)` access to do this. Requires replacement if changed.
      */
     backupId?: pulumi.Input<string | undefined>;
@@ -184,7 +189,7 @@ export interface PostgresBranchState {
      */
     clusterSize?: pulumi.Input<string | undefined>;
     /**
-     * Database name slug from <span pulumi-lang-nodejs="`listDatabases`" pulumi-lang-dotnet="`ListDatabases`" pulumi-lang-go="`listDatabases`" pulumi-lang-python="`list_databases`" pulumi-lang-yaml="`listDatabases`" pulumi-lang-java="`listDatabases`">`list_databases`</span>. Example: `app-db`.
+     * Database name slug from <span pulumi-lang-nodejs="`listDatabases`" pulumi-lang-dotnet="`ListDatabases`" pulumi-lang-go="`listDatabases`" pulumi-lang-python="`list_databases`" pulumi-lang-yaml="`listDatabases`" pulumi-lang-java="`listDatabases`" pulumi-lang-hcl="`list_databases`">`listDatabases`</span>. Example: `app-db`.
      */
     database?: pulumi.Input<string | undefined>;
     /**
@@ -208,11 +213,11 @@ export interface PostgresBranchState {
      */
     name?: pulumi.Input<string | undefined>;
     /**
-     * Organization name slug from <span pulumi-lang-nodejs="`listOrganizations`" pulumi-lang-dotnet="`ListOrganizations`" pulumi-lang-go="`listOrganizations`" pulumi-lang-python="`list_organizations`" pulumi-lang-yaml="`listOrganizations`" pulumi-lang-java="`listOrganizations`">`list_organizations`</span>. Example: <span pulumi-lang-nodejs="`acme`" pulumi-lang-dotnet="`Acme`" pulumi-lang-go="`acme`" pulumi-lang-python="`acme`" pulumi-lang-yaml="`acme`" pulumi-lang-java="`acme`">`acme`</span>.
+     * Organization name slug from <span pulumi-lang-nodejs="`listOrganizations`" pulumi-lang-dotnet="`ListOrganizations`" pulumi-lang-go="`listOrganizations`" pulumi-lang-python="`list_organizations`" pulumi-lang-yaml="`listOrganizations`" pulumi-lang-java="`listOrganizations`" pulumi-lang-hcl="`list_organizations`">`listOrganizations`</span>. Example: <span pulumi-lang-nodejs="`acme`" pulumi-lang-dotnet="`Acme`" pulumi-lang-go="`acme`" pulumi-lang-python="`acme`" pulumi-lang-yaml="`acme`" pulumi-lang-java="`acme`" pulumi-lang-hcl="`acme`">`acme`</span>.
      */
     organization?: pulumi.Input<string | undefined>;
     /**
-     * Postgres parameter overrides, nested by namespace (pgconf, pgbouncer, patroni), e.g. { pgconf = {<span pulumi-lang-nodejs=" maxConnections " pulumi-lang-dotnet=" MaxConnections " pulumi-lang-go=" maxConnections " pulumi-lang-python=" max_connections " pulumi-lang-yaml=" maxConnections " pulumi-lang-java=" maxConnections "> max_connections </span>= "200" } }. Omitted parameters are reset to their defaults.
+     * Postgres parameter overrides, nested by namespace (pgconf, pgbouncer, patroni), e.g. { pgconf = {<span pulumi-lang-nodejs=" maxConnections " pulumi-lang-dotnet=" MaxConnections " pulumi-lang-go=" maxConnections " pulumi-lang-python=" max_connections " pulumi-lang-yaml=" maxConnections " pulumi-lang-java=" maxConnections " pulumi-lang-hcl=" max_connections "> maxConnections </span>= "200" } }. Omitted parameters are reset to their defaults.
      */
     parameters?: pulumi.Input<{[key: string]: pulumi.Input<{[key: string]: pulumi.Input<string>}>} | undefined>;
     /**
@@ -233,6 +238,7 @@ export interface PostgresBranchState {
      */
     replicas?: pulumi.Input<number | undefined>;
     /**
+     * **NOTE:** This field is write-only and its value will not be updated in state as part of read operations.
      * Restore from a point-in-time recovery timestamp (e.g. 2023-01-01T00:00:00Z). Available only for PostgreSQL databases. Requires replacement if changed.
      */
     restorePoint?: pulumi.Input<string | undefined>;
@@ -251,6 +257,7 @@ export interface PostgresBranchState {
  */
 export interface PostgresBranchArgs {
     /**
+     * **NOTE:** This field is write-only and its value will not be updated in state as part of read operations.
      * If provided, restores the backup's schema and data to the new branch. Must have `restore_production_branch_backup(s)` or `restore_backup(s)` access to do this. Requires replacement if changed.
      */
     backupId?: pulumi.Input<string | undefined>;
@@ -259,7 +266,7 @@ export interface PostgresBranchArgs {
      */
     clusterSize?: pulumi.Input<string | undefined>;
     /**
-     * Database name slug from <span pulumi-lang-nodejs="`listDatabases`" pulumi-lang-dotnet="`ListDatabases`" pulumi-lang-go="`listDatabases`" pulumi-lang-python="`list_databases`" pulumi-lang-yaml="`listDatabases`" pulumi-lang-java="`listDatabases`">`list_databases`</span>. Example: `app-db`.
+     * Database name slug from <span pulumi-lang-nodejs="`listDatabases`" pulumi-lang-dotnet="`ListDatabases`" pulumi-lang-go="`listDatabases`" pulumi-lang-python="`list_databases`" pulumi-lang-yaml="`listDatabases`" pulumi-lang-java="`listDatabases`" pulumi-lang-hcl="`list_databases`">`listDatabases`</span>. Example: `app-db`.
      */
     database: pulumi.Input<string>;
     /**
@@ -279,11 +286,11 @@ export interface PostgresBranchArgs {
      */
     name?: pulumi.Input<string | undefined>;
     /**
-     * Organization name slug from <span pulumi-lang-nodejs="`listOrganizations`" pulumi-lang-dotnet="`ListOrganizations`" pulumi-lang-go="`listOrganizations`" pulumi-lang-python="`list_organizations`" pulumi-lang-yaml="`listOrganizations`" pulumi-lang-java="`listOrganizations`">`list_organizations`</span>. Example: <span pulumi-lang-nodejs="`acme`" pulumi-lang-dotnet="`Acme`" pulumi-lang-go="`acme`" pulumi-lang-python="`acme`" pulumi-lang-yaml="`acme`" pulumi-lang-java="`acme`">`acme`</span>.
+     * Organization name slug from <span pulumi-lang-nodejs="`listOrganizations`" pulumi-lang-dotnet="`ListOrganizations`" pulumi-lang-go="`listOrganizations`" pulumi-lang-python="`list_organizations`" pulumi-lang-yaml="`listOrganizations`" pulumi-lang-java="`listOrganizations`" pulumi-lang-hcl="`list_organizations`">`listOrganizations`</span>. Example: <span pulumi-lang-nodejs="`acme`" pulumi-lang-dotnet="`Acme`" pulumi-lang-go="`acme`" pulumi-lang-python="`acme`" pulumi-lang-yaml="`acme`" pulumi-lang-java="`acme`" pulumi-lang-hcl="`acme`">`acme`</span>.
      */
     organization: pulumi.Input<string>;
     /**
-     * Postgres parameter overrides, nested by namespace (pgconf, pgbouncer, patroni), e.g. { pgconf = {<span pulumi-lang-nodejs=" maxConnections " pulumi-lang-dotnet=" MaxConnections " pulumi-lang-go=" maxConnections " pulumi-lang-python=" max_connections " pulumi-lang-yaml=" maxConnections " pulumi-lang-java=" maxConnections "> max_connections </span>= "200" } }. Omitted parameters are reset to their defaults.
+     * Postgres parameter overrides, nested by namespace (pgconf, pgbouncer, patroni), e.g. { pgconf = {<span pulumi-lang-nodejs=" maxConnections " pulumi-lang-dotnet=" MaxConnections " pulumi-lang-go=" maxConnections " pulumi-lang-python=" max_connections " pulumi-lang-yaml=" maxConnections " pulumi-lang-java=" maxConnections " pulumi-lang-hcl=" max_connections "> maxConnections </span>= "200" } }. Omitted parameters are reset to their defaults.
      */
     parameters?: pulumi.Input<{[key: string]: pulumi.Input<{[key: string]: pulumi.Input<string>}>} | undefined>;
     /**
@@ -295,6 +302,7 @@ export interface PostgresBranchArgs {
      */
     region?: pulumi.Input<string | undefined>;
     /**
+     * **NOTE:** This field is write-only and its value will not be updated in state as part of read operations.
      * Restore from a point-in-time recovery timestamp (e.g. 2023-01-01T00:00:00Z). Available only for PostgreSQL databases. Requires replacement if changed.
      */
     restorePoint?: pulumi.Input<string | undefined>;

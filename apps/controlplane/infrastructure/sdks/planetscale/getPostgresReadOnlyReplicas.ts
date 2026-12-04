@@ -31,10 +31,6 @@ export interface GetPostgresReadOnlyReplicasResult {
     readonly branch: string;
     readonly database: string;
     readonly datas: outputs.GetPostgresReadOnlyReplicasData[];
-    /**
-     * The provider-assigned unique ID for this managed resource.
-     */
-    readonly id: string;
     readonly organization: string;
 }
 export function getPostgresReadOnlyReplicasOutput(args: GetPostgresReadOnlyReplicasOutputArgs, opts?: pulumi.InvokeOutputOptions): pulumi.Output<GetPostgresReadOnlyReplicasResult> {

@@ -12,7 +12,7 @@ runtime:
 packages:
   planetscale:
     source: terraform-provider
-    version: 1.0.2
+    version: 1.5.1
     parameters:
       - planetscale/planetscale
       - 1.12.0

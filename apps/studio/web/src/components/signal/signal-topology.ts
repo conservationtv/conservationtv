@@ -71,8 +71,6 @@ export interface SignalTopology {
   links: SignalLink[];
   /** Everything a link can end at as things stand: what's shut inside a network isn't, unless it has stopped. */
   onPage: ReadonlySet<string>;
-  /** How many things need looking at. */
-  attention: number;
 }
 
 const INGESTS_ID = 'ingests';
@@ -231,15 +229,6 @@ function linksOf(system: SignalSystem, feeds: Feed[]): SignalLink[] {
   return [...onward, ...inward];
 }
 
-function attentionOf(system: SignalSystem): number {
-  return [
-    ...system.networks.filter(network => network.status === 'failing'),
-    ...system.cameras.filter(camera => camera.status === 'failing'),
-    ...system.broadcasts.filter(broadcast => broadcast.status === 'failing'),
-    ...system.channels.filter(channel => channel.status === 'degraded' || channel.status === 'failing')
-  ].length;
-}
-
 /** The system as the page draws it, given what's open (a network, and a subgroup in it). */
 export function topologyOf(system: SignalSystem, open: string[]): SignalTopology {
   // The ingests are a group only while there are any: none, and there's nothing to list under it.
@@ -254,8 +243,7 @@ export function topologyOf(system: SignalSystem, open: string[]): SignalTopology
       ...system.channels.map(channel => channel.id),
       ...system.broadcasts.map(broadcast => broadcast.id),
       ...feeds.map(feed => feed.id)
-    ]),
-    attention: attentionOf(system)
+    ])
   };
 }
 

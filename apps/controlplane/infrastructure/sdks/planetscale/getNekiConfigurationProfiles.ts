@@ -31,10 +31,6 @@ export interface GetNekiConfigurationProfilesResult {
     readonly branch: string;
     readonly database: string;
     readonly datas: outputs.GetNekiConfigurationProfilesData[];
-    /**
-     * The provider-assigned unique ID for this managed resource.
-     */
-    readonly id: string;
     readonly organization: string;
 }
 export function getNekiConfigurationProfilesOutput(args: GetNekiConfigurationProfilesOutputArgs, opts?: pulumi.InvokeOutputOptions): pulumi.Output<GetNekiConfigurationProfilesResult> {

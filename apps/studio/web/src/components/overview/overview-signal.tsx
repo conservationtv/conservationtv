@@ -3,12 +3,12 @@ import { useSuspenseQueries } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import type { Topology } from '@conservationtv/studio-sdk';
 
-import { Section, SectionDescription, SectionHeader, SectionHeading, SectionTitle } from '@/components/common/page';
+import { Section } from '@/components/common/page';
+import { OverviewBroadcastActions, OverviewBroadcastShow } from '@/components/overview/overview-broadcast';
 import {
   Signal,
-  SignalAttention,
+  SignalBroadcastLayer,
   SignalCanvas,
-  SignalHint,
   SignalNarrow,
   SignalThings,
   SignalWide
@@ -16,15 +16,17 @@ import {
 import { signalSystemOf } from '@/components/signal/signal-from-topology';
 import { SignalMapView } from '@/components/signal/signal-map-view';
 import { SignalStackView } from '@/components/signal/signal-stack-view';
-import { useSignalHoverPreview } from '@/components/signal/signal-things';
+import { useSignalHoverPreview, type SignalColumnId, type SignalThing } from '@/components/signal/signal-things';
 import { subjectStatusesOf } from '@/components/streams/topology';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { organisationStatusQueryOptions } from '@/queries/organisations';
 import { topologyQueryOptions } from '@/queries/topology';
 
 // The organisation's signal on its overview: how it runs from the cameras, through the shows that place them and the
-// outputs following those, to the channels the outputs go out to, as it stands. Read-only: the signal view with no editing composed on. Resting the
-// pointer on a thing previews its path; pressing it opens its page; pressing a network opens it.
+// outputs following those, to the channels the outputs go out to, as it stands. Read-only: the signal view with no
+// editing composed on. With no section navigation, it is the way to the organisation's pages: resting the pointer on a
+// thing previews its path; pressing it opens its page; pressing a network opens it; a column's name opens its list.
+// A broadcast's card carries its show's layout, operated in place (overview-broadcast.tsx).
 
 /** How long the pointer rests on a thing before its path is previewed, in milliseconds. */
 const PREVIEW_AFTER = 800;
@@ -46,6 +48,28 @@ function pagesOf(topology: Topology): Map<string, string> {
   );
   // A later entry wins: a camera's own page over its streams', and an ingest's first stream over its others.
   return new Map([...ingests.toReversed(), ...cameras, ...outputs]);
+}
+
+/** Where each column's things are listed: a broadcast is an output; the sources, by the networks they're on. */
+const COLUMN_PAGES = {
+  channels: 'channels',
+  broadcasts: 'outputs',
+  sources: 'networks'
+} satisfies Record<SignalColumnId, string>;
+
+/** Where a thing has its page, under the organisation, if it has one. */
+function pageOf(pages: Map<string, string>, thing: SignalThing): string | undefined {
+  switch (thing.kind) {
+    case 'column':
+      return COLUMN_PAGES[thing.id];
+    // There's no page for a gateway alone.
+    case 'gateway':
+      return 'gateways';
+    case 'agent':
+      return `agents/${thing.id}`;
+    default:
+      return pages.get(thing.id);
+  }
 }
 
 /** The topology, and what each thing on the view links to. */
@@ -71,34 +95,21 @@ export const OverviewSignal: FC = () => {
   const firstNetwork = system.networks.slice(0, 1).map(network => network.id);
   return (
     <Signal system={system} defaultOpen={firstNetwork}>
-      <OverviewSignalLinks pages={pages}>
-        <Section>
-          <SectionHeader>
-            <SectionHeading>
-              <SectionTitle className="flex items-center gap-2">
-                Signal
-                <SignalAttention />
-              </SectionTitle>
-              <SectionDescription>
-                From the cameras, through the shows that place them and the outputs following those, to the channels
-                each output goes out to.
-              </SectionDescription>
-            </SectionHeading>
-          </SectionHeader>
-          <SignalCanvas className="flex-none p-0 lg:p-0">
-            {/* The map where the section has room for it, the stack where it hasn't: by its own width, not the window's. */}
-            <SignalWide>
-              <SignalMapView />
-            </SignalWide>
-            <SignalNarrow>
-              <SignalStackView />
-            </SignalNarrow>
-            <SignalHint>
-              Rest on anything to follow its path, press it to open its page; press a network to open it.
-            </SignalHint>
-          </SignalCanvas>
-        </Section>
-      </OverviewSignalLinks>
+      <SignalBroadcastLayer actions={OverviewBroadcastActions} body={OverviewBroadcastShow}>
+        <OverviewSignalLinks pages={pages}>
+          <Section>
+            <SignalCanvas className="flex-none p-0 lg:p-0">
+              {/* The map where the section has room for it, the stack where it hasn't: by its own width, not the window's. */}
+              <SignalWide>
+                <SignalMapView />
+              </SignalWide>
+              <SignalNarrow>
+                <SignalStackView />
+              </SignalNarrow>
+            </SignalCanvas>
+          </Section>
+        </OverviewSignalLinks>
+      </SignalBroadcastLayer>
     </Signal>
   );
 };
@@ -111,7 +122,8 @@ interface OverviewSignalLinksProps {
 
 /**
  * What the overview's things do: resting on one previews its path, and pressing one opens its page (in a new tab, with
- * the platform's modifier). A thing with no page only previews.
+ * the platform's modifier). A thing with no page only previews. What's drawn around the path opens a page too: a
+ * column's name its list, a gateway's rail the gateways, a network's agent the agent's own.
  */
 const OverviewSignalLinks: FC<OverviewSignalLinksProps> = ({ pages, children }) => {
   const organisationId = useOrganisationId();
@@ -120,7 +132,7 @@ const OverviewSignalLinks: FC<OverviewSignalLinksProps> = ({ pages, children }) 
   return (
     <SignalThings
       props={thing => {
-        const page = pages.get(thing.id);
+        const page = pageOf(pages, thing);
         if (page === undefined) return preview(thing);
         const href = `/organisations/${organisationId}/${page}`;
         return {

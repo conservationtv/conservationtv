@@ -28,10 +28,6 @@ export interface GetPostgresBackupPoliciesArgs {
 export interface GetPostgresBackupPoliciesResult {
     readonly database: string;
     readonly datas: outputs.GetPostgresBackupPoliciesData[];
-    /**
-     * The provider-assigned unique ID for this managed resource.
-     */
-    readonly id: string;
     readonly organization: string;
 }
 export function getPostgresBackupPoliciesOutput(args: GetPostgresBackupPoliciesOutputArgs, opts?: pulumi.InvokeOutputOptions): pulumi.Output<GetPostgresBackupPoliciesResult> {

@@ -31,10 +31,6 @@ export interface GetNekiShardsResult {
     readonly branch: string;
     readonly database: string;
     readonly datas: outputs.GetNekiShardsData[];
-    /**
-     * The provider-assigned unique ID for this managed resource.
-     */
-    readonly id: string;
     readonly organization: string;
     readonly type: string;
 }

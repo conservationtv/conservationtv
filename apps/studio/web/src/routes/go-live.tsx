@@ -3,7 +3,7 @@ import type { FC } from 'react';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@conservationtv/ui/components/empty';
 
 import type { Route } from './+types/go-live';
-import { Page, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
+import { BackLink, Page, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
 import { GoLive } from '@/components/go-live/go-live';
 import { useMayPublish } from '@/hooks/use-organisation';
 
@@ -18,6 +18,7 @@ const GoLiveRoute: FC = () => {
   const mayPublish = useMayPublish();
   return (
     <Page className="max-w-3xl gap-6">
+      <BackLink to="..">Overview</BackLink>
       <PageHeader>
         <PageHeading>
           <PageTitle>Go live</PageTitle>

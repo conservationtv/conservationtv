@@ -1,16 +1,14 @@
 import { use, useEffect, useRef, type ComponentProps, type FC, type ReactNode } from 'react';
 import { useSelector, useStore } from '@xstate/store-react';
-import { Badge } from '@conservationtv/ui/components/badge';
 import { cn } from '@conservationtv/ui/lib/utils';
 
+import { SignalBroadcastLayerContext, type SignalBroadcastParts } from '@/components/signal/signal-broadcast-layer';
 import {
   SignalFocusContext,
   SignalStoreContext,
   SignalTopologyContext,
-  useSignalStore,
-  useSignalTopology
+  useSignalStore
 } from '@/components/signal/signal-context';
-import { Swap } from '@/components/signal/signal-presence';
 import { signalStoreConfig } from '@/components/signal/signal-store';
 import type { SignalSystem } from '@/components/signal/signal-system';
 import { SignalThingsContext, type SignalThingLayer } from '@/components/signal/signal-things';
@@ -70,17 +68,13 @@ export const SignalThings: FC<SignalThingsProps> = ({ props, children }) => {
   return <SignalThingsContext value={[...outer, props]}>{children}</SignalThingsContext>;
 };
 
-/** How many things need looking at, for beside a title; it swaps as that changes. */
-export const SignalAttention: FC = () => {
-  const topology = useSignalTopology();
-  const count = topology.attention;
-  return (
-    <Swap id={String(count)}>
-      <Badge variant={count > 0 ? 'destructive' : 'secondary'}>
-        {count > 0 ? `${String(count)} need${count === 1 ? 's' : ''} attention` : 'All healthy'}
-      </Badge>
-    </Swap>
-  );
+export interface SignalBroadcastLayerProps extends SignalBroadcastParts {
+  children: ReactNode;
+}
+
+/** Puts a page's parts in every broadcast card under it (signal-broadcast-layer.ts). */
+export const SignalBroadcastLayer: FC<SignalBroadcastLayerProps> = ({ actions, body, children }) => {
+  return <SignalBroadcastLayerContext value={{ actions, body }}>{children}</SignalBroadcastLayerContext>;
 };
 
 export interface SignalCanvasProps extends ComponentProps<'div'> {}
@@ -129,18 +123,4 @@ export interface SignalNarrowProps extends ComponentProps<'div'> {}
 /** Shown while the canvas is too narrow for the map. */
 export const SignalNarrow: FC<SignalNarrowProps> = ({ className, ...props }) => {
   return <div className={cn('@min-[53rem]/signal:hidden', className)} {...props} />;
-};
-
-export interface SignalHintProps {
-  /** What it says; a change of words swaps in place. */
-  children: string;
-}
-
-/** A line under the view saying what a press does. */
-export const SignalHint: FC<SignalHintProps> = ({ children }) => {
-  return (
-    <p className="mt-6 text-custom-11 text-muted-foreground">
-      <Swap id={children}>{children}</Swap>
-    </p>
-  );
 };

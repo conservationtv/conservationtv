@@ -7,15 +7,9 @@ import { Spinner } from '@conservationtv/ui/components/spinner';
 import { useMediaQuery } from '@conservationtv/ui/hooks/use-media-query';
 
 import type { Route } from './+types/organisation-layout';
-import {
-  AppBar,
-  AppBarAccount,
-  AppBarGoLive,
-  AppBarHome,
-  AppBarSidebarTrigger,
-  AppBarTitle
-} from '@/components/app/app-bar';
-import { OrganisationName, OrganisationSidebar, PublishersOnly } from '@/components/app/organisation-sidebar';
+import { AppBar, AppBarAccount, AppBarHome, AppBarSidebarTrigger, AppBarTitle } from '@/components/app/app-bar';
+import { OrganisationName } from '@/components/app/organisation';
+import { OrganisationSidebar } from '@/components/app/organisation-sidebar';
 import { OrganisationContext } from '@/hooks/use-organisation';
 import { organisationQueryOptions } from '@/queries/organisations';
 
@@ -27,10 +21,10 @@ const WIDE_QUERY = '(min-width: 80rem)';
 
 /**
  * An organisation's section sidebar beside its pages, and the organisation everything under it is in
- * (`useOrganisationId`, `useOrganisation`). The organisation starts loading here but isn't waited on: the sidebar and
- * pages render straight away, and only what reads the organisation suspends, under its own boundary. Below 80rem the
- * sidebar collapses to its icons (WIDE_QUERY); on a phone it is a sheet instead, slid out from the bar above the page,
- * which names the organisation.
+ * (`useOrganisationId`, `useOrganisation`). Its pages are reached from the sidebar or the overview's signal map. The
+ * organisation starts loading here but isn't waited on: the sidebar and pages render straight away, and only what
+ * reads the organisation suspends, under its own boundary. Below 80rem the sidebar collapses to its icons (WIDE_QUERY); on a phone
+ * it is a sheet instead, slid out from the bar above the page, which names the organisation, opening its overview.
  */
 const OrganisationLayout: FC<Route.ComponentProps> = ({ params }) => {
   usePrefetchQuery(organisationQueryOptions(params.organisationId));
@@ -47,16 +41,11 @@ const OrganisationLayout: FC<Route.ComponentProps> = ({ params }) => {
         <AppBar>
           <AppBarSidebarTrigger />
           <AppBarHome />
-          <AppBarTitle>
+          <AppBarTitle to={`/organisations/${params.organisationId}`}>
             <Suspense fallback={null}>
               <OrganisationName />
             </Suspense>
           </AppBarTitle>
-          <Suspense fallback={null}>
-            <PublishersOnly>
-              <AppBarGoLive />
-            </PublishersOnly>
-          </Suspense>
           <AppBarAccount />
         </AppBar>
         <OrganisationSidebar />

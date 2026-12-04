@@ -25,6 +25,7 @@ import {
 
 import type { Route } from './+types/agents';
 import {
+  BackLink,
   Page,
   PageActions,
   PageDescription,
@@ -63,6 +64,7 @@ const AgentsRoute: FC = () => {
   const agents = agentsQuery.data;
   return (
     <Page>
+      <BackLink to="..">Overview</BackLink>
       <PageHeader>
         <PageHeading>
           <PageTitle>Agents</PageTitle>

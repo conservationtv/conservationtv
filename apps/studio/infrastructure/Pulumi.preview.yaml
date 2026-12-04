@@ -4,3 +4,4 @@ config:
   studio:webDomain: studio.preview.conservation.tv
   studio:planetscaleOrganization: conservationtv
   studio:cloneOf: staging
+encryptionsalt: v1:hugfDtT7d+o=:v1:38B0Dmg8BhhS7wTq:/07lkRw9w9uPX1mdla+0N5sGnzpluw==
