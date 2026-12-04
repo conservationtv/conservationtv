@@ -1,6 +1,5 @@
 import { Suspense, type FC, type ReactNode } from 'react';
 import { useSuspenseQuery } from '@tanstack/react-query';
-import { Skeleton } from '@conservationtv/ui/components/skeleton';
 
 import { MoqPlayer } from '@/components/streams/moq-player';
 import { CONSERVATIONTV_GATEWAY } from '@/components/gateways/gateways';
@@ -19,7 +18,7 @@ export interface CTVMoQPreviewProps {
 /** The stream, live, from its conservation.tv exposure; a note in its place when it has none or can't be read. */
 export const CTVMoQPreview: FC<CTVMoQPreviewProps> = ({ stream }) => {
   return (
-    <Suspense fallback={<Skeleton className="aspect-video w-full rounded-lg" />}>
+    <Suspense fallback={<div className="aspect-video w-full rounded-lg bg-muted" />}>
       <PreviewSource streamId={stream} />
     </Suspense>
   );

@@ -1,11 +1,10 @@
-import { Suspense, type FC } from 'react';
+import { type FC } from 'react';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { CaretDownIcon, DevicesIcon, GearIcon, JoystickIcon, LockIcon, VideoCameraIcon } from '@phosphor-icons/react';
 import { Link } from 'react-router';
 import { Button } from '@conservationtv/ui/components/button';
 import { NativeSelect, NativeSelectOption } from '@conservationtv/ui/components/native-select';
 import { Popover, PopoverContent, PopoverTrigger } from '@conservationtv/ui/components/popover';
-import { Skeleton } from '@conservationtv/ui/components/skeleton';
 import { cn } from '@conservationtv/ui/lib/utils';
 
 import { FormError } from '@/components/common/form-error';
@@ -61,17 +60,15 @@ export const OverviewBroadcastActions: FC<SignalBroadcastPartProps> = ({ broadca
 export const OverviewBroadcastShow: FC<SignalBroadcastPartProps> = ({ broadcast }) => {
   if (!broadcast.showId) return null;
   return (
-    <Suspense fallback={<Skeleton className="aspect-video w-full rounded-md" />}>
-      <ShowLineupDrag showId={broadcast.showId}>
-        <div className="flex flex-col gap-2 whitespace-normal">
-          <div className="-my-1 flex justify-end">
-            <ShowLayoutSelect showId={broadcast.showId} />
-          </div>
-          <ShowLayoutMap showId={broadcast.showId} label={shortCodeOf} />
-          <OtherSources showId={broadcast.showId} />
+    <ShowLineupDrag showId={broadcast.showId}>
+      <div className="flex flex-col gap-2 whitespace-normal">
+        <div className="-my-1 flex justify-end">
+          <ShowLayoutSelect showId={broadcast.showId} />
         </div>
-      </ShowLineupDrag>
-    </Suspense>
+        <ShowLayoutMap showId={broadcast.showId} label={shortCodeOf} />
+        <OtherSources showId={broadcast.showId} />
+      </div>
+    </ShowLineupDrag>
   );
 };
 

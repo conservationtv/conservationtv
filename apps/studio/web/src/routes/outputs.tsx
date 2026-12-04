@@ -12,7 +12,6 @@ import {
   ItemMedia,
   ItemTitle
 } from '@conservationtv/ui/components/item';
-import { Skeleton } from '@conservationtv/ui/components/skeleton';
 
 import type { Route } from './+types/outputs';
 import {
@@ -24,9 +23,11 @@ import {
   PageHeading,
   PageTitle
 } from '@/components/common/page';
+import { PageLoading } from '@/components/common/page-loading';
 import { StatusLabel } from '@/components/common/status';
 import { outputDetailOf, type OutputDetail } from '@/components/outputs/output-detail';
-import { useIsAdministrator, useOrganisationId } from '@/hooks/use-organisation';
+import { AdministratorsOnly } from '@/components/app/organisation';
+import { useOrganisationId } from '@/hooks/use-organisation';
 import { counted } from '@/lib/format';
 import { agentListQueryOptions } from '@/queries/agents';
 import { channelListQueryOptions } from '@/queries/channels';
@@ -36,15 +37,29 @@ import { outputListQueryOptions } from '@/queries/outputs';
 import { showListQueryOptions } from '@/queries/shows';
 import { subjectStatusesOf } from '@/components/streams/topology';
 import { organisationStatusQueryOptions } from '@/queries/organisations';
+import type { RouteHandle } from '@/lib/page-prefetch';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Outputs · conservation.tv studio' }];
+
+/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
+export const handle = {
+  prefetch: ({ queryClient, params }) => {
+    const { organisationId } = params;
+    void queryClient.prefetchQuery(outputListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(showListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(agentListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(channelListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(gatewayListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(networkListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(organisationStatusQueryOptions(organisationId));
+  }
+} satisfies RouteHandle<Route.ComponentProps['params']>;
 
 /**
  * The organisation's outputs: each one OBS on one agent, with what drives its scenes, how its programme is encoded, how
  * many channels and previews it goes to, whether it is recorded, and how it is doing. Administrators make new ones.
  */
 const OutputsRoute: FC = () => {
-  const administrator = useIsAdministrator();
   return (
     <Page>
       <BackLink to="..">Overview</BackLink>
@@ -62,15 +77,17 @@ const OutputsRoute: FC = () => {
             <MonitorPlayIcon />
             Shows
           </Button>
-          {administrator && (
-            <Button nativeButton={false} render={<Link to="new" />}>
-              <PlusIcon />
-              New output
-            </Button>
-          )}
+          <Suspense fallback={null}>
+            <AdministratorsOnly>
+              <Button nativeButton={false} render={<Link to="new" />}>
+                <PlusIcon />
+                New output
+              </Button>
+            </AdministratorsOnly>
+          </Suspense>
         </PageActions>
       </PageHeader>
-      <Suspense fallback={<Skeleton className="h-40 w-full" />}>
+      <Suspense fallback={<PageLoading />}>
         <OutputList />
       </Suspense>
       {/* A dialog routed over the page: a new output, at `new`. */}

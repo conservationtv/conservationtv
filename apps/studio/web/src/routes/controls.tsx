@@ -1,12 +1,12 @@
 import { Suspense, useDeferredValue, useEffect, useEffectEvent, useState, type FC } from 'react';
 import { useSuspenseQueries } from '@tanstack/react-query';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 import { parseAsString, useQueryState } from 'nuqs';
 import { VideoCameraIcon, VideoCameraSlashIcon } from '@phosphor-icons/react';
 import type { Camera, Stream } from '@conservationtv/studio-sdk';
 import { Button } from '@conservationtv/ui/components/button';
 import { ScrollArea } from '@conservationtv/ui/components/scroll-area';
-import { Skeleton } from '@conservationtv/ui/components/skeleton';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@conservationtv/ui/components/empty';
 import { cn } from '@conservationtv/ui/lib/utils';
 
@@ -16,12 +16,23 @@ import { CameraDeckPanel, CameraDeckPicture, CameraOperated } from '@/components
 import { CameraStateBadge } from '@/components/cameras/camera-state-badge';
 import { createShoulderStore } from '@/components/cameras/control/drive/camera-shoulders';
 import { BackLink } from '@/components/common/page';
+import { PageLoading } from '@/components/common/page-loading';
 import { CTVMoQPreview } from '@/components/streams/ctv-moq-preview';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { cameraListQueryOptions } from '@/queries/cameras';
 import { streamListQueryOptions } from '@/queries/streams';
+import type { RouteHandle } from '@/lib/page-prefetch';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Controls · conservation.tv studio' }];
+
+/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
+export const handle = {
+  prefetch: ({ queryClient, params }) => {
+    const { organisationId } = params;
+    void queryClient.prefetchQuery(cameraListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(streamListQueryOptions(organisationId));
+  }
+} satisfies RouteHandle<Route.ComponentProps['params']>;
 
 // The organisation's cameras, to operate rather than to read about: one camera's picture as large as the window
 // allows, with what drives it and its presets beneath, and beside it every camera, live, to swap to. The page is one
@@ -60,7 +71,29 @@ function cameraForKey(key: string, cameras: Camera[], current: Camera | undefine
   return cameraBeside(step, cameras, current);
 }
 
+/**
+ * The page over the whole window, out of the app's frame: put on the document's body, so it fills the window even
+ * while the page it is opened in rises into place (PageEnter), whose movement would otherwise hold it in the pane.
+ */
 const ControlsRoute: FC = () => {
+  return createPortal(
+    <div className="fixed inset-0 z-40 flex flex-col bg-background">
+      <header className="flex shrink-0 items-center justify-between px-5 pt-4 pb-3">
+        <BackLink className="mb-0" to=".." relative="path">
+          Back
+        </BackLink>
+        <PinButton label="Controls" kind="camera" />
+      </header>
+      <Suspense fallback={<PageLoading className="flex-1" />}>
+        <ControlsDesk />
+      </Suspense>
+    </div>,
+    document.body
+  );
+};
+
+/** The camera on screen with its controls, and the others beside it to swap to; or that there are none yet. */
+const ControlsDesk: FC = () => {
   const organisationId = useOrganisationId();
   const [camerasQuery, streamsQuery] = useSuspenseQueries({
     queries: [cameraListQueryOptions(organisationId), streamListQueryOptions(organisationId)]
@@ -108,77 +141,66 @@ const ControlsRoute: FC = () => {
   }, [shoulders]);
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-background">
-      <header className="flex shrink-0 items-center justify-between px-5 pt-4 pb-3">
-        <BackLink className="mb-0" to=".." relative="path">
-          Back
-        </BackLink>
-        <PinButton label="Controls" kind="camera" />
-      </header>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 px-5 pb-5 lg:flex-row">
-        {shown ? (
-          <div
-            aria-busy={swapping}
-            className={cn(
-              'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card transition-opacity',
-              swapping && 'opacity-60'
-            )}
-          >
-            {/* This boundary stays from one camera to the next: its fallback is only ever the page's first load. */}
-            <Suspense fallback={<Skeleton className="size-full rounded-none" />}>
-              {/* Keyed by the camera: a control session is one camera's. */}
-              <CameraOperated key={shown.id} cameraId={shown.id}>
-                {/* The picture takes whatever the panel leaves: as large as fits that space at 16:9, in its middle. */}
-                <div className="flex min-h-40 flex-1 items-center justify-center bg-neutral-900 [container-type:size]">
-                  <div className="w-[min(100cqw,calc(100cqh*16/9))]">
-                    <CameraDeckPicture name={nameOf(shown)} stream={streamOf(shown.id)} />
-                  </div>
-                </div>
-                <div className="shrink-0">
-                  <CameraDeckPanel camera={shown} />
-                </div>
-              </CameraOperated>
-            </Suspense>
-          </div>
-        ) : (
-          <Empty className="min-w-0 flex-1 border">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <VideoCameraIcon />
-              </EmptyMedia>
-              <EmptyTitle>No cameras yet</EmptyTitle>
-              <EmptyDescription>Add a camera to the organisation, and it can be operated from here.</EmptyDescription>
-            </EmptyHeader>
-            <Button nativeButton={false} render={<Link to="../cameras/new" relative="path" />}>
-              Add a camera
-            </Button>
-          </Empty>
-        )}
-        {cameras.length > 0 && (
-          <aside className="flex max-h-44 w-full shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-card lg:max-h-none lg:w-64">
-            <h2 className="flex shrink-0 items-baseline justify-between px-3 pt-3 pb-2 text-custom-12 text-custom-text-secondary">
-              <span>Cameras</span>
-              <span>1–9, [ ] or L1 R1 to swap</span>
-            </h2>
-            <ScrollArea className="min-h-0 flex-1">
-              <ul className="flex w-max gap-2 px-2 pb-2 lg:w-auto lg:flex-col">
-                {cameras.map((candidate, index) => (
-                  <li key={candidate.id} className="w-48 shrink-0 lg:w-auto">
-                    <CameraChoice
-                      camera={candidate}
-                      stream={streamOf(candidate.id)}
-                      number={index < NUMBERED ? index + 1 : undefined}
-                      chosen={candidate.id === camera?.id}
-                      onScreen={candidate.id === shown?.id}
-                      onChoose={choose}
-                    />
-                  </li>
-                ))}
-              </ul>
-            </ScrollArea>
-          </aside>
-        )}
-      </div>
+    <div className="flex min-h-0 flex-1 flex-col gap-4 px-5 pb-5 lg:flex-row">
+      {shown ? (
+        <div
+          aria-busy={swapping}
+          className={cn(
+            'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card transition-opacity',
+            swapping && 'opacity-60'
+          )}
+        >
+          {/* Keyed by the camera: a control session is one camera's. */}
+          <CameraOperated key={shown.id} cameraId={shown.id}>
+            {/* The picture takes whatever the panel leaves: as large as fits that space at 16:9, in its middle. */}
+            <div className="flex min-h-40 flex-1 items-center justify-center bg-neutral-900 [container-type:size]">
+              <div className="w-[min(100cqw,calc(100cqh*16/9))]">
+                <CameraDeckPicture name={nameOf(shown)} stream={streamOf(shown.id)} />
+              </div>
+            </div>
+            <div className="shrink-0">
+              <CameraDeckPanel camera={shown} />
+            </div>
+          </CameraOperated>
+        </div>
+      ) : (
+        <Empty className="min-w-0 flex-1 border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <VideoCameraIcon />
+            </EmptyMedia>
+            <EmptyTitle>No cameras yet</EmptyTitle>
+            <EmptyDescription>Add a camera to the organisation, and it can be operated from here.</EmptyDescription>
+          </EmptyHeader>
+          <Button nativeButton={false} render={<Link to="../cameras/new" relative="path" />}>
+            Add a camera
+          </Button>
+        </Empty>
+      )}
+      {cameras.length > 0 && (
+        <aside className="flex max-h-44 w-full shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-card lg:max-h-none lg:w-64">
+          <h2 className="flex shrink-0 items-baseline justify-between px-3 pt-3 pb-2 text-custom-12 text-custom-text-secondary">
+            <span>Cameras</span>
+            <span>1–9, [ ] or L1 R1 to swap</span>
+          </h2>
+          <ScrollArea className="min-h-0 flex-1">
+            <ul className="flex w-max gap-2 px-2 pb-2 lg:w-auto lg:flex-col">
+              {cameras.map((candidate, index) => (
+                <li key={candidate.id} className="w-48 shrink-0 lg:w-auto">
+                  <CameraChoice
+                    camera={candidate}
+                    stream={streamOf(candidate.id)}
+                    number={index < NUMBERED ? index + 1 : undefined}
+                    chosen={candidate.id === camera?.id}
+                    onScreen={candidate.id === shown?.id}
+                    onChoose={choose}
+                  />
+                </li>
+              ))}
+            </ul>
+          </ScrollArea>
+        </aside>
+      )}
     </div>
   );
 };

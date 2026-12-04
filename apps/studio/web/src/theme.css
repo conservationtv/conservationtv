@@ -1,0 +1,34 @@
+/*
+ * The studio's own tokens, over the shared palette (@conservationtv/ui's figma-tokens.css): what the studio sets
+ * differently from the other apps built on it.
+ */
+
+/*
+ * The accent, warmed from the palette's salmon (hue 37) to the sand of the canvas's light (hue 68), so the sidebar's
+ * hover and selection, and every other interaction tint built on it, sit with the light rather than against it. The
+ * dark accent is already a warm neutral.
+ */
+:root:not(.dark) {
+  --accent: oklch(0.948 0.0105 68);
+  --sidebar-accent: oklch(0.948 0.0105 68);
+}
+
+/*
+ * The canvas's light behind the app's pane (components/app/shell.css): its strength, and its colours from its heart
+ * out to its edge, yellow through coral to peach; with the strength of the grain over it.
+ */
+:root {
+  --canvas-light: 0.95;
+  --canvas-light-near: oklch(0.9421 0.0671 80);
+  --canvas-light-mid: oklch(0.8657 0.0728 32.25);
+  --canvas-light-far: oklch(0.8957 0.0582 54.25);
+  --canvas-grain: 0.55;
+}
+
+:root.dark {
+  --canvas-light: 0.3;
+  --canvas-light-near: oklch(0.7162 0.1654 61.58);
+  --canvas-light-mid: oklch(0.6199 0.214 30.45);
+  --canvas-light-far: oklch(0.6499 0.1712 52.45);
+  --canvas-grain: 0.08;
+}

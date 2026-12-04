@@ -1,4 +1,4 @@
-import type { ComponentProps, FC } from 'react';
+import { Suspense, type ComponentProps, type FC } from 'react';
 import { useForm } from '@tanstack/react-form';
 import { useSuspenseQueries } from '@tanstack/react-query';
 import { Link, Outlet } from 'react-router';
@@ -49,6 +49,8 @@ import {
   PageHeading,
   PageTitle
 } from '@/components/common/page';
+import { AdministratorsOnly } from '@/components/app/organisation';
+import { PageLoading } from '@/components/common/page-loading';
 import { NameSchema, type NameInput } from '@/forms/schemas';
 import { TextField } from '@/forms/text-field';
 import { useDialog } from '@/hooks/use-dialog';
@@ -58,8 +60,20 @@ import { agentListQueryOptions } from '@/queries/agents';
 import { cameraListQueryOptions } from '@/queries/cameras';
 import { gatewayListQueryOptions } from '@/queries/gateways';
 import { networkListQueryOptions, useDeleteNetwork, useSetActiveAgent, useUpdateNetwork } from '@/queries/networks';
+import type { RouteHandle } from '@/lib/page-prefetch';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Networks · conservation.tv studio' }];
+
+/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
+export const handle = {
+  prefetch: ({ queryClient, params }) => {
+    const { organisationId } = params;
+    void queryClient.prefetchQuery(networkListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(agentListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(cameraListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(gatewayListQueryOptions(organisationId));
+  }
+} satisfies RouteHandle<Route.ComponentProps['params']>;
 
 /**
  * An organisation's networks: the sites its cameras and agents are on. Each lists what is on it, and which of its
@@ -67,17 +81,6 @@ export const meta: Route.MetaFunction = () => [{ title: 'Networks · conservatio
  * choose the active agent.
  */
 const NetworksRoute: FC = () => {
-  const organisationId = useOrganisationId();
-  const administrator = useIsAdministrator();
-  const [networksQuery, agentsQuery, camerasQuery, gatewaysQuery] = useSuspenseQueries({
-    queries: [
-      networkListQueryOptions(organisationId),
-      agentListQueryOptions(organisationId),
-      cameraListQueryOptions(organisationId),
-      gatewayListQueryOptions(organisationId)
-    ]
-  });
-  const networks = networksQuery.data;
   return (
     <Page>
       <BackLink to="..">Overview</BackLink>
@@ -89,15 +92,40 @@ const NetworksRoute: FC = () => {
             there and delivers their streams.
           </PageDescription>
         </PageHeading>
-        {administrator && (
-          <PageActions>
-            <Button nativeButton={false} render={<Link to="new" />}>
-              <PlusIcon />
-              Add network
-            </Button>
-          </PageActions>
-        )}
+        <Suspense fallback={null}>
+          <AdministratorsOnly>
+            <PageActions>
+              <Button nativeButton={false} render={<Link to="new" />}>
+                <PlusIcon />
+                Add network
+              </Button>
+            </PageActions>
+          </AdministratorsOnly>
+        </Suspense>
       </PageHeader>
+      <Suspense fallback={<PageLoading />}>
+        <NetworkList />
+      </Suspense>
+      {/* A dialog routed over the page, such as adding one: `new`. */}
+      <Outlet />
+    </Page>
+  );
+};
+
+/** The networks, each with its agents and what is on it; or that there are none yet. */
+const NetworkList: FC = () => {
+  const organisationId = useOrganisationId();
+  const [networksQuery, agentsQuery, camerasQuery, gatewaysQuery] = useSuspenseQueries({
+    queries: [
+      networkListQueryOptions(organisationId),
+      agentListQueryOptions(organisationId),
+      cameraListQueryOptions(organisationId),
+      gatewayListQueryOptions(organisationId)
+    ]
+  });
+  const networks = networksQuery.data;
+  return (
+    <>
       {networks.length > 0 ? (
         <ItemGroup className="gap-2">
           {networks.map(network => (
@@ -121,9 +149,7 @@ const NetworksRoute: FC = () => {
           </EmptyHeader>
         </Empty>
       )}
-      {/* A dialog routed over the page, such as adding one: `new`. */}
-      <Outlet />
-    </Page>
+    </>
   );
 };
 

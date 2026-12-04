@@ -1,8 +1,9 @@
-import type { FC } from 'react';
+import { Suspense, type FC } from 'react';
 
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@conservationtv/ui/components/empty';
 
 import type { Route } from './+types/go-live';
+import { PageLoading } from '@/components/common/page-loading';
 import { BackLink, Page, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
 import { GoLive } from '@/components/go-live/go-live';
 import { useMayPublish } from '@/hooks/use-organisation';
@@ -15,9 +16,8 @@ export const meta: Route.MetaFunction = () => [{ title: 'Go live · conservation
  * anyone else is told who can let them, and the API refuses them regardless.
  */
 const GoLiveRoute: FC = () => {
-  const mayPublish = useMayPublish();
   return (
-    <Page className="max-w-3xl gap-6">
+    <Page className="gap-6">
       <BackLink to="..">Overview</BackLink>
       <PageHeader>
         <PageHeading>
@@ -27,6 +27,18 @@ const GoLiveRoute: FC = () => {
           </PageDescription>
         </PageHeading>
       </PageHeader>
+      <Suspense fallback={<PageLoading />}>
+        <GoLiveGate />
+      </Suspense>
+    </Page>
+  );
+};
+
+/** Going live, for those who may; why not, for anyone else. */
+const GoLiveGate: FC = () => {
+  const mayPublish = useMayPublish();
+  return (
+    <>
       {mayPublish ? (
         <GoLive />
       ) : (
@@ -37,7 +49,7 @@ const GoLiveRoute: FC = () => {
           </EmptyHeader>
         </Empty>
       )}
-    </Page>
+    </>
   );
 };
 

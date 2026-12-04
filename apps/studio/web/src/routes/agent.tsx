@@ -27,7 +27,6 @@ import {
 } from '@conservationtv/ui/components/dialog';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@conservationtv/ui/components/empty';
 import { FieldGroup } from '@conservationtv/ui/components/field';
-import { Skeleton } from '@conservationtv/ui/components/skeleton';
 
 import type { Route } from './+types/agent';
 import { AgentLive } from '@/components/agents/agent-live';
@@ -35,6 +34,7 @@ import { AgentSetup } from '@/components/agents/agent-setup';
 import { PinButton } from '@/components/app/pins';
 import { CopyButton } from '@/components/common/copy-button';
 import { FormError } from '@/components/common/form-error';
+import { PendingNote } from '@/components/common/pending-note';
 import {
   BackLink,
   Fact,
@@ -53,6 +53,7 @@ import {
   SectionHeading,
   SectionTitle
 } from '@/components/common/page';
+import { PageLoading } from '@/components/common/page-loading';
 import { SubjectHealth } from '@/components/devices/subject-health';
 import { deviceSubjectId } from '@/components/devices/subjects';
 import { AgentSettingsSchema, type AgentSettingsInput } from '@/forms/schemas';
@@ -75,6 +76,24 @@ export const meta: Route.MetaFunction = () => [{ title: 'Agent · conservation.t
  * answer over iroh, in its own boundary, so a machine that is off doesn't hold the page up.
  */
 const AgentRoute: FC<Route.ComponentProps> = ({ params }) => {
+  return (
+    <Page>
+      <BackLink to=".." relative="path">
+        Agents
+      </BackLink>
+      <Suspense fallback={<PageLoading />}>
+        <AgentView key={params.agentId} agentId={params.agentId} />
+      </Suspense>
+    </Page>
+  );
+};
+
+interface AgentViewProps {
+  agentId: string;
+}
+
+/** The agent, under the page's way back: what it is, what it says right now, and managing it; or that it is gone. */
+const AgentView: FC<AgentViewProps> = ({ agentId }) => {
   const organisationId = useOrganisationId();
   const administrator = useIsAdministrator();
   const [agentsQuery, networksQuery, outputsQuery] = useSuspenseQueries({
@@ -86,28 +105,23 @@ const AgentRoute: FC<Route.ComponentProps> = ({ params }) => {
       organisationStatusQueryOptions(organisationId)
     ]
   });
-  const agent = agentsQuery.data.find(candidate => candidate.id === params.agentId);
+  const agent = agentsQuery.data.find(candidate => candidate.id === agentId);
   if (!agent?.device) {
     return (
-      <Page>
-        <BackLink to=".." relative="path">
-          Agents
-        </BackLink>
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <HardDrivesIcon />
-            </EmptyMedia>
-            <EmptyTitle>Agent not found</EmptyTitle>
-            <EmptyDescription>It may have been removed, or it belongs to another organisation.</EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      </Page>
+      <Empty className="border">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <HardDrivesIcon />
+          </EmptyMedia>
+          <EmptyTitle>Agent not found</EmptyTitle>
+          <EmptyDescription>It may have been removed, or it belongs to another organisation.</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     );
   }
   const network = networksQuery.data.find(candidate => candidate.id === agent.networkId);
   return (
-    <Page>
+    <>
       <AgentHeader
         agent={agent}
         name={agent.device.name}
@@ -124,7 +138,7 @@ const AgentRoute: FC<Route.ComponentProps> = ({ params }) => {
             </SectionDescription>
           </SectionHeading>
         </SectionHeader>
-        <Suspense fallback={<Skeleton className="h-40 w-full" />}>
+        <Suspense fallback={<PendingNote>Asking the agent…</PendingNote>}>
           <AgentLive publicId={agent.device.publicId} />
         </Suspense>
       </Section>
@@ -186,7 +200,7 @@ const AgentRoute: FC<Route.ComponentProps> = ({ params }) => {
           </Section>
         </>
       )}
-    </Page>
+    </>
   );
 };
 
@@ -206,14 +220,11 @@ interface AgentHeaderProps {
   output: AgentOutput | undefined;
 }
 
-/** The way back, the agent's name with how it is doing and what it is for, and its pin. */
+/** The agent's name with how it is doing and what it is for, and its pin. */
 const AgentHeader: FC<AgentHeaderProps> = ({ agent, name, network, output }) => {
   const site = network?.name ?? 'its network';
   return (
     <>
-      <BackLink to=".." relative="path">
-        Agents
-      </BackLink>
       <PageHeader>
         <PageHeading>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

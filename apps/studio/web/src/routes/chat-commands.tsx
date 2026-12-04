@@ -1,4 +1,4 @@
-import type { FC } from 'react';
+import { Suspense, type FC } from 'react';
 import { useSuspenseQueries } from '@tanstack/react-query';
 import { Link, Outlet } from 'react-router';
 import { ChatCircleTextIcon, InfoIcon, PlusIcon, VideoCameraIcon } from '@phosphor-icons/react';
@@ -24,26 +24,32 @@ import {
   EditChatCommandDialog
 } from '@/components/chat-commands/chat-command-dialogs';
 import { chatActionWordsOf, chatAudienceLabelOf, chatCooldownWordsOf } from '@/components/chat-commands/chat-commands';
+import { AdministratorsOnly } from '@/components/app/organisation';
 import { Page, PageActions, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
-import { useIsAdministrator } from '@/hooks/use-organisation';
+import { PageLoading } from '@/components/common/page-loading';
+import { useIsAdministrator, useOrganisationId } from '@/hooks/use-organisation';
 import { formatRelative } from '@/lib/format';
 import { cameraListQueryOptions } from '@/queries/cameras';
 import { chatCommandListQueryOptions } from '@/queries/chat-commands';
+import type { RouteHandle } from '@/lib/page-prefetch';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Chat commands · conservation.tv studio' }];
+
+/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
+export const handle = {
+  prefetch: ({ queryClient, params }) => {
+    const { organisationId } = params;
+    void queryClient.prefetchQuery(chatCommandListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(cameraListQueryOptions(organisationId));
+  }
+} satisfies RouteHandle<Route.ComponentProps['params']>;
 
 /**
  * What viewers can ask for in chat: each command the word typed after `!`, what it does (says something, or points a
  * camera at one of its presets), who may use it and how long it rests. Everyone reads them; administrators add,
  * change, switch off and remove them. The cameras are read with them, to name the ones commands point.
  */
-const ChatCommandsRoute: FC<Route.ComponentProps> = ({ params }) => {
-  const { organisationId } = params;
-  const administrator = useIsAdministrator();
-  const [commandsQuery, camerasQuery] = useSuspenseQueries({
-    queries: [chatCommandListQueryOptions(organisationId), cameraListQueryOptions(organisationId)]
-  });
-  const commands = commandsQuery.data;
+const ChatCommandsRoute: FC = () => {
   return (
     <Page>
       <PageHeader>
@@ -54,14 +60,16 @@ const ChatCommandsRoute: FC<Route.ComponentProps> = ({ params }) => {
             pointed at one of its presets. Someone at a camera’s controls comes first: chat waits for them.
           </PageDescription>
         </PageHeading>
-        {administrator && (
-          <PageActions>
-            <Button nativeButton={false} render={<Link to="new" />}>
-              <PlusIcon />
-              Add command
-            </Button>
-          </PageActions>
-        )}
+        <Suspense fallback={null}>
+          <AdministratorsOnly>
+            <PageActions>
+              <Button nativeButton={false} render={<Link to="new" />}>
+                <PlusIcon />
+                Add command
+              </Button>
+            </PageActions>
+          </AdministratorsOnly>
+        </Suspense>
       </PageHeader>
       <Alert>
         <InfoIcon />
@@ -75,30 +83,43 @@ const ChatCommandsRoute: FC<Route.ComponentProps> = ({ params }) => {
           .
         </AlertDescription>
       </Alert>
-      {commands.length > 0 ? (
-        <ItemGroup className="gap-2">
-          {commands.map(command => (
-            <ChatCommandRow key={command.id} command={command} cameras={camerasQuery.data} />
-          ))}
-        </ItemGroup>
-      ) : (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <ChatCircleTextIcon />
-            </EmptyMedia>
-            <EmptyTitle>No chat commands yet</EmptyTitle>
-            <EmptyDescription>
-              {administrator
-                ? 'Add one to let chat point a camera at its presets, or to answer what viewers often ask.'
-                : 'An administrator adds them.'}
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      )}
+      <Suspense fallback={<PageLoading />}>
+        <ChatCommandList />
+      </Suspense>
       {/* A dialog routed over the page: adding a command at `new`. */}
       <Outlet />
     </Page>
+  );
+};
+
+/** The commands, each with the camera it points; or that there are none yet, and who adds them. */
+const ChatCommandList: FC = () => {
+  const organisationId = useOrganisationId();
+  const administrator = useIsAdministrator();
+  const [commandsQuery, camerasQuery] = useSuspenseQueries({
+    queries: [chatCommandListQueryOptions(organisationId), cameraListQueryOptions(organisationId)]
+  });
+  const commands = commandsQuery.data;
+  return commands.length > 0 ? (
+    <ItemGroup className="gap-2">
+      {commands.map(command => (
+        <ChatCommandRow key={command.id} command={command} cameras={camerasQuery.data} />
+      ))}
+    </ItemGroup>
+  ) : (
+    <Empty className="border">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <ChatCircleTextIcon />
+        </EmptyMedia>
+        <EmptyTitle>No chat commands yet</EmptyTitle>
+        <EmptyDescription>
+          {administrator
+            ? 'Add one to let chat point a camera at its presets, or to answer what viewers often ask.'
+            : 'An administrator adds them.'}
+        </EmptyDescription>
+      </EmptyHeader>
+    </Empty>
   );
 };
 
