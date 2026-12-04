@@ -40,7 +40,7 @@ export class VitessBranch extends pulumi.CustomResource {
      */
     declare public readonly backupId: pulumi.Output<string | undefined>;
     /**
-     * The database cluster size. Required if a<span pulumi-lang-nodejs=" backupId " pulumi-lang-dotnet=" BackupId " pulumi-lang-go=" backupId " pulumi-lang-python=" backup_id " pulumi-lang-yaml=" backupId " pulumi-lang-java=" backupId "> backup_id </span>is provided (unless<span pulumi-lang-nodejs=" keyspaceClusterSizes " pulumi-lang-dotnet=" KeyspaceClusterSizes " pulumi-lang-go=" keyspaceClusterSizes " pulumi-lang-python=" keyspace_cluster_sizes " pulumi-lang-yaml=" keyspaceClusterSizes " pulumi-lang-java=" keyspaceClusterSizes "> keyspace_cluster_sizes </span>covers every keyspace), optional otherwise. Options: PS_10, PS_20, PS_40, ..., PS_2800. Requires replacement if changed.
+     * The database cluster size. Required if a<span pulumi-lang-nodejs=" backupId " pulumi-lang-dotnet=" BackupId " pulumi-lang-go=" backupId " pulumi-lang-python=" backup_id " pulumi-lang-yaml=" backupId " pulumi-lang-java=" backupId " pulumi-lang-hcl=" backup_id "> backupId </span>is provided (unless<span pulumi-lang-nodejs=" keyspaceClusterSizes " pulumi-lang-dotnet=" KeyspaceClusterSizes " pulumi-lang-go=" keyspaceClusterSizes " pulumi-lang-python=" keyspace_cluster_sizes " pulumi-lang-yaml=" keyspaceClusterSizes " pulumi-lang-java=" keyspaceClusterSizes " pulumi-lang-hcl=" keyspace_cluster_sizes "> keyspaceClusterSizes </span>covers every keyspace), optional otherwise. Options: PS_10, PS_20, PS_40, ..., PS_2800. Requires replacement if changed.
      */
     declare public readonly clusterSize: pulumi.Output<string>;
     /**
@@ -97,7 +97,7 @@ export class VitessBranch extends pulumi.CustomResource {
      */
     declare public readonly safeMigrations: pulumi.Output<boolean>;
     /**
-     * If provided, restores the last successful backup's schema and data to the new branch. Must have `restore_production_branch_backup(s)` or `restore_backup(s)` access to do this, in addition to Data Branching™ being enabled for the branch. must be <span pulumi-lang-nodejs=""lastSuccessfulBackup"" pulumi-lang-dotnet=""LastSuccessfulBackup"" pulumi-lang-go=""lastSuccessfulBackup"" pulumi-lang-python=""last_successful_backup"" pulumi-lang-yaml=""lastSuccessfulBackup"" pulumi-lang-java=""lastSuccessfulBackup"">"last_successful_backup"</span>; Requires replacement if changed.
+     * If provided, restores the last successful backup's schema and data to the new branch. Must have `restore_production_branch_backup(s)` or `restore_backup(s)` access to do this, in addition to Data Branching™ being enabled for the branch. must be <span pulumi-lang-nodejs=""lastSuccessfulBackup"" pulumi-lang-dotnet=""LastSuccessfulBackup"" pulumi-lang-go=""lastSuccessfulBackup"" pulumi-lang-python=""last_successful_backup"" pulumi-lang-yaml=""lastSuccessfulBackup"" pulumi-lang-java=""lastSuccessfulBackup"" pulumi-lang-hcl=""last_successful_backup"">"lastSuccessfulBackup"</span>; Requires replacement if changed.
      */
     declare public readonly seedData: pulumi.Output<string | undefined>;
     /**
@@ -216,7 +216,7 @@ export interface VitessBranchState {
      */
     backupId?: pulumi.Input<string | undefined>;
     /**
-     * The database cluster size. Required if a<span pulumi-lang-nodejs=" backupId " pulumi-lang-dotnet=" BackupId " pulumi-lang-go=" backupId " pulumi-lang-python=" backup_id " pulumi-lang-yaml=" backupId " pulumi-lang-java=" backupId "> backup_id </span>is provided (unless<span pulumi-lang-nodejs=" keyspaceClusterSizes " pulumi-lang-dotnet=" KeyspaceClusterSizes " pulumi-lang-go=" keyspaceClusterSizes " pulumi-lang-python=" keyspace_cluster_sizes " pulumi-lang-yaml=" keyspaceClusterSizes " pulumi-lang-java=" keyspaceClusterSizes "> keyspace_cluster_sizes </span>covers every keyspace), optional otherwise. Options: PS_10, PS_20, PS_40, ..., PS_2800. Requires replacement if changed.
+     * The database cluster size. Required if a<span pulumi-lang-nodejs=" backupId " pulumi-lang-dotnet=" BackupId " pulumi-lang-go=" backupId " pulumi-lang-python=" backup_id " pulumi-lang-yaml=" backupId " pulumi-lang-java=" backupId " pulumi-lang-hcl=" backup_id "> backupId </span>is provided (unless<span pulumi-lang-nodejs=" keyspaceClusterSizes " pulumi-lang-dotnet=" KeyspaceClusterSizes " pulumi-lang-go=" keyspaceClusterSizes " pulumi-lang-python=" keyspace_cluster_sizes " pulumi-lang-yaml=" keyspaceClusterSizes " pulumi-lang-java=" keyspaceClusterSizes " pulumi-lang-hcl=" keyspace_cluster_sizes "> keyspaceClusterSizes </span>covers every keyspace), optional otherwise. Options: PS_10, PS_20, PS_40, ..., PS_2800. Requires replacement if changed.
      */
     clusterSize?: pulumi.Input<string | undefined>;
     /**
@@ -273,7 +273,7 @@ export interface VitessBranchState {
      */
     safeMigrations?: pulumi.Input<boolean | undefined>;
     /**
-     * If provided, restores the last successful backup's schema and data to the new branch. Must have `restore_production_branch_backup(s)` or `restore_backup(s)` access to do this, in addition to Data Branching™ being enabled for the branch. must be <span pulumi-lang-nodejs=""lastSuccessfulBackup"" pulumi-lang-dotnet=""LastSuccessfulBackup"" pulumi-lang-go=""lastSuccessfulBackup"" pulumi-lang-python=""last_successful_backup"" pulumi-lang-yaml=""lastSuccessfulBackup"" pulumi-lang-java=""lastSuccessfulBackup"">"last_successful_backup"</span>; Requires replacement if changed.
+     * If provided, restores the last successful backup's schema and data to the new branch. Must have `restore_production_branch_backup(s)` or `restore_backup(s)` access to do this, in addition to Data Branching™ being enabled for the branch. must be <span pulumi-lang-nodejs=""lastSuccessfulBackup"" pulumi-lang-dotnet=""LastSuccessfulBackup"" pulumi-lang-go=""lastSuccessfulBackup"" pulumi-lang-python=""last_successful_backup"" pulumi-lang-yaml=""lastSuccessfulBackup"" pulumi-lang-java=""lastSuccessfulBackup"" pulumi-lang-hcl=""last_successful_backup"">"lastSuccessfulBackup"</span>; Requires replacement if changed.
      */
     seedData?: pulumi.Input<string | undefined>;
     /**
@@ -315,7 +315,7 @@ export interface VitessBranchArgs {
      */
     backupId?: pulumi.Input<string | undefined>;
     /**
-     * The database cluster size. Required if a<span pulumi-lang-nodejs=" backupId " pulumi-lang-dotnet=" BackupId " pulumi-lang-go=" backupId " pulumi-lang-python=" backup_id " pulumi-lang-yaml=" backupId " pulumi-lang-java=" backupId "> backup_id </span>is provided (unless<span pulumi-lang-nodejs=" keyspaceClusterSizes " pulumi-lang-dotnet=" KeyspaceClusterSizes " pulumi-lang-go=" keyspaceClusterSizes " pulumi-lang-python=" keyspace_cluster_sizes " pulumi-lang-yaml=" keyspaceClusterSizes " pulumi-lang-java=" keyspaceClusterSizes "> keyspace_cluster_sizes </span>covers every keyspace), optional otherwise. Options: PS_10, PS_20, PS_40, ..., PS_2800. Requires replacement if changed.
+     * The database cluster size. Required if a<span pulumi-lang-nodejs=" backupId " pulumi-lang-dotnet=" BackupId " pulumi-lang-go=" backupId " pulumi-lang-python=" backup_id " pulumi-lang-yaml=" backupId " pulumi-lang-java=" backupId " pulumi-lang-hcl=" backup_id "> backupId </span>is provided (unless<span pulumi-lang-nodejs=" keyspaceClusterSizes " pulumi-lang-dotnet=" KeyspaceClusterSizes " pulumi-lang-go=" keyspaceClusterSizes " pulumi-lang-python=" keyspace_cluster_sizes " pulumi-lang-yaml=" keyspaceClusterSizes " pulumi-lang-java=" keyspaceClusterSizes " pulumi-lang-hcl=" keyspace_cluster_sizes "> keyspaceClusterSizes </span>covers every keyspace), optional otherwise. Options: PS_10, PS_20, PS_40, ..., PS_2800. Requires replacement if changed.
      */
     clusterSize?: pulumi.Input<string | undefined>;
     /**
@@ -351,7 +351,7 @@ export interface VitessBranchArgs {
      */
     safeMigrations?: pulumi.Input<boolean | undefined>;
     /**
-     * If provided, restores the last successful backup's schema and data to the new branch. Must have `restore_production_branch_backup(s)` or `restore_backup(s)` access to do this, in addition to Data Branching™ being enabled for the branch. must be <span pulumi-lang-nodejs=""lastSuccessfulBackup"" pulumi-lang-dotnet=""LastSuccessfulBackup"" pulumi-lang-go=""lastSuccessfulBackup"" pulumi-lang-python=""last_successful_backup"" pulumi-lang-yaml=""lastSuccessfulBackup"" pulumi-lang-java=""lastSuccessfulBackup"">"last_successful_backup"</span>; Requires replacement if changed.
+     * If provided, restores the last successful backup's schema and data to the new branch. Must have `restore_production_branch_backup(s)` or `restore_backup(s)` access to do this, in addition to Data Branching™ being enabled for the branch. must be <span pulumi-lang-nodejs=""lastSuccessfulBackup"" pulumi-lang-dotnet=""LastSuccessfulBackup"" pulumi-lang-go=""lastSuccessfulBackup"" pulumi-lang-python=""last_successful_backup"" pulumi-lang-yaml=""lastSuccessfulBackup"" pulumi-lang-java=""lastSuccessfulBackup"" pulumi-lang-hcl=""last_successful_backup"">"lastSuccessfulBackup"</span>; Requires replacement if changed.
      */
     seedData?: pulumi.Input<string | undefined>;
     /**

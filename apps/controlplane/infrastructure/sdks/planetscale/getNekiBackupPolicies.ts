@@ -28,10 +28,6 @@ export interface GetNekiBackupPoliciesArgs {
 export interface GetNekiBackupPoliciesResult {
     readonly database: string;
     readonly datas: outputs.GetNekiBackupPoliciesData[];
-    /**
-     * The provider-assigned unique ID for this managed resource.
-     */
-    readonly id: string;
     readonly organization: string;
 }
 export function getNekiBackupPoliciesOutput(args: GetNekiBackupPoliciesOutputArgs, opts?: pulumi.InvokeOutputOptions): pulumi.Output<GetNekiBackupPoliciesResult> {

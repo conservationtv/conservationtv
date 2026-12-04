@@ -31,10 +31,6 @@ export interface GetNekiRoutersResult {
     readonly branch: string;
     readonly database: string;
     readonly datas: outputs.GetNekiRoutersData[];
-    /**
-     * The provider-assigned unique ID for this managed resource.
-     */
-    readonly id: string;
     readonly organization: string;
 }
 export function getNekiRoutersOutput(args: GetNekiRoutersOutputArgs, opts?: pulumi.InvokeOutputOptions): pulumi.Output<GetNekiRoutersResult> {

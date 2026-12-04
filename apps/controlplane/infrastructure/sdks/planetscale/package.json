@@ -16,7 +16,7 @@
     "pulumi": {
         "resource": true,
         "name": "terraform-provider",
-        "version": "1.0.2",
+        "version": "1.5.1",
         "parameterization": {
             "name": "planetscale",
             "version": "1.12.0",

@@ -96,7 +96,7 @@ export class VitessKeyspace extends pulumi.CustomResource {
     declare public /*out*/ readonly replicas: pulumi.Output<number>;
     declare public /*out*/ readonly replicationDurabilityConstraints: pulumi.Output<outputs.VitessKeyspaceReplicationDurabilityConstraints>;
     /**
-     * True while any unfinished resize request exists for the keyspace. Computed for observability; apply waits on ready, resizing, resize_pending, and<span pulumi-lang-nodejs=" configChangeInProgress " pulumi-lang-dotnet=" ConfigChangeInProgress " pulumi-lang-go=" configChangeInProgress " pulumi-lang-python=" config_change_in_progress " pulumi-lang-yaml=" configChangeInProgress " pulumi-lang-java=" configChangeInProgress "> config_change_in_progress </span>instead, because this flag can lag after the resize has already applied.
+     * True while any unfinished resize request exists for the keyspace. Computed for observability; apply waits on ready, resizing, resize_pending, and<span pulumi-lang-nodejs=" configChangeInProgress " pulumi-lang-dotnet=" ConfigChangeInProgress " pulumi-lang-go=" configChangeInProgress " pulumi-lang-python=" config_change_in_progress " pulumi-lang-yaml=" configChangeInProgress " pulumi-lang-java=" configChangeInProgress " pulumi-lang-hcl=" config_change_in_progress "> configChangeInProgress </span>instead, because this flag can lag after the resize has already applied.
      */
     declare public /*out*/ readonly resizeInProgress: pulumi.Output<boolean>;
     /**
@@ -275,7 +275,7 @@ export interface VitessKeyspaceState {
     replicas?: pulumi.Input<number | undefined>;
     replicationDurabilityConstraints?: pulumi.Input<inputs.VitessKeyspaceReplicationDurabilityConstraints | undefined>;
     /**
-     * True while any unfinished resize request exists for the keyspace. Computed for observability; apply waits on ready, resizing, resize_pending, and<span pulumi-lang-nodejs=" configChangeInProgress " pulumi-lang-dotnet=" ConfigChangeInProgress " pulumi-lang-go=" configChangeInProgress " pulumi-lang-python=" config_change_in_progress " pulumi-lang-yaml=" configChangeInProgress " pulumi-lang-java=" configChangeInProgress "> config_change_in_progress </span>instead, because this flag can lag after the resize has already applied.
+     * True while any unfinished resize request exists for the keyspace. Computed for observability; apply waits on ready, resizing, resize_pending, and<span pulumi-lang-nodejs=" configChangeInProgress " pulumi-lang-dotnet=" ConfigChangeInProgress " pulumi-lang-go=" configChangeInProgress " pulumi-lang-python=" config_change_in_progress " pulumi-lang-yaml=" configChangeInProgress " pulumi-lang-java=" configChangeInProgress " pulumi-lang-hcl=" config_change_in_progress "> configChangeInProgress </span>instead, because this flag can lag after the resize has already applied.
      */
     resizeInProgress?: pulumi.Input<boolean | undefined>;
     /**

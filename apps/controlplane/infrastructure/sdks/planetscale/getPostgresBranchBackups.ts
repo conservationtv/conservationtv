@@ -47,10 +47,6 @@ export interface GetPostgresBranchBackupsResult {
     readonly database: string;
     readonly datas: outputs.GetPostgresBranchBackupsData[];
     readonly from?: string;
-    /**
-     * The provider-assigned unique ID for this managed resource.
-     */
-    readonly id: string;
     readonly organization: string;
     readonly policy?: string;
     readonly production?: boolean;

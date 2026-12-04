@@ -31,10 +31,6 @@ export interface GetPostgresBouncersResult {
     readonly branch: string;
     readonly database: string;
     readonly datas: outputs.GetPostgresBouncersData[];
-    /**
-     * The provider-assigned unique ID for this managed resource.
-     */
-    readonly id: string;
     readonly organization: string;
 }
 export function getPostgresBouncersOutput(args: GetPostgresBouncersOutputArgs, opts?: pulumi.InvokeOutputOptions): pulumi.Output<GetPostgresBouncersResult> {
