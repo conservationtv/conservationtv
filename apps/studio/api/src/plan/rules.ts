@@ -3,6 +3,7 @@ import { ProtocolSchema } from '@conservationtv/protocols';
 import { z } from 'zod';
 import {
   CarrierSchema,
+  DutySchema,
   LegSchema,
   ObservationSchema,
   ObserverSchema,
@@ -11,6 +12,8 @@ import {
   ReasonSchema,
   RouteSchema,
   type Carrier,
+  type Duty,
+  type DutySource,
   type Leg,
   type Reason,
   type Route
@@ -478,6 +481,43 @@ export const ReaderRouteRule = rule({
 export type ReaderRouteInput = rule.input<typeof ReaderRouteRule>;
 export type ReaderRouteOutput = rule.output<typeof ReaderRouteRule>;
 
+export const DutyRule = rule({
+  id: 'agent.duty',
+  title: 'What an agent does for a delivery',
+  description:
+    'An agent has a duty by a delivery that runs and that it carries, or that a publisher pushes to the gateway it runs. Held at its own gateway, it serves it there: from the camera it pulls, from the publisher that pushes it, or from another delivery it already has. Otherwise it sends it to the gateway it is at: straight from the camera, or from the delivery it has that feeds it. A copy is read from the nearest delivery up its chain that the agent has itself, since one it only sends on is not at its gateway to read.',
+  input: z.object({
+    leg: LegSchema,
+    agentId: z.string(),
+    readsDeliveryId: z
+      .string()
+      .nullable()
+      .describe(
+        'For a copy: the nearest delivery up its chain that the agent has at its own gateway, or pulls. Null otherwise.'
+      )
+  }),
+  output: DutySchema.omit({ decisions: true }).nullable(),
+  // No duty unless the agent has the leg and it runs; then what it takes it from, and whether it holds or sends it.
+  run: ({ leg, agentId, readsDeliveryId }) => {
+    if (leg.signal.kind !== 'stream' || !leg.runs || !handledBy(leg, agentId)) return null;
+    const copied: DutySource = { kind: 'delivery', id: readsDeliveryId };
+    const pushed: DutySource = { kind: 'publisher', id: null };
+    const pulled: DutySource = { kind: 'camera', id: leg.from.id };
+    const origin = leg.from.kind === 'camera' ? pulled : pushed;
+    const does: Duty['does'] = leg.held ? 'hold' : 'send';
+    return {
+      deliveryId: leg.id,
+      streamId: leg.signal.id,
+      does,
+      source: leg.from.kind === 'delivery' ? copied : origin,
+      gatewayId: leg.gatewayId,
+      accepts: leg.held ? [] : leg.accepts
+    };
+  }
+});
+export type DutyInput = rule.input<typeof DutyRule>;
+export type DutyOutput = rule.output<typeof DutyRule>;
+
 /**
  * Every rule the plan is made of: what `plan.rules.list` documents, and what a leg's decisions name. A rule left out
  * of this list is one nobody can look up.
@@ -496,5 +536,6 @@ export const PLAN_RULES = [
   DeliveryDefaultsRule,
   ChooseDeliveryRule,
   ChooseIngestRule,
-  ReaderRouteRule
+  ReaderRouteRule,
+  DutyRule
 ] as const;

@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { transaction, trustedTransaction } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
 import { requirePrincipal } from '../middleware/principal.ts';
+import { agentPlans } from '../plan/duties.ts';
 import { loadFacts, loadOrigin } from '../plan/load.ts';
 import { plan } from '../plan/plan.ts';
 import { proposeStream, type StreamProposal } from '../plan/propose.ts';
@@ -35,7 +36,8 @@ async function readPlan(organisationId: string) {
   return trustedTransaction(
     async () => {
       const { facts } = await loadFacts(organisationId);
-      return { ...plan(facts), routes: routes(facts), gateways: planGateways(facts) };
+      const planned = plan(facts);
+      return { ...planned, routes: routes(facts), gateways: planGateways(facts), agents: agentPlans(planned, facts) };
     },
     { name: 'plan.get' }
   );
@@ -146,7 +148,7 @@ export default new Hono()
       ...operationVersion(1),
       summary: "Read an organisation's plan",
       description:
-        "Members: how every signal of the organisation moves, as its agents are told it. `legs` has one for each delivery of each stream (an exposure), then each output's previews and enabled forwards, each named by the delivery it arrives as (`id`): the `signal` (a stream, or an output's programme), where it starts (`from`: a camera, a publisher, another delivery, or the programme), the gateway it arrives at, who moves it (`carrier`: an agent, another device, or someone outside the organisation who is given what to send to; null when nobody is placed to), the agent running the gateway it arrives at (`hostAgentId`) and whether it is served from there (`held`), the protocols that gateway is published to by (`accepts`), whether anything in the topology stops it (`runs`, with `reasons`), and who reports whether it arrives (`observer`). `routes` says, for each stream and each reader (a member's browser, and each output that has an agent), the delivery it would read and by which protocol were every delivery healthy, or why it can read none. `gateways` is each gateway as the plan reads it. `revision` is a digest of the legs: the same while the topology makes the same plan. Nothing here is observed: whether a leg that runs is arriving is its subject's state (`organisations.subjects.states.list`).",
+        "Members: how every signal of the organisation moves, as its agents are told it. `legs` has one for each delivery of each stream (an exposure), then each output's previews and enabled forwards, each named by the delivery it arrives as (`id`): the `signal` (a stream, or an output's programme), where it starts (`from`: a camera, a publisher, another delivery, or the programme), the gateway it arrives at, who moves it (`carrier`: an agent, another device, or someone outside the organisation who is given what to send to; null when nobody is placed to), the agent running the gateway it arrives at (`hostAgentId`) and whether it is served from there (`held`), the protocols that gateway is published to by (`accepts`), whether anything in the topology stops it (`runs`, with `reasons`), and who reports whether it arrives (`observer`). `routes` says, for each stream and each reader (a member's browser, and each output that has an agent), the delivery it would read and by which protocol were every delivery healthy, or why it can read none. `gateways` is each gateway as the plan reads it. `agents` is each agent's part of it: the gateway it runs, its `duties` (for each delivery that is its business, whether it holds it at its own gateway or sends it on, and what it takes it from), the programmes it carries, the cameras it probes and the deliveries it reports on, said without naming what an agent runs to do any of it. `revision` is a digest of the legs: the same while the topology makes the same plan. Nothing here is observed: whether a leg that runs is arriving is its subject's state (`organisations.subjects.states.list`).",
       responses: {
         200: { description: 'The plan' },
         401: unauthenticated,

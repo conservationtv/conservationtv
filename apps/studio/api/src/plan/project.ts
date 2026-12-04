@@ -10,7 +10,8 @@ import type {
 } from '../configuration/plan/types.ts';
 import type { StatsPage } from '../gateways/provider.ts';
 import type { DeliveryFact, Facts } from './facts.ts';
-import { handledBy, hostedGateways, type Leg, type Plan } from './plan.ts';
+import { agentPlan } from './duties.ts';
+import { hostedGateways, type Duty, type Plan } from './plan.ts';
 
 // An agent's part of the plan (src/plan/plan.ts), as `deviceConfiguration.get` hands it over: the legs it carries or
 // holds, said as what it runs. Pure, from the plan and the facts it was made from, with the two secrets an agent is
@@ -62,35 +63,31 @@ export function projectGateway(
   const gatewayId = hostedGateways(facts).get(agentId);
   if (gatewayId === undefined) return undefined;
 
-  const legs = new Map(planned.legs.map(leg => [leg.id, leg]));
-  const mine = planned.legs.filter(leg => leg.signal.kind === 'stream' && leg.runs && handledBy(leg, agentId));
-
-  /** The path the agent reads a leg it has from: its own, or for one sent straight on from its feed, the feed's. */
-  const localPath = (leg: Leg): string => {
-    if (leg.held || leg.from.kind !== 'delivery') return pathOf(leg.id);
-    return localPath(legs.get(leg.from.id!)!);
-  };
-  const sourceOf = (leg: Leg): ServedPath['source'] => {
-    if (leg.from.kind === 'camera') return { cameraId: leg.from.id! };
-    if (leg.from.kind === 'delivery') return { path: localPath(legs.get(leg.from.id!)!) };
-    return { push: { keySha256: keyDigests.get(leg.signal.id) ?? null } };
+  // What the agent does, as the plan says it (src/plan/duties.ts), said as what it runs: a path for what it holds and
+  // for a camera it pulls only to send on, and a publisher for what it sends, reading the path of what it has.
+  const { duties } = agentPlan(planned, facts, agentId);
+  const sourceOf = ({ source, streamId }: Duty): ServedPath['source'] => {
+    if (source.kind === 'camera') return { cameraId: source.id! };
+    if (source.kind === 'delivery') return { path: pathOf(source.id!) };
+    return { push: { keySha256: keyDigests.get(streamId) ?? null } };
   };
 
   const paths: ServedPath[] = [];
   const publishers: PlannedDeliveryPublisher[] = [];
-  for (const leg of mine) {
-    // A path of its own for what it holds, and for a camera it pulls only to send on.
-    if (leg.held || leg.from.kind !== 'delivery') {
-      paths.push({ name: pathOf(leg.id), exposureId: leg.id, source: sourceOf(leg) });
+  for (const duty of duties) {
+    // A path of its own unless it only sends on a copy; a publisher unless it holds it.
+    const copied = duty.source.kind === 'delivery';
+    if (duty.does === 'hold' || !copied) {
+      paths.push({ name: pathOf(duty.deliveryId), exposureId: duty.deliveryId, source: sourceOf(duty) });
     }
-    if (leg.held) continue;
+    if (duty.does === 'hold') continue;
     publishers.push({
-      exposureId: leg.id,
-      gatewayId: leg.gatewayId,
-      connect: { id: facts.organisationId, streamId: leg.signal.id, exposureId: leg.id, action: 'publish' },
-      path: localPath(leg),
-      credentials: credentialsRevision(keyDigests.get(leg.signal.id)),
-      ingest: leg.accepts
+      exposureId: duty.deliveryId,
+      gatewayId: duty.gatewayId,
+      connect: { id: facts.organisationId, streamId: duty.streamId, exposureId: duty.deliveryId, action: 'publish' },
+      path: pathOf(copied ? duty.source.id! : duty.deliveryId),
+      credentials: credentialsRevision(keyDigests.get(duty.streamId)),
+      ingest: duty.accepts
     });
   }
 

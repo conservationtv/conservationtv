@@ -29,6 +29,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@c
 import { FieldGroup } from '@conservationtv/ui/components/field';
 
 import type { Route } from './+types/agent';
+import { AgentDuties } from '@/components/plan/agent-duties';
 import { AgentLive } from '@/components/agents/agent-live';
 import { AgentSetup } from '@/components/agents/agent-setup';
 import { PinButton } from '@/components/app/pins';
@@ -143,6 +144,17 @@ const AgentView: FC<AgentViewProps> = ({ agentId }) => {
         </Suspense>
       </Section>
 
+      <Section>
+        <SectionHeader>
+          <SectionHeading>
+            <SectionTitle>What it is doing</SectionTitle>
+            <SectionDescription>
+              The deliveries the plan gives it: those it holds at the gateway it runs, and those it sends on.
+            </SectionDescription>
+          </SectionHeading>
+        </SectionHeader>
+        <AgentDuties agentId={agentId} />
+      </Section>
       <Section>
         <SectionHeader>
           <SectionTitle>About</SectionTitle>

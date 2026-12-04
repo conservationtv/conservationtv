@@ -849,6 +849,51 @@ export const PlanSchema = z.object({
             'none'
         ])
     })),
+    agents: z.array(z.object({
+        agentId: z.string(),
+        gatewayId: z.string().nullable(),
+        duties: z.array(z.object({
+            deliveryId: z.string(),
+            streamId: z.string(),
+            does: z.enum(['send', 'hold']),
+            source: z.object({
+                kind: z.enum([
+                    'camera',
+                    'publisher',
+                    'delivery'
+                ]),
+                id: z.string().nullable()
+            }),
+            gatewayId: z.string(),
+            accepts: z.array(z.enum([
+                'moq',
+                'rtsp',
+                'rtmp',
+                'webrtc',
+                'rtsps',
+                'rtmps',
+                'srt',
+                'srtla',
+                'rist',
+                'hls'
+            ])),
+            decisions: z.array(z.object({
+                rule: z.string(),
+                outcome: z.unknown()
+            }))
+        })),
+        programmes: z.array(z.string()),
+        probes: z.array(z.string()),
+        watches: z.array(z.object({
+            deliveryId: z.string(),
+            gatewayId: z.string(),
+            means: z.enum([
+                'stats',
+                'hostAgent',
+                'statsPage'
+            ])
+        }))
+    })),
     organisationId: z.string(),
     revision: z.string(),
     legs: z.array(z.object({

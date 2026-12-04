@@ -3,6 +3,7 @@
 // imported, never copied, as the status rule and a show's lineup are.
 import { recordOf } from '../../../api/src/gateways/index.ts';
 import type { Facts, GatewayFact, Origin } from '../../../api/src/plan/facts.ts';
+import { agentPlans } from '../../../api/src/plan/duties.ts';
 import { plan } from '../../../api/src/plan/plan.ts';
 import { proposeStream } from '../../../api/src/plan/propose.ts';
 import { planGateways, routes } from '../../../api/src/plan/routes.ts';
@@ -81,7 +82,8 @@ export function factsOf(world: World, organisationId: string): Facts {
 /** The organisation's plan, as `organisations.plan.get` answers it. */
 export function planOf(world: World, organisationId: string) {
   const facts = factsOf(world, organisationId);
-  return { ...plan(facts), routes: routes(facts), gateways: planGateways(facts) };
+  const planned = plan(facts);
+  return { ...planned, routes: routes(facts), gateways: planGateways(facts), agents: agentPlans(planned, facts) };
 }
 
 /** A value that is plainly not a real secret, the same each time for the same delivery. */

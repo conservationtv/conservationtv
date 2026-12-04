@@ -712,6 +712,32 @@ export type Plan = {
         hostAgentId: string | null;
         observed: 'stats' | 'hostAgent' | 'statsPage' | 'none';
     }>;
+    agents: Array<{
+        agentId: string;
+        gatewayId: string | null;
+        duties: Array<{
+            deliveryId: string;
+            streamId: string;
+            does: 'send' | 'hold';
+            source: {
+                kind: 'camera' | 'publisher' | 'delivery';
+                id: string | null;
+            };
+            gatewayId: string;
+            accepts: Array<'moq' | 'rtsp' | 'rtmp' | 'webrtc' | 'rtsps' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls'>;
+            decisions: Array<{
+                rule: string;
+                outcome: unknown;
+            }>;
+        }>;
+        programmes: Array<string>;
+        probes: Array<string>;
+        watches: Array<{
+            deliveryId: string;
+            gatewayId: string;
+            means: 'stats' | 'hostAgent' | 'statsPage';
+        }>;
+    }>;
     organisationId: string;
     revision: string;
     legs: Array<{

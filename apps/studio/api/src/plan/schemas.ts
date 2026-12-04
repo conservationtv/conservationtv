@@ -183,6 +183,66 @@ export const RouteSchema = z
 /** How one reader reads one stream, or why it cannot. */
 export type Route = z.output<typeof RouteSchema>;
 
+export const DutySourceSchema = z
+  .object({
+    kind: z
+      .enum(['camera', 'publisher', 'delivery'])
+      .describe(
+        'What the agent takes it from: a camera it pulls, a publisher that pushes it to the gateway the agent runs, or another delivery it already has.'
+      ),
+    id: z.string().nullable().describe("The camera's device ID, or the delivery it reads: null for a publisher.")
+  })
+  .meta({ id: 'PlanDutySource' });
+/** What an agent takes a signal from, to do its duty by a leg. */
+export type DutySource = z.output<typeof DutySourceSchema>;
+
+export const DutySchema = z
+  .object({
+    deliveryId: z.string().describe('The delivery the duty is for: the leg it arrives as.'),
+    streamId: z.string(),
+    does: z
+      .enum(['hold', 'send'])
+      .describe(
+        'What the agent does: `hold` serves the delivery at the gateway it runs; `send` publishes it to a gateway someone else runs.'
+      ),
+    source: DutySourceSchema,
+    gatewayId: z.string().describe('The gateway the delivery is at.'),
+    accepts: z
+      .array(ProtocolSchema)
+      .describe('For a delivery it sends: the protocols that gateway is published to by.'),
+    decisions: z.array(DecisionSchema).describe('The rules that decided the duty, each with what it gave.')
+  })
+  .meta({ id: 'PlanDuty' });
+/** One thing an agent does for a stream's delivery. */
+export type Duty = z.output<typeof DutySchema>;
+
+export const WatchSchema = z
+  .object({
+    deliveryId: z.string(),
+    gatewayId: z.string(),
+    means: z.enum(['hostAgent', 'stats', 'statsPage']).describe('How it watches the delivery.')
+  })
+  .meta({ id: 'PlanWatch' });
+/** A delivery an agent reports on. */
+export type Watch = z.output<typeof WatchSchema>;
+
+export const AgentPlanSchema = z
+  .object({
+    agentId: z.string(),
+    gatewayId: z.string().nullable().describe('The gateway it runs: null for an agent that runs none.'),
+    duties: z.array(DutySchema).describe("What it does for streams' deliveries, in the plan's order."),
+    programmes: z
+      .array(z.string())
+      .describe(
+        "The legs of outputs' programmes it carries, by delivery: each preview and forward of an output it runs."
+      ),
+    probes: z.array(z.string()).describe('The cameras it probes, by device: those its duties come from, switched on.'),
+    watches: z.array(WatchSchema).describe('The deliveries it reports on.')
+  })
+  .meta({ id: 'PlanAgent' });
+/** An agent's part of the plan, in the plan's own words: nothing here names what the agent runs to do it. */
+export type AgentPlan = z.output<typeof AgentPlanSchema>;
+
 export const PlanSchema = z
   .object({
     organisationId: z.string(),

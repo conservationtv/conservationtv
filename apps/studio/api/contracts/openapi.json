@@ -3369,6 +3369,168 @@
               ]
             }
           },
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "gatewayId": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "duties": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "deliveryId": {
+                        "type": "string"
+                      },
+                      "streamId": {
+                        "type": "string"
+                      },
+                      "does": {
+                        "type": "string",
+                        "enum": [
+                          "send",
+                          "hold"
+                        ]
+                      },
+                      "source": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "camera",
+                              "publisher",
+                              "delivery"
+                            ]
+                          },
+                          "id": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "id"
+                        ]
+                      },
+                      "gatewayId": {
+                        "type": "string"
+                      },
+                      "accepts": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "moq",
+                            "rtsp",
+                            "rtmp",
+                            "webrtc",
+                            "rtsps",
+                            "rtmps",
+                            "srt",
+                            "srtla",
+                            "rist",
+                            "hls"
+                          ]
+                        }
+                      },
+                      "decisions": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "rule": {
+                              "type": "string"
+                            },
+                            "outcome": {}
+                          },
+                          "required": [
+                            "rule",
+                            "outcome"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "deliveryId",
+                      "streamId",
+                      "does",
+                      "source",
+                      "gatewayId",
+                      "accepts",
+                      "decisions"
+                    ]
+                  }
+                },
+                "programmes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "probes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "watches": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "deliveryId": {
+                        "type": "string"
+                      },
+                      "gatewayId": {
+                        "type": "string"
+                      },
+                      "means": {
+                        "type": "string",
+                        "enum": [
+                          "stats",
+                          "hostAgent",
+                          "statsPage"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "deliveryId",
+                      "gatewayId",
+                      "means"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "agentId",
+                "gatewayId",
+                "duties",
+                "programmes",
+                "probes",
+                "watches"
+              ]
+            }
+          },
           "organisationId": {
             "type": "string"
           },
@@ -3604,6 +3766,7 @@
         "required": [
           "routes",
           "gateways",
+          "agents",
           "organisationId",
           "revision",
           "legs"
@@ -17128,7 +17291,7 @@
         "operationId": "organisations.plan.get",
         "x-operation-version": 1,
         "summary": "Read an organisation's plan",
-        "description": "Members: how every signal of the organisation moves, as its agents are told it. `legs` has one for each delivery of each stream (an exposure), then each output's previews and enabled forwards, each named by the delivery it arrives as (`id`): the `signal` (a stream, or an output's programme), where it starts (`from`: a camera, a publisher, another delivery, or the programme), the gateway it arrives at, who moves it (`carrier`: an agent, another device, or someone outside the organisation who is given what to send to; null when nobody is placed to), the agent running the gateway it arrives at (`hostAgentId`) and whether it is served from there (`held`), the protocols that gateway is published to by (`accepts`), whether anything in the topology stops it (`runs`, with `reasons`), and who reports whether it arrives (`observer`). `routes` says, for each stream and each reader (a member's browser, and each output that has an agent), the delivery it would read and by which protocol were every delivery healthy, or why it can read none. `gateways` is each gateway as the plan reads it. `revision` is a digest of the legs: the same while the topology makes the same plan. Nothing here is observed: whether a leg that runs is arriving is its subject's state (`organisations.subjects.states.list`).",
+        "description": "Members: how every signal of the organisation moves, as its agents are told it. `legs` has one for each delivery of each stream (an exposure), then each output's previews and enabled forwards, each named by the delivery it arrives as (`id`): the `signal` (a stream, or an output's programme), where it starts (`from`: a camera, a publisher, another delivery, or the programme), the gateway it arrives at, who moves it (`carrier`: an agent, another device, or someone outside the organisation who is given what to send to; null when nobody is placed to), the agent running the gateway it arrives at (`hostAgentId`) and whether it is served from there (`held`), the protocols that gateway is published to by (`accepts`), whether anything in the topology stops it (`runs`, with `reasons`), and who reports whether it arrives (`observer`). `routes` says, for each stream and each reader (a member's browser, and each output that has an agent), the delivery it would read and by which protocol were every delivery healthy, or why it can read none. `gateways` is each gateway as the plan reads it. `agents` is each agent's part of it: the gateway it runs, its `duties` (for each delivery that is its business, whether it holds it at its own gateway or sends it on, and what it takes it from), the programmes it carries, the cameras it probes and the deliveries it reports on, said without naming what an agent runs to do any of it. `revision` is a digest of the legs: the same while the topology makes the same plan. Nothing here is observed: whether a leg that runs is arriving is its subject's state (`organisations.subjects.states.list`).",
         "responses": {
           "200": {
             "description": "The plan",
@@ -53850,6 +54013,168 @@
                   ]
                 }
               },
+              "agents": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "agentId": {
+                      "type": "string"
+                    },
+                    "gatewayId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "duties": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "deliveryId": {
+                            "type": "string"
+                          },
+                          "streamId": {
+                            "type": "string"
+                          },
+                          "does": {
+                            "type": "string",
+                            "enum": [
+                              "send",
+                              "hold"
+                            ]
+                          },
+                          "source": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "camera",
+                                  "publisher",
+                                  "delivery"
+                                ]
+                              },
+                              "id": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "id"
+                            ]
+                          },
+                          "gatewayId": {
+                            "type": "string"
+                          },
+                          "accepts": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "moq",
+                                "rtsp",
+                                "rtmp",
+                                "webrtc",
+                                "rtsps",
+                                "rtmps",
+                                "srt",
+                                "srtla",
+                                "rist",
+                                "hls"
+                              ]
+                            }
+                          },
+                          "decisions": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "rule": {
+                                  "type": "string"
+                                },
+                                "outcome": {}
+                              },
+                              "required": [
+                                "rule",
+                                "outcome"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "deliveryId",
+                          "streamId",
+                          "does",
+                          "source",
+                          "gatewayId",
+                          "accepts",
+                          "decisions"
+                        ]
+                      }
+                    },
+                    "programmes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "probes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "watches": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "deliveryId": {
+                            "type": "string"
+                          },
+                          "gatewayId": {
+                            "type": "string"
+                          },
+                          "means": {
+                            "type": "string",
+                            "enum": [
+                              "stats",
+                              "hostAgent",
+                              "statsPage"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "deliveryId",
+                          "gatewayId",
+                          "means"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "agentId",
+                    "gatewayId",
+                    "duties",
+                    "programmes",
+                    "probes",
+                    "watches"
+                  ]
+                }
+              },
               "organisationId": {
                 "type": "string"
               },
@@ -54085,6 +54410,7 @@
             "required": [
               "routes",
               "gateways",
+              "agents",
               "organisationId",
               "revision",
               "legs"
@@ -54098,7 +54424,7 @@
             "operationId": "organisations.plan.get",
             "x-operation-version": 1,
             "summary": "Read an organisation's plan",
-            "description": "Members: how every signal of the organisation moves, as its agents are told it. `legs` has one for each delivery of each stream (an exposure), then each output's previews and enabled forwards, each named by the delivery it arrives as (`id`): the `signal` (a stream, or an output's programme), where it starts (`from`: a camera, a publisher, another delivery, or the programme), the gateway it arrives at, who moves it (`carrier`: an agent, another device, or someone outside the organisation who is given what to send to; null when nobody is placed to), the agent running the gateway it arrives at (`hostAgentId`) and whether it is served from there (`held`), the protocols that gateway is published to by (`accepts`), whether anything in the topology stops it (`runs`, with `reasons`), and who reports whether it arrives (`observer`). `routes` says, for each stream and each reader (a member's browser, and each output that has an agent), the delivery it would read and by which protocol were every delivery healthy, or why it can read none. `gateways` is each gateway as the plan reads it. `revision` is a digest of the legs: the same while the topology makes the same plan. Nothing here is observed: whether a leg that runs is arriving is its subject's state (`organisations.subjects.states.list`).",
+            "description": "Members: how every signal of the organisation moves, as its agents are told it. `legs` has one for each delivery of each stream (an exposure), then each output's previews and enabled forwards, each named by the delivery it arrives as (`id`): the `signal` (a stream, or an output's programme), where it starts (`from`: a camera, a publisher, another delivery, or the programme), the gateway it arrives at, who moves it (`carrier`: an agent, another device, or someone outside the organisation who is given what to send to; null when nobody is placed to), the agent running the gateway it arrives at (`hostAgentId`) and whether it is served from there (`held`), the protocols that gateway is published to by (`accepts`), whether anything in the topology stops it (`runs`, with `reasons`), and who reports whether it arrives (`observer`). `routes` says, for each stream and each reader (a member's browser, and each output that has an agent), the delivery it would read and by which protocol were every delivery healthy, or why it can read none. `gateways` is each gateway as the plan reads it. `agents` is each agent's part of it: the gateway it runs, its `duties` (for each delivery that is its business, whether it holds it at its own gateway or sends it on, and what it takes it from), the programmes it carries, the cameras it probes and the deliveries it reports on, said without naming what an agent runs to do any of it. `revision` is a digest of the legs: the same while the topology makes the same plan. Nothing here is observed: whether a leg that runs is arriving is its subject's state (`organisations.subjects.states.list`).",
             "responses": {
               "200": {
                 "description": "The plan",

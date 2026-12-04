@@ -13,6 +13,8 @@ export type Leg = Plan['legs'][number];
 export type LegReason = Leg['reasons'][number];
 export type PlanGateway = Plan['gateways'][number];
 export type PlanRoute = Plan['routes'][number];
+export type AgentPlan = Plan['agents'][number];
+export type AgentDuty = AgentPlan['duties'][number];
 
 /**
  * The organisation's plan, asked for again after anything is changed (src/lib/query-client.ts), and now and then for
