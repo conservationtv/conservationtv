@@ -26,7 +26,7 @@ import {
   DropdownMenuTrigger
 } from '@conservationtv/ui/components/dropdown-menu';
 
-import { PublishersOnly } from '@/components/app/organisation';
+import { AdministratorsOnly, PublishersOnly } from '@/components/app/organisation';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { useConnectTwitch } from '@/queries/channels';
 
@@ -54,8 +54,9 @@ export const OverviewGoLive: FC = () => {
 };
 
 /**
- * Making anything new, in a menu: each item opens the dialog that adds it, routed over its list, so closing it leaves
- * that list open. Connecting Twitch leaves for Twitch instead, and comes back to the channels.
+ * Making anything new, in a menu: everyone may add a channel, and administrators anything else. Each item opens the
+ * dialog that adds it, routed over its list, so closing it leaves that list open. Connecting Twitch leaves for Twitch
+ * instead, and comes back to the channels.
  */
 export const OverviewNew: FC = () => {
   return (
@@ -66,44 +67,51 @@ export const OverviewNew: FC = () => {
         <CaretDownIcon />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-52">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>On air</DropdownMenuLabel>
-          <NewItem to="streams/new" icon={<VideoIcon />}>
-            Stream
-          </NewItem>
-          <NewItem to="shows/new" icon={<MonitorPlayIcon />}>
-            Show
-          </NewItem>
-          <NewItem to="outputs/new" icon={<ScreencastIcon />}>
-            Output
-          </NewItem>
-          <ConnectTwitchItem />
-          <NewItem to="channels/rtmp/new" icon={<BroadcastIcon />}>
-            RTMP destination
-          </NewItem>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Infrastructure</DropdownMenuLabel>
-          <NewItem to="networks/new" icon={<NetworkIcon />}>
-            Network
-          </NewItem>
-          <NewItem to="agents/new" icon={<HardDrivesIcon />}>
-            Agent
-          </NewItem>
-          <NewItem to="cameras/new" icon={<VideoCameraIcon />}>
-            Camera
-          </NewItem>
-          <NewItem to="gateways/new" icon={<CloudIcon />}>
-            Gateway
-          </NewItem>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <NewItem to="settings/members/invite" icon={<UserPlusIcon />}>
-            Invite a member
-          </NewItem>
-        </DropdownMenuGroup>
+        {/* Only the channels are anyone's to add; the rest wait on the organisations list, as their list pages do. */}
+        <Suspense fallback={null}>
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>On air</DropdownMenuLabel>
+            <AdministratorsOnly>
+              <NewItem to="streams/new" icon={<VideoIcon />}>
+                Stream
+              </NewItem>
+              <NewItem to="shows/new" icon={<MonitorPlayIcon />}>
+                Show
+              </NewItem>
+              <NewItem to="outputs/new" icon={<ScreencastIcon />}>
+                Output
+              </NewItem>
+            </AdministratorsOnly>
+            <ConnectTwitchItem />
+            <NewItem to="channels/rtmp/new" icon={<BroadcastIcon />}>
+              RTMP destination
+            </NewItem>
+          </DropdownMenuGroup>
+          <AdministratorsOnly>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Infrastructure</DropdownMenuLabel>
+              <NewItem to="networks/new" icon={<NetworkIcon />}>
+                Network
+              </NewItem>
+              <NewItem to="agents/new" icon={<HardDrivesIcon />}>
+                Agent
+              </NewItem>
+              <NewItem to="cameras/new" icon={<VideoCameraIcon />}>
+                Camera
+              </NewItem>
+              <NewItem to="gateways/new" icon={<CloudIcon />}>
+                Gateway
+              </NewItem>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <NewItem to="settings/members/invite" icon={<UserPlusIcon />}>
+                Invite a member
+              </NewItem>
+            </DropdownMenuGroup>
+          </AdministratorsOnly>
+        </Suspense>
       </DropdownMenuContent>
     </DropdownMenu>
   );
