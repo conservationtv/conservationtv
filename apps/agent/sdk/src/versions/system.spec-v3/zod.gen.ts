@@ -65,6 +65,10 @@ export const SystemSchema = z.object({
             exposureId: z.string(),
             connect: z.string(),
             broadcast: z.string()
+        })),
+        pages: z.array(z.object({
+            exposureId: z.string(),
+            url: z.string()
         }))
     }).optional(),
     probes: z.object({

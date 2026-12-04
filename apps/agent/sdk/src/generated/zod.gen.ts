@@ -131,6 +131,7 @@ export const SystemSchema = z.object({
             lastError: z.string().nullable(),
             sources: z.number(),
             nodes: z.number(),
+            pages: z.number(),
             lastSampledAt: z.string().nullable()
         }),
         apply: z.union([
@@ -497,6 +498,10 @@ export const GetSystemSpecResponseSchema = z.object({
             exposureId: z.string(),
             connect: z.string(),
             broadcast: z.string()
+        })),
+        pages: z.array(z.object({
+            exposureId: z.string(),
+            url: z.string()
         }))
     }).optional(),
     probes: z.object({

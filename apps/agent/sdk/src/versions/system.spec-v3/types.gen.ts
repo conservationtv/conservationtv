@@ -65,6 +65,10 @@ export type System = {
             connect: string;
             broadcast: string;
         }>;
+        pages: Array<{
+            exposureId: string;
+            url: string;
+        }>;
     };
     probes?: {
         intervalMs: number;

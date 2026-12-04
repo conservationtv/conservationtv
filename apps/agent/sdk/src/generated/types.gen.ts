@@ -116,6 +116,7 @@ export type System = {
             lastError: string | null;
             sources: number;
             nodes: number;
+            pages: number;
             lastSampledAt: string | null;
         };
         apply: {
@@ -481,6 +482,10 @@ export type GetSystemSpecResponses = {
                 exposureId: string;
                 connect: string;
                 broadcast: string;
+            }>;
+            pages: Array<{
+                exposureId: string;
+                url: string;
             }>;
         };
         probes?: {
