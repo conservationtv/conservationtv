@@ -32,6 +32,7 @@ import { Link } from 'react-router';
 import { parseAsBoolean, useQueryState } from 'nuqs';
 
 import type { Route } from './+types/output';
+import { PlannedLeg } from '@/components/plan/planned-leg';
 import { PinButton } from '@/components/app/pins';
 import { ChannelPlatformState } from '@/components/channels/platform-state';
 import {
@@ -809,6 +810,7 @@ const ForwardRow: FC<ForwardRowProps> = ({ outputId, part }) => {
         <ItemDescription>
           {channelDescriptionOf(channel)} · added {formatDate(forward.createdAt)}
         </ItemDescription>
+        {forward.enabled && <PlannedLeg deliveryId={forward.id} />}
       </ItemContent>
       <ItemActions>
         {administrator ? (
@@ -854,6 +856,7 @@ const PreviewSummary: FC<PreviewSummaryProps> = ({ part, agent, children }) => {
           {internet ? 'Read from anywhere' : `Read on ${part.network}`} ·{' '}
           {agent ? `published by ${agent}` : 'nothing publishes it without an agent'}
         </ItemDescription>
+        <PlannedLeg deliveryId={part.preview.id} />
         {children}
       </ItemContent>
     </>
