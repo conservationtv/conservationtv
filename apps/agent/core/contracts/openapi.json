@@ -2865,12 +2865,57 @@
                               "cooldownSeconds"
                             ]
                           }
+                        },
+                        "standard": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "words": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "audience": {
+                                "type": "string",
+                                "enum": [
+                                  "broadcaster",
+                                  "everyone",
+                                  "subscriber",
+                                  "vip",
+                                  "moderator"
+                                ]
+                              },
+                              "cooldownSeconds": {
+                                "type": "number"
+                              },
+                              "target": {
+                                "type": "string",
+                                "enum": [
+                                  "camera",
+                                  "show"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "words",
+                              "audience",
+                              "cooldownSeconds",
+                              "target"
+                            ]
+                          }
                         }
                       },
                       "required": [
                         "organisationId",
                         "channels",
-                        "commands"
+                        "commands",
+                        "standard"
                       ]
                     },
                     "peers": {
@@ -9878,12 +9923,57 @@
                         "cooldownSeconds"
                       ]
                     }
+                  },
+                  "standard": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "words": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "audience": {
+                          "type": "string",
+                          "enum": [
+                            "broadcaster",
+                            "everyone",
+                            "subscriber",
+                            "vip",
+                            "moderator"
+                          ]
+                        },
+                        "cooldownSeconds": {
+                          "type": "number"
+                        },
+                        "target": {
+                          "type": "string",
+                          "enum": [
+                            "camera",
+                            "show"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "words",
+                        "audience",
+                        "cooldownSeconds",
+                        "target"
+                      ]
+                    }
                   }
                 },
                 "required": [
                   "organisationId",
                   "channels",
-                  "commands"
+                  "commands",
+                  "standard"
                 ]
               },
               "peers": {
@@ -10653,12 +10743,57 @@
                         "cooldownSeconds"
                       ]
                     }
+                  },
+                  "standard": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "words": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "audience": {
+                          "type": "string",
+                          "enum": [
+                            "broadcaster",
+                            "everyone",
+                            "subscriber",
+                            "vip",
+                            "moderator"
+                          ]
+                        },
+                        "cooldownSeconds": {
+                          "type": "number"
+                        },
+                        "target": {
+                          "type": "string",
+                          "enum": [
+                            "camera",
+                            "show"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "words",
+                        "audience",
+                        "cooldownSeconds",
+                        "target"
+                      ]
+                    }
                   }
                 },
                 "required": [
                   "organisationId",
                   "channels",
-                  "commands"
+                  "commands",
+                  "standard"
                 ]
               },
               "peers": {

@@ -153,6 +153,13 @@ export type System = {
             audience: 'broadcaster' | 'everyone' | 'subscriber' | 'vip' | 'moderator';
             cooldownSeconds: number;
         }>;
+        standard: Array<{
+            name: string;
+            words: Array<string>;
+            audience: 'broadcaster' | 'everyone' | 'subscriber' | 'vip' | 'moderator';
+            cooldownSeconds: number;
+            target: 'camera' | 'show';
+        }>;
     };
     peers?: {
         peers: Array<{
