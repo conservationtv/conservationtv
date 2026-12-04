@@ -110,7 +110,8 @@ const databaseBranch = cloneOf
         parameters: { pgconf: { shared_preload_libraries: 'timescaledb' } },
         deletionProtected: false
       },
-      { deleteBeforeReplace: true }
+      // `restorePoint` is write-only, so the bridge sees no difference to replace the branch for: it's said here.
+      { deleteBeforeReplace: true, replaceOnChanges: ['restorePoint'] }
     )
   : // The studio's PlanetScale Postgres database in London, beside gatekeeper's. Creating its main branch creates the
     // database. PS-5, the default, runs as HA (a primary and two replicas): the provider cannot choose single-node.
