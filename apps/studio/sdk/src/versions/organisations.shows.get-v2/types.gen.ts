@@ -26,7 +26,7 @@ export type Show = {
         name: string;
         code: string | null;
         source: 'camera' | 'pushed';
-        state: 'locked' | 'disabled' | 'ready' | 'live' | 'undelivered';
+        state: 'live' | 'locked' | 'disabled' | 'ready' | 'undelivered';
     }>;
     takeoverMix: {
         streamId: string;
