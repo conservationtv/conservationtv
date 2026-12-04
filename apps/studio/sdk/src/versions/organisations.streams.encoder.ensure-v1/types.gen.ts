@@ -66,7 +66,7 @@ export type PutOrganisationsByIdStreamsByStreamIdEncoderErrors = {
      */
     404: Error;
     /**
-     * The stream comes from a source of its own, such as a camera: only a stream with none is published to
+     * The stream comes from a source of its own, such as a camera (`not_pushed`), or the gateway named holds one delivery at a time and already holds another (`in_use`)
      */
     409: Error;
     /**

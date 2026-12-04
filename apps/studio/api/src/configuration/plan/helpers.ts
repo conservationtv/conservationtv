@@ -12,7 +12,8 @@ import {
 } from '../../db/schema.ts';
 import { useDB } from '../../db/transaction.ts';
 import { useEnvironment } from '../../env/env.ts';
-import { BUILTIN_GATEWAY_IDS, BUILTIN_GATEWAYS } from '../../gateways/index.ts';
+import { BUILTIN_GATEWAY_IDS, BUILTIN_GATEWAYS, gatewayStatsPage, PAGED_GATEWAY_KINDS } from '../../gateways/index.ts';
+import type { StatsPage } from '../../gateways/provider.ts';
 import type { AuthenticatedDevice } from '../../middleware/device.ts';
 import type { CameraPathSource, MediamtxAuth, PlannedCamera, PlannedPeer, PushSource } from './types.ts';
 
@@ -184,6 +185,39 @@ export interface CoveredExposure {
   gatewayId: string;
   /** The agent that reports what the relays carry of it, and whether they have it; null while the organisation has none. */
   coveredBy: string | null;
+  /** The stats page that says so, for a gateway whose relay answers with one: null for one whose relays publish them by MoQ. */
+  page: StatsPage | null;
+}
+
+/**
+ * The stats page of each of the organisation's gateways that has one, by gateway: those of a kind whose relays answer
+ * with one (`page`, src/gateways/provider.ts), registered with where it is. Read from their credentials, by trusted
+ * code: a page's URL is a secret.
+ */
+export async function selectStatsPages(organisationId: string): Promise<Map<string, StatsPage>> {
+  if (PAGED_GATEWAY_KINDS.length === 0) return new Map();
+  const db = useDB({ trusted: true });
+  const rows = await db
+    .select({ id: gateways.id, kind: gateways.kind, credentials: gateways.credentials })
+    .from(gateways)
+    .where(and(eq(gateways.organisationId, organisationId), inArray(gateways.kind, PAGED_GATEWAY_KINDS)))
+    .orderBy(gateways.id);
+  const pages = new Map<string, StatsPage>();
+  for (const { id, kind, credentials } of rows) {
+    const page = gatewayStatsPage(kind, credentials);
+    if (page !== null) pages.set(id, page);
+  }
+  return pages;
+}
+
+/**
+ * The gateways whose relays publish stats, for the organisation: the built-in ones that do, by MoQ, and its own with a
+ * stats page. Every exposure at one is covered by an agent of the organisation's, while it has an active one.
+ */
+export async function selectStatsGatewayIds(organisationId: string): Promise<string[]> {
+  const builtin = BUILTIN_GATEWAY_IDS.filter(id => BUILTIN_GATEWAYS[id].stats !== undefined);
+  const pages = await selectStatsPages(organisationId);
+  return [...builtin, ...pages.keys()];
 }
 
 /**
@@ -194,8 +228,9 @@ export interface CoveredExposure {
  *                                MediaMTX gateway its upstream is on, while that agent runs a gateway, so has the
  *                                exposure in its plan, whether or not it can publish it now;
  *   otherwise the fallback       the organisation's oldest active agent (the lowest ID: they are UUIDv7). A browser
- *                                publishing straight to the relay, an exposure whose upstream no agent delivers, or one
- *                                pinned to a device that is not an agent running a gateway, is covered by it.
+ *                                publishing straight to the relay, an encoder publishing to a hosted relay with a stats
+ *                                page, an exposure whose upstream no agent delivers, or one pinned to a device that is
+ *                                not an agent running a gateway, is covered by it.
  *
  * The fallback is chosen from rows alone, never from who is online, so every agent that asks works it out the same, and
  * it changes only when that agent is removed or stops being its network's active agent. Two agents can both believe
@@ -203,7 +238,9 @@ export interface CoveredExposure {
  * agree, and the one no longer told to stops reporting and goes stale.
  */
 export async function selectRelayCoverage(organisationId: string): Promise<CoveredExposure[]> {
-  const statsGatewayIds = BUILTIN_GATEWAY_IDS.filter(id => BUILTIN_GATEWAYS[id].stats !== undefined);
+  const pages = await selectStatsPages(organisationId);
+  const builtin = BUILTIN_GATEWAY_IDS.filter(id => BUILTIN_GATEWAYS[id].stats !== undefined);
+  const statsGatewayIds = [...builtin, ...pages.keys()];
   if (statsGatewayIds.length === 0) return [];
   const db = useDB({ trusted: true });
   const upstreams = alias(exposures, 'upstream');
@@ -244,7 +281,8 @@ export async function selectRelayCoverage(organisationId: string): Promise<Cover
     const pinned = publisherDeviceId !== null && runs.has(publisherDeviceId) ? publisherDeviceId : undefined;
     const upstream =
       publisherDeviceId === null && upstreamGatewayId !== null ? agentOf.get(upstreamGatewayId) : undefined;
-    return { ...exposure, coveredBy: pinned ?? upstream ?? fallback };
+    const page = pages.get(exposure.gatewayId) ?? null;
+    return { ...exposure, coveredBy: pinned ?? upstream ?? fallback, page };
   });
 }
 

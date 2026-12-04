@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { type IntervalSamples, REPORT_INTERVAL_MS, Sampler, type SamplerStatus } from '../../reporting/sampler.ts';
 import { RelayCheck } from '../streams/relay-check.ts';
 import { type Counters, followStats, type Role, type Traffic, type TrafficEntry } from './follow.ts';
+import { PolledPageSchema, RelayPages } from './pages.ts';
 
 // The `relayTraffic` key: what the MoQ relays carry of the exposures the agent covers, as the relays count it. Each
 // relay node publishes its traffic stats for the organisation as a broadcast, `node/<node>`, beneath the stats path the
@@ -28,6 +29,10 @@ import { type Counters, followStats, type Role, type Traffic, type TrafficEntry 
 // with the new token (relay-check.ts), so it is never taken for the exposure going. A renewed stats token is a new URL: it is followed afresh and the old one stopped, which takes each node's counters with it
 // until the new connection's first frame, so the sample or two after a renewal have no rates. The rest of that
 // interval's samples still make its summary.
+//
+// A relay that publishes no stats by MoQ but answers with a stats page (an IRLrelays relay) is covered the same way:
+// each exposure there is named with its page (`pages`), which is polled for whether the relay has it and what it
+// receives (pages.ts). Those are reported about on their own, whether or not any MoQ relay is followed.
 
 /** Where to read a relay's traffic stats: the URL to dial, carrying its token as `?jwt=`. */
 const RelayStatsSourceSchema = z.object({ connect: z.url() });
@@ -51,7 +56,9 @@ export const RelayTrafficSpecSchema = z.object({
   /** The exposures to report about, each by the path its broadcasts are beneath on the relay. */
   exposures: z.array(ExposurePathSchema),
   /** The exposures it covers but does not publish, each watched on the relay while it is named. */
-  watched: z.array(WatchedBroadcastSchema).default([])
+  watched: z.array(WatchedBroadcastSchema).default([]),
+  /** The exposures it covers on a relay that answers with a stats page, each polled while it is named. */
+  pages: z.array(PolledPageSchema).default([])
 });
 export type RelayTrafficSpec = z.output<typeof RelayTrafficSpecSchema>;
 
@@ -64,6 +71,8 @@ interface RelayReads {
   sources: number;
   /** How many relay nodes' counters there are. */
   nodes: number;
+  /** How many relays' stats pages are polled. */
+  pages: number;
   /** ISO 8601: when the counters were last sampled. */
   lastSampledAt: string | null;
 }
@@ -72,12 +81,13 @@ export type RelayTrafficStatus = SamplerStatus & RelayReads;
 
 /**
  * Reports what the relays carry of the exposures the agent covers, from the stats each relay node publishes, and
- * whether the relay has each it watches.
+ * whether the relay has each it watches, or, on a relay with a stats page, each its page says of.
  */
 export class RelayTrafficRuntime {
   readonly status$: BehaviorSubject<RelayTrafficStatus>;
   private readonly sampler: Sampler<RelayReads>;
   private readonly relayCheck = new RelayCheck();
+  private readonly relayPages = new RelayPages();
   /** Each stats source being followed, by its URL, with how to stop following it. */
   private readonly sources = new Map<string, () => void>();
   private readonly counters: Counters = new Map();
@@ -87,31 +97,37 @@ export class RelayTrafficRuntime {
 
   constructor() {
     this.sampler = new Sampler<RelayReads>({
-      stopped: { sources: 0, nodes: 0, lastSampledAt: null },
+      stopped: { sources: 0, nodes: 0, pages: 0, lastSampledAt: null },
       sample: samples => this.sample(samples)
     });
     this.status$ = this.sampler.status$;
   }
 
   /**
-   * Follow the stats at each of the spec's sources, report about each of its exposures, and watch each it names to
-   * watch. A source or watch no longer given is stopped; a source that is new (as a renewed token is) is started
-   * afresh, and a watch with a renewed token carries on with it.
+   * Follow the stats at each of the spec's sources, report about each of its exposures, watch each it names to
+   * watch, and poll each page it names. A source, watch or page no longer given is stopped; a source that is new (as
+   * a renewed token is) is started afresh, and a watch with a renewed token carries on with it.
    */
   async apply(spec: RelayTrafficSpec): Promise<void> {
     this.relayCheck.set(spec.watched);
+    this.relayPages.set(spec.pages);
     this.follow(spec.sources.map(({ connect }) => connect));
     this.paths = spec.exposures;
-    this.sampler.update({ sources: this.sources.size });
+    this.sampler.update({ sources: this.sources.size, pages: this.relayPages.size });
     if (this.sources.size === 0) return this.stopSampling();
     if (this.sampler.running) return;
     this.previous = undefined;
     this.sampler.start({ sampleMs: SAMPLE_MS, reportMs: REPORT_INTERVAL_MS });
   }
 
-  /** Stop following every source and watching every exposure, and drop what was not submitted. Safe when it never started. */
+  /**
+   * Stop following every source, watching every exposure and polling every page, and drop what was not submitted. Safe
+   * when it never started.
+   */
   async teardown(): Promise<void> {
     this.relayCheck.close();
+    this.relayPages.close();
+    this.sampler.update({ pages: 0 });
     this.stopSampling();
   }
 
@@ -128,6 +144,7 @@ export class RelayTrafficRuntime {
   dispose(): void {
     this.follow([]);
     this.relayCheck.dispose();
+    this.relayPages.dispose();
     this.sampler.dispose();
   }
 

@@ -8,8 +8,10 @@ import type { Settings } from '../topology/settings.ts';
 // and with what short-lived credential; and, for a kind that can say, which deliveries there are live now, from the
 // gateway's own source of truth; and, for a kind an encoder that only takes a URL can publish to, what that encoder is
 // given to paste (`encoder`). A kind may also hold secrets an organisation registers it with (`credentials`), written
-// but never read back by request sessions, and may have one place for a delivery alone (`singular`). Built-in gateways
-// are providers too, configured by the deployment instead of by settings.
+// but never read back by request sessions, may have one place for a delivery alone (`singular`), and may say where an
+// agent reads the gateway's stats: by MoQ for a built-in relay (`stats`), or a page to poll for an organisation's own
+// (`page`), either of which has an agent cover each delivery there. Built-in gateways are providers too, configured by
+// the deployment instead of by settings.
 // Define one in its own file with `provider.organisation` or `provider.builtin`, and list it in src/gateways/index.ts.
 
 export const ConnectionActionSchema = z
@@ -188,6 +190,15 @@ export interface StatsConnection {
   expiresAt?: string;
 }
 
+/**
+ * A stats page a gateway's relay answers with, which an agent polls to report what the relay has: an SRT Live Server's
+ * (NOALBS's `SrtLiveServer` stream server), `publishers` by publisher while something publishes.
+ */
+export interface StatsPage {
+  format: 'srt-live-server';
+  url: string;
+}
+
 interface OrganisationProviderDefinition<
   Ingest extends string,
   Egress extends string,
@@ -200,6 +211,13 @@ interface OrganisationProviderDefinition<
    * none, whose gateways are refused any. The provider reads them itself, by trusted code (`gatewayCredentials`).
    */
   credentials?: z.ZodType<Credentials, Credentials>;
+  /**
+   * The stats page of a gateway registered with these credentials, for a kind whose relays answer with one: null for
+   * a gateway registered without. Every delivery at a gateway with one is covered by an agent of the organisation's,
+   * which polls it and reports what it says (src/configuration/plan/helpers.ts, `selectRelayCoverage`). Its URL is a
+   * secret: only trusted code asks, for an agent's configuration.
+   */
+  page?: (credentials: Credentials | null) => StatsPage | null;
 }
 
 interface BuiltinProviderDefinition<
@@ -261,6 +279,8 @@ export interface OrganisationProvider extends GatewayProvider {
    * any, for a kind that takes none; none, for one that needs them.
    */
   checkCredentials: (credentials: Credentials | null) => void;
+  /** Absent for a kind whose relays answer with no stats page. */
+  page?: (credentials: Credentials | null) => StatsPage | null;
 }
 
 export interface BuiltinProvider<Kind extends string = string> extends GatewayProvider {
@@ -290,7 +310,7 @@ export const provider = {
   organisation<const Ingest extends string, const Egress extends string, SettingsSchema extends z.ZodType>(
     definition: OrganisationProviderDefinition<Ingest, Egress, SettingsSchema>
   ): OrganisationProvider {
-    const { name, ingest, egress, live, encoder, served, singular, settings: schema, credentials } = definition;
+    const { name, ingest, egress, live, encoder, served, singular, page, settings: schema, credentials } = definition;
     const parse = (settings: Settings) => {
       // Settings were checked when they were written; a gateway that fails now predates a change to its kind.
       const parsed = schema.safeParse(settings);
@@ -305,6 +325,7 @@ export const provider = {
       encoder: encoder && ((request, settings) => encoder({ ...request, settings: parse(settings) })),
       served: served && ((registered, settings) => served(registered, parse(settings))),
       singular,
+      page,
       checkSettings: settings => {
         const parsed = schema.safeParse(settings);
         if (!parsed.success) throw new ApiFailure('invalid_settings', { cause: parsed.error });

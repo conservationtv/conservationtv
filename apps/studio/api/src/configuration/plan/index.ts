@@ -76,8 +76,9 @@ export type * from './types.ts';
 // (`selectRelayCoverage`): the one that delivers it, else the organisation's oldest active agent. From version 4 that
 // agent is given `relays`, where to read the stats and each exposure it covers but does not publish, which it watches
 // on the relay, so an exposure a browser publishes straight to the relay is reported about too (docs/shows.md, Health
-// and stats without an agent). Versions before 4 follow the stats of the gateways their publishers publish to, and
-// report only about those.
+// and stats without an agent). An exposure on a relay that answers with a stats page instead, an IRLrelays relay
+// registered with one, is covered the same way: its agent is given the page to poll (`relays.pages`). Versions before 4
+// follow the stats of the gateways their publishers publish to, and report only about those.
 //
 // The configuration says exactly what the agent runs, MediaMTX paths and MoQ publishers, so the agent decides nothing
 // itself. Planning reads the agent's part of the topology, then decides from it alone. What it cannot plan yet
@@ -256,7 +257,8 @@ function sourceCameras(configuration: PlannedMediamtxConfiguration, streams: Str
 /**
  * The `relays` runtime, for an agent that covers some of its organisation's exposures on a gateway whose relays publish
  * stats (`selectRelayCoverage`): each such gateway's stats, once, and each exposure it covers that `publishers` does not
- * publish, to watch on the relay. None for an agent that covers nothing.
+ * publish, to watch on the relay; or, for one on a relay that answers with a stats page, the page to poll. None for an
+ * agent that covers nothing.
  */
 async function planRelays(
   device: AuthenticatedDevice,
@@ -268,9 +270,11 @@ async function planRelays(
   const covered = coverage.filter(exposure => exposure.coveredBy === device.id);
   if (covered.length === 0) return undefined;
   const published = new Set(publishers.map(publisher => publisher.exposureId));
-  const gatewayIds = [...new Set(covered.map(exposure => exposure.gatewayId))];
+  // A relay's stats are a page to poll, or, without one, read by MoQ: asked for by gateway, and each exposure watched.
+  const followed = covered.filter(exposure => exposure.page === null);
+  const gatewayIds = [...new Set(followed.map(exposure => exposure.gatewayId))];
   const stats = gatewayIds.map(gatewayId => ({ id: device.organisationId, gatewayId }));
-  const watched = covered
+  const watched = followed
     .filter(exposure => !published.has(exposure.id))
     .map(exposure => ({
       exposureId: exposure.id,
@@ -282,7 +286,8 @@ async function planRelays(
         protocol: 'moq' as const
       }
     }));
-  return { stats, watched };
+  const pages = covered.flatMap(({ id, page }) => (page === null ? [] : [{ exposureId: id, ...page }]));
+  return { stats, watched, ...(pages.length > 0 && { pages }) };
 }
 
 /** The output's runtimes, for the agent it runs on: `obs`, and `show` while it follows a show. */

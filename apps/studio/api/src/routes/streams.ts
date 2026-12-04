@@ -51,6 +51,8 @@ import {
   gatewayUnavailable,
   inUse,
   exposureInUse,
+  exposureInUseOrGatewayHeld,
+  gatewayHeld,
   invalidExposureReference,
   invalidRecorderReference,
   invalidRecorderRendition,
@@ -61,6 +63,7 @@ import {
   notFound,
   notPublisher,
   notPushed,
+  notPushedOrGatewayHeld,
   operationVersion,
   unauthenticated,
   streamConnectionRefused,
@@ -582,7 +585,7 @@ export default new Hono()
         401: unauthenticated,
         403: notPublisher,
         404: notFound,
-        409: notPushed,
+        409: notPushedOrGatewayHeld,
         412: versionMismatch,
         422: noIngest,
         503: gatewayUnavailable
@@ -742,6 +745,7 @@ export default new Hono()
         401: unauthenticated,
         403: forbidden,
         404: notFound,
+        409: gatewayHeld,
         412: versionMismatch,
         422: invalidExposureReference,
         503: unavailable
@@ -828,7 +832,7 @@ export default new Hono()
         401: unauthenticated,
         403: forbidden,
         404: notFound,
-        409: exposureInUse,
+        409: exposureInUseOrGatewayHeld,
         412: versionMismatch,
         422: invalidExposureReference,
         503: unavailable

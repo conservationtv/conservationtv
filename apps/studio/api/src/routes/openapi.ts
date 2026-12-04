@@ -34,6 +34,15 @@ export const invalidExposureReference = errorResponse(
   'A referenced resource does not exist, is not visible to this account, or belongs to another organisation'
 );
 export const exposureInUse = errorResponse('The upstream exposure would lead back to this exposure');
+export const gatewayHoldsSeveral = errorResponse(
+  'The kind holds one delivery at a time, and the gateway holds more than one exposure or preview (`in_use`)'
+);
+export const gatewayHeld = errorResponse(
+  'The gateway holds one delivery at a time, and already holds another exposure or preview (`in_use`)'
+);
+export const exposureInUseOrGatewayHeld = errorResponse(
+  'The upstream exposure would lead back to this exposure, or the gateway holds one delivery at a time and already holds another (`in_use`)'
+);
 export const invalidRecorderReference = errorResponse(
   'The exposure does not exist, is not visible to this account, or belongs to another stream'
 );
@@ -69,6 +78,9 @@ export const streamUndeliverable = errorResponse(
 );
 export const notPushed = errorResponse(
   'The stream comes from a source of its own, such as a camera: only a stream with none is published to'
+);
+export const notPushedOrGatewayHeld = errorResponse(
+  'The stream comes from a source of its own, such as a camera (`not_pushed`), or the gateway named holds one delivery at a time and already holds another (`in_use`)'
 );
 export const notPublisher = errorResponse(
   'The account may see the stream but not publish it: only members holding `streamPublisher` do, which administrators hold'

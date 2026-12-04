@@ -13,6 +13,7 @@ import { NetworkReferenceSchema, SettingsSchema } from '../topology/settings.ts'
 import {
   forbidden,
   gatewayUnavailable,
+  gatewayHoldsSeveral,
   inUse,
   invalidGateway,
   invalidRequest,
@@ -269,13 +270,14 @@ export default new Hono()
       ...operationVersion(2),
       summary: 'Update a gateway',
       description:
-        'Administrators only, and never a built-in gateway. Changes only the fields given; `settings` are replaced whole, and checked against its kind, as `credentials` are when given (`null` clears them; they are never returned). A change of `kind` clears its credentials unless new ones are given.',
+        'Administrators only, and never a built-in gateway. Changes only the fields given; `settings` are replaced whole, and checked against its kind, as `credentials` are when given (`null` clears them; they are never returned). A change of `kind` clears its credentials unless new ones are given, and is refused (`in_use`) for a kind that holds one delivery at a time while the gateway holds more than one exposure or preview.',
       responses: {
         200: { description: 'The updated gateway' },
         400: invalidRequest,
         401: unauthenticated,
         403: forbidden,
         404: notFound,
+        409: gatewayHoldsSeveral,
         412: versionMismatch,
         422: invalidGateway,
         503: unavailable

@@ -3,7 +3,7 @@ import type { Settings } from '../topology/settings.ts';
 import { conservationtv } from './conservationtv.ts';
 import { irlrelays } from './irlrelays.ts';
 import { mediamtx } from './mediamtx.ts';
-import type { Credentials, GatewayProvider, OrganisationProvider } from './provider.ts';
+import type { Credentials, GatewayProvider, OrganisationProvider, StatsPage } from './provider.ts';
 
 // Every gateway provider (src/gateways/provider.ts), and so every gateway this API connects callers to.
 
@@ -72,6 +72,16 @@ export function isSingularGateway(gatewayId: string, kind: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** The kinds whose relays answer with a stats page (`page`), which an agent polls: none of the others. */
+export const PAGED_GATEWAY_KINDS: string[] = GATEWAY_KIND_IDS.filter(kind => gatewayKind(kind).page !== undefined);
+
+/** The stats page of an organisation's gateway, registered with these credentials: null for one with none. */
+export function gatewayStatsPage(kind: string, credentials: Credentials | null): StatsPage | null {
+  if (!Object.hasOwn(GATEWAY_KINDS, kind)) return null;
+  const provider = gatewayKind(kind);
+  return provider.page?.(credentials) ?? null;
 }
 
 /** A built-in gateway as the gateway routes return it, in the shape of an organisation's own. */

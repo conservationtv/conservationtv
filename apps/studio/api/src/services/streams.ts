@@ -241,8 +241,9 @@ export async function updateExposure(
       createdAt: exposures.createdAt
     });
   if (!row) throw await unchanged(exposures.id, exposureId);
-  if (changes.gatewayId !== undefined) await checkGateway(organisationId, row.gatewayId, row.id);
+  // The chain before the gateway: the order going live takes their locks in (src/gateways/publish.ts).
   if (changes.upstreamExposureId) await checkChain(streamId, exposureId);
+  if (changes.gatewayId !== undefined) await checkGateway(organisationId, row.gatewayId, row.id);
   return row;
 }
 

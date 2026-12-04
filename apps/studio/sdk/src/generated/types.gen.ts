@@ -65,6 +65,12 @@ export type WatchConnect = {
     protocol: 'moq';
 };
 
+export type RelayPage = {
+    exposureId: string;
+    format: 'srt-live-server';
+    url: string;
+};
+
 export type PreviewConnect = {
     id: string;
     outputId: string;
@@ -930,6 +936,7 @@ export type DeviceConfiguration = {
     relays?: {
         stats: Array<StatsConnect>;
         watched: Array<WatchedExposure>;
+        pages?: Array<RelayPage>;
     };
     cameras?: {
         cameras: Array<{
@@ -4083,6 +4090,10 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdErrors = {
      */
     404: Error;
     /**
+     * The kind holds one delivery at a time, and the gateway holds more than one exposure or preview (`in_use`)
+     */
+    409: Error;
+    /**
      * The selected operation version is not served
      */
     412: Error;
@@ -4786,7 +4797,7 @@ export type PutOrganisationsByIdStreamsByStreamIdEncoderErrors = {
      */
     404: Error;
     /**
-     * The stream comes from a source of its own, such as a camera: only a stream with none is published to
+     * The stream comes from a source of its own, such as a camera (`not_pushed`), or the gateway named holds one delivery at a time and already holds another (`in_use`)
      */
     409: Error;
     /**
@@ -4976,6 +4987,10 @@ export type PostOrganisationsByIdStreamsByStreamIdExposuresErrors = {
      */
     404: Error;
     /**
+     * The gateway holds one delivery at a time, and already holds another exposure or preview (`in_use`)
+     */
+    409: Error;
+    /**
      * The selected operation version is not served
      */
     412: Error;
@@ -5116,7 +5131,7 @@ export type PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdErrors =
      */
     404: Error;
     /**
-     * The upstream exposure would lead back to this exposure
+     * The upstream exposure would lead back to this exposure, or the gateway holds one delivery at a time and already holds another (`in_use`)
      */
     409: Error;
     /**

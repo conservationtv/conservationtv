@@ -534,18 +534,29 @@ and the private NOALBS `stats` URL.
 A provider may be **singular** (`singular`, src/gateways/provider.ts): one place for a delivery, not one per delivery.
 Such a gateway:
 
-- holds one exposure or preview at a time: placing another is refused (`in_use`), checked after the write under the
-  gateway row's lock (`select … for update`), so two placed at once are checked one after the other
-  (`checkGateway`, src/topology/exposures.ts). Reads (an output's input gateway) do not count.
+- holds one exposure or preview at a time: placing another is refused (`in_use`), checked after the write under a
+  lock of the gateway's own, so two placed at once are checked one after the other (`checkGateway`,
+  src/topology/exposures.ts). Only a singular gateway takes it, after its row's shared lock, and after the stream's
+  chain lock wherever a write takes both, so going live and changing an exposure cannot deadlock. Reads (an output's
+  input gateway) do not count.
+- cannot become singular while it holds more: changing a gateway's kind to a singular one is refused (`in_use`) while
+  it holds more than one exposure or preview (`checkGatewayHolds`).
 - is never chosen by `chooseIngest`: it is published to only when it is named (`gatewayId` on
   `organisations.streams.encoder.ensure`), and only by the stream it already holds, or while it holds nothing. It stays
   that stream's until its exposure there is removed.
 - answers `encoder.ensure` with its own addresses, which carry what admits them and ignore the stream's key, and
-  `connect` with them too, with no token and no expiry.
+  `connect` with them too, with no token and no expiry. So whoever is given the playback URL keeps it: an account
+  removed from the organisation, or an agent taken away, can still read the relay until its URLs are changed at
+  IRLrelays and registered again. Nothing here can revoke them, since IRLrelays has no API.
 
-Whether it is live is what its stats URL says, asked as [Knowing it is live](#knowing-it-is-live) asks every
-gateway: the relay answers as an SRT Live Server's stats page (NOALBS's `SrtLiveServer` stream server, whatever the
-relay is published by), live while `publishers` names anyone. Unknown without a stats URL.
+A relay registered with its stats URL is a relay that publishes stats, as conservation.tv's are
+([Health and stats without an agent](#health-and-stats-without-an-agent)): an agent of the organisation's covers its
+delivery, polls the page and reports what it says. The relay answers as an SRT Live Server's stats page (NOALBS's
+`SrtLiveServer` stream server, whatever the relay is published by): it has the stream while `publishers` names
+anyone. This API never asks the page itself. Its health is judged as any relay's from those reports, and it is live
+while the agent last said the relay has it ([Knowing it is live](#knowing-it-is-live)). Registered without a stats
+URL, or while the organisation has no active agent, nothing is set to report about it: its delivery is `unknown` to
+the status (src/health/status.ts), not `off`, since whoever pushes the stream may well be publishing it.
 
 ### Stream keys
 
@@ -601,9 +612,10 @@ opens the page is told an administrator can let them, on the Members settings. "
     text, one active announcement per line, relative to the token's root (moq-relay 0.17, `serve_announced`). An
     exposure is live while `<exposure>/live.hang`, the broadcast its readers watch, is announced.
   - A MediaMTX gateway: whether the exposure's path was ready (`path.ready`) in the last report its agent sent, within
-    45 seconds. Unknown with no report so recent.
-  - An IRLrelays relay: whether its NOALBS stats URL names a publisher (see
-    [Singular gateways](#singular-gateways-irlrelays-relays)). A pushed path is ready while someone publishes to it.
+    45 seconds. Unknown with no report so recent. A pushed path is ready while someone publishes to it.
+  - An IRLrelays relay: whether the agent covering it last said the relay has it (`relay.announced`), from its NOALBS
+    stats page, within 45 seconds (see [Singular gateways](#singular-gateways-irlrelays-relays)). Unknown with no
+    report so recent, as for a relay registered without a stats URL.
   - A gateway that cannot be asked, or fails to answer, leaves its exposures unknown (`live: null`), not the read.
 - A show's controls offer a pushed stream that is live, and is not already its takeover, with **Preview** (arm it; not
   while another takeover is on air, which arming would replace) and **Take over** (arm it and put it on air).
@@ -612,16 +624,19 @@ opens the page is told an administrator can let them, on the Members settings. "
 ## Health and stats without an agent
 
 A gateway is observed per gateway, not per publisher. The agent that runs a MediaMTX gateway reports every path on it,
-a pushed one included. Every exposure of the organisation on a gateway whose relays publish stats (conservation.tv) is
-**covered** by exactly one agent (`selectRelayCoverage`, src/configuration/plan/helpers.ts), which reports what the
-relays carry of it (its traffic, from the stats broadcast) and whether the relay has it (`relay.announced`):
+a pushed one included. Every exposure of the organisation on a gateway whose relays publish stats is **covered** by
+exactly one agent (`selectRelayCoverage`, src/configuration/plan/helpers.ts), which reports what the relays carry of
+it and whether the relay has it (`relay.announced`). Two kinds of gateway publish stats: conservation.tv, by MoQ (its
+traffic, from the stats broadcast), and an organisation's own gateway whose kind answers with a stats page (`page`,
+src/gateways/provider.ts) and is registered with where it is, an IRLrelays relay with its stats URL. The agent is
+chosen the same way for both:
 
 1. The agent that delivers it, as the configuration plans it: its pinned publisher, or with none the active agent whose
    MediaMTX gateway its upstream is on, while that agent runs a gateway. It covers the exposure whether or not it can
    publish it right now (a camera switched off, an upstream it cannot read).
 2. Otherwise the organisation's **oldest active agent** (the lowest ID: IDs are UUIDv7): an exposure a browser
-   publishes straight to the relay, one whose upstream no agent delivers, one pinned to a device that runs no gateway.
-   It need not run a gateway itself.
+   publishes straight to the relay, one an encoder publishes to an IRLrelays relay, one whose upstream no agent
+   delivers, one pinned to a device that runs no gateway. It need not run a gateway itself.
 
 The fallback is chosen from rows alone, never from who is online or reporting, so every agent that asks works out the
 same answer, and it changes only when that agent is removed or stops being its network's active agent. An agent that is
@@ -640,6 +655,20 @@ does for what it publishes (apps/agent/core/src/gateway/relay-traffic/runtime.ts
 being announced is the only sign anyone is publishing it at all. Its traffic is charted, never judged: a relay asks a
 publisher only for what viewers take, so little received says only that little was watched. Versions 1 to 3 still name
 the stats of the gateways an agent publishes to inside `mediamtx`, and those agents report only what they publish.
+
+An exposure covered on a relay with a stats page is in `relays.pages` instead: the page's URL, a secret handed to the
+agent as a camera's credentials are, and the format it answers in. The agent polls it every 5 seconds
+(apps/agent/core/src/gateway/relay-traffic/pages.ts) and reports the same two things under the same names: whether
+the relay has the exposure (`relay.announced`: the page names a publisher) and what it receives of it
+(`relay.ingest.bitrate`: the publishers' `bitrate`). A page that cannot be read adds nothing for that sample, so a
+relay that stops answering goes quiet, and then stale, rather than being reported as without its stream. Agents from
+before `pages` ignore it, and report nothing about those exposures.
+
+The status (`organisations.status.get`, src/health/status.ts) treats a delivery nothing is set to report about as
+`off`: an output's parts with no agent, a delivery no agent delivers. One case is different. A pushed stream's
+delivery at a gateway no agent runs, pinned to no device and published from no other exposure, is published by
+whoever pushes it, so having no agent does not switch it off. While nothing covers it (no active agent, or a relay
+that publishes no stats) it is `unknown`: "Nothing is set to report about it".
 
 A publisher that is the studio's own code (a browser) may report as a second opinion; an encoder cannot. The browser
 files no reports yet: it would sign as its own device for each, and what it would say (bitrate, frame rate) the gateway
@@ -745,8 +774,10 @@ it was, and everything else is only typechecked, linted and unit-tested.
   reading each part's status from `organisations.status.get`. Typechecked and linted, never seen in a browser.
 - The warnings of what an output cannot reach, and an output's **Reads streams from** setting: typechecked, linted and
   served by the scenarios' `site-only` world, never seen in a browser.
-- An IRLrelays relay end to end: no relay has been bought, so the dashboard's URL shapes, the stats page's answer, and
-  the agent's MediaMTX pulling the playback URL by SRT were taken from IRLrelays' guides and NOALBS's `SrtLiveServer`
-  format, never exercised. The singular check and the relay's studio views are typechecked and linted only.
+- An IRLrelays relay end to end: no relay has been bought, so the dashboard's URL shapes, the stats page's answer
+  (`publishers`, each with a `bitrate` in kilobits a second), and the agent's MediaMTX pulling the playback URL by SRT
+  were taken from IRLrelays' guides and NOALBS's `SrtLiveServer` format, never exercised. The singular check, the
+  agent polling a stats page and the health that follows, and the relay's studio views are typechecked and linted
+  only.
 - Revoking reads: nothing does yet ([How long a read lasts](#how-long-a-read-lasts)), so a show's reads still last
   an hour.

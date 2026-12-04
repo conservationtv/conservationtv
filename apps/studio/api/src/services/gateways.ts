@@ -3,7 +3,7 @@ import { gatewayCertificates, gateways } from '../db/schema.ts';
 import { trustedTransaction, useDB } from '../db/transaction.ts';
 import { checkGatewayCredentials, checkGatewaySettings } from '../gateways/index.ts';
 import type { Credentials } from '../gateways/provider.ts';
-import { checkGatewayUnused } from '../topology/exposures.ts';
+import { checkGatewayHolds, checkGatewayUnused } from '../topology/exposures.ts';
 import type { Settings } from '../topology/settings.ts';
 import { unchanged } from '../topology/transaction.ts';
 
@@ -125,8 +125,9 @@ export async function createGateway(organisationId: string, payload: NewGateway)
 }
 
 /**
- * Change the gateway: `forbidden` or `not_found` when the write reaches no row, and its kind's refusal when a change to
- * its kind or settings leaves them unfit.
+ * Change the gateway: `forbidden` or `not_found` when the write reaches no row, its kind's refusal when a change to
+ * its kind or settings leaves them unfit, and `in_use` for a change to a singular kind while it holds more than one
+ * delivery.
  */
 export async function updateGateway(organisationId: string, gatewayId: string, changes: GatewayChanges) {
   const db = useDB();
@@ -158,6 +159,8 @@ export async function updateGateway(organisationId: string, gatewayId: string, c
   if (changes.kind !== undefined || changes.credentials !== undefined) {
     checkGatewayCredentials(row.kind, changes.credentials ?? null);
   }
+  // A kind with fewer places than the gateway already holds deliveries is refused.
+  if (changes.kind !== undefined) await checkGatewayHolds(row.id, row.kind);
   return row;
 }
 

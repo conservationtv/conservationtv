@@ -10,6 +10,7 @@ export {
   PreviewConnectSchema,
   PublishedRenditionSchema,
   PublisherConnectSchema,
+  RelayPageSchema,
   StatsConnectSchema,
   WatchConnectSchema,
   WatchedExposureSchema,
@@ -20,6 +21,7 @@ export {
   type PreviewConnect,
   type PublishedRendition,
   type PublisherConnect,
+  type RelayPage,
   type StatsConnect,
   type WatchConnect,
   type WatchedExposure

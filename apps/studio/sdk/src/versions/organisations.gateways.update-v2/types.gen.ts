@@ -84,6 +84,10 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdErrors = {
      */
     404: Error;
     /**
+     * The kind holds one delivery at a time, and the gateway holds more than one exposure or preview (`in_use`)
+     */
+    409: Error;
+    /**
      * The selected operation version is not served
      */
     412: Error;

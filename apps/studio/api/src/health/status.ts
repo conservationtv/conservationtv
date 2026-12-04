@@ -31,6 +31,11 @@ import type { Activity, Health } from './health.ts';
 // nothing and is probed by nothing, so neither it nor its streams' deliveries are set to report; nor is a forward that
 // is switched off, which its output's agent isn't sent. With nothing set to, silence is not a failure, and whatever was
 // last said is history: the subject is `off`, and says why.
+//
+// A pushed stream's delivery at a gateway no agent runs is published by whoever pushes it, a browser or an encoder, to
+// a relay on the internet: no agent delivers it, so having none does not switch it off. While nothing covers it (the
+// organisation has no active agent, or the relay publishes no stats, as an IRLrelays relay registered without its
+// stats URL), nothing can say how it is: it is `unknown`, and says why.
 
 /**
  * How a subject is doing, its upstream considered. `healthy`, `degraded` and `failing` are its own (`failing` is
@@ -131,7 +136,8 @@ export interface StatusInputs {
   channels: NamedInput[];
   states: StateInput[];
   /**
-   * The gateways whose relays publish stats (conservation.tv), where every exposure is covered by an agent of the
+   * The gateways whose relays publish stats (conservation.tv, and the organisation's own with a stats page: src/
+   * configuration/plan/helpers.ts, `selectStatsGatewayIds`), where every exposure is covered by an agent of the
    * organisation's while it has an active one. None when left out.
    */
   statsGatewayIds?: readonly string[];
@@ -149,6 +155,18 @@ interface Node {
   /** Why nothing is set to report about it, when nothing is: then it is off, whatever was last said of it. */
   unreported?: string;
 }
+
+/** A node as its status is worked out: with what is not said of it as it is returned. */
+interface PlacedNode extends Node {
+  /**
+   * Why nothing can say how it is, though it may well be there, when nothing can: then it is unknown, whatever was
+   * last said of it.
+   */
+  unwatched?: string;
+}
+
+/** Why a subject's silence says nothing of it, when it does not. */
+type Unheard = Pick<PlacedNode, 'unreported' | 'unwatched'>;
 
 /** A subject's status, and why. */
 export interface SubjectStatus extends Node {
@@ -210,11 +228,23 @@ export interface OrganisationStatus {
 }
 
 /**
- * A subject's own status, from its state: gone quiet is failing, whatever it last said, unless nothing is set to
- * report about it, which is off. Something still reporting is as it says, set to or not.
+ * What a subject is while nothing fresh is said of it and nothing is set to say: off, or unknown where nothing can.
+ * Undefined for one something is set to report about, or that is still reporting.
  */
-function ownStatus(state: StateInput | undefined, unreported: boolean): Status {
-  if (unreported && state?.freshness !== 'fresh') return 'off';
+function unheardStatus(state: StateInput | undefined, unheard: Unheard): Status | undefined {
+  if (state?.freshness === 'fresh') return undefined;
+  if (unheard.unreported !== undefined) return 'off';
+  return unheard.unwatched === undefined ? undefined : 'unknown';
+}
+
+/**
+ * A subject's own status, from its state: gone quiet is failing, whatever it last said, unless nothing is set to
+ * report about it, which is off, or nothing can, which is unknown. Something still reporting is as it says, set to or
+ * not.
+ */
+function ownStatus(state: StateInput | undefined, unheard: Unheard): Status {
+  const silent = unheardStatus(state, unheard);
+  if (silent !== undefined) return silent;
   if (state === undefined) return 'unknown';
   if (state.activity === 'off') return 'off';
   if (state.freshness === 'stale') return 'failing';
@@ -223,7 +253,7 @@ function ownStatus(state: StateInput | undefined, unreported: boolean): Status {
 
 /** Whether a subject is failing by its own state, whatever feeds it: reporting unhealthy, or gone quiet. */
 export function isFailing(state: StateInput | undefined): boolean {
-  return ownStatus(state, false) === 'failing';
+  return ownStatus(state, {}) === 'failing';
 }
 
 /** A stream as `streamOffline` judges it: its source, and its deliveries. */
@@ -253,10 +283,11 @@ const HEALTH_STATUS = {
 
 /**
  * Why a subject is as it is, in words: its findings that aren't healthy, that it has gone quiet, or why nothing is set
- * to report about it.
+ * to report about it, or can.
  */
-function reasonsOf(node: Node, state: StateInput | undefined, own: Status): string[] {
+function reasonsOf(node: PlacedNode, state: StateInput | undefined, own: Status): string[] {
   if (node.unreported !== undefined && state?.freshness !== 'fresh') return [node.unreported];
+  if (node.unwatched !== undefined && state?.freshness !== 'fresh') return [node.unwatched];
   if (state === undefined) return [];
   if (state.freshness === 'stale' && own === 'failing')
     return [`Stopped reporting: last heard from at ${state.observedAt.toISOString()}`];
@@ -328,25 +359,42 @@ function sourceNode(stream: StreamInput, { devices, cameras }: StatusInputs, pro
   return { subjectId: deviceSubject(source.id), kind, name: source.name, fedBy: [], unreported };
 }
 
+/** A delivery no agent is set to deliver, which an agent would have to: off. */
+const UNDELIVERED: Unheard = { unreported: 'No agent is set to deliver it' };
+
+/** A delivery whoever pushes its stream publishes, which nothing covers: unknown. */
+const UNWATCHED: Unheard = { unwatched: 'Nothing is set to report about it' };
+
+/**
+ * Whether whoever pushes the stream publishes this exposure of it, one with no upstream, rather than an agent: the
+ * stream has no source, and the exposure is pinned to no device, at a gateway no agent runs.
+ */
+function pushedTo(stream: StreamInput, exposure: ExposureInput, gateway: GatewayInput | undefined): boolean {
+  if (stream.sourceDeviceId !== null || exposure.publisherDeviceId !== null) return false;
+  return (gateway?.networkId ?? null) === null;
+}
+
 /** A stream's nodes: its source, then its exposures, each fed by its upstream, or the source without one. */
-function streamNodes(stream: StreamInput, inputs: StatusInputs): Node[] {
+function streamNodes(stream: StreamInput, inputs: StatusInputs): PlacedNode[] {
   const delivered = deliveredExposures(stream, inputs);
   const source = sourceNode(stream, inputs, delivered.size > 0);
   // A camera that is switched off feeds none of its stream's deliveries: nothing is asked to deliver them.
   const cameraOff =
     switchedOff(stream.sourceDeviceId, inputs.cameras) === undefined ? undefined : 'Its camera is switched off';
-  const exposures = stream.exposures.map((exposure): Node => {
+  const exposures = stream.exposures.map((exposure): PlacedNode => {
     // Named for its gateway; fed by its upstream when the stream has it, else by the source when there is one.
     const gateway = inputs.gateways.find(candidate => candidate.id === exposure.gatewayId);
     const upstream = stream.exposures.find(candidate => candidate.id === exposure.upstreamExposureId);
     const feeder = upstream === undefined ? source?.subjectId : exposureSubject(upstream.id);
-    return {
+    const node = {
       subjectId: exposureSubject(exposure.id),
       kind: `Delivery to ${gateway?.name ?? 'a gateway'}`,
       name: stream.name,
-      fedBy: feeder === undefined ? [] : [feeder],
-      unreported: cameraOff ?? (delivered.has(exposure.id) ? undefined : 'No agent is set to deliver it')
+      fedBy: feeder === undefined ? [] : [feeder]
     };
+    if (cameraOff !== undefined) return { ...node, unreported: cameraOff };
+    if (delivered.has(exposure.id)) return node;
+    return { ...node, ...(upstream === undefined && pushedTo(stream, exposure, gateway) ? UNWATCHED : UNDELIVERED) };
   });
   return source === undefined ? exposures : [source, ...exposures];
 }
@@ -417,8 +465,8 @@ function channelNode(channel: NamedInput, outputs: OutputInput[]): Node {
 }
 
 /** A node's status once what feeds it has settled. */
-function settled(node: Node, state: StateInput | undefined, feeders: SubjectStatus[]): SubjectStatus {
-  const own = ownStatus(state, node.unreported !== undefined);
+function settled(node: PlacedNode, state: StateInput | undefined, feeders: SubjectStatus[]): SubjectStatus {
+  const own = ownStatus(state, node);
   // Cut off: something feeds it, and all of it is down. Then whatever it says of itself is a consequence, so it is
   // affected rather than a failure of its own. Only what is switched off stays as it is, since it wasn't to be fed
   // anyway. Short of that, something degraded while what feeds it is in trouble too is degraded by that: it stays
@@ -429,8 +477,9 @@ function settled(node: Node, state: StateInput | undefined, feeders: SubjectStat
   const troubled = feeders.filter(feeder => TROUBLED[feeder.status]);
   const consequence = affected || (own === 'degraded' && troubled.length > 0);
   const roots = troubled.flatMap(feeder => (feeder.causedBy.length > 0 ? feeder.causedBy : [feeder.subjectId]));
+  const { unwatched: _unwatched, ...shown } = node;
   return {
-    ...node,
+    ...shown,
     ...stateFields(state),
     status: affected ? 'affected' : own,
     own,
@@ -449,7 +498,7 @@ function stateFields(state: StateInput | undefined): Pick<SubjectStatus, 'health
 /** Every node's status, failures flowing downstream: a node every one of whose feeders is down is affected by them. */
 function settle(nodes: Map<string, Node>, states: Map<string, StateInput>): Map<string, SubjectStatus> {
   const done = new Map<string, SubjectStatus>();
-  const visit = (node: Node, path: Set<string>): SubjectStatus => {
+  const visit = (node: PlacedNode, path: Set<string>): SubjectStatus => {
     // Each node settles once, its feeders first. A feeder that isn't among the nodes, or that loops back to one on
     // the way here, feeds nothing known, and is left out.
     const known = done.get(node.subjectId);
@@ -548,7 +597,7 @@ function placedSubjects(show: ShowInput, perStream: readonly StreamNodes[]): str
 /** A stream, and its nodes in the signal's path. */
 interface StreamNodes {
   stream: StreamInput;
-  nodes: Node[];
+  nodes: PlacedNode[];
 }
 
 /** The groups a subject is a cause of, each as what a problem affects. */

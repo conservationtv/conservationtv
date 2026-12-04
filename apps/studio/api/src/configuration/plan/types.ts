@@ -455,14 +455,27 @@ export const WatchedExposureSchema = z
 export type WatchedExposure = z.output<typeof WatchedExposureSchema>;
 
 /**
+ * An exposure an agent covers on a relay that answers with a stats page (src/gateways/provider.ts, `page`), such as an
+ * IRLrelays relay: the page to poll, a secret, and how it answers. The relay has the exposure while the page says
+ * something publishes to it.
+ */
+export const RelayPageSchema = z
+  .object({ exposureId: z.string(), format: z.literal('srt-live-server'), url: z.url() })
+  .meta({ id: 'RelayPage' });
+export type RelayPage = z.output<typeof RelayPageSchema>;
+
+/**
  * The `relays` runtime, from version 4: for an agent that covers some of its organisation's exposures on a gateway
  * whose relays publish stats (src/configuration/plan/helpers.ts, `selectRelayCoverage`), where to read those stats, and
  * each exposure it covers but does not publish. It reports what the relays carry of every exposure it covers, and
- * whether they have it: those it publishes from its `mediamtx` runtime's publishers, the others by watching them.
+ * whether they have it: those it publishes from its `mediamtx` runtime's publishers, the others by watching them, or,
+ * on a relay that answers with a stats page, by polling it (`pages`: absent with none, and not read by agents from
+ * before it).
  */
 export interface RelaysConfiguration {
   stats: StatsConnect[];
   watched: WatchedExposure[];
+  pages?: RelayPage[];
 }
 
 /**

@@ -1,7 +1,9 @@
+import { relayMetrics } from '@conservationtv/reports';
 import { z } from 'zod';
 import { ApiFailure } from '../errors.ts';
 import { selectGatewayCredentials } from '../services/gateways.ts';
 import { provider, type EncoderServer } from './provider.ts';
+import { reportedDeliveries } from './reported.ts';
 
 // An IRLrelays relay (https://irlrelays.com): a hosted relay a camera or bonded encoder publishes to (SRT, SRTLA, RTMP
 // or RIST), and that OBS, here an output's agent, reads by SRT. One relay carries one stream, so the gateway is
@@ -14,10 +16,12 @@ import { provider, type EncoderServer } from './provider.ts';
 //
 // What is live is what the relay's stats URL says. It answers as an SRT Live Server's stats page (NOALBS's
 // `SrtLiveServer` stream server, whichever protocol the relay is published by): `publishers`, by publisher, while
-// something publishes, and none while nothing does.
-
-/** How long the relay has to answer its stats, before it is taken not to be able to say. */
-const STATS_TIMEOUT_MS = 3_000;
+// something publishes, and none while nothing does. This API never asks it. A relay registered with one is a relay
+// that publishes stats, as conservation.tv's are: an agent of the organisation's covers each delivery there
+// (src/configuration/plan/helpers.ts, `selectRelayCoverage`), polls the page (`page`) and reports what it says, so its
+// health is judged as any relay's (src/health/exposure.ts), and it is live while that agent last said the relay has it
+// (`relay.announced`). A relay registered with no stats URL has nothing set to report about it: its deliveries are
+// unknown, here and to the status (src/health/status.ts).
 
 const INGEST = ['srt', 'srtla', 'rtmp', 'rist'] as const;
 const EGRESS = ['srt'] as const;
@@ -42,7 +46,7 @@ const IrlrelaysCredentialsSchema = z.strictObject({
   publish: PublishSchema,
   /** The OBS playback URL: where readers read the relay by SRT. */
   playback: urlWith('srt:'),
-  /** The private stats URL NOALBS reads, which says whether anything publishes to the relay: none to not ask. */
+  /** The private stats URL NOALBS reads, which says whether anything publishes to the relay: none to have none read. */
   stats: urlWith('https:').optional()
 });
 type IrlrelaysCredentials = z.output<typeof IrlrelaysCredentialsSchema>;
@@ -75,18 +79,6 @@ function encoderServers(publish: Publish): EncoderServer[] {
   return servers;
 }
 
-/** An SRT Live Server's stats page, as far as it is read: who publishes now. */
-const StatsSchema = z.looseObject({ publishers: z.record(z.string(), z.json()).nullish() });
-type Stats = z.output<typeof StatsSchema>;
-
-/** Whether anything publishes to the relay, by its stats page. Throws if it cannot say. */
-async function publishing(stats: string): Promise<boolean> {
-  const response = await fetch(stats, { signal: AbortSignal.timeout(STATS_TIMEOUT_MS) });
-  if (!response.ok) throw new Error(`The relay answered HTTP ${response.status} for its stats`);
-  const body: Stats = StatsSchema.parse(await response.json());
-  return Object.keys(body.publishers ?? {}).length > 0;
-}
-
 export const irlrelays = provider.organisation({
   name: 'IRLrelays',
   ingest: INGEST,
@@ -99,12 +91,12 @@ export const irlrelays = provider.organisation({
     const { publish } = await credentialsOf(request);
     return encoderServers(publish);
   },
-  live: async request => {
-    const { stats } = await credentialsOf(request);
-    if (stats === undefined) return Object.fromEntries(request.deliveryIds.map(id => [id, null]));
-    const live = await publishing(stats);
-    return Object.fromEntries(request.deliveryIds.map(id => [id, live]));
+  page: credentials => {
+    const parsed = IrlrelaysCredentialsSchema.safeParse(credentials);
+    if (!parsed.success || parsed.data.stats === undefined) return null;
+    return { format: 'srt-live-server', url: parsed.data.stats };
   },
+  live: request => reportedDeliveries(request.organisationId, request.deliveryIds, relayMetrics.announced),
   // The one place there is, whichever delivery asks: the relay holds only one.
   connect: async request => {
     const credentials = await credentialsOf(request);
