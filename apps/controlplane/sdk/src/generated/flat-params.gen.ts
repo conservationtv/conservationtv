@@ -2,8 +2,8 @@
 
 import * as z from 'zod';
 
-import type { GetHealthResponse, PostGrantsExchangeResponse } from './types.gen.js';
-import { PostGrantsExchangeBodySchema } from './zod.gen.js';
+import type { DeleteAdminApiConsumersByNamespaceResponse, DeleteAdminApiQuotasByNamespaceByOrganisationResponse, GetAdminApiConsumersResponse, GetAdminApiGrantsResponse, GetAdminApiIdentityResponse, GetAdminApiQuotasResponse, GetAdminApiRelaysResponse, GetAdminApiSessionsResponse, GetAdminApiUsageResponse, GetHealthResponse, GetQuotasResponse, GetSessionsResponse, GetUsageResponse, PatchAdminApiConsumersByNamespaceResponse, PostAdminApiGrantsByIdRevokeResponse, PostAdminApiGrantsRevokeResponse, PostGrantsExchangeResponse, PutAdminApiConsumersByNamespaceResponse, PutAdminApiQuotasByNamespaceByOrganisationResponse, PutQuotasByOrganisationResponse } from './types.gen.js';
+import { DeleteAdminApiConsumersByNamespacePathSchema, DeleteAdminApiQuotasByNamespaceByOrganisationPathSchema, GetAdminApiGrantsQuerySchema, GetAdminApiQuotasQuerySchema, GetAdminApiSessionsQuerySchema, GetAdminApiUsageQuerySchema, GetSessionsQuerySchema, GetUsageQuerySchema, PatchAdminApiConsumersByNamespaceBodySchema, PatchAdminApiConsumersByNamespacePathSchema, PostAdminApiGrantsByIdRevokePathSchema, PostAdminApiGrantsRevokeBodySchema, PostGrantsExchangeBodySchema, PutAdminApiConsumersByNamespaceBodySchema, PutAdminApiConsumersByNamespacePathSchema, PutAdminApiQuotasByNamespaceByOrganisationBodySchema, PutAdminApiQuotasByNamespaceByOrganisationPathSchema, PutQuotasByOrganisationBodySchema, PutQuotasByOrganisationPathSchema } from './zod.gen.js';
 
 export const HealthGetParamsSchema = z.object({});
 
@@ -13,27 +13,272 @@ export type HealthGetOutput = GetHealthResponse;
 
 export const GrantExchangeParamsSchema = z.object({
     subject: PostGrantsExchangeBodySchema.shape.subject.nonoptional().describe('Who the credentials are for, recorded for audit, such as `app:device:42`.'),
+    expires_in: PostGrantsExchangeBodySchema.shape.expires_in.nonoptional(),
     requested_capabilities: PostGrantsExchangeBodySchema.shape.requested_capabilities.nonoptional(),
-    expires_in: PostGrantsExchangeBodySchema.shape.expires_in.nonoptional()
+    location: PostGrantsExchangeBodySchema.shape.location.optional().describe('The holder\'s approximate position, in degrees, such as the Cloudflare edge\'s for their request.')
 });
 
 export type GrantExchangeParams = z.infer<typeof GrantExchangeParamsSchema>;
 
 export type GrantExchangeInput = {
     subject: string;
+    expires_in: number;
     requested_capabilities: {
         moq?: {
             root: string;
             publish: Array<'' | string>;
             subscribe: Array<'' | string>;
             stats?: boolean;
+            /**
+             * `publisher` sends media, `viewer` receives it, and `monitor` only checks briefly (what is announced). By default, a capability that may publish is a publisher and any other a viewer. Stats capabilities are always weighed as stats.
+             */
+            kind?: 'publisher' | 'viewer' | 'monitor';
         };
         iroh?: {
             endpoint_id: string;
             action: 'connect';
         };
     };
-    expires_in: number;
+    location?: {
+        latitude: number;
+        longitude: number;
+    };
 };
 
 export type GrantExchangeOutput = PostGrantsExchangeResponse;
+
+export const SessionListParamsSchema = z.object({
+    organisation: GetSessionsQuerySchema.shape.organisation.optional(),
+    limit: GetSessionsQuerySchema.shape.limit.optional()
+});
+
+export type SessionListParams = z.infer<typeof SessionListParamsSchema>;
+
+export type SessionListInput = {
+    organisation?: string;
+    limit?: number;
+};
+
+export type SessionListOutput = GetSessionsResponse;
+
+export const UsageGetParamsSchema = z.object({
+    organisation: GetUsageQuerySchema.shape.organisation.optional(),
+    month: GetUsageQuerySchema.shape.month.optional()
+});
+
+export type UsageGetParams = z.infer<typeof UsageGetParamsSchema>;
+
+export type UsageGetInput = {
+    organisation?: string;
+    month?: string;
+};
+
+export type UsageGetOutput = GetUsageResponse;
+
+export const QuotaGetParamsSchema = z.object({});
+
+export type QuotaGetParams = z.infer<typeof QuotaGetParamsSchema>;
+
+export type QuotaGetOutput = GetQuotasResponse;
+
+export const QuotaSetParamsSchema = z.object({
+    organisation: PutQuotasByOrganisationPathSchema.shape.organisation.nonoptional(),
+    max_sessions: PutQuotasByOrganisationBodySchema.shape.max_sessions.optional().describe('Publisher and viewer sessions open at once. Monitors and stats readers are not counted.'),
+    max_monthly_bytes: PutQuotasByOrganisationBodySchema.shape.max_monthly_bytes.optional().describe('Bytes sent and received in a calendar month (UTC): what ended sessions reported, and live ones are estimated to have moved.')
+});
+
+export type QuotaSetParams = z.infer<typeof QuotaSetParamsSchema>;
+
+export type QuotaSetInput = {
+    organisation: string;
+    max_sessions?: number | null;
+    max_monthly_bytes?: number | null;
+};
+
+export type QuotaSetOutput = PutQuotasByOrganisationResponse;
+
+export const AdminIdentityGetParamsSchema = z.object({});
+
+export type AdminIdentityGetParams = z.infer<typeof AdminIdentityGetParamsSchema>;
+
+export type AdminIdentityGetOutput = GetAdminApiIdentityResponse;
+
+export const AdminConsumerListParamsSchema = z.object({});
+
+export type AdminConsumerListParams = z.infer<typeof AdminConsumerListParamsSchema>;
+
+export type AdminConsumerListOutput = GetAdminApiConsumersResponse;
+
+export const AdminConsumerDeleteParamsSchema = z.object({
+    namespace: DeleteAdminApiConsumersByNamespacePathSchema.shape.namespace.nonoptional()
+});
+
+export type AdminConsumerDeleteParams = z.infer<typeof AdminConsumerDeleteParamsSchema>;
+
+export type AdminConsumerDeleteInput = {
+    namespace: string;
+};
+
+export type AdminConsumerDeleteOutput = DeleteAdminApiConsumersByNamespaceResponse;
+
+export const AdminConsumerUpdateParamsSchema = z.object({
+    namespace: PatchAdminApiConsumersByNamespacePathSchema.shape.namespace.nonoptional(),
+    suspended: PatchAdminApiConsumersByNamespaceBodySchema.shape.suspended.nonoptional()
+});
+
+export type AdminConsumerUpdateParams = z.infer<typeof AdminConsumerUpdateParamsSchema>;
+
+export type AdminConsumerUpdateInput = {
+    namespace: string;
+    suspended: boolean;
+};
+
+export type AdminConsumerUpdateOutput = PatchAdminApiConsumersByNamespaceResponse;
+
+export const AdminConsumerSetParamsSchema = z.object({
+    namespace: PutAdminApiConsumersByNamespacePathSchema.shape.namespace.nonoptional(),
+    token: PutAdminApiConsumersByNamespaceBodySchema.shape.token.nonoptional()
+});
+
+export type AdminConsumerSetParams = z.infer<typeof AdminConsumerSetParamsSchema>;
+
+export type AdminConsumerSetInput = {
+    namespace: string;
+    token: string;
+};
+
+export type AdminConsumerSetOutput = PutAdminApiConsumersByNamespaceResponse;
+
+export const AdminGrantListParamsSchema = z.object({
+    namespace: GetAdminApiGrantsQuerySchema.shape.namespace.optional(),
+    organisation: GetAdminApiGrantsQuerySchema.shape.organisation.optional(),
+    subject: GetAdminApiGrantsQuerySchema.shape.subject.optional(),
+    status: GetAdminApiGrantsQuerySchema.shape.status.optional(),
+    before: GetAdminApiGrantsQuerySchema.shape.before.optional(),
+    limit: GetAdminApiGrantsQuerySchema.shape.limit.optional()
+});
+
+export type AdminGrantListParams = z.infer<typeof AdminGrantListParamsSchema>;
+
+export type AdminGrantListInput = {
+    namespace?: string;
+    organisation?: string;
+    subject?: string;
+    status?: 'active' | 'revoked' | 'expired' | 'all';
+    before?: string;
+    limit?: number;
+};
+
+export type AdminGrantListOutput = GetAdminApiGrantsResponse;
+
+export const AdminGrantRevokeParamsSchema = z.object({
+    id: PostAdminApiGrantsByIdRevokePathSchema.shape.id.nonoptional()
+});
+
+export type AdminGrantRevokeParams = z.infer<typeof AdminGrantRevokeParamsSchema>;
+
+export type AdminGrantRevokeInput = {
+    id: string;
+};
+
+export type AdminGrantRevokeOutput = PostAdminApiGrantsByIdRevokeResponse;
+
+export const AdminGrantRevokeMatchingParamsSchema = z.object({
+    namespace: PostAdminApiGrantsRevokeBodySchema.shape.namespace.nonoptional(),
+    organisation: PostAdminApiGrantsRevokeBodySchema.shape.organisation.optional(),
+    subject: PostAdminApiGrantsRevokeBodySchema.shape.subject.optional()
+});
+
+export type AdminGrantRevokeMatchingParams = z.infer<typeof AdminGrantRevokeMatchingParamsSchema>;
+
+export type AdminGrantRevokeMatchingInput = {
+    namespace: string;
+    organisation?: string;
+    subject?: string;
+};
+
+export type AdminGrantRevokeMatchingOutput = PostAdminApiGrantsRevokeResponse;
+
+export const AdminSessionListParamsSchema = z.object({
+    namespace: GetAdminApiSessionsQuerySchema.shape.namespace.optional(),
+    organisation: GetAdminApiSessionsQuerySchema.shape.organisation.optional(),
+    node: GetAdminApiSessionsQuerySchema.shape.node.optional(),
+    limit: GetAdminApiSessionsQuerySchema.shape.limit.optional()
+});
+
+export type AdminSessionListParams = z.infer<typeof AdminSessionListParamsSchema>;
+
+export type AdminSessionListInput = {
+    namespace?: string;
+    organisation?: string;
+    node?: string;
+    limit?: number;
+};
+
+export type AdminSessionListOutput = GetAdminApiSessionsResponse;
+
+export const AdminUsageGetParamsSchema = z.object({
+    namespace: GetAdminApiUsageQuerySchema.shape.namespace.optional(),
+    organisation: GetAdminApiUsageQuerySchema.shape.organisation.optional(),
+    month: GetAdminApiUsageQuerySchema.shape.month.optional()
+});
+
+export type AdminUsageGetParams = z.infer<typeof AdminUsageGetParamsSchema>;
+
+export type AdminUsageGetInput = {
+    namespace?: string;
+    organisation?: string;
+    month?: string;
+};
+
+export type AdminUsageGetOutput = GetAdminApiUsageResponse;
+
+export const AdminQuotaListParamsSchema = z.object({
+    namespace: GetAdminApiQuotasQuerySchema.shape.namespace.optional()
+});
+
+export type AdminQuotaListParams = z.infer<typeof AdminQuotaListParamsSchema>;
+
+export type AdminQuotaListInput = {
+    namespace?: string;
+};
+
+export type AdminQuotaListOutput = GetAdminApiQuotasResponse;
+
+export const AdminQuotaDeleteParamsSchema = z.object({
+    namespace: DeleteAdminApiQuotasByNamespaceByOrganisationPathSchema.shape.namespace.nonoptional(),
+    organisation: DeleteAdminApiQuotasByNamespaceByOrganisationPathSchema.shape.organisation.nonoptional()
+});
+
+export type AdminQuotaDeleteParams = z.infer<typeof AdminQuotaDeleteParamsSchema>;
+
+export type AdminQuotaDeleteInput = {
+    namespace: string;
+    organisation: string;
+};
+
+export type AdminQuotaDeleteOutput = DeleteAdminApiQuotasByNamespaceByOrganisationResponse;
+
+export const AdminQuotaSetParamsSchema = z.object({
+    namespace: PutAdminApiQuotasByNamespaceByOrganisationPathSchema.shape.namespace.nonoptional(),
+    organisation: PutAdminApiQuotasByNamespaceByOrganisationPathSchema.shape.organisation.nonoptional(),
+    max_sessions: PutAdminApiQuotasByNamespaceByOrganisationBodySchema.shape.max_sessions.optional().describe('Publisher and viewer sessions open at once. Monitors and stats readers are not counted.'),
+    max_monthly_bytes: PutAdminApiQuotasByNamespaceByOrganisationBodySchema.shape.max_monthly_bytes.optional().describe('Bytes sent and received in a calendar month (UTC): what ended sessions reported, and live ones are estimated to have moved.')
+});
+
+export type AdminQuotaSetParams = z.infer<typeof AdminQuotaSetParamsSchema>;
+
+export type AdminQuotaSetInput = {
+    namespace: string;
+    organisation: string;
+    max_sessions?: number | null;
+    max_monthly_bytes?: number | null;
+};
+
+export type AdminQuotaSetOutput = PutAdminApiQuotasByNamespaceByOrganisationResponse;
+
+export const AdminRelayListParamsSchema = z.object({});
+
+export type AdminRelayListParams = z.infer<typeof AdminRelayListParamsSchema>;
+
+export type AdminRelayListOutput = GetAdminApiRelaysResponse;

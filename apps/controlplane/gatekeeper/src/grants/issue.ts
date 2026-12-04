@@ -1,4 +1,4 @@
-import type { Database } from '../db/client.ts';
+import type { Transaction } from '../db/client.ts';
 import { grants, irohLeases } from '../db/schema.ts';
 import { useEnvironment } from '../env/env.ts';
 import { useConsumer } from './consumer.ts';
@@ -6,10 +6,19 @@ import { newId } from '../ids.ts';
 import { signMoqToken } from '../moq/tokens.ts';
 import { type Grant, type IrohRequest, type MoqRequest, PROTOCOL_MAX_LIFETIME_SECONDS } from './grant.ts';
 import { STATS_PREFIX } from './identifiers.ts';
+import type { MoqRelay } from '../env/config.ts';
+import { GatekeeperError } from '../errors.ts';
+import { moment } from '../placement/load.ts';
+import { placeCredential } from '../placement/place.ts';
+import { kindOf, type SessionKind, weightOf } from '../placement/weights.ts';
+import { quotaBreach } from '../tenants/quotas.ts';
+import { tenantOf, type Tenant } from '../tenants/tenant.ts';
 
 export interface MoqCredential {
-  /** The relay to dial. Any relay in the cluster admits the token, since each asks gatekeeper. */
+  /** The relay to dial: the nearest with room for it. Any relay in the cluster admits the token, since each asks gatekeeper. */
   relay: string;
+  /** The relay's node, as gatekeeper's records and the relays' stats name it. */
+  node: string;
   /** The root to dial: the requested root beneath the consumer's namespace. */
   root: string;
   /** A control-plane-signed moq-relay token. Treat it as a secret. */
@@ -38,8 +47,6 @@ export interface GrantExchangeResult {
   credentials: Credentials;
 }
 
-type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
-
 interface Issuance {
   grant: Grant;
   grantId: string;
@@ -67,8 +74,13 @@ async function leaseEndpoint(tx: Transaction, issuance: Issuance, iroh: IrohRequ
   return { relay, endpoint_id: iroh.endpoint_id, lease_id: leaseId, expires_at: timestamp(issuance.expiresAt) };
 }
 
-/** A token for `root`, the requested root beneath the consumer's namespace. */
-async function moqCredential(issuance: Issuance, moq: MoqRequest, root: string): Promise<MoqCredential> {
+/** A token for `root`, the requested root beneath the consumer's namespace, on the relay it was placed on. */
+async function moqCredential(
+  issuance: Issuance,
+  moq: MoqRequest,
+  root: string,
+  relay: MoqRelay
+): Promise<MoqCredential> {
   const token = await signMoqToken({
     grantId: issuance.grantId,
     root,
@@ -77,8 +89,7 @@ async function moqCredential(issuance: Issuance, moq: MoqRequest, root: string):
     issuedAt: issuance.issuedAt.getTime() / 1000,
     expiresAt: issuance.expiresAt.getTime() / 1000
   });
-  const relay = useEnvironment().variables.MOQ_RELAY_URL;
-  return { relay, root, token, expires_at: timestamp(issuance.expiresAt) };
+  return { relay: relay.url, node: relay.node, root, token, expires_at: timestamp(issuance.expiresAt) };
 }
 
 /** The relay root a MoQ capability is for: its root beneath the consumer's namespace, or the stats published for it. */
@@ -87,34 +98,84 @@ function moqRootOf(namespace: string, moq: MoqRequest): string {
   return moq.stats ? `${STATS_PREFIX}/${root}` : root;
 }
 
-/** The grant audit record, the MoQ token and the Iroh lease succeed or fail together. */
-export async function issueCredentials(grant: Grant): Promise<GrantExchangeResult> {
+/** What the exchange checks of a MoQ capability before placing it: its tenant's quotas, from version 2. */
+export interface IssueOptions {
+  enforceQuotas: boolean;
+}
+
+/** A MoQ capability placed on a relay: its root beneath the namespace, its tenant, and what its sessions weigh. */
+interface PlacedMoq {
+  request: MoqRequest;
+  root: string;
+  tenant: Tenant | undefined;
+  kind: SessionKind;
+  weightKbps: number;
+  relay: MoqRelay;
+}
+
+/**
+ * Check a MoQ capability's tenant against its quotas (from version 2), then place it on a relay. Consumers sharing the
+ * relays may ask for the same root; each gets its own beneath its namespace. Stats for it are where the relays publish
+ * them, grouped by the namespace and the root's first segment (packages/fleet's relayApp).
+ */
+async function placeMoq(tx: Transaction, grant: Grant, options: IssueOptions): Promise<PlacedMoq | undefined> {
+  const request = grant.requested_capabilities.moq;
+  if (request === undefined) return undefined;
+  const root = moqRootOf(useConsumer().namespace, request);
+  const tenant = tenantOf(root);
+  const kind = kindOf(request);
+  const weightKbps = weightOf(kind);
+  if (options.enforceQuotas && tenant !== undefined) {
+    const breach = await quotaBreach(tx, tenant, kind, moment());
+    if (breach !== undefined) throw new GatekeeperError('quota_exceeded', { cause: `Over its ${breach} quota` });
+  }
+  const tenantPrefix = tenant && `${tenant.namespace}/${tenant.organisation}/`;
+  const relay = await placeCredential(tx, { root, tenantPrefix, kind, weightKbps, location: grant.location });
+  return { request, root, tenant, kind, weightKbps, relay };
+}
+
+/** What the grant audit record keeps of a placed MoQ capability, reserving its weight on its relay until then. */
+function moqColumns(moq: PlacedMoq, reservedUntil: Date) {
+  return {
+    organisation: moq.tenant?.organisation,
+    moqRoot: moq.root,
+    moqPublish: moq.request.publish,
+    moqSubscribe: moq.request.subscribe,
+    moqKind: moq.kind,
+    moqWeightKbps: moq.weightKbps,
+    moqNode: moq.relay.node,
+    moqReservedUntil: reservedUntil
+  };
+}
+
+/**
+ * The grant audit record, the MoQ token (placed on a relay, whose headroom it reserves until a session of it
+ * connects) and the Iroh lease succeed or fail together.
+ */
+export async function issueCredentials(grant: Grant, options: IssueOptions): Promise<GrantExchangeResult> {
   const environment = useEnvironment();
   const consumer = useConsumer();
   const now = Math.floor(environment.clock() / 1000) * 1000;
   const issuedAt = new Date(now);
   const expiresAt = new Date(now + lifetimeSeconds(grant) * 1000);
-  const { moq, iroh } = grant.requested_capabilities;
-  // Consumers sharing the relays may ask for the same root; each gets its own beneath its namespace. Stats for it are
-  // where the relays publish them, grouped by the namespace and the root's first segment (packages/fleet's relayApp).
-  const moqRoot = moq && moqRootOf(consumer.namespace, moq);
+  const { iroh } = grant.requested_capabilities;
   const issuance = { grant, grantId: newId('grt', now), issuedAt, expiresAt };
+  const reservedUntil = new Date(now + environment.variables.MOQ_RESERVATION_SECONDS * 1000);
   const db = await environment.database();
   return db.transaction(async tx => {
+    const moq = await placeMoq(tx, grant, options);
     // The audit record first, as the lease references it; each requested capability then adds its own credential.
     await tx.insert(grants).values({
       id: issuance.grantId,
       namespace: consumer.namespace,
       subject: grant.subject,
-      moqRoot,
-      moqPublish: moq?.publish,
-      moqSubscribe: moq?.subscribe,
       irohEndpointId: iroh?.endpoint_id,
       issuedAt,
-      expiresAt
+      expiresAt,
+      ...(moq && moqColumns(moq, reservedUntil))
     });
     const credentials: Credentials = {};
-    if (moq && moqRoot) credentials.moq = await moqCredential(issuance, moq, moqRoot);
+    if (moq) credentials.moq = await moqCredential(issuance, moq.request, moq.root, moq.relay);
     if (iroh) credentials.iroh = await leaseEndpoint(tx, issuance, iroh);
     return {
       grant_id: issuance.grantId,

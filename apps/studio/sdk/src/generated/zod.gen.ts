@@ -146,6 +146,11 @@ export const DeviceSchema = z.object({
 
 export const CameraSchema = z.object({
     id: z.string(),
+    state: z.enum([
+        'enabled',
+        'locked',
+        'disabled'
+    ]),
     settings: z.union([
         z.object({
             driver: z.literal('axis'),
@@ -157,11 +162,6 @@ export const CameraSchema = z.object({
             driver: z.literal('rtsp'),
             url: z.string()
         })
-    ]),
-    state: z.enum([
-        'enabled',
-        'locked',
-        'disabled'
     ]),
     aliases: z.array(z.string()),
     device: z.object({
@@ -903,10 +903,10 @@ export const ShowSchema = z.object({
         code: z.string().nullable(),
         source: z.enum(['camera', 'pushed']),
         state: z.enum([
+            'live',
             'locked',
             'disabled',
             'ready',
-            'live',
             'undelivered'
         ])
     })),
@@ -1745,6 +1745,11 @@ export const GetOrganisationsByIdCamerasPathSchema = z.object({
 export const GetOrganisationsByIdCamerasResponseSchema = z.object({
     cameras: z.array(z.object({
         id: z.string(),
+        state: z.enum([
+            'enabled',
+            'locked',
+            'disabled'
+        ]),
         settings: z.union([
             z.object({
                 driver: z.literal('axis'),
@@ -1756,11 +1761,6 @@ export const GetOrganisationsByIdCamerasResponseSchema = z.object({
                 driver: z.literal('rtsp'),
                 url: z.string()
             })
-        ]),
-        state: z.enum([
-            'enabled',
-            'locked',
-            'disabled'
         ]),
         aliases: z.array(z.string()),
         device: z.object({
@@ -3290,10 +3290,10 @@ export const PostOrganisationsByIdShowsByShowIdLineupAddResponseSchema = z.objec
         code: z.string().nullable(),
         source: z.enum(['camera', 'pushed']),
         state: z.enum([
+            'live',
             'locked',
             'disabled',
             'ready',
-            'live',
             'undelivered'
         ])
     }))
@@ -3346,10 +3346,10 @@ export const PostOrganisationsByIdShowsByShowIdLineupRemoveResponseSchema = z.ob
         code: z.string().nullable(),
         source: z.enum(['camera', 'pushed']),
         state: z.enum([
+            'live',
             'locked',
             'disabled',
             'ready',
-            'live',
             'undelivered'
         ])
     }))

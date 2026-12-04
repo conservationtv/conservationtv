@@ -1,5 +1,5 @@
 import { connect, drizzle, type Connection, type PostgresDatabase } from 'drizzle-orm/postgres';
-import { GrantError } from '../errors.ts';
+import { GatekeeperError } from '../errors.ts';
 
 export type Database = PostgresDatabase;
 
@@ -19,7 +19,7 @@ export function connectLazily(connectionString: string): DatabaseConnection {
     try {
       return await connect(connectionString);
     } catch (error) {
-      throw new GrantError('relay_unavailable', { cause: error });
+      throw new GatekeeperError('relay_unavailable', { cause: error });
     }
   };
   return {
@@ -34,3 +34,9 @@ export function connectLazily(connectionString: string): DatabaseConnection {
     }
   };
 }
+
+/** A transaction, as `Database['transaction']` hands its callback. */
+export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+
+/** Anything queries run on: the request's connection, or a transaction on it. */
+export type Queryable = Database | Transaction;

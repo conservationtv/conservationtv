@@ -135,6 +135,7 @@ export type Device = {
 
 export type Camera = {
     id: string;
+    state: 'enabled' | 'locked' | 'disabled';
     settings: {
         driver: 'axis';
         host: string;
@@ -144,7 +145,6 @@ export type Camera = {
         driver: 'rtsp';
         url: string;
     };
-    state: 'enabled' | 'locked' | 'disabled';
     aliases: Array<string>;
     device: {
         name: string;
@@ -757,7 +757,7 @@ export type Show = {
         name: string;
         code: string | null;
         source: 'camera' | 'pushed';
-        state: 'locked' | 'disabled' | 'ready' | 'live' | 'undelivered';
+        state: 'live' | 'locked' | 'disabled' | 'ready' | 'undelivered';
     }>;
     takeoverMix: {
         streamId: string;
@@ -2652,6 +2652,7 @@ export type GetOrganisationsByIdCamerasResponses = {
     200: {
         cameras: Array<{
             id: string;
+            state: 'enabled' | 'locked' | 'disabled';
             settings: {
                 driver: 'axis';
                 host: string;
@@ -2661,7 +2662,6 @@ export type GetOrganisationsByIdCamerasResponses = {
                 driver: 'rtsp';
                 url: string;
             };
-            state: 'enabled' | 'locked' | 'disabled';
             aliases: Array<string>;
             device: {
                 name: string;
@@ -6521,7 +6521,7 @@ export type PostOrganisationsByIdShowsByShowIdLineupAddResponses = {
             name: string;
             code: string | null;
             source: 'camera' | 'pushed';
-            state: 'locked' | 'disabled' | 'ready' | 'live' | 'undelivered';
+            state: 'live' | 'locked' | 'disabled' | 'ready' | 'undelivered';
         }>;
     };
 };
@@ -6613,7 +6613,7 @@ export type PostOrganisationsByIdShowsByShowIdLineupRemoveResponses = {
             name: string;
             code: string | null;
             source: 'camera' | 'pushed';
-            state: 'locked' | 'disabled' | 'ready' | 'live' | 'undelivered';
+            state: 'live' | 'locked' | 'disabled' | 'ready' | 'undelivered';
         }>;
     };
 };

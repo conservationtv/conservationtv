@@ -25,10 +25,10 @@ export const ShowSchema = z.object({
         code: z.string().nullable(),
         source: z.enum(['camera', 'pushed']),
         state: z.enum([
+            'live',
             'locked',
             'disabled',
             'ready',
-            'live',
             'undelivered'
         ])
     })),

@@ -13,6 +13,12 @@ the generated SDK (`@conservationtv/controlplane-sdk`), and the relays call back
 - **moq-relay** (`moq-relay.test.ts`): sessions over the relay's HTTP routes (`/announced`), each admitted or refused
   by gatekeeper's moq-auth callout; two real relays also connect using static peers and an opaque token file, testing both correct and incorrect secrets.
   The peer test uses fleet's production TOML renderer and a temporary server certificate/CA in place of public ACME.
+- **a cluster of three moq-relays** (`moq-cluster.test.ts`): fleet's production TOML in a full mesh, with real MoQ
+  clients (the moq CLI, `moqdev/moq:0.14.3`, as publishers and viewers over WebTransport) and gatekeeper configured
+  with each relay's position and a small capacity, so its budgets are reached in a handful of sessions: nearest
+  placement, viewers joining their publisher's relay, spilling to the next nearest, refusal at connect over a hard
+  budget, a paused relay passed over as silent and returned to, usage from QUIC end events, and a lowered quota
+  closing the newest session at revalidation. `MOQ_TEST_LOGS=1` prints the relays' logs.
 - **iroh-relay** (`iroh-relay.test.ts`): real iroh endpoints (`@number0/iroh`) homing on the relay, admitted only while
   gatekeeper holds a lease for them.
 
@@ -23,7 +29,8 @@ and `renderIrohRelayToml()`, with TLS/QUIC disabled and the HTTP listener expose
 local containers. The callback token uses the production `IROH_RELAY_HTTP_BEARER_TOKEN`
 environment variable. The test script builds fleet before running the suites.
 
-The MoQ peer handshake is real server-authenticated TLS, with no client certificate. MoQ relays carry the gatekeeper
+Peer relays are waited on by their public HTTPS `/health`: moq-relay 0.17.18's internal listener answers only
+requests for its own address. The MoQ peer handshake is real server-authenticated TLS, with no client certificate. MoQ relays carry the gatekeeper
 relay key in their auth URL built by fleet's `moqAuthUrl()`, so the real relay sends it as HTTP Basic credentials; a
 relay with the wrong key is refused. Certificate generation is local and temporary, and all generated files are
 removed when the peer test finishes.

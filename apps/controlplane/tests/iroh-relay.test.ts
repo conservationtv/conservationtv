@@ -1,4 +1,4 @@
-import type { Grant } from '@conservationtv/controlplane-sdk';
+import type { GrantExchangeV1Output as Grant } from '@conservationtv/controlplane-sdk/versions';
 import { exampleGrant, grants, RELAY_TOKEN } from '@conservationtv/gatekeeper/testing';
 import { Endpoint, presetMinimal, RelayMode, SecretKey } from '@number0/iroh';
 import { eq } from 'drizzle-orm';

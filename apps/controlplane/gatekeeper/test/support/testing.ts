@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 // The `@conservationtv/gatekeeper/testing` entry point: what suites outside this package (the controlplane end-to-end
 // tests) need to run the built Worker with test deployment inputs. Not part of the deployed worker.
 export { grants } from '../../src/db/schema.ts';
@@ -15,4 +16,4 @@ export {
 } from './harness.ts';
 
 /** Drizzle migrations, for suites that create their own database. */
-export const MIGRATIONS_FOLDER = new URL('../../drizzle', import.meta.url).pathname;
+export const MIGRATIONS_FOLDER = fileURLToPath(new URL('../../drizzle', import.meta.url));

@@ -136,7 +136,12 @@ const showRules = {
 } as const;
 
 /** The React apps and the components they share. */
-const reactFiles = ['apps/studio/web/**/*.{ts,tsx}', 'packages/ui/**/*.{ts,tsx}', 'tools/review/src/app/**/*.{ts,tsx}'];
+const reactFiles = [
+  'apps/studio/web/**/*.{ts,tsx}',
+  'apps/controlplane/admin/**/*.{ts,tsx}',
+  'packages/ui/**/*.{ts,tsx}',
+  'tools/review/src/app/**/*.{ts,tsx}'
+];
 
 /**
  * React Router route modules export these alongside the component; the framework handles them for Fast Refresh, so
@@ -195,7 +200,10 @@ export default defineConfig({
   rules: houseRules,
   overrides: [
     // Before the vendored files' override, which switches house rules off again for the copied-in shadcn code.
-    { files: ['apps/studio/web/src/**/*.{ts,tsx}'], rules: studioWebDataRules },
+    {
+      files: ['apps/studio/web/src/**/*.{ts,tsx}', 'apps/controlplane/admin/src/**/*.{ts,tsx}'],
+      rules: studioWebDataRules
+    },
     { files: vendoredFiles, rules: withoutHouseRules },
     { files: ['**/*.show.tsx'], rules: showRules },
     {

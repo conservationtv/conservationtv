@@ -2,6 +2,7 @@ import { HttpError, type Client, type Grant } from '@conservationtv/controlplane
 import { ApiFailure, type ApiFailureCode } from '../errors.ts';
 import type { AuthenticatedDevice } from '../middleware/device.ts';
 import { useEnvironment } from '../env/env.ts';
+import { callerLocation } from '../requests/record.ts';
 
 // Credentials from gatekeeper, which names the relays and admits callers to them. Gatekeeper trusts this API as its
 // environment's consumer, by GATEKEEPER_TOKEN, and each credential names the relay it is for.
@@ -11,6 +12,8 @@ import { useEnvironment } from '../env/env.ts';
 //   issuing it is enough.
 //
 //   MoQ tokens: its MoQ relay admits a connection by a token scoped to a path (src/gateways/conservationtv.ts).
+//   Gatekeeper places each on the relay nearest the caller (the edge's position for the request) with room for what
+//   its sessions carry, and refuses one when the organisation, the path's first segment, is over a quota it keeps.
 
 /**
  * How long a lease admits the endpoint. The relay checks only on connect: a connected endpoint outlives its lease, but
@@ -18,20 +21,33 @@ import { useEnvironment } from '../env/env.ts';
  */
 const LEASE_LIFETIME_SECONDS = 3_600;
 
-type GrantRequest = Parameters<Client['grants']['exchange']['v1']>[0];
+type GrantRequest = Parameters<Client['grants']['exchange']['v2']>[0];
+
+/** What a MoQ credential's sessions carry, which gatekeeper weighs against its relays' budgets. */
+type MoqKind = NonNullable<NonNullable<GrantRequest['requested_capabilities']['moq']>['kind']>;
+
+/** Gatekeeper's refusals of what was asked for, rather than failures: an endpoint it denies, or a quota. */
+const REFUSALS = new Set(['invalid_endpoint_id', 'quota_exceeded']);
+
+/** Whether gatekeeper refused what was asked for, rather than failing. */
+const isRefusal = (error: Error) => error instanceof HttpError && REFUSALS.has(error.code ?? '');
 
 /**
- * Exchange a grant. `forbidden` if gatekeeper will not admit what was asked for (an endpoint it denies); `unavailable`
- * for any other failure, which is gatekeeper's or this API's, never the caller's.
+ * Exchange a grant, placed near the caller where the edge says where they are. `forbidden` if gatekeeper will not
+ * admit what was asked for (an endpoint it denies, or the organisation over a quota); `unavailable` for any other
+ * failure, which is gatekeeper's or this API's, never the caller's, including every relay being at its limit, which
+ * passes once sessions end.
  */
-async function exchange(request: GrantRequest, unavailable: ApiFailureCode): Promise<Grant> {
+async function exchange(grant: GrantRequest, unavailable: ApiFailureCode): Promise<Grant> {
   const environment = useEnvironment();
+  const location = callerLocation();
+  // Without a position from the edge, gatekeeper places by load alone.
+  const request: GrantRequest = location === undefined ? grant : { ...grant, location };
   try {
     const client = await environment.gatekeeper.client();
-    const result = await client.grants.exchange.v1(request);
+    const result = await client.grants.exchange.v2(request);
     if (!(result instanceof Error)) return result;
-    const refused = result instanceof HttpError && result.code === 'invalid_endpoint_id';
-    throw new ApiFailure(refused ? 'forbidden' : unavailable, { cause: result });
+    throw new ApiFailure(isRefusal(result) ? 'forbidden' : unavailable, { cause: result });
   } catch (cause) {
     // The ApiFailure thrown above passes through; anything else is gatekeeper being unreachable.
     if (cause instanceof ApiFailure) throw cause;
@@ -63,14 +79,15 @@ export async function leaseEndpoint(device: AuthenticatedDevice) {
 }
 
 /**
- * A MoQ token for the subject at the path: to subscribe to everything under it, and to publish there too when it
- * publishes, which reads back what it publishes to see the relay has it. The one token covers every broadcast under
+ * A MoQ token for the subject at the path: to subscribe to everything under it, and to publish there too when it is a
+ * publisher, which reads back what it publishes to see the relay has it. A `monitor` only checks, briefly. The one token covers every broadcast under
  * the path, whatever sizes of picture they carry. `gateway_unavailable` if it cannot be had.
  */
-export async function moqToken(subject: string, path: string, publish: boolean, lifetimeSeconds: number) {
+export async function moqToken(subject: string, path: string, kind: MoqKind, lifetimeSeconds: number) {
+  const publish = kind === 'publisher';
   const request: GrantRequest = {
     subject,
-    requested_capabilities: { moq: { root: path, publish: publish ? [''] : [], subscribe: [''] } },
+    requested_capabilities: { moq: { root: path, publish: publish ? [''] : [], subscribe: [''], kind } },
     expires_in: lifetimeSeconds
   };
   const result = await exchange(request, 'gateway_unavailable');

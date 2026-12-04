@@ -515,6 +515,14 @@
           "id": {
             "type": "string"
           },
+          "state": {
+            "type": "string",
+            "enum": [
+              "enabled",
+              "locked",
+              "disabled"
+            ]
+          },
           "settings": {
             "anyOf": [
               {
@@ -559,14 +567,6 @@
                   "url"
                 ]
               }
-            ]
-          },
-          "state": {
-            "type": "string",
-            "enum": [
-              "enabled",
-              "locked",
-              "disabled"
             ]
           },
           "aliases": {
@@ -679,8 +679,8 @@
         },
         "required": [
           "id",
-          "settings",
           "state",
+          "settings",
           "aliases",
           "device",
           "presets"
@@ -3597,10 +3597,10 @@
                 "state": {
                   "type": "string",
                   "enum": [
+                    "live",
                     "locked",
                     "disabled",
                     "ready",
-                    "live",
                     "undelivered"
                   ]
                 }
@@ -8223,6 +8223,14 @@
                           "id": {
                             "type": "string"
                           },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "enabled",
+                              "locked",
+                              "disabled"
+                            ]
+                          },
                           "settings": {
                             "anyOf": [
                               {
@@ -8267,14 +8275,6 @@
                                   "url"
                                 ]
                               }
-                            ]
-                          },
-                          "state": {
-                            "type": "string",
-                            "enum": [
-                              "enabled",
-                              "locked",
-                              "disabled"
                             ]
                           },
                           "aliases": {
@@ -8387,8 +8387,8 @@
                         },
                         "required": [
                           "id",
-                          "settings",
                           "state",
+                          "settings",
                           "aliases",
                           "device",
                           "presets"
@@ -17057,10 +17057,10 @@
                           "state": {
                             "type": "string",
                             "enum": [
+                              "live",
                               "locked",
                               "disabled",
                               "ready",
-                              "live",
                               "undelivered"
                             ]
                           }
@@ -17327,10 +17327,10 @@
                           "state": {
                             "type": "string",
                             "enum": [
+                              "live",
                               "locked",
                               "disabled",
                               "ready",
-                              "live",
                               "undelivered"
                             ]
                           }
@@ -29913,6 +29913,14 @@
                     "id": {
                       "type": "string"
                     },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "enabled",
+                        "locked",
+                        "disabled"
+                      ]
+                    },
                     "settings": {
                       "anyOf": [
                         {
@@ -29958,21 +29966,13 @@
                           ]
                         }
                       ]
-                    },
-                    "state": {
-                      "type": "string",
-                      "enum": [
-                        "enabled",
-                        "locked",
-                        "disabled"
-                      ]
                     }
                   },
                   "required": [
                     "device",
                     "id",
-                    "settings",
-                    "state"
+                    "state",
+                    "settings"
                   ]
                 }
               }
@@ -30116,6 +30116,14 @@
                     "id": {
                       "type": "string"
                     },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "enabled",
+                        "locked",
+                        "disabled"
+                      ]
+                    },
                     "settings": {
                       "anyOf": [
                         {
@@ -30160,14 +30168,6 @@
                             "url"
                           ]
                         }
-                      ]
-                    },
-                    "state": {
-                      "type": "string",
-                      "enum": [
-                        "enabled",
-                        "locked",
-                        "disabled"
                       ]
                     },
                     "aliases": {
@@ -30280,8 +30280,8 @@
                   },
                   "required": [
                     "id",
-                    "settings",
                     "state",
+                    "settings",
                     "aliases",
                     "device",
                     "presets"
@@ -30473,6 +30473,14 @@
               "id": {
                 "type": "string"
               },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "enabled",
+                  "locked",
+                  "disabled"
+                ]
+              },
               "settings": {
                 "anyOf": [
                   {
@@ -30518,21 +30526,13 @@
                     ]
                   }
                 ]
-              },
-              "state": {
-                "type": "string",
-                "enum": [
-                  "enabled",
-                  "locked",
-                  "disabled"
-                ]
               }
             },
             "required": [
               "device",
               "id",
-              "settings",
-              "state"
+              "state",
+              "settings"
             ]
           }
         }
@@ -30807,6 +30807,14 @@
               "id": {
                 "type": "string"
               },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "enabled",
+                  "locked",
+                  "disabled"
+                ]
+              },
               "settings": {
                 "anyOf": [
                   {
@@ -30851,14 +30859,6 @@
                       "url"
                     ]
                   }
-                ]
-              },
-              "state": {
-                "type": "string",
-                "enum": [
-                  "enabled",
-                  "locked",
-                  "disabled"
                 ]
               },
               "aliases": {
@@ -30971,8 +30971,8 @@
             },
             "required": [
               "id",
-              "settings",
               "state",
+              "settings",
               "aliases",
               "device",
               "presets"
@@ -31321,6 +31321,14 @@
               "id": {
                 "type": "string"
               },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "enabled",
+                  "locked",
+                  "disabled"
+                ]
+              },
               "settings": {
                 "anyOf": [
                   {
@@ -31366,21 +31374,13 @@
                     ]
                   }
                 ]
-              },
-              "state": {
-                "type": "string",
-                "enum": [
-                  "enabled",
-                  "locked",
-                  "disabled"
-                ]
               }
             },
             "required": [
               "device",
               "id",
-              "settings",
-              "state"
+              "state",
+              "settings"
             ]
           }
         }
@@ -31533,6 +31533,14 @@
               "id": {
                 "type": "string"
               },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "enabled",
+                  "locked",
+                  "disabled"
+                ]
+              },
               "settings": {
                 "anyOf": [
                   {
@@ -31577,14 +31585,6 @@
                       "url"
                     ]
                   }
-                ]
-              },
-              "state": {
-                "type": "string",
-                "enum": [
-                  "enabled",
-                  "locked",
-                  "disabled"
                 ]
               },
               "aliases": {
@@ -31697,8 +31697,8 @@
             },
             "required": [
               "id",
-              "settings",
               "state",
+              "settings",
               "aliases",
               "device",
               "presets"
@@ -31905,6 +31905,14 @@
               "id": {
                 "type": "string"
               },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "enabled",
+                  "locked",
+                  "disabled"
+                ]
+              },
               "settings": {
                 "anyOf": [
                   {
@@ -31950,21 +31958,13 @@
                     ]
                   }
                 ]
-              },
-              "state": {
-                "type": "string",
-                "enum": [
-                  "enabled",
-                  "locked",
-                  "disabled"
-                ]
               }
             },
             "required": [
               "device",
               "id",
-              "settings",
-              "state"
+              "state",
+              "settings"
             ]
           }
         }
@@ -32232,6 +32232,14 @@
               "id": {
                 "type": "string"
               },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "enabled",
+                  "locked",
+                  "disabled"
+                ]
+              },
               "settings": {
                 "anyOf": [
                   {
@@ -32276,14 +32284,6 @@
                       "url"
                     ]
                   }
-                ]
-              },
-              "state": {
-                "type": "string",
-                "enum": [
-                  "enabled",
-                  "locked",
-                  "disabled"
                 ]
               },
               "aliases": {
@@ -32396,8 +32396,8 @@
             },
             "required": [
               "id",
-              "settings",
               "state",
+              "settings",
               "aliases",
               "device",
               "presets"
@@ -50221,10 +50221,10 @@
                     "state": {
                       "type": "string",
                       "enum": [
+                        "live",
                         "locked",
                         "disabled",
                         "ready",
-                        "live",
                         "undelivered"
                       ]
                     }
@@ -51448,10 +51448,10 @@
                     "state": {
                       "type": "string",
                       "enum": [
+                        "live",
                         "locked",
                         "disabled",
                         "ready",
-                        "live",
                         "undelivered"
                       ]
                     }
@@ -51769,10 +51769,10 @@
                     "state": {
                       "type": "string",
                       "enum": [
+                        "live",
                         "locked",
                         "disabled",
                         "ready",
-                        "live",
                         "undelivered"
                       ]
                     }
