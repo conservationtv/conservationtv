@@ -58,7 +58,7 @@ export function publisherStream(id: string, deliveries: DeliveryFact[]): StreamF
 }
 
 export function output(id: string, overrides: Partial<OutputFact> = {}): OutputFact {
-  return { id, name: id, agentId: null, previews: [], forwards: [], ...overrides };
+  return { id, name: id, agentId: null, inputGatewayId: null, previews: [], forwards: [], ...overrides };
 }
 
 export function facts(overrides: Partial<Facts> = {}): Facts {

@@ -126,6 +126,7 @@ import type { OutputSetDeviceV1Input, OutputSetDeviceV1Output } from '../version
 import type { OutputUpdateV1Input, OutputUpdateV1Output } from '../versions/organisations.outputs.update-v1/flat-params.gen.js';
 import type { OutputUpdateV2Input, OutputUpdateV2Output } from '../versions/organisations.outputs.update-v2/flat-params.gen.js';
 import type { OutputUpdateRecorderV1Input, OutputUpdateRecorderV1Output } from '../versions/organisations.outputs.updateRecorder-v1/flat-params.gen.js';
+import type { PlanGetV1Input, PlanGetV1Output } from '../versions/organisations.plan.get-v1/flat-params.gen.js';
 import type { ControlUpdateV1Input, ControlUpdateV1Output } from '../versions/organisations.shows.controls.update-v1/flat-params.gen.js';
 import type { ShowCreateV1Input, ShowCreateV1Output } from '../versions/organisations.shows.create-v1/flat-params.gen.js';
 import type { ShowDeleteV1Input, ShowDeleteV1Output } from '../versions/organisations.shows.delete-v1/flat-params.gen.js';
@@ -150,6 +151,7 @@ import type { ExposureConnectV3Input, ExposureConnectV3Output } from '../version
 import type { ExposureCreateV1Input, ExposureCreateV1Output } from '../versions/organisations.streams.exposures.create-v1/flat-params.gen.js';
 import type { ExposureCreateV2Input, ExposureCreateV2Output } from '../versions/organisations.streams.exposures.create-v2/flat-params.gen.js';
 import type { ExposureDeleteV1Input, ExposureDeleteV1Output } from '../versions/organisations.streams.exposures.delete-v1/flat-params.gen.js';
+import type { PublishingGetV1Input, PublishingGetV1Output } from '../versions/organisations.streams.exposures.publishing.get-v1/flat-params.gen.js';
 import type { ExposureUpdateV1Input, ExposureUpdateV1Output } from '../versions/organisations.streams.exposures.update-v1/flat-params.gen.js';
 import type { ExposureUpdateV2Input, ExposureUpdateV2Output } from '../versions/organisations.streams.exposures.update-v2/flat-params.gen.js';
 import type { StreamGetV1Input, StreamGetV1Output } from '../versions/organisations.streams.get-v1/flat-params.gen.js';
@@ -829,24 +831,18 @@ export class Client extends ClientCore {
                         ]
                     }) })
             },
-            key: {
-                replace: this.versioned('organisations.streams.key.replace', { v1: operation<KeyReplaceV1Output, KeyReplaceV1Input>({
-                        method: 'POST',
-                        url: '/organisations/{id}/streams/{streamId}/key',
-                        fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'streamId' }]
-                    }) }),
-                delete: this.versioned('organisations.streams.key.delete', { v1: operation<KeyDeleteV1Output, KeyDeleteV1Input>({
-                        method: 'DELETE',
-                        url: '/organisations/{id}/streams/{streamId}/key',
-                        fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'streamId' }]
-                    }) })
-            },
-            delete: this.versioned('organisations.streams.delete', { v1: operation<StreamDeleteV1Output, StreamDeleteV1Input>({
-                    method: 'DELETE',
-                    url: '/organisations/{id}/streams/{streamId}',
-                    fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'streamId' }]
-                }) }),
             exposures: {
+                publishing: {
+                    get: this.versioned('organisations.streams.exposures.publishing.get', { v1: operation<PublishingGetV1Output, PublishingGetV1Input>({
+                            method: 'GET',
+                            url: '/organisations/{id}/streams/{streamId}/exposures/{exposureId}/publishing',
+                            fields: [
+                                { in: 'path', key: 'id' },
+                                { in: 'path', key: 'streamId' },
+                                { in: 'path', key: 'exposureId' }
+                            ]
+                        }) })
+                },
                 create: this.versioned('organisations.streams.exposures.create', { v1: operation<ExposureCreateV1Output, ExposureCreateV1Input>({
                         method: 'POST',
                         url: '/organisations/{id}/streams/{streamId}/exposures',
@@ -942,6 +938,23 @@ export class Client extends ClientCore {
                     })
                 })
             },
+            key: {
+                replace: this.versioned('organisations.streams.key.replace', { v1: operation<KeyReplaceV1Output, KeyReplaceV1Input>({
+                        method: 'POST',
+                        url: '/organisations/{id}/streams/{streamId}/key',
+                        fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'streamId' }]
+                    }) }),
+                delete: this.versioned('organisations.streams.key.delete', { v1: operation<KeyDeleteV1Output, KeyDeleteV1Input>({
+                        method: 'DELETE',
+                        url: '/organisations/{id}/streams/{streamId}/key',
+                        fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'streamId' }]
+                    }) })
+            },
+            delete: this.versioned('organisations.streams.delete', { v1: operation<StreamDeleteV1Output, StreamDeleteV1Input>({
+                    method: 'DELETE',
+                    url: '/organisations/{id}/streams/{streamId}',
+                    fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'streamId' }]
+                }) }),
             recorders: {
                 create: this.versioned('organisations.streams.recorders.create', { v1: operation<RecorderCreateV1Output, RecorderCreateV1Input>({
                         method: 'POST',
@@ -1101,6 +1114,13 @@ export class Client extends ClientCore {
                 }), v2: operation<TopologyGetV2Output, TopologyGetV2Input>({
                     method: 'GET',
                     url: '/organisations/{id}/topology',
+                    fields: [{ in: 'path', key: 'id' }]
+                }) })
+        },
+        plan: {
+            get: this.versioned('organisations.plan.get', { v1: operation<PlanGetV1Output, PlanGetV1Input>({
+                    method: 'GET',
+                    url: '/organisations/{id}/plan',
                     fields: [{ in: 'path', key: 'id' }]
                 }) })
         },

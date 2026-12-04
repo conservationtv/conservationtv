@@ -1474,6 +1474,113 @@
           "servers"
         ]
       },
+      "Publishing": {
+        "type": "object",
+        "properties": {
+          "exposureId": {
+            "type": "string"
+          },
+          "gatewayId": {
+            "type": "string"
+          },
+          "encoders": {
+            "type": "boolean"
+          },
+          "admission": {
+            "type": "string",
+            "enum": [
+              "own",
+              "streamKey"
+            ]
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "keyCreatedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "servers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "protocol": {
+                  "type": "string",
+                  "enum": [
+                    "moq",
+                    "rtsp",
+                    "rtmp",
+                    "webrtc",
+                    "rtsps",
+                    "rtmps",
+                    "srt",
+                    "srtla",
+                    "rist",
+                    "hls"
+                  ]
+                },
+                "url": {
+                  "type": "string"
+                },
+                "fields": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "string"
+                      },
+                      "secret": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "label",
+                      "value",
+                      "secret"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "protocol",
+                "url",
+                "fields"
+              ]
+            }
+          }
+        },
+        "required": [
+          "exposureId",
+          "gatewayId",
+          "encoders",
+          "admission",
+          "key",
+          "keyCreatedAt",
+          "servers"
+        ]
+      },
       "Key": {
         "type": "object",
         "properties": {
@@ -3142,6 +3249,428 @@
           "devices",
           "channels",
           "states"
+        ]
+      },
+      "Plan": {
+        "type": "object",
+        "properties": {
+          "routes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "streamId": {
+                  "type": "string"
+                },
+                "reader": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "output",
+                        "browser"
+                      ]
+                    },
+                    "id": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "id"
+                  ]
+                },
+                "deliveryId": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "protocol": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "moq",
+                        "rtsp",
+                        "rtmp",
+                        "webrtc",
+                        "rtsps",
+                        "rtmps",
+                        "srt",
+                        "srtla",
+                        "rist",
+                        "hls"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "reason": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "unreachable",
+                        "undelivered",
+                        "unplayable"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "streamId",
+                "reader",
+                "deliveryId",
+                "protocol",
+                "reason"
+              ]
+            }
+          },
+          "gateways": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "networkId": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "accepts": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "moq",
+                      "rtsp",
+                      "rtmp",
+                      "webrtc",
+                      "rtsps",
+                      "rtmps",
+                      "srt",
+                      "srtla",
+                      "rist",
+                      "hls"
+                    ]
+                  }
+                },
+                "offers": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "moq",
+                      "rtsp",
+                      "rtmp",
+                      "webrtc",
+                      "rtsps",
+                      "rtmps",
+                      "srt",
+                      "srtla",
+                      "rist",
+                      "hls"
+                    ]
+                  }
+                },
+                "capacity": {
+                  "type": "string",
+                  "enum": [
+                    "many",
+                    "one"
+                  ]
+                },
+                "host": {
+                  "type": "string",
+                  "enum": [
+                    "agent",
+                    "platform",
+                    "hosted"
+                  ]
+                },
+                "hostAgentId": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "observed": {
+                  "type": "string",
+                  "enum": [
+                    "stats",
+                    "hostAgent",
+                    "statsPage",
+                    "none"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "networkId",
+                "accepts",
+                "offers",
+                "capacity",
+                "host",
+                "hostAgentId",
+                "observed"
+              ]
+            }
+          },
+          "organisationId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "legs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "signal": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "stream",
+                        "programme"
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "id"
+                  ]
+                },
+                "from": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "camera",
+                        "publisher",
+                        "delivery",
+                        "programme"
+                      ]
+                    },
+                    "id": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "id"
+                  ]
+                },
+                "gatewayId": {
+                  "type": "string"
+                },
+                "carrier": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "device",
+                            "external",
+                            "agent"
+                          ]
+                        },
+                        "id": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "id"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "hostAgentId": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "held": {
+                  "type": "boolean"
+                },
+                "accepts": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "moq",
+                      "rtsp",
+                      "rtmp",
+                      "webrtc",
+                      "rtsps",
+                      "rtmps",
+                      "srt",
+                      "srtla",
+                      "rist",
+                      "hls"
+                    ]
+                  }
+                },
+                "runs": {
+                  "type": "boolean"
+                },
+                "reasons": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string",
+                        "enum": [
+                          "no_carrier",
+                          "carrier_runs_no_gateway",
+                          "camera_off",
+                          "gateway_missing",
+                          "gateway_accepts_nothing",
+                          "feed_missing",
+                          "feed_not_running",
+                          "feed_carried_elsewhere",
+                          "publisher_needs_own_gateway",
+                          "no_agent"
+                        ]
+                      },
+                      "about": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "about"
+                    ]
+                  }
+                },
+                "observer": {
+                  "type": "object",
+                  "properties": {
+                    "means": {
+                      "type": "string",
+                      "enum": [
+                        "stats",
+                        "hostAgent",
+                        "statsPage",
+                        "none",
+                        "carrier"
+                      ]
+                    },
+                    "agentId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "means",
+                    "agentId"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "signal",
+                "from",
+                "gatewayId",
+                "carrier",
+                "hostAgentId",
+                "held",
+                "accepts",
+                "runs",
+                "reasons",
+                "observer"
+              ]
+            }
+          }
+        },
+        "required": [
+          "routes",
+          "gateways",
+          "organisationId",
+          "revision",
+          "legs"
         ]
       },
       "Status": {
@@ -13662,6 +14191,124 @@
         ]
       }
     },
+    "/organisations/{id}/streams/{streamId}/exposures/{exposureId}/publishing": {
+      "get": {
+        "operationId": "organisations.streams.exposures.publishing.get",
+        "x-operation-version": 1,
+        "summary": "Read what an encoder publishes a delivery with",
+        "description": "Members with the right to publish (`streamPublisher`, which administrators hold), for a delivery of a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). What someone outside the organisation publishes this delivery with, as it stands: nothing is chosen and nothing is made, unlike `organisations.streams.encoder.ensure`. `encoders` is whether its gateway gives an encoder that only takes a URL anything to paste (false for one published to only from the studio, such as conservation.tv). `admission` is how the gateway admits one: by the stream's key (`streamKey`), or by addresses of its own that carry what admits them (`own`), as a hosted relay's do. `key` is the stream's, null while it has none (`organisations.streams.key.replace` makes one). `servers` is what to paste for each protocol the gateway's servers are known for, as `encoder.ensure` gives them: empty while the stream has no key a gateway that admits by one could use, or while none of the gateway's servers is known, as while no agent runs it.",
+        "responses": {
+          "200": {
+            "description": "What an encoder publishes the delivery with",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Publishing"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session was presented",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account may see the stream but not publish it: only members holding `streamPublisher` do, which administrators hold",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or is not visible to this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The stream comes from a source of its own, such as a camera: only a stream with none is published to",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The selected operation version is not served",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "required": true,
+            "description": "The organisation."
+          },
+          {
+            "in": "path",
+            "name": "streamId",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "required": true,
+            "description": "The stream."
+          },
+          {
+            "in": "path",
+            "name": "exposureId",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "required": true,
+            "description": "The exposure."
+          }
+        ],
+        "x-operation-versions": [
+          1
+        ]
+      }
+    },
     "/organisations/{id}/streams/{streamId}/key": {
       "post": {
         "operationId": "organisations.streams.key.replace",
@@ -16155,6 +16802,92 @@
         "x-operation-versions": [
           1,
           2
+        ]
+      }
+    },
+    "/organisations/{id}/plan": {
+      "get": {
+        "operationId": "organisations.plan.get",
+        "x-operation-version": 1,
+        "summary": "Read an organisation's plan",
+        "description": "Members: how every signal of the organisation moves, as its agents are told it. `legs` has one for each delivery of each stream (an exposure), then each output's previews and enabled forwards, each named by the delivery it arrives as (`id`): the `signal` (a stream, or an output's programme), where it starts (`from`: a camera, a publisher, another delivery, or the programme), the gateway it arrives at, who moves it (`carrier`: an agent, another device, or someone outside the organisation who is given what to send to; null when nobody is placed to), the agent running the gateway it arrives at (`hostAgentId`) and whether it is served from there (`held`), the protocols that gateway is published to by (`accepts`), whether anything in the topology stops it (`runs`, with `reasons`), and who reports whether it arrives (`observer`). `routes` says, for each stream and each reader (a member's browser, and each output that has an agent), the delivery it would read and by which protocol were every delivery healthy, or why it can read none. `gateways` is each gateway as the plan reads it. `revision` is a digest of the legs: the same while the topology makes the same plan. Nothing here is observed: whether a leg that runs is arriving is its subject's state (`organisations.subjects.states.list`).",
+        "responses": {
+          "200": {
+            "description": "The plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Plan"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session was presented",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or is not visible to this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The selected operation version is not served",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "required": true,
+            "description": "The organisation."
+          }
+        ],
+        "x-operation-versions": [
+          1
         ]
       }
     },
@@ -43175,6 +43908,279 @@
               "error_description"
             ]
           },
+          "Publishing": {
+            "type": "object",
+            "properties": {
+              "exposureId": {
+                "type": "string"
+              },
+              "gatewayId": {
+                "type": "string"
+              },
+              "encoders": {
+                "type": "boolean"
+              },
+              "admission": {
+                "type": "string",
+                "enum": [
+                  "own",
+                  "streamKey"
+                ]
+              },
+              "key": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "keyCreatedAt": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "servers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "protocol": {
+                      "type": "string",
+                      "enum": [
+                        "moq",
+                        "rtsp",
+                        "rtmp",
+                        "webrtc",
+                        "rtsps",
+                        "rtmps",
+                        "srt",
+                        "srtla",
+                        "rist",
+                        "hls"
+                      ]
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "string"
+                          },
+                          "secret": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "label",
+                          "value",
+                          "secret"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "protocol",
+                    "url",
+                    "fields"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "exposureId",
+              "gatewayId",
+              "encoders",
+              "admission",
+              "key",
+              "keyCreatedAt",
+              "servers"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/organisations/{id}/streams/{streamId}/exposures/{exposureId}/publishing": {
+          "get": {
+            "operationId": "organisations.streams.exposures.publishing.get",
+            "x-operation-version": 1,
+            "summary": "Read what an encoder publishes a delivery with",
+            "description": "Members with the right to publish (`streamPublisher`, which administrators hold), for a delivery of a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). What someone outside the organisation publishes this delivery with, as it stands: nothing is chosen and nothing is made, unlike `organisations.streams.encoder.ensure`. `encoders` is whether its gateway gives an encoder that only takes a URL anything to paste (false for one published to only from the studio, such as conservation.tv). `admission` is how the gateway admits one: by the stream's key (`streamKey`), or by addresses of its own that carry what admits them (`own`), as a hosted relay's do. `key` is the stream's, null while it has none (`organisations.streams.key.replace` makes one). `servers` is what to paste for each protocol the gateway's servers are known for, as `encoder.ensure` gives them: empty while the stream has no key a gateway that admits by one could use, or while none of the gateway's servers is known, as while no agent runs it.",
+            "responses": {
+              "200": {
+                "description": "What an encoder publishes the delivery with",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Publishing"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "No signed-in session was presented",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "403": {
+                "description": "The account may see the stream but not publish it: only members holding `streamPublisher` do, which administrators hold",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "404": {
+                "description": "The resource does not exist or is not visible to this account",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "409": {
+                "description": "The stream comes from a source of its own, such as a camera: only a stream with none is published to",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "path",
+                "name": "id",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The organisation."
+              },
+              {
+                "in": "path",
+                "name": "streamId",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The stream."
+              },
+              {
+                "in": "path",
+                "name": "exposureId",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The exposure."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "1"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
           "Key": {
             "type": "object",
             "properties": {
@@ -51977,6 +52983,562 @@
                 "schema": {
                   "type": "string",
                   "const": "2"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "Plan": {
+            "type": "object",
+            "properties": {
+              "routes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "streamId": {
+                      "type": "string"
+                    },
+                    "reader": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "output",
+                            "browser"
+                          ]
+                        },
+                        "id": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "id"
+                      ]
+                    },
+                    "deliveryId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "protocol": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "moq",
+                            "rtsp",
+                            "rtmp",
+                            "webrtc",
+                            "rtsps",
+                            "rtmps",
+                            "srt",
+                            "srtla",
+                            "rist",
+                            "hls"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reason": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "unreachable",
+                            "undelivered",
+                            "unplayable"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "streamId",
+                    "reader",
+                    "deliveryId",
+                    "protocol",
+                    "reason"
+                  ]
+                }
+              },
+              "gateways": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "networkId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "accepts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "moq",
+                          "rtsp",
+                          "rtmp",
+                          "webrtc",
+                          "rtsps",
+                          "rtmps",
+                          "srt",
+                          "srtla",
+                          "rist",
+                          "hls"
+                        ]
+                      }
+                    },
+                    "offers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "moq",
+                          "rtsp",
+                          "rtmp",
+                          "webrtc",
+                          "rtsps",
+                          "rtmps",
+                          "srt",
+                          "srtla",
+                          "rist",
+                          "hls"
+                        ]
+                      }
+                    },
+                    "capacity": {
+                      "type": "string",
+                      "enum": [
+                        "many",
+                        "one"
+                      ]
+                    },
+                    "host": {
+                      "type": "string",
+                      "enum": [
+                        "agent",
+                        "platform",
+                        "hosted"
+                      ]
+                    },
+                    "hostAgentId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "observed": {
+                      "type": "string",
+                      "enum": [
+                        "stats",
+                        "hostAgent",
+                        "statsPage",
+                        "none"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "networkId",
+                    "accepts",
+                    "offers",
+                    "capacity",
+                    "host",
+                    "hostAgentId",
+                    "observed"
+                  ]
+                }
+              },
+              "organisationId": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "string"
+              },
+              "legs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "signal": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "stream",
+                            "programme"
+                          ]
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "id"
+                      ]
+                    },
+                    "from": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "camera",
+                            "publisher",
+                            "delivery",
+                            "programme"
+                          ]
+                        },
+                        "id": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "id"
+                      ]
+                    },
+                    "gatewayId": {
+                      "type": "string"
+                    },
+                    "carrier": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "device",
+                                "external",
+                                "agent"
+                              ]
+                            },
+                            "id": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "hostAgentId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "held": {
+                      "type": "boolean"
+                    },
+                    "accepts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "moq",
+                          "rtsp",
+                          "rtmp",
+                          "webrtc",
+                          "rtsps",
+                          "rtmps",
+                          "srt",
+                          "srtla",
+                          "rist",
+                          "hls"
+                        ]
+                      }
+                    },
+                    "runs": {
+                      "type": "boolean"
+                    },
+                    "reasons": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "no_carrier",
+                              "carrier_runs_no_gateway",
+                              "camera_off",
+                              "gateway_missing",
+                              "gateway_accepts_nothing",
+                              "feed_missing",
+                              "feed_not_running",
+                              "feed_carried_elsewhere",
+                              "publisher_needs_own_gateway",
+                              "no_agent"
+                            ]
+                          },
+                          "about": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "about"
+                        ]
+                      }
+                    },
+                    "observer": {
+                      "type": "object",
+                      "properties": {
+                        "means": {
+                          "type": "string",
+                          "enum": [
+                            "stats",
+                            "hostAgent",
+                            "statsPage",
+                            "none",
+                            "carrier"
+                          ]
+                        },
+                        "agentId": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "means",
+                        "agentId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "signal",
+                    "from",
+                    "gatewayId",
+                    "carrier",
+                    "hostAgentId",
+                    "held",
+                    "accepts",
+                    "runs",
+                    "reasons",
+                    "observer"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "routes",
+              "gateways",
+              "organisationId",
+              "revision",
+              "legs"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/organisations/{id}/plan": {
+          "get": {
+            "operationId": "organisations.plan.get",
+            "x-operation-version": 1,
+            "summary": "Read an organisation's plan",
+            "description": "Members: how every signal of the organisation moves, as its agents are told it. `legs` has one for each delivery of each stream (an exposure), then each output's previews and enabled forwards, each named by the delivery it arrives as (`id`): the `signal` (a stream, or an output's programme), where it starts (`from`: a camera, a publisher, another delivery, or the programme), the gateway it arrives at, who moves it (`carrier`: an agent, another device, or someone outside the organisation who is given what to send to; null when nobody is placed to), the agent running the gateway it arrives at (`hostAgentId`) and whether it is served from there (`held`), the protocols that gateway is published to by (`accepts`), whether anything in the topology stops it (`runs`, with `reasons`), and who reports whether it arrives (`observer`). `routes` says, for each stream and each reader (a member's browser, and each output that has an agent), the delivery it would read and by which protocol were every delivery healthy, or why it can read none. `gateways` is each gateway as the plan reads it. `revision` is a digest of the legs: the same while the topology makes the same plan. Nothing here is observed: whether a leg that runs is arriving is its subject's state (`organisations.subjects.states.list`).",
+            "responses": {
+              "200": {
+                "description": "The plan",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Plan"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request is invalid",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "No signed-in session was presented",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "404": {
+                "description": "The resource does not exist or is not visible to this account",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "The database is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "path",
+                "name": "id",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The organisation."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "1"
                 }
               }
             ]

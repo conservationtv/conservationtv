@@ -95,6 +95,8 @@ export interface OutputFact {
   id: string;
   name: string;
   agentId: string | null;
+  /** The one gateway it reads every stream from, when it names one: null when each read chooses. */
+  inputGatewayId: string | null;
   previews: PreviewFact[];
   forwards: ForwardFact[];
 }

@@ -115,6 +115,60 @@ export const LegSchema = z
 /** One movement of a signal into a delivery. */
 export type Leg = z.output<typeof LegSchema>;
 
+export const PlanGatewaySchema = z
+  .object({
+    id: z.string().describe("The gateway: a built-in one's slug, or one of the organisation's."),
+    name: z.string(),
+    networkId: z.string().nullable().describe('The network it is on: null on the internet.'),
+    accepts: z.array(ProtocolSchema).describe('The protocols it is published to by.'),
+    offers: z.array(ProtocolSchema).describe('The protocols it is read by.'),
+    capacity: z.enum(['one', 'many']).describe('Whether it holds one signal at a time, or any number.'),
+    host: z
+      .enum(['platform', 'agent', 'hosted'])
+      .describe('Who runs it: the deployment, the active agent of its network, or someone else on the internet.'),
+    hostAgentId: z
+      .string()
+      .nullable()
+      .describe('The agent that runs it now: null for one no agent of the organisation does.'),
+    observed: z
+      .enum(['hostAgent', 'stats', 'statsPage', 'none'])
+      .describe(
+        'How a delivery at it is watched: by the agent that runs it, from stats its relays publish, from a stats page an agent polls, or by nothing.'
+      )
+  })
+  .meta({ id: 'PlanGateway' });
+/** A gateway as the plan reads it: what it is, said once, whatever kind it is. */
+export type PlanGateway = z.output<typeof PlanGatewaySchema>;
+
+export const ReaderSchema = z
+  .object({
+    kind: z.enum(['browser', 'output']).describe("Who reads: a member's browser, or the agent an output runs on."),
+    id: z.string().nullable().describe("The output's ID: null for a browser.")
+  })
+  .meta({ id: 'PlanReader' });
+/** Who reads a stream. */
+export type Reader = z.output<typeof ReaderSchema>;
+
+export const RouteSchema = z
+  .object({
+    streamId: z.string(),
+    reader: ReaderSchema,
+    deliveryId: z
+      .string()
+      .nullable()
+      .describe('The delivery the reader would read, were every delivery healthy: null when it can read none.'),
+    protocol: ProtocolSchema.nullable().describe('The protocol it would read it by: null when it can read none.'),
+    reason: z
+      .enum(['undelivered', 'unreachable', 'unplayable'])
+      .nullable()
+      .describe(
+        'Why the reader can read none. `undelivered`: the stream has no delivery. `unreachable`: every delivery is on a network the reader is not on, or at a gateway other than the one its output reads from. `unplayable`: those it reaches are read only by protocols it cannot play. Null when it can read one.'
+      )
+  })
+  .meta({ id: 'PlanRoute' });
+/** How one reader reads one stream, or why it cannot. */
+export type Route = z.output<typeof RouteSchema>;
+
 export const PlanSchema = z
   .object({
     organisationId: z.string(),

@@ -199,6 +199,9 @@
     "organisations.streams.encoder.ensure": [
       1
     ],
+    "organisations.streams.exposures.publishing.get": [
+      1
+    ],
     "organisations.streams.key.replace": [
       1
     ],
@@ -264,6 +267,9 @@
     "organisations.topology.get": [
       1,
       2
+    ],
+    "organisations.plan.get": [
+      1
     ],
     "organisations.status.get": [
       1

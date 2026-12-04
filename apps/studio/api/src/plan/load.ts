@@ -76,7 +76,7 @@ export async function loadFacts(organisationId: string): Promise<LoadedFacts> {
   });
 
   const outputRows = await db.query.outputs.findMany({
-    columns: { id: true, name: true },
+    columns: { id: true, name: true, inputGatewayId: true },
     with: {
       device: { columns: { deviceId: true } },
       previews: { columns: { id: true, gatewayId: true }, orderBy: { id: 'asc' } },

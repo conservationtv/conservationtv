@@ -5,7 +5,7 @@ import { createMiddleware } from 'hono/factory';
 import { describeRoute } from 'hono-openapi';
 import { z } from 'zod';
 import { connectExposure, connectStream } from '../gateways/connect.ts';
-import { encoderIngest, publishStream } from '../gateways/publish.ts';
+import { deliveryPublishing, encoderIngest, publishStream } from '../gateways/publish.ts';
 import { liveExposures } from '../gateways/live.ts';
 import { ConnectionActionSchema } from '../gateways/provider.ts';
 import { transaction, trustedTransaction } from '../db/transaction.ts';
@@ -606,6 +606,34 @@ export default new Hono()
       const ingest = await encoderIngest({ organisationId: id, streamId }, networkId, gatewayId);
       c.header('Cache-Control', 'no-store');
       return c.json(ingest, 200);
+    }
+  )
+  .get(
+    '/:streamId/exposures/:exposureId/publishing',
+    describeRoute({
+      operationId: 'organisations.streams.exposures.publishing.get',
+      ...operationVersion(1),
+      summary: 'Read what an encoder publishes a delivery with',
+      description:
+        "Members with the right to publish (`streamPublisher`, which administrators hold), for a delivery of a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). What someone outside the organisation publishes this delivery with, as it stands: nothing is chosen and nothing is made, unlike `organisations.streams.encoder.ensure`. `encoders` is whether its gateway gives an encoder that only takes a URL anything to paste (false for one published to only from the studio, such as conservation.tv). `admission` is how the gateway admits one: by the stream's key (`streamKey`), or by addresses of its own that carry what admits them (`own`), as a hosted relay's do. `key` is the stream's, null while it has none (`organisations.streams.key.replace` makes one). `servers` is what to paste for each protocol the gateway's servers are known for, as `encoder.ensure` gives them: empty while the stream has no key a gateway that admits by one could use, or while none of the gateway's servers is known, as while no agent runs it.",
+      responses: {
+        200: { description: 'What an encoder publishes the delivery with' },
+        400: invalidRequest,
+        401: unauthenticated,
+        403: notPublisher,
+        404: notFound,
+        409: notPushed,
+        412: versionMismatch
+      }
+    }),
+    requirePrincipal,
+    audited('secrets'),
+    validator('param', ExposurePathParamsSchema),
+    async c => {
+      const { id, streamId, exposureId } = c.req.valid('param');
+      const publishing = await deliveryPublishing({ organisationId: id, streamId }, exposureId);
+      c.header('Cache-Control', 'no-store');
+      return c.json(publishing, 200);
     }
   )
   .post(

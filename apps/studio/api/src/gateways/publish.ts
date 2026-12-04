@@ -6,13 +6,25 @@ import { ApiFailure } from '../errors.ts';
 import { useDevice } from '../middleware/device.ts';
 import { usePrincipal, useUser } from '../middleware/principal.ts';
 import { selectRegisteredProtocols } from '../services/gateway-endpoints.ts';
-import { ensureStreamKey, requireOwnStream, requirePublisher, selectBrowserUser } from '../services/publishing.ts';
+import {
+  ensureStreamKey,
+  getStreamKey,
+  requireOwnStream,
+  requirePublisher,
+  selectBrowserUser
+} from '../services/publishing.ts';
 import { checkExposureGateway } from '../topology/exposures.ts';
 import type { Settings } from '../topology/settings.ts';
 import { chooseIngest, type IngestCandidate } from './delivery.ts';
 import { selectGateway } from './connect.ts';
 import { BUILTIN_GATEWAYS, BUILTIN_GATEWAY_IDS, gatewayProvider, isSingularGateway } from './index.ts';
-import { servedProtocols, type ConnectionDetails, type EncoderServer, type GatewayProvider } from './provider.ts';
+import {
+  servedProtocols,
+  type Admission,
+  type ConnectionDetails,
+  type EncoderServer,
+  type GatewayProvider
+} from './provider.ts';
 
 // Going live (docs/shows.md): publishing a pushed stream, one with no source device of its own (a phone, a PC, OBS).
 // The stream stands; its deliveries are made when they are needed. Someone going live says what they can send, and,
@@ -302,4 +314,67 @@ export async function encoderIngest(location: PublishLocation, networkId: string
   const servers: EncoderServer[] = provider.encoder ? await provider.encoder(request, gateway.settings) : [];
   if (servers.length === 0) throw new ApiFailure('gateway_unavailable', { cause: 'No server of the gateway is known' });
   return { exposureId, gatewayId: gateway.id, key, keyCreatedAt: createdAt, servers };
+}
+
+/** What someone outside the organisation publishes one delivery of a pushed stream with. */
+export interface DeliveryPublishing {
+  exposureId: string;
+  gatewayId: string;
+  /** Whether the gateway gives an encoder that only takes a URL anything to paste: false for one published to only from the studio. */
+  encoders: boolean;
+  /** How the gateway admits an encoder: by the stream's key, or by addresses of its own that carry what admits them. */
+  admission: Admission;
+  /** The stream's key: null for a stream that has none yet. */
+  key: string | null;
+  keyCreatedAt: Date | null;
+  /** What to paste, by protocol: none while the stream has no key the gateway admits by, or none of its servers is known. */
+  servers: EncoderServer[];
+}
+
+/**
+ * What an encoder publishes one delivery of a pushed stream with, as it stands: nothing is chosen and nothing is made.
+ * The delivery is one the stream already has; the key is the stream's, read in the member's request session, if it has
+ * one; and, for each protocol the gateway's servers are known for, what to paste. A gateway with addresses of its own
+ * gives them whether or not the stream has a key. Members only, with the right to publish: `not_found` for a stream or
+ * a delivery they cannot see, `forbidden` unless they may publish or for someone else's personal stream, `not_pushed`
+ * for a stream with a source of its own.
+ */
+export async function deliveryPublishing(location: PublishLocation, exposureId: string): Promise<DeliveryPublishing> {
+  const member = useUser();
+  const { organisationId, streamId } = location;
+  const gateway = await trustedTransaction(
+    async () => {
+      await requirePublisher(organisationId, member.id);
+      const db = useDB();
+      const [row] = await db
+        .select({ sourceDeviceId: streams.sourceDeviceId, gatewayId: exposures.gatewayId })
+        .from(exposures)
+        .innerJoin(streams, eq(streams.id, exposures.streamId))
+        .where(
+          and(
+            eq(exposures.organisationId, organisationId),
+            eq(exposures.streamId, streamId),
+            eq(exposures.id, exposureId)
+          )
+        );
+      if (row === undefined) throw new ApiFailure('not_found');
+      if (row.sourceDeviceId !== null) throw new ApiFailure('not_pushed');
+      await requireOwnStream(organisationId, streamId, member.id);
+      return selectGateway(organisationId, row.gatewayId);
+    },
+    { name: 'publish.delivery' }
+  );
+  const held = await transaction(() => getStreamKey(organisationId, streamId));
+  const provider = gatewayProvider(gateway.id, gateway.kind);
+  const { admission } = provider;
+  const key = held?.key ?? null;
+  const publishing = { exposureId, gatewayId: gateway.id, admission, key, keyCreatedAt: held?.createdAt ?? null };
+  // A gateway that admits by the stream's key has nothing to paste until the stream has one.
+  const admitted = admission === 'own' || key !== null;
+  if (provider.encoder === undefined || !admitted) {
+    return { ...publishing, encoders: provider.encoder !== undefined, servers: [] };
+  }
+  const request = { organisationId, gatewayId: gateway.id, delivery: { id: exposureId }, key: key ?? '' };
+  const servers = await provider.encoder(request, gateway.settings);
+  return { ...publishing, encoders: true, servers };
 }

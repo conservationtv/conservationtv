@@ -28,7 +28,7 @@ import {
   versionMismatch
 } from './openapi.ts';
 
-const OrganisationParamsSchema = z.object({ id: z.uuid().describe('The organisation.') });
+export const OrganisationParamsSchema = z.object({ id: z.uuid().describe('The organisation.') });
 export type OrganisationParams = z.output<typeof OrganisationParamsSchema>;
 
 // An organisation's whole topology in one read: everything its lists have, as they had it before shows had controls,

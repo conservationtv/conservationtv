@@ -341,6 +341,25 @@ export type Encoder = {
     }>;
 };
 
+export type Publishing = {
+    exposureId: string;
+    gatewayId: string;
+    encoders: boolean;
+    admission: 'own' | 'streamKey';
+    key: string | null;
+    keyCreatedAt: string | null;
+    servers: Array<{
+        protocol: 'moq' | 'rtsp' | 'rtmp' | 'webrtc' | 'rtsps' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls';
+        url: string;
+        fields: Array<{
+            name: string;
+            label: string;
+            value: string;
+            secret: boolean;
+        }>;
+    }>;
+};
+
 export type Key = {
     key: string;
     createdAt: string;
@@ -685,6 +704,60 @@ export type Topology = {
         computedAt: string;
         contributingReporterIds: Array<string>;
         evidenceReportIds: Array<string>;
+    }>;
+};
+
+export type Plan = {
+    routes: Array<{
+        streamId: string;
+        reader: {
+            kind: 'output' | 'browser';
+            id: string | null;
+        };
+        deliveryId: string | null;
+        protocol: 'moq' | 'rtsp' | 'rtmp' | 'webrtc' | 'rtsps' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls' | null;
+        reason: 'unreachable' | 'undelivered' | 'unplayable' | null;
+    }>;
+    gateways: Array<{
+        id: string;
+        name: string;
+        networkId: string | null;
+        accepts: Array<'moq' | 'rtsp' | 'rtmp' | 'webrtc' | 'rtsps' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls'>;
+        offers: Array<'moq' | 'rtsp' | 'rtmp' | 'webrtc' | 'rtsps' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls'>;
+        capacity: 'many' | 'one';
+        host: 'agent' | 'platform' | 'hosted';
+        hostAgentId: string | null;
+        observed: 'stats' | 'hostAgent' | 'statsPage' | 'none';
+    }>;
+    organisationId: string;
+    revision: string;
+    legs: Array<{
+        id: string;
+        signal: {
+            kind: 'stream' | 'programme';
+            id: string;
+        };
+        from: {
+            kind: 'camera' | 'publisher' | 'delivery' | 'programme';
+            id: string | null;
+        };
+        gatewayId: string;
+        carrier: {
+            kind: 'device' | 'external' | 'agent';
+            id: string | null;
+        } | null;
+        hostAgentId: string | null;
+        held: boolean;
+        accepts: Array<'moq' | 'rtsp' | 'rtmp' | 'webrtc' | 'rtsps' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls'>;
+        runs: boolean;
+        reasons: Array<{
+            code: 'no_carrier' | 'carrier_runs_no_gateway' | 'camera_off' | 'gateway_missing' | 'gateway_accepts_nothing' | 'feed_missing' | 'feed_not_running' | 'feed_carried_elsewhere' | 'publisher_needs_own_gateway' | 'no_agent';
+            about: string | null;
+        }>;
+        observer: {
+            means: 'stats' | 'hostAgent' | 'statsPage' | 'none' | 'carrier';
+            agentId: string | null;
+        };
     }>;
 };
 
@@ -4862,6 +4935,64 @@ export type PutOrganisationsByIdStreamsByStreamIdEncoderResponses = {
 
 export type PutOrganisationsByIdStreamsByStreamIdEncoderResponse = PutOrganisationsByIdStreamsByStreamIdEncoderResponses[keyof PutOrganisationsByIdStreamsByStreamIdEncoderResponses];
 
+export type GetOrganisationsByIdStreamsByStreamIdExposuresByExposureIdPublishingData = {
+    body?: never;
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+        /**
+         * The stream.
+         */
+        streamId: string;
+        /**
+         * The exposure.
+         */
+        exposureId: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/streams/{streamId}/exposures/{exposureId}/publishing';
+};
+
+export type GetOrganisationsByIdStreamsByStreamIdExposuresByExposureIdPublishingErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The account may see the stream but not publish it: only members holding `streamPublisher` do, which administrators hold
+     */
+    403: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The stream comes from a source of its own, such as a camera: only a stream with none is published to
+     */
+    409: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+};
+
+export type GetOrganisationsByIdStreamsByStreamIdExposuresByExposureIdPublishingError = GetOrganisationsByIdStreamsByStreamIdExposuresByExposureIdPublishingErrors[keyof GetOrganisationsByIdStreamsByStreamIdExposuresByExposureIdPublishingErrors];
+
+export type GetOrganisationsByIdStreamsByStreamIdExposuresByExposureIdPublishingResponses = {
+    /**
+     * What an encoder publishes the delivery with
+     */
+    200: Publishing;
+};
+
+export type GetOrganisationsByIdStreamsByStreamIdExposuresByExposureIdPublishingResponse = GetOrganisationsByIdStreamsByStreamIdExposuresByExposureIdPublishingResponses[keyof GetOrganisationsByIdStreamsByStreamIdExposuresByExposureIdPublishingResponses];
+
 export type DeleteOrganisationsByIdStreamsByStreamIdKeyData = {
     body?: never;
     path: {
@@ -6001,6 +6132,52 @@ export type GetOrganisationsByIdTopologyResponses = {
 };
 
 export type GetOrganisationsByIdTopologyResponse = GetOrganisationsByIdTopologyResponses[keyof GetOrganisationsByIdTopologyResponses];
+
+export type GetOrganisationsByIdPlanData = {
+    body?: never;
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/plan';
+};
+
+export type GetOrganisationsByIdPlanErrors = {
+    /**
+     * The request is invalid
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type GetOrganisationsByIdPlanError = GetOrganisationsByIdPlanErrors[keyof GetOrganisationsByIdPlanErrors];
+
+export type GetOrganisationsByIdPlanResponses = {
+    /**
+     * The plan
+     */
+    200: Plan;
+};
+
+export type GetOrganisationsByIdPlanResponse = GetOrganisationsByIdPlanResponses[keyof GetOrganisationsByIdPlanResponses];
 
 export type GetOrganisationsByIdStatusData = {
     body?: never;
