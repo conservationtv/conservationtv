@@ -130,6 +130,33 @@ export function withoutSecured<P extends string>(protocols: readonly P[]): P[] {
   return protocols.filter(protocol => !isProtocol(protocol) || !secured.has(protocol));
 }
 
+// Who plays and sends what, in their order of preference. Said once, here, because each is asked with on one side
+// (the agent and the browser, whenever they ask to connect) and planned from on the other (the studio API, which says
+// ahead of time how each reader would read each stream). An agent in the field may be of an older build with another
+// order: the plan then says what a current agent would do, and a live connection is still decided by what was asked.
+
+/**
+ * The protocols a MediaMTX the agent runs pulls into OBS, in its order of preference: the secure ones first, then
+ * their plain forms, then SRT.
+ */
+export const AGENT_PULLS = ['rtsps', 'rtmps', 'rtsp', 'rtmp', 'srt'] as const satisfies readonly Protocol[];
+
+/** Every protocol an output's agent plays into OBS, in its order of preference: MoQ, then what it pulls. */
+export const AGENT_PLAYS = ['moq', ...AGENT_PULLS] as const satisfies readonly Protocol[];
+
+/**
+ * The protocols an agent publishes a delivery or a preview by, in its order of preference: MoQ, and the rest pushed by
+ * its gateway. A gateway settles on the first it takes. SRT before RTMPS, because MediaMTX's RTMPS push failed against
+ * Cloudflare Stream's ingest while its SRT push worked: move RTMPS up once a MediaMTX release pushes it reliably.
+ */
+export const AGENT_SENDS = ['moq', 'srt', 'rtmps', 'rtmp'] as const satisfies readonly Protocol[];
+
+/**
+ * What a member's browser plays: MoQ. The studio's player reads nothing else, so a stream delivered only by another
+ * protocol shows its card there.
+ */
+export const BROWSER_PLAYS = ['moq'] as const satisfies readonly Protocol[];
+
 /**
  * The URL by the protocol as MediaMTX takes it as a path's `source` to pull, or a `forward` destination to push to:
  * WebRTC's `https:` WHEP endpoint as `wheps:`, its WHIP endpoint as `whips:` (`whep:` and `whip:` without TLS). Any

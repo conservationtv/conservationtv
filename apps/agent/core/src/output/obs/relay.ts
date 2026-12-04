@@ -1,4 +1,4 @@
-import { mediamtxUrlOf, withoutSecured, type Protocol } from '@conservationtv/protocols';
+import { AGENT_PLAYS, AGENT_PULLS, mediamtxUrlOf, withoutSecured } from '@conservationtv/protocols';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -84,15 +84,15 @@ const VACATE_MS = 2_000;
  */
 const MAX_AGE = '100ms';
 
-/** The protocols a MediaMTX of the relay's own pulls, in the relay's order of preference: the relay's own to change. */
-const PULLED_PROTOCOLS = ['rtsps', 'rtmps', 'rtsp', 'rtmp', 'srt'] as const satisfies readonly Protocol[];
+/** The protocols a MediaMTX of the relay's own pulls, in the order every agent's is (`@conservationtv/protocols`). */
+const PULLED_PROTOCOLS = AGENT_PULLS;
 type PulledProtocol = (typeof PULLED_PROTOCOLS)[number];
 
 /**
  * Every protocol the relay plays, in its order of preference; and the same without those that need the gateway's
  * certificate (RTSPS, RTMPS), to fall back on.
  */
-const PROTOCOLS = ['moq', ...PULLED_PROTOCOLS] as const;
+const PROTOCOLS = AGENT_PLAYS;
 const PLAIN_PROTOCOLS = withoutSecured(PROTOCOLS);
 
 /** A read of the stream by MoQ: the relay URL, carrying its token as `?jwt=`, and the broadcast. */

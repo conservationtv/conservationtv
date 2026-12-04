@@ -1,4 +1,4 @@
-import type { Protocol } from '@conservationtv/protocols';
+import { AGENT_PLAYS, BROWSER_PLAYS } from '@conservationtv/protocols';
 import type { Facts } from './facts.ts';
 import { hostedGateways } from './plan.ts';
 import { ReaderRouteRule, type ReaderRouteInput, type RouteCandidate } from './rules.ts';
@@ -8,18 +8,6 @@ import type { PlanGateway, Reader, Route } from './schemas.ts';
 // Pure, by the order a read is chosen in when it is asked for (`chooseDelivery`, src/gateways/delivery.ts), leaving
 // out only what is observed (health, and whether a pushed delivery is live now): this is the route a reader would
 // take were every delivery healthy.
-
-/**
- * What a member's browser plays: MoQ, from conservation.tv. The studio's player reads nothing else, so a stream
- * delivered only elsewhere shows its card there.
- */
-export const BROWSER_PLAYS = ['moq'] as const satisfies readonly Protocol[];
-
-/**
- * What an output's agent plays into OBS, in its order. The agent's own to change (apps/agent/core/src/output/obs/
- * relay.ts, `PROTOCOLS`), kept here until agents say what they play when they ask for their configuration.
- */
-export const AGENT_PLAYS = ['moq', 'rtsps', 'rtmps', 'rtsp', 'rtmp', 'srt'] as const satisfies readonly Protocol[];
 
 /** A reader of the organisation's streams: who it is, where, and what it plays. */
 type PlannedReader = Pick<ReaderRouteInput, 'reader' | 'networkId' | 'inputGatewayId' | 'plays'>;
