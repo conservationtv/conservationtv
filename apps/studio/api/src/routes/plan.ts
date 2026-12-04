@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { describeRoute } from 'hono-openapi';
+import { catalogue } from '@conservationtv/rules';
 import { z } from 'zod';
 import { transaction, trustedTransaction } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
@@ -8,6 +9,7 @@ import { loadFacts, loadOrigin } from '../plan/load.ts';
 import { plan } from '../plan/plan.ts';
 import { proposeStream, type StreamProposal } from '../plan/propose.ts';
 import { planGateways, routes } from '../plan/routes.ts';
+import { PLAN_RULES } from '../plan/rules.ts';
 import { getOrganisation } from '../services/organisations.ts';
 import { GatewayIdSchema } from './gateways.ts';
 import {
@@ -86,6 +88,28 @@ async function readProposal(organisationId: string, ask: StreamAsk) {
   if (!organisation) throw new ApiFailure('not_found');
   return proposeFor(organisationId, ask);
 }
+
+/**
+ * The rules, apart from any organisation's plan: mounted at `/plan/rules`. They are the same for everyone, and say
+ * nothing of anyone's topology.
+ */
+export const rules = new Hono().get(
+  '/',
+  describeRoute({
+    operationId: 'plan.rules.list',
+    ...operationVersion(1),
+    summary: 'List the rules plans are made by',
+    description:
+      "Anyone signed in. Every rule a plan is made of (`organisations.plan.get`), by ID: what it decides (`title`), how (`description`), and what it takes and gives, as JSON Schema (`input`, `output`). A leg's `decisions` name these: each is the rule's `id` and what it gave. The list is the code's own: a rule is declared with its description and schemas, runs only on what its input schema allows, and gives only what its output schema allows.",
+    responses: {
+      200: { description: 'The rules' },
+      401: unauthenticated,
+      412: versionMismatch
+    }
+  }),
+  requirePrincipal,
+  c => c.json({ rules: catalogue(PLAN_RULES) }, 200)
+);
 
 export default new Hono()
   .post(

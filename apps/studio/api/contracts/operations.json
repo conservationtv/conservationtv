@@ -271,6 +271,9 @@
     "organisations.plan.get": [
       1
     ],
+    "plan.rules.list": [
+      1
+    ],
     "organisations.status.get": [
       1
     ],

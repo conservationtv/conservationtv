@@ -9,7 +9,9 @@ import { parallelSuspenseQueriesRule } from "./rules/parallel-suspense-queries.t
 import { queryOptionsDeclarationRule } from "./rules/query-options-declaration.ts";
 import { requireComplexityCommentRule } from "./rules/require-complexity-comment.ts";
 import { requireFcComponentRule } from "./rules/require-fc-component.ts";
+import { requirePascalCaseRuleNameRule } from "./rules/require-pascal-case-rule-name.ts";
 import { requirePascalCaseSchemaNameRule } from "./rules/require-pascal-case-schema-name.ts";
+import { requireRuleIoTypesRule } from "./rules/require-rule-io-types.ts";
 import { requireZodOutputTypeRule } from "./rules/require-zod-output-type.ts";
 
 /** Project-specific Oxlint rules for ConservationTV client style. */
@@ -25,7 +27,9 @@ const housePlugin = eslintCompatPlugin({
     "query-options-declaration": queryOptionsDeclarationRule,
     "require-complexity-comment": requireComplexityCommentRule,
     "require-fc-component": requireFcComponentRule,
+    "require-pascal-case-rule-name": requirePascalCaseRuleNameRule,
     "require-pascal-case-schema-name": requirePascalCaseSchemaNameRule,
+    "require-rule-io-types": requireRuleIoTypesRule,
     "require-zod-output-type": requireZodOutputTypeRule,
   },
 });

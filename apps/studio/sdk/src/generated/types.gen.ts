@@ -741,6 +741,24 @@ export type Plan = {
             means: 'stats' | 'hostAgent' | 'statsPage' | 'none' | 'carrier';
             agentId: string | null;
         };
+        decisions: Array<{
+            rule: string;
+            outcome: unknown;
+        }>;
+    }>;
+};
+
+export type Rule = {
+    rules: Array<{
+        id: string;
+        title: string;
+        description: string;
+        input: {
+            [key: string]: unknown;
+        };
+        output: {
+            [key: string]: unknown;
+        };
     }>;
 };
 
@@ -6150,6 +6168,10 @@ export type PostOrganisationsByIdPlanProposalsResponses = {
                 means: 'stats' | 'hostAgent' | 'statsPage' | 'none' | 'carrier';
                 agentId: string | null;
             };
+            decisions: Array<{
+                rule: string;
+                outcome: unknown;
+            }>;
         }>;
     };
 };
@@ -6201,6 +6223,35 @@ export type GetOrganisationsByIdPlanResponses = {
 };
 
 export type GetOrganisationsByIdPlanResponse = GetOrganisationsByIdPlanResponses[keyof GetOrganisationsByIdPlanResponses];
+
+export type GetPlanRulesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/plan/rules';
+};
+
+export type GetPlanRulesErrors = {
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+};
+
+export type GetPlanRulesError = GetPlanRulesErrors[keyof GetPlanRulesErrors];
+
+export type GetPlanRulesResponses = {
+    /**
+     * The rules
+     */
+    200: Rule;
+};
+
+export type GetPlanRulesResponse = GetPlanRulesResponses[keyof GetPlanRulesResponses];
 
 export type GetOrganisationsByIdStatusData = {
     body?: never;

@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query';
-import type { PlanGetV1Output, PlanProposeV1Output } from '@conservationtv/studio-sdk/versions';
+import type { PlanGetV1Output, PlanProposeV1Output, RuleListV1Output } from '@conservationtv/studio-sdk/versions';
 
 import { api } from '@/lib/api';
 
@@ -74,4 +74,22 @@ export const streamProposalQueryOptions = (organisationId: string, ask: StreamAs
       if (result instanceof Error) throw result;
       return result;
     }
+  });
+
+/** A rule plans are made by: what it decides, and how. */
+export type PlanRule = RuleListV1Output['rules'][number];
+
+/**
+ * The rules plans are made by (`plan.rules.list`), which a leg's decisions name. They are the API's code, the same
+ * for everyone, so they are read once and kept.
+ */
+export const planRuleListQueryOptions = () =>
+  queryOptions({
+    queryKey: ['plan-rules'] as const,
+    queryFn: async () => {
+      const result = await api.plan.rules.list.v1({});
+      if (result instanceof Error) throw result;
+      return result.rules;
+    },
+    staleTime: Infinity
   });

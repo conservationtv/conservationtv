@@ -140,7 +140,11 @@ export const PlanSchema = z.object({
                 'carrier'
             ]),
             agentId: z.string().nullable()
-        })
+        }),
+        decisions: z.array(z.object({
+            rule: z.string(),
+            outcome: z.unknown()
+        }))
     }))
 });
 

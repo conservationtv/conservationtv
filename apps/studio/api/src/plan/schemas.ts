@@ -1,4 +1,5 @@
 import { ProtocolSchema } from '@conservationtv/protocols';
+import { DecisionSchema } from '@conservationtv/rules';
 import { z } from 'zod';
 
 // The plan as it is read (src/plan/plan.ts): the shapes `organisations.plan.get` answers with, and so the types the
@@ -75,6 +76,14 @@ export const ReasonSchema = z
 export type Reason = z.output<typeof ReasonSchema>;
 export type ReasonCode = Reason['code'];
 
+export const ObservationSchema = z
+  .enum(['hostAgent', 'stats', 'statsPage', 'none'])
+  .describe(
+    'How a delivery at a gateway is watched: by the agent that runs it, from stats its relays publish, from a stats page an agent polls, or by nothing.'
+  );
+/** How a delivery at a gateway is watched. */
+export type Observation = z.output<typeof ObservationSchema>;
+
 export const ObserverSchema = z
   .object({
     means: z
@@ -109,7 +118,12 @@ export const LegSchema = z
     accepts: z.array(ProtocolSchema).describe('The protocols its gateway is published to by.'),
     runs: z.boolean().describe('Whether nothing in the topology stops it: false with the reasons why.'),
     reasons: z.array(ReasonSchema),
-    observer: ObserverSchema
+    observer: ObserverSchema,
+    decisions: z
+      .array(DecisionSchema)
+      .describe(
+        'The rules that decided the above, each with what it gave, in the order they finished: who carries it, whether it is held, who watches it, and what stops it. `plan.rules.list` says what each rule is.'
+      )
   })
   .meta({ id: 'PlanLeg' });
 /** One movement of a signal into a delivery. */

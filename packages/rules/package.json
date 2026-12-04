@@ -1,0 +1,19 @@
+{
+  "name": "@conservationtv/rules",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Rules: pure decisions with a name, a description and Zod schemas for what they take and give. A rule is called like a function, validates both ends, can be listed with its schemas as documentation, and says what it decided to whatever is recording, so a plan can carry the rules that made it.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:"
+  }
+}

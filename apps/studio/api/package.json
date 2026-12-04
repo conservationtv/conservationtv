@@ -39,6 +39,7 @@
     "@conservationtv/email": "workspace:*",
     "@conservationtv/protocols": "workspace:*",
     "@conservationtv/reports": "workspace:*",
+    "@conservationtv/rules": "workspace:*",
     "@conservationtv/shows": "workspace:*",
     "@conservationtv/store": "workspace:*",
     "@conservationtv/umbrella": "workspace:*",

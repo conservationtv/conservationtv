@@ -1,5 +1,6 @@
 import type { DeliveryFact, Facts, GatewayFact, Origin, StreamFact } from './facts.ts';
 import { legsOf, plan } from './plan.ts';
+import { DeliveryDefaultsRule } from './rules.ts';
 import type { ProposedDelivery, StreamProposal } from './schemas.ts';
 
 export type { ProposedDelivery, StreamProposal };
@@ -42,28 +43,16 @@ function activeAgent(facts: Facts, networkId: string | null): string | null {
   return facts.agents.find(agent => agent.active && agent.networkId === networkId)?.id ?? null;
 }
 
-/** The deliveries the stream would be made with, in the order they are made. */
+/** The deliveries the stream would be made with, in the order they are made (`delivery.defaults`, src/plan/rules.ts). */
 export function proposeDeliveries(facts: Facts, ask: StreamProposalAsk): ProposedDelivery[] {
   const gateways = new Map(facts.gateways.map(gateway => [gateway.id, gateway]));
   const chosen = [...new Set(ask.gatewayIds)].flatMap(id => gateways.get(id) ?? []);
-  const pushed = ask.origin.kind === 'publisher';
-  const publisher = pushed ? ask.publisherDeviceId : null;
-
-  const site = chosen.filter(onSite);
-  const feeder = site[0];
-  const local = site.map(gateway => ({ gatewayId: gateway.id, feedGatewayId: null, pinnedDeviceId: publisher }));
-
-  const puller = ask.origin.kind === 'camera' ? activeAgent(facts, ask.origin.networkId) : publisher;
-  const elsewhere = chosen
-    .filter(gateway => !onSite(gateway))
-    .map((gateway): ProposedDelivery => {
-      if (gateway.record.capacity === 'one') {
-        return { gatewayId: gateway.id, feedGatewayId: null, pinnedDeviceId: null };
-      }
-      if (feeder !== undefined) return { gatewayId: gateway.id, feedGatewayId: feeder.id, pinnedDeviceId: null };
-      return { gatewayId: gateway.id, feedGatewayId: null, pinnedDeviceId: puller };
-    });
-  return [...local, ...elsewhere];
+  return DeliveryDefaultsRule({
+    origin: ask.origin.kind,
+    cameraAgentId: ask.origin.kind === 'camera' ? activeAgent(facts, ask.origin.networkId) : null,
+    publisherDeviceId: ask.publisherDeviceId,
+    gateways: chosen.map(gateway => ({ id: gateway.id, onSite: onSite(gateway), capacity: gateway.record.capacity }))
+  });
 }
 
 /** The proposed deliveries as a stream's facts: each delivery standing in by its gateway's ID. */

@@ -34,7 +34,7 @@ import outputs from './routes/outputs.ts';
 import shows from './routes/shows.ts';
 import standardChatCommands from './routes/standard-chat-commands.ts';
 import streams from './routes/streams.ts';
-import plan from './routes/plan.ts';
+import plan, { rules as planRules } from './routes/plan.ts';
 import status from './routes/status.ts';
 import subjects from './routes/subjects.ts';
 import topology from './routes/topology.ts';
@@ -107,6 +107,7 @@ const app = new Hono({ router: operationRouter })
   .route('/organisations/:id/subjects', subjects)
   .route('/organisations/:id/topology', topology)
   .route('/organisations/:id/plan', plan)
+  .route('/plan/rules', planRules)
   .route('/organisations/:id/status', status)
   // What is on screen, each show followed over a WebSocket rather than called, and the outputs that send it out.
   .route('/organisations/:id/shows', shows)

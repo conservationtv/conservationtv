@@ -182,6 +182,7 @@ import type { TransitionListV1Input, TransitionListV1Output } from '../versions/
 import type { TopologyGetV1Input, TopologyGetV1Output } from '../versions/organisations.topology.get-v1/flat-params.gen.js';
 import type { TopologyGetV2Input, TopologyGetV2Output } from '../versions/organisations.topology.get-v2/flat-params.gen.js';
 import type { OrganisationUpdateV1Input, OrganisationUpdateV1Output } from '../versions/organisations.update-v1/flat-params.gen.js';
+import type { RuleListV1Output } from '../versions/plan.rules.list-v1/flat-params.gen.js';
 import type { ReportSubmitV1Input, ReportSubmitV1Output } from '../versions/reports.submit-v1/flat-params.gen.js';
 import type { WhoamiGetV1Output } from '../versions/whoami.get-v1/flat-params.gen.js';
 import { buildClientParams, createClient, mergeHeaders } from './client/index.js';
@@ -1606,6 +1607,11 @@ export class Client extends ClientCore {
                 url: '/account',
                 fields: [{ in: 'body', key: 'name' }, { in: 'body', key: 'image' }]
             }) })
+    };
+    readonly plan = {
+        rules: {
+            list: this.versioned('plan.rules.list', { v1: operation<RuleListV1Output>({ method: 'GET', url: '/plan/rules' }) })
+        }
     };
     readonly invitations = {
         listMine: this.versioned('invitations.listMine', { v1: operation<InvitationListMineV1Output>({ method: 'GET', url: '/invitations' }) }),

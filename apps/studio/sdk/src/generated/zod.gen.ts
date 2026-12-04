@@ -914,7 +914,21 @@ export const PlanSchema = z.object({
                 'carrier'
             ]),
             agentId: z.string().nullable()
-        })
+        }),
+        decisions: z.array(z.object({
+            rule: z.string(),
+            outcome: z.unknown()
+        }))
+    }))
+});
+
+export const RuleSchema = z.object({
+    rules: z.array(z.object({
+        id: z.string(),
+        title: z.string(),
+        description: z.string(),
+        input: z.record(z.string(), z.unknown()),
+        output: z.record(z.string(), z.unknown())
     }))
 });
 
@@ -3409,7 +3423,11 @@ export const PostOrganisationsByIdPlanProposalsResponseSchema = z.object({
                 'carrier'
             ]),
             agentId: z.string().nullable()
-        })
+        }),
+        decisions: z.array(z.object({
+            rule: z.string(),
+            outcome: z.unknown()
+        }))
     }))
 }).register(z.globalRegistry, {
     description: 'The proposal'
@@ -3425,6 +3443,11 @@ export const GetOrganisationsByIdPlanPathSchema = z.object({
  * The plan
  */
 export const GetOrganisationsByIdPlanResponseSchema = PlanSchema;
+
+/**
+ * The rules
+ */
+export const GetPlanRulesResponseSchema = RuleSchema;
 
 export const GetOrganisationsByIdStatusPathSchema = z.object({
     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {

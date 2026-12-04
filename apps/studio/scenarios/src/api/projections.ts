@@ -23,6 +23,7 @@ import {
   type OrganisationListV1Output,
   type OutputListV2Output,
   type PlanGetV1Output,
+  type RuleListV1Output,
   type PlanProposeV1Output,
   PlanProposeV1ParamsSchema,
   type PublishingGetV1Output,
@@ -54,7 +55,7 @@ import { withStreamRenditions } from '../../../api/src/topology/renditions.ts';
 import { BUILTIN_GATEWAY_ID } from '../world/generate.ts';
 import { queryMetrics } from '../world/metrics.ts';
 import { focusOrganisation, type World } from '../world/model.ts';
-import { planOf, proposalOf, publishingOf } from '../world/plan.ts';
+import { planOf, planRules, proposalOf, publishingOf } from '../world/plan.ts';
 import { placedStreamsOf, showFactsOf, unreachableOf, type ShowSources } from '../world/shows.ts';
 
 // Each operation the mock API answers, as a selection from the world: `<operation ID>@<version>` to what the API's
@@ -103,6 +104,7 @@ export type ProjectedResponse =
   | OrganisationListV1Output
   | OutputListV2Output
   | PlanGetV1Output
+  | RuleListV1Output
   | PlanProposeV1Output
   | PublishingGetV1Output
   | ShowGetV2Output
@@ -362,6 +364,7 @@ export const PROJECTIONS = new Map(
     },
     'organisations.topology.get@2': (call): TopologyGetV2Output => topologyOf(scope(call)),
     'organisations.plan.get@1': (call): PlanGetV1Output => planOf(scope(call), call.params.id ?? ''),
+    'plan.rules.list@1': (): RuleListV1Output => ({ rules: planRules() }),
     'organisations.plan.propose@1': (call): PlanProposeV1Output => {
       const body = StreamAskBodySchema.safeParse(call.body);
       if (!body.success) throw new ApiError(400, 'invalid_request', body.error.message);

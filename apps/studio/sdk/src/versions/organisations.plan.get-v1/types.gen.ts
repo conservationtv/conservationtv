@@ -60,6 +60,10 @@ export type Plan = {
             means: 'stats' | 'hostAgent' | 'statsPage' | 'none' | 'carrier';
             agentId: string | null;
         };
+        decisions: Array<{
+            rule: string;
+            outcome: unknown;
+        }>;
     }>;
 };
 

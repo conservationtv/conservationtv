@@ -59,6 +59,7 @@ import {
   type ExposureChoices
 } from '@/components/streams/exposure-dialogs';
 import { CONSERVATIONTV_GATEWAY, gatewayNameOf } from '@/components/gateways/gateways';
+import { LegDecisions } from '@/components/plan/leg-decisions';
 import { LegNote } from '@/components/plan/leg-note';
 import { RouteList } from '@/components/plan/route-list';
 import type { PlanNames } from '@/components/plan/words';
@@ -364,6 +365,7 @@ const ConfigurationPanel: FC<StreamTabsProps> = ({ detail, choices, cameras, pla
                   <DeliveryRow key={delivery.exposure.id}>
                     <DeliverySummary delivery={delivery}>
                       <LegNote leg={planned.legs.get(delivery.exposure.id)} names={planned.names} />
+                      <LegDecisions leg={planned.legs.get(delivery.exposure.id)} />
                     </DeliverySummary>
                     {administrator && <DeliveryActions choices={choices} delivery={delivery} />}
                   </DeliveryRow>

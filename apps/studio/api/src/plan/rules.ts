@@ -1,0 +1,389 @@
+import { rule } from '@conservationtv/rules';
+import { ProtocolSchema } from '@conservationtv/protocols';
+import { z } from 'zod';
+import {
+  CarrierSchema,
+  LegSchema,
+  ObservationSchema,
+  ObserverSchema,
+  ProposedDeliverySchema,
+  ReaderSchema,
+  ReasonSchema,
+  RouteSchema,
+  type Carrier,
+  type Leg,
+  type Reason,
+  type Route
+} from './schemas.ts';
+
+// The decisions the plan is made of (src/plan/plan.ts), each a rule (`@conservationtv/rules`): what it takes, what it
+// gives and how it decides are said once, here, and are what `plan.rules.list` documents and what each leg records
+// (`decisions`). The plan does the looking up and the ordering; nothing but these decides anything.
+
+const byAgent = (id: string): Carrier => ({ kind: 'agent', id });
+const EXTERNAL: Carrier = { kind: 'external', id: null };
+const reason = (code: Reason['code'], about: string | null = null): Reason => ({ code, about });
+
+/** The agent carrying something: null for what a device or someone outside carries, or nobody does. */
+export function carryingAgent(carrier: Carrier | null): string | null {
+  return carrier?.kind === 'agent' ? carrier.id : null;
+}
+
+/** Whether the agent has the leg's signal itself: it carries the leg, or holds what a publisher pushes. */
+export function handledBy(leg: Leg, agentId: string): boolean {
+  if (leg.carrier?.kind === 'agent') return leg.carrier.id === agentId;
+  return leg.carrier?.kind === 'external' && leg.held && leg.hostAgentId === agentId;
+}
+
+// What several rules take, said once.
+
+const AgentIdSchema = z.string().nullable();
+export type AgentId = z.output<typeof AgentIdSchema>;
+
+const OriginKindSchema = z.enum(['camera', 'publisher']).describe('Where the stream comes from.');
+export type OriginKind = z.output<typeof OriginKindSchema>;
+
+const HostAgentSchema = AgentIdSchema.describe('The agent running the gateway the leg arrives at: null for none.');
+export type HostAgent = z.output<typeof HostAgentSchema>;
+
+const FeedSchema = LegSchema.nullable().describe('The leg into the delivery that feeds it, as planned: null for none.');
+export type Feed = z.output<typeof FeedSchema>;
+
+export const PinnedCarrierRule = rule({
+  id: 'carrier.pinned',
+  title: 'Who carries a pinned delivery',
+  description:
+    "The device pinned to it: an agent, or another device such as a browser. One exception: what a publisher pushes to the gateway the pinned agent itself runs is the publisher's to carry, and the agent holds it.",
+  input: z.object({
+    deviceId: z.string().describe('The device pinned to the delivery.'),
+    isAgent: z.boolean().describe('Whether that device is one of the agents.'),
+    pushedToItsGateway: z
+      .boolean()
+      .describe("Whether the stream's publisher feeds the delivery, at the gateway the pinned device runs.")
+  }),
+  output: CarrierSchema,
+  run: ({ deviceId, isAgent, pushedToItsGateway }) => {
+    if (pushedToItsGateway) return EXTERNAL;
+    const device: Carrier = { kind: 'device', id: deviceId };
+    return isAgent ? byAgent(deviceId) : device;
+  }
+});
+export type PinnedCarrierInput = rule.input<typeof PinnedCarrierRule>;
+export type PinnedCarrierOutput = rule.output<typeof PinnedCarrierRule>;
+
+export const CopyCarrierRule = rule({
+  id: 'carrier.copy',
+  title: 'Who sends a copy on',
+  description:
+    'A delivery fed by another is sent on by an agent that has the feed: the agent running the gateway it is fed from, before the one running the gateway it arrives at, and of the two the first that has the feed itself. With neither having it, the first of them; with neither there, nobody.',
+  input: z.object({ feed: FeedSchema, hostAgentId: HostAgentSchema }),
+  output: CarrierSchema.nullable(),
+  // The two agents placed to send it, in order; the first that has the feed, else the first, else nobody.
+  run: ({ feed, hostAgentId }) => {
+    const candidates = [feed?.hostAgentId ?? null, hostAgentId].flatMap(agentId => agentId ?? []);
+    const having = candidates.find(agentId => feed?.runs === true && handledBy(feed, agentId));
+    const chosen = having ?? candidates[0];
+    return chosen === undefined ? null : byAgent(chosen);
+  }
+});
+export type CopyCarrierInput = rule.input<typeof CopyCarrierRule>;
+export type CopyCarrierOutput = rule.output<typeof CopyCarrierRule>;
+
+export const OriginCarrierRule = rule({
+  id: 'carrier.origin',
+  title: 'Who carries a delivery fed by the stream’s origin',
+  description:
+    'What a publisher pushes is the publisher’s to carry, wherever it lands: someone outside the organisation, given what to send to. A camera is pulled by the agent running the gateway the delivery arrives at; with no agent running it, nobody.',
+  input: z.object({ origin: OriginKindSchema, hostAgentId: HostAgentSchema }),
+  output: CarrierSchema.nullable(),
+  run: ({ origin, hostAgentId }) => {
+    if (origin === 'publisher') return EXTERNAL;
+    return hostAgentId === null ? null : byAgent(hostAgentId);
+  }
+});
+export type OriginCarrierInput = rule.input<typeof OriginCarrierRule>;
+export type OriginCarrierOutput = rule.output<typeof OriginCarrierRule>;
+
+const PinnedSchema = z
+  .object({ deviceId: z.string(), isAgent: z.boolean() })
+  .nullable()
+  .describe('The device pinned to the delivery, and whether it is an agent: null for one nothing is pinned to.');
+export type Pinned = z.output<typeof PinnedSchema>;
+
+export const CarrierRule = rule({
+  id: 'carrier',
+  title: 'Who carries a delivery',
+  description:
+    'A pinned device, if one was pinned (`carrier.pinned`). Otherwise a delivery fed by another follows what it copies (`carrier.copy`), and one fed by the stream’s origin follows the origin (`carrier.origin`).',
+  input: z.object({
+    pinned: PinnedSchema,
+    fedByDelivery: z.boolean().describe('Whether another delivery feeds it, rather than the stream’s origin.'),
+    feed: FeedSchema,
+    origin: OriginKindSchema,
+    hostAgentId: HostAgentSchema
+  }),
+  output: CarrierSchema.nullable(),
+  // One of three rules, by what the delivery is: pinned, a copy, or fed by the origin.
+  run: ({ pinned, fedByDelivery, feed, origin, hostAgentId }) => {
+    if (pinned !== null) {
+      const pushed = origin === 'publisher' && !fedByDelivery;
+      return PinnedCarrierRule({ ...pinned, pushedToItsGateway: pushed && pinned.deviceId === hostAgentId });
+    }
+    if (fedByDelivery) return CopyCarrierRule({ feed, hostAgentId });
+    return OriginCarrierRule({ origin, hostAgentId });
+  }
+});
+export type CarrierInput = rule.input<typeof CarrierRule>;
+export type CarrierOutput = rule.output<typeof CarrierRule>;
+
+export const HeldRule = rule({
+  id: 'held',
+  title: 'Whether a delivery is held or sent on',
+  description:
+    'Held: it arrives at a gateway an agent of the organisation runs, and either that agent carries it or a publisher pushes it there, so it is served from where it lands. Otherwise it is sent on to a gateway someone else runs.',
+  input: z.object({ carrier: CarrierSchema.nullable(), hostAgentId: HostAgentSchema }),
+  output: z.boolean(),
+  run: ({ carrier, hostAgentId }) => {
+    if (hostAgentId === null) return false;
+    return carrier?.kind === 'external' || carryingAgent(carrier) === hostAgentId;
+  }
+});
+export type HeldInput = rule.input<typeof HeldRule>;
+export type HeldOutput = rule.output<typeof HeldRule>;
+
+export const ObserverRule = rule({
+  id: 'observer',
+  title: 'Who reports whether a delivery arrives',
+  description:
+    'The agent running its gateway, for a gateway watched that way. For one watched by its relays’ stats or a stats page: the agent carrying it, when that agent runs a gateway, and otherwise the organisation’s oldest active agent, chosen from the topology alone so every agent works it out the same. Nobody, for a gateway nothing can watch.',
+  input: z.object({
+    observed: ObservationSchema,
+    hostAgentId: HostAgentSchema,
+    carrier: CarrierSchema.nullable(),
+    carrierRunsGateway: z.boolean().describe('Whether the agent carrying it runs a gateway of its own.'),
+    fallbackAgentId: AgentIdSchema.describe('The organisation’s oldest active agent: null with none.')
+  }),
+  output: ObserverSchema,
+  // By how its gateway is watched: by nothing, by its host, or from a relay by the carrier or the oldest agent.
+  run: ({ observed, hostAgentId, carrier, carrierRunsGateway, fallbackAgentId }) => {
+    if (observed === 'none') return { means: observed, agentId: null };
+    if (observed === 'hostAgent') return { means: observed, agentId: hostAgentId };
+    const carrying = carrierRunsGateway ? carryingAgent(carrier) : null;
+    return { means: observed, agentId: carrying ?? fallbackAgentId };
+  }
+});
+export type ObserverInput = rule.input<typeof ObserverRule>;
+export type ObserverOutput = rule.output<typeof ObserverRule>;
+
+const GatewayStandingSchema = z.object({
+  gatewayId: z.string(),
+  gatewayThere: z.boolean().describe('Whether the gateway is there at all.'),
+  gatewayAccepts: z.boolean().describe('Whether the gateway is published to by any protocol.')
+});
+export type GatewayStanding = z.output<typeof GatewayStandingSchema>;
+
+export const PlaceReasonsRule = rule({
+  id: 'reasons.place',
+  title: 'What about its carrier or its gateway stops a delivery',
+  description:
+    'Its gateway is not there (`gateway_missing`). Nobody is placed to carry it (`no_carrier`). The agent carrying it runs no gateway, so has nothing to send from (`carrier_runs_no_gateway`). Its gateway is not published to, unless the delivery is held there (`gateway_accepts_nothing`).',
+  input: GatewayStandingSchema.extend({
+    carrier: CarrierSchema.nullable(),
+    carrierRunsGateway: z.boolean().describe('Whether the agent carrying it runs a gateway of its own.'),
+    held: z.boolean()
+  }),
+  output: z.array(ReasonSchema),
+  // Each reason is its own check, so the count is the count of reasons.
+  run: ({ gatewayId, gatewayThere, gatewayAccepts, carrier, carrierRunsGateway, held }) => {
+    const reasons: Reason[] = [];
+    const agentId = carryingAgent(carrier);
+    if (!gatewayThere) reasons.push(reason('gateway_missing', gatewayId));
+    if (carrier === null) reasons.push(reason('no_carrier'));
+    if (agentId !== null && !carrierRunsGateway) reasons.push(reason('carrier_runs_no_gateway', agentId));
+    if (gatewayThere && !gatewayAccepts && !held) reasons.push(reason('gateway_accepts_nothing', gatewayId));
+    return reasons;
+  }
+});
+export type PlaceReasonsInput = rule.input<typeof PlaceReasonsRule>;
+export type PlaceReasonsOutput = rule.output<typeof PlaceReasonsRule>;
+
+export const FeedReasonsRule = rule({
+  id: 'reasons.feed',
+  title: 'What about its feed stops a copy',
+  description:
+    'The delivery that feeds it is not there (`feed_missing`). Its carrier is an agent that does not have the feed itself, since an agent sends on only what it carries or what is pushed to the gateway it runs (`feed_carried_elsewhere`). The feed does not run (`feed_not_running`). A copy carried by a device that is no agent is that device’s to feed.',
+  input: z.object({
+    feedId: z.string().describe('The delivery that feeds it.'),
+    feed: FeedSchema,
+    carrierAgentId: AgentIdSchema.describe('The agent carrying the copy: null when no agent does.')
+  }),
+  output: z.array(ReasonSchema),
+  // The first of the three that holds, in the order they are given above.
+  run: ({ feedId, feed, carrierAgentId }) => {
+    if (feed === null) return [reason('feed_missing', feedId)];
+    if (carrierAgentId === null) return [];
+    if (!handledBy(feed, carrierAgentId)) return [reason('feed_carried_elsewhere', feedId)];
+    return feed.runs ? [] : [reason('feed_not_running', feedId)];
+  }
+});
+export type FeedReasonsInput = rule.input<typeof FeedReasonsRule>;
+export type FeedReasonsOutput = rule.output<typeof FeedReasonsRule>;
+
+export const OriginReasonsRule = rule({
+  id: 'reasons.origin',
+  title: 'What about its origin stops a delivery the origin feeds',
+  description:
+    'Its camera is switched off (`camera_off`). Or it is a publisher’s stream that an agent was pinned to send: only the agent running the gateway a publisher pushes to takes what it pushes, and it is then not its carrier (`publisher_needs_own_gateway`).',
+  input: z.object({
+    origin: OriginKindSchema,
+    cameraId: z.string().nullable().describe('The camera, for a stream from one.'),
+    cameraOn: z.boolean().describe('Whether the camera is switched on.'),
+    carrierAgentId: AgentIdSchema.describe('The agent carrying the delivery: null when no agent does.')
+  }),
+  output: z.array(ReasonSchema),
+  run: ({ origin, cameraId, cameraOn, carrierAgentId }) => {
+    if (origin === 'camera') return cameraOn ? [] : [reason('camera_off', cameraId)];
+    return carrierAgentId === null ? [] : [reason('publisher_needs_own_gateway', carrierAgentId)];
+  }
+});
+export type OriginReasonsInput = rule.input<typeof OriginReasonsRule>;
+export type OriginReasonsOutput = rule.output<typeof OriginReasonsRule>;
+
+export const ProgrammeReasonsRule = rule({
+  id: 'reasons.programme',
+  title: 'What stops an output’s programme going somewhere',
+  description:
+    'Its output has no agent to make the programme (`no_agent`). To a gateway, for a preview: the gateway is not there (`gateway_missing`), or is not published to (`gateway_accepts_nothing`). A channel it forwards to is the output’s own to reach, so nothing about the channel is known to stop it.',
+  input: GatewayStandingSchema.extend({
+    outputId: z.string(),
+    agentId: AgentIdSchema.describe('The agent the output runs on: null for none.'),
+    to: z.enum(['gateway', 'channel']).describe('A preview at a gateway, or a forward to a channel.')
+  }),
+  output: z.array(ReasonSchema),
+  // No agent stops it wherever it goes; a gateway adds what stops a delivery to one.
+  run: ({ outputId, agentId, to, gatewayId, gatewayThere, gatewayAccepts }) => {
+    const unmanned = agentId === null ? [reason('no_agent', outputId)] : [];
+    if (to === 'channel') return unmanned;
+    if (!gatewayThere) return [...unmanned, reason('gateway_missing', gatewayId)];
+    return gatewayAccepts ? unmanned : [...unmanned, reason('gateway_accepts_nothing', gatewayId)];
+  }
+});
+export type ProgrammeReasonsInput = rule.input<typeof ProgrammeReasonsRule>;
+export type ProgrammeReasonsOutput = rule.output<typeof ProgrammeReasonsRule>;
+
+const ChosenGatewaySchema = z.object({
+  id: z.string(),
+  onSite: z.boolean().describe('Whether an agent of the organisation runs it, on a network.'),
+  capacity: z.enum(['one', 'many']).describe('Whether it holds one signal at a time, or any number.')
+});
+export type ChosenGateway = z.output<typeof ChosenGatewaySchema>;
+
+export const DeliveryDefaultsRule = rule({
+  id: 'delivery.defaults',
+  title: 'What a new stream’s deliveries are fed by and pinned to',
+  description:
+    'Deliveries on site (at a gateway an agent runs on a network) come first, each fed by the stream’s origin. Any other is fed by the first on-site delivery, if there is one, which that gateway’s agent sends on. With none: a camera’s is fed by the camera and pinned to the active agent of the camera’s network, the only device placed to pull it; a publisher’s is fed by its publisher. A gateway that holds one signal is where a publisher sends, so it is fed by the origin and never pinned. A device a publisher’s stream is to be published by is pinned to each delivery its origin feeds, except at a gateway that holds one signal.',
+  input: z.object({
+    origin: OriginKindSchema,
+    cameraAgentId: AgentIdSchema.describe('The active agent of the camera’s network: null with none, or no camera.'),
+    publisherDeviceId: z
+      .string()
+      .nullable()
+      .describe('The device a publisher’s stream is published by, if one is named.'),
+    gateways: z.array(ChosenGatewaySchema).describe('The gateways chosen, in the order chosen, each once.')
+  }),
+  output: z.array(ProposedDeliverySchema),
+  // On site first, each fed by the origin; then the rest, by what the gateway holds and whether anything on site feeds it.
+  run: ({ origin, cameraAgentId, publisherDeviceId, gateways }) => {
+    const publisher = origin === 'publisher' ? publisherDeviceId : null;
+    const site = gateways.filter(gateway => gateway.onSite);
+    const feeder = site[0];
+    const local = site.map(gateway => ({ gatewayId: gateway.id, feedGatewayId: null, pinnedDeviceId: publisher }));
+    const puller = origin === 'camera' ? cameraAgentId : publisher;
+    const elsewhere = gateways
+      .filter(gateway => !gateway.onSite)
+      .map(gateway => {
+        if (gateway.capacity === 'one') return { gatewayId: gateway.id, feedGatewayId: null, pinnedDeviceId: null };
+        if (feeder !== undefined) return { gatewayId: gateway.id, feedGatewayId: feeder.id, pinnedDeviceId: null };
+        return { gatewayId: gateway.id, feedGatewayId: null, pinnedDeviceId: puller };
+      });
+    return [...local, ...elsewhere];
+  }
+});
+export type DeliveryDefaultsInput = rule.input<typeof DeliveryDefaultsRule>;
+export type DeliveryDefaultsOutput = rule.output<typeof DeliveryDefaultsRule>;
+
+const RouteCandidateSchema = z.object({
+  deliveryId: z.string(),
+  gatewayId: z.string(),
+  networkId: z.string().nullable().describe('The network its gateway is on: null on the internet.'),
+  offers: z.array(ProtocolSchema).describe('The protocols its gateway is read by.')
+});
+export type RouteCandidate = z.output<typeof RouteCandidateSchema>;
+
+/** The gateway on the internet a reader is sent to before any other. */
+const PREFERRED_INTERNET_GATEWAY = 'conservationtv';
+
+export const ReaderRouteRule = rule({
+  id: 'route.reader',
+  title: 'Which delivery a reader reads, and by which protocol',
+  description:
+    'A reader reaches a delivery on the internet, or on the network it is on itself; one that reads from a single gateway reaches only deliveries there. Of those it reaches by a protocol it plays: on its own network first, then conservation.tv, then the rest of the internet; then by the protocol it prefers; then the oldest. With none: `undelivered` when the stream has no delivery, `unreachable` when it reaches none, `unplayable` when those it reaches offer nothing it plays. What is observed (health, whether a pushed delivery is live) is left out: this is the route were every delivery healthy.',
+  input: z.object({
+    streamId: z.string(),
+    reader: ReaderSchema,
+    networkId: z.string().nullable().describe('The network the reader is on: null for the internet alone.'),
+    inputGatewayId: z.string().nullable().describe('The one gateway the reader reads from, if it names one.'),
+    plays: z.array(ProtocolSchema).describe('The protocols the reader plays, in its order of preference.'),
+    candidates: z
+      .array(RouteCandidateSchema)
+      .describe("The stream's deliveries whose gateways are there, oldest first.")
+  }),
+  output: RouteSchema,
+  // Reached, then playable, then ranked: nearest, then the preferred protocol, then the oldest.
+  run: ({ streamId, reader, networkId, inputGatewayId, plays, candidates }) => {
+    const reached = candidates.filter(candidate => {
+      if (inputGatewayId !== null && candidate.gatewayId !== inputGatewayId) return false;
+      return candidate.networkId === null || candidate.networkId === networkId;
+    });
+    const nearness = (candidate: RouteCandidate) => {
+      if (candidate.networkId !== null) return 0;
+      return candidate.gatewayId === PREFERRED_INTERNET_GATEWAY ? 1 : 2;
+    };
+    const playable = reached.flatMap((candidate, order) => {
+      const preference = plays.findIndex(protocol => candidate.offers.includes(protocol));
+      return preference === -1 ? [] : [{ candidate, preference, order }];
+    });
+    const [chosen] = playable.sort(
+      (a, b) => nearness(a.candidate) - nearness(b.candidate) || a.preference - b.preference || a.order - b.order
+    );
+    if (chosen !== undefined) {
+      const protocol = plays[chosen.preference] ?? null;
+      return { streamId, reader, deliveryId: chosen.candidate.deliveryId, protocol, reason: null };
+    }
+    const none: Route['reason'] = candidates.length === 0 ? 'undelivered' : 'unreachable';
+    const reason: Route['reason'] = reached.length > 0 ? 'unplayable' : none;
+    return { streamId, reader, deliveryId: null, protocol: null, reason };
+  }
+});
+export type ReaderRouteInput = rule.input<typeof ReaderRouteRule>;
+export type ReaderRouteOutput = rule.output<typeof ReaderRouteRule>;
+
+/**
+ * Every rule the plan is made of: what `plan.rules.list` documents, and what a leg's decisions name. A rule left out
+ * of this list is one nobody can look up.
+ */
+export const PLAN_RULES = [
+  CarrierRule,
+  PinnedCarrierRule,
+  CopyCarrierRule,
+  OriginCarrierRule,
+  HeldRule,
+  ObserverRule,
+  PlaceReasonsRule,
+  FeedReasonsRule,
+  OriginReasonsRule,
+  ProgrammeReasonsRule,
+  DeliveryDefaultsRule,
+  ReaderRouteRule
+] as const;

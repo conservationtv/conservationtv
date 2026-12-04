@@ -3566,6 +3566,22 @@
                     "means",
                     "agentId"
                   ]
+                },
+                "decisions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "rule": {
+                        "type": "string"
+                      },
+                      "outcome": {}
+                    },
+                    "required": [
+                      "rule",
+                      "outcome"
+                    ]
+                  }
                 }
               },
               "required": [
@@ -3579,7 +3595,8 @@
                 "accepts",
                 "runs",
                 "reasons",
-                "observer"
+                "observer",
+                "decisions"
               ]
             }
           }
@@ -3590,6 +3607,46 @@
           "organisationId",
           "revision",
           "legs"
+        ]
+      },
+      "Rule": {
+        "type": "object",
+        "properties": {
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "input": {
+                  "type": "object",
+                  "additionalProperties": {}
+                },
+                "output": {
+                  "type": "object",
+                  "additionalProperties": {}
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "description",
+                "input",
+                "output"
+              ]
+            }
+          }
+        },
+        "required": [
+          "rules"
         ]
       },
       "Status": {
@@ -16891,6 +16948,22 @@
                               "means",
                               "agentId"
                             ]
+                          },
+                          "decisions": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "rule": {
+                                  "type": "string"
+                                },
+                                "outcome": {}
+                              },
+                              "required": [
+                                "rule",
+                                "outcome"
+                              ]
+                            }
                           }
                         },
                         "required": [
@@ -16904,7 +16977,8 @@
                           "accepts",
                           "runs",
                           "reasons",
-                          "observer"
+                          "observer",
+                          "decisions"
                         ]
                       }
                     }
@@ -17130,6 +17204,49 @@
             "description": "The organisation."
           }
         ],
+        "x-operation-versions": [
+          1
+        ]
+      }
+    },
+    "/plan/rules": {
+      "get": {
+        "operationId": "plan.rules.list",
+        "x-operation-version": 1,
+        "summary": "List the rules plans are made by",
+        "description": "Anyone signed in. Every rule a plan is made of (`organisations.plan.get`), by ID: what it decides (`title`), how (`description`), and what it takes and gives, as JSON Schema (`input`, `output`). A leg's `decisions` name these: each is the rule's `id` and what it gave. The list is the code's own: a rule is declared with its description and schemas, runs only on what its input schema allows, and gives only what its output schema allows.",
+        "responses": {
+          "200": {
+            "description": "The rules",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rule"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session was presented",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The selected operation version is not served",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
         "x-operation-versions": [
           1
         ]
@@ -53297,6 +53414,22 @@
                         "means",
                         "agentId"
                       ]
+                    },
+                    "decisions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "rule": {
+                            "type": "string"
+                          },
+                          "outcome": {}
+                        },
+                        "required": [
+                          "rule",
+                          "outcome"
+                        ]
+                      }
                     }
                   },
                   "required": [
@@ -53310,7 +53443,8 @@
                     "accepts",
                     "runs",
                     "reasons",
-                    "observer"
+                    "observer",
+                    "decisions"
                   ]
                 }
               }
@@ -53913,6 +54047,22 @@
                         "means",
                         "agentId"
                       ]
+                    },
+                    "decisions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "rule": {
+                            "type": "string"
+                          },
+                          "outcome": {}
+                        },
+                        "required": [
+                          "rule",
+                          "outcome"
+                        ]
+                      }
                     }
                   },
                   "required": [
@@ -53926,7 +54076,8 @@
                     "accepts",
                     "runs",
                     "reasons",
-                    "observer"
+                    "observer",
+                    "decisions"
                   ]
                 }
               }
@@ -54022,6 +54173,139 @@
                 "required": true,
                 "description": "The organisation."
               },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "1"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "Rule": {
+            "type": "object",
+            "properties": {
+              "rules": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "input": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    },
+                    "output": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "description",
+                    "input",
+                    "output"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "rules"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/plan/rules": {
+          "get": {
+            "operationId": "plan.rules.list",
+            "x-operation-version": 1,
+            "summary": "List the rules plans are made by",
+            "description": "Anyone signed in. Every rule a plan is made of (`organisations.plan.get`), by ID: what it decides (`title`), how (`description`), and what it takes and gives, as JSON Schema (`input`, `output`). A leg's `decisions` name these: each is the rule's `id` and what it gave. The list is the code's own: a rule is declared with its description and schemas, runs only on what its input schema allows, and gives only what its output schema allows.",
+            "responses": {
+              "200": {
+                "description": "The rules",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Rule"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "No signed-in session was presented",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
               {
                 "in": "header",
                 "name": "Operation-Version",
