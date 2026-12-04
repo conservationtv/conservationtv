@@ -220,25 +220,58 @@ MediaMTX: the agent registers each protocol's address as a template, and the API
 Cost: agents in the field read frozen configuration versions 1 to 3 (and 4 and 5 once released). Those stay, as
 projections of the same plan, so old agents see no change. The clean shape is a new version.
 
-## 4. Order of work
+## 4. Order of work, and where it stands
 
-Each step ships alone and leaves the system working.
+Each step ships alone and leaves the system working. Branch `changebyjames/signal-plan`.
 
-1. **The planner beside today's code, changing no behaviour.** `loadFacts`, `plan`, `project` for configuration
-   versions 1 to 5, with tests that the projection equals what `planConfiguration` returns today for the same rows.
-   Then `planActiveAgent`, `delivered`, `selectRelayCoverage`, `publishes` and `reach.ts` are deleted in favour of it.
-   No schema or contract change.
-2. **Show it.** `organisations.plan.get` and `plan.check`; the plan on the stream and output pages; the Connect tab;
-   reasons wherever something is unavailable. The browser's `new-stream-plan.ts` and the kind filters go.
-3. **Stop the side effects.** Explicit deliveries with defaults at creation; connections that never write; one
-   liveness.
-4. **Collapse the tables and operations.** Previews, then forwards, become deliveries of a programme; one `connect`
-   per leg; gateways get a typed reference. Old operation versions are kept as shims where they are frozen.
-5. **Clean the agent contract.** The concept-level configuration version; the agent's one leg-to-mechanism module;
-   protocol orders stated by the agent and applied by the planner.
+1. **Done. The planner beside the old code, changing no behaviour.** `loadFacts`, `plan`, `project`; the old planner,
+   `delivered`, `selectRelayCoverage` and `publishes` replaced by it. Checked equal to the old planner on the local
+   topology and on 20,000 random ones.
+2. **Done. Show it.** `organisations.plan.get` (legs, reader routes, gateway records). On the stream page: what the
+   plan says of each delivery, or why it cannot run; who can read it and how; a Connect tab in place of the Encoder
+   section. What a gateway takes is read from the plan's record of it, never its kind (the kind filters are gone but
+   for gateway setup itself). Scenarios answer with the API's own planner, and have a hosted relay
+   (`backpack-relay`).
+3. **Partly done. Stop the side effects.**
+   - Done: `organisations.streams.encoder.ensure` is removed. Reading what to publish a delivery with
+     (`organisations.streams.exposures.publishing.get`) makes nothing; a key is made on a press.
+   - Done: what a new stream is made with is decided in one pure place (`delivery.defaults`), proposed before it is
+     made (`organisations.plan.propose`) and made with it in one write (`streams.create` with `gatewayIds`). The
+     browser's copy of the planner is deleted.
+   - Left: `organisations.streams.connect` (`publish`) still makes a pushed stream's chain when someone goes live.
+     It is a press, and audited, but its choice of ingest and its onward hop are still its own code
+     (`src/gateways/publish.ts`), not rules.
+   - Left: one liveness. `live`, a subject's state and `failing` are still three answers.
+4. **Not started. Collapse the tables and operations.** Previews, then forwards, become deliveries of a programme;
+   one `connect` per leg; gateways get a typed reference. Old operation versions kept as shims where frozen.
+5. **Not started. Clean the agent contract.** The concept-level configuration version; the agent's one
+   leg-to-mechanism module; protocol orders stated by the agent and applied by the planner.
 
-Steps 1 and 2 give the tested, visible, audited plan and fix what the backpack exposed. Steps 3 to 5 are the
-collapse, and each is a judgement about how far to go.
+### Rules
+
+The plan's decisions are rules (`@conservationtv/rules`, `packages/rules`): each a pure function declared with an ID,
+a title, a description and Zod schemas for what it takes and gives.
+
+```ts
+export const CopyCarrierRule = rule({ id: 'carrier.copy', title, description, input, output, run });
+export type CopyCarrierInput = rule.input<typeof CopyCarrierRule>;
+export type CopyCarrierOutput = rule.output<typeof CopyCarrierRule>;
+```
+
+- Called as a function. Both ends are parsed every time: on 20,000 topologies the whole equivalence run takes under
+  two seconds, so validation is not switched off anywhere.
+- Rules call rules (`carrier` chooses between `carrier.pinned`, `carrier.copy` and `carrier.origin`).
+- Inside `recording(() => …)` each rule that finishes is recorded, so every leg carries `decisions`: the rule's ID and
+  what it gave. `plan.rules.list` is the catalogue (ID, title, description, input and output as JSON Schema), and the
+  stream page shows a leg's rules under "How this was decided".
+- Lint (`tools/oxlint/house`): a rule is named `FooRule` (`require-pascal-case-rule-name`), and an exported one
+  exports `FooInput` and `FooOutput` inferred from it (`require-rule-io-types`).
+- A rule is for a decision someone will ask "why?" of. Lookups and ordering stay plain functions (`plan.ts`).
+
+The rules today (`src/plan/rules.ts`): `carrier`, `carrier.pinned`, `carrier.copy`, `carrier.origin`, `held`,
+`observer`, `reasons.place`, `reasons.feed`, `reasons.origin`, `reasons.programme`, `delivery.defaults`,
+`route.reader`. Still to become rules: the projection to an agent's configuration (`project.ts`), which gateway a
+publisher going live is sent to, and, on the agent, which mechanism carries a leg.
 
 ## 5. To decide
 
