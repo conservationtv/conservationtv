@@ -1,14 +1,16 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { gatewayCertificates, gateways } from '../db/schema.ts';
-import { useDB } from '../db/transaction.ts';
-import { checkGatewaySettings } from '../gateways/index.ts';
+import { trustedTransaction, useDB } from '../db/transaction.ts';
+import { checkGatewayCredentials, checkGatewaySettings } from '../gateways/index.ts';
+import type { Credentials } from '../gateways/provider.ts';
 import { checkGatewayUnused } from '../topology/exposures.ts';
 import type { Settings } from '../topology/settings.ts';
 import { unchanged } from '../topology/transaction.ts';
 
 // An organisation's own gateways. The built-in gateways (src/gateways/index.ts) are the deployment's, never rows, so
 // they are listed beside these by the routes, not here. A gateway's settings are checked against its kind whenever
-// either changes.
+// either changes, and its credentials whenever they are given or its kind changes. Credentials are written, but never
+// read back here: request sessions cannot select them, and only its provider reads them, by trusted code.
 
 export interface GatewayFilter {
   /** Only gateways on this network. */
@@ -20,6 +22,7 @@ export interface NewGateway {
   kind: string;
   networkId: string | null;
   settings: Settings;
+  credentials?: Credentials | null;
 }
 
 export interface GatewayChanges {
@@ -27,6 +30,8 @@ export interface GatewayChanges {
   kind?: string;
   networkId?: string | null;
   settings?: Settings;
+  /** New credentials, or null to clear them: absent to keep what it has. */
+  credentials?: Credentials | null;
 }
 
 /**
@@ -91,9 +96,10 @@ export async function getGateway(organisationId: string, gatewayId: string) {
   return row;
 }
 
-/** Add a gateway: `invalid_settings` or `unsupported_gateway` if its kind cannot take its settings. */
+/** Add a gateway: `invalid_settings` or `unsupported_gateway` if its kind cannot take its settings or credentials. */
 export async function createGateway(organisationId: string, payload: NewGateway) {
   const db = useDB();
+  const credentials = payload.credentials ?? null;
   const [row] = await db
     .insert(gateways)
     .values({
@@ -101,7 +107,8 @@ export async function createGateway(organisationId: string, payload: NewGateway)
       name: payload.name,
       kind: payload.kind,
       networkId: payload.networkId,
-      settings: payload.settings
+      settings: payload.settings,
+      credentials
     })
     .returning({
       id: gateways.id,
@@ -113,6 +120,7 @@ export async function createGateway(organisationId: string, payload: NewGateway)
       createdAt: gateways.createdAt
     });
   checkGatewaySettings(row!.kind, row!.settings);
+  checkGatewayCredentials(row!.kind, credentials);
   return row!;
 }
 
@@ -124,7 +132,14 @@ export async function updateGateway(organisationId: string, gatewayId: string, c
   const db = useDB();
   const [row] = await db
     .update(gateways)
-    .set({ name: changes.name, kind: changes.kind, networkId: changes.networkId, settings: changes.settings })
+    .set({
+      name: changes.name,
+      kind: changes.kind,
+      networkId: changes.networkId,
+      settings: changes.settings,
+      // A change of kind leaves none of the old kind's behind.
+      credentials: changes.credentials ?? (changes.kind === undefined ? undefined : null)
+    })
     .where(and(eq(gateways.organisationId, organisationId), eq(gateways.id, gatewayId)))
     .returning({
       id: gateways.id,
@@ -138,7 +153,30 @@ export async function updateGateway(organisationId: string, gatewayId: string, c
   if (!row) throw await unchanged(gateways.id, gatewayId);
   // Only a change to what its kind reads, the kind itself or its settings, can make them unfit.
   if (changes.kind !== undefined || changes.settings !== undefined) checkGatewaySettings(row.kind, row.settings);
+  // What it has cannot be read back here, so a new kind is checked with what it is given, or none: a kind that needs
+  // credentials is given them as it is changed to.
+  if (changes.kind !== undefined || changes.credentials !== undefined) {
+    checkGatewayCredentials(row.kind, changes.credentials ?? null);
+  }
   return row;
+}
+
+/**
+ * The gateway's credentials, read by trusted code for its provider alone, never for a caller: null when it has none,
+ * or it is not the organisation's.
+ */
+export async function selectGatewayCredentials(organisationId: string, gatewayId: string) {
+  const rows = await trustedTransaction(
+    () => {
+      const db = useDB({ trusted: true });
+      return db
+        .select({ credentials: gateways.credentials })
+        .from(gateways)
+        .where(and(eq(gateways.organisationId, organisationId), eq(gateways.id, gatewayId)));
+    },
+    { name: 'gateway.credentials' }
+  );
+  return rows[0]?.credentials ?? null;
 }
 
 /** Remove the gateway: `forbidden` or `not_found` when the write reaches no row, `in_use` while exposures use it. */

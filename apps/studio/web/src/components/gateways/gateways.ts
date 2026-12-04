@@ -1,7 +1,7 @@
 import type { Gateway } from '@conservationtv/studio-sdk';
 import { z } from 'zod';
 
-import type { GatewayInput } from '@/forms/schemas';
+import type { GatewayInput, RelayGatewayInput } from '@/forms/schemas';
 import type { GatewayName } from '@/components/streams/local-read';
 
 // What the studio knows about gateways, in words: their kinds, the protocols a MediaMTX gateway serves, and the URL
@@ -43,10 +43,19 @@ export function gatewayNameOf(gateway: ListedGateway | undefined): GatewayName |
   return { hostname: gateway.tls.hostname, address: gateway.tls.address };
 }
 
+/** The kind of an IRLrelays relay: one stream at a time, published to only when it is named. */
+export const IRLRELAYS_KIND = 'irlrelays';
+
+/** Whether the gateway is an IRLrelays relay. */
+export function isRelayGateway(gateway: ListedGateway): boolean {
+  return gateway.kind === IRLRELAYS_KIND;
+}
+
 /** What a kind of gateway is called. */
 export function gatewayKindLabelOf(kind: string): string {
   if (kind === 'mediamtx') return 'MediaMTX';
   if (kind === 'moq-relay') return 'MoQ relay';
+  if (kind === IRLRELAYS_KIND) return 'IRLrelays';
   return kind;
 }
 
@@ -102,3 +111,33 @@ export function gatewayInputOf(gateway: ListedGateway): GatewayInput {
     }
   };
 }
+
+/** One of what a relay's dashboard gives, as its form asks for it. */
+interface RelayField {
+  name: Exclude<keyof RelayGatewayInput, 'name'>;
+  label: string;
+  placeholder: string;
+}
+
+/** What a relay's dashboard gives, in the order its form asks for them: where it is published to, then read from. */
+export const RELAY_FIELDS = [
+  { name: 'srtla', label: 'SRTLA', placeholder: 'srtla://…:4002?streamid=…' },
+  { name: 'srt', label: 'SRT', placeholder: 'srt://…' },
+  { name: 'rist', label: 'RIST', placeholder: 'rist://…' },
+  { name: 'rtmpServer', label: 'RTMP server', placeholder: 'rtmp://…' },
+  { name: 'rtmpStreamKey', label: 'RTMP stream key', placeholder: '' },
+  { name: 'playback', label: 'OBS playback URL', placeholder: 'srt://…:4000?streamid=…' },
+  { name: 'stats', label: 'NOALBS stats URL', placeholder: 'https://…' }
+] as const satisfies readonly RelayField[];
+
+/** A relay's form, before anything is copied into it: its credentials are never read back, so editing starts here too. */
+export const EMPTY_RELAY: RelayGatewayInput = {
+  name: '',
+  srtla: '',
+  srt: '',
+  rist: '',
+  rtmpServer: '',
+  rtmpStreamKey: '',
+  playback: '',
+  stats: ''
+};

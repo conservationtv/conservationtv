@@ -203,7 +203,7 @@ export async function createExposure(organisationId: string, streamId: string, p
       params: exposures.params,
       createdAt: exposures.createdAt
     });
-  await checkGateway(organisationId, payload.gatewayId);
+  await checkGateway(organisationId, payload.gatewayId, row!.id);
   return row!;
 }
 
@@ -241,7 +241,7 @@ export async function updateExposure(
       createdAt: exposures.createdAt
     });
   if (!row) throw await unchanged(exposures.id, exposureId);
-  if (changes.gatewayId !== undefined) await checkGateway(organisationId, row.gatewayId);
+  if (changes.gatewayId !== undefined) await checkGateway(organisationId, row.gatewayId, row.id);
   if (changes.upstreamExposureId) await checkChain(streamId, exposureId);
   return row;
 }

@@ -3,8 +3,8 @@ import { renderYaml } from '../../mediamtx/config.ts';
 
 // A stream a MediaMTX gateway delivers, pulled into the program MediaMTX by a MediaMTX of the relay's own: the agent's
 // pinned binary, with a config of its own in the relay's folder, and every server of its off, so it listens on nothing.
-// Its one path pulls the gateway's RTSP(S) or RTMP(S) URL and forwards what it gets, as it is, to the stream's input
-// path of the program MediaMTX (`inputs/<stream>`), as OBS reads it:
+// Its one path pulls the gateway's RTSP(S) or RTMP(S) URL, or a hosted relay's SRT one, and forwards what it gets, as it
+// is, to the stream's input path of the program MediaMTX (`inputs/<stream>`), as OBS reads it:
 //
 //   gateway ──rtsp(s)/rtmp(s), ?jwt=──▶ MediaMTX (the relay's) ──forward, rtmp──▶ program MediaMTX inputs/<stream>
 //

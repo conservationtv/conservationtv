@@ -21,6 +21,8 @@ import { PULL_SOURCE_VARIABLE, pullYaml } from './pull.ts';
 //   rtsp  rtmp   gateway, on the agent's network or the internet. Secure first; a gateway without TLS has no
 //                secure servers, which the API cannot tell before choosing, so `gateway_unavailable` asks again
 //                for the plain ones.
+//   srt          the same pull, of a hosted relay's playback URL (an IRLrelays relay), which carries what admits it
+//                and never expires.
 //
 // Every read is renewed `RENEW_BEFORE_MS` before it expires, and how the relay takes the new one depends on what it
 // reads by:
@@ -81,12 +83,12 @@ const VACATE_MS = 2_000;
 const MAX_AGE = '100ms';
 
 /** The protocols a MediaMTX of the relay's own pulls. */
-const PULLED_PROTOCOLS = ['rtsps', 'rtmps', 'rtsp', 'rtmp'] as const;
+const PULLED_PROTOCOLS = ['rtsps', 'rtmps', 'rtsp', 'rtmp', 'srt'] as const;
 type PulledProtocol = (typeof PULLED_PROTOCOLS)[number];
 
 /** Every protocol the relay plays, in its order of preference; and the same without the secure ones, to fall back on. */
 const PROTOCOLS = ['moq', ...PULLED_PROTOCOLS];
-const PLAIN_PROTOCOLS = ['moq', 'rtsp', 'rtmp'];
+const PLAIN_PROTOCOLS = ['moq', 'rtsp', 'rtmp', 'srt'];
 
 /** A read of the stream by MoQ: the relay URL, carrying its token as `?jwt=`, and the broadcast. */
 interface MoqRead {

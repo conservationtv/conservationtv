@@ -312,7 +312,7 @@ export async function createOutputPreview(organisationId: string, outputId: stri
     .insert(outputPreviews)
     .values({ organisationId, outputId, gatewayId })
     .returning({ id: outputPreviews.id, gatewayId: outputPreviews.gatewayId, createdAt: outputPreviews.createdAt });
-  await checkGateway(organisationId, gatewayId);
+  await checkGateway(organisationId, gatewayId, row!.id);
   return row!;
 }
 

@@ -1,26 +1,54 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 import { exposures, gateways, outputPreviews, outputs } from '../db/schema.ts';
 import { ApiFailure } from '../errors.ts';
 import { useDB } from '../db/transaction.ts';
-import { isBuiltinGateway } from '../gateways/index.ts';
+import { isBuiltinGateway, isSingularGateway } from '../gateways/index.ts';
 
 // What the database cannot check about exposures on its own. An exposure's gateway, as a show's preview's, is a built-in
 // gateway's slug or one of its organisation's gateways, so no foreign key holds it: it must name a gateway that exists,
 // and a gateway cannot go while exposures or previews use it, or an output reads from it. A chain of upstreams must
-// never loop. Each check runs after the write it guards, so a principal who may not write has already been refused by
-// row-level security, and takes the lock that serialises it with the writes it races.
+// never loop. A singular gateway (src/gateways/provider.ts), with one place for a delivery, holds one exposure or
+// preview at a time. Each check runs after the write it guards, so a principal who may not write has already been
+// refused by row-level security, and takes the lock that serialises it with the writes it races.
 
-/** Refuses an exposure or preview whose gateway is not there for its organisation. */
-export async function checkGateway(organisationId: string, gatewayId: string) {
+/**
+ * Refuses an exposure or preview whose gateway is not there for its organisation (`invalid_reference`), or, placed at
+ * a singular gateway, one that would share it with another delivery (`in_use`). `delivery` is the exposure or preview
+ * placed there: its ID once written, null for one about to be, and absent for what only reads from the gateway, such as
+ * an output's input.
+ */
+export async function checkGateway(organisationId: string, gatewayId: string, delivery?: string | null) {
   const db = useDB();
   if (isBuiltinGateway(gatewayId)) return;
-  // Shares the gateway's row lock, so its concurrent removal waits for this write, or this for it.
+  // Shares the gateway's row lock, so its concurrent removal waits for this write, or this for it. A delivery placed
+  // there takes it exclusively, so two placed at a singular gateway at once are checked one after the other, the second
+  // seeing the first.
   const [gateway] = await db
-    .select({ id: gateways.id })
+    .select({ id: gateways.id, kind: gateways.kind })
     .from(gateways)
     .where(and(eq(gateways.organisationId, organisationId), eq(gateways.id, gatewayId)))
-    .for('share');
+    .for(delivery === undefined ? 'share' : 'update');
   if (!gateway) throw new ApiFailure('invalid_reference');
+  if (delivery !== undefined && isSingularGateway(gateway.id, gateway.kind)) await checkVacant(gatewayId, delivery);
+}
+
+/** Refuses a delivery at a singular gateway that already holds another: an exposure or a preview but this one. */
+async function checkVacant(gatewayId: string, delivery: string | null) {
+  const db = useDB();
+  const [exposure] = await db
+    .select({ id: exposures.id })
+    .from(exposures)
+    .where(and(eq(exposures.gatewayId, gatewayId), delivery === null ? undefined : ne(exposures.id, delivery)))
+    .limit(1);
+  if (exposure) throw new ApiFailure('in_use', { cause: 'The gateway holds another exposure' });
+  const [preview] = await db
+    .select({ id: outputPreviews.id })
+    .from(outputPreviews)
+    .where(
+      and(eq(outputPreviews.gatewayId, gatewayId), delivery === null ? undefined : ne(outputPreviews.id, delivery))
+    )
+    .limit(1);
+  if (preview) throw new ApiFailure('in_use', { cause: 'The gateway holds a preview' });
 }
 
 /**

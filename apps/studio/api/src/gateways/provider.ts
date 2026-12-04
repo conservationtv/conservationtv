@@ -7,7 +7,9 @@ import type { Settings } from '../topology/settings.ts';
 // it with (its settings), how a caller connects to a delivery there, a stream's exposure or a show's preview: where,
 // and with what short-lived credential; and, for a kind that can say, which deliveries there are live now, from the
 // gateway's own source of truth; and, for a kind an encoder that only takes a URL can publish to, what that encoder is
-// given to paste (`encoder`). Built-in gateways are providers too, configured by the deployment instead of by settings.
+// given to paste (`encoder`). A kind may also hold secrets an organisation registers it with (`credentials`), written
+// but never read back by request sessions, and may have one place for a delivery alone (`singular`). Built-in gateways
+// are providers too, configured by the deployment instead of by settings.
 // Define one in its own file with `provider.organisation` or `provider.builtin`, and list it in src/gateways/index.ts.
 
 export const ConnectionActionSchema = z
@@ -122,6 +124,12 @@ interface ProviderDefinition<Ingest extends string, Egress extends string, Gatew
    * be refused as `gateway_unavailable`. Absent for a gateway that serves all of them always.
    */
   served?: (registered: ReadonlySet<string>, settings: GatewaySettings) => ReadonlySet<string>;
+  /**
+   * Whether the gateway has one place for a delivery, such as a hosted relay with one publish address, rather than one
+   * per delivery. A singular gateway holds one exposure or preview at a time (src/topology/exposures.ts), and is only
+   * published to when it is named (src/gateways/publish.ts), never chosen.
+   */
+  singular?: boolean;
 }
 
 /** What an encoder is to be given for publishing one delivery with its stream's key. */
@@ -187,6 +195,11 @@ interface OrganisationProviderDefinition<
 > extends ProviderDefinition<Ingest, Egress, z.output<SettingsSchema>> {
   /** What an organisation registers a gateway of this kind with, checked whenever its settings change. */
   settings: SettingsSchema;
+  /**
+   * The secrets a gateway of this kind is registered with, checked whenever they are given: absent for a kind that has
+   * none, whose gateways are refused any. The provider reads them itself, by trusted code (`gatewayCredentials`).
+   */
+  credentials?: z.ZodType<Credentials, Credentials>;
 }
 
 interface BuiltinProviderDefinition<
@@ -212,6 +225,8 @@ export interface GatewayProvider {
   encoder?: (request: EncoderRequest, settings: Settings) => Promise<EncoderServer[]>;
   /** Absent for a gateway that serves all its protocols always. */
   served?: (registered: ReadonlySet<string>, settings: Settings) => ReadonlySet<string>;
+  /** True for a gateway with one place for a delivery: absent for one with a place per delivery. */
+  singular?: boolean;
 }
 
 /**
@@ -235,9 +250,17 @@ export function servedProtocols(
   }
 }
 
+/** A gateway's secrets, as they are stored: a JSON object, whose shape is its kind's. */
+export type Credentials = Settings;
+
 export interface OrganisationProvider extends GatewayProvider {
   /** Refuses settings a gateway of this kind cannot be registered with, as `invalid_settings`. */
   checkSettings: (settings: Settings) => void;
+  /**
+   * Refuses credentials a gateway of this kind cannot be registered with (null for none), as `invalid_settings`:
+   * any, for a kind that takes none; none, for one that needs them.
+   */
+  checkCredentials: (credentials: Credentials | null) => void;
 }
 
 export interface BuiltinProvider<Kind extends string = string> extends GatewayProvider {
@@ -267,7 +290,7 @@ export const provider = {
   organisation<const Ingest extends string, const Egress extends string, SettingsSchema extends z.ZodType>(
     definition: OrganisationProviderDefinition<Ingest, Egress, SettingsSchema>
   ): OrganisationProvider {
-    const { name, ingest, egress, live, encoder, served, settings: schema } = definition;
+    const { name, ingest, egress, live, encoder, served, singular, settings: schema, credentials } = definition;
     const parse = (settings: Settings) => {
       // Settings were checked when they were written; a gateway that fails now predates a change to its kind.
       const parsed = schema.safeParse(settings);
@@ -281,8 +304,17 @@ export const provider = {
       live,
       encoder: encoder && ((request, settings) => encoder({ ...request, settings: parse(settings) })),
       served: served && ((registered, settings) => served(registered, parse(settings))),
+      singular,
       checkSettings: settings => {
         const parsed = schema.safeParse(settings);
+        if (!parsed.success) throw new ApiFailure('invalid_settings', { cause: parsed.error });
+      },
+      checkCredentials: given => {
+        if (credentials === undefined) {
+          if (given !== null) throw new ApiFailure('invalid_settings', { cause: 'This kind takes no credentials' });
+          return;
+        }
+        const parsed = credentials.safeParse(given);
         if (!parsed.success) throw new ApiFailure('invalid_settings', { cause: parsed.error });
       },
       connect: connector(definition, parse)

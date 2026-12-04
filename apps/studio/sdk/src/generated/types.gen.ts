@@ -3810,9 +3810,9 @@ export type PostOrganisationsByIdGatewaysData = {
          */
         name: string;
         /**
-         * The gateway implementation, such as `mediamtx`.
+         * The gateway implementation, such as `mediamtx`, or `irlrelays` for an IRLrelays relay.
          */
-        kind: 'mediamtx';
+        kind: 'mediamtx' | 'irlrelays';
         /**
          * A network of the organisation, or null for the internet.
          */
@@ -3823,6 +3823,12 @@ export type PostOrganisationsByIdGatewaysData = {
         settings?: {
             [key: string]: Schema0;
         };
+        /**
+         * Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's `publish` addresses by protocol (`srt`, `srtla`, `rist` URLs; `rtmp` as `server` and `streamKey`), its OBS `playback` SRT URL, and its private NOALBS `stats` URL. Null for none, as a `mediamtx` gateway has.
+         */
+        credentials?: {
+            [key: string]: Schema0;
+        } | null;
     };
     path: {
         /**
@@ -4025,9 +4031,9 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdData = {
          */
         name?: string;
         /**
-         * The gateway implementation, such as `mediamtx`.
+         * The gateway implementation, such as `mediamtx`, or `irlrelays` for an IRLrelays relay.
          */
-        kind?: 'mediamtx';
+        kind?: 'mediamtx' | 'irlrelays';
         /**
          * A network of the organisation, or null for the internet.
          */
@@ -4038,6 +4044,12 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdData = {
         settings?: {
             [key: string]: Schema0;
         };
+        /**
+         * Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's `publish` addresses by protocol (`srt`, `srtla`, `rist` URLs; `rtmp` as `server` and `streamKey`), its OBS `playback` SRT URL, and its private NOALBS `stats` URL. Null for none, as a `mediamtx` gateway has.
+         */
+        credentials?: {
+            [key: string]: Schema0;
+        } | null;
     };
     path: {
         /**
@@ -4737,6 +4749,10 @@ export type PutOrganisationsByIdStreamsByStreamIdEncoderData = {
          * The organisation's network the encoder publishes from, such as OBS on a site's own network, which reaches that network's gateways as well as the internet's; null (the default) for the internet alone.
          */
         networkId?: string | null;
+        /**
+         * One of the organisation's gateways to publish to, and no other: how a singular one, such as an IRLrelays relay, is published to, which is never chosen otherwise. Absent to choose one as `networkId` says.
+         */
+        gatewayId?: string;
     };
     path: {
         /**

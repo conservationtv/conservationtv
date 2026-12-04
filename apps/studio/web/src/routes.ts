@@ -45,7 +45,10 @@ export default [
         route('agents/:agentId', './routes/agent.tsx'),
         route('cameras', './routes/cameras.tsx', [route('new', './routes/camera-new.tsx')]),
         route('cameras/:cameraId', './routes/camera.tsx'),
-        route('gateways', './routes/gateways.tsx', [route('new', './routes/gateway-new.tsx')]),
+        route('gateways', './routes/gateways.tsx', [
+          route('new', './routes/gateway-new.tsx'),
+          route('new/irlrelays', './routes/gateway-new-relay.tsx')
+        ]),
         route('publishers', './routes/publishers.tsx'),
         route('devices', './routes/devices.tsx'),
         // The organisation itself, under its own tabs.

@@ -64,12 +64,14 @@ import type { DeviceListV2Input, DeviceListV2Output } from '../versions/organisa
 import type { DeviceListAddressesV1Input, DeviceListAddressesV1Output } from '../versions/organisations.devices.listAddresses-v1/flat-params.gen.js';
 import type { DeviceUpdateV1Input, DeviceUpdateV1Output } from '../versions/organisations.devices.update-v1/flat-params.gen.js';
 import type { GatewayCreateV1Input, GatewayCreateV1Output } from '../versions/organisations.gateways.create-v1/flat-params.gen.js';
+import type { GatewayCreateV2Input, GatewayCreateV2Output } from '../versions/organisations.gateways.create-v2/flat-params.gen.js';
 import type { GatewayDeleteV1Input, GatewayDeleteV1Output } from '../versions/organisations.gateways.delete-v1/flat-params.gen.js';
 import type { GatewayGetV1Input, GatewayGetV1Output } from '../versions/organisations.gateways.get-v1/flat-params.gen.js';
 import type { GatewayListV1Input, GatewayListV1Output } from '../versions/organisations.gateways.list-v1/flat-params.gen.js';
 import type { GatewayListEndpointsV1Input, GatewayListEndpointsV1Output } from '../versions/organisations.gateways.listEndpoints-v1/flat-params.gen.js';
 import type { StatConnectV1Input, StatConnectV1Output } from '../versions/organisations.gateways.stats.connect-v1/flat-params.gen.js';
 import type { GatewayUpdateV1Input, GatewayUpdateV1Output } from '../versions/organisations.gateways.update-v1/flat-params.gen.js';
+import type { GatewayUpdateV2Input, GatewayUpdateV2Output } from '../versions/organisations.gateways.update-v2/flat-params.gen.js';
 import type { OrganisationGetV1Input, OrganisationGetV1Output } from '../versions/organisations.get-v1/flat-params.gen.js';
 import type { InvitationCancelV1Input, InvitationCancelV1Output } from '../versions/organisations.invitations.cancel-v1/flat-params.gen.js';
 import type { InvitationCreateV1Input, InvitationCreateV1Output } from '../versions/organisations.invitations.create-v1/flat-params.gen.js';
@@ -654,6 +656,17 @@ export class Client extends ClientCore {
                         { in: 'body', key: 'networkId' },
                         { in: 'body', key: 'settings' }
                     ]
+                }), v2: operation<GatewayCreateV2Output, GatewayCreateV2Input>({
+                    method: 'POST',
+                    url: '/organisations/{id}/gateways',
+                    fields: [
+                        { in: 'path', key: 'id' },
+                        { in: 'body', key: 'name' },
+                        { in: 'body', key: 'kind' },
+                        { in: 'body', key: 'networkId' },
+                        { in: 'body', key: 'settings' },
+                        { in: 'body', key: 'credentials' }
+                    ]
                 }) }),
             get: this.versioned('organisations.gateways.get', { v1: operation<GatewayGetV1Output, GatewayGetV1Input>({
                     method: 'GET',
@@ -675,6 +688,18 @@ export class Client extends ClientCore {
                         { in: 'body', key: 'kind' },
                         { in: 'body', key: 'networkId' },
                         { in: 'body', key: 'settings' }
+                    ]
+                }), v2: operation<GatewayUpdateV2Output, GatewayUpdateV2Input>({
+                    method: 'PATCH',
+                    url: '/organisations/{id}/gateways/{gatewayId}',
+                    fields: [
+                        { in: 'path', key: 'id' },
+                        { in: 'path', key: 'gatewayId' },
+                        { in: 'body', key: 'name' },
+                        { in: 'body', key: 'kind' },
+                        { in: 'body', key: 'networkId' },
+                        { in: 'body', key: 'settings' },
+                        { in: 'body', key: 'credentials' }
                     ]
                 }) }),
             delete: this.versioned('organisations.gateways.delete', { v1: operation<GatewayDeleteV1Output, GatewayDeleteV1Input>({
@@ -779,7 +804,8 @@ export class Client extends ClientCore {
                         fields: [
                             { in: 'path', key: 'id' },
                             { in: 'path', key: 'streamId' },
-                            { in: 'body', key: 'networkId' }
+                            { in: 'body', key: 'networkId' },
+                            { in: 'body', key: 'gatewayId' }
                         ]
                     }) })
             },

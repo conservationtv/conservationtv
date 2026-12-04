@@ -135,6 +135,8 @@ export * from './gatewayEndpoints.replace-v1/index.js';
 export * from './whoami.get-v1/index.js';
 export * from './organisations.members.grantPublisher-v1/index.js';
 export * from './organisations.members.revokePublisher-v1/index.js';
+export * from './organisations.gateways.create-v2/index.js';
+export * from './organisations.gateways.update-v2/index.js';
 export * from './organisations.streams.list-v2/index.js';
 export * from './organisations.streams.live.list-v1/index.js';
 export * from './organisations.streams.create-v2/index.js';

@@ -1,8 +1,9 @@
 import { ApiFailure } from '../errors.ts';
 import type { Settings } from '../topology/settings.ts';
 import { conservationtv } from './conservationtv.ts';
+import { irlrelays } from './irlrelays.ts';
 import { mediamtx } from './mediamtx.ts';
-import type { GatewayProvider, OrganisationProvider } from './provider.ts';
+import type { Credentials, GatewayProvider, OrganisationProvider } from './provider.ts';
 
 // Every gateway provider (src/gateways/provider.ts), and so every gateway this API connects callers to.
 
@@ -13,7 +14,7 @@ import type { GatewayProvider, OrganisationProvider } from './provider.ts';
 export const BUILTIN_GATEWAYS = { conservationtv };
 
 /** The kinds of gateway organisations register, by kind: the only kinds there are. */
-export const GATEWAY_KINDS = { mediamtx } satisfies Record<string, OrganisationProvider>;
+export const GATEWAY_KINDS = { mediamtx, irlrelays } satisfies Record<string, OrganisationProvider>;
 
 /** An object's keys, as the non-empty tuple `z.enum` takes. */
 function keysOf<Registry extends Record<string, GatewayProvider>>(registry: Registry) {
@@ -53,6 +54,24 @@ export function gatewayProvider(gatewayId: string, kind: string): GatewayProvide
 export function checkGatewaySettings(kind: string, settings: Settings) {
   const provider = gatewayKind(kind);
   provider.checkSettings(settings);
+}
+
+/**
+ * Refuses credentials an organisation's gateway of this kind cannot be registered with (`invalid_settings`): any, for a
+ * kind that takes none, and none, for one that needs them.
+ */
+export function checkGatewayCredentials(kind: string, credentials: Credentials | null) {
+  const provider = gatewayKind(kind);
+  provider.checkCredentials(credentials);
+}
+
+/** Whether the gateway holds one delivery at a time (`singular`): false for one with no provider. */
+export function isSingularGateway(gatewayId: string, kind: string): boolean {
+  try {
+    return gatewayProvider(gatewayId, kind).singular === true;
+  } catch {
+    return false;
+  }
 }
 
 /** A built-in gateway as the gateway routes return it, in the shape of an organisation's own. */

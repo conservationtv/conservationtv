@@ -29,6 +29,10 @@ export type PutOrganisationsByIdStreamsByStreamIdEncoderData = {
          * The organisation's network the encoder publishes from, such as OBS on a site's own network, which reaches that network's gateways as well as the internet's; null (the default) for the internet alone.
          */
         networkId?: string | null;
+        /**
+         * One of the organisation's gateways to publish to, and no other: how a singular one, such as an IRLrelays relay, is published to, which is never chosen otherwise. Absent to choose one as `networkId` says.
+         */
+        gatewayId?: string;
     };
     path: {
         /**

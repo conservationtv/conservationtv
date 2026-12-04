@@ -36,8 +36,16 @@ export type GatewayParams = z.output<typeof GatewayParamsSchema>;
 
 const GatewayNameSchema = z.string().trim().min(1).max(120).describe('The gateway name.');
 export type GatewayName = z.output<typeof GatewayNameSchema>;
-const GatewayKindSchema = z.enum(GATEWAY_KIND_IDS).describe('The gateway implementation, such as `mediamtx`.');
+/** The kinds version 1 takes: MediaMTX alone, as it was released. */
+const GatewayKindV1Schema = z.enum(['mediamtx']).describe('The gateway implementation, such as `mediamtx`.');
+export type GatewayKindV1 = z.output<typeof GatewayKindV1Schema>;
+const GatewayKindSchema = z
+  .enum(GATEWAY_KIND_IDS)
+  .describe('The gateway implementation, such as `mediamtx`, or `irlrelays` for an IRLrelays relay.');
 export type GatewayKind = z.output<typeof GatewayKindSchema>;
+const GatewayCredentialsSchema = SettingsSchema.nullable().describe(
+  "Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's `publish` addresses by protocol (`srt`, `srtla`, `rist` URLs; `rtmp` as `server` and `streamKey`), its OBS `playback` SRT URL, and its private NOALBS `stats` URL. Null for none, as a `mediamtx` gateway has."
+);
 
 // An organisation's gateways, in the principal's request session: members read them, administrators manage them. A
 // gateway's network must belong to the same organisation, which the database's composite foreign key enforces. The
@@ -97,9 +105,48 @@ export default new Hono()
       'json',
       z.strictObject({
         name: GatewayNameSchema,
-        kind: GatewayKindSchema,
+        kind: GatewayKindV1Schema,
         networkId: NetworkReferenceSchema.default(null),
         settings: SettingsSchema.default({})
+      })
+    ),
+    async c => {
+      const { id } = c.req.valid('param');
+      const body = c.req.valid('json');
+      const row = await transaction(() => createGateway(id, body));
+      c.header('Cache-Control', 'no-store');
+      return c.json(row, 201);
+    }
+  )
+  .post(
+    '/',
+    describeRoute({
+      operationId: 'organisations.gateways.create',
+      ...operationVersion(2),
+      summary: 'Add a gateway',
+      description:
+        'Administrators only. Somewhere streams are delivered to: on a network, or (`networkId` null) the internet. Its `kind` decides the protocols it is published to and read by, and the `settings` and `credentials` (never returned) it is registered with. An `irlrelays` gateway is singular: it holds one exposure or preview at a time, and a stream is published to it only when it is named.',
+      responses: {
+        201: { description: 'The new gateway' },
+        400: invalidRequest,
+        401: unauthenticated,
+        403: forbidden,
+        412: versionMismatch,
+        422: invalidGateway,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    audited('configuration'),
+    validator('param', OrganisationParamsSchema),
+    validator(
+      'json',
+      z.strictObject({
+        name: GatewayNameSchema,
+        kind: GatewayKindSchema,
+        networkId: NetworkReferenceSchema.default(null),
+        settings: SettingsSchema.default({}),
+        credentials: GatewayCredentialsSchema.default(null)
       })
     ),
     async c => {
@@ -200,9 +247,52 @@ export default new Hono()
       z
         .strictObject({
           name: GatewayNameSchema.optional(),
-          kind: GatewayKindSchema.optional(),
+          kind: GatewayKindV1Schema.optional(),
           networkId: NetworkReferenceSchema.optional(),
           settings: SettingsSchema.optional()
+        })
+        .refine(changes => Object.keys(changes).length > 0, 'Provide at least one field to change')
+    ),
+    async c => {
+      const { id, gatewayId } = c.req.valid('param');
+      const body = c.req.valid('json');
+      if (isBuiltinGateway(gatewayId)) throw new ApiFailure('forbidden');
+      const row = await transaction(() => updateGateway(id, gatewayId, body));
+      c.header('Cache-Control', 'no-store');
+      return c.json(row, 200);
+    }
+  )
+  .patch(
+    '/:gatewayId',
+    describeRoute({
+      operationId: 'organisations.gateways.update',
+      ...operationVersion(2),
+      summary: 'Update a gateway',
+      description:
+        'Administrators only, and never a built-in gateway. Changes only the fields given; `settings` are replaced whole, and checked against its kind, as `credentials` are when given (`null` clears them; they are never returned). A change of `kind` clears its credentials unless new ones are given.',
+      responses: {
+        200: { description: 'The updated gateway' },
+        400: invalidRequest,
+        401: unauthenticated,
+        403: forbidden,
+        404: notFound,
+        412: versionMismatch,
+        422: invalidGateway,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    audited('configuration'),
+    validator('param', GatewayParamsSchema),
+    validator(
+      'json',
+      z
+        .strictObject({
+          name: GatewayNameSchema.optional(),
+          kind: GatewayKindSchema.optional(),
+          networkId: NetworkReferenceSchema.optional(),
+          settings: SettingsSchema.optional(),
+          credentials: GatewayCredentialsSchema.optional()
         })
         .refine(changes => Object.keys(changes).length > 0, 'Provide at least one field to change')
     ),

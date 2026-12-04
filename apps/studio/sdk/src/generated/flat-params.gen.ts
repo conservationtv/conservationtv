@@ -742,9 +742,10 @@ export type GatewayListOutput = GetOrganisationsByIdGatewaysResponse;
 export const GatewayCreateParamsSchema = z.object({
     id: PostOrganisationsByIdGatewaysPathSchema.shape.id.nonoptional().describe('The organisation.'),
     name: PostOrganisationsByIdGatewaysBodySchema.shape.name.nonoptional().describe('The gateway name.'),
-    kind: PostOrganisationsByIdGatewaysBodySchema.shape.kind.nonoptional().describe('The gateway implementation, such as `mediamtx`.'),
+    kind: PostOrganisationsByIdGatewaysBodySchema.shape.kind.nonoptional().describe('The gateway implementation, such as `mediamtx`, or `irlrelays` for an IRLrelays relay.'),
     networkId: PostOrganisationsByIdGatewaysBodySchema.shape.networkId.optional().describe('A network of the organisation, or null for the internet.'),
-    settings: PostOrganisationsByIdGatewaysBodySchema.shape.settings.optional().describe('Settings validated by the implementation that reads them.')
+    settings: PostOrganisationsByIdGatewaysBodySchema.shape.settings.optional().describe('Settings validated by the implementation that reads them.'),
+    credentials: PostOrganisationsByIdGatewaysBodySchema.shape.credentials.optional().describe('Secrets validated by the gateway\'s kind, never returned: an `irlrelays` relay\'s `publish` addresses by protocol (`srt`, `srtla`, `rist` URLs; `rtmp` as `server` and `streamKey`), its OBS `playback` SRT URL, and its private NOALBS `stats` URL. Null for none, as a `mediamtx` gateway has.')
 });
 
 export type GatewayCreateParams = z.infer<typeof GatewayCreateParamsSchema>;
@@ -752,11 +753,14 @@ export type GatewayCreateParams = z.infer<typeof GatewayCreateParamsSchema>;
 export type GatewayCreateInput = {
     id: string;
     name: string;
-    kind: 'mediamtx';
+    kind: 'mediamtx' | 'irlrelays';
     networkId?: string | null;
     settings?: {
         [key: string]: Schema0;
     };
+    credentials?: {
+        [key: string]: Schema0;
+    } | null;
 };
 
 export type GatewayCreateOutput = PostOrganisationsByIdGatewaysResponse;
@@ -793,9 +797,10 @@ export const GatewayUpdateParamsSchema = z.object({
     id: PatchOrganisationsByIdGatewaysByGatewayIdPathSchema.shape.id.nonoptional().describe('The organisation.'),
     gatewayId: PatchOrganisationsByIdGatewaysByGatewayIdPathSchema.shape.gatewayId.nonoptional().describe('The gateway.'),
     name: PatchOrganisationsByIdGatewaysByGatewayIdBodySchema.shape.name.optional().describe('The gateway name.'),
-    kind: PatchOrganisationsByIdGatewaysByGatewayIdBodySchema.shape.kind.optional().describe('The gateway implementation, such as `mediamtx`.'),
+    kind: PatchOrganisationsByIdGatewaysByGatewayIdBodySchema.shape.kind.optional().describe('The gateway implementation, such as `mediamtx`, or `irlrelays` for an IRLrelays relay.'),
     networkId: PatchOrganisationsByIdGatewaysByGatewayIdBodySchema.shape.networkId.optional().describe('A network of the organisation, or null for the internet.'),
-    settings: PatchOrganisationsByIdGatewaysByGatewayIdBodySchema.shape.settings.optional().describe('Settings validated by the implementation that reads them.')
+    settings: PatchOrganisationsByIdGatewaysByGatewayIdBodySchema.shape.settings.optional().describe('Settings validated by the implementation that reads them.'),
+    credentials: PatchOrganisationsByIdGatewaysByGatewayIdBodySchema.shape.credentials.optional().describe('Secrets validated by the gateway\'s kind, never returned: an `irlrelays` relay\'s `publish` addresses by protocol (`srt`, `srtla`, `rist` URLs; `rtmp` as `server` and `streamKey`), its OBS `playback` SRT URL, and its private NOALBS `stats` URL. Null for none, as a `mediamtx` gateway has.')
 });
 
 export type GatewayUpdateParams = z.infer<typeof GatewayUpdateParamsSchema>;
@@ -804,11 +809,14 @@ export type GatewayUpdateInput = {
     id: string;
     gatewayId: 'conservationtv' | string;
     name?: string;
-    kind?: 'mediamtx';
+    kind?: 'mediamtx' | 'irlrelays';
     networkId?: string | null;
     settings?: {
         [key: string]: Schema0;
     };
+    credentials?: {
+        [key: string]: Schema0;
+    } | null;
 };
 
 export type GatewayUpdateOutput = PatchOrganisationsByIdGatewaysByGatewayIdResponse;
@@ -968,7 +976,8 @@ export type StreamConnectOutput = PostOrganisationsByIdStreamsByStreamIdConnecti
 export const EncoderEnsureParamsSchema = z.object({
     id: PutOrganisationsByIdStreamsByStreamIdEncoderPathSchema.shape.id.nonoptional().describe('The organisation.'),
     streamId: PutOrganisationsByIdStreamsByStreamIdEncoderPathSchema.shape.streamId.nonoptional().describe('The stream.'),
-    networkId: PutOrganisationsByIdStreamsByStreamIdEncoderBodySchema.shape.networkId.optional().describe('The organisation\'s network the encoder publishes from, such as OBS on a site\'s own network, which reaches that network\'s gateways as well as the internet\'s; null (the default) for the internet alone.')
+    networkId: PutOrganisationsByIdStreamsByStreamIdEncoderBodySchema.shape.networkId.optional().describe('The organisation\'s network the encoder publishes from, such as OBS on a site\'s own network, which reaches that network\'s gateways as well as the internet\'s; null (the default) for the internet alone.'),
+    gatewayId: PutOrganisationsByIdStreamsByStreamIdEncoderBodySchema.shape.gatewayId.optional().describe('One of the organisation\'s gateways to publish to, and no other: how a singular one, such as an IRLrelays relay, is published to, which is never chosen otherwise. Absent to choose one as `networkId` says.')
 });
 
 export type EncoderEnsureParams = z.infer<typeof EncoderEnsureParamsSchema>;
@@ -977,6 +986,7 @@ export type EncoderEnsureInput = {
     id: string;
     streamId: string;
     networkId?: string | null;
+    gatewayId?: string;
 };
 
 export type EncoderEnsureOutput = PutOrganisationsByIdStreamsByStreamIdEncoderResponse;

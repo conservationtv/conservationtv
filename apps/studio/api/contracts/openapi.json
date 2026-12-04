@@ -10895,9 +10895,9 @@
       },
       "post": {
         "operationId": "organisations.gateways.create",
-        "x-operation-version": 1,
+        "x-operation-version": 2,
         "summary": "Add a gateway",
-        "description": "Administrators only. Somewhere streams are delivered to: on a network, or (`networkId` null) the internet. Its `kind` decides the protocols it is published to and read by, and the `settings` it is registered with.",
+        "description": "Administrators only. Somewhere streams are delivered to: on a network, or (`networkId` null) the internet. Its `kind` decides the protocols it is published to and read by, and the `settings` and `credentials` (never returned) it is registered with. An `irlrelays` gateway is singular: it holds one exposure or preview at a time, and a stream is published to it only when it is named.",
         "responses": {
           "201": {
             "description": "The new gateway",
@@ -11039,9 +11039,10 @@
                   "kind": {
                     "type": "string",
                     "enum": [
-                      "mediamtx"
+                      "mediamtx",
+                      "irlrelays"
                     ],
-                    "description": "The gateway implementation, such as `mediamtx`."
+                    "description": "The gateway implementation, such as `mediamtx`, or `irlrelays` for an IRLrelays relay."
                   },
                   "networkId": {
                     "default": null,
@@ -11068,6 +11069,26 @@
                       "$ref": "#/components/schemas/__schema0"
                     },
                     "description": "Settings validated by the implementation that reads them."
+                  },
+                  "credentials": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "maxLength": 120
+                        },
+                        "additionalProperties": {
+                          "$ref": "#/components/schemas/__schema0"
+                        },
+                        "description": "Settings validated by the implementation that reads them."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's `publish` addresses by protocol (`srt`, `srtla`, `rist` URLs; `rtmp` as `server` and `streamKey`), its OBS `playback` SRT URL, and its private NOALBS `stats` URL. Null for none, as a `mediamtx` gateway has."
                   }
                 },
                 "required": [
@@ -11080,7 +11101,8 @@
           }
         },
         "x-operation-versions": [
-          1
+          1,
+          2
         ]
       }
     },
@@ -11348,9 +11370,9 @@
       },
       "patch": {
         "operationId": "organisations.gateways.update",
-        "x-operation-version": 1,
+        "x-operation-version": 2,
         "summary": "Update a gateway",
-        "description": "Administrators only, and never a built-in gateway. Changes only the fields given; `settings` are replaced whole, and checked against its kind.",
+        "description": "Administrators only, and never a built-in gateway. Changes only the fields given; `settings` are replaced whole, and checked against its kind, as `credentials` are when given (`null` clears them; they are never returned). A change of `kind` clears its credentials unless new ones are given.",
         "responses": {
           "200": {
             "description": "The updated gateway",
@@ -11523,9 +11545,10 @@
                   "kind": {
                     "type": "string",
                     "enum": [
-                      "mediamtx"
+                      "mediamtx",
+                      "irlrelays"
                     ],
-                    "description": "The gateway implementation, such as `mediamtx`."
+                    "description": "The gateway implementation, such as `mediamtx`, or `irlrelays` for an IRLrelays relay."
                   },
                   "networkId": {
                     "anyOf": [
@@ -11550,6 +11573,25 @@
                       "$ref": "#/components/schemas/__schema0"
                     },
                     "description": "Settings validated by the implementation that reads them."
+                  },
+                  "credentials": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "maxLength": 120
+                        },
+                        "additionalProperties": {
+                          "$ref": "#/components/schemas/__schema0"
+                        },
+                        "description": "Settings validated by the implementation that reads them."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's `publish` addresses by protocol (`srt`, `srtla`, `rist` URLs; `rtmp` as `server` and `streamKey`), its OBS `playback` SRT URL, and its private NOALBS `stats` URL. Null for none, as a `mediamtx` gateway has."
                   }
                 },
                 "additionalProperties": false
@@ -11558,7 +11600,8 @@
           }
         },
         "x-operation-versions": [
-          1
+          1,
+          2
         ]
       },
       "delete": {
@@ -13178,7 +13221,7 @@
         "operationId": "organisations.streams.encoder.ensure",
         "x-operation-version": 1,
         "summary": "Get where an encoder publishes a stream",
-        "description": "Members with the right to publish (`streamPublisher`, which administrators hold), for a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). What to paste into an encoder that only takes a URL, such as OBS or a phone's streaming app: for each protocol the chosen gateway's servers are known for (`rtmps`, `rtmp`, `webrtc` for WHIP), the whole `url`, and the `server` and `streamKey` an encoder that asks for them apart takes (RTMP), or the `bearerToken` (WHIP). They carry the stream's `key`, made now if it has none, which lasts until it is replaced. The gateway is a MediaMTX one, chosen as `organisations.streams.connect` chooses one to publish to, from those on the network named as `networkId` (an encoder on site) and the internet's (null, the default), and the stream's exposure there is made if it has none, with one at conservation.tv its agent republishes to; so the URL keeps working. A new one is served once the gateway's agent next asks for its configuration, within about half a minute.",
+        "description": "Members with the right to publish (`streamPublisher`, which administrators hold), for a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). What to paste into an encoder that only takes a URL, such as OBS or a phone's streaming app: for each protocol the chosen gateway's servers are known for (`rtmps`, `rtmp`, `webrtc` for WHIP), the whole `url`, and the `server` and `streamKey` an encoder that asks for them apart takes (RTMP), or the `bearerToken` (WHIP). They carry the stream's `key`, made now if it has none, which lasts until it is replaced. The gateway is a MediaMTX one, chosen as `organisations.streams.connect` chooses one to publish to, from those on the network named as `networkId` (an encoder on site) and the internet's (null, the default), and the stream's exposure there is made if it has none, with one at conservation.tv its agent republishes to; so the URL keeps working. A new one is served once the gateway's agent next asks for its configuration, within about half a minute. Naming `gatewayId` publishes to that gateway alone: for an IRLrelays relay, which is never chosen otherwise, its own addresses (`srtla`, `srt`, `rist`, `rtmp`), which ignore the key, with no onward hop; `in_use` (409) while it holds another stream or a preview.",
         "responses": {
           "200": {
             "description": "Where an encoder publishes, and the key",
@@ -13315,6 +13358,12 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "gatewayId": {
+                    "description": "One of the organisation's gateways to publish to, and no other: how a singular one, such as an IRLrelays relay, is published to, which is never chosen otherwise. Absent to choose one as `networkId` says.",
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   }
                 },
                 "additionalProperties": false
@@ -36159,6 +36208,301 @@
               "error",
               "error_description"
             ]
+          },
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/__schema0"
+                }
+              }
+            ]
+          },
+          "Gateway": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "builtin": {
+                "type": "boolean"
+              },
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "networkId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "settings": {
+                "type": "object",
+                "additionalProperties": {}
+              },
+              "createdAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "builtin",
+              "name",
+              "kind",
+              "networkId",
+              "settings",
+              "createdAt"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/organisations/{id}/gateways": {
+          "post": {
+            "operationId": "organisations.gateways.create",
+            "x-operation-version": 2,
+            "summary": "Add a gateway",
+            "description": "Administrators only. Somewhere streams are delivered to: on a network, or (`networkId` null) the internet. Its `kind` decides the protocols it is published to and read by, and the `settings` and `credentials` (never returned) it is registered with. An `irlrelays` gateway is singular: it holds one exposure or preview at a time, and a stream is published to it only when it is named.",
+            "responses": {
+              "201": {
+                "description": "The new gateway",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Gateway"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "No signed-in session was presented",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "403": {
+                "description": "The resource is visible, but this account may not do this to it",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "422": {
+                "description": "The network does not exist or belongs to another organisation, or the settings are not what the gateway's kind reads",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "The database is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "path",
+                "name": "id",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The organisation."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "2"
+                }
+              }
+            ],
+            "requestBody": {
+              "required": true,
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120,
+                        "description": "The gateway name."
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "mediamtx",
+                          "irlrelays"
+                        ],
+                        "description": "The gateway implementation, such as `mediamtx`, or `irlrelays` for an IRLrelays relay."
+                      },
+                      "networkId": {
+                        "default": null,
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "A network of the organisation, or null for the internet."
+                      },
+                      "settings": {
+                        "default": {},
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "maxLength": 120
+                        },
+                        "additionalProperties": {
+                          "$ref": "#/components/schemas/__schema0"
+                        },
+                        "description": "Settings validated by the implementation that reads them."
+                      },
+                      "credentials": {
+                        "default": null,
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "maxLength": 120
+                            },
+                            "additionalProperties": {
+                              "$ref": "#/components/schemas/__schema0"
+                            },
+                            "description": "Settings validated by the implementation that reads them."
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's `publish` addresses by protocol (`srt`, `srtla`, `rist` URLs; `rtmp` as `server` and `streamKey`), its OBS `playback` SRT URL, and its private NOALBS `stats` URL. Null for none, as a `mediamtx` gateway has."
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "kind"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
           }
         }
       },
@@ -36916,6 +37260,325 @@
                           "$ref": "#/components/schemas/__schema0"
                         },
                         "description": "Settings validated by the implementation that reads them."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/__schema0"
+                }
+              }
+            ]
+          },
+          "Gateway": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "builtin": {
+                "type": "boolean"
+              },
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "networkId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "settings": {
+                "type": "object",
+                "additionalProperties": {}
+              },
+              "createdAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "builtin",
+              "name",
+              "kind",
+              "networkId",
+              "settings",
+              "createdAt"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/organisations/{id}/gateways/{gatewayId}": {
+          "patch": {
+            "operationId": "organisations.gateways.update",
+            "x-operation-version": 2,
+            "summary": "Update a gateway",
+            "description": "Administrators only, and never a built-in gateway. Changes only the fields given; `settings` are replaced whole, and checked against its kind, as `credentials` are when given (`null` clears them; they are never returned). A change of `kind` clears its credentials unless new ones are given.",
+            "responses": {
+              "200": {
+                "description": "The updated gateway",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Gateway"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "No signed-in session was presented",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "403": {
+                "description": "The resource is visible, but this account may not do this to it",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "404": {
+                "description": "The resource does not exist or is not visible to this account",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "422": {
+                "description": "The network does not exist or belongs to another organisation, or the settings are not what the gateway's kind reads",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "The database is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "path",
+                "name": "id",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The organisation."
+              },
+              {
+                "in": "path",
+                "name": "gatewayId",
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "conservationtv"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  ]
+                },
+                "required": true,
+                "description": "The gateway."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "2"
+                }
+              }
+            ],
+            "requestBody": {
+              "required": true,
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120,
+                        "description": "The gateway name."
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "mediamtx",
+                          "irlrelays"
+                        ],
+                        "description": "The gateway implementation, such as `mediamtx`, or `irlrelays` for an IRLrelays relay."
+                      },
+                      "networkId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "A network of the organisation, or null for the internet."
+                      },
+                      "settings": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "maxLength": 120
+                        },
+                        "additionalProperties": {
+                          "$ref": "#/components/schemas/__schema0"
+                        },
+                        "description": "Settings validated by the implementation that reads them."
+                      },
+                      "credentials": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "maxLength": 120
+                            },
+                            "additionalProperties": {
+                              "$ref": "#/components/schemas/__schema0"
+                            },
+                            "description": "Settings validated by the implementation that reads them."
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's `publish` addresses by protocol (`srt`, `srtla`, `rist` URLs; `rtmp` as `server` and `streamKey`), its OBS `playback` SRT URL, and its private NOALBS `stats` URL. Null for none, as a `mediamtx` gateway has."
                       }
                     },
                     "additionalProperties": false
@@ -40062,7 +40725,7 @@
             "operationId": "organisations.streams.encoder.ensure",
             "x-operation-version": 1,
             "summary": "Get where an encoder publishes a stream",
-            "description": "Members with the right to publish (`streamPublisher`, which administrators hold), for a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). What to paste into an encoder that only takes a URL, such as OBS or a phone's streaming app: for each protocol the chosen gateway's servers are known for (`rtmps`, `rtmp`, `webrtc` for WHIP), the whole `url`, and the `server` and `streamKey` an encoder that asks for them apart takes (RTMP), or the `bearerToken` (WHIP). They carry the stream's `key`, made now if it has none, which lasts until it is replaced. The gateway is a MediaMTX one, chosen as `organisations.streams.connect` chooses one to publish to, from those on the network named as `networkId` (an encoder on site) and the internet's (null, the default), and the stream's exposure there is made if it has none, with one at conservation.tv its agent republishes to; so the URL keeps working. A new one is served once the gateway's agent next asks for its configuration, within about half a minute.",
+            "description": "Members with the right to publish (`streamPublisher`, which administrators hold), for a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). What to paste into an encoder that only takes a URL, such as OBS or a phone's streaming app: for each protocol the chosen gateway's servers are known for (`rtmps`, `rtmp`, `webrtc` for WHIP), the whole `url`, and the `server` and `streamKey` an encoder that asks for them apart takes (RTMP), or the `bearerToken` (WHIP). They carry the stream's `key`, made now if it has none, which lasts until it is replaced. The gateway is a MediaMTX one, chosen as `organisations.streams.connect` chooses one to publish to, from those on the network named as `networkId` (an encoder on site) and the internet's (null, the default), and the stream's exposure there is made if it has none, with one at conservation.tv its agent republishes to; so the URL keeps working. A new one is served once the gateway's agent next asks for its configuration, within about half a minute. Naming `gatewayId` publishes to that gateway alone: for an IRLrelays relay, which is never chosen otherwise, its own addresses (`srtla`, `srt`, `rist`, `rtmp`), which ignore the key, with no onward hop; `in_use` (409) while it holds another stream or a preview.",
             "responses": {
               "200": {
                 "description": "Where an encoder publishes, and the key",
@@ -40209,6 +40872,12 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "gatewayId": {
+                        "description": "One of the organisation's gateways to publish to, and no other: how a singular one, such as an IRLrelays relay, is published to, which is never chosen otherwise. Absent to choose one as `networkId` says.",
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                       }
                     },
                     "additionalProperties": false
