@@ -489,7 +489,7 @@ export type RelayPage = z.output<typeof RelayPageSchema>;
 
 /**
  * The `relays` runtime, from version 4: for an agent that covers some of its organisation's exposures on a gateway
- * whose relays publish stats (src/configuration/plan/helpers.ts, `selectRelayCoverage`), where to read those stats, and
+ * whose relays publish stats (the plan's `observer`, src/plan/plan.ts), where to read those stats, and
  * each exposure it covers but does not publish. It reports what the relays carry of every exposure it covers, and
  * whether they have it: those it publishes from its `mediamtx` runtime's publishers, the others by watching them, or,
  * on a relay that answers with a stats page, by polling it (`pages`: absent with none, and not read by agents from

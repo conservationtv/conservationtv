@@ -297,7 +297,7 @@ interface OrganisationProviderDefinition<
   /**
    * The stats page of a gateway registered with these credentials, for a kind whose relays answer with one: null for
    * a gateway registered without. Every delivery at a gateway with one is covered by an agent of the organisation's,
-   * which polls it and reports what it says (src/configuration/plan/helpers.ts, `selectRelayCoverage`). Its URL is a
+   * which polls it and reports what it says (the plan's `observer`, src/plan/plan.ts). Its URL is a
    * secret: only trusted code asks, for an agent's configuration.
    */
   page?: (credentials: Credentials | null) => StatsPage | null;

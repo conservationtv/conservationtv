@@ -1,4 +1,5 @@
 import { pathMetrics } from '@conservationtv/reports';
+import { pathOf } from '../plan/project.ts';
 import { and, eq } from 'drizzle-orm';
 import { importJWK, SignJWT } from 'jose';
 import { z } from 'zod';
@@ -57,7 +58,7 @@ export type MediamtxSettings = z.output<typeof MediamtxSettingsSchema>;
  * serves what this says. Two segments, since RTMP reads a path as its app and stream key: the moq CLI that publishes
  * an exposure from its path refuses an RTMP URL with one.
  */
-export const mediamtxPath = (deliveryId: string) => `${deliveryId}/live`;
+export const mediamtxPath = pathOf;
 
 /** Which organisation's gateway a server is asked of. */
 interface GatewayAt {

@@ -4,7 +4,8 @@ import { and, eq } from 'drizzle-orm';
 import { devices, exposures, gateways, outputDevices, outputPreviews, outputs } from '../db/schema.ts';
 import { ApiFailure } from '../errors.ts';
 import { transaction, trustedTransaction, useDB } from '../db/transaction.ts';
-import { selectLocalGateway, selectRelayCoverage } from '../configuration/plan/helpers.ts';
+import { loadFacts } from '../plan/load.ts';
+import { carries, legInto, plan, watches } from '../plan/plan.ts';
 import { isFailing } from '../health/status.ts';
 import { useDevice, type AuthenticatedDevice } from '../middleware/device.ts';
 import { usePrincipal } from '../middleware/principal.ts';
@@ -32,7 +33,7 @@ import { listSubjectStates } from '../services/subjects.ts';
 // details: the same gateway providers for all, each a delivery at its gateway. Members read, signed in. Devices
 // connect for what they publish: a device publishes the exposures it is the pinned publisher of (a browser publishing
 // directly is one), and reads the upstreams of those. An agent also reads each exposure it covers on a relay that
-// publishes stats (`selectRelayCoverage`), to watch whether the relay has it. An exposure with no pinned publisher is published by the agent
+// publishes stats (the plan's `observer` (src/plan/plan.ts)), to watch whether the relay has it. An exposure with no pinned publisher is published by the agent
 // the configuration builders choose (src/configuration/plan/helpers.ts): the active agent whose gateway its upstream is
 // on, as a MoQ copy of a camera's exposure there follows it. Nothing else is published. An output's agent
 // (src/db/schemas/outputs.ts) also reads, to play in OBS, what the show it follows places (`placedStreams`, resolved
@@ -120,46 +121,35 @@ export async function selectGateway(organisationId: string, gatewayId: string) {
   return gateway!;
 }
 
+/** The organisation's plan, with the facts it was made from (src/plan): who carries and who watches each delivery. */
+async function organisationPlan(organisationId: string) {
+  const { facts } = await loadFacts(organisationId);
+  return { facts, planned: plan(facts) };
+}
+
 /**
- * Whether the device publishes the exposure: as its pinned publisher, or, with none pinned, as the active agent whose
- * gateway its upstream is on while it delivers that upstream too (unpinned, or pinned to it), which is when the
- * configuration builders have it publish (src/configuration/plan/helpers.ts).
+ * Whether the device publishes the exposure: as the plan says it carries it (`carries`, src/plan/plan.ts), which is
+ * what its configuration has it publish. Its pinned publisher, or, with none pinned, the agent the plan chose.
  */
-async function publishes(device: AuthenticatedDevice, exposure: VisibleExposure) {
-  if (exposure.publisherDeviceId !== null) return exposure.publisherDeviceId === device.id;
-  if (exposure.upstreamExposureId === null) return false;
-  const gatewayId = await selectLocalGateway(device);
-  if (gatewayId === undefined) return false;
-  const db = useDB({ trusted: true });
-  const [upstream] = await db
-    .select({ gatewayId: exposures.gatewayId, publisherDeviceId: exposures.publisherDeviceId })
-    .from(exposures)
-    .where(eq(exposures.id, exposure.upstreamExposureId));
-  if (upstream?.gatewayId !== gatewayId) return false;
-  return upstream.publisherDeviceId === null || upstream.publisherDeviceId === device.id;
+async function publishes(device: AuthenticatedDevice, location: ExposureLocation, exposure: VisibleExposure) {
+  const { planned } = await organisationPlan(location.organisationId);
+  const leg = legInto(planned, exposure.id);
+  return leg !== undefined && carries(leg, device.id, exposure.publisherDeviceId !== null);
 }
 
-/** Whether the device publishes an exposure of the stream from this one. */
+/** Whether the device is pinned to publish an exposure of the stream that is fed by this one. */
 async function publishesFrom(deviceId: string, location: ExposureLocation) {
-  const db = useDB({ trusted: true });
-  const [downstream] = await db
-    .select({ id: exposures.id })
-    .from(exposures)
-    .where(
-      and(
-        eq(exposures.streamId, location.streamId),
-        eq(exposures.upstreamExposureId, location.exposureId),
-        eq(exposures.publisherDeviceId, deviceId)
-      )
-    )
-    .limit(1);
-  return downstream !== undefined;
+  const { facts } = await organisationPlan(location.organisationId);
+  const stream = facts.streams.find(candidate => candidate.id === location.streamId);
+  const fed = stream?.deliveries.filter(delivery => delivery.feedDeliveryId === location.exposureId) ?? [];
+  return fed.some(delivery => delivery.pinnedDeviceId === deviceId);
 }
 
-/** Whether the device covers the exposure on its relay, so watches it there (src/configuration/plan/helpers.ts). */
+/** Whether the plan has the device watch the exposure on its relay (`watches`, src/plan/plan.ts). */
 async function covers(deviceId: string, location: ExposureLocation) {
-  const coverage = await selectRelayCoverage(location.organisationId);
-  return coverage.some(exposure => exposure.id === location.exposureId && exposure.coveredBy === deviceId);
+  const { planned } = await organisationPlan(location.organisationId);
+  const leg = legInto(planned, location.exposureId);
+  return leg !== undefined && watches(leg, deviceId);
 }
 
 /** The network of a delivery's gateway: null for a built-in one, on the internet. Trusted code. */
@@ -249,7 +239,7 @@ async function callerConnection(location: ExposureLocation, action: ConnectionAc
     if (device.organisationId !== location.organisationId) throw new ApiFailure('not_found');
     return trustedTransaction(() =>
       connection(location, subject, exposure =>
-        action === 'publish' ? publishes(device, exposure) : reads(device, location, exposure)
+        action === 'publish' ? publishes(device, location, exposure) : reads(device, location, exposure)
       )
     );
   }

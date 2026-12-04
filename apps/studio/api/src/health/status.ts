@@ -26,7 +26,7 @@ import type { Activity, Health } from './health.ts';
 // A state only says something while something is set to report about its subject: an output's parts while an agent
 // runs the output, a delivery while an agent delivers it (the one it is pinned to, the active agent on its gateway's
 // network, or whichever delivers the exposure it is published from) or, on a relay that publishes stats, while the
-// organisation has an active agent to cover it (src/configuration/plan/helpers.ts, `selectRelayCoverage`), a camera while an agent delivering one of its
+// organisation has an active agent to cover it (the plan's `observer`, src/plan/plan.ts), a camera while an agent delivering one of its
 // streams probes it, a channel while an output with an agent forwards to it. A camera that is switched off feeds
 // nothing and is probed by nothing, so neither it nor its streams' deliveries are set to report; nor is a forward that
 // is switched off, which its output's agent isn't sent. With nothing set to, silence is not a failure, and whatever was

@@ -37,7 +37,7 @@ export const conservationtv = provider.builtin({
   kind: 'moq-relay',
   ingest: ['moq'],
   egress: ['moq'],
-  // No agent runs it, but an agent of the organisation's covers every delivery on it (`selectRelayCoverage`,
+  // No agent runs it, but an agent of the organisation's covers every delivery on it (the plan's `observer`,
   // src/configuration/plan/helpers.ts), reporting what the relays carry, so its health is reported as any other's.
   health: 'agent',
   connect: async request => {

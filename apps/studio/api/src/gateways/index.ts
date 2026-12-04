@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { signingKey } from '../db/encrypted.ts';
 import { ApiFailure } from '../errors.ts';
+import type { GatewayRecord } from '../plan/facts.ts';
 import type { Settings } from '../topology/settings.ts';
 import { conservationtv } from './conservationtv.ts';
 import { irlrelays } from './irlrelays.ts';
@@ -168,3 +169,24 @@ export const builtinGateways = BUILTIN_GATEWAY_IDS.map((id): BuiltinGatewayListi
   settings: {},
   createdAt: null
 }));
+
+/**
+ * What a gateway is, as the plan reads it (src/plan/facts.ts): from its kind's provider alone, so the plan never asks
+ * what kind it is. `paged` is whether it is registered with a stats page. A kind with no provider is somewhere nothing
+ * is published to or read from.
+ */
+export function recordOf(gatewayId: string, kind: string, paged: boolean): GatewayRecord {
+  if (!isBuiltinGateway(gatewayId) && !Object.hasOwn(GATEWAY_KINDS, kind)) {
+    return { accepts: [], offers: [], capacity: 'many', host: 'hosted', observed: 'none' };
+  }
+  const provider = gatewayProvider(gatewayId, kind);
+  const host = provider.agent ? 'agent' : isBuiltinGateway(gatewayId) ? 'platform' : 'hosted';
+  const watched = paged ? 'statsPage' : provider.agent ? 'hostAgent' : 'none';
+  return {
+    accepts: provider.ingest,
+    offers: provider.egress,
+    capacity: provider.singular === true ? 'one' : 'many',
+    host,
+    observed: provider.stats === undefined ? watched : 'stats'
+  };
+}

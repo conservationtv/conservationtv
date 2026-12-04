@@ -18,7 +18,7 @@ import { reportedDeliveries } from './reported.ts';
 // `SrtLiveServer` stream server, whichever protocol the relay is published by): `publishers`, by publisher, while
 // something publishes, and none while nothing does. This API never asks it. A relay registered with one is a relay
 // that publishes stats, as conservation.tv's are: an agent of the organisation's covers each delivery there
-// (src/configuration/plan/helpers.ts, `selectRelayCoverage`), polls the page (`page`) and reports what it says, so its
+// (the plan's `observer`, src/plan/plan.ts), polls the page (`page`) and reports what it says, so its
 // health is judged as any relay's (src/health/exposure.ts), and it is live while that agent last said the relay has it
 // (`relay.announced`). A relay registered with no stats URL has nothing set to report about it: its deliveries are
 // unknown, here and to the status (src/health/status.ts).

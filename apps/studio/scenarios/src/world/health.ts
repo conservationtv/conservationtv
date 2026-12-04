@@ -372,7 +372,7 @@ function deliveryNetwork(path: DeliveryPath): string | null | undefined {
 
 /**
  * The agent that covers a delivery on the relay that no agent delivers: the organisation's oldest active agent (the
- * lowest ID), chosen from rows alone (`selectRelayCoverage`, apps/studio/api/src/configuration/plan/helpers.ts).
+ * lowest ID), chosen from rows alone (the plan's `observer` (src/plan/plan.ts), apps/studio/api/src/configuration/plan/helpers.ts).
  */
 function coveringAgent(world: World): string | null {
   return world.agents.filter(agent => agent.active).sort((a, b) => (a.id < b.id ? -1 : 1))[0]?.id ?? null;
