@@ -118,7 +118,7 @@ export const exposures = withAccess(
   t => ({
     name: 'exposures',
     scope: organisations.$access.scope.via(t.organisationId),
-    immutable: [t.streamId, t.createdAt],
+    immutable: [t.streamId, t.gatewayId, t.createdAt],
     actions: topologyActions,
     roles: topologyRoles
   })
@@ -167,7 +167,7 @@ export const recorders = withAccess(
   t => ({
     name: 'recorders',
     scope: organisations.$access.scope.via(t.organisationId),
-    immutable: [t.streamId, t.createdAt],
+    immutable: [t.streamId, t.kind, t.createdAt],
     actions: topologyActions,
     roles: topologyRoles
   })

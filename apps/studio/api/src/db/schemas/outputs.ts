@@ -133,7 +133,8 @@ export const outputDevices = withAccess(
 
 /**
  * A channel an output's programme is forwarded to while it is `enabled`: a channel can be on for one output and off for
- * another. The output's agent reads the channel's ingest when it forwards to it (`organisations.channels.ingest`).
+ * another, and on for only one at a time, since a platform takes one encoder's stream for a channel. The output's
+ * agent reads the channel's ingest when it forwards to it (`organisations.channels.ingest`).
  */
 export const outputForwards = withAccess(
   pgTable(
@@ -162,7 +163,11 @@ export const outputForwards = withAccess(
         columns: [t.organisationId, t.channelId],
         foreignColumns: [channels.organisationId, channels.id]
       }).onDelete('cascade'),
-      index('output_forward_channel_idx').on(t.channelId)
+      index('output_forward_channel_idx').on(t.channelId),
+      // One output sends to a channel at a time: a platform takes one encoder's stream for a channel.
+      uniqueIndex('output_forward_channel_enabled')
+        .on(t.channelId)
+        .where(sql`${t.enabled}`)
     ]
   ),
   t => ({
@@ -245,7 +250,7 @@ export const outputRecorders = withAccess(
   t => ({
     name: 'outputRecorders',
     scope: organisations.$access.scope.via(t.organisationId),
-    immutable: [t.outputId, t.createdAt],
+    immutable: [t.outputId, t.kind, t.createdAt],
     actions: topologyActions,
     roles: topologyRoles
   })

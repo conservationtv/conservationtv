@@ -1,8 +1,9 @@
 import { and, eq, sql } from 'drizzle-orm';
-import { exposures, recorders, shows, showStreams, streams } from '../db/schema.ts';
+import { devices, exposures, recorders, shows, showStreams, streams } from '../db/schema.ts';
 import { useDB } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
-import { checkChain, checkExposureGateway } from '../topology/exposures.ts';
+import { checkChain, checkExposureGateway, checkPublisher, checkUpstreamGateway } from '../topology/exposures.ts';
+import { checkImmutable } from '../topology/immutable.ts';
 import type { ExposureParams, Settings } from '../topology/settings.ts';
 import { unchanged } from '../topology/transaction.ts';
 
@@ -104,6 +105,20 @@ export async function getStream(organisationId: string, streamId: string) {
   return row;
 }
 
+/** Refuses a source, already written, that is not a camera (`invalid_reference`): only a camera is one so far. */
+async function checkSource(organisationId: string, deviceId: string) {
+  const db = useDB();
+  const [source] = await db
+    .select({ kind: devices.kind })
+    .from(devices)
+    .where(and(eq(devices.organisationId, organisationId), eq(devices.id, deviceId)));
+  if (source?.kind !== 'camera') throw new ApiFailure('invalid_reference', { cause: 'A source is a camera' });
+}
+
+/**
+ * Add a stream: one that comes from a camera, or, with no source, one that is pushed, which it stays.
+ * `invalid_reference` for a source that is not a camera.
+ */
 export async function createStream(organisationId: string, payload: NewStream) {
   const db = useDB();
   const [row] = await db
@@ -116,16 +131,19 @@ export async function createStream(organisationId: string, payload: NewStream) {
       sourceDeviceId: streams.sourceDeviceId,
       createdAt: streams.createdAt
     });
+  if (row!.sourceDeviceId !== null) await checkSource(organisationId, row!.sourceDeviceId);
   return row!;
 }
 
 /**
- * Rename the stream, change its short code, or change its source: `forbidden` or `not_found` when the write reaches no
- * row, `conflict` for a code another of the organisation's streams has.
+ * Rename the stream, change its short code, or the camera it comes from: `forbidden` or `not_found` when the write
+ * reaches no row, `conflict` for a code another of the organisation's streams has, `invalid_reference` for a source
+ * that is not a camera. Whether it comes from a source or is pushed is what it was made as (`immutable` for the other:
+ * src/topology/immutable.ts): its deliveries, its key and whose it is to go live on all follow from it.
  */
 export async function updateStream(organisationId: string, streamId: string, changes: StreamChanges) {
   const db = useDB();
-  const [row] = await db
+  const [changed] = await db
     .update(streams)
     .set({ name: changes.name, code: changes.code, sourceDeviceId: changes.sourceDeviceId })
     .where(and(eq(streams.organisationId, organisationId), eq(streams.id, streamId)))
@@ -134,9 +152,15 @@ export async function updateStream(organisationId: string, streamId: string, cha
       name: streams.name,
       code: streams.code,
       sourceDeviceId: streams.sourceDeviceId,
-      createdAt: streams.createdAt
+      createdAt: streams.createdAt,
+      // What it came from before this change, which the statement itself says (`old`, PostgreSQL 18).
+      previousSourceDeviceId: sql<string | null>`old.source_device_id`
     });
-  if (!row) throw await unchanged(streams.id, streamId);
+  if (!changed) throw await unchanged(streams.id, streamId);
+  const { previousSourceDeviceId, ...row } = changed;
+  const pushed = changes.sourceDeviceId === undefined ? undefined : changes.sourceDeviceId === null;
+  checkImmutable(pushed, previousSourceDeviceId === null);
+  if (changes.sourceDeviceId != null) await checkSource(organisationId, changes.sourceDeviceId);
   return row;
 }
 
@@ -180,8 +204,9 @@ export function listExposures(organisationId: string, streamId: string) {
 }
 
 /**
- * Expose the stream: `invalid_reference` for a gateway that is not there. A new exposure is no one's upstream yet, so
- * its chain cannot loop.
+ * Expose the stream: `invalid_reference` for a gateway that is not there, or a pinned publisher that is a camera;
+ * `unsupported_delivery` for an upstream at a singular gateway, or what a singular gateway has no place for, and
+ * `in_use` for one that holds another. A new exposure is no one's upstream yet, so its chain cannot loop.
  */
 export async function createExposure(organisationId: string, streamId: string, payload: NewExposure) {
   const db = useDB();
@@ -203,15 +228,17 @@ export async function createExposure(organisationId: string, streamId: string, p
       params: exposures.params,
       createdAt: exposures.createdAt
     });
-  await checkExposureGateway(organisationId, payload.gatewayId, row!.id);
+  if (row!.publisherDeviceId !== null) await checkPublisher(organisationId, row!.publisherDeviceId);
+  if (row!.upstreamExposureId !== null) await checkUpstreamGateway(organisationId, row!.upstreamExposureId);
+  await checkExposureGateway(organisationId, row!.gatewayId, { ...row!, streamId });
   return row!;
 }
 
 /**
  * Change the exposure: `forbidden` or `not_found` when the write reaches no row, then what the change could break:
- * the gateway when it changed, and the chain when it gained an upstream (`exposure_cycle`). With nothing to change,
- * as a released version's change of renditions alone, it is written as it is, so whether the caller may is decided
- * the same.
+ * the chain when it gained an upstream (`exposure_cycle`), and what it is fed by, as when it is made. Its gateway is
+ * what it was made at (`immutable` for another: src/topology/immutable.ts). With nothing to change, as a released
+ * version's change of renditions alone, it is written as it is, so whether the caller may is decided the same.
  */
 export async function updateExposure(
   organisationId: string,
@@ -224,10 +251,9 @@ export async function updateExposure(
   const [row] = await db
     .update(exposures)
     .set({
-      gatewayId: changes.gatewayId ?? sql`${exposures.gatewayId}`,
       publisherDeviceId: changes.publisherDeviceId,
       upstreamExposureId: changes.upstreamExposureId,
-      params: changes.params
+      params: changes.params ?? sql`${exposures.params}`
     })
     .where(
       and(eq(exposures.organisationId, organisationId), eq(exposures.streamId, streamId), eq(exposures.id, exposureId))
@@ -241,9 +267,16 @@ export async function updateExposure(
       createdAt: exposures.createdAt
     });
   if (!row) throw await unchanged(exposures.id, exposureId);
+  checkImmutable(changes.gatewayId, row.gatewayId);
+  if (changes.publisherDeviceId) await checkPublisher(organisationId, changes.publisherDeviceId);
   // The chain before the gateway: the order going live takes their locks in (src/gateways/publish.ts).
-  if (changes.upstreamExposureId) await checkChain(streamId, exposureId);
-  if (changes.gatewayId !== undefined) await checkExposureGateway(organisationId, row.gatewayId, row.id);
+  if (changes.upstreamExposureId) {
+    await checkChain(streamId, exposureId);
+    await checkUpstreamGateway(organisationId, changes.upstreamExposureId);
+  }
+  // What feeds it changed: its gateway may have no place for one fed so.
+  const fed = changes.publisherDeviceId !== undefined || changes.upstreamExposureId !== undefined;
+  if (fed) await checkExposureGateway(organisationId, row.gatewayId, { ...row, streamId });
   return row;
 }
 
@@ -298,8 +331,9 @@ export async function createRecorder(organisationId: string, streamId: string, p
 }
 
 /**
- * Change the recorder: `forbidden` or `not_found` when the write reaches no row. With nothing to change, as a released
- * version's change of rendition alone, it is written as it is, so whether the caller may is decided the same.
+ * Change the recorder: `forbidden` or `not_found` when the write reaches no row. Its kind is what it was made as
+ * (`immutable` for another: src/topology/immutable.ts). With nothing to change, as a released version's change of
+ * rendition alone, it is written as it is, so whether the caller may is decided the same.
  */
 export async function updateRecorder(
   organisationId: string,
@@ -310,11 +344,7 @@ export async function updateRecorder(
   const db = useDB();
   const [row] = await db
     .update(recorders)
-    .set({
-      exposureId: changes.exposureId ?? sql`${recorders.exposureId}`,
-      kind: changes.kind,
-      params: changes.params
-    })
+    .set({ exposureId: changes.exposureId ?? sql`${recorders.exposureId}`, params: changes.params })
     .where(
       and(eq(recorders.organisationId, organisationId), eq(recorders.streamId, streamId), eq(recorders.id, recorderId))
     )
@@ -326,6 +356,7 @@ export async function updateRecorder(
       createdAt: recorders.createdAt
     });
   if (!row) throw await unchanged(recorders.id, recorderId);
+  checkImmutable(changes.kind, row.kind);
   return row;
 }
 

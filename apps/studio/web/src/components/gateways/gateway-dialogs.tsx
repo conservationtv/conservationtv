@@ -31,6 +31,7 @@ import {
   GATEWAY_PROTOCOLS,
   gatewayInputOf,
   RELAY_FIELDS,
+  RELAY_REGISTERED,
   type ListedGateway
 } from '@/components/gateways/gateways';
 import { GatewaySchema, RelayGatewaySchema } from '@/forms/schemas';
@@ -90,7 +91,10 @@ export interface EditGatewayDialogProps extends GatewayDialogProps {
   networks: Network[];
 }
 
-/** Renames the gateway, moves it, or changes its URL overrides; the form starts from what is stored each time. */
+/**
+ * Renames the gateway, moves it, or changes its URL overrides; the form starts from what is stored each time. Its kind
+ * is what it was made as.
+ */
 export const EditGatewayDialog: FC<EditGatewayDialogProps> = ({ gateway, networks }) => {
   const organisationId = useOrganisationId();
   const update = useUpdateGateway(organisationId);
@@ -145,7 +149,8 @@ export const EditGatewayDialog: FC<EditGatewayDialogProps> = ({ gateway, network
 
 /**
  * Renames an IRLrelays relay and replaces what its dashboard gives, whole: none of it is ever read back, so the form
- * starts empty but for its name, and every address is entered again.
+ * starts empty but for its name, and every address is entered again. Another relay's addresses are refused while that
+ * relay is one of the organisation's gateways too, and it says so.
  */
 export const EditRelayDialog: FC<GatewayDialogProps> = ({ gateway }) => {
   const organisationId = useOrganisationId();
@@ -189,7 +194,7 @@ export const EditRelayDialog: FC<GatewayDialogProps> = ({ gateway }) => {
                 </form.Field>
               ))}
             </RelayFields>
-            <FormError error={update.error} />
+            <FormError error={conflictAs(update.error, RELAY_REGISTERED)} />
           </FieldGroup>
           <DialogFooter>
             <Button type="submit" loading={update.isPending}>

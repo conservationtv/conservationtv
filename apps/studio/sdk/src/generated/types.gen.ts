@@ -3861,6 +3861,10 @@ export type PostOrganisationsByIdGatewaysErrors = {
      */
     403: Error;
     /**
+     * The credentials stand for what another of the organisation's gateways does, such as the same relay (`conflict`)
+     */
+    409: Error;
+    /**
      * The selected operation version is not served
      */
     412: Error;
@@ -4038,10 +4042,6 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdData = {
          */
         name?: string;
         /**
-         * The gateway implementation, such as `mediamtx`, or `irlrelays` for an IRLrelays relay.
-         */
-        kind?: 'mediamtx' | 'irlrelays';
-        /**
          * A network of the organisation, or null for the internet.
          */
         networkId?: string | null;
@@ -4090,7 +4090,7 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdErrors = {
      */
     404: Error;
     /**
-     * The kind holds one exposure at a time and no previews, and the gateway holds more than one exposure, or a preview (`in_use`)
+     * The credentials stand for what another of the organisation's gateways does, such as the same relay (`conflict`)
      */
     409: Error;
     /**
@@ -5080,10 +5080,6 @@ export type DeleteOrganisationsByIdStreamsByStreamIdExposuresByExposureIdRespons
 export type PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdData = {
     body: {
         /**
-         * The gateway the stream is delivered to: built in, or the organisation's own.
-         */
-        gatewayId?: 'conservationtv' | string;
-        /**
          * The device that publishes the exposure to its gateway, or null for whichever the system chooses.
          */
         publisherDeviceId?: string | null;
@@ -5131,7 +5127,7 @@ export type PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdErrors =
      */
     404: Error;
     /**
-     * The upstream exposure would lead back to this exposure, or the gateway holds one exposure at a time and already holds another (`in_use`)
+     * The upstream exposure would lead back to this exposure
      */
     409: Error;
     /**
@@ -5379,10 +5375,6 @@ export type PatchOrganisationsByIdStreamsByStreamIdRecordersByRecorderIdData = {
          * The exposure of this stream to record.
          */
         exposureId?: string;
-        /**
-         * The recording implementation.
-         */
-        kind?: string;
         /**
          * Settings validated by the implementation that reads them.
          */
@@ -7679,6 +7671,10 @@ export type PatchOrganisationsByIdOutputsByOutputIdForwardsByForwardIdErrors = {
      * The resource does not exist or is not visible to this account
      */
     404: Error;
+    /**
+     * Another output's forward to the same channel is on: a channel is on for one output at a time (`conflict`)
+     */
+    409: Error;
     /**
      * The selected operation version is not served
      */

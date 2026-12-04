@@ -32,10 +32,6 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdData = {
          */
         name?: string;
         /**
-         * The gateway implementation, such as `mediamtx`, or `irlrelays` for an IRLrelays relay.
-         */
-        kind?: 'mediamtx' | 'irlrelays';
-        /**
          * A network of the organisation, or null for the internet.
          */
         networkId?: string | null;
@@ -84,7 +80,7 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdErrors = {
      */
     404: Error;
     /**
-     * The kind holds one exposure at a time and no previews, and the gateway holds more than one exposure, or a preview (`in_use`)
+     * The credentials stand for what another of the organisation's gateways does, such as the same relay (`conflict`)
      */
     409: Error;
     /**

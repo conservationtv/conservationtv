@@ -193,7 +193,10 @@ export interface NewForward {
   channelId: string;
 }
 
-/** Send an output's programme to a channel, on from the start. Once per channel. */
+/**
+ * Send an output's programme to a channel, on from the start. Once per channel, and refused (409) while another output
+ * sends to it: a channel is on for one output at a time.
+ */
 export function useCreateForward(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -218,12 +221,15 @@ export interface ForwardSwitch {
   enabled: boolean;
 }
 
-/** Turn a forward on or off: one that is off isn't sent the programme, and the channel stays the output's. */
+/**
+ * Turn a forward on or off: one that is off isn't sent the programme, and the channel stays the output's. A channel is
+ * on for one output at a time, so turning one on while another output's is on is refused (409).
+ */
 export function useUpdateForward(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async ({ outputId, forwardId, enabled }: ForwardSwitch) => {
-      const result = await api.organisations.outputs.forwards.update.v1({
+      const result = await api.organisations.outputs.forwards.update.v2({
         id: organisationId,
         outputId,
         forwardId,

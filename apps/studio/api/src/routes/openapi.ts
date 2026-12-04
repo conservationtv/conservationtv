@@ -34,14 +34,14 @@ export const invalidExposureReference = errorResponse(
   'A referenced resource does not exist, is not visible to this account, or belongs to another organisation'
 );
 export const exposureInUse = errorResponse('The upstream exposure would lead back to this exposure');
-export const gatewayHoldsSeveral = errorResponse(
-  'The kind holds one exposure at a time and no previews, and the gateway holds more than one exposure, or a preview (`in_use`)'
+export const channelForwarded = errorResponse(
+  "Another output's forward to the same channel is on: a channel is on for one output at a time (`conflict`)"
+);
+export const duplicateGateway = errorResponse(
+  "The credentials stand for what another of the organisation's gateways does, such as the same relay (`conflict`)"
 );
 export const gatewayHeld = errorResponse(
   'The gateway holds one exposure at a time, and already holds another (`in_use`)'
-);
-export const exposureInUseOrGatewayHeld = errorResponse(
-  'The upstream exposure would lead back to this exposure, or the gateway holds one exposure at a time and already holds another (`in_use`)'
 );
 export const invalidRecorderReference = errorResponse(
   'The exposure does not exist, is not visible to this account, or belongs to another stream'

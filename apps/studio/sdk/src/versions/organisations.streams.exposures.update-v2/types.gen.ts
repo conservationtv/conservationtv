@@ -27,10 +27,6 @@ export type Exposure = {
 export type PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdData = {
     body: {
         /**
-         * The gateway the stream is delivered to: built in, or the organisation's own.
-         */
-        gatewayId?: 'conservationtv' | string;
-        /**
          * The device that publishes the exposure to its gateway, or null for whichever the system chooses.
          */
         publisherDeviceId?: string | null;
@@ -78,7 +74,7 @@ export type PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdErrors =
      */
     404: Error;
     /**
-     * The upstream exposure would lead back to this exposure, or the gateway holds one exposure at a time and already holds another (`in_use`)
+     * The upstream exposure would lead back to this exposure
      */
     409: Error;
     /**

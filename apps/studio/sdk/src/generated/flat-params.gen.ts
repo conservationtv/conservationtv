@@ -797,7 +797,6 @@ export const GatewayUpdateParamsSchema = z.object({
     id: PatchOrganisationsByIdGatewaysByGatewayIdPathSchema.shape.id.nonoptional().describe('The organisation.'),
     gatewayId: PatchOrganisationsByIdGatewaysByGatewayIdPathSchema.shape.gatewayId.nonoptional().describe('The gateway.'),
     name: PatchOrganisationsByIdGatewaysByGatewayIdBodySchema.shape.name.optional().describe('The gateway name.'),
-    kind: PatchOrganisationsByIdGatewaysByGatewayIdBodySchema.shape.kind.optional().describe('The gateway implementation, such as `mediamtx`, or `irlrelays` for an IRLrelays relay.'),
     networkId: PatchOrganisationsByIdGatewaysByGatewayIdBodySchema.shape.networkId.optional().describe('A network of the organisation, or null for the internet.'),
     settings: PatchOrganisationsByIdGatewaysByGatewayIdBodySchema.shape.settings.optional().describe('Settings validated by the implementation that reads them.'),
     credentials: PatchOrganisationsByIdGatewaysByGatewayIdBodySchema.shape.credentials.optional().describe('Secrets validated by the gateway\'s kind, never returned: an `irlrelays` relay\'s `publish` addresses by protocol (`srt`, `srtla`, `rist` URLs; `rtmp` as `server` and `streamKey`), its OBS `playback` SRT URL, and its private NOALBS `stats` URL. Null for none, as a `mediamtx` gateway has.')
@@ -809,7 +808,6 @@ export type GatewayUpdateInput = {
     id: string;
     gatewayId: 'conservationtv' | string;
     name?: string;
-    kind?: 'mediamtx' | 'irlrelays';
     networkId?: string | null;
     settings?: {
         [key: string]: Schema0;
@@ -1063,7 +1061,6 @@ export const ExposureUpdateParamsSchema = z.object({
     id: PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdPathSchema.shape.id.nonoptional().describe('The organisation.'),
     streamId: PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdPathSchema.shape.streamId.nonoptional().describe('The stream.'),
     exposureId: PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdPathSchema.shape.exposureId.nonoptional().describe('The exposure.'),
-    gatewayId: PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdBodySchema.shape.gatewayId.optional().describe('The gateway the stream is delivered to: built in, or the organisation\'s own.'),
     publisherDeviceId: PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdBodySchema.shape.publisherDeviceId.optional().describe('The device that publishes the exposure to its gateway, or null for whichever the system chooses.'),
     upstreamExposureId: PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdBodySchema.shape.upstreamExposureId.optional().describe('An exposure of the same stream to publish from, or null for the stream\'s source device.'),
     params: PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdBodySchema.shape.params.optional()
@@ -1075,7 +1072,6 @@ export type ExposureUpdateInput = {
     id: string;
     streamId: string;
     exposureId: string;
-    gatewayId?: 'conservationtv' | string;
     publisherDeviceId?: string | null;
     upstreamExposureId?: string | null;
     params?: {
@@ -1148,7 +1144,6 @@ export const RecorderUpdateParamsSchema = z.object({
     streamId: PatchOrganisationsByIdStreamsByStreamIdRecordersByRecorderIdPathSchema.shape.streamId.nonoptional().describe('The stream.'),
     recorderId: PatchOrganisationsByIdStreamsByStreamIdRecordersByRecorderIdPathSchema.shape.recorderId.nonoptional().describe('The recorder.'),
     exposureId: PatchOrganisationsByIdStreamsByStreamIdRecordersByRecorderIdBodySchema.shape.exposureId.optional().describe('The exposure of this stream to record.'),
-    kind: PatchOrganisationsByIdStreamsByStreamIdRecordersByRecorderIdBodySchema.shape.kind.optional().describe('The recording implementation.'),
     params: PatchOrganisationsByIdStreamsByStreamIdRecordersByRecorderIdBodySchema.shape.params.optional().describe('Settings validated by the implementation that reads them.')
 });
 
@@ -1159,7 +1154,6 @@ export type RecorderUpdateInput = {
     streamId: string;
     recorderId: string;
     exposureId?: string;
-    kind?: string;
     params?: {
         [key: string]: Schema0;
     };

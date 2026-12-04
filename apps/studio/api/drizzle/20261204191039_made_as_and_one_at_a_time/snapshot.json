@@ -1,0 +1,126 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "80d0abbd-9e52-4343-95be-bcba070aa73e",
+  "prevIds": [
+    "2daff580-9e8c-4067-b79f-1a7fea5c0a39"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "gateway",
+        "identity"
+      ],
+      "writes": [
+        "s|col|public.gateway.identity",
+        "n|col|public.gateway.identity",
+        "e|col|public.gateway.identity"
+      ],
+      "reads": [
+        "n|tbl|public.gateway",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "gateway"
+      ],
+      "writes": [
+        "s|uq|public.gateway.gateway_organisation_identity",
+        "n|uq|public.gateway.gateway_organisation_identity",
+        "e|uq|public.gateway.gateway_organisation_identity",
+        "n|con|public.gateway.gateway_organisation_identity",
+        "n|rel|public.gateway_organisation_identity"
+      ],
+      "reads": [
+        "n|tbl|public.gateway",
+        "n|sch|public",
+        "n|col|public.gateway.organisation_id",
+        "n|col|public.gateway.identity"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "output_forward",
+        "output_forward_channel_enabled"
+      ],
+      "writes": [
+        "s|idx|public.output_forward_channel_enabled",
+        "n|idx|public.output_forward_channel_enabled",
+        "e|idx|public.output_forward_channel_enabled",
+        "n|rel|public.output_forward_channel_enabled"
+      ],
+      "reads": [
+        "n|tbl|public.output_forward",
+        "n|sch|public",
+        "n|col|public.output_forward.channel_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gateway",
+        "name": "identity",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "output_forward",
+        "name": "output_forward_channel_enabled",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "channel_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"enabled\"",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gateway",
+        "name": "gateway_organisation_identity",
+        "nameExplicit": true,
+        "columns": [
+          "organisation_id",
+          "identity"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    }
+  ]
+}

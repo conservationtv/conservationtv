@@ -163,6 +163,7 @@ export * from './organisations.outputs.list-v2/index.js';
 export * from './organisations.outputs.create-v2/index.js';
 export * from './organisations.outputs.get-v2/index.js';
 export * from './organisations.outputs.update-v2/index.js';
+export * from './organisations.outputs.forwards.update-v2/index.js';
 export * from './organisations.outputs.previews.connect-v2/index.js';
 export * from './organisations.chatCommands.list-v2/index.js';
 export * from './organisations.chatCommands.create-v2/index.js';

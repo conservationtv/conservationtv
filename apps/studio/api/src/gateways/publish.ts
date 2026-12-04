@@ -179,7 +179,9 @@ async function ensureChain(organisationId: string, streamId: string, gateway: In
   const { gatewayId } = gateway;
   await db.execute(sqlChainLock(streamId));
   const existing = await selectIngest(streamId, gatewayId);
-  await checkExposureGateway(organisationId, gatewayId, existing ?? null);
+  // Its ingest: fed by whoever pushes the stream, so with no upstream and no pinned publisher.
+  const ingest = { id: existing ?? null, streamId, publisherDeviceId: null, upstreamExposureId: null };
+  await checkExposureGateway(organisationId, gatewayId, ingest);
   const ingestId = existing ?? (await insertExposure(organisationId, streamId, gatewayId, null));
   const republished = gatewayId !== ONWARD_GATEWAY && gateway.networkId !== null;
   const onward = republished && !(await hasOnward(streamId, ONWARD_GATEWAY, ingestId));

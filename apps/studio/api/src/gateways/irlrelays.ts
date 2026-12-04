@@ -87,6 +87,12 @@ export const irlrelays = provider.organisation({
   settings: z.strictObject({}),
   credentials: IrlrelaysCredentialsSchema,
   singular: true,
+  hosted: true,
+  // A relay is its playback address: whatever publishes to it, that is where it is read.
+  identity: credentials => {
+    const parsed = IrlrelaysCredentialsSchema.safeParse(credentials);
+    return parsed.success ? parsed.data.playback : null;
+  },
   encoder: async request => {
     const { publish } = await credentialsOf(request);
     return encoderServers(publish);

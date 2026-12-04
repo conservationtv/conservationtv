@@ -101,6 +101,7 @@ import type { OutputDeleteRecorderV1Input, OutputDeleteRecorderV1Output } from '
 import type { ForwardCreateV1Input, ForwardCreateV1Output } from '../versions/organisations.outputs.forwards.create-v1/flat-params.gen.js';
 import type { ForwardDeleteV1Input, ForwardDeleteV1Output } from '../versions/organisations.outputs.forwards.delete-v1/flat-params.gen.js';
 import type { ForwardUpdateV1Input, ForwardUpdateV1Output } from '../versions/organisations.outputs.forwards.update-v1/flat-params.gen.js';
+import type { ForwardUpdateV2Input, ForwardUpdateV2Output } from '../versions/organisations.outputs.forwards.update-v2/flat-params.gen.js';
 import type { OutputGetV1Input, OutputGetV1Output } from '../versions/organisations.outputs.get-v1/flat-params.gen.js';
 import type { OutputGetV2Input, OutputGetV2Output } from '../versions/organisations.outputs.get-v2/flat-params.gen.js';
 import type { OutputGetDeviceV1Input, OutputGetDeviceV1Output } from '../versions/organisations.outputs.getDevice-v1/flat-params.gen.js';
@@ -696,7 +697,6 @@ export class Client extends ClientCore {
                         { in: 'path', key: 'id' },
                         { in: 'path', key: 'gatewayId' },
                         { in: 'body', key: 'name' },
-                        { in: 'body', key: 'kind' },
                         { in: 'body', key: 'networkId' },
                         { in: 'body', key: 'settings' },
                         { in: 'body', key: 'credentials' }
@@ -871,7 +871,6 @@ export class Client extends ClientCore {
                             { in: 'path', key: 'id' },
                             { in: 'path', key: 'streamId' },
                             { in: 'path', key: 'exposureId' },
-                            { in: 'body', key: 'gatewayId' },
                             { in: 'body', key: 'publisherDeviceId' },
                             { in: 'body', key: 'upstreamExposureId' },
                             { in: 'body', key: 'params' }
@@ -952,7 +951,6 @@ export class Client extends ClientCore {
                             { in: 'path', key: 'streamId' },
                             { in: 'path', key: 'recorderId' },
                             { in: 'body', key: 'exposureId' },
-                            { in: 'body', key: 'kind' },
                             { in: 'body', key: 'params' }
                         ]
                     }) }),
@@ -1215,6 +1213,15 @@ export class Client extends ClientCore {
                         ]
                     }) }),
                 update: this.versioned('organisations.outputs.forwards.update', { v1: operation<ForwardUpdateV1Output, ForwardUpdateV1Input>({
+                        method: 'PATCH',
+                        url: '/organisations/{id}/outputs/{outputId}/forwards/{forwardId}',
+                        fields: [
+                            { in: 'path', key: 'id' },
+                            { in: 'path', key: 'outputId' },
+                            { in: 'path', key: 'forwardId' },
+                            { in: 'body', key: 'enabled' }
+                        ]
+                    }), v2: operation<ForwardUpdateV2Output, ForwardUpdateV2Input>({
                         method: 'PATCH',
                         url: '/organisations/{id}/outputs/{outputId}/forwards/{forwardId}',
                         fields: [

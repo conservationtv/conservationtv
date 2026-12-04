@@ -218,6 +218,17 @@ interface OrganisationProviderDefinition<
    * secret: only trusted code asks, for an agent's configuration.
    */
   page?: (credentials: Credentials | null) => StatsPage | null;
+  /**
+   * Whether gateways of this kind are someone else's, run on the internet, such as a hosted relay: never on a network
+   * of the organisation's, where its agent would be taken to run it.
+   */
+  hosted?: boolean;
+  /**
+   * What a gateway registered with these credentials stands for outside this API, for a kind whose gateways do: a
+   * hosted relay's own address, say. Two gateways of an organisation's cannot stand for the same thing, so one relay
+   * with one place is never registered as two. Null for a gateway registered with nothing to tell it by.
+   */
+  identity?: (credentials: Credentials | null) => string | null;
 }
 
 interface BuiltinProviderDefinition<
@@ -281,6 +292,10 @@ export interface OrganisationProvider extends GatewayProvider {
   checkCredentials: (credentials: Credentials | null) => void;
   /** Absent for a kind whose relays answer with no stats page. */
   page?: (credentials: Credentials | null) => StatsPage | null;
+  /** True for a kind whose gateways are hosted on the internet: absent for one that may be on a network. */
+  hosted?: boolean;
+  /** Absent for a kind whose gateways stand for nothing outside this API. */
+  identity?: (credentials: Credentials | null) => string | null;
 }
 
 export interface BuiltinProvider<Kind extends string = string> extends GatewayProvider {
@@ -310,7 +325,8 @@ export const provider = {
   organisation<const Ingest extends string, const Egress extends string, SettingsSchema extends z.ZodType>(
     definition: OrganisationProviderDefinition<Ingest, Egress, SettingsSchema>
   ): OrganisationProvider {
-    const { name, ingest, egress, live, encoder, served, singular, page, settings: schema, credentials } = definition;
+    const { name, ingest, egress, live, encoder, served, singular, page, hosted, identity } = definition;
+    const { settings: schema, credentials } = definition;
     const parse = (settings: Settings) => {
       // Settings were checked when they were written; a gateway that fails now predates a change to its kind.
       const parsed = schema.safeParse(settings);
@@ -326,6 +342,8 @@ export const provider = {
       served: served && ((registered, settings) => served(registered, parse(settings))),
       singular,
       page,
+      hosted,
+      identity,
       checkSettings: settings => {
         const parsed = schema.safeParse(settings);
         if (!parsed.success) throw new ApiFailure('invalid_settings', { cause: parsed.error });

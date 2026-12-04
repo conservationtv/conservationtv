@@ -14,10 +14,11 @@ import { FieldGroup } from '@conservationtv/ui/components/field';
 import type { Route } from './+types/gateway-new-relay';
 import { FormError } from '@/components/common/form-error';
 import { RelayFields } from '@/components/gateways/gateway-dialogs';
-import { EMPTY_RELAY, IRLRELAYS_KIND, RELAY_FIELDS } from '@/components/gateways/gateways';
+import { EMPTY_RELAY, IRLRELAYS_KIND, RELAY_FIELDS, RELAY_REGISTERED } from '@/components/gateways/gateways';
 import { RelayGatewaySchema } from '@/forms/schemas';
 import { TextField } from '@/forms/text-field';
 import { useDialog } from '@/hooks/use-dialog';
+import { conflictAs } from '@/lib/conflict';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { useCreateGateway } from '@/queries/gateways';
 
@@ -74,7 +75,7 @@ const GatewayNewRelayRoute: FC = () => {
                 </form.Field>
               ))}
             </RelayFields>
-            <FormError error={create.error} />
+            <FormError error={conflictAs(create.error, RELAY_REGISTERED)} />
           </FieldGroup>
           <DialogFooter>
             <Button type="submit" loading={create.isPending}>

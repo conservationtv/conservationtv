@@ -387,20 +387,28 @@ export type RelayGateway = z.output<typeof RelayGatewaySchema>;
 export type RelayGatewayInput = z.input<typeof RelayGatewaySchema>;
 
 /**
- * Delivering a stream to a gateway: what feeds it (another of the stream's exposures, or the empty string for its
- * source), and the device pinned to publish it (the empty string to let the system choose).
+ * What can change about a delivery once it is made: what feeds it (another of the stream's exposures, or the empty
+ * string for its source), and the device pinned to publish it (the empty string to let the system choose).
  */
-export const ExposureSchema = z.object({
-  gatewayId: z.string().min(1, 'Choose a gateway.'),
+export const ExposureFeedSchema = z.object({
   upstreamExposureId: z.string().transform(id => id || null),
   publisherDeviceId: z.string().transform(id => id || null)
 });
+export type ExposureFeed = z.output<typeof ExposureFeedSchema>;
+export type ExposureFeedInput = z.input<typeof ExposureFeedSchema>;
+
+/** Delivering a stream to a gateway, which the delivery stays at, with what feeds it and who publishes it. */
+export const ExposureSchema = ExposureFeedSchema.extend({ gatewayId: z.string().min(1, 'Choose a gateway.') });
 export type Exposure = z.output<typeof ExposureSchema>;
 export type ExposureInput = z.input<typeof ExposureSchema>;
 
-/** Recording one of a stream's exposures, the largest picture it carries, by a kind of recorder. */
-export const RecorderSchema = z.object({
-  exposureId: z.string().min(1, 'Choose a delivery to record.'),
+/** What can change about a recorder once it is made: which of its stream's exposures it records. */
+export const RecorderDeliverySchema = z.object({ exposureId: z.string().min(1, 'Choose a delivery to record.') });
+export type RecorderDelivery = z.output<typeof RecorderDeliverySchema>;
+export type RecorderDeliveryInput = z.input<typeof RecorderDeliverySchema>;
+
+/** Recording one of a stream's exposures, the largest picture it carries, by a kind of recorder, which it stays. */
+export const RecorderSchema = RecorderDeliverySchema.extend({
   kind: z.string().trim().min(1, 'Enter the kind of recorder.').max(60, 'Use 60 characters or fewer.')
 });
 export type Recorder = z.output<typeof RecorderSchema>;

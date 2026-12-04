@@ -76,6 +76,10 @@ export type PostOrganisationsByIdGatewaysErrors = {
      */
     403: Error;
     /**
+     * The credentials stand for what another of the organisation's gateways does, such as the same relay (`conflict`)
+     */
+    409: Error;
+    /**
      * The selected operation version is not served
      */
     412: Error;

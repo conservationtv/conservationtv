@@ -539,11 +539,16 @@ Such a gateway:
   src/topology/exposures.ts). Only a singular gateway takes it, after its row's shared lock, and after the stream's
   chain lock wherever a write takes both, so going live and changing an exposure cannot deadlock. Reads (an output's
   input gateway) do not count.
-- takes no previews: an output's preview there is refused (`unsupported_gateway`, `checkPreviewGateway`). Its one
+- holds a pushed stream's ingest and nothing else: an exposure there has no upstream and no pinned publisher, and its
+  stream has no source (`unsupported_delivery` otherwise). Whoever pushes the stream publishes it there; no agent runs
+  the gateway, so none could send a camera's stream to it or republish another exposure into it.
+- feeds nothing: an exposure there cannot be another's upstream (`unsupported_delivery`, `checkUpstreamGateway`),
+  since nothing would publish from it.
+- takes no previews: an output's preview there is refused (`unsupported_delivery`, `checkPreviewGateway`). Its one
   place is a stream's, and a preview there would have no one to watch it: members read a preview in the browser, which
   cannot read SRT.
-- cannot become singular while it holds more: changing a gateway's kind to a singular one is refused (`in_use`) while
-  it holds a preview, or more than one exposure (`checkGatewayHolds`).
+- never becomes singular, or stops being: a gateway's kind is what it was made as
+  ([Made as, and one at a time](#made-as-and-one-at-a-time)).
 - is never chosen by `chooseIngest`: it is published to only when it is named (`gatewayId` on
   `organisations.streams.encoder.ensure`), and only by the stream it already holds, or while it holds nothing. It stays
   that stream's until its exposure there is removed.
@@ -551,6 +556,11 @@ Such a gateway:
   `connect` with them too, with no token and no expiry. So whoever is given the playback URL keeps it: an account
   removed from the organisation, or an agent taken away, can still read the relay until its URLs are changed at
   IRLrelays and registered again. Nothing here can revoke them, since IRLrelays has no API.
+
+An IRLrelays relay is hosted (`hosted`): on the internet and no network, so a network for one is refused
+(`invalid_settings`). And it is one gateway however often it is entered: a provider may say what its credentials stand
+for (`identity`, a relay's playback URL), kept as a keyed digest beside them and unique in the organisation, so the
+same relay registered twice is refused (`conflict`). Two gateways for one relay would each think it free.
 
 A relay registered with its stats URL is a relay that publishes stats, as conservation.tv's are
 ([Health and stats without an agent](#health-and-stats-without-an-agent)): an agent of the organisation's covers its
@@ -560,6 +570,36 @@ anyone. This API never asks the page itself. Its health is judged as any relay's
 while the agent last said the relay has it ([Knowing it is live](#knowing-it-is-live)). Registered without a stats
 URL, or while the organisation has no active agent, nothing is set to report about it: its delivery is `unknown` to
 the status (src/health/status.ts), not `off`, since whoever pushes the stream may well be publishing it.
+
+### Made as, and one at a time
+
+Some of what a thing is said to be when it is made is what it is, and changing it would make another thing under the
+same ID, with everything that pointed at the old one now pointing at something else. Those cannot be changed: the
+column is left out of what request sessions may update and held by a trigger (`immutable`, src/db/schemas/), the
+operations' current versions do not take the field, and a released version that still does is refused when it gives a
+different value (`immutable`, 422, src/topology/immutable.ts). To have the other thing, remove it and make one.
+
+- A gateway's `kind`. A MediaMTX server on a network and a hosted relay share nothing: settings, credentials, who runs
+  it, what it can hold.
+- An exposure's `gatewayId`. A delivery is a delivery somewhere: its readers, its health and its recorders are that
+  place's. What feeds it and who sends it still change.
+- A recorder's `kind`, a stream's and an output's alike: the implementation that acts on it, and what its `params`
+  mean.
+- Whether a stream has a source. One made with a camera stays a camera's, and one made without stays pushed
+  (`sourceDeviceId` to or from null is refused): a pushed stream has stream keys, publishers and standing chains a
+  camera's never has, and a camera's has an agent pulling it. Its camera may be swapped for another camera.
+
+And some references the schema would take name what cannot do the job:
+
+- A stream's source is a camera (`invalid_reference` for an agent or a browser): it is what an agent pulls from.
+- A pinned publisher is an agent or a browser (`invalid_reference` for a camera): a camera is pulled from, and sends
+  nothing itself.
+
+A channel is on for one output at a time: a platform takes one encoder's stream for a channel, so two outputs sending
+at once would fight over it. An output's forward to a channel another output's forward is on for is refused
+(`conflict`) while it is on, whether it is made on or switched on (`organisations.outputs.forwards.update` version 2
+says so; a unique index on the forwards that are on keeps it). A channel can still be off for any number of outputs,
+so handing a channel from one output to another is switching it off on one and on on the other.
 
 ### Stream keys
 
@@ -782,5 +822,10 @@ it was, and everything else is only typechecked, linted and unit-tested.
   were taken from IRLrelays' guides and NOALBS's `SrtLiveServer` format, never exercised. The singular check, the
   agent polling a stats page and the health that follows, and the relay's studio views are typechecked and linted
   only.
+- What is made as it is, and one at a time ([Made as, and one at a time](#made-as-and-one-at-a-time)): the grants,
+  the triggers, the relay's unique identity and the one forward on for a channel were tried in a scratch database with
+  every migration applied (2026-12-04). The refusals the API adds on top (`immutable`, `unsupported_delivery`, a camera
+  as a publisher, a source that is not a camera) are typechecked and linted, never called; the studio's dialogs for
+  them were never seen in a browser.
 - Revoking reads: nothing does yet ([How long a read lasts](#how-long-a-read-lasts)), so a show's reads still last
   an hour.

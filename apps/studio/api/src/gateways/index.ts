@@ -1,3 +1,5 @@
+import { createHmac } from 'node:crypto';
+import { signingKey } from '../db/encrypted.ts';
 import { ApiFailure } from '../errors.ts';
 import type { Settings } from '../topology/settings.ts';
 import { conservationtv } from './conservationtv.ts';
@@ -63,6 +65,29 @@ export function checkGatewaySettings(kind: string, settings: Settings) {
 export function checkGatewayCredentials(kind: string, credentials: Credentials | null) {
   const provider = gatewayKind(kind);
   provider.checkCredentials(credentials);
+}
+
+/**
+ * Refuses a network for an organisation's gateway of a kind that is hosted on the internet (`invalid_settings`): such
+ * a gateway is on none.
+ */
+export function checkGatewayNetwork(kind: string, networkId: string | null) {
+  const provider = gatewayKind(kind);
+  if (provider.hosted === true && networkId !== null) {
+    throw new ApiFailure('invalid_settings', { cause: 'This kind is hosted on the internet, on no network' });
+  }
+}
+
+/**
+ * What tells an organisation's gateway, registered with these credentials, from its others (`identity`,
+ * src/gateways/provider.ts): a keyed digest of what it stands for, so the column says nothing of the secret it is made
+ * from. Null for a kind whose gateways stand for nothing outside this API, or one registered with nothing to tell by.
+ */
+export function gatewayIdentity(kind: string, credentials: Credentials | null): string | null {
+  const provider = gatewayKind(kind);
+  const identity = provider.identity?.(credentials) ?? null;
+  if (identity === null) return null;
+  return createHmac('sha256', signingKey('gateway.identity')).update(`${kind}\n${identity}`).digest('hex');
 }
 
 /** Whether the gateway holds one stream's exposure at a time (`singular`): false for one with no provider. */

@@ -46,6 +46,9 @@ export function gatewayNameOf(gateway: ListedGateway | undefined): GatewayName |
 /** The kind of an IRLrelays relay: one stream at a time, published to only when it is named. */
 export const IRLRELAYS_KIND = 'irlrelays';
 
+/** Why the API refuses a relay's addresses (`conflict`): one relay is one gateway, however many times it is entered. */
+export const RELAY_REGISTERED = 'That relay is already one of your gateways.';
+
 /** Whether the gateway is an IRLrelays relay. */
 export function isRelayGateway(gateway: ListedGateway): boolean {
   return gateway.kind === IRLRELAYS_KIND;

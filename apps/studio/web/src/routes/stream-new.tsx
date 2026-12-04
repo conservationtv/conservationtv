@@ -41,6 +41,7 @@ import {
   type SourceKind
 } from '@/components/streams/new-stream-plan';
 import { PublisherOptions } from '@/components/streams/publisher-options';
+import { isRelayGateway } from '@/components/gateways/gateways';
 import type { ListedGateway } from '@/components/streams/stream-detail';
 import { TopologyDiagram } from '@/components/streams/stream-topology';
 import { CodeField } from '@/forms/code-field';
@@ -448,12 +449,14 @@ function publisherPhrase(devices: Device[], publisherDeviceId: string | null): s
 
 /**
  * The gateways a stream from this camera can go to, in delivery order: those on the camera's network, then the
- * internet's. Without a camera chosen, or for a publisher's stream, every network's.
+ * internet's. Without a camera chosen, or for a publisher's stream, every network's. Never a relay: one holds only
+ * what is published to it, and is named where the stream's encoder is set up.
  */
 function candidateGateways(gateways: ListedGateway[], camera: Camera | undefined): ListedGateway[] {
   const networkId = camera?.device?.networkId;
-  const onNetworks = gateways.filter(
+  const open = gateways.filter(gateway => !isRelayGateway(gateway));
+  const onNetworks = open.filter(
     gateway => gateway.networkId !== null && (networkId === undefined || gateway.networkId === networkId)
   );
-  return [...onNetworks, ...gateways.filter(gateway => gateway.networkId === null)];
+  return [...onNetworks, ...open.filter(gateway => gateway.networkId === null)];
 }

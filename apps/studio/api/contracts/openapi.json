@@ -10923,7 +10923,7 @@
         "operationId": "organisations.gateways.create",
         "x-operation-version": 2,
         "summary": "Add a gateway",
-        "description": "Administrators only. Somewhere streams are delivered to: on a network, or (`networkId` null) the internet. Its `kind` decides the protocols it is published to and read by, and the `settings` and `credentials` (never returned) it is registered with. An `irlrelays` gateway is singular: it holds one exposure at a time, takes no previews, and a stream is published to it only when it is named.",
+        "description": "Administrators only. Somewhere streams are delivered to: on a network, or (`networkId` null) the internet. Its `kind` decides the protocols it is published to and read by, and the `settings` and `credentials` (never returned) it is registered with. An `irlrelays` gateway is singular: it holds one exposure at a time, takes no previews, and a stream is published to it only when it is named; it is hosted on the internet, so takes no `networkId`, and one relay is registered once: credentials that stand for what another of the organisation's gateways does are refused (`conflict`).",
         "responses": {
           "201": {
             "description": "The new gateway",
@@ -10997,6 +10997,16 @@
           },
           "403": {
             "description": "The resource is visible, but this account may not do this to it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The credentials stand for what another of the organisation's gateways does, such as the same relay (`conflict`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -11398,7 +11408,7 @@
         "operationId": "organisations.gateways.update",
         "x-operation-version": 2,
         "summary": "Update a gateway",
-        "description": "Administrators only, and never a built-in gateway. Changes only the fields given; `settings` are replaced whole, and checked against its kind, as `credentials` are when given (`null` clears them; they are never returned). A change of `kind` clears its credentials unless new ones are given, and is refused (`in_use`) for a kind that holds one exposure at a time, and no previews, while the gateway holds more than one exposure, or a preview.",
+        "description": "Administrators only, and never a built-in gateway. Changes only the fields given; `settings` are replaced whole, and checked against its kind, as `credentials` are when given (`null` clears them; they are never returned). Its `kind` is what it was made as and cannot be changed: remove the gateway and add another. A gateway of a kind hosted on the internet, as an `irlrelays` relay is, takes no `networkId`. Credentials that stand for what another of the organisation's gateways does, the same relay again, are refused (`conflict`).",
         "responses": {
           "200": {
             "description": "The updated gateway",
@@ -11491,7 +11501,7 @@
             }
           },
           "409": {
-            "description": "The kind holds one exposure at a time and no previews, and the gateway holds more than one exposure, or a preview (`in_use`)",
+            "description": "The credentials stand for what another of the organisation's gateways does, such as the same relay (`conflict`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -11577,14 +11587,6 @@
                     "minLength": 1,
                     "maxLength": 120,
                     "description": "The gateway name."
-                  },
-                  "kind": {
-                    "type": "string",
-                    "enum": [
-                      "mediamtx",
-                      "irlrelays"
-                    ],
-                    "description": "The gateway implementation, such as `mediamtx`, or `irlrelays` for an IRLrelays relay."
                   },
                   "networkId": {
                     "anyOf": [
@@ -12229,7 +12231,7 @@
         "operationId": "organisations.streams.create",
         "x-operation-version": 2,
         "summary": "Create a stream",
-        "description": "Administrators only. Refused (`conflict`) for a `code` another of its streams has.",
+        "description": "Administrators only. Refused (`conflict`) for a `code` another of its streams has. With a `sourceDeviceId`, a camera (`invalid_reference` for any other device), it comes from that camera; with none it is pushed, by a browser or an encoder. Which it is cannot be changed later.",
         "responses": {
           "201": {
             "description": "The new stream",
@@ -12704,7 +12706,7 @@
         "operationId": "organisations.streams.update",
         "x-operation-version": 2,
         "summary": "Update a stream",
-        "description": "Administrators only: rename it, change its short `code` (refused as `conflict` when another of its streams has it), or change its source device. The stream's identity stays the same when its camera changes. A stream given a source device loses its encoders' key, if it had one.",
+        "description": "Administrators only: rename it, change its short `code` (refused as `conflict` when another of its streams has it), or change the camera it comes from. The stream's identity stays the same when its camera changes. Whether it comes from a source or is pushed is what it was made as: giving a pushed stream a source, or taking a stream's source away, is refused (`immutable`); remove the stream and make another. A source is a camera (`invalid_reference` for any other device).",
         "responses": {
           "200": {
             "description": "The updated stream, without its exposures and recorders",
@@ -13632,7 +13634,7 @@
         "operationId": "organisations.streams.exposures.create",
         "x-operation-version": 2,
         "summary": "Expose a stream",
-        "description": "Administrators only. Declares how the stream is delivered: to which gateway, and by which publisher from which upstream. The gateway decides the protocols it is read by. It carries the picture its source gives, and smaller ones where its protocol can and its source can make them, which the system decides.",
+        "description": "Administrators only. Declares how the stream is delivered: to which gateway, and by which publisher from which upstream. The gateway decides the protocols it is read by. It carries the picture its source gives, and smaller ones where its protocol can and its source can make them, which the system decides. A pinned publisher is an agent or a browser, never a camera (`invalid_reference`). A gateway that holds one stream, as an `irlrelays` relay does, takes only a pushed stream's exposure with no upstream and no pinned publisher, and nothing is published from one there (`unsupported_delivery`).",
         "responses": {
           "201": {
             "description": "The new exposure",
@@ -13831,7 +13833,7 @@
         "operationId": "organisations.streams.exposures.update",
         "x-operation-version": 2,
         "summary": "Update an exposure",
-        "description": "Administrators only. Changes only the fields given; `params` is replaced whole. Refused if its upstream would lead back to it.",
+        "description": "Administrators only. Changes only the fields given; `params` is replaced whole. Refused if its upstream would lead back to it. Its gateway is what it was made at and cannot be changed: remove the exposure and make another. A pinned publisher is an agent or a browser, never a camera (`invalid_reference`), and nothing is published from an exposure at a gateway that holds one stream (`unsupported_delivery`).",
         "responses": {
           "200": {
             "description": "The updated exposure",
@@ -13884,7 +13886,7 @@
             }
           },
           "409": {
-            "description": "The upstream exposure would lead back to this exposure, or the gateway holds one exposure at a time and already holds another (`in_use`)",
+            "description": "The upstream exposure would lead back to this exposure",
             "content": {
               "application/json": {
                 "schema": {
@@ -13966,22 +13968,6 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "gatewayId": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "enum": [
-                          "conservationtv"
-                        ]
-                      },
-                      {
-                        "type": "string",
-                        "format": "uuid",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                      }
-                    ],
-                    "description": "The gateway the stream is delivered to: built in, or the organisation's own."
-                  },
                   "publisherDeviceId": {
                     "anyOf": [
                       {
@@ -14525,7 +14511,7 @@
         "operationId": "organisations.streams.recorders.update",
         "x-operation-version": 2,
         "summary": "Update a recorder",
-        "description": "Administrators only. Changes only the fields given; `params` is replaced whole.",
+        "description": "Administrators only. Changes only the fields given; `params` is replaced whole. Its `kind` is what it was made as and cannot be changed: remove the recorder and make another.",
         "responses": {
           "200": {
             "description": "The updated recorder",
@@ -14655,12 +14641,6 @@
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                  },
-                  "kind": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 60,
-                    "description": "The recording implementation."
                   },
                   "params": {
                     "type": "object",
@@ -19706,9 +19686,9 @@
     "/organisations/{id}/outputs/{outputId}/forwards/{forwardId}": {
       "patch": {
         "operationId": "organisations.outputs.forwards.update",
-        "x-operation-version": 1,
+        "x-operation-version": 2,
         "summary": "Turn a forward on or off",
-        "description": "Administrators only. A forward that is off is not sent the programme.",
+        "description": "Administrators only. A forward that is off is not sent the programme. A channel is on for one output at a time, since a platform takes one encoder's stream for a channel: turning one on while another output's forward to the same channel is on is refused (`conflict`); turn that one off first.",
         "responses": {
           "200": {
             "description": "The updated forward",
@@ -19752,6 +19732,16 @@
           },
           "404": {
             "description": "The resource does not exist or is not visible to this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another output's forward to the same channel is on: a channel is on for one output at a time (`conflict`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -19837,7 +19827,8 @@
           }
         },
         "x-operation-versions": [
-          1
+          1,
+          2
         ]
       },
       "delete": {
@@ -36337,7 +36328,7 @@
             "operationId": "organisations.gateways.create",
             "x-operation-version": 2,
             "summary": "Add a gateway",
-            "description": "Administrators only. Somewhere streams are delivered to: on a network, or (`networkId` null) the internet. Its `kind` decides the protocols it is published to and read by, and the `settings` and `credentials` (never returned) it is registered with. An `irlrelays` gateway is singular: it holds one exposure at a time, takes no previews, and a stream is published to it only when it is named.",
+            "description": "Administrators only. Somewhere streams are delivered to: on a network, or (`networkId` null) the internet. Its `kind` decides the protocols it is published to and read by, and the `settings` and `credentials` (never returned) it is registered with. An `irlrelays` gateway is singular: it holds one exposure at a time, takes no previews, and a stream is published to it only when it is named; it is hosted on the internet, so takes no `networkId`, and one relay is registered once: credentials that stand for what another of the organisation's gateways does are refused (`conflict`).",
             "responses": {
               "201": {
                 "description": "The new gateway",
@@ -36371,6 +36362,16 @@
               },
               "403": {
                 "description": "The resource is visible, but this account may not do this to it",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "409": {
+                "description": "The credentials stand for what another of the organisation's gateways does, such as the same relay (`conflict`)",
                 "content": {
                   "application/json": {
                     "schema": {
@@ -37435,7 +37436,7 @@
             "operationId": "organisations.gateways.update",
             "x-operation-version": 2,
             "summary": "Update a gateway",
-            "description": "Administrators only, and never a built-in gateway. Changes only the fields given; `settings` are replaced whole, and checked against its kind, as `credentials` are when given (`null` clears them; they are never returned). A change of `kind` clears its credentials unless new ones are given, and is refused (`in_use`) for a kind that holds one exposure at a time, and no previews, while the gateway holds more than one exposure, or a preview.",
+            "description": "Administrators only, and never a built-in gateway. Changes only the fields given; `settings` are replaced whole, and checked against its kind, as `credentials` are when given (`null` clears them; they are never returned). Its `kind` is what it was made as and cannot be changed: remove the gateway and add another. A gateway of a kind hosted on the internet, as an `irlrelays` relay is, takes no `networkId`. Credentials that stand for what another of the organisation's gateways does, the same relay again, are refused (`conflict`).",
             "responses": {
               "200": {
                 "description": "The updated gateway",
@@ -37488,7 +37489,7 @@
                 }
               },
               "409": {
-                "description": "The kind holds one exposure at a time and no previews, and the gateway holds more than one exposure, or a preview (`in_use`)",
+                "description": "The credentials stand for what another of the organisation's gateways does, such as the same relay (`conflict`)",
                 "content": {
                   "application/json": {
                     "schema": {
@@ -37584,14 +37585,6 @@
                         "minLength": 1,
                         "maxLength": 120,
                         "description": "The gateway name."
-                      },
-                      "kind": {
-                        "type": "string",
-                        "enum": [
-                          "mediamtx",
-                          "irlrelays"
-                        ],
-                        "description": "The gateway implementation, such as `mediamtx`, or `irlrelays` for an IRLrelays relay."
                       },
                       "networkId": {
                         "anyOf": [
@@ -39001,7 +38994,7 @@
             "operationId": "organisations.streams.create",
             "x-operation-version": 2,
             "summary": "Create a stream",
-            "description": "Administrators only. Refused (`conflict`) for a `code` another of its streams has.",
+            "description": "Administrators only. Refused (`conflict`) for a `code` another of its streams has. With a `sourceDeviceId`, a camera (`invalid_reference` for any other device), it comes from that camera; with none it is pushed, by a browser or an encoder. Which it is cannot be changed later.",
             "responses": {
               "201": {
                 "description": "The new stream",
@@ -40215,7 +40208,7 @@
             "operationId": "organisations.streams.update",
             "x-operation-version": 2,
             "summary": "Update a stream",
-            "description": "Administrators only: rename it, change its short `code` (refused as `conflict` when another of its streams has it), or change its source device. The stream's identity stays the same when its camera changes. A stream given a source device loses its encoders' key, if it had one.",
+            "description": "Administrators only: rename it, change its short `code` (refused as `conflict` when another of its streams has it), or change the camera it comes from. The stream's identity stays the same when its camera changes. Whether it comes from a source or is pushed is what it was made as: giving a pushed stream a source, or taking a stream's source away, is refused (`immutable`); remove the stream and make another. A source is a camera (`invalid_reference` for any other device).",
             "responses": {
               "200": {
                 "description": "The updated stream, without its exposures and recorders",
@@ -41883,7 +41876,7 @@
             "operationId": "organisations.streams.exposures.create",
             "x-operation-version": 2,
             "summary": "Expose a stream",
-            "description": "Administrators only. Declares how the stream is delivered: to which gateway, and by which publisher from which upstream. The gateway decides the protocols it is read by. It carries the picture its source gives, and smaller ones where its protocol can and its source can make them, which the system decides.",
+            "description": "Administrators only. Declares how the stream is delivered: to which gateway, and by which publisher from which upstream. The gateway decides the protocols it is read by. It carries the picture its source gives, and smaller ones where its protocol can and its source can make them, which the system decides. A pinned publisher is an agent or a browser, never a camera (`invalid_reference`). A gateway that holds one stream, as an `irlrelays` relay does, takes only a pushed stream's exposure with no upstream and no pinned publisher, and nothing is published from one there (`unsupported_delivery`).",
             "responses": {
               "201": {
                 "description": "The new exposure",
@@ -42559,7 +42552,7 @@
             "operationId": "organisations.streams.exposures.update",
             "x-operation-version": 2,
             "summary": "Update an exposure",
-            "description": "Administrators only. Changes only the fields given; `params` is replaced whole. Refused if its upstream would lead back to it.",
+            "description": "Administrators only. Changes only the fields given; `params` is replaced whole. Refused if its upstream would lead back to it. Its gateway is what it was made at and cannot be changed: remove the exposure and make another. A pinned publisher is an agent or a browser, never a camera (`invalid_reference`), and nothing is published from an exposure at a gateway that holds one stream (`unsupported_delivery`).",
             "responses": {
               "200": {
                 "description": "The updated exposure",
@@ -42612,7 +42605,7 @@
                 }
               },
               "409": {
-                "description": "The upstream exposure would lead back to this exposure, or the gateway holds one exposure at a time and already holds another (`in_use`)",
+                "description": "The upstream exposure would lead back to this exposure",
                 "content": {
                   "application/json": {
                     "schema": {
@@ -42704,22 +42697,6 @@
                   "schema": {
                     "type": "object",
                     "properties": {
-                      "gatewayId": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "enum": [
-                              "conservationtv"
-                            ]
-                          },
-                          {
-                            "type": "string",
-                            "format": "uuid",
-                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                          }
-                        ],
-                        "description": "The gateway the stream is delivered to: built in, or the organisation's own."
-                      },
                       "publisherDeviceId": {
                         "anyOf": [
                           {
@@ -44418,7 +44395,7 @@
             "operationId": "organisations.streams.recorders.update",
             "x-operation-version": 2,
             "summary": "Update a recorder",
-            "description": "Administrators only. Changes only the fields given; `params` is replaced whole.",
+            "description": "Administrators only. Changes only the fields given; `params` is replaced whole. Its `kind` is what it was made as and cannot be changed: remove the recorder and make another.",
             "responses": {
               "200": {
                 "description": "The updated recorder",
@@ -44558,12 +44535,6 @@
                         "type": "string",
                         "format": "uuid",
                         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                      },
-                      "kind": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 60,
-                        "description": "The recording implementation."
                       },
                       "params": {
                         "type": "object",
@@ -56993,6 +56964,225 @@
                 "schema": {
                   "type": "string",
                   "const": "1"
+                }
+              }
+            ],
+            "requestBody": {
+              "required": true,
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "enabled": {
+                        "type": "boolean",
+                        "description": "Whether the programme goes out to the channel."
+                      }
+                    },
+                    "required": [
+                      "enabled"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "Forward": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "channelId": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "createdAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "channelId",
+              "enabled",
+              "createdAt"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/organisations/{id}/outputs/{outputId}/forwards/{forwardId}": {
+          "patch": {
+            "operationId": "organisations.outputs.forwards.update",
+            "x-operation-version": 2,
+            "summary": "Turn a forward on or off",
+            "description": "Administrators only. A forward that is off is not sent the programme. A channel is on for one output at a time, since a platform takes one encoder's stream for a channel: turning one on while another output's forward to the same channel is on is refused (`conflict`); turn that one off first.",
+            "responses": {
+              "200": {
+                "description": "The updated forward",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Forward"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "No signed-in session was presented",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "403": {
+                "description": "The resource is visible, but this account may not do this to it",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "404": {
+                "description": "The resource does not exist or is not visible to this account",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "409": {
+                "description": "Another output's forward to the same channel is on: a channel is on for one output at a time (`conflict`)",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "The database is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "path",
+                "name": "id",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The organisation."
+              },
+              {
+                "in": "path",
+                "name": "outputId",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The output."
+              },
+              {
+                "in": "path",
+                "name": "forwardId",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The forward."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "2"
                 }
               }
             ],

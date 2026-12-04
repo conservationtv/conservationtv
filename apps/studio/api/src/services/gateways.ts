@@ -1,16 +1,34 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { gatewayCertificates, gateways } from '../db/schema.ts';
 import { trustedTransaction, useDB } from '../db/transaction.ts';
-import { checkGatewayCredentials, checkGatewaySettings } from '../gateways/index.ts';
+import {
+  checkGatewayCredentials,
+  checkGatewayNetwork,
+  checkGatewaySettings,
+  gatewayIdentity
+} from '../gateways/index.ts';
 import type { Credentials } from '../gateways/provider.ts';
-import { checkGatewayHolds, checkGatewayUnused } from '../topology/exposures.ts';
+import { checkGatewayUnused } from '../topology/exposures.ts';
+import { checkImmutable } from '../topology/immutable.ts';
 import type { Settings } from '../topology/settings.ts';
 import { unchanged } from '../topology/transaction.ts';
 
 // An organisation's own gateways. The built-in gateways (src/gateways/index.ts) are the deployment's, never rows, so
-// they are listed beside these by the routes, not here. A gateway's settings are checked against its kind whenever
-// either changes, and its credentials whenever they are given or its kind changes. Credentials are written, but never
-// read back here: request sessions cannot select them, and only its provider reads them, by trusted code.
+// they are listed beside these by the routes, not here. A gateway's kind is what it was made as, and never changes.
+// Its settings are checked against its kind whenever they change, and its credentials whenever they are given.
+// Credentials are written, but never read back here: request sessions cannot select them, and only its provider reads
+// them, by trusted code.
+
+/** A gateway as it is returned: never its credentials, nor what is made from them. */
+const GATEWAY_RETURNING = {
+  id: gateways.id,
+  builtin: sql<boolean>`false`,
+  name: gateways.name,
+  kind: gateways.kind,
+  networkId: gateways.networkId,
+  settings: gateways.settings,
+  createdAt: gateways.createdAt
+};
 
 export interface GatewayFilter {
   /** Only gateways on this network. */
@@ -96,7 +114,10 @@ export async function getGateway(organisationId: string, gatewayId: string) {
   return row;
 }
 
-/** Add a gateway: `invalid_settings` or `unsupported_gateway` if its kind cannot take its settings or credentials. */
+/**
+ * Add a gateway: `invalid_settings` or `unsupported_gateway` if its kind cannot take its settings, credentials or
+ * network, `conflict` for one that stands for what another of the organisation's does, as the same relay twice.
+ */
 export async function createGateway(organisationId: string, payload: NewGateway) {
   const db = useDB();
   const credentials = payload.credentials ?? null;
@@ -108,59 +129,43 @@ export async function createGateway(organisationId: string, payload: NewGateway)
       kind: payload.kind,
       networkId: payload.networkId,
       settings: payload.settings,
-      credentials
+      credentials,
+      identity: gatewayIdentity(payload.kind, credentials)
     })
-    .returning({
-      id: gateways.id,
-      builtin: sql<boolean>`false`,
-      name: gateways.name,
-      kind: gateways.kind,
-      networkId: gateways.networkId,
-      settings: gateways.settings,
-      createdAt: gateways.createdAt
-    });
+    .returning(GATEWAY_RETURNING);
   checkGatewaySettings(row!.kind, row!.settings);
   checkGatewayCredentials(row!.kind, credentials);
+  checkGatewayNetwork(row!.kind, row!.networkId);
   return row!;
 }
 
 /**
- * Change the gateway: `forbidden` or `not_found` when the write reaches no row, its kind's refusal when a change to
- * its kind or settings leaves them unfit, and `in_use` for a change to a singular kind while it holds more than one
- * delivery.
+ * Change the gateway: `forbidden` or `not_found` when the write reaches no row, and its kind's refusal when a change
+ * to its settings, credentials or network leaves them unfit. Its kind is what it was made as (`immutable` for another:
+ * src/topology/immutable.ts). Credentials replace what it had whole, and say again what it stands for (`conflict` for
+ * what another of the organisation's does).
  */
 export async function updateGateway(organisationId: string, gatewayId: string, changes: GatewayChanges) {
   const db = useDB();
   const [row] = await db
     .update(gateways)
-    .set({
-      name: changes.name,
-      kind: changes.kind,
-      networkId: changes.networkId,
-      settings: changes.settings,
-      // A change of kind leaves none of the old kind's behind.
-      credentials: changes.credentials ?? (changes.kind === undefined ? undefined : null)
-    })
+    // With nothing of its own to change, as when only its credentials are, it is written as it is, so whether the
+    // caller may is decided the same.
+    .set({ name: changes.name ?? sql`${gateways.name}`, networkId: changes.networkId, settings: changes.settings })
     .where(and(eq(gateways.organisationId, organisationId), eq(gateways.id, gatewayId)))
-    .returning({
-      id: gateways.id,
-      builtin: sql<boolean>`false`,
-      name: gateways.name,
-      kind: gateways.kind,
-      networkId: gateways.networkId,
-      settings: gateways.settings,
-      createdAt: gateways.createdAt
-    });
+    .returning(GATEWAY_RETURNING);
   if (!row) throw await unchanged(gateways.id, gatewayId);
-  // Only a change to what its kind reads, the kind itself or its settings, can make them unfit.
-  if (changes.kind !== undefined || changes.settings !== undefined) checkGatewaySettings(row.kind, row.settings);
-  // What it has cannot be read back here, so a new kind is checked with what it is given, or none: a kind that needs
-  // credentials is given them as it is changed to.
-  if (changes.kind !== undefined || changes.credentials !== undefined) {
-    checkGatewayCredentials(row.kind, changes.credentials ?? null);
-  }
-  // A kind with fewer places than the gateway already holds deliveries is refused.
-  if (changes.kind !== undefined) await checkGatewayHolds(row.id, row.kind);
+  checkImmutable(changes.kind, row.kind);
+  checkGatewayNetwork(row.kind, row.networkId);
+  if (changes.settings !== undefined) checkGatewaySettings(row.kind, row.settings);
+  if (changes.credentials === undefined) return row;
+  // Written once its kind, which says what they must be, is known: what it had cannot be read back here.
+  checkGatewayCredentials(row.kind, changes.credentials);
+  const identity = gatewayIdentity(row.kind, changes.credentials);
+  await db
+    .update(gateways)
+    .set({ credentials: changes.credentials, identity })
+    .where(and(eq(gateways.organisationId, organisationId), eq(gateways.id, row.id)));
   return row;
 }
 

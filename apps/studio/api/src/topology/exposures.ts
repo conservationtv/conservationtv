@@ -1,5 +1,5 @@
 import { and, eq, ne, sql } from 'drizzle-orm';
-import { exposures, gateways, outputPreviews, outputs } from '../db/schema.ts';
+import { devices, exposures, gateways, outputPreviews, outputs, streams } from '../db/schema.ts';
 import { ApiFailure } from '../errors.ts';
 import { useDB } from '../db/transaction.ts';
 import { isBuiltinGateway, isSingularGateway } from '../gateways/index.ts';
@@ -8,9 +8,11 @@ import { isBuiltinGateway, isSingularGateway } from '../gateways/index.ts';
 // gateway's slug or one of its organisation's gateways, so no foreign key holds it: it must name a gateway that exists,
 // and a gateway cannot go while exposures or previews use it, or an output reads from it. A chain of upstreams must
 // never loop. A singular gateway (src/gateways/provider.ts), with one place for a stream, holds one exposure at a time,
-// and no previews. Each check runs after the write it guards, so a principal who may not write has already been
-// refused by row-level security, and takes the lock that serialises it with the writes it races. Where one write takes
-// several, it takes them in one order: its stream's chain lock, then the gateway's row, then a singular gateway's own.
+// a pushed stream's ingest, and no previews; nothing is published from it. An exposure's gateway is what it was made
+// at, and never changes (src/topology/immutable.ts). Each check runs after the write it guards, so a principal who may
+// not write has already been refused by row-level security, and takes the lock that serialises it with the writes it
+// races. Where one write takes several, it takes them in one order: its stream's chain lock, then the gateway's row,
+// then a singular gateway's own.
 
 /**
  * Refuses a gateway that is not there for the organisation (`invalid_reference`): what an exposure or a preview is
@@ -30,51 +32,82 @@ export async function checkGateway(organisationId: string, gatewayId: string): P
   return isSingularGateway(gateway.id, gateway.kind);
 }
 
+/** An exposure as it is placed at its gateway: its ID once written, null for one about to be, and what feeds it. */
+export interface PlacedExposure {
+  id: string | null;
+  streamId: string;
+  publisherDeviceId: string | null;
+  upstreamExposureId: string | null;
+}
+
 /**
  * Refuses an exposure whose gateway is not there for its organisation (`invalid_reference`), or, at a singular
- * gateway, one that would share it with another (`in_use`). `exposureId` is the exposure placed there: its ID once
- * written, null for one about to be.
+ * gateway, one that is not what its one place is for (`unsupported_delivery`), or would share it with another
+ * (`in_use`). A singular gateway's place is for a pushed stream's ingest: whoever pushes the stream publishes it there,
+ * so its stream has no source, and it has no upstream and no pinned publisher, which no device could be.
  */
-export async function checkExposureGateway(organisationId: string, gatewayId: string, exposureId: string | null) {
+export async function checkExposureGateway(organisationId: string, gatewayId: string, exposure: PlacedExposure) {
   const singular = await checkGateway(organisationId, gatewayId);
   if (!singular) return;
   const db = useDB();
+  if (exposure.upstreamExposureId !== null || exposure.publisherDeviceId !== null) {
+    throw new ApiFailure('unsupported_delivery', { cause: 'A singular gateway takes what is pushed to it alone' });
+  }
+  const [stream] = await db
+    .select({ sourceDeviceId: streams.sourceDeviceId })
+    .from(streams)
+    .where(and(eq(streams.organisationId, organisationId), eq(streams.id, exposure.streamId)));
+  if (stream?.sourceDeviceId !== null) {
+    throw new ApiFailure('unsupported_delivery', { cause: 'A singular gateway takes a pushed stream alone' });
+  }
   // Exposures are placed at a singular gateway one at a time, so of two placed at once the second sees the first.
   // Taken after the stream's chain lock wherever both are (`checkChain`, src/gateways/publish.ts), never before it.
   await db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`singular-gateway:${gatewayId}`}, 0))`);
   const [other] = await db
     .select({ id: exposures.id })
     .from(exposures)
-    .where(and(eq(exposures.gatewayId, gatewayId), exposureId === null ? undefined : ne(exposures.id, exposureId)))
+    .where(and(eq(exposures.gatewayId, gatewayId), exposure.id === null ? undefined : ne(exposures.id, exposure.id)))
     .limit(1);
   if (other) throw new ApiFailure('in_use', { cause: 'The gateway holds another exposure' });
 }
 
 /**
- * Refuses a preview whose gateway is not there for its organisation (`invalid_reference`), or is singular
- * (`unsupported_gateway`): its one place is a stream's.
+ * Refuses an upstream, already written, at a singular gateway (`unsupported_delivery`): no agent runs one, so nothing
+ * would publish from it.
  */
-export async function checkPreviewGateway(organisationId: string, gatewayId: string) {
-  const singular = await checkGateway(organisationId, gatewayId);
-  if (singular) throw new ApiFailure('unsupported_gateway', { cause: 'A singular gateway takes no previews' });
+export async function checkUpstreamGateway(organisationId: string, upstreamExposureId: string) {
+  const db = useDB();
+  const [upstream] = await db
+    .select({ gatewayId: exposures.gatewayId, kind: gateways.kind })
+    .from(exposures)
+    .leftJoin(gateways, sql`${gateways.id}::text = ${exposures.gatewayId}`)
+    .where(and(eq(exposures.organisationId, organisationId), eq(exposures.id, upstreamExposureId)));
+  if (upstream?.kind == null) return;
+  if (isSingularGateway(upstream.gatewayId, upstream.kind)) {
+    throw new ApiFailure('unsupported_delivery', { cause: 'Nothing is published from a singular gateway' });
+  }
 }
 
 /**
- * Refuses a gateway, whose kind has just changed in this transaction, that holds what its kind has no place for
- * (`in_use`): a singular one with a preview, or more than one exposure. The change holds the gateway's row, so
- * whatever is placed there is either already written, and counted, or waits and is checked against the new kind.
+ * Refuses a pinned publisher, already written, that is a camera (`invalid_reference`): an agent or a browser publishes
+ * an exposure, never what a stream comes from.
  */
-export async function checkGatewayHolds(gatewayId: string, kind: string) {
-  if (!isSingularGateway(gatewayId, kind)) return;
+export async function checkPublisher(organisationId: string, deviceId: string) {
   const db = useDB();
-  const [previewed] = await db
-    .select({ id: outputPreviews.id })
-    .from(outputPreviews)
-    .where(eq(outputPreviews.gatewayId, gatewayId))
-    .limit(1);
-  if (previewed) throw new ApiFailure('in_use', { cause: 'The gateway holds a preview' });
-  const held = await db.select({ id: exposures.id }).from(exposures).where(eq(exposures.gatewayId, gatewayId)).limit(2);
-  if (held.length > 1) throw new ApiFailure('in_use', { cause: 'The gateway holds more than one exposure' });
+  const [publisher] = await db
+    .select({ kind: devices.kind })
+    .from(devices)
+    .where(and(eq(devices.organisationId, organisationId), eq(devices.id, deviceId)));
+  if (publisher?.kind === 'camera') throw new ApiFailure('invalid_reference', { cause: 'A camera publishes nothing' });
+}
+
+/**
+ * Refuses a preview whose gateway is not there for its organisation (`invalid_reference`), or is singular
+ * (`unsupported_delivery`): its one place is a stream's.
+ */
+export async function checkPreviewGateway(organisationId: string, gatewayId: string) {
+  const singular = await checkGateway(organisationId, gatewayId);
+  if (singular) throw new ApiFailure('unsupported_delivery', { cause: 'A singular gateway takes no previews' });
 }
 
 /**

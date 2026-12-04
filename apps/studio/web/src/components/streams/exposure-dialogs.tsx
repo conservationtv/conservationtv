@@ -1,5 +1,5 @@
-import type { FC, ReactNode } from 'react';
-import { useForm } from '@tanstack/react-form';
+import type { FC } from 'react';
+import { useForm, type AnyFieldApi } from '@tanstack/react-form';
 import { PlusIcon } from '@phosphor-icons/react';
 import type { Device, Network, Stream } from '@conservationtv/studio-sdk';
 import {
@@ -27,6 +27,7 @@ import { FieldGroup } from '@conservationtv/ui/components/field';
 import { NativeSelectOptGroup, NativeSelectOption } from '@conservationtv/ui/components/native-select';
 
 import { FormError } from '@/components/common/form-error';
+import { isRelayGateway } from '@/components/gateways/gateways';
 import { PublisherOptions } from '@/components/streams/publisher-options';
 import {
   gatewayGroups,
@@ -35,15 +36,17 @@ import {
   type ListedGateway,
   type StreamExposure
 } from '@/components/streams/stream-detail';
-import { ExposureSchema, type Exposure, type ExposureInput } from '@/forms/schemas';
+import { ExposureFeedSchema, ExposureSchema, type ExposureFeedInput, type ExposureInput } from '@/forms/schemas';
 import { SelectField } from '@/forms/select-field';
 import { useDialog } from '@/hooks/use-dialog';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { useCreateExposure, useDeleteExposure, useUpdateExposure } from '@/queries/streams';
 
 // Adding, changing and removing a stream's deliveries: its exposures, each to one gateway, fed by its source or by
-// another of its exposures, carrying the picture its source gives. The API checks the chain (no loops, nothing removed
-// from under what depends on it) and its refusals show in place.
+// another of its exposures, carrying the picture its source gives. A delivery stays at the gateway it was made at: to
+// go somewhere else, it is removed and another added. A relay holds only what is published to it, named where the
+// stream's encoder is set up, so it is neither chosen here nor feeds anything. The API checks the chain (no loops,
+// nothing removed from under what depends on it) and its refusals show in place.
 
 /** What a delivery's form chooses from: the stream, the gateways it can go to, and the devices that can send it. */
 export interface ExposureChoices {
@@ -55,6 +58,15 @@ export interface ExposureChoices {
   sourceName: string | undefined;
 }
 
+/**
+ * The exposures one may be fed by: the stream's others that would not loop (`upstreamChoices`), except any at a relay,
+ * which is where a stream arrives and feeds nothing on.
+ */
+function feedersOf({ stream, gateways }: ExposureChoices, exposureId: string | undefined): StreamExposure[] {
+  const relayIds = new Set(gateways.filter(isRelayGateway).map(gateway => gateway.id));
+  return upstreamChoices(stream, exposureId).filter(upstream => !relayIds.has(upstream.gatewayId));
+}
+
 export interface AddExposureDialogProps {
   choices: ExposureChoices;
 }
@@ -63,12 +75,14 @@ export interface AddExposureDialogProps {
 export const AddExposureDialog: FC<AddExposureDialogProps> = ({ choices }) => {
   const organisationId = useOrganisationId();
   const create = useCreateExposure(organisationId);
-  const defaultValues: ExposureInput = {
-    gatewayId: '',
-    upstreamExposureId: '',
-    publisherDeviceId: ''
-  };
-  const dialog = useDialog(create);
+  const defaultValues: ExposureInput = { gatewayId: '', upstreamExposureId: '', publisherDeviceId: '' };
+  const form = useForm({
+    defaultValues,
+    validators: { onSubmit: ExposureSchema },
+    onSubmit: ({ value }) => dialog.mutate({ streamId: choices.stream.id, ...ExposureSchema.parse(value) })
+  });
+  const dialog = useDialog(create, { onOpen: () => form.reset() });
+  const gateways = choices.gateways.filter(gateway => !isRelayGateway(gateway));
   return (
     <Dialog {...dialog.props}>
       <DialogTrigger render={<Button variant="outline" />}>
@@ -76,24 +90,52 @@ export const AddExposureDialog: FC<AddExposureDialogProps> = ({ choices }) => {
         Add delivery
       </DialogTrigger>
       <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Add a delivery</DialogTitle>
-          <DialogDescription>
-            Send {choices.stream.name} to a gateway, where it can be read: on one of your networks, or on the internet.
-          </DialogDescription>
-        </DialogHeader>
-        <ExposureForm
-          choices={choices}
-          defaultValues={defaultValues}
-          onSubmit={exposure => dialog.mutate({ streamId: choices.stream.id, ...exposure })}
+        <form
+          onSubmit={event => {
+            event.preventDefault();
+            form.handleSubmit();
+          }}
         >
-          <FormError error={create.error} />
+          <DialogHeader>
+            <DialogTitle>Add a delivery</DialogTitle>
+            <DialogDescription>
+              Send {choices.stream.name} to a gateway, where it can be read: on one of your networks, or on the
+              internet. It stays at the gateway you choose.
+            </DialogDescription>
+          </DialogHeader>
+          <FieldGroup className="py-4">
+            <form.Field name="gatewayId">
+              {field => (
+                <SelectField field={field} label="Gateway">
+                  <NativeSelectOption value="" disabled>
+                    Choose a gateway
+                  </NativeSelectOption>
+                  {gatewayGroups(gateways, choices.networks).map(group => (
+                    <NativeSelectOptGroup key={group.label} label={group.label}>
+                      {group.gateways.map(gateway => (
+                        <NativeSelectOption key={gateway.id} value={gateway.id}>
+                          {gateway.name}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelectOptGroup>
+                  ))}
+                </SelectField>
+              )}
+            </form.Field>
+            <form.Field name="upstreamExposureId">
+              {field => <FedByField field={field} choices={choices} feeders={feedersOf(choices, undefined)} />}
+            </form.Field>
+            <form.Field name="publisherDeviceId">
+              {field => <PublishedByField field={field} devices={choices.devices} />}
+            </form.Field>
+            <FormError error={create.error} />
+          </FieldGroup>
           <DialogFooter>
             <Button type="submit" loading={create.isPending}>
               Add delivery
             </Button>
           </DialogFooter>
-        </ExposureForm>
+        </form>
       </DialogContent>
     </Dialog>
   );
@@ -104,38 +146,56 @@ export interface ExposureDialogProps {
   delivery: Delivery;
 }
 
-/** Changes a delivery; the form starts from what is stored each time the dialog opens. */
+/**
+ * Changes what feeds a delivery and who sends it; the form starts from what is stored each time the dialog opens. It
+ * stays at its gateway.
+ */
 export const EditExposureDialog: FC<ExposureDialogProps> = ({ choices, delivery }) => {
   const organisationId = useOrganisationId();
   const update = useUpdateExposure(organisationId);
   const { exposure } = delivery;
-  const defaultValues: ExposureInput = {
-    gatewayId: exposure.gatewayId,
+  const defaultValues: ExposureFeedInput = {
     upstreamExposureId: exposure.upstreamExposureId ?? '',
     publisherDeviceId: exposure.publisherDeviceId ?? ''
   };
-  const dialog = useDialog(update);
+  const form = useForm({
+    defaultValues,
+    validators: { onSubmit: ExposureFeedSchema },
+    onSubmit: ({ value }) =>
+      dialog.mutate({ streamId: choices.stream.id, exposureId: exposure.id, ...ExposureFeedSchema.parse(value) })
+  });
+  const dialog = useDialog(update, { onOpen: () => form.reset() });
   return (
     <Dialog {...dialog.props}>
       <DialogTrigger render={<Button variant="ghost" size="sm" />}>Edit</DialogTrigger>
       <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Edit the delivery to {delivery.name}</DialogTitle>
-        </DialogHeader>
-        {/* Mounted only while open, so it starts from what is stored each time. */}
-        <ExposureForm
-          choices={choices}
-          exposure={exposure}
-          defaultValues={defaultValues}
-          onSubmit={changes => dialog.mutate({ streamId: choices.stream.id, exposureId: exposure.id, ...changes })}
+        <form
+          onSubmit={event => {
+            event.preventDefault();
+            form.handleSubmit();
+          }}
         >
-          <FormError error={update.error} />
+          <DialogHeader>
+            <DialogTitle>Edit the delivery to {delivery.name}</DialogTitle>
+            <DialogDescription>
+              It stays at {delivery.name}: to deliver somewhere else, remove it and add another.
+            </DialogDescription>
+          </DialogHeader>
+          <FieldGroup className="py-4">
+            <form.Field name="upstreamExposureId">
+              {field => <FedByField field={field} choices={choices} feeders={feedersOf(choices, exposure.id)} />}
+            </form.Field>
+            <form.Field name="publisherDeviceId">
+              {field => <PublishedByField field={field} devices={choices.devices} />}
+            </form.Field>
+            <FormError error={update.error} />
+          </FieldGroup>
           <DialogFooter>
             <Button type="submit" loading={update.isPending}>
               Save
             </Button>
           </DialogFooter>
-        </ExposureForm>
+        </form>
       </DialogContent>
     </Dialog>
   );
@@ -173,77 +233,43 @@ export const DeleteExposureDialog: FC<ExposureDialogProps> = ({ choices, deliver
   );
 };
 
-interface ExposureFormProps {
+interface FedByFieldProps {
+  field: AnyFieldApi;
   choices: ExposureChoices;
-  /** The exposure being changed, if it exists yet: it can't be fed by itself or anything it feeds. */
-  exposure?: StreamExposure;
-  defaultValues: ExposureInput;
-  onSubmit: (exposure: Exposure) => void;
-  /** What follows the fields: the dialog's error and footer. */
-  children: ReactNode;
+  /** The exposures it may be fed by (`feedersOf`). */
+  feeders: StreamExposure[];
 }
 
-/** A delivery's fields: its gateway, what feeds it, and who sends it. */
-const ExposureForm: FC<ExposureFormProps> = ({ choices, exposure, defaultValues, onSubmit, children }) => {
-  const form = useForm({
-    defaultValues,
-    validators: { onSubmit: ExposureSchema },
-    onSubmit: ({ value }) => onSubmit(ExposureSchema.parse(value))
-  });
-  const upstreams = upstreamChoices(choices.stream, exposure?.id);
+/** What feeds a delivery: the stream's source, or another of its deliveries. */
+const FedByField: FC<FedByFieldProps> = ({ field, choices, feeders }) => {
   return (
-    <form
-      onSubmit={event => {
-        event.preventDefault();
-        form.handleSubmit();
-      }}
+    <SelectField field={field} label="Fed by">
+      <NativeSelectOption value="">{choices.sourceName ?? 'Its publisher'} (the source)</NativeSelectOption>
+      {feeders.map(feeder => (
+        <NativeSelectOption key={feeder.id} value={feeder.id}>
+          {gatewayName(choices.gateways, feeder.gatewayId)}
+        </NativeSelectOption>
+      ))}
+    </SelectField>
+  );
+};
+
+interface PublishedByFieldProps {
+  field: AnyFieldApi;
+  devices: Device[];
+}
+
+/** Who sends a delivery: the system's choice, or a device pinned to it. */
+const PublishedByField: FC<PublishedByFieldProps> = ({ field, devices }) => {
+  return (
+    <SelectField
+      field={field}
+      label="Published by"
+      description="Left to the system, a network’s active agent sends to its own MediaMTX gateway. Anywhere else needs a device pinned here."
     >
-      <FieldGroup className="py-4">
-        <form.Field name="gatewayId">
-          {field => (
-            <SelectField field={field} label="Gateway">
-              <NativeSelectOption value="" disabled>
-                Choose a gateway
-              </NativeSelectOption>
-              {gatewayGroups(choices.gateways, choices.networks).map(group => (
-                <NativeSelectOptGroup key={group.label} label={group.label}>
-                  {group.gateways.map(gateway => (
-                    <NativeSelectOption key={gateway.id} value={gateway.id}>
-                      {gateway.name}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelectOptGroup>
-              ))}
-            </SelectField>
-          )}
-        </form.Field>
-        <form.Field name="upstreamExposureId">
-          {field => (
-            <SelectField field={field} label="Fed by">
-              <NativeSelectOption value="">{choices.sourceName ?? 'Its publisher'} (the source)</NativeSelectOption>
-              {upstreams.map(upstream => (
-                <NativeSelectOption key={upstream.id} value={upstream.id}>
-                  {gatewayName(choices.gateways, upstream.gatewayId)}
-                </NativeSelectOption>
-              ))}
-            </SelectField>
-          )}
-        </form.Field>
-        <form.Field name="publisherDeviceId">
-          {field => (
-            <SelectField
-              field={field}
-              label="Published by"
-              description="Left to the system, a network’s active agent sends to its own MediaMTX gateway. Anywhere else needs a device pinned here."
-            >
-              <NativeSelectOption value="">Chosen by the system</NativeSelectOption>
-              <PublisherOptions devices={choices.devices} />
-            </SelectField>
-          )}
-        </form.Field>
-        {children}
-      </FieldGroup>
-    </form>
+      <NativeSelectOption value="">Chosen by the system</NativeSelectOption>
+      <PublisherOptions devices={devices} />
+    </SelectField>
   );
 };
 

@@ -13,7 +13,7 @@ import { NetworkReferenceSchema, SettingsSchema } from '../topology/settings.ts'
 import {
   forbidden,
   gatewayUnavailable,
-  gatewayHoldsSeveral,
+  duplicateGateway,
   inUse,
   invalidGateway,
   invalidRequest,
@@ -126,12 +126,13 @@ export default new Hono()
       ...operationVersion(2),
       summary: 'Add a gateway',
       description:
-        'Administrators only. Somewhere streams are delivered to: on a network, or (`networkId` null) the internet. Its `kind` decides the protocols it is published to and read by, and the `settings` and `credentials` (never returned) it is registered with. An `irlrelays` gateway is singular: it holds one exposure at a time, takes no previews, and a stream is published to it only when it is named.',
+        "Administrators only. Somewhere streams are delivered to: on a network, or (`networkId` null) the internet. Its `kind` decides the protocols it is published to and read by, and the `settings` and `credentials` (never returned) it is registered with. An `irlrelays` gateway is singular: it holds one exposure at a time, takes no previews, and a stream is published to it only when it is named; it is hosted on the internet, so takes no `networkId`, and one relay is registered once: credentials that stand for what another of the organisation's gateways does are refused (`conflict`).",
       responses: {
         201: { description: 'The new gateway' },
         400: invalidRequest,
         401: unauthenticated,
         403: forbidden,
+        409: duplicateGateway,
         412: versionMismatch,
         422: invalidGateway,
         503: unavailable
@@ -270,14 +271,14 @@ export default new Hono()
       ...operationVersion(2),
       summary: 'Update a gateway',
       description:
-        'Administrators only, and never a built-in gateway. Changes only the fields given; `settings` are replaced whole, and checked against its kind, as `credentials` are when given (`null` clears them; they are never returned). A change of `kind` clears its credentials unless new ones are given, and is refused (`in_use`) for a kind that holds one exposure at a time, and no previews, while the gateway holds more than one exposure, or a preview.',
+        "Administrators only, and never a built-in gateway. Changes only the fields given; `settings` are replaced whole, and checked against its kind, as `credentials` are when given (`null` clears them; they are never returned). Its `kind` is what it was made as and cannot be changed: remove the gateway and add another. A gateway of a kind hosted on the internet, as an `irlrelays` relay is, takes no `networkId`. Credentials that stand for what another of the organisation's gateways does, the same relay again, are refused (`conflict`).",
       responses: {
         200: { description: 'The updated gateway' },
         400: invalidRequest,
         401: unauthenticated,
         403: forbidden,
         404: notFound,
-        409: gatewayHoldsSeveral,
+        409: duplicateGateway,
         412: versionMismatch,
         422: invalidGateway,
         503: unavailable
@@ -291,7 +292,6 @@ export default new Hono()
       z
         .strictObject({
           name: GatewayNameSchema.optional(),
-          kind: GatewayKindSchema.optional(),
           networkId: NetworkReferenceSchema.optional(),
           settings: SettingsSchema.optional(),
           credentials: GatewayCredentialsSchema.optional()
