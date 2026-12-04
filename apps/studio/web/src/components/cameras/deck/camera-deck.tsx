@@ -1,7 +1,8 @@
-import { useState, type FC, type ReactNode } from 'react';
+import { Suspense, useState, type FC, type ReactNode } from 'react';
 import { JoystickIcon, SlidersHorizontalIcon } from '@phosphor-icons/react';
 import type { Camera, Stream } from '@conservationtv/studio-sdk';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@conservationtv/ui/components/empty';
+import { Skeleton } from '@conservationtv/ui/components/skeleton';
 import { Tabs, TabsContent } from '@conservationtv/ui/components/tabs';
 import { cn } from '@conservationtv/ui/lib/utils';
 
@@ -39,8 +40,21 @@ interface CameraOperationProps {
 /**
  * An administrator's page controls the camera for as long as it is open: what moves the camera comes with the
  * control session, and is absent, with why, while the camera can't be controlled. Anyone else has its picture and
- * its presets to look at. It suspends, until the studio has answered for the camera, into the page's boundary: the
- * camera on screen stays there while the next one's session is asked for.
+ * its presets to look at. Its own boundary holds the deck's place while the session is asked for, so the rest of the
+ * page doesn't wait on it.
+ */
+export const CameraOperation: FC<CameraOperationProps> = ({ cameraId, children }) => {
+  return (
+    <Suspense fallback={<Skeleton className="aspect-video w-full rounded-xl" />}>
+      <CameraOperated cameraId={cameraId}>{children}</CameraOperated>
+    </Suspense>
+  );
+};
+
+/**
+ * `CameraOperation` without a boundary of its own: it suspends, until the studio has answered for the camera, into
+ * whichever boundary the page puts around it. A page that swaps between cameras keeps that boundary in place from one
+ * camera to the next, so the camera on screen stays there while the next one's session is asked for.
  */
 export const CameraOperated: FC<CameraOperationProps> = ({ cameraId, children }) => {
   const administrator = useIsAdministrator();

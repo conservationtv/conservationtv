@@ -16,7 +16,7 @@ import {
 
 import type { Route } from './+types/camera';
 import { PinButton } from '@/components/app/pins';
-import { CameraDeck, CameraOperated } from '@/components/cameras/deck/camera-deck';
+import { CameraDeck, CameraOperation } from '@/components/cameras/deck/camera-deck';
 import { CameraAliasesDialog } from '@/components/cameras/camera-aliases-dialog';
 import { ClearCredentialsDialog, ReplaceCredentialsDialog } from '@/components/cameras/camera-credentials-dialogs';
 import { CameraSettingsDialog } from '@/components/cameras/camera-settings-dialog';
@@ -132,12 +132,12 @@ const CameraView: FC<CameraViewProps> = ({ cameraId }) => {
         </PageActions>
       </PageHeader>
       {/* Keyed by the camera: the page stays mounted from one camera to the next, and a session is one camera's. */}
-      <CameraOperated key={camera.id} cameraId={camera.id}>
+      <CameraOperation key={camera.id} cameraId={camera.id}>
         <Section>
           <CameraDeck camera={camera} name={name} stream={first} />
           {first && <StreamLinks streams={streams} />}
         </Section>
-      </CameraOperated>
+      </CameraOperation>
       <CameraFacts camera={camera} name={name} networks={networksQuery.data} streams={streams} />
       <Section>
         <SectionHeader>

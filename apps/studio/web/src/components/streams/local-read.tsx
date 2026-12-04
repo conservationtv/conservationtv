@@ -3,6 +3,7 @@ import { useSuspenseQuery } from '@tanstack/react-query';
 import { ArrowSquareOutIcon, CheckIcon, CopyIcon, GlobeSimpleIcon, KeyIcon, WarningIcon } from '@phosphor-icons/react';
 import { Button } from '@conservationtv/ui/components/button';
 import { buttonVariants } from '@conservationtv/ui/lib/button-variants';
+import { Skeleton } from '@conservationtv/ui/components/skeleton';
 import {
   Dialog,
   DialogContent,
@@ -128,9 +129,17 @@ interface PendingProtocolActionsProps {
 
 /**
  * A protocol's buttons as they will be, taking no presses, while its connection is asked for: one for the hostname and
- * one for its address when the gateway's name has both, as `variantsOf` makes them.
+ * one for its address when the gateway's name has both, as `variantsOf` makes them. Without a name, the one button is
+ * labelled by the URL's host, which isn't known yet: a button-sized placeholder holds its place.
  */
 const PendingProtocolActions: FC<PendingProtocolActionsProps> = ({ protocol, name }) => {
+  if (!name) {
+    return (
+      <ReadRowActions aria-hidden="true" inert>
+        <Skeleton className="h-6 w-36 rounded-md" />
+      </ReadRowActions>
+    );
+  }
   const labels = pendingLabelsOf(name);
   return (
     <ReadRowActions aria-hidden="true" inert>
@@ -146,8 +155,7 @@ const PendingProtocolActions: FC<PendingProtocolActionsProps> = ({ protocol, nam
 };
 
 /** The variants' labels the gateway's name implies, before its URL is known. */
-function pendingLabelsOf(name: GatewayName | null): string[] {
-  if (!name) return ['Hostname'];
+function pendingLabelsOf(name: GatewayName): string[] {
   if (name.address === null) return [name.hostname];
   return ['Hostname', name.address];
 }

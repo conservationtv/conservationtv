@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState, type FC, type ReactNode } from 'react';
+import { Suspense, useEffect, useRef, useState, type FC, type ReactNode } from 'react';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { PushPinSimpleIcon, SignOutIcon, UserCircleGearIcon, XIcon } from '@phosphor-icons/react';
 import { Reorder } from 'motion/react';
@@ -169,6 +169,17 @@ interface RailPinsProps {
 const RailPins: FC<RailPinsProps> = ({ editing, onEditingChange }) => {
   const pinsQuery = useSuspenseQuery(pinListQueryOptions());
   const reorder = useReorderPins();
+  const openButton = useRef<HTMLButtonElement>(null);
+  const doneButton = useRef<HTMLButtonElement>(null);
+  const opened = useRef(editing);
+  // The button pressed goes as the rail opens or closes: focus moves to the one that takes its place, for a keyboard
+  // to stay in the rail. Not on first showing, when nothing has been pressed.
+  useEffect(() => {
+    if (opened.current === editing) return;
+    opened.current = editing;
+    const next = editing ? doneButton.current : openButton.current;
+    next?.focus();
+  }, [editing]);
   if (pinsQuery.data.length === 0 && !editing) return null;
   return (
     <div className="flex flex-col gap-0.5">
@@ -184,6 +195,7 @@ const RailPins: FC<RailPinsProps> = ({ editing, onEditingChange }) => {
             <TooltipTrigger
               render={
                 <button
+                  ref={openButton}
                   type="button"
                   aria-label="Edit your pins"
                   aria-expanded={false}
@@ -198,6 +210,7 @@ const RailPins: FC<RailPinsProps> = ({ editing, onEditingChange }) => {
         )}
         <span className={railLabelClassName}>Edit your pins</span>
         <button
+          ref={doneButton}
           type="button"
           aria-label="Done editing your pins"
           inert={!editing}
