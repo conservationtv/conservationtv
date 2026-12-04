@@ -1,9 +1,8 @@
-import { Suspense, type FC } from 'react';
+import { Suspense, type FC, type ReactNode } from 'react';
 import { useSuspenseQueries, useSuspenseQuery } from '@tanstack/react-query';
 import { Badge } from '@conservationtv/ui/components/badge';
 import { Button } from '@conservationtv/ui/components/button';
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from '@conservationtv/ui/components/native-select';
-import { Skeleton } from '@conservationtv/ui/components/skeleton';
 
 import { FormError } from '@/components/common/form-error';
 import { StreamReachWarning } from '@/components/shows/show-reach';
@@ -79,7 +78,13 @@ export const ShowTakeover: FC<ShowTakeoverProps> = ({ showId }) => {
       {takeoverStreamId !== null && (
         <>
           <StreamReachWarning showId={showId} streamId={takeoverStreamId} />
-          <Suspense fallback={<Skeleton className="aspect-video w-full rounded-md" />}>
+          <Suspense
+            fallback={
+              <TakeoverFrame>
+                <TakeoverNote>No picture yet</TakeoverNote>
+              </TakeoverFrame>
+            }
+          >
             <TakeoverPreview key={takeoverStreamId} streamId={takeoverStreamId} />
           </Suspense>
           {takeoverLive ? (
@@ -181,18 +186,44 @@ const TakeoverPreview: FC<TakeoverPreviewProps> = ({ streamId }) => {
   const organisationId = useOrganisationId();
   const readQuery = useSuspenseQuery(streamMoqReadQueryOptions(organisationId, streamId));
   const read = readQuery.data;
+  if ('failure' in read) {
+    return (
+      <TakeoverFrame>
+        <TakeoverNote>No preview: {read.failure}</TakeoverNote>
+      </TakeoverFrame>
+    );
+  }
   return (
-    <div className="relative aspect-video w-full overflow-hidden rounded-md bg-black">
-      <p className="absolute inset-0 flex items-center justify-center px-4 text-center text-custom-12 text-white/60">
-        {'failure' in read ? `No preview: ${read.failure}` : 'No picture yet'}
-      </p>
-      {'failure' in read ? null : (
-        <MoqPlayer
-          url={read.url}
-          broadcast={read.broadcast}
-          className="relative block size-full object-contain opacity-0 data-picture:opacity-100"
-        />
-      )}
-    </div>
+    <TakeoverFrame>
+      <TakeoverNote>No picture yet</TakeoverNote>
+      <MoqPlayer
+        url={read.url}
+        broadcast={read.broadcast}
+        className="relative block size-full object-contain opacity-0 data-picture:opacity-100"
+      />
+    </TakeoverFrame>
+  );
+};
+
+interface TakeoverFrameProps {
+  /** A note, then the player over it once it has a picture. */
+  children: ReactNode;
+}
+
+/** The preview's black frame at 16:9: also its place while it is asked for. */
+const TakeoverFrame: FC<TakeoverFrameProps> = ({ children }) => {
+  return <div className="relative aspect-video w-full overflow-hidden rounded-md bg-black">{children}</div>;
+};
+
+interface TakeoverNoteProps {
+  children: ReactNode;
+}
+
+/** A note in the frame's middle, showing wherever there is no picture over it. */
+const TakeoverNote: FC<TakeoverNoteProps> = ({ children }) => {
+  return (
+    <p className="absolute inset-0 flex items-center justify-center px-4 text-center text-custom-12 text-white/60">
+      {children}
+    </p>
   );
 };

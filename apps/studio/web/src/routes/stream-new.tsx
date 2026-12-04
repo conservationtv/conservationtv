@@ -28,12 +28,12 @@ import {
 } from '@conservationtv/ui/components/field';
 import { NativeSelectOption } from '@conservationtv/ui/components/native-select';
 import { RadioGroup, RadioGroupItem } from '@conservationtv/ui/components/radio-group';
-import { Skeleton } from '@conservationtv/ui/components/skeleton';
 import { cn } from '@conservationtv/ui/lib/utils';
 
 import type { Route } from './+types/stream-new';
 import { FormError } from '@/components/common/form-error';
 import { BackLink, Page, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
+import { PageLoading } from '@/components/common/page-loading';
 import {
   draftTopology,
   planDeliveries,
@@ -62,7 +62,7 @@ export const meta: Route.MetaFunction = () => [{ title: 'New stream · conservat
  */
 const StreamNewRoute: FC = () => {
   return (
-    <Page className="max-w-4xl gap-6">
+    <Page className="gap-6">
       <BackLink to=".." relative="path">
         Streams
       </BackLink>
@@ -74,7 +74,7 @@ const StreamNewRoute: FC = () => {
           </PageDescription>
         </PageHeading>
       </PageHeader>
-      <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+      <Suspense fallback={<PageLoading />}>
         <NewStreamGate />
       </Suspense>
     </Page>

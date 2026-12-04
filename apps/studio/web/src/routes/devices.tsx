@@ -1,4 +1,4 @@
-import type { FC } from 'react';
+import { Suspense, type FC } from 'react';
 import { useSuspenseQueries } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { DevicesIcon } from '@phosphor-icons/react';
@@ -11,6 +11,7 @@ import { cn } from '@conservationtv/ui/lib/utils';
 import type { Route } from './+types/devices';
 import { CopyButton } from '@/components/common/copy-button';
 import { Page, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
+import { PageLoading } from '@/components/common/page-loading';
 import { PageTabsBar, PageTabsList, PageTabsTrigger } from '@/components/common/page-tabs';
 import { DeviceDetailsDialog } from '@/components/devices/device-details-dialog';
 import { DEVICE_KINDS, DeviceKindIcon } from '@/components/devices/device-kind';
@@ -21,8 +22,18 @@ import { useIsAdministrator, useOrganisationId } from '@/hooks/use-organisation'
 import { formatDate, shortPublicId } from '@/lib/format';
 import { deviceListQueryOptions } from '@/queries/devices';
 import { networkListQueryOptions } from '@/queries/networks';
+import type { RouteHandle } from '@/lib/page-prefetch';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Devices · conservation.tv studio' }];
+
+/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
+export const handle = {
+  prefetch: ({ queryClient, params }) => {
+    const { organisationId } = params;
+    void queryClient.prefetchQuery(deviceListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(networkListQueryOptions(organisationId));
+  }
+} satisfies RouteHandle<Route.ComponentProps['params']>;
 
 /**
  * Every device in the organisation, of every kind: the identities its agents, cameras and members' browsers act as.
@@ -30,15 +41,8 @@ export const meta: Route.MetaFunction = () => [{ title: 'Devices · conservation
  * removed on their own pages, and a browser is added when a member signs in on it.
  */
 const DevicesRoute: FC = () => {
-  const organisationId = useOrganisationId();
-  const [devicesQuery, networksQuery] = useSuspenseQueries({
-    queries: [deviceListQueryOptions(organisationId), networkListQueryOptions(organisationId)]
-  });
-  const devices = devicesQuery.data;
-  // The kind the list is narrowed to, as `?kind=`; every kind when it is absent.
-  const tabs = useTabsQuery('kind', ['all', ...DEVICE_KINDS.map(({ kind }) => kind)]);
   return (
-    <Page className="max-w-5xl">
+    <Page>
       <PageHeader>
         <PageHeading>
           <PageTitle>Devices</PageTitle>
@@ -48,6 +52,24 @@ const DevicesRoute: FC = () => {
           </PageDescription>
         </PageHeading>
       </PageHeader>
+      <Suspense fallback={<PageLoading />}>
+        <DeviceTabs />
+      </Suspense>
+    </Page>
+  );
+};
+
+/** The devices, under a tab for each kind with its count. */
+const DeviceTabs: FC = () => {
+  const organisationId = useOrganisationId();
+  const [devicesQuery, networksQuery] = useSuspenseQueries({
+    queries: [deviceListQueryOptions(organisationId), networkListQueryOptions(organisationId)]
+  });
+  const devices = devicesQuery.data;
+  // The kind the list is narrowed to, as `?kind=`; every kind when it is absent.
+  const tabs = useTabsQuery('kind', ['all', ...DEVICE_KINDS.map(({ kind }) => kind)]);
+  return (
+    <>
       <Tabs {...tabs} className="gap-6">
         <PageTabsBar>
           <PageTabsList>
@@ -74,7 +96,7 @@ const DevicesRoute: FC = () => {
           </TabsContent>
         ))}
       </Tabs>
-    </Page>
+    </>
   );
 };
 

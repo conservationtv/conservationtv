@@ -1,4 +1,4 @@
-import { Suspense, useState, type FC } from 'react';
+import { useState, type FC } from 'react';
 import { useSuspenseQueries, useSuspenseQuery } from '@tanstack/react-query';
 import { Link, Outlet } from 'react-router';
 import { EnvelopeSimpleIcon, PlusIcon } from '@phosphor-icons/react';
@@ -26,7 +26,6 @@ import {
   ItemGroup,
   ItemTitle
 } from '@conservationtv/ui/components/item';
-import { Skeleton } from '@conservationtv/ui/components/skeleton';
 
 import { FormError } from '@/components/common/form-error';
 import { Section, SectionDescription, SectionHeader, SectionHeading, SectionTitle } from '@/components/common/page';
@@ -85,11 +84,7 @@ const SettingsMembersRoute: FC = () => {
           ))}
         </ItemGroup>
       </Section>
-      {administrator && (
-        <Suspense fallback={<Skeleton className="h-24 w-full" />}>
-          <InvitationsSection members={members} />
-        </Suspense>
-      )}
+      {administrator && <InvitationsSection members={members} />}
       {/* A dialog routed over the page: inviting someone, at `invite`. */}
       <Outlet />
     </>

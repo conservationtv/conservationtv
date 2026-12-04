@@ -1,4 +1,4 @@
-import type { FC } from 'react';
+import { Suspense, type FC } from 'react';
 import { useSuspenseQueries } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { ArrowRightIcon, UploadSimpleIcon } from '@phosphor-icons/react';
@@ -7,6 +7,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@c
 
 import type { Route } from './+types/publishers';
 import { Page, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
+import { PageLoading } from '@/components/common/page-loading';
 import { DEVICE_KINDS, DeviceKindIcon } from '@/components/devices/device-kind';
 import { devicePathOf, networkNameOf } from '@/components/devices/devices';
 import { publishersOf, type Publication, type Publisher } from '@/components/devices/publishers';
@@ -18,8 +19,21 @@ import { gatewayListQueryOptions } from '@/queries/gateways';
 import { networkListQueryOptions } from '@/queries/networks';
 import { organisationStatusQueryOptions } from '@/queries/organisations';
 import { streamListQueryOptions } from '@/queries/streams';
+import type { RouteHandle } from '@/lib/page-prefetch';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Publishers · conservation.tv studio' }];
+
+/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
+export const handle = {
+  prefetch: ({ queryClient, params }) => {
+    const { organisationId } = params;
+    void queryClient.prefetchQuery(streamListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(deviceListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(gatewayListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(networkListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(organisationStatusQueryOptions(organisationId));
+  }
+} satisfies RouteHandle<Route.ComponentProps['params']>;
 
 /**
  * What is publishing what, to where: every device that publishes a stream to a gateway (an agent pushing it up to
@@ -27,6 +41,26 @@ export const meta: Route.MetaFunction = () => [{ title: 'Publishers · conservat
  * doing. Read-only: a delivery's publisher is chosen on its stream's page.
  */
 const PublishersRoute: FC = () => {
+  return (
+    <Page>
+      <PageHeader>
+        <PageHeading>
+          <PageTitle>Publishers</PageTitle>
+          <PageDescription>
+            The devices publishing your streams to gateways: an agent pushing a stream up to conservation.tv, say, or
+            someone’s browser. A delivery’s publisher is chosen on its stream’s page.
+          </PageDescription>
+        </PageHeading>
+      </PageHeader>
+      <Suspense fallback={<PageLoading />}>
+        <PublisherList />
+      </Suspense>
+    </Page>
+  );
+};
+
+/** The devices publishing, each with what it publishes; or that nothing is. */
+const PublisherList: FC = () => {
   const organisationId = useOrganisationId();
   const [streamsQuery, devicesQuery, gatewaysQuery, networksQuery] = useSuspenseQueries({
     queries: [
@@ -44,16 +78,7 @@ const PublishersRoute: FC = () => {
     gateways: gatewaysQuery.data
   });
   return (
-    <Page>
-      <PageHeader>
-        <PageHeading>
-          <PageTitle>Publishers</PageTitle>
-          <PageDescription>
-            The devices publishing your streams to gateways: an agent pushing a stream up to conservation.tv, say, or
-            someone’s browser. A delivery’s publisher is chosen on its stream’s page.
-          </PageDescription>
-        </PageHeading>
-      </PageHeader>
+    <>
       {publishers.length > 0 ? (
         <div className="flex flex-col gap-4">
           {publishers.map(publisher => (
@@ -74,7 +99,7 @@ const PublishersRoute: FC = () => {
           </EmptyHeader>
         </Empty>
       )}
-    </Page>
+    </>
   );
 };
 

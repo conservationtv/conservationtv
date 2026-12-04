@@ -1,4 +1,4 @@
-import type { FC } from 'react';
+import { Suspense, type FC } from 'react';
 import { useSuspenseQueries } from '@tanstack/react-query';
 import { Link, Outlet } from 'react-router';
 import { PlusIcon, VideoCameraIcon } from '@phosphor-icons/react';
@@ -28,6 +28,8 @@ import {
   PageHeading,
   PageTitle
 } from '@/components/common/page';
+import { AdministratorsOnly } from '@/components/app/organisation';
+import { PageLoading } from '@/components/common/page-loading';
 import { networkNameOf } from '@/components/devices/devices';
 import { SubjectHealth } from '@/components/devices/subject-health';
 import { deviceSubjectId } from '@/components/devices/subjects';
@@ -36,8 +38,20 @@ import { cameraListQueryOptions } from '@/queries/cameras';
 import { networkListQueryOptions } from '@/queries/networks';
 import { organisationStatusQueryOptions } from '@/queries/organisations';
 import { streamListQueryOptions } from '@/queries/streams';
+import type { RouteHandle } from '@/lib/page-prefetch';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Cameras · conservation.tv studio' }];
+
+/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
+export const handle = {
+  prefetch: ({ queryClient, params }) => {
+    const { organisationId } = params;
+    void queryClient.prefetchQuery(cameraListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(networkListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(streamListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(organisationStatusQueryOptions(organisationId));
+  }
+} satisfies RouteHandle<Route.ComponentProps['params']>;
 
 /**
  * An organisation's cameras: how each is doing, whether it feeds its streams, how it is reached and from which
@@ -45,6 +59,39 @@ export const meta: Route.MetaFunction = () => [{ title: 'Cameras · conservation
  * remove each on its own page.
  */
 const CamerasRoute: FC = () => {
+  return (
+    <Page>
+      <BackLink to="..">Overview</BackLink>
+      <PageHeader>
+        <PageHeading>
+          <PageTitle>Cameras</PageTitle>
+          <PageDescription>
+            The cameras your streams start from. The active agent on each camera’s network pulls from it, but only while
+            it is enabled: a locked or disabled camera feeds none of its streams.
+          </PageDescription>
+        </PageHeading>
+        <Suspense fallback={null}>
+          <AdministratorsOnly>
+            <PageActions>
+              <Button nativeButton={false} render={<Link to="new" />}>
+                <PlusIcon />
+                Add camera
+              </Button>
+            </PageActions>
+          </AdministratorsOnly>
+        </Suspense>
+      </PageHeader>
+      <Suspense fallback={<PageLoading />}>
+        <CameraList />
+      </Suspense>
+      {/* A dialog routed over the page, such as adding one: `new`. */}
+      <Outlet />
+    </Page>
+  );
+};
+
+/** The cameras, each with its network and the streams it feeds; or that there are none yet. */
+const CameraList: FC = () => {
   const organisationId = useOrganisationId();
   const administrator = useIsAdministrator();
   const [camerasQuery, networksQuery, streamsQuery] = useSuspenseQueries({
@@ -58,25 +105,7 @@ const CamerasRoute: FC = () => {
   });
   const cameras = camerasQuery.data;
   return (
-    <Page>
-      <BackLink to="..">Overview</BackLink>
-      <PageHeader>
-        <PageHeading>
-          <PageTitle>Cameras</PageTitle>
-          <PageDescription>
-            The cameras your streams start from. The active agent on each camera’s network pulls from it, but only while
-            it is enabled: a locked or disabled camera feeds none of its streams.
-          </PageDescription>
-        </PageHeading>
-        {administrator && (
-          <PageActions>
-            <Button nativeButton={false} render={<Link to="new" />}>
-              <PlusIcon />
-              Add camera
-            </Button>
-          </PageActions>
-        )}
-      </PageHeader>
+    <>
       {cameras.length > 0 ? (
         <ItemGroup className="gap-2">
           {cameras.map(camera => (
@@ -103,9 +132,7 @@ const CamerasRoute: FC = () => {
           </EmptyHeader>
         </Empty>
       )}
-      {/* A dialog routed over the page, such as adding one: `new`. */}
-      <Outlet />
-    </Page>
+    </>
   );
 };
 

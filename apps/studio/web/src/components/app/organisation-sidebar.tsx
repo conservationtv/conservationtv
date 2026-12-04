@@ -38,15 +38,19 @@ import {
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
+  SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarMenuSkeleton
+  SidebarSeparator
 } from '@conservationtv/ui/components/sidebar';
 import { useSidebar } from '@conservationtv/ui/hooks/use-sidebar';
 
 import { PublishersOnly } from '@/components/app/organisation';
+import { BrandLockup, BrandName } from '@/components/brand/brand-lockup';
+import { BrandMark } from '@/components/brand/brand-mark';
 import { useOrganisation, useOrganisationId } from '@/hooks/use-organisation';
+import { usePagePrefetch } from '@/lib/page-prefetch';
 import { organisationListQueryOptions } from '@/queries/organisations';
 
 /**
@@ -58,6 +62,10 @@ import { organisationListQueryOptions } from '@/queries/organisations';
 export const OrganisationSidebar: FC = () => {
   return (
     <Sidebar collapsible="peek" className="border-r border-border">
+      <SidebarHeader className="gap-1.5 px-2 pt-2 pb-0">
+        <SidebarBrand />
+        <SidebarSeparator />
+      </SidebarHeader>
       <SidebarContent className="pt-1">
         <SidebarGroup>
           <SidebarGroupContent>
@@ -103,7 +111,10 @@ export const OrganisationSidebar: FC = () => {
           </SidebarGroupContent>
         </SidebarGroup>
         <SidebarGroup>
-          <SidebarGroupLabel>Infrastructure</SidebarGroupLabel>
+          {/* The label, with a hairline from it to the edge the group's items end at. */}
+          <SidebarGroupLabel className="gap-2 after:h-px after:flex-1 after:bg-sidebar-border after:content-['']">
+            Infrastructure
+          </SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               <SidebarNavItem to="networks">
@@ -142,13 +153,29 @@ export const OrganisationSidebar: FC = () => {
           </SidebarNavItem>
           <SidebarMenuItem>
             {/* Only this item waits on the organisation; the rest of the sidebar is already there. */}
-            <Suspense fallback={<SidebarMenuSkeleton showIcon />}>
+            <Suspense fallback={<OrganisationSwitcherPlaceholder />}>
               <OrganisationSwitcher />
             </Suspense>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>
     </Sidebar>
+  );
+};
+
+/**
+ * The sidebar's masthead: the brand's mark and its name, as the public site sets them, above a hairline. Branding
+ * only, not a link. Collapsed to its icons, the mark alone, sized to the column. Collapsing and peeking, the mark
+ * eases between its sizes in step with the column's width, and the name fades and is clipped rather than cut short,
+ * so nothing jumps as the column opens and closes.
+ */
+const SidebarBrand: FC = () => {
+  return (
+    <BrandLockup className="h-9 overflow-hidden px-1.5 text-sidebar-foreground transition-[padding] duration-200 ease-out group-data-[collapsible=icon]:px-0">
+      {/* Sized by width alone (the height follows the logo's proportions), so the change between the two eases. */}
+      <BrandMark className="h-auto w-[3.625rem] shrink-0 transition-[width] duration-200 ease-out group-data-[collapsible=icon]:w-8" />
+      <BrandName className="text-base whitespace-nowrap transition-opacity duration-200 ease-out group-data-[collapsible=icon]:opacity-0" />
+    </BrandLockup>
   );
 };
 
@@ -163,21 +190,42 @@ interface SidebarNavItemProps {
 
 /**
  * A sidebar entry for one of the organisation's pages, current while that page or one beneath it is open. Following
- * it puts the phone's sheet away, for the page to have the screen.
+ * it puts the phone's sheet away, for the page to have the screen. Pointing at it or focusing it starts reading the
+ * page's code and data (page-prefetch.ts), so it usually opens whole.
  */
 const SidebarNavItem: FC<SidebarNavItemProps> = ({ to, end = false, children }) => {
   const sidebar = useSidebar();
   const path = useResolvedPath(to);
   const match = useMatch({ path: path.pathname, end });
+  const prefetch = usePagePrefetch(to);
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         isActive={match !== null}
-        render={<NavLink to={to} end={end} onClick={() => sidebar.setOpenMobile(false)} />}
+        render={
+          <NavLink
+            to={to}
+            end={end}
+            prefetch="intent"
+            onPointerEnter={prefetch}
+            onFocus={prefetch}
+            onClick={() => sidebar.setOpenMobile(false)}
+          />
+        }
       >
         {children}
       </SidebarMenuButton>
     </SidebarMenuItem>
+  );
+};
+
+/** The switcher's button while the organisation loads: its icons, without the name, taking no presses. */
+const OrganisationSwitcherPlaceholder: FC = () => {
+  return (
+    <SidebarMenuButton aria-hidden="true" inert>
+      <BuildingsIcon />
+      <CaretUpDownIcon className="ml-auto" />
+    </SidebarMenuButton>
   );
 };
 

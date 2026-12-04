@@ -17,7 +17,6 @@ import {
   ItemMedia,
   ItemTitle
 } from '@conservationtv/ui/components/item';
-import { Skeleton } from '@conservationtv/ui/components/skeleton';
 import { Tabs, TabsContent } from '@conservationtv/ui/components/tabs';
 
 import type { Route } from './+types/stream';
@@ -39,6 +38,7 @@ import {
   SectionHeading,
   SectionTitle
 } from '@/components/common/page';
+import { PageLoading } from '@/components/common/page-loading';
 import {
   PageTabsActionLabel,
   PageTabsActions,
@@ -66,7 +66,7 @@ import { EncoderSettings } from '@/components/streams/encoder-settings';
 import { LocalRead } from '@/components/streams/local-read';
 import { MoqRead } from '@/components/streams/output-read';
 import { AddRecorderDialog, DeleteRecorderDialog, EditRecorderDialog } from '@/components/streams/recorder-dialogs';
-import { BitrateChartLegend } from '@/components/streams/stream-chart';
+import { BitrateChartLegend, BitrateChartPlaceholder } from '@/components/streams/stream-chart';
 import { STREAM_LINES } from '@/components/streams/stream-charts';
 import { streamDetailOf, type Delivery, type StreamDetail } from '@/components/streams/stream-detail';
 import { StreamCode } from '@/components/streams/stream-code';
@@ -92,11 +92,11 @@ export const meta: Route.MetaFunction = () => [{ title: 'Stream · conservation.
  */
 const StreamRoute: FC<Route.ComponentProps> = ({ params }) => {
   return (
-    <Page className="max-w-5xl gap-6">
+    <Page className="gap-6">
       <BackLink to=".." relative="path">
         Streams
       </BackLink>
-      <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+      <Suspense fallback={<PageLoading />}>
         <StreamView streamId={params.streamId} />
       </Suspense>
     </Page>
@@ -365,7 +365,7 @@ const ConfigurationPanel: FC<StreamTabsProps> = ({ detail, choices, cameras }) =
           <BitrateChartLegend lines={STREAM_LINES} />
         </SectionHeader>
         {stream.exposures.length > 0 ? (
-          <Suspense fallback={<Skeleton className="h-52 w-full" />}>
+          <Suspense fallback={<BitrateChartPlaceholder lines={STREAM_LINES} className="h-52" />}>
             <StreamTrafficChart stream={stream} />
           </Suspense>
         ) : (

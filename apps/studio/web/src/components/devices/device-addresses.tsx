@@ -1,11 +1,11 @@
 import { Suspense, type FC } from 'react';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { Badge } from '@conservationtv/ui/components/badge';
-import { Skeleton } from '@conservationtv/ui/components/skeleton';
 
 import { formatRelative } from '@/lib/format';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { deviceAddressListQueryOptions } from '@/queries/devices';
+import { PendingNote } from '@/components/common/pending-note';
 
 export interface DeviceAddressesProps {
   deviceId: string;
@@ -17,7 +17,7 @@ export interface DeviceAddressesProps {
  */
 export const DeviceAddresses: FC<DeviceAddressesProps> = ({ deviceId }) => {
   return (
-    <Suspense fallback={<Skeleton className="h-16 w-full" />}>
+    <Suspense fallback={<PendingNote>Reading what it reported…</PendingNote>}>
       <AddressList deviceId={deviceId} />
     </Suspense>
   );

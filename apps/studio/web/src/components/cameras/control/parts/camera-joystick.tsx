@@ -10,7 +10,6 @@ import {
 } from '@phosphor-icons/react';
 import type { CameraCapabilities } from '@conservationtv/cameras';
 import { Button, type ButtonProps } from '@conservationtv/ui/components/button';
-import { Skeleton } from '@conservationtv/ui/components/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@conservationtv/ui/components/tooltip';
 import { cn } from '@conservationtv/ui/lib/utils';
 
@@ -105,7 +104,11 @@ export const CameraJoystick: FC = () => {
   const control = useCameraControl();
   if (!control) return null;
   return (
-    <Suspense fallback={<Skeleton className="m-2 h-36 w-44 shrink-0" />}>
+    <Suspense
+      fallback={
+        <div aria-hidden="true" className="h-40 w-48 shrink-0 border-b border-border sm:border-r sm:border-b-0" />
+      }
+    >
       <CapableJoystick />
     </Suspense>
   );

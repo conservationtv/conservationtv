@@ -3,7 +3,6 @@ import { useSuspenseQueries } from '@tanstack/react-query';
 import { CheckCircleIcon, CircleIcon } from '@phosphor-icons/react';
 import { Link } from 'react-router';
 import { Item, ItemContent, ItemGroup, ItemMedia, ItemTitle } from '@conservationtv/ui/components/item';
-import { Skeleton } from '@conservationtv/ui/components/skeleton';
 import { cn } from '@conservationtv/ui/lib/utils';
 
 import type { Route } from './+types/organisation-home';
@@ -17,6 +16,7 @@ import {
   SectionHeading,
   SectionTitle
 } from '@/components/common/page';
+import { PageLoading } from '@/components/common/page-loading';
 import { OverviewGoLive, OverviewNew } from '@/components/overview/overview-actions';
 import {
   OverviewHorizon,
@@ -33,8 +33,25 @@ import { agentListQueryOptions } from '@/queries/agents';
 import { cameraListQueryOptions } from '@/queries/cameras';
 import { networkListQueryOptions } from '@/queries/networks';
 import { streamListQueryOptions } from '@/queries/streams';
+import { organisationQueryOptions, organisationStatusQueryOptions } from '@/queries/organisations';
+import { topologyQueryOptions } from '@/queries/topology';
+import type { RouteHandle } from '@/lib/page-prefetch';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Overview · conservation.tv studio' }];
+
+/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
+export const handle = {
+  prefetch: ({ queryClient, params }) => {
+    const { organisationId } = params;
+    void queryClient.prefetchQuery(organisationQueryOptions(organisationId));
+    void queryClient.prefetchQuery(streamListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(cameraListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(networkListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(agentListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(topologyQueryOptions(organisationId));
+    void queryClient.prefetchQuery(organisationStatusQueryOptions(organisationId));
+  }
+} satisfies RouteHandle<Route.ComponentProps['params']>;
 
 /**
  * Where an organisation opens: its signal, from the cameras to the channels, as the way to everything else; its
@@ -47,7 +64,8 @@ const OrganisationHomeRoute: FC = () => {
       <OverviewPageHeader>
         <PageHeader className="items-center">
           <PageHeading>
-            <Suspense fallback={<Skeleton className="h-8 w-56" />}>
+            {/* The title's line is kept while the name loads, so the horizon under it doesn't move. */}
+            <Suspense fallback={<OverviewPageTitle aria-hidden="true">&nbsp;</OverviewPageTitle>}>
               <OrganisationTitle />
             </Suspense>
           </PageHeading>
@@ -59,7 +77,7 @@ const OrganisationHomeRoute: FC = () => {
       </OverviewPageHeader>
       <OverviewHorizon />
       <OverviewPageBody>
-        <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+        <Suspense fallback={<PageLoading />}>
           <OverviewSignal />
         </Suspense>
         <Suspense fallback={null}>

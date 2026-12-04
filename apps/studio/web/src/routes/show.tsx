@@ -5,7 +5,6 @@ import { Link } from 'react-router';
 
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@conservationtv/ui/components/empty';
 import { Item, ItemContent, ItemGroup, ItemMedia, ItemTitle } from '@conservationtv/ui/components/item';
-import { Skeleton } from '@conservationtv/ui/components/skeleton';
 
 import type { Route } from './+types/show';
 import { PinButton } from '@/components/app/pins';
@@ -26,6 +25,7 @@ import {
   SectionHeading,
   SectionTitle
 } from '@/components/common/page';
+import { PageLoading } from '@/components/common/page-loading';
 import { QuietBoundary } from '@/components/common/quiet-boundary';
 import { BroadcastStage } from '@/components/shows/broadcast-stage';
 import { ShowControls, ShowControlsSection, ShowDesk, ShowMix } from '@/components/shows/show-controls';
@@ -52,7 +52,7 @@ const ShowRoute: FC<Route.ComponentProps> = ({ params }) => {
       <BackLink to=".." relative="path">
         Shows
       </BackLink>
-      <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+      <Suspense fallback={<PageLoading />}>
         <ShowView key={params.showId} showId={params.showId} />
       </Suspense>
     </Page>
@@ -87,26 +87,24 @@ const ShowView: FC<ShowViewProps> = ({ showId }) => {
       <ShowDesk>
         <BroadcastStage key={show.id} showId={show.id} />
         <ShowControls>
-          <Suspense fallback={<Skeleton className="h-96 w-full" />}>
-            <ShowControlsSection>
-              <ShowLayoutPicker showId={show.id} />
-              <ShowLayoutMap showId={show.id} />
-            </ShowControlsSection>
-            <ShowControlsSection>
-              <ShowMix showId={show.id} />
-              <ShowLineup showId={show.id} />
-            </ShowControlsSection>
-            <ShowControlsSection>
-              {/* What the controls can go without: the live list failing to load leaves the rest running. */}
-              <QuietBoundary>
-                <Suspense fallback={null}>
-                  <ShowLiveSources showId={show.id} />
-                  <StreamReadRefresh />
-                </Suspense>
-              </QuietBoundary>
-              <ShowTakeover showId={show.id} />
-            </ShowControlsSection>
-          </Suspense>
+          <ShowControlsSection>
+            <ShowLayoutPicker showId={show.id} />
+            <ShowLayoutMap showId={show.id} />
+          </ShowControlsSection>
+          <ShowControlsSection>
+            <ShowMix showId={show.id} />
+            <ShowLineup showId={show.id} />
+          </ShowControlsSection>
+          <ShowControlsSection>
+            {/* What the controls can go without: the live list failing to load leaves the rest running. */}
+            <QuietBoundary>
+              <Suspense fallback={null}>
+                <ShowLiveSources showId={show.id} />
+                <StreamReadRefresh />
+              </Suspense>
+            </QuietBoundary>
+            <ShowTakeover showId={show.id} />
+          </ShowControlsSection>
         </ShowControls>
       </ShowDesk>
       <Section>

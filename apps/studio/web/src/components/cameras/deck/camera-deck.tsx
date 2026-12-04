@@ -40,7 +40,8 @@ interface CameraOperationProps {
 /**
  * An administrator's page controls the camera for as long as it is open: what moves the camera comes with the
  * control session, and is absent, with why, while the camera can't be controlled. Anyone else has its picture and
- * its presets to look at.
+ * its presets to look at. Its own boundary holds the deck's place while the session is asked for, so the rest of the
+ * page doesn't wait on it.
  */
 export const CameraOperation: FC<CameraOperationProps> = ({ cameraId, children }) => {
   return (

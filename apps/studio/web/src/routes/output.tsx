@@ -27,7 +27,6 @@ import {
   ItemMedia,
   ItemTitle
 } from '@conservationtv/ui/components/item';
-import { Skeleton } from '@conservationtv/ui/components/skeleton';
 import { Tabs, TabsContent } from '@conservationtv/ui/components/tabs';
 import { Link } from 'react-router';
 import { parseAsBoolean, useQueryState } from 'nuqs';
@@ -52,6 +51,8 @@ import {
   SectionHeading,
   SectionTitle
 } from '@/components/common/page';
+import { PageLoading } from '@/components/common/page-loading';
+import { PendingNote } from '@/components/common/pending-note';
 import { StatusLabel } from '@/components/common/status';
 import { CONSERVATIONTV_GATEWAY, gatewayNameOf, type ListedGateway } from '@/components/gateways/gateways';
 import { ControlDialog, OutputControlDetails, ShowSelect } from '@/components/outputs/output-control';
@@ -79,7 +80,7 @@ import {
   RemoveForwardDialog,
   RemovePreviewDialog
 } from '@/components/outputs/output-parts';
-import { OutputTraffic } from '@/components/outputs/output-traffic';
+import { OutputTraffic, OutputTrafficPlaceholder } from '@/components/outputs/output-traffic';
 import {
   PageTabsActionLabel,
   PageTabsActions,
@@ -113,11 +114,11 @@ export const meta: Route.MetaFunction = () => [{ title: 'Output · conservation.
  */
 const OutputRoute: FC<Route.ComponentProps> = ({ params }) => {
   return (
-    <Page className="max-w-5xl gap-6">
+    <Page className="gap-6">
       <BackLink to=".." relative="path">
         Outputs
       </BackLink>
-      <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+      <Suspense fallback={<PageLoading />}>
         <OutputView key={params.outputId} outputId={params.outputId} />
       </Suspense>
     </Page>
@@ -270,7 +271,7 @@ const OutputTabs: FC<OutputTabsProps> = ({ detail, choices }) => {
         <RecordingPanel detail={detail} />
       </TabsContent>
       <TabsContent value="traffic">
-        <Suspense fallback={<Skeleton className="h-52 w-full" />}>
+        <Suspense fallback={<OutputTrafficPlaceholder />}>
           <OutputTraffic detail={detail} />
         </Suspense>
       </TabsContent>
@@ -375,7 +376,7 @@ const RightNow: FC<RowProps> = ({ detail }) => {
           <SectionDescription>Asked of {agent.name} itself, from this browser, every few seconds.</SectionDescription>
         </SectionHeading>
       </SectionHeader>
-      <Suspense fallback={<Skeleton className="h-12 w-full" />}>
+      <Suspense fallback={<PendingNote>Asking {agent.name}…</PendingNote>}>
         <OutputLive
           publicId={publicId}
           agentName={agent.name}
@@ -412,7 +413,7 @@ const ControlSection: FC<RowProps> = ({ detail }) => {
         </SectionHeading>
       </SectionHeader>
       {agent ? (
-        <Suspense fallback={<Skeleton className="h-24 w-full" />}>
+        <Suspense fallback={<PendingNote>Reading what its agent reported…</PendingNote>}>
           <OutputControlDetails output={output} deviceId={agent.deviceId} />
         </Suspense>
       ) : (

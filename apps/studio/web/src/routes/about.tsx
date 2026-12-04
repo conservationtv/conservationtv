@@ -17,6 +17,7 @@ import type { Route } from './+types/about';
 import backgroundImage from '@/assets/about/background.webp';
 import backgroundNightImage from '@/assets/about/background-night.webp';
 import cloudsImage from '@/assets/about/clouds.webp';
+import { BrandLockup, BrandName } from '@/components/brand/brand-lockup';
 import { BrandMark } from '@/components/brand/brand-mark';
 import { AnimatedButterfly } from '@/components/about/butterfly';
 import { Fireflies } from '@/components/about/fireflies';
@@ -192,10 +193,10 @@ const AboutRoute: FC = () => {
             placeholders. On a phone the sections fold into a menu before the logo. */}
         <div className="flex items-center gap-2 md:gap-6">
           <SectionsMenu />
-          <div className="flex items-center gap-2">
+          <BrandLockup>
             <BrandMark className="h-6" />
-            <span className="text-lg leading-none font-semibold tracking-tight">conservation.tv</span>
-          </div>
+            <BrandName className="text-lg" />
+          </BrandLockup>
           <nav aria-label="Sections" className="hidden gap-0.5 md:flex">
             <NavLink to="/" className={headerLinkClassName}>
               <span>About</span>

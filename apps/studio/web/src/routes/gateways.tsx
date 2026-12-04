@@ -1,4 +1,4 @@
-import type { FC } from 'react';
+import { Suspense, type FC } from 'react';
 import { useSuspenseQueries } from '@tanstack/react-query';
 import { Link, Outlet } from 'react-router';
 import { CaretDownIcon, CloudIcon, PlusIcon, ShareNetworkIcon } from '@phosphor-icons/react';
@@ -33,6 +33,8 @@ import {
   SectionHeading,
   SectionTitle
 } from '@/components/common/page';
+import { AdministratorsOnly } from '@/components/app/organisation';
+import { PageLoading } from '@/components/common/page-loading';
 import { networkNameOf } from '@/components/devices/devices';
 import { SubjectHealth } from '@/components/devices/subject-health';
 import { deviceSubjectId } from '@/components/devices/subjects';
@@ -47,8 +49,21 @@ import { gatewayListQueryOptions } from '@/queries/gateways';
 import { networkListQueryOptions } from '@/queries/networks';
 import { organisationStatusQueryOptions } from '@/queries/organisations';
 import { streamListQueryOptions } from '@/queries/streams';
+import type { RouteHandle } from '@/lib/page-prefetch';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Gateways · conservation.tv studio' }];
+
+/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
+export const handle = {
+  prefetch: ({ queryClient, params }) => {
+    const { organisationId } = params;
+    void queryClient.prefetchQuery(gatewayListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(networkListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(streamListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(deviceListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(organisationStatusQueryOptions(organisationId));
+  }
+} satisfies RouteHandle<Route.ComponentProps['params']>;
 
 /**
  * Where an organisation's streams are delivered: conservation.tv itself, built in and the same for everyone, then the
@@ -56,8 +71,40 @@ export const meta: Route.MetaFunction = () => [{ title: 'Gateways · conservatio
  * administrators add, change and remove the organisation's own.
  */
 const GatewaysRoute: FC = () => {
+  return (
+    <Page>
+      <BackLink to="..">Overview</BackLink>
+      <PageHeader>
+        <PageHeading>
+          <PageTitle>Gateways</PageTitle>
+          <PageDescription>
+            Where your streams are delivered. conservation.tv carries them to viewers anywhere; a MediaMTX gateway on
+            one of your networks serves them there, run by that network’s active agent.
+          </PageDescription>
+        </PageHeading>
+        <Suspense fallback={null}>
+          <AdministratorsOnly>
+            <PageActions>
+              <Button nativeButton={false} render={<Link to="new" />}>
+                <PlusIcon />
+                Add gateway
+              </Button>
+            </PageActions>
+          </AdministratorsOnly>
+        </Suspense>
+      </PageHeader>
+      <Suspense fallback={<PageLoading />}>
+        <GatewayList />
+      </Suspense>
+      {/* A dialog routed over the page, such as adding one: `new`. */}
+      <Outlet />
+    </Page>
+  );
+};
+
+/** The built-in gateways, then the organisation’s own, each with what it carries and what runs it. */
+const GatewayList: FC = () => {
   const organisationId = useOrganisationId();
-  const administrator = useIsAdministrator();
   const [gatewaysQuery, networksQuery, streamsQuery, devicesQuery] = useSuspenseQueries({
     queries: [
       gatewayListQueryOptions(organisationId),
@@ -72,25 +119,7 @@ const GatewaysRoute: FC = () => {
   const own = gatewaysQuery.data.filter(gateway => !gateway.builtin);
   const networks = networksQuery.data;
   return (
-    <Page>
-      <BackLink to="..">Overview</BackLink>
-      <PageHeader>
-        <PageHeading>
-          <PageTitle>Gateways</PageTitle>
-          <PageDescription>
-            Where your streams are delivered. conservation.tv carries them to viewers anywhere; a MediaMTX gateway on
-            one of your networks serves them there, run by that network’s active agent.
-          </PageDescription>
-        </PageHeading>
-        {administrator && (
-          <PageActions>
-            <Button nativeButton={false} render={<Link to="new" />}>
-              <PlusIcon />
-              Add gateway
-            </Button>
-          </PageActions>
-        )}
-      </PageHeader>
+    <>
       <ItemGroup className="gap-2">
         {builtin.map(gateway => (
           <BuiltinGatewayRow
@@ -136,9 +165,7 @@ const GatewaysRoute: FC = () => {
           </Empty>
         )}
       </Section>
-      {/* A dialog routed over the page, such as adding one: `new`. */}
-      <Outlet />
-    </Page>
+    </>
   );
 };
 

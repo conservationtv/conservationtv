@@ -3,6 +3,7 @@ import { useSuspenseQuery } from '@tanstack/react-query';
 import { ArrowSquareOutIcon, CheckIcon, CopyIcon, GlobeSimpleIcon, KeyIcon, WarningIcon } from '@phosphor-icons/react';
 import { Button } from '@conservationtv/ui/components/button';
 import { buttonVariants } from '@conservationtv/ui/lib/button-variants';
+import { Skeleton } from '@conservationtv/ui/components/skeleton';
 import {
   Dialog,
   DialogContent,
@@ -18,7 +19,6 @@ import {
   InputGroupButton,
   InputGroupInput
 } from '@conservationtv/ui/components/input-group';
-import { Skeleton } from '@conservationtv/ui/components/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@conservationtv/ui/components/tooltip';
 
 import { GATEWAY_PROTOCOLS } from '@/components/gateways/gateways';
@@ -86,8 +86,8 @@ const protocolUses = {
 
 /**
  * One row per protocol the gateway serves readers, each listing how a reader uses it. A row's name and use are known
- * already, so they show at once; only its buttons wait on its connection, behind a placeholder the buttons' height, so
- * nothing moves when they arrive.
+ * already, so they show at once; only its buttons wait on its connection, drawn as the gateway's name says they will
+ * be until they can be pressed.
  */
 export const LocalRead: FC<LocalReadProps> = ({ read, name, protocols }) => {
   const offered = GATEWAY_PROTOCOLS.filter(({ protocol }) => protocols?.includes(protocol) ?? true);
@@ -99,7 +99,7 @@ export const LocalRead: FC<LocalReadProps> = ({ read, name, protocols }) => {
             <ReadRowTitle>{label}</ReadRowTitle>
             <ReadRowNote>{protocolUses[protocol]}</ReadRowNote>
           </ReadRowHeading>
-          <Suspense fallback={<Skeleton className="h-7 w-56" />}>
+          <Suspense fallback={<PendingProtocolActions protocol={protocol} name={name} />}>
             <ProtocolReadActions query={read(protocol)} protocol={protocol} label={label} name={name} />
           </Suspense>
         </ReadRow>
@@ -121,6 +121,44 @@ const ProtocolReadActions: FC<ProtocolReadActionsProps> = ({ query, protocol, la
   const readQuery = useSuspenseQuery(query);
   return <ProtocolActions protocol={protocol} label={label} read={readQuery.data} name={name} />;
 };
+
+interface PendingProtocolActionsProps {
+  protocol: ReadProtocol;
+  name: GatewayName | null;
+}
+
+/**
+ * A protocol's buttons as they will be, taking no presses, while its connection is asked for: one for the hostname and
+ * one for its address when the gateway's name has both, as `variantsOf` makes them. Without a name, the one button is
+ * labelled by the URL's host, which isn't known yet: a button-sized placeholder holds its place.
+ */
+const PendingProtocolActions: FC<PendingProtocolActionsProps> = ({ protocol, name }) => {
+  if (!name) {
+    return (
+      <ReadRowActions aria-hidden="true" inert>
+        <Skeleton className="h-6 w-36 rounded-md" />
+      </ReadRowActions>
+    );
+  }
+  const labels = pendingLabelsOf(name);
+  return (
+    <ReadRowActions aria-hidden="true" inert>
+      {labels.map(label => (
+        <Button key={label} variant="outline" size="sm" disabled>
+          <VariantButtonContent label={label}>
+            {protocol === 'webrtc' ? <KeyIcon /> : <CopyIcon />}
+          </VariantButtonContent>
+        </Button>
+      ))}
+    </ReadRowActions>
+  );
+};
+
+/** The variants' labels the gateway's name implies, before its URL is known. */
+function pendingLabelsOf(name: GatewayName): string[] {
+  if (name.address === null) return [name.hostname];
+  return ['Hostname', name.address];
+}
 
 /** A protocol the gateway gave a connection for. */
 type ReadConnection = ProtocolReadable;
@@ -209,19 +247,22 @@ function withToken(url: string, token: string | undefined): string {
 }
 
 interface VariantButtonContentProps {
-  variant: Variant;
+  /** The variant's label: `Hostname`, or the address it is at. */
+  label: string;
+  /** Whether its certificate won't match, which it warns of. */
+  mismatched?: boolean;
   /** The icon at the end: what pressing it does. */
-  action: ReactNode;
+  children: ReactNode;
 }
 
 /** A variant's face: a globe for the hostname, its address otherwise, and a warning if its certificate won't match. */
-const VariantButtonContent: FC<VariantButtonContentProps> = ({ variant, action }) => {
+const VariantButtonContent: FC<VariantButtonContentProps> = ({ label, mismatched = false, children }) => {
   return (
     <>
-      {variant.label === 'Hostname' ? <GlobeSimpleIcon /> : null}
-      <span className={variant.label === 'Hostname' ? undefined : 'font-mono'}>{variant.label}</span>
-      {variant.mismatched && <WarningIcon className="text-custom-warning" />}
-      {action}
+      {label === 'Hostname' ? <GlobeSimpleIcon /> : null}
+      <span className={label === 'Hostname' ? undefined : 'font-mono'}>{label}</span>
+      {mismatched && <WarningIcon className="text-custom-warning" />}
+      {children}
     </>
   );
 };
@@ -272,7 +313,9 @@ const CopyUrlButton: FC<CopyUrlButtonProps> = ({ protocol, variant, read }) => {
           />
         }
       >
-        <VariantButtonContent variant={variant} action={copied ? <CheckIcon /> : <CopyIcon />} />
+        <VariantButtonContent label={variant.label} mismatched={variant.mismatched}>
+          {copied ? <CheckIcon /> : <CopyIcon />}
+        </VariantButtonContent>
       </TooltipTrigger>
       <VariantTip variant={variant} howTo={protocolHowTo[protocol]}>
         {copied ? 'Copied.' : 'Copies a URL that plays as it is.'}
@@ -294,7 +337,9 @@ const WhepDialog: FC<WhepDialogProps> = ({ label, variant, read }) => {
     <Dialog>
       <Tooltip>
         <TooltipTrigger render={<DialogTrigger render={<Button variant="outline" size="sm" />} />}>
-          <VariantButtonContent variant={variant} action={<KeyIcon />} />
+          <VariantButtonContent label={variant.label} mismatched={variant.mismatched}>
+            <KeyIcon />
+          </VariantButtonContent>
         </TooltipTrigger>
         <VariantTip variant={variant} howTo={protocolHowTo.webrtc}>
           Shows the endpoint and token to copy.

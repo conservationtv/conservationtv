@@ -61,6 +61,8 @@ export const OverviewBroadcastActions: FC<SignalBroadcastPartProps> = ({ broadca
 export const OverviewBroadcastShow: FC<SignalBroadcastPartProps> = ({ broadcast }) => {
   if (!broadcast.showId) return null;
   return (
+    // Its own boundary: a broadcast that picks up a show on the topology's poll holds its card's place while the show
+    // loads, rather than the whole map's.
     <Suspense fallback={<Skeleton className="aspect-video w-full rounded-md" />}>
       <ShowLineupDrag showId={broadcast.showId}>
         <div className="flex flex-col gap-2 whitespace-normal">

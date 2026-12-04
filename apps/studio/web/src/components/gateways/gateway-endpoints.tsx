@@ -1,12 +1,12 @@
 import { Suspense, type FC } from 'react';
 import { useSuspenseQuery } from '@tanstack/react-query';
-import { Skeleton } from '@conservationtv/ui/components/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@conservationtv/ui/components/table';
 
 import { protocolLabelOf } from '@/components/gateways/gateways';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { formatDateTime, formatRelative } from '@/lib/format';
 import { gatewayEndpointListQueryOptions } from '@/queries/gateways';
+import { PendingNote } from '@/components/common/pending-note';
 
 export interface GatewayEndpointsProps {
   gatewayId: string;
@@ -19,7 +19,7 @@ export interface GatewayEndpointsProps {
  */
 export const GatewayEndpoints: FC<GatewayEndpointsProps> = ({ gatewayId }) => {
   return (
-    <Suspense fallback={<Skeleton className="h-24 w-full" />}>
+    <Suspense fallback={<PendingNote className="text-custom-12">Reading where it’s registered…</PendingNote>}>
       <EndpointTable gatewayId={gatewayId} />
     </Suspense>
   );

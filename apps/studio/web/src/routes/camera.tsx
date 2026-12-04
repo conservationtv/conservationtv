@@ -1,4 +1,4 @@
-import { type FC, type ReactNode } from 'react';
+import { Suspense, type FC, type ReactNode } from 'react';
 import { useSuspenseQueries } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { ArrowsOutIcon, VideoCameraIcon } from '@phosphor-icons/react';
@@ -43,6 +43,7 @@ import {
   SectionHeading,
   SectionTitle
 } from '@/components/common/page';
+import { PageLoading } from '@/components/common/page-loading';
 import { DeviceAddresses } from '@/components/devices/device-addresses';
 import { networkNameOf } from '@/components/devices/devices';
 import { EditDeviceDialog } from '@/components/devices/edit-device-dialog';
@@ -65,7 +66,24 @@ export const meta: Route.MetaFunction = () => [{ title: 'Camera · conservation.
  * page has usually loaded already.
  */
 const CameraRoute: FC<Route.ComponentProps> = ({ params }) => {
-  const { cameraId } = params;
+  return (
+    <Page>
+      <BackLink to=".." relative="path">
+        Cameras
+      </BackLink>
+      <Suspense fallback={<PageLoading />}>
+        <CameraView cameraId={params.cameraId} />
+      </Suspense>
+    </Page>
+  );
+};
+
+interface CameraViewProps {
+  cameraId: string;
+}
+
+/** The camera, under the page's way back: its picture and controls, what it is, and managing it; or that it is gone. */
+const CameraView: FC<CameraViewProps> = ({ cameraId }) => {
   const organisationId = useOrganisationId();
   const [cameraQuery, networksQuery, streamsQuery] = useSuspenseQueries({
     queries: [
@@ -88,10 +106,7 @@ const CameraRoute: FC<Route.ComponentProps> = ({ params }) => {
   const streams = streamsQuery.data;
   const first = streams[0];
   return (
-    <Page>
-      <BackLink to=".." relative="path">
-        Cameras
-      </BackLink>
+    <>
       <PageHeader className="-mt-4">
         <PageHeading>
           <div className="flex min-w-0 items-center gap-3">
@@ -137,7 +152,7 @@ const CameraRoute: FC<Route.ComponentProps> = ({ params }) => {
         <DeviceAddresses deviceId={camera.id} />
       </Section>
       <CameraManagement camera={camera} name={name} networks={networksQuery.data} />
-    </Page>
+    </>
   );
 };
 
@@ -146,20 +161,15 @@ export default CameraRoute;
 /** In place of a camera that isn't in the organisation: deleted, or never there. */
 const CameraNotFound: FC = () => {
   return (
-    <Page>
-      <BackLink to=".." relative="path">
-        Cameras
-      </BackLink>
-      <Empty className="border">
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <VideoCameraIcon />
-          </EmptyMedia>
-          <EmptyTitle>Camera not found</EmptyTitle>
-          <EmptyDescription>It may have been deleted, or it belongs to another organisation.</EmptyDescription>
-        </EmptyHeader>
-      </Empty>
-    </Page>
+    <Empty className="border">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <VideoCameraIcon />
+        </EmptyMedia>
+        <EmptyTitle>Camera not found</EmptyTitle>
+        <EmptyDescription>It may have been deleted, or it belongs to another organisation.</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
   );
 };
 
