@@ -240,8 +240,9 @@ Each step ships alone and leaves the system working. Branch `changebyjames/signa
      browser's copy of the planner is deleted.
    - Done: which gateway a publisher going live is sent to, and which delivery a reader is given, are rules
      (`route.ingest`, `route.delivery`), the same ones the plan's reader routes are said by (`route.reader`).
+   - Done: the delivery onward that going live on site adds is a rule too (`delivery.onward`).
    - Left: `organisations.streams.connect` (`publish`) still makes a pushed stream's chain when someone goes live.
-     It is a press, and audited, but the onward hop it adds is still its own code (`src/gateways/publish.ts`).
+     It is a press, and audited, and every choice in it is now a rule; what is left is that it writes at all.
    - Left: one liveness. `live`, a subject's state and `failing` are still three answers.
 4. **Not started. Collapse the tables and operations.** Previews, then forwards, become deliveries of a programme;
    one `connect` per leg; gateways get a typed reference. Old operation versions kept as shims where frozen. This is
@@ -291,7 +292,7 @@ export type CopyCarrierOutput = rule.output<typeof CopyCarrierRule>;
 The rules today (`src/plan/rules.ts`, and `agent.serve` in `@conservationtv/duties`): `carrier`, `carrier.pinned`,
 `carrier.copy`, `carrier.origin`, `held`, `observer`, `reasons.place`, `reasons.feed`, `reasons.origin`,
 `reasons.programme`, `delivery.defaults`, `route.delivery`, `route.ingest`, `route.reader`, `agent.duty`,
-`agent.serve`. Still to become rules: the onward hop made when a publisher goes live, and, on the agent, which
+`agent.serve`, `delivery.onward`. Still to become a rule: on the agent, which
 mechanism carries a leg.
 
 ## 5. To decide

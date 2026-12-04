@@ -6,6 +6,7 @@ import { useDevice } from '../middleware/device.ts';
 import { usePrincipal, useUser } from '../middleware/principal.ts';
 import { selectRegisteredProtocols } from '../services/gateway-endpoints.ts';
 import { getStreamKey, requireOwnStream, requirePublisher, selectBrowserUser } from '../services/publishing.ts';
+import { OnwardDeliveryRule } from '../plan/rules.ts';
 import { checkExposureGateway } from '../topology/exposures.ts';
 import type { Settings } from '../topology/settings.ts';
 import { chooseIngest, type IngestCandidate } from './delivery.ts';
@@ -182,10 +183,12 @@ async function ensureChain(organisationId: string, streamId: string, gateway: In
   const ingestId = existing ?? (await insertExposure(organisationId, streamId, gatewayId, null));
   const read = await selectGateway(organisationId, gatewayId);
   const provider = gatewayProvider(gatewayId, read.kind);
-  const republished = gatewayId !== ONWARD_GATEWAY && provider.onward && gateway.networkId !== null;
-  const onward = republished && !(await hasOnward(streamId, ONWARD_GATEWAY, ingestId));
-  if (onward) await insertExposure(organisationId, streamId, ONWARD_GATEWAY, ingestId);
-  return { ingestId, made: existing === undefined || onward, gateway: read };
+  // Whether it also gets a delivery onward is a rule (`delivery.onward`, src/plan/rules.ts).
+  const onSite = provider.onward && gateway.networkId !== null;
+  const fedAlready = await hasOnward(streamId, ONWARD_GATEWAY, ingestId);
+  const onward = OnwardDeliveryRule({ gatewayId, onSite, fedAlready });
+  if (onward !== null) await insertExposure(organisationId, streamId, onward.gatewayId, ingestId);
+  return { ingestId, made: existing === undefined || onward !== null, gateway: read };
 }
 
 /** A new exposure of the stream, unpinned: the system decides who sends it. */

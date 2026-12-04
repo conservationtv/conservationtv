@@ -320,6 +320,28 @@ export type DeliveryDefaultsOutput = rule.output<typeof DeliveryDefaultsRule>;
 /** The gateway on the internet a reader or a publisher is sent to before any other. */
 const PREFERRED_INTERNET_GATEWAY = 'conservationtv';
 
+export const OnwardDeliveryRule = rule({
+  id: 'delivery.onward',
+  title: 'Whether going live somewhere adds a delivery onward',
+  description:
+    'A publisher who goes live at a gateway on site (one an agent runs on a network) is watched from conservation.tv, so the stream also gets a delivery there, fed by the one on site, which that gateway’s agent sends on. Not when it has one already, nor when it goes live at conservation.tv itself or at any gateway off site, where nothing is placed to send it on.',
+  input: z.object({
+    gatewayId: z.string().describe('The gateway the publisher goes live at.'),
+    onSite: z.boolean().describe('Whether an agent runs it on a network.'),
+    fedAlready: z.boolean().describe('Whether the stream already has a delivery onward fed by this one.')
+  }),
+  output: z
+    .object({ gatewayId: z.string().describe('The gateway the delivery onward is at.') })
+    .nullable()
+    .describe('The delivery to add, fed by the one gone live at: null for none.'),
+  run: ({ gatewayId, onSite, fedAlready }) => {
+    if (gatewayId === PREFERRED_INTERNET_GATEWAY || !onSite || fedAlready) return null;
+    return { gatewayId: PREFERRED_INTERNET_GATEWAY };
+  }
+});
+export type OnwardDeliveryInput = rule.input<typeof OnwardDeliveryRule>;
+export type OnwardDeliveryOutput = rule.output<typeof OnwardDeliveryRule>;
+
 /** Where a gateway is, as reaching it is decided. */
 interface Placed {
   gatewayId: string;
@@ -535,6 +557,7 @@ export const PLAN_RULES = [
   OriginReasonsRule,
   ProgrammeReasonsRule,
   DeliveryDefaultsRule,
+  OnwardDeliveryRule,
   ChooseDeliveryRule,
   ChooseIngestRule,
   ReaderRouteRule,

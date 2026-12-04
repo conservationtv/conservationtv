@@ -2,7 +2,7 @@ import { catalogue, recording, rule, RuleError } from '@conservationtv/rules';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { plan } from '../../src/plan/plan.ts';
-import { CopyCarrierRule, HeldRule, PLAN_RULES } from '../../src/plan/rules.ts';
+import { CopyCarrierRule, HeldRule, OnwardDeliveryRule, PLAN_RULES } from '../../src/plan/rules.ts';
 import { cameraStream, conservationtv, delivery, facts, hideAgent, hideGateway } from './fixtures.ts';
 
 const DoubleRule = rule({
@@ -85,5 +85,18 @@ describe('the plan’s rules', () => {
     const { legs } = plan(facts({ streams: [cameraStream('hide', [site])] }));
     const listed = new Set(catalogue(PLAN_RULES).map(entry => entry.id));
     for (const decision of legs.flatMap(leg => leg.decisions)) expect(listed.has(decision.rule)).toBe(true);
+  });
+});
+
+describe('delivery.onward', () => {
+  it('adds a delivery at conservation.tv for a publisher going live on site, once', () => {
+    const live = { gatewayId: 'gateway-hide', onSite: true, fedAlready: false };
+    expect(OnwardDeliveryRule(live)).toEqual({ gatewayId: 'conservationtv' });
+    expect(OnwardDeliveryRule({ ...live, fedAlready: true })).toBeNull();
+  });
+
+  it('adds none off site, or at conservation.tv itself', () => {
+    expect(OnwardDeliveryRule({ gatewayId: 'relay', onSite: false, fedAlready: false })).toBeNull();
+    expect(OnwardDeliveryRule({ gatewayId: 'conservationtv', onSite: true, fedAlready: false })).toBeNull();
   });
 });
