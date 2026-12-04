@@ -257,6 +257,19 @@ export const NAMED_SCENARIOS: Scenario[] = [
     }
   ),
   scenario(
+    'backpack-relay',
+    'A backpack through a relay',
+    'A pushed stream delivered only to a hosted relay, which holds it alone: its Connect tab gives the relay’s own addresses, an output reads it from the relay, and no browser can play it.',
+    {
+      networks: 1,
+      camerasPerNetwork: [2, 2],
+      gatewaysPerNetwork: [1, 1],
+      relays: 1,
+      pushedStreams: 2,
+      operating: { pushedLive: 1 }
+    }
+  ),
+  scenario(
     'empty-slots',
     'Fewer cameras than slots',
     'A six-slot show on a site with two cameras: the layout keeps its shape and four slots show the empty card.',

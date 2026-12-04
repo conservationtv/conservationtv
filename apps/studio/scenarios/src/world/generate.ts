@@ -603,6 +603,39 @@ function pushedDeliveriesOf(build: Build, rng: Rng, created: Date, throughGatewa
   return byId(exposures);
 }
 
+/** A hosted relay on the internet, which holds one stream: no agent runs it, and it has no certificate of its own. */
+function addRelay(build: Build, index: number): GatewayRow {
+  const rng = build.root.child('relay-gateway', index);
+  const created = after(rng, build.orgCreated);
+  const relay: GatewayRow = {
+    id: rng.uuid(created),
+    builtin: false,
+    name: index === 0 ? 'Backpack relay' : `Backpack relay ${index + 1}`,
+    kind: 'irlrelays',
+    networkId: null,
+    settings: {},
+    createdAt: created.toISOString(),
+    tls: null
+  };
+  build.gateways.push(relay);
+  return relay;
+}
+
+/** A pushed stream's one delivery to a relay that holds it alone: what feeds nothing on, and nothing else feeds. */
+function relayedDeliveryOf(rng: Rng, created: Date, relay: GatewayRow): StreamRow['exposures'] {
+  const deliveryCreated = after(rng.child('relayed'), created);
+  return [
+    {
+      params: {},
+      id: rng.child('relayed').uuid(deliveryCreated),
+      createdAt: deliveryCreated.toISOString(),
+      gatewayId: relay.id,
+      publisherDeviceId: null,
+      upstreamExposureId: null
+    }
+  ];
+}
+
 /** A stream no camera feeds, made at `created`, with the deliveries publishing it made. */
 function pushedStreamOf(build: Build, rng: Rng, name: string, created: Date, throughGateway: number): StreamRow {
   return {
@@ -627,12 +660,15 @@ interface Pushed {
  * Pushed streams: the spec's shared ones (mostly an encoder's, into a gateway), and each one someone who may publish
  * made by going live from a phone or a computer (mostly by MoQ, straight to the relay), keyed by who and which device.
  */
-function pushedStreamsOf(build: Build, members: MemberRow[]): Pushed {
+function pushedStreamsOf(build: Build, members: MemberRow[], relays: GatewayRow[]): Pushed {
   const streams: StreamRow[] = [];
   const sharedStreams: string[] = [];
   for (let p = 0; p < build.spec.pushedStreams; p++) {
     const rng = build.root.child('pushed-stream', p);
     const stream = pushedStreamOf(build, rng, build.names.pushed(p), after(rng, build.orgCreated), 0.7);
+    // Each relay holds one of the first shared streams, which goes nowhere else.
+    const relay = relays[p];
+    if (relay !== undefined) stream.exposures = relayedDeliveryOf(rng, new Date(stream.createdAt), relay);
     streams.push(stream);
     sharedStreams.push(stream.id);
   }
@@ -1016,7 +1052,8 @@ export function generateWorld(spec: WorldSpec): World {
   for (let n = 0; n < spec.networks; n++) addSite(build, n);
   const cameraStreams = streamsOf(build);
   const { shows, showStreams } = showsOf(build, cameraStreams);
-  const pushed = pushedStreamsOf(build, members);
+  const relays = Array.from({ length: spec.relays }, (_, index) => addRelay(build, index));
+  const pushed = pushedStreamsOf(build, members, relays);
   const streams = withCodes(build, [...cameraStreams, ...pushed.streams]);
   const publishing = publishingOf(build, pushed.streams);
   const sources: ShowSources = {

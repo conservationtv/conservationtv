@@ -23,11 +23,10 @@ import {
   DialogTitle,
   DialogTrigger
 } from '@conservationtv/ui/components/dialog';
-import { FieldGroup } from '@conservationtv/ui/components/field';
+import { FieldDescription, FieldGroup } from '@conservationtv/ui/components/field';
 import { NativeSelectOptGroup, NativeSelectOption } from '@conservationtv/ui/components/native-select';
 
 import { FormError } from '@/components/common/form-error';
-import { isRelayGateway } from '@/components/gateways/gateways';
 import { PublisherOptions } from '@/components/streams/publisher-options';
 import {
   gatewayGroups,
@@ -40,12 +39,15 @@ import { ExposureFeedSchema, ExposureSchema, type ExposureFeedInput, type Exposu
 import { SelectField } from '@/forms/select-field';
 import { useDialog } from '@/hooks/use-dialog';
 import { useOrganisationId } from '@/hooks/use-organisation';
+import { conflictAs } from '@/lib/conflict';
+import { holdsOne, type GatewayRecords } from '@/queries/plan';
 import { useCreateExposure, useDeleteExposure, useUpdateExposure } from '@/queries/streams';
 
 // Adding, changing and removing a stream's deliveries: its exposures, each to one gateway, fed by its source or by
 // another of its exposures, carrying the picture its source gives. A delivery stays at the gateway it was made at: to
-// go somewhere else, it is removed and another added. A relay holds only what is published to it, named where the
-// stream's encoder is set up, so it is neither chosen here nor feeds anything. The API checks the chain (no loops,
+// go somewhere else, it is removed and another added. A gateway that holds one signal (the plan's `capacity`, as a
+// hosted relay is) takes only what is published to it from outside, so it is offered to a stream with no source of its
+// own, with nothing to choose about what feeds it or who sends it, and feeds nothing on. The API checks the chain (no loops,
 // nothing removed from under what depends on it) and its refusals show in place.
 
 /** What a delivery's form chooses from: the stream, the gateways it can go to, and the devices that can send it. */
@@ -56,15 +58,33 @@ export interface ExposureChoices {
   devices: Device[];
   /** The source device's name, for "fed by". */
   sourceName: string | undefined;
+  /** Each gateway as the plan reads it (queries/plan.ts), by ID: what it takes, and whether it holds one signal. */
+  records: GatewayRecords;
 }
 
 /**
- * The exposures one may be fed by: the stream's others that would not loop (`upstreamChoices`), except any at a relay,
- * which is where a stream arrives and feeds nothing on.
+ * The gateways a new delivery of the stream may go to: those published to at all, and one that holds one signal only
+ * for a stream with no source of its own.
  */
-function feedersOf({ stream, gateways }: ExposureChoices, exposureId: string | undefined): StreamExposure[] {
-  const relayIds = new Set(gateways.filter(isRelayGateway).map(gateway => gateway.id));
-  return upstreamChoices(stream, exposureId).filter(upstream => !relayIds.has(upstream.gatewayId));
+function destinationsOf({ stream, gateways, records }: ExposureChoices): ListedGateway[] {
+  const pushed = stream.sourceDeviceId === null;
+  return gateways.filter(gateway => {
+    const record = records.get(gateway.id);
+    if (record === undefined || record.accepts.length === 0) return false;
+    return record.capacity === 'many' || pushed;
+  });
+}
+
+/** Why the API refuses a gateway that holds one signal (`in_use`), which it says only as a conflict. */
+const GATEWAY_HELD =
+  'That gateway already carries another stream, and carries one at a time: remove that stream’s delivery to it first.';
+
+/**
+ * The exposures one may be fed by: the stream's others that would not loop (`upstreamChoices`), except any at a
+ * gateway that holds one signal, which is where a stream arrives and feeds nothing on.
+ */
+function feedersOf({ stream, records }: ExposureChoices, exposureId: string | undefined): StreamExposure[] {
+  return upstreamChoices(stream, exposureId).filter(upstream => !holdsOne(records, upstream.gatewayId));
 }
 
 export interface AddExposureDialogProps {
@@ -79,10 +99,15 @@ export const AddExposureDialog: FC<AddExposureDialogProps> = ({ choices }) => {
   const form = useForm({
     defaultValues,
     validators: { onSubmit: ExposureSchema },
-    onSubmit: ({ value }) => dialog.mutate({ streamId: choices.stream.id, ...ExposureSchema.parse(value) })
+    onSubmit: ({ value }) => {
+      // Nothing feeds or is pinned to a gateway that holds one signal, whatever the form held before it was chosen.
+      const single = holdsOne(choices.records, value.gatewayId);
+      const chosen = single ? { ...value, upstreamExposureId: '', publisherDeviceId: '' } : value;
+      dialog.mutate({ streamId: choices.stream.id, ...ExposureSchema.parse(chosen) });
+    }
   });
   const dialog = useDialog(create, { onOpen: () => form.reset() });
-  const gateways = choices.gateways.filter(gateway => !isRelayGateway(gateway));
+  const gateways = destinationsOf(choices);
   return (
     <Dialog {...dialog.props}>
       <DialogTrigger render={<Button variant="outline" />}>
@@ -122,13 +147,26 @@ export const AddExposureDialog: FC<AddExposureDialogProps> = ({ choices }) => {
                 </SelectField>
               )}
             </form.Field>
-            <form.Field name="upstreamExposureId">
-              {field => <FedByField field={field} choices={choices} feeders={feedersOf(choices, undefined)} />}
-            </form.Field>
-            <form.Field name="publisherDeviceId">
-              {field => <PublishedByField field={field} devices={choices.devices} />}
-            </form.Field>
-            <FormError error={create.error} />
+            <form.Subscribe selector={state => holdsOne(choices.records, state.values.gatewayId)}>
+              {single =>
+                single ? (
+                  <FieldDescription>
+                    It holds one stream, published to it from outside: what to connect with is on the stream’s Connect
+                    tab once it is added.
+                  </FieldDescription>
+                ) : (
+                  <>
+                    <form.Field name="upstreamExposureId">
+                      {field => <FedByField field={field} choices={choices} feeders={feedersOf(choices, undefined)} />}
+                    </form.Field>
+                    <form.Field name="publisherDeviceId">
+                      {field => <PublishedByField field={field} devices={choices.devices} />}
+                    </form.Field>
+                  </>
+                )
+              }
+            </form.Subscribe>
+            <FormError error={conflictAs(create.error, GATEWAY_HELD)} />
           </FieldGroup>
           <DialogFooter>
             <Button type="submit" loading={create.isPending}>

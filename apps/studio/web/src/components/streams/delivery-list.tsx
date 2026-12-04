@@ -57,7 +57,7 @@ export const DeliveryRow: FC<ComponentProps<typeof Item>> = props => {
 
 export interface DeliverySummaryProps {
   delivery: Delivery;
-  /** Anything more about it, under what feeds it. */
+  /** Anything more about it, under what feeds it: what the plan says of it (LegNote), say. */
   children?: ReactNode;
 }
 
@@ -73,8 +73,8 @@ export const DeliverySummary: FC<DeliverySummaryProps> = ({ delivery, children }
           <StatusLabel status={delivery.status}>{statusLabels[delivery.status]}</StatusLabel>
         </ItemTitle>
         <ItemDescription>
-          Fed by {delivery.fedBy} ·{' '}
-          {delivery.publisher ? `published by ${delivery.publisher}` : 'publisher chosen by the system'}
+          Fed by {delivery.fedBy}
+          {delivery.publisher && ` · pinned to ${delivery.publisher}`}
           {delivery.recorded && ' · has a recorder'}
         </ItemDescription>
         {children}

@@ -1,0 +1,115 @@
+// A world as the plan's facts (apps/studio/api/src/plan/facts.ts), so the plan the mock API answers with is the one
+// the API's own planner makes of the same topology: the planner, its reader routes and each kind's gateway record are
+// imported, never copied, as the status rule and a show's lineup are.
+import { recordOf } from '../../../api/src/gateways/index.ts';
+import type { Facts, GatewayFact, Origin } from '../../../api/src/plan/facts.ts';
+import { plan } from '../../../api/src/plan/plan.ts';
+import { planGateways, routes } from '../../../api/src/plan/routes.ts';
+import { BUILTIN_GATEWAY_ID } from './generate.ts';
+import type { PublishingGetV1Output } from '@conservationtv/studio-sdk/versions';
+import type { World } from './model.ts';
+
+interface Identified {
+  id: string;
+}
+
+interface Dated extends Identified {
+  createdAt: string;
+}
+
+const byId = (a: Identified, b: Identified) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+const oldestFirst = (a: Dated, b: Dated) =>
+  a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : byId(a, b);
+
+/** The world's topology as `loadFacts` reads an organisation's: each list in the order the plan keeps. */
+export function factsOf(world: World, organisationId: string): Facts {
+  const agents = [...world.agents].sort(byId).map(agent => ({
+    id: agent.id,
+    name: agent.device?.name ?? agent.id,
+    networkId: agent.networkId,
+    active: agent.active
+  }));
+  const builtin: GatewayFact = {
+    id: BUILTIN_GATEWAY_ID,
+    name: 'conservation.tv',
+    networkId: null,
+    record: recordOf(BUILTIN_GATEWAY_ID, 'conservationtv', false)
+  };
+  const own = [...world.gateways].sort(byId).map(({ id, name, kind, networkId }): GatewayFact => ({
+    id,
+    name,
+    networkId,
+    // A world's hosted relays are registered with their stats page, as one set up in the studio is.
+    record: recordOf(id, kind, kind === 'irlrelays')
+  }));
+  const enabled = new Set(world.cameras.filter(camera => camera.state === 'enabled').map(camera => camera.id));
+  const streams = [...world.streams].sort(byId).map(stream => {
+    const origin: Origin =
+      stream.sourceDeviceId === null
+        ? { kind: 'publisher' }
+        : { kind: 'camera', deviceId: stream.sourceDeviceId, enabled: enabled.has(stream.sourceDeviceId) };
+    const deliveries = [...stream.exposures].sort(oldestFirst).map(exposure => ({
+      id: exposure.id,
+      gatewayId: exposure.gatewayId,
+      feedDeliveryId: exposure.upstreamExposureId,
+      pinnedDeviceId: exposure.publisherDeviceId
+    }));
+    return { id: stream.id, name: stream.name, origin, deliveries };
+  });
+  const outputs = [...world.outputs].sort(byId).map(output => ({
+    id: output.id,
+    name: output.name,
+    agentId: output.device?.deviceId ?? null,
+    inputGatewayId: output.inputGatewayId,
+    previews: [...output.previews].sort(oldestFirst).map(({ id, gatewayId }) => ({ id, gatewayId })),
+    forwards: [...output.forwards]
+      .sort(oldestFirst)
+      .map(({ id, channelId, enabled: on }) => ({ id, channelId, enabled: on }))
+  }));
+  return { organisationId, agents, gateways: [builtin, ...own], streams, outputs };
+}
+
+/** The organisation's plan, as `organisations.plan.get` answers it. */
+export function planOf(world: World, organisationId: string) {
+  const facts = factsOf(world, organisationId);
+  return { ...plan(facts), routes: routes(facts), gateways: planGateways(facts) };
+}
+
+/** A value that is plainly not a real secret, the same each time for the same delivery. */
+const sample = (what: string, id: string) => `scenario-${what}-${id.slice(0, 8)}`;
+
+/**
+ * What an encoder publishes a pushed stream's delivery with, as `organisations.streams.exposures.publishing.get`
+ * answers it: undefined for a delivery the world has not, or of a stream with a source of its own. Which gateways take
+ * encoders and how each admits one are the gateway's record's; the addresses and the key are made up, and say so.
+ */
+export function publishingOf(world: World, streamId: string, exposureId: string): PublishingGetV1Output | undefined {
+  const stream = world.streams.find(candidate => candidate.id === streamId);
+  const exposure = stream?.exposures.find(candidate => candidate.id === exposureId);
+  if (stream === undefined || exposure === undefined || stream.sourceDeviceId !== null) return undefined;
+  const { gatewayId } = exposure;
+  const gateway = world.gateways.find(candidate => candidate.id === gatewayId);
+  const publishing = { exposureId, gatewayId, keyCreatedAt: stream.createdAt };
+  // The built-in gateway is published to only from the studio.
+  if (gateway === undefined) return { ...publishing, encoders: false, admission: 'streamKey', key: null, servers: [] };
+  const host = gateway.tls?.hostname ?? 'relay.example';
+  if (gateway.kind === 'irlrelays') {
+    const servers: PublishingGetV1Output['servers'] = [
+      { protocol: 'srt', url: `srt://${host}:4000?streamid=${sample('publish', gatewayId)}`, fields: [] },
+      { protocol: 'rtmp', url: `rtmp://${host}/live/${sample('publish', gatewayId)}`, fields: [] }
+    ];
+    return { ...publishing, encoders: true, admission: 'own', key: null, servers };
+  }
+  const key = sample('key', streamId);
+  const servers: PublishingGetV1Output['servers'] = [
+    {
+      protocol: 'rtmps',
+      url: `rtmps://${host}/${exposureId}/live`,
+      fields: [
+        { name: 'server', label: 'Server', value: `rtmps://${host}/${exposureId}`, secret: false },
+        { name: 'key', label: 'Stream key', value: `live?key=${key}`, secret: true }
+      ]
+    }
+  ];
+  return { ...publishing, encoders: true, admission: 'streamKey', key, servers };
+}

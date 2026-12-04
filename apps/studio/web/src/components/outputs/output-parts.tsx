@@ -1,3 +1,4 @@
+import { useSuspenseQuery } from '@tanstack/react-query';
 import type { FC } from 'react';
 import { Link } from 'react-router';
 import { BroadcastIcon, CloudIcon, HardDrivesIcon, PlusIcon, TwitchLogoIcon } from '@phosphor-icons/react';
@@ -25,7 +26,7 @@ import {
 import { Switch } from '@conservationtv/ui/components/switch';
 
 import { FormError } from '@/components/common/form-error';
-import { isRelayGateway, type ListedGateway } from '@/components/gateways/gateways';
+import type { ListedGateway } from '@/components/gateways/gateways';
 import { conflictAs } from '@/lib/conflict';
 import type { ForwardPart, PreviewPart } from '@/components/outputs/output-detail';
 import { useDialog } from '@/hooks/use-dialog';
@@ -41,6 +42,7 @@ import {
   useDeletePreview,
   useUpdateForward
 } from '@/queries/outputs';
+import { gatewayRecordsOf, holdsOne, planQueryOptions } from '@/queries/plan';
 
 // What an administrator changes about where an output goes: the channels it is forwarded to, each on or off; the
 // channels whose chat controls it; the gateways it is previewed at; and whether OBS records it. Each is a control to
@@ -250,13 +252,14 @@ export interface AddPreviewMenuProps {
 
 /**
  * Previews the output at a gateway it isn't previewed at yet: conservation.tv, or one of the organisation's own that
- * takes previews, which an IRLrelays relay does not.
+ * takes previews, which one that holds a single signal (the plan's `capacity`) does not.
  */
 export const AddPreviewMenu: FC<AddPreviewMenuProps> = ({ output, gateways }) => {
   const organisationId = useOrganisationId();
   const create = useCreatePreview(organisationId);
-  // A relay takes no previews: its one place is a stream's, and nobody could watch one there in the browser.
-  const previewable = gateways.filter(gateway => !isRelayGateway(gateway));
+  const recordsQuery = useSuspenseQuery({ ...planQueryOptions(organisationId), select: gatewayRecordsOf });
+  // A gateway that holds one signal takes no previews: its one place is a stream's.
+  const previewable = gateways.filter(gateway => !holdsOne(recordsQuery.data, gateway.id));
   const available = previewable.filter(gateway => !output.previews.some(preview => preview.gatewayId === gateway.id));
   return (
     <div className="flex items-center gap-3">

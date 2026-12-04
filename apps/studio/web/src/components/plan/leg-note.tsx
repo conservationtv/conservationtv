@@ -1,0 +1,36 @@
+import type { FC } from 'react';
+import { WarningIcon } from '@phosphor-icons/react';
+
+import { carrierText, observerText, reasonText, type PlanNames } from '@/components/plan/words';
+import type { Leg } from '@/queries/plan';
+
+export interface LegNoteProps {
+  /** The leg the plan has for this delivery: undefined for one the plan has not caught up with. */
+  leg: Leg | undefined;
+  names: PlanNames;
+}
+
+/**
+ * What the plan says of one delivery, under its row: who carries it and who watches it, or, for one the topology
+ * stops, each reason why. Nothing here is observed: how it is doing is its status, beside its name.
+ */
+export const LegNote: FC<LegNoteProps> = ({ leg, names }) => {
+  if (leg === undefined) return null;
+  if (leg.runs) {
+    return (
+      <p className="text-custom-12 text-muted-foreground first-letter:uppercase">
+        {carrierText(leg, names)} · {observerText(leg, names)}
+      </p>
+    );
+  }
+  return (
+    <ul className="flex flex-col gap-0.5 text-custom-12 text-destructive">
+      {leg.reasons.map(reason => (
+        <li key={`${reason.code}:${reason.about}`} className="flex items-start gap-1.5">
+          <WarningIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          <span>Cannot run: {reasonText(reason, names)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+};

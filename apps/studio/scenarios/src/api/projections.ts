@@ -22,6 +22,8 @@ import {
   type OrganisationGetV1Output,
   type OrganisationListV1Output,
   type OutputListV2Output,
+  type PlanGetV1Output,
+  type PublishingGetV1Output,
   type ShowGetV2Output,
   type ShowListV2Output,
   type StateListV2Output,
@@ -50,6 +52,7 @@ import { withStreamRenditions } from '../../../api/src/topology/renditions.ts';
 import { BUILTIN_GATEWAY_ID } from '../world/generate.ts';
 import { queryMetrics } from '../world/metrics.ts';
 import { focusOrganisation, type World } from '../world/model.ts';
+import { planOf, publishingOf } from '../world/plan.ts';
 import { placedStreamsOf, showFactsOf, unreachableOf, type ShowSources } from '../world/shows.ts';
 
 // Each operation the mock API answers, as a selection from the world: `<operation ID>@<version>` to what the API's
@@ -97,6 +100,8 @@ export type ProjectedResponse =
   | OrganisationGetV1Output
   | OrganisationListV1Output
   | OutputListV2Output
+  | PlanGetV1Output
+  | PublishingGetV1Output
   | ShowGetV2Output
   | ShowListV2Output
   | StateListV2Output
@@ -320,6 +325,12 @@ export const PROJECTIONS = new Map(
       return { endpoints: world.endpoints[gatewayId] ?? [] };
     },
     'organisations.streams.list@2': (call): StreamListV2Output => ({ streams: scope(call).streams }),
+    'organisations.streams.exposures.publishing.get@1': (call): PublishingGetV1Output => {
+      const { streamId = '', exposureId = '' } = call.params;
+      const publishing = publishingOf(scope(call), streamId, exposureId);
+      if (publishing === undefined) throw notFound('delivery');
+      return publishing;
+    },
     'organisations.streams.live.list@1': (call): LiveListV1Output => liveOf(scope(call)),
     'organisations.shows.list@2': (call): ShowListV2Output => ({ shows: scope(call).shows }),
     'organisations.shows.get@2': (call): ShowGetV2Output => showOf(scope(call), call.params.showId ?? ''),
@@ -344,6 +355,7 @@ export const PROJECTIONS = new Map(
       return queryMetrics(scope(call), body.data);
     },
     'organisations.topology.get@2': (call): TopologyGetV2Output => topologyOf(scope(call)),
+    'organisations.plan.get@1': (call): PlanGetV1Output => planOf(scope(call), call.params.id ?? ''),
     'organisations.status.get@1': (call): StatusGetV1Output => statusOf(scope(call)),
     'organisations.browser.ensure@1': unsimulated,
     'organisations.cameras.control.connect@1': unsimulated,
