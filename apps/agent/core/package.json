@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./binaries": "./src/binaries/variants.ts",
     "./openapi.json": "./contracts/openapi.json"
   },
   "scripts": {

@@ -2,7 +2,7 @@ name: release
 
 # One version for everything: publishing a GitHub release `vX.Y.Z` (from a commit on main that `pnpm release:prepare`
 # prepared; see tools/release/release.ts) checks every API's contracts against their snapshots, then publishes the
-# `ctv` CLI to npm and the agent image to GHCR at that version, and adds the contract changes to the release's notes.
+# `ctv` CLI to npm and each variant of the agent image to GHCR at that version, and adds the contract changes to the release's notes.
 # Each publishing job can be re-run alone: one that already published its version skips it.
 on:
   release:
@@ -105,9 +105,19 @@ jobs:
           fi
           npm publish --access public
 
-  agent-image:
+  # The agent image, one per variant: which binaries it carries in its cache (apps/agent/docker/Dockerfile). Each
+  # variant's platforms are built on a runner of their own architecture, with nothing emulated, and pushed by digest
+  # alone, each with its SBOM and provenance; agent-image then puts each variant's platforms under its tags and signs it.
+  agent-image-platform:
     needs: verify
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        variant: [lite, publisher, heavy]
+        platform:
+          - { name: linux/amd64, arch: amd64, runner: ubuntu-24.04 }
+          # The Raspberry Pis.
+          - { name: linux/arm64, arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.platform.runner }}
     permissions:
       contents: read
       packages: write
@@ -117,33 +127,104 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ env.TAG }}
-      # arm64 for the Raspberry Pis, built under emulation.
-      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      # X.Y.Z, X.Y, X and latest.
+      # The image's labels: its source, revision and version, and which variant it is.
       - id: meta
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.IMAGE }}
-          flavor: latest=true
-          tags: |
-            type=semver,pattern={{version}},value=${{ env.TAG }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ env.TAG }}
-            type=semver,pattern={{major}},value=${{ env.TAG }}
+          tags: type=semver,pattern={{version}},value=${{ env.TAG }}
           labels: |
-            org.opencontainers.image.title=conservation.tv agent
-      - uses: docker/build-push-action@v6
+            org.opencontainers.image.title=conservation.tv agent (${{ matrix.variant }})
+            tv.conservation.agent.variant=${{ matrix.variant }}
+      - id: build
+        uses: docker/build-push-action@v6
         with:
           context: .
           file: apps/agent/docker/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          platforms: ${{ matrix.platform.name }}
+          build-args: VARIANT=${{ matrix.variant }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          provenance: mode=max
+          sbom: true
+          # A scope per variant and platform, so the jobs running side by side don't overwrite each other's cache.
+          cache-from: type=gha,scope=agent-${{ matrix.variant }}-${{ matrix.platform.arch }}
+          cache-to: type=gha,scope=agent-${{ matrix.variant }}-${{ matrix.platform.arch }},mode=max
+      - name: Keep the digest for agent-image
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/digests"
+          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent-digests-${{ matrix.variant }}-${{ matrix.platform.arch }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  agent-image:
+    needs: agent-image-platform
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        variant: [lite, publisher, heavy]
+    permissions:
+      contents: read
+      packages: write
+      # cosign signs keylessly, with the workflow's identity.
+      id-token: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/agent
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: agent-digests-${{ matrix.variant }}-*
+          path: ${{ runner.temp }}/digests
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # X.Y.Z-<variant>, X.Y-<variant>, X-<variant> and <variant>; lite is also X.Y.Z, X.Y, X and latest, as the
+      # image was before it had variants.
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: latest=false
+          tags: |
+            type=semver,pattern={{version}},value=${{ env.TAG }},suffix=-${{ matrix.variant }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.TAG }},suffix=-${{ matrix.variant }}
+            type=semver,pattern={{major}},value=${{ env.TAG }},suffix=-${{ matrix.variant }}
+            type=raw,value=${{ matrix.variant }}
+            type=semver,pattern={{version}},value=${{ env.TAG }},enable=${{ matrix.variant == 'lite' }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.TAG }},enable=${{ matrix.variant == 'lite' }}
+            type=semver,pattern={{major}},value=${{ env.TAG }},enable=${{ matrix.variant == 'lite' }}
+            type=raw,value=latest,enable=${{ matrix.variant == 'lite' }}
+      # One manifest list of the platforms' images, with their attestations, under every tag.
+      - id: list
+        name: Tag the variant's platforms together
+        working-directory: ${{ runner.temp }}/digests
+        run: |
+          tags=$(jq -r '.tags | map("--tag " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          # shellcheck disable=SC2046,SC2086
+          docker buildx imagetools create $tags $(printf "$IMAGE@sha256:%s " *)
+          first=$(jq -r '.tags[0]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          echo "digest=$(docker buildx imagetools inspect "$first" --format '{{json .Manifest}}' | jq -r .digest)" >> "$GITHUB_OUTPUT"
+      - uses: sigstore/cosign-installer@v3
+      # The list and each platform's image in it, signed by this workflow's identity, recorded in Rekor's public log.
+      # Verify with: cosign verify --certificate-identity-regexp 'https://github.com/conservationtv/.+/release.yml@.+'
+      #   --certificate-oidc-issuer https://token.actions.githubusercontent.com ghcr.io/conservationtv/agent:<tag>
+      - name: Sign
+        env:
+          DIGEST: ${{ steps.list.outputs.digest }}
+        run: cosign sign --yes --recursive "$IMAGE@$DIGEST"

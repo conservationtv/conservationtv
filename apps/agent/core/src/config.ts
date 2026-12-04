@@ -27,6 +27,11 @@ interface BaseConfiguration {
   /** A directory of the agent's own, where its runtimes keep what they install and run. */
   directory: string;
   /**
+   * A directory of binaries installed ahead of time, such as into the agent's image when it was built
+   * (binaries/variants.ts), which the runtimes look in before downloading one. Read-only to them.
+   */
+  binaryCache?: string;
+  /**
    * The agent's Ed25519 secret key: its 32-byte seed. Its public half is the agent's iroh endpoint id, so this key is
    * the agent's identity and must stay the same across restarts.
    */
