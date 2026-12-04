@@ -1,4 +1,4 @@
-import type { FC } from 'react';
+import type { ComponentProps, FC } from 'react';
 import { useForm } from '@tanstack/react-form';
 import { useSuspenseQueries } from '@tanstack/react-query';
 import { Link, Outlet } from 'react-router';
@@ -40,7 +40,15 @@ import { NativeSelect, NativeSelectOption } from '@conservationtv/ui/components/
 
 import type { Route } from './+types/networks';
 import { FormError } from '@/components/common/form-error';
-import { Page, PageActions, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
+import {
+  BackLink,
+  Page,
+  PageActions,
+  PageDescription,
+  PageHeader,
+  PageHeading,
+  PageTitle
+} from '@/components/common/page';
 import { NameSchema, type NameInput } from '@/forms/schemas';
 import { TextField } from '@/forms/text-field';
 import { useDialog } from '@/hooks/use-dialog';
@@ -72,6 +80,7 @@ const NetworksRoute: FC = () => {
   const networks = networksQuery.data;
   return (
     <Page>
+      <BackLink to="..">Overview</BackLink>
       <PageHeader>
         <PageHeading>
           <PageTitle>Networks</PageTitle>
@@ -140,7 +149,9 @@ const NetworkRow: FC<NetworkRowProps> = ({ network, agents, cameraCount, gateway
       <ItemContent>
         <ItemTitle>{network.name}</ItemTitle>
         <ItemDescription>
-          {counted(cameraCount, 'camera')} · {counted(agents.length, 'agent')} · {counted(gatewayCount, 'gateway')}
+          <CountLink to="../cameras">{counted(cameraCount, 'camera')}</CountLink> ·{' '}
+          <CountLink to="../agents">{counted(agents.length, 'agent')}</CountLink> ·{' '}
+          <CountLink to="../gateways">{counted(gatewayCount, 'gateway')}</CountLink>
         </ItemDescription>
       </ItemContent>
       {administrator && (
@@ -159,6 +170,11 @@ const NetworkRow: FC<NetworkRowProps> = ({ network, agents, cameraCount, gateway
       </ItemFooter>
     </Item>
   );
+};
+
+/** One of a network's counts, opening the organisation's list of that kind of thing: the way to those lists. */
+const CountLink: FC<ComponentProps<typeof Link>> = props => {
+  return <Link className="underline-offset-2 hover:text-foreground hover:underline" {...props} />;
 };
 
 interface ActiveAgentSelectProps {

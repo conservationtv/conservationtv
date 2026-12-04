@@ -147,3 +147,72 @@ export function useConnectTwitch(organisationId: string) {
     }
   });
 }
+
+// A week of the channels' audience: what their platforms said of them, and whether each output's forward to them was
+// connected (`forward:<forwardId>`, @conservationtv/reports). Points are kept indefinitely, and one read returns at
+// most 1000 buckets, so a week is read in quarter hours (672 buckets).
+const FORWARD_CONNECTED = 'forward.connected';
+
+/** How far back a week reads. */
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+/** The buckets it is read in. */
+const WEEK_STEP_SECONDS = 15 * 60;
+/** The most subjects one read asks about (apps/studio/api/src/routes/subjects.ts). */
+const MAX_SUBJECTS = 100;
+
+/** A bucket of a metric series, as `metrics.query` returns it, as far as a week reads it. */
+export interface WeekMetricPoint {
+  at: string;
+  avg: number;
+  max: number;
+  last: number;
+}
+
+/** A metric series, as far as a week reads it: about one subject, from one reporter. */
+export interface WeekMetricSeries {
+  subjectId: string;
+  name: string;
+  points: WeekMetricPoint[];
+}
+
+/** A week's read: the span, in milliseconds, its buckets' seconds, as the API bucketed them, and the series. */
+export interface ChannelWeekRead {
+  from: number;
+  to: number;
+  step: number;
+  series: WeekMetricSeries[];
+}
+
+/**
+ * The last seven days of `channel.live`, `channel.viewers` and `forward.connected` about the given subjects
+ * (`channel:<id>`, `forward:<id>`), in quarter hours, a read per hundred subjects. Read again every five minutes while
+ * shown: a week moves slowly.
+ */
+export const channelWeekQueryOptions = (organisationId: string, subjectIds: string[]) =>
+  queryOptions({
+    queryKey: ['channels', organisationId, 'week', subjectIds] as const,
+    queryFn: async (): Promise<ChannelWeekRead> => {
+      const stepMs = WEEK_STEP_SECONDS * 1000;
+      const to = Date.now();
+      // From a bucket's edge, so the first bucket is a whole one.
+      const from = Math.floor((to - WEEK_MS) / stepMs) * stepMs;
+      const series: WeekMetricSeries[] = [];
+      let step = WEEK_STEP_SECONDS;
+      for (let start = 0; start < subjectIds.length; start += MAX_SUBJECTS) {
+        const result = await api.organisations.subjects.metrics.query.v1({
+          id: organisationId,
+          subjectIds: subjectIds.slice(start, start + MAX_SUBJECTS),
+          names: [CHANNEL_LIVE, CHANNEL_VIEWERS, FORWARD_CONNECTED],
+          from: new Date(from).toISOString(),
+          to: new Date(to).toISOString(),
+          step: WEEK_STEP_SECONDS
+        });
+        if (result instanceof Error) throw result;
+        series.push(...result.series);
+        step = Math.max(step, result.step);
+      }
+      return { from, to, step, series };
+    },
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000
+  });

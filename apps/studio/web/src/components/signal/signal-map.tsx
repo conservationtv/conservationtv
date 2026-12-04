@@ -15,6 +15,8 @@ import {
   type SignalMapContextValue
 } from '@/components/signal/signal-context';
 import { drawing, item, quick, rail, spring } from '@/components/signal/signal-motion';
+import { PRESSABLE, pressable } from '@/components/signal/signal-press';
+import type { SignalThingProps } from '@/components/signal/signal-things';
 
 // The signal path on one screen: columns of nodes side by side, the gateways as rails between them, and the links
 // drawn behind, measured from wherever the nodes rendered. Each is a part to compose.
@@ -273,20 +275,27 @@ export const SignalRail: FC<SignalRailProps> = ({ id, gather, permanent = false,
   );
 };
 
-export interface SignalRailHeadProps {
+export interface SignalRailHeadProps extends SignalThingProps {
   /** What the rail is, said on hover. */
   label: string;
   /** Its icon, level with the columns' headers. */
   children: ReactNode;
 }
 
-/** A rail's head: an icon, and its name on hover. */
-export const SignalRailHead: FC<SignalRailHeadProps> = ({ label, children }) => {
+/**
+ * A rail's head: an icon, and its name on hover. Takes a thing's props (useSignalThing), and is pressable while they
+ * have a click to do.
+ */
+export const SignalRailHead: FC<SignalRailHeadProps> = ({ label, children, onClick, onKeyDown, ...props }) => {
   return (
     <Tooltip>
       <TooltipTrigger
         aria-label={label}
-        className="relative z-10 flex h-[15px] items-center text-muted-foreground hover:text-foreground [&_svg]:size-4"
+        className={cn(
+          'relative z-10 flex h-[15px] items-center rounded-sm text-muted-foreground hover:text-foreground [&_svg]:size-4',
+          onClick && PRESSABLE
+        )}
+        render={<div tabIndex={0} {...props} {...pressable(onClick, onKeyDown)} />}
       >
         {children}
       </TooltipTrigger>

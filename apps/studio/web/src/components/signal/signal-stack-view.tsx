@@ -22,6 +22,7 @@ import {
   SignalNodeFlag,
   SignalNodeIcon
 } from '@/components/signal/signal-node';
+import { SignalPlace } from '@/components/signal/signal-place';
 import { Reveal } from '@/components/signal/signal-presence';
 import {
   SignalList,
@@ -277,7 +278,9 @@ export const SignalStackChannels: FC<SignalStackTierProps> = ({ children }) => {
   return (
     <SignalTier>
       <SignalTierHeader className="px-1">
-        <SignalTierTitle>Channels</SignalTierTitle>
+        <SignalPlace thing={{ kind: 'column', id: 'channels' }}>
+          <SignalTierTitle>Channels</SignalTierTitle>
+        </SignalPlace>
         <div className="ml-auto flex items-center">{children}</div>
       </SignalTierHeader>
       <SignalList>
@@ -294,7 +297,9 @@ export const SignalStackBroadcasts: FC<SignalStackTierProps> = ({ children }) =>
   return (
     <SignalTier>
       <SignalTierHeader className="px-1">
-        <SignalTierTitle>Broadcasts</SignalTierTitle>
+        <SignalPlace thing={{ kind: 'column', id: 'broadcasts' }}>
+          <SignalTierTitle>Broadcasts</SignalTierTitle>
+        </SignalPlace>
         <div className="ml-auto flex items-center">{children}</div>
       </SignalTierHeader>
       <SignalList>
@@ -312,7 +317,9 @@ export const SignalStackSources: FC<SignalStackTierProps> = ({ children }) => {
   return (
     <SignalTier>
       <SignalTierHeader className="px-1">
-        <SignalTierTitle>Sources</SignalTierTitle>
+        <SignalPlace thing={{ kind: 'column', id: 'sources' }}>
+          <SignalTierTitle>Sources</SignalTierTitle>
+        </SignalPlace>
         <div className="ml-auto flex items-center">{children}</div>
       </SignalTierHeader>
       <SignalList>

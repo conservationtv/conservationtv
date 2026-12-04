@@ -539,8 +539,8 @@ once more), replaced by `organisations.streams.key.replace` and removed by `orga
 
 ### From the studio
 
-A member with the right to publish opens **Go live** (one tap from the app bar on a phone, or the sidebar), turns on
-the camera or chooses a screen, and is live. The link, and a pushed stream's encoder settings, show only to those who
+A member with the right to publish opens **Go live** (a button in the organisation overview's header, or the sidebar), turns on the
+camera or chooses a screen, and is live. The link, and a pushed stream's encoder settings, show only to those who
 hold `streamPublisher` or are administrators, as the organisation list says of the signed-in account; anyone else who
 opens the page is told an administrator can let them, on the Members settings. "Go live" makes or reuses their stream for this kind of device
 (`organisations.streams.personal.ensure`: "Ada's phone", "Ada's computer"), not a throwaway.

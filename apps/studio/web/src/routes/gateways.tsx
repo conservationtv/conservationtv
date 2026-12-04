@@ -20,6 +20,7 @@ import {
 
 import type { Route } from './+types/gateways';
 import {
+  BackLink,
   Page,
   PageActions,
   PageDescription,
@@ -72,6 +73,7 @@ const GatewaysRoute: FC = () => {
   const networks = networksQuery.data;
   return (
     <Page>
+      <BackLink to="..">Overview</BackLink>
       <PageHeader>
         <PageHeading>
           <PageTitle>Gateways</PageTitle>

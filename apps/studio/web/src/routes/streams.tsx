@@ -8,7 +8,7 @@ import { Skeleton } from '@conservationtv/ui/components/skeleton';
 import { Tabs, TabsContent } from '@conservationtv/ui/components/tabs';
 
 import type { Route } from './+types/streams';
-import { Page, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
+import { BackLink, Page, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
 import { PageTabsBar, PageTabsList, PageTabsTrigger } from '@/components/common/page-tabs';
 import {
   StreamCard,
@@ -37,6 +37,7 @@ export const meta: Route.MetaFunction = () => [{ title: 'Streams · conservation
 const StreamsRoute: FC = () => {
   return (
     <Page className="max-w-7xl">
+      <BackLink to="..">Overview</BackLink>
       <PageHeader>
         <PageHeading>
           <PageTitle>Streams</PageTitle>

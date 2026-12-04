@@ -1,0 +1,17 @@
+/*
+ * The overview's horizon (overview-page.tsx): nothing here says anything, and none of it moves.
+ */
+
+/* The uplight behind the header: fainter than the sign-in card's, since this page is lived in, not passed through. */
+.overview-glow.brand-glow {
+  --brand-glow-strength: 0.34;
+}
+
+/*
+ * The horizon: the app's own border, across the whole page, thinning out to nothing before it reaches the edges, so it
+ * meets neither the sidebar nor the scrollbar.
+ */
+.overview-horizon {
+  background-color: var(--border);
+  mask-image: linear-gradient(90deg, transparent, rgb(0 0 0 / 1) 14%, rgb(0 0 0 / 1) 86%, transparent);
+}

@@ -1,72 +1,75 @@
 import { Suspense, type FC } from 'react';
 import { useSuspenseQueries } from '@tanstack/react-query';
-import { CheckCircleIcon, CircleIcon, WarningIcon } from '@phosphor-icons/react';
+import { CheckCircleIcon, CircleIcon } from '@phosphor-icons/react';
 import { Link } from 'react-router';
-import { Button } from '@conservationtv/ui/components/button';
-import {
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemMedia,
-  ItemTitle
-} from '@conservationtv/ui/components/item';
+import { Item, ItemContent, ItemGroup, ItemMedia, ItemTitle } from '@conservationtv/ui/components/item';
 import { Skeleton } from '@conservationtv/ui/components/skeleton';
 import { cn } from '@conservationtv/ui/lib/utils';
 
 import type { Route } from './+types/organisation-home';
 import {
-  Page,
-  PageDescription,
+  PageActions,
   PageHeader,
   PageHeading,
-  PageTitle,
   Section,
   SectionDescription,
   SectionHeader,
   SectionHeading,
   SectionTitle
 } from '@/components/common/page';
-import { overviewOf, type Problem, type SetupStep } from '@/components/overview/overview';
+import { OverviewGoLive, OverviewNew } from '@/components/overview/overview-actions';
+import {
+  OverviewHorizon,
+  OverviewPage,
+  OverviewPageBody,
+  OverviewPageHeader,
+  OverviewPageTitle
+} from '@/components/overview/overview-page';
+import { setupOf, type SetupStep } from '@/components/overview/overview';
+import { OverviewChannels } from '@/components/overview/overview-channels';
 import { OverviewSignal } from '@/components/overview/overview-signal';
-import { CTVMoQPreview } from '@/components/streams/ctv-moq-preview';
 import { useOrganisation, useOrganisationId } from '@/hooks/use-organisation';
 import { agentListQueryOptions } from '@/queries/agents';
 import { cameraListQueryOptions } from '@/queries/cameras';
-import { channelListQueryOptions } from '@/queries/channels';
-import { gatewayListQueryOptions } from '@/queries/gateways';
 import { networkListQueryOptions } from '@/queries/networks';
-import { outputListQueryOptions } from '@/queries/outputs';
-import { organisationStatusQueryOptions } from '@/queries/organisations';
 import { streamListQueryOptions } from '@/queries/streams';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Overview · conservation.tv studio' }];
 
-/** How many fed streams the overview previews: each is a connection of its own, so a handful, not all of them. */
-const PREVIEWED_STREAMS = 3;
-
 /**
- * Where an organisation opens: how much of everything it has, what is being fed, and what needs someone to look at it; for
- * an organisation still being set up, the steps to its first stream instead.
+ * Where an organisation opens: its signal, from the cameras to the channels, as the way to everything else; its
+ * channels' weeks under that; and, for an organisation still being set up, the steps to its first stream. Its header
+ * sits above a horizon (overview-page.tsx).
  */
 const OrganisationHomeRoute: FC = () => {
   return (
-    <Page className="max-w-5xl">
-      <PageHeader>
-        <PageHeading>
-          <Suspense fallback={<Skeleton className="h-7 w-48" />}>
-            <OrganisationTitle />
-          </Suspense>
-          <PageDescription>What’s on, what it runs on, and anything that needs looking at.</PageDescription>
-        </PageHeading>
-      </PageHeader>
-      <Suspense fallback={<Skeleton className="h-96 w-full" />}>
-        <OverviewSignal />
-      </Suspense>
-      <Suspense fallback={<Skeleton className="h-64 w-full" />}>
-        <OverviewSections />
-      </Suspense>
-    </Page>
+    <OverviewPage>
+      <OverviewPageHeader>
+        <PageHeader className="items-center">
+          <PageHeading>
+            <Suspense fallback={<Skeleton className="h-8 w-56" />}>
+              <OrganisationTitle />
+            </Suspense>
+          </PageHeading>
+          <PageActions>
+            <OverviewGoLive />
+            <OverviewNew />
+          </PageActions>
+        </PageHeader>
+      </OverviewPageHeader>
+      <OverviewHorizon />
+      <OverviewPageBody>
+        <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+          <OverviewSignal />
+        </Suspense>
+        <Suspense fallback={null}>
+          <OverviewChannels />
+        </Suspense>
+        <Suspense fallback={null}>
+          <OverviewSetup />
+        </Suspense>
+      </OverviewPageBody>
+    </OverviewPage>
   );
 };
 
@@ -75,76 +78,31 @@ export default OrganisationHomeRoute;
 /** The organisation's name, as the page's title. */
 const OrganisationTitle: FC = () => {
   const organisation = useOrganisation();
-  return <PageTitle>{organisation.name}</PageTitle>;
+  return <OverviewPageTitle>{organisation.name}</OverviewPageTitle>;
 };
 
-/** Everything the overview shows, from the organisation's lists, read once and together. */
-const OverviewSections: FC = () => {
+/**
+ * The steps to a first stream, for an organisation still being set up, read from its lists once and together; nothing
+ * once they're all done.
+ */
+const OverviewSetup: FC = () => {
   const organisationId = useOrganisationId();
-  const [
-    streamsQuery,
-    camerasQuery,
-    agentsQuery,
-    networksQuery,
-    gatewaysQuery,
-    outputsQuery,
-    channelsQuery,
-    statusQuery
-  ] = useSuspenseQueries({
+  const [networksQuery, agentsQuery, camerasQuery, streamsQuery] = useSuspenseQueries({
     queries: [
-      streamListQueryOptions(organisationId),
-      cameraListQueryOptions(organisationId),
-      agentListQueryOptions(organisationId),
       networkListQueryOptions(organisationId),
-      gatewayListQueryOptions(organisationId),
-      outputListQueryOptions(organisationId),
-      channelListQueryOptions(organisationId),
-      organisationStatusQueryOptions(organisationId)
+      agentListQueryOptions(organisationId),
+      cameraListQueryOptions(organisationId),
+      streamListQueryOptions(organisationId)
     ]
   });
-  const overview = overviewOf({
-    streams: streamsQuery.data,
-    cameras: camerasQuery.data,
-    agents: agentsQuery.data,
+  const steps = setupOf({
     networks: networksQuery.data,
-    gateways: gatewaysQuery.data,
-    outputs: outputsQuery.data,
-    channels: channelsQuery.data.channels,
-    status: statusQuery.data
+    agents: agentsQuery.data,
+    cameras: camerasQuery.data,
+    streams: streamsQuery.data
   });
-  return (
-    <>
-      {overview.setup.some(step => !step.done) && <Setup steps={overview.setup} />}
-      <Health problems={overview.problems} summary={overview.summary} reportingCount={overview.reportingCount} />
-      {overview.fedStreams.length > 0 && (
-        <Section>
-          <SectionHeader>
-            <SectionHeading>
-              <SectionTitle>Being fed</SectionTitle>
-              <SectionDescription>
-                {overview.fedStreams.length > PREVIEWED_STREAMS
-                  ? `${PREVIEWED_STREAMS} of the ${overview.fedStreams.length} streams whose source is on.`
-                  : 'The streams whose source is on, as conservation.tv has them.'}
-              </SectionDescription>
-            </SectionHeading>
-            <Button variant="ghost" size="sm" nativeButton={false} render={<Link to="streams" />}>
-              All streams
-            </Button>
-          </SectionHeader>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-6">
-            {overview.fedStreams.slice(0, PREVIEWED_STREAMS).map(stream => (
-              <Link key={stream.id} to={`streams/${stream.id}`} className="group flex min-w-0 flex-col gap-2">
-                <CTVMoQPreview stream={stream.id} />
-                <span className="truncate text-custom-13 font-medium text-foreground group-hover:underline">
-                  {stream.name}
-                </span>
-              </Link>
-            ))}
-          </div>
-        </Section>
-      )}
-    </>
-  );
+  if (steps.every(step => step.done)) return null;
+  return <Setup steps={steps} />;
 };
 
 interface SetupProps {
@@ -173,53 +131,6 @@ const Setup: FC<SetupProps> = ({ steps }) => {
           </Item>
         ))}
       </ItemGroup>
-    </Section>
-  );
-};
-
-interface HealthProps {
-  problems: Problem[];
-  /** The organisation's status in a sentence or two. */
-  summary: string;
-  reportingCount: number;
-}
-
-/** A problem in a line: what kind of thing it is, why, and what it affects. */
-function problemLine({ kind, status, reasons, affects }: Problem): string {
-  const why = reasons[0] ?? (status === 'failing' ? 'Failing' : 'Degraded');
-  const affected = affects.length > 0 ? ` · affects ${affects.join(', ')}` : '';
-  return `${kind} · ${why}${affected}`;
-}
-
-/**
- * The root causes of what isn't working, each opening its page, with why and what it affects; or that nothing is
- * failing, or that nothing reports. What is fed by a failure, idle or switched off is not listed.
- */
-const Health: FC<HealthProps> = ({ problems, summary, reportingCount }) => {
-  return (
-    <Section>
-      <SectionHeader>
-        <SectionTitle>Needs attention</SectionTitle>
-      </SectionHeader>
-      {problems.length > 0 ? (
-        <ItemGroup className="gap-2">
-          {problems.map(problem => (
-            <Item key={problem.subjectId} variant="outline" size="sm" render={<Link to={problem.to} />}>
-              <ItemMedia variant="icon">
-                <WarningIcon className={problem.status === 'failing' ? 'text-destructive' : 'text-amber-500'} />
-              </ItemMedia>
-              <ItemContent>
-                <ItemTitle>{problem.name}</ItemTitle>
-                <ItemDescription>{problemLine(problem)}</ItemDescription>
-              </ItemContent>
-            </Item>
-          ))}
-        </ItemGroup>
-      ) : (
-        <p className="text-custom-13 text-custom-text-secondary">
-          {reportingCount > 0 ? `${summary}.` : 'Nothing has reported yet, so there is nothing to say either way.'}
-        </p>
-      )}
     </Section>
   );
 };

@@ -15,7 +15,15 @@ import {
 import { Skeleton } from '@conservationtv/ui/components/skeleton';
 
 import type { Route } from './+types/shows';
-import { Page, PageActions, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
+import {
+  BackLink,
+  Page,
+  PageActions,
+  PageDescription,
+  PageHeader,
+  PageHeading,
+  PageTitle
+} from '@/components/common/page';
 import { useIsAdministrator, useOrganisationId } from '@/hooks/use-organisation';
 import { showListQueryOptions } from '@/queries/shows';
 
@@ -29,6 +37,7 @@ const ShowsRoute: FC = () => {
   const administrator = useIsAdministrator();
   return (
     <Page>
+      <BackLink to="..">Overview</BackLink>
       <PageHeader>
         <PageHeading>
           <PageTitle>Shows</PageTitle>
