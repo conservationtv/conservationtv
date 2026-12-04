@@ -45,8 +45,21 @@ async function exchange(grant: GrantRequest, unavailable: ApiFailureCode): Promi
   const request: GrantRequest = location === undefined ? grant : { ...grant, location };
   try {
     const client = await environment.gatekeeper.client();
-    const result = await client.grants.exchange.v2(request);
-    if (!(result instanceof Error)) return result;
+    // PREVIEW ONLY (not in any PR): staging's gatekeeper still runs main and serves only v1, so ask by v1, without
+    // the caller's position or what the MoQ sessions carry, which v1 doesn't take.
+    const { location: _location, ...v1Request } = request;
+    const moq = v1Request.requested_capabilities.moq;
+    const v1Capabilities =
+      moq === undefined
+        ? v1Request.requested_capabilities
+        : { ...v1Request.requested_capabilities, moq: { root: moq.root, publish: moq.publish, subscribe: moq.subscribe } };
+    const result = await client.grants.exchange.v1({ ...v1Request, requested_capabilities: v1Capabilities });
+    if (!(result instanceof Error)) {
+      // v1 names no relay node; this API doesn't read it, so the relay stands in.
+      const v1Moq = result.credentials.moq;
+      const credentials = { ...result.credentials, moq: v1Moq && { ...v1Moq, node: v1Moq.relay } };
+      return { ...result, credentials };
+    }
     throw new ApiFailure(isRefusal(result) ? 'forbidden' : unavailable, { cause: result });
   } catch (cause) {
     // The ApiFailure thrown above passes through; anything else is gatekeeper being unreachable.
