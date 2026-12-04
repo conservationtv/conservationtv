@@ -172,6 +172,22 @@ the bundle; none is generated here.
 
 For this to work a target's video must be transparent while it has no picture.
 
+### Swaps hold the old picture
+
+Each slot's video, and the takeover's, is in a vignette `<Pending hold="previous">` boundary with no fallback (the card
+under it is the fallback). When a slot's stream is replaced by one that has not drawn yet, as when a new cam is swapped
+in, each target keeps the old picture over the new one until the new one has drawn, rather than showing the card
+between them. Each target decides from its own medium: the browser stage when the player shows a picture
+(`useSourceReady`), OBS when its media source has decoded a frame (vignette's default for an `ffmpeg_source`).
+
+- A boundary belongs to its layer, so a slot's layers are named for its position (`slot-1`, its card and its label),
+  and the takeover's is one layer whichever stream it is. A video is still named for its stream, and targets match a
+  picture by its source, so streams that exchange slots keep playing; both have drawn, so nothing is held.
+- A hold has no timeout. A stream judged `offline` is composed with `hold="none"`, so a swap to a stream that will not
+  draw drops the old picture once its verdict arrives. One that is healthy but never draws on a target holds there.
+- The held stream is still placed while it is held, sound included, so for that moment both streams are heard.
+- The name across the top changes at once; only the picture is held.
+
 ### Audio
 
 `show_stream` holds each stream's channel for a show (`volume_db`, `muted`, `sync_offset_ms`), and whose sound it
