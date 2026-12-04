@@ -1,3 +1,4 @@
+import { ServeDutiesRule } from '@conservationtv/duties';
 import { rule } from '@conservationtv/rules';
 import { ProtocolSchema } from '@conservationtv/protocols';
 import { z } from 'zod';
@@ -537,5 +538,6 @@ export const PLAN_RULES = [
   ChooseDeliveryRule,
   ChooseIngestRule,
   ReaderRouteRule,
-  DutyRule
+  DutyRule,
+  ServeDutiesRule
 ] as const;

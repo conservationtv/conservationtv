@@ -1,3 +1,4 @@
+import type { CarriedDuty } from '@conservationtv/duties';
 import type { Protocol } from '@conservationtv/protocols';
 import type { CameraCredentials, CameraSettings } from '@conservationtv/cameras';
 import type { ChatAudience, StandardCommandName, StandardTarget } from '@conservationtv/chat';
@@ -615,4 +616,40 @@ export interface PlannedObsConfiguration extends Omit<NegotiatingObsConfiguratio
 export interface PlannedDeviceConfiguration extends Omit<NegotiatingConfiguration, 'mediamtx' | 'obs'> {
   mediamtx?: PlannedMediamtxConfiguration;
   obs?: PlannedObsConfiguration;
+}
+
+/** What admits a duty's stream: the revision a credential was asked under, and the digest of its key if it has one. */
+export interface DutyAdmission {
+  revision: string;
+  keySha256: string | null;
+}
+
+/** A duty as an agent is told it, from version 6: the plan's own, with what admits its stream. */
+export interface AgentDuty extends CarriedDuty {
+  admission: DutyAdmission;
+}
+
+/**
+ * The `gateway` section from version 6: the gateway the agent runs, how it checks readers' tokens, its certificate,
+ * and what the plan has it do there, in the plan's words. What it runs to do them is the agent's own.
+ */
+export interface GatewayDutiesConfiguration {
+  gatewayId: string;
+  organisationId: string;
+  auth: MediamtxAuth;
+  tls?: MediamtxTls;
+  duties: AgentDuty[];
+  /** The cameras its duties come from, to probe. */
+  cameraIds: string[];
+  /** The previews of outputs' programmes delivered to its gateway, which it holds for whoever publishes them. */
+  previewIds: string[];
+}
+
+/**
+ * A device's configuration from version 6: what the plan has it do, with nothing named for what it runs. `gateway` is
+ * what `mediamtx` was, as duties; `output` is what `obs` was, unchanged.
+ */
+export interface DutiesConfiguration extends Omit<NegotiatingConfiguration, 'mediamtx' | 'obs'> {
+  gateway?: GatewayDutiesConfiguration;
+  output?: NegotiatingObsConfiguration;
 }

@@ -1,3 +1,4 @@
+import { CarriedDutySchema, DutySourceSchema, type DutySource } from '@conservationtv/duties';
 import { ProtocolSchema } from '@conservationtv/protocols';
 import { DecisionSchema } from '@conservationtv/rules';
 import { z } from 'zod';
@@ -183,37 +184,13 @@ export const RouteSchema = z
 /** How one reader reads one stream, or why it cannot. */
 export type Route = z.output<typeof RouteSchema>;
 
-export const DutySourceSchema = z
-  .object({
-    kind: z
-      .enum(['camera', 'publisher', 'delivery'])
-      .describe(
-        'What the agent takes it from: a camera it pulls, a publisher that pushes it to the gateway the agent runs, or another delivery it already has.'
-      ),
-    id: z.string().nullable().describe("The camera's device ID, or the delivery it reads: null for a publisher.")
-  })
-  .meta({ id: 'PlanDutySource' });
-/** What an agent takes a signal from, to do its duty by a leg. */
-export type DutySource = z.output<typeof DutySourceSchema>;
+export { DutySourceSchema, type DutySource };
 
-export const DutySchema = z
-  .object({
-    deliveryId: z.string().describe('The delivery the duty is for: the leg it arrives as.'),
-    streamId: z.string(),
-    does: z
-      .enum(['hold', 'send'])
-      .describe(
-        'What the agent does: `hold` serves the delivery at the gateway it runs; `send` publishes it to a gateway someone else runs.'
-      ),
-    source: DutySourceSchema,
-    gatewayId: z.string().describe('The gateway the delivery is at.'),
-    accepts: z
-      .array(ProtocolSchema)
-      .describe('For a delivery it sends: the protocols that gateway is published to by.'),
-    decisions: z.array(DecisionSchema).describe('The rules that decided the duty, each with what it gave.')
-  })
-  .meta({ id: 'PlanDuty' });
-/** One thing an agent does for a stream's delivery. */
+export const DutySchema = CarriedDutySchema.extend({
+  accepts: z.array(ProtocolSchema).describe('For a delivery it sends: the protocols that gateway is published to by.'),
+  decisions: z.array(DecisionSchema).describe('The rules that decided the duty, each with what it gave.')
+}).meta({ id: 'PlanDuty' });
+/** One thing an agent does for a stream's delivery (`@conservationtv/duties`), with what decided it. */
 export type Duty = z.output<typeof DutySchema>;
 
 export const WatchSchema = z

@@ -1,3 +1,4 @@
+import { ServeDutiesRule, type CarriedDuty } from '@conservationtv/duties';
 import { describe, expect, it } from 'vitest';
 import { agentPlan } from '../../src/plan/duties.ts';
 import { plan } from '../../src/plan/plan.ts';
@@ -62,5 +63,45 @@ describe('agentPlan', () => {
     expect(planned.gatewayId).toBe(hideGateway.id);
     expect(planned.watches).toEqual([{ deliveryId: 'site', gatewayId: hideGateway.id, means: 'hostAgent' }]);
     expect(planned.duties[0]?.decisions.map(decision => decision.rule)).toEqual(['agent.duty']);
+  });
+});
+
+describe('agent.serve', () => {
+  const duty = (deliveryId: string, does: CarriedDuty['does'], source: CarriedDuty['source']): CarriedDuty => ({
+    deliveryId,
+    streamId: 'hide',
+    does,
+    source,
+    gatewayId: does === 'hold' ? hideGateway.id : conservationtv.id
+  });
+
+  it('gives a held delivery a place, filled from its camera, its publisher, or the place it copies', () => {
+    const { places, sendings } = ServeDutiesRule({
+      duties: [
+        duty('site', 'hold', { kind: 'camera', id: 'camera-hide' }),
+        duty('pushed', 'hold', { kind: 'publisher', id: null }),
+        duty('second', 'hold', { kind: 'delivery', id: 'site' })
+      ]
+    });
+    expect(sendings).toEqual([]);
+    expect(places.map(place => [place.name, place.source])).toEqual([
+      ['site/live', { kind: 'camera', cameraId: 'camera-hide' }],
+      ['pushed/live', { kind: 'push' }],
+      ['second/live', { kind: 'place', name: 'site/live' }]
+    ]);
+  });
+
+  it('sends a copy from the place it copies, at the cost of no place', () => {
+    const served = ServeDutiesRule({ duties: [duty('onward', 'send', { kind: 'delivery', id: 'site' })] });
+    expect(served.places).toEqual([]);
+    expect(served.sendings).toEqual([
+      { deliveryId: 'onward', streamId: 'hide', gatewayId: conservationtv.id, reads: 'site/live' }
+    ]);
+  });
+
+  it('makes a place of its own for what it sends straight from a camera', () => {
+    const served = ServeDutiesRule({ duties: [duty('direct', 'send', { kind: 'camera', id: 'camera-hide' })] });
+    expect(served.places).toMatchObject([{ name: 'direct/live', source: { kind: 'camera', cameraId: 'camera-hide' } }]);
+    expect(served.sendings).toMatchObject([{ deliveryId: 'direct', reads: 'direct/live' }]);
   });
 });

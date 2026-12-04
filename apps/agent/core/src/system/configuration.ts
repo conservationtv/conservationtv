@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { cameraOrigin } from '@conservationtv/cameras';
 import type { Client } from '@conservationtv/studio-sdk';
 import { getLogger } from '@logtape/logtape';
+import { servedGateway, type DutiesConfiguration } from '../gateway/duties.ts';
 import { gatewaySpecs, relayTrafficSpec, type GatewayLeases, type GatewaySpecs } from '../gateway/index.ts';
 import type { CamerasSpec, ProbesSpec } from '../cameras/index.ts';
 import type { RelayTrafficSpec } from '../gateway/relay-traffic/runtime.ts';
@@ -92,8 +93,9 @@ export async function watchStudioConfiguration(signal: AbortSignal, apply: Apply
 }
 
 /**
- * One answer from the studio API, signed as the agent's device: at version 5, which says what to publish and where but
- * not by which protocol, where the API serves it; otherwise at version 4, which serves each exposure at one path and
+ * One answer from the studio API, signed as the agent's device: at version 6, which says what the plan has it do and
+ * names nothing it runs, where the API serves it; otherwise at version 5, which says what to publish and where but not
+ * by which protocol; otherwise at version 4, which serves each exposure at one path and
  * names MoQ for each publisher; otherwise at version 3, which gives the agent its cameras and who signs each preview's
  * tokens; otherwise at version 2, which says what to probe by URL, each preview signed by no one, so its token is kept
  * until it expires; and otherwise at version 1, as an API from before cameras were probed gives it, with nothing to
@@ -103,6 +105,7 @@ export async function watchStudioConfiguration(signal: AbortSignal, apply: Apply
 async function askConfiguration(studio: Client): Promise<DeviceConfiguration> {
   await studio.handshake();
   const { get } = studio.deviceConfiguration;
+  if (get.version === 6) return withCameraUrls(fromVersion6(answered(await get.v6())));
   if (get.version === 5) return withCameraUrls(answered(await get.v5()));
   if (get.version === 4) return withCameraUrls(fromVersion4(answered(await get.v4())));
   if (get.version === 3) return fromVersion3(answered(await get.v3()));
@@ -135,6 +138,18 @@ function upgraded(publishers: readonly ToldPublisher[]): AgentPublisher[] {
     path,
     credentials: 'none'
   }));
+}
+
+/**
+ * The configuration as version 6 gives it, as what the agent runs: its gateway's duties as paths and publishers
+ * (gateway/duties.ts), and its `output` section as the `obs` section it was.
+ */
+function fromVersion6(configuration: DutiesConfiguration): UpgradedConfiguration {
+  const { gateway, output, ...rest } = configuration;
+  const told: UpgradedConfiguration = { ...rest };
+  if (output !== undefined) told.obs = output;
+  if (gateway !== undefined) told.mediamtx = servedGateway(gateway);
+  return told;
 }
 
 /** The configuration as version 4 gives it, brought up to version 5's. */

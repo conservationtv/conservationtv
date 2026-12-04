@@ -185,3 +185,4 @@ export * from './organisations.chatCommands.uses.create-v1/index.js';
 export * from './organisations.chatCommands.uses.settle-v1/index.js';
 export * from './deviceConfiguration.get-v4/index.js';
 export * from './deviceConfiguration.get-v5/index.js';
+export * from './deviceConfiguration.get-v6/index.js';

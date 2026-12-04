@@ -300,6 +300,9 @@ importers:
       '@conservationtv/converge':
         specifier: workspace:*
         version: link:../../../packages/converge
+      '@conservationtv/duties':
+        specifier: workspace:*
+        version: link:../../../packages/duties
       '@conservationtv/mediamtx':
         specifier: workspace:*
         version: link:../../../packages/mediamtx
@@ -844,6 +847,9 @@ importers:
       '@conservationtv/controlplane-sdk':
         specifier: workspace:*
         version: link:../../controlplane/sdk
+      '@conservationtv/duties':
+        specifier: workspace:*
+        version: link:../../../packages/duties
       '@conservationtv/email':
         specifier: workspace:*
         version: link:../../../packages/email
@@ -1289,6 +1295,19 @@ importers:
       vitest:
         specifier: 5.0.3
         version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@24.10.1)(vite@8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
+
+  packages/duties:
+    dependencies:
+      '@conservationtv/rules':
+        specifier: workspace:*
+        version: link:../rules
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.2
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
 
   packages/email:
     dependencies:

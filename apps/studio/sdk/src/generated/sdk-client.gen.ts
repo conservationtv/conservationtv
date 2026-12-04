@@ -8,6 +8,7 @@ import type { DeviceConfigurationGetV2Output } from '../versions/deviceConfigura
 import type { DeviceConfigurationGetV3Output } from '../versions/deviceConfiguration.get-v3/flat-params.gen.js';
 import type { DeviceConfigurationGetV4Output } from '../versions/deviceConfiguration.get-v4/flat-params.gen.js';
 import type { DeviceConfigurationGetV5Output } from '../versions/deviceConfiguration.get-v5/flat-params.gen.js';
+import type { DeviceConfigurationGetV6Output } from '../versions/deviceConfiguration.get-v6/flat-params.gen.js';
 import type { GatewayEndpointReplaceV1Input, GatewayEndpointReplaceV1Output } from '../versions/gatewayEndpoints.replace-v1/flat-params.gen.js';
 import type { InvitationAcceptV1Input, InvitationAcceptV1Output } from '../versions/invitations.accept-v1/flat-params.gen.js';
 import type { InvitationDeclineV1Input, InvitationDeclineV1Output } from '../versions/invitations.decline-v1/flat-params.gen.js';
@@ -1651,7 +1652,8 @@ export class Client extends ClientCore {
             v2: operation<DeviceConfigurationGetV2Output>({ method: 'GET', url: '/device-configuration' }),
             v3: operation<DeviceConfigurationGetV3Output>({ method: 'GET', url: '/device-configuration' }),
             v4: operation<DeviceConfigurationGetV4Output>({ method: 'GET', url: '/device-configuration' }),
-            v5: operation<DeviceConfigurationGetV5Output>({ method: 'GET', url: '/device-configuration' })
+            v5: operation<DeviceConfigurationGetV5Output>({ method: 'GET', url: '/device-configuration' }),
+            v6: operation<DeviceConfigurationGetV6Output>({ method: 'GET', url: '/device-configuration' })
         })
     };
     readonly deviceAddresses = {

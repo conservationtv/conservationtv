@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { placeOf, ServeDutiesRule, type ServedPlace } from '@conservationtv/duties';
 import { deviceSubject } from '@conservationtv/reports';
 import type {
   CameraProbe,
@@ -27,7 +28,7 @@ import { hostedGateways, type Duty, type Plan } from './plan.ts';
 // plan itself knows none of them.
 
 /** Where a delivery is on the gateway that holds it, as the agent running it names the path. */
-export const pathOf = (deliveryId: string) => `${deliveryId}/live`;
+export const pathOf = placeOf;
 
 /**
  * The revision of what admits a stream's deliveries, as a publisher is told it: a digest of its key's digest, for a
@@ -42,6 +43,8 @@ export function credentialsRevision(keySha256: string | undefined): string {
 /** What an agent that runs a gateway is told of it. */
 export interface ProjectedGateway {
   gatewayId: string;
+  /** What the plan has it do, in the plan's words: what `paths` and `publishers` say the released way. */
+  duties: Duty[];
   paths: ServedPath[];
   publishers: PlannedDeliveryPublisher[];
   /** The gateways it publishes to whose relays publish stats, each once: what configurations before version 4 follow. */
@@ -63,33 +66,35 @@ export function projectGateway(
   const gatewayId = hostedGateways(facts).get(agentId);
   if (gatewayId === undefined) return undefined;
 
-  // What the agent does, as the plan says it (src/plan/duties.ts), said as what it runs: a path for what it holds and
-  // for a camera it pulls only to send on, and a publisher for what it sends, reading the path of what it has.
+  // What the agent does, as the plan says it (src/plan/duties.ts), and what its gateway serves to do it
+  // (`agent.serve`, @conservationtv/duties), said as the released configurations name them: a path for each place,
+  // and a publisher for each sending, reading the path of the place it reads.
   const { duties } = agentPlan(planned, facts, agentId);
-  const sourceOf = ({ source, streamId }: Duty): ServedPath['source'] => {
-    if (source.kind === 'camera') return { cameraId: source.id! };
-    if (source.kind === 'delivery') return { path: pathOf(source.id!) };
+  const { places, sendings } = ServeDutiesRule({ duties });
+  const accepts = new Map(duties.map(duty => [duty.deliveryId, duty.accepts]));
+  const sourceOf = ({ source, streamId }: ServedPlace): ServedPath['source'] => {
+    if (source.kind === 'camera') return { cameraId: source.cameraId };
+    if (source.kind === 'place') return { path: source.name };
     return { push: { keySha256: keyDigests.get(streamId) ?? null } };
   };
-
-  const paths: ServedPath[] = [];
-  const publishers: PlannedDeliveryPublisher[] = [];
-  for (const duty of duties) {
-    // A path of its own unless it only sends on a copy; a publisher unless it holds it.
-    const copied = duty.source.kind === 'delivery';
-    if (duty.does === 'hold' || !copied) {
-      paths.push({ name: pathOf(duty.deliveryId), exposureId: duty.deliveryId, source: sourceOf(duty) });
-    }
-    if (duty.does === 'hold') continue;
-    publishers.push({
-      exposureId: duty.deliveryId,
-      gatewayId: duty.gatewayId,
-      connect: { id: facts.organisationId, streamId: duty.streamId, exposureId: duty.deliveryId, action: 'publish' },
-      path: pathOf(copied ? duty.source.id! : duty.deliveryId),
-      credentials: credentialsRevision(keyDigests.get(duty.streamId)),
-      ingest: duty.accepts
-    });
-  }
+  const paths: ServedPath[] = places.map(place => ({
+    name: place.name,
+    exposureId: place.deliveryId,
+    source: sourceOf(place)
+  }));
+  const publishers: PlannedDeliveryPublisher[] = sendings.map(sending => ({
+    exposureId: sending.deliveryId,
+    gatewayId: sending.gatewayId,
+    connect: {
+      id: facts.organisationId,
+      streamId: sending.streamId,
+      exposureId: sending.deliveryId,
+      action: 'publish'
+    },
+    path: sending.reads,
+    credentials: credentialsRevision(keyDigests.get(sending.streamId)),
+    ingest: accepts.get(sending.deliveryId) ?? []
+  }));
 
   const published = new Set(publishers.map(publisher => publisher.exposureId));
   const watchedByStats = new Set(
@@ -106,7 +111,7 @@ export function projectGateway(
     .filter(preview => preview.gatewayId === gatewayId)
     .map(preview => ({ name: pathOf(preview.id), previewId: preview.id }));
 
-  return { gatewayId, paths, publishers, stats, probes: probesOf(facts, agentId, gatewayId), previews };
+  return { gatewayId, duties, paths, publishers, stats, probes: probesOf(facts, agentId, gatewayId), previews };
 }
 
 /**

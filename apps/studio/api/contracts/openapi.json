@@ -91,57 +91,6 @@
           "url"
         ]
       },
-      "DeliveryPublisher": {
-        "type": "object",
-        "properties": {
-          "exposureId": {
-            "type": "string"
-          },
-          "gatewayId": {
-            "type": "string"
-          },
-          "connect": {
-            "$ref": "#/components/schemas/PublishConnect"
-          },
-          "path": {
-            "type": "string"
-          },
-          "credentials": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "exposureId",
-          "gatewayId",
-          "connect",
-          "path",
-          "credentials"
-        ]
-      },
-      "PublishConnect": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "streamId": {
-            "type": "string"
-          },
-          "exposureId": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string",
-            "const": "publish"
-          }
-        },
-        "required": [
-          "id",
-          "streamId",
-          "exposureId",
-          "action"
-        ]
-      },
       "MediamtxAuth": {
         "type": "object",
         "properties": {
@@ -5133,141 +5082,125 @@
       "DeviceConfiguration": {
         "type": "object",
         "properties": {
-          "mediamtx": {
+          "gateway": {
             "type": "object",
             "properties": {
-              "publishers": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/DeliveryPublisher"
-                }
+              "gatewayId": {
+                "type": "string"
+              },
+              "organisationId": {
+                "type": "string"
               },
               "auth": {
                 "$ref": "#/components/schemas/MediamtxAuth"
               },
-              "paths": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "name": {
-                      "type": "string"
-                    },
-                    "exposureId": {
-                      "type": "string"
-                    },
-                    "source": {
-                      "anyOf": [
-                        {
-                          "type": "object",
-                          "properties": {
-                            "cameraId": {
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "cameraId"
-                          ]
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "path": {
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "path"
-                          ]
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "push": {
-                              "type": "object",
-                              "properties": {
-                                "keySha256": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "keySha256"
-                              ]
-                            }
-                          },
-                          "required": [
-                            "push"
-                          ]
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "name",
-                    "exposureId",
-                    "source"
-                  ]
-                }
-              },
-              "gatewayId": {
-                "type": "string"
-              },
-              "previews": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "name": {
-                      "type": "string"
-                    },
-                    "previewId": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "name",
-                    "previewId"
-                  ]
-                }
-              },
               "tls": {
                 "$ref": "#/components/schemas/MediamtxTls"
               },
-              "probes": {
+              "duties": {
                 "type": "array",
                 "items": {
                   "type": "object",
                   "properties": {
-                    "subjectId": {
+                    "admission": {
+                      "type": "object",
+                      "properties": {
+                        "revision": {
+                          "type": "string"
+                        },
+                        "keySha256": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "revision",
+                        "keySha256"
+                      ]
+                    },
+                    "deliveryId": {
                       "type": "string"
                     },
-                    "cameraId": {
+                    "streamId": {
+                      "type": "string"
+                    },
+                    "does": {
+                      "type": "string",
+                      "enum": [
+                        "send",
+                        "hold"
+                      ]
+                    },
+                    "source": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "camera",
+                            "publisher",
+                            "delivery"
+                          ]
+                        },
+                        "id": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "id"
+                      ]
+                    },
+                    "gatewayId": {
                       "type": "string"
                     }
                   },
                   "required": [
-                    "subjectId",
-                    "cameraId"
+                    "admission",
+                    "deliveryId",
+                    "streamId",
+                    "does",
+                    "source",
+                    "gatewayId"
                   ]
+                }
+              },
+              "cameraIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "previewIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
                 }
               }
             },
             "required": [
-              "publishers",
-              "auth",
-              "paths",
               "gatewayId",
-              "probes"
+              "organisationId",
+              "auth",
+              "duties",
+              "cameraIds",
+              "previewIds"
             ]
           },
-          "obs": {
+          "output": {
             "type": "object",
             "properties": {
               "previews": {
@@ -26988,9 +26921,9 @@
     "/device-configuration": {
       "get": {
         "operationId": "deviceConfiguration.get",
-        "x-operation-version": 5,
+        "x-operation-version": 6,
         "summary": "Read the signing device's configuration",
-        "description": "What the signing device runs, derived from the topology whenever it asks: a section for each runtime it is to run, and none for those it isn't. `mediamtx`, for a network's active agent on a network with a MediaMTX gateway: the gateway (and how it checks readers' tokens), the MediaMTX `paths` it serves, each delivering an exposure from a `source` that is a URL to pull while it is read (a camera's, credentials included) or another of its paths, the `publishers` it runs, each publishing an exposure by MoQ from one of its paths, with the `connect` ask for where to publish and the token to do so, and the `stats` asks (`organisations.gateways.stats.connect`) for the traffic stats of the gateways it publishes to that publish them. `obs`, for the agent an output runs on (`organisations.outputs.setDevice`): the `output`, its organisation, and its `control`, who drives OBS's scenes (`show`: the `show` runtime; `external`: something outside the studio, which reads how to reach OBS from `organisations.outputs.control.get`, the agent having reported it with `organisations.outputs.control.report`, and plays any of the organisation's exposures through it), the `encoding` the programme is sent at, the `forwards`, one for each channel the output has an enabled forward to, naming the forward and the channel whose server and stream key it reads with `organisations.channels.ingest`, and whether the channel has `stats` it reads with `organisations.channels.stats.get` and reports about `channel:<channelId>`, the `previews` it publishes the programme to, each with the `connect` ask (`organisations.outputs.previews.connect`) for where to and its token, the `recording` it makes alongside streaming, when the output has a recorder, and the `program`'s subject ID, to report about it against; it reads each exposure OBS plays with `organisations.streams.exposures.connect`. `show`, for that agent while the output follows a show under `show` control: the show's `id`, and the `url` it signs a WebSocket upgrade to as the device to follow it. A device with no section runs nothing. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`, over an empty body. From version 3 the agent is given its cameras as they are registered, rather than URLs made from them. `cameras`, for a network's active agent: the cameras on its network and those its streams are pulled from, each with the `settings` its driver reads, its `credentials`, and its `state`, and the `issuer` of the grants that admit commands to them: it controls an `enabled` one for whoever presents a grant this API signed as the agent, for the agent, to the presenting device (`organisations.cameras.control.connect`). A `mediamtx` path's `source` is then a `cameraId` to pull, or another path, and each of its `probes` a `cameraId` to ask. `chat`, for an output's agent while the output goes out to a Twitch channel and the organisation has chat commands: the `channels` whose chat to listen to, by login, and the `commands` to listen for, each told to this API when used (`organisations.chatCommands.trigger`). `peers`, always: every other agent and browser of the organisation, by endpoint ID, with whether each may connect directly or through the relay alone; the agent serves no one else. Each of `obs`'s `previews` also has its `signer`: the key ID of the agent that signs tokens for its gateway, the network's active agent for a MediaMTX gateway, or null for a built-in gateway or one no agent runs; a token kept for a preview is asked for again when it changes, as when another agent becomes the network's active agent. From this version each of `mediamtx`'s `publishers` names the one `path` it reads, and publishes it as one broadcast, whose catalog says what it carries; and `mediamtx` has no `stats`. `relays`, for an agent that covers some of the organisation's exposures on a gateway whose relays publish stats (each such exposure is covered by exactly one agent: the one that delivers it, otherwise the organisation's oldest active agent): the `stats` asks (`organisations.gateways.stats.connect`) for each such gateway, and the exposures it covers but does not publish (`watched`), each with the `connect` ask (`organisations.streams.exposures.connect`, `action: read`) to read its catalog back through the relay by. It reports what the relays carry of every exposure it covers, and whether they have it. An exposure it covers on a relay that answers with a stats page, such as an IRLrelays relay registered with one, is in `pages` instead (absent with none): the `url` to poll, a secret, and the `format` it answers in (`srt-live-server`: an SRT Live Server's stats, `publishers` by publisher while something publishes), which says whether the relay has the exposure and what it receives of it. `chat` also lists the `standard` commands the organisation has on (`organisations.chatCommands.standard.list`), each by every word it is used by, with its `audience`, its `cooldownSeconds` and the `target` it rests per (a `camera`, or the `show`), and is there whenever the output listens to a Twitch channel's chat: the channels it goes out to and its control channels (`organisations.outputs.controlChannels.create`). A use of any command, its own or standard, is told by its word (`organisations.chatCommands.uses.create`). From this version the configuration says what to publish and where, never by which protocol. Each of `mediamtx`'s `publishers` is an exposure to publish at any gateway that is published to (`gatewayId`), not only by MoQ: its `connect` ask (`organisations.streams.exposures.connect`, version 3) names no protocol, and the agent adds every protocol it can send, in its order of preference; the answer's `protocol` says which the gateway settled on (`moq`: a MoQ publisher; any other: a URL to push the path to). `credentials` is the revision of what admits the exposure's stream: when it changes, as when the stream's key is replaced, ask `connect` again rather than keep a credential that lasts until it is replaced (one with no `expiresAt`). Each of `obs`'s `previews` likewise has a `connect` ask (`organisations.outputs.previews.connect`, version 3) that names no protocol. Versions before this one are told MoQ for every publisher, and only the exposures a gateway takes by it.",
+        "description": "What the plan has the signing device do (`organisations.plan.get`), in the plan's words: a section for each part it has, and none for those it hasn't. Nothing here names what a device runs to do it: that is the device's own. `gateway`, for the agent that runs a gateway: the gateway, its organisation, how it checks readers' tokens (`auth`) and its certificate (`tls`), and its `duties`, one for each delivery that is its business. A duty says what it `does` (`hold`: serve the delivery at the gateway it runs; `send`: publish it to the gateway it is at, `gatewayId`, which someone else runs) and its `source` (a `camera` it pulls, a `publisher` that pushes to its gateway, or another `delivery` it already has), with what admits the stream (`admission`): the `revision` to ask for a credential again under when it changes, and the digest of the stream's key, if it has one, which admits its publisher. To send, it asks `organisations.streams.exposures.connect` (version 3, `action: publish`) with every protocol it can send. What a gateway serves to do its duties is one rule, `agent.serve` (`plan.rules.list`). `cameraIds`: the cameras its duties come from, to probe, each in `cameras`. `previewIds`: the previews of outputs' programmes delivered to its gateway, which it holds for whoever publishes them. `output`, for the agent an output runs on: the `output` and who drives its scenes, the `encoding`, the `forwards`, the `previews` it publishes the programme to, the `recording`, and the `program`'s subject, as version 5's `obs` says them. `relays`, `show`, `cameras`, `chat` and `peers` are as version 5 says them. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`, over an empty body.",
         "responses": {
           "200": {
             "description": "The configuration",
@@ -27038,7 +26971,8 @@
           2,
           3,
           4,
-          5
+          5,
+          6
         ]
       }
     },
@@ -75098,6 +75032,842 @@
                 "schema": {
                   "type": "string",
                   "const": "5"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "MediamtxAuth": {
+            "type": "object",
+            "properties": {
+              "issuer": {
+                "type": "string"
+              },
+              "audience": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "issuer",
+              "audience"
+            ]
+          },
+          "MediamtxTls": {
+            "type": "object",
+            "properties": {
+              "hostname": {
+                "type": "string"
+              },
+              "certificate": {
+                "type": "string"
+              },
+              "privateKey": {
+                "type": "string"
+              },
+              "notAfter": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "hostname",
+              "certificate",
+              "privateKey",
+              "notAfter"
+            ]
+          },
+          "PreviewPublishConnect": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "outputId": {
+                "type": "string"
+              },
+              "previewId": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string",
+                "const": "publish"
+              }
+            },
+            "required": [
+              "id",
+              "outputId",
+              "previewId",
+              "action"
+            ]
+          },
+          "StatsConnect": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "gatewayId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "gatewayId"
+            ]
+          },
+          "WatchedExposure": {
+            "type": "object",
+            "properties": {
+              "exposureId": {
+                "type": "string"
+              },
+              "connect": {
+                "$ref": "#/components/schemas/WatchConnect"
+              }
+            },
+            "required": [
+              "exposureId",
+              "connect"
+            ]
+          },
+          "WatchConnect": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "streamId": {
+                "type": "string"
+              },
+              "exposureId": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string",
+                "const": "read"
+              },
+              "protocol": {
+                "type": "string",
+                "const": "moq"
+              }
+            },
+            "required": [
+              "id",
+              "streamId",
+              "exposureId",
+              "action",
+              "protocol"
+            ]
+          },
+          "RelayPage": {
+            "type": "object",
+            "properties": {
+              "exposureId": {
+                "type": "string"
+              },
+              "format": {
+                "type": "string",
+                "const": "srt-live-server"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "exposureId",
+              "format",
+              "url"
+            ]
+          },
+          "DeviceConfiguration": {
+            "type": "object",
+            "properties": {
+              "gateway": {
+                "type": "object",
+                "properties": {
+                  "gatewayId": {
+                    "type": "string"
+                  },
+                  "organisationId": {
+                    "type": "string"
+                  },
+                  "auth": {
+                    "$ref": "#/components/schemas/MediamtxAuth"
+                  },
+                  "tls": {
+                    "$ref": "#/components/schemas/MediamtxTls"
+                  },
+                  "duties": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "admission": {
+                          "type": "object",
+                          "properties": {
+                            "revision": {
+                              "type": "string"
+                            },
+                            "keySha256": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "revision",
+                            "keySha256"
+                          ]
+                        },
+                        "deliveryId": {
+                          "type": "string"
+                        },
+                        "streamId": {
+                          "type": "string"
+                        },
+                        "does": {
+                          "type": "string",
+                          "enum": [
+                            "send",
+                            "hold"
+                          ]
+                        },
+                        "source": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "camera",
+                                "publisher",
+                                "delivery"
+                              ]
+                            },
+                            "id": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "id"
+                          ]
+                        },
+                        "gatewayId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "admission",
+                        "deliveryId",
+                        "streamId",
+                        "does",
+                        "source",
+                        "gatewayId"
+                      ]
+                    }
+                  },
+                  "cameraIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "previewIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "gatewayId",
+                  "organisationId",
+                  "auth",
+                  "duties",
+                  "cameraIds",
+                  "previewIds"
+                ]
+              },
+              "output": {
+                "type": "object",
+                "properties": {
+                  "previews": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "connect": {
+                          "$ref": "#/components/schemas/PreviewPublishConnect"
+                        },
+                        "gatewayId": {
+                          "type": "string"
+                        },
+                        "signer": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "previewId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "connect",
+                        "gatewayId",
+                        "signer",
+                        "previewId"
+                      ]
+                    }
+                  },
+                  "output": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "organisationId": {
+                        "type": "string"
+                      },
+                      "control": {
+                        "type": "string",
+                        "enum": [
+                          "external",
+                          "show"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "organisationId",
+                      "control"
+                    ]
+                  },
+                  "encoding": {
+                    "type": "object",
+                    "properties": {
+                      "width": {
+                        "type": "number"
+                      },
+                      "height": {
+                        "type": "number"
+                      },
+                      "fps": {
+                        "type": "number"
+                      },
+                      "bitrateKbps": {
+                        "type": "number"
+                      },
+                      "keyframeSeconds": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "width",
+                      "height",
+                      "fps",
+                      "bitrateKbps",
+                      "keyframeSeconds"
+                    ]
+                  },
+                  "forwards": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "organisationId": {
+                          "type": "string"
+                        },
+                        "channelId": {
+                          "type": "string"
+                        },
+                        "forwardId": {
+                          "type": "string"
+                        },
+                        "stats": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "organisationId",
+                        "channelId",
+                        "forwardId",
+                        "stats"
+                      ]
+                    }
+                  },
+                  "program": {
+                    "type": "object",
+                    "properties": {
+                      "subjectId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "subjectId"
+                    ]
+                  },
+                  "recording": {
+                    "type": "object",
+                    "properties": {
+                      "recorderId": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "params": {
+                        "type": "object",
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "recorderId",
+                      "kind",
+                      "params"
+                    ]
+                  }
+                },
+                "required": [
+                  "previews",
+                  "output",
+                  "encoding",
+                  "forwards",
+                  "program"
+                ]
+              },
+              "relays": {
+                "type": "object",
+                "properties": {
+                  "stats": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/StatsConnect"
+                    }
+                  },
+                  "watched": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/WatchedExposure"
+                    }
+                  },
+                  "pages": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/RelayPage"
+                    }
+                  }
+                },
+                "required": [
+                  "stats",
+                  "watched"
+                ]
+              },
+              "cameras": {
+                "type": "object",
+                "properties": {
+                  "cameras": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "settings": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "driver": {
+                                  "type": "string",
+                                  "const": "axis"
+                                },
+                                "host": {
+                                  "type": "string"
+                                },
+                                "resolutions": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "rtspPort": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "driver",
+                                "host",
+                                "resolutions"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "driver": {
+                                  "type": "string",
+                                  "const": "rtsp"
+                                },
+                                "url": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "driver",
+                                "url"
+                              ]
+                            }
+                          ]
+                        },
+                        "credentials": {
+                          "type": "object",
+                          "properties": {
+                            "username": {
+                              "type": "string"
+                            },
+                            "password": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "username",
+                            "password"
+                          ]
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "enabled",
+                            "locked",
+                            "disabled"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "settings",
+                        "state"
+                      ]
+                    }
+                  },
+                  "grants": {
+                    "type": "object",
+                    "properties": {
+                      "issuer": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "issuer"
+                    ]
+                  }
+                },
+                "required": [
+                  "cameras",
+                  "grants"
+                ]
+              },
+              "show": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "url"
+                ]
+              },
+              "chat": {
+                "type": "object",
+                "properties": {
+                  "standard": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "enum": [
+                            "slots",
+                            "ptzhome",
+                            "ptzload",
+                            "ptzlist",
+                            "ptzpan",
+                            "ptztilt",
+                            "ptzzoom",
+                            "ptzset",
+                            "ptzseta",
+                            "ptzmove",
+                            "ptzcenter",
+                            "ptzfocusa",
+                            "swap",
+                            "scenecams",
+                            "takeover",
+                            "livecams",
+                            "mute",
+                            "unmute",
+                            "setvolume",
+                            "getvolume",
+                            "resetvolume"
+                          ]
+                        },
+                        "words": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "audience": {
+                          "type": "string",
+                          "enum": [
+                            "broadcaster",
+                            "everyone",
+                            "subscriber",
+                            "vip",
+                            "moderator"
+                          ]
+                        },
+                        "cooldownSeconds": {
+                          "type": "number"
+                        },
+                        "target": {
+                          "type": "string",
+                          "enum": [
+                            "camera",
+                            "show"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "words",
+                        "audience",
+                        "cooldownSeconds",
+                        "target"
+                      ]
+                    }
+                  },
+                  "organisationId": {
+                    "type": "string"
+                  },
+                  "channels": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "channelId": {
+                          "type": "string"
+                        },
+                        "platform": {
+                          "type": "string",
+                          "const": "twitch"
+                        },
+                        "login": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "channelId",
+                        "platform",
+                        "login"
+                      ]
+                    }
+                  },
+                  "commands": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "audience": {
+                          "type": "string",
+                          "enum": [
+                            "broadcaster",
+                            "everyone",
+                            "subscriber",
+                            "vip",
+                            "moderator"
+                          ]
+                        },
+                        "cooldownSeconds": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "audience",
+                        "cooldownSeconds"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "standard",
+                  "organisationId",
+                  "channels",
+                  "commands"
+                ]
+              },
+              "peers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "endpointId": {
+                      "type": "string"
+                    },
+                    "allow": {
+                      "type": "object",
+                      "properties": {
+                        "relayed": {
+                          "type": "boolean"
+                        },
+                        "direct": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "relayed",
+                        "direct"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "endpointId",
+                    "allow"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "peers"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/device-configuration": {
+          "get": {
+            "operationId": "deviceConfiguration.get",
+            "x-operation-version": 6,
+            "summary": "Read the signing device's configuration",
+            "description": "What the plan has the signing device do (`organisations.plan.get`), in the plan's words: a section for each part it has, and none for those it hasn't. Nothing here names what a device runs to do it: that is the device's own. `gateway`, for the agent that runs a gateway: the gateway, its organisation, how it checks readers' tokens (`auth`) and its certificate (`tls`), and its `duties`, one for each delivery that is its business. A duty says what it `does` (`hold`: serve the delivery at the gateway it runs; `send`: publish it to the gateway it is at, `gatewayId`, which someone else runs) and its `source` (a `camera` it pulls, a `publisher` that pushes to its gateway, or another `delivery` it already has), with what admits the stream (`admission`): the `revision` to ask for a credential again under when it changes, and the digest of the stream's key, if it has one, which admits its publisher. To send, it asks `organisations.streams.exposures.connect` (version 3, `action: publish`) with every protocol it can send. What a gateway serves to do its duties is one rule, `agent.serve` (`plan.rules.list`). `cameraIds`: the cameras its duties come from, to probe, each in `cameras`. `previewIds`: the previews of outputs' programmes delivered to its gateway, which it holds for whoever publishes them. `output`, for the agent an output runs on: the `output` and who drives its scenes, the `encoding`, the `forwards`, the `previews` it publishes the programme to, the `recording`, and the `program`'s subject, as version 5's `obs` says them. `relays`, `show`, `cameras`, `chat` and `peers` are as version 5 says them. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`, over an empty body.",
+            "responses": {
+              "200": {
+                "description": "The configuration",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/DeviceConfiguration"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "The signature is missing, wrong, stale or replayed, its device is unknown, or the body does not match its digest",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "The database is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "6"
                 }
               }
             ]

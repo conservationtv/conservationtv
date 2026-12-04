@@ -21,21 +21,6 @@ export type Relay = {
     authToken?: string;
 };
 
-export type DeliveryPublisher = {
-    exposureId: string;
-    gatewayId: string;
-    connect: PublishConnect;
-    path: string;
-    credentials: string;
-};
-
-export type PublishConnect = {
-    id: string;
-    streamId: string;
-    exposureId: string;
-    action: 'publish';
-};
-
 export type MediamtxAuth = {
     issuer: string;
     audience: string;
@@ -1032,34 +1017,29 @@ export type IrohSession = {
 };
 
 export type DeviceConfiguration = {
-    mediamtx?: {
-        publishers: Array<DeliveryPublisher>;
-        auth: MediamtxAuth;
-        paths: Array<{
-            name: string;
-            exposureId: string;
-            source: {
-                cameraId: string;
-            } | {
-                path: string;
-            } | {
-                push: {
-                    keySha256: string | null;
-                };
-            };
-        }>;
+    gateway?: {
         gatewayId: string;
-        previews?: Array<{
-            name: string;
-            previewId: string;
-        }>;
+        organisationId: string;
+        auth: MediamtxAuth;
         tls?: MediamtxTls;
-        probes: Array<{
-            subjectId: string;
-            cameraId: string;
+        duties: Array<{
+            admission: {
+                revision: string;
+                keySha256: string | null;
+            };
+            deliveryId: string;
+            streamId: string;
+            does: 'send' | 'hold';
+            source: {
+                kind: 'camera' | 'publisher' | 'delivery';
+                id: string | null;
+            };
+            gatewayId: string;
         }>;
+        cameraIds: Array<string>;
+        previewIds: Array<string>;
     };
-    obs?: {
+    output?: {
         previews: Array<{
             connect: PreviewPublishConnect;
             gatewayId: string;

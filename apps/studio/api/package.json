@@ -36,6 +36,7 @@
     "@conservationtv/cameras": "workspace:*",
     "@conservationtv/chat": "workspace:*",
     "@conservationtv/controlplane-sdk": "workspace:*",
+    "@conservationtv/duties": "workspace:*",
     "@conservationtv/email": "workspace:*",
     "@conservationtv/protocols": "workspace:*",
     "@conservationtv/reports": "workspace:*",

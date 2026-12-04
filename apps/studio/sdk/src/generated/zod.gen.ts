@@ -28,21 +28,6 @@ export const RelaySchema = z.object({
     authToken: z.string().optional()
 });
 
-export const PublishConnectSchema = z.object({
-    id: z.string(),
-    streamId: z.string(),
-    exposureId: z.string(),
-    action: z.literal('publish')
-});
-
-export const DeliveryPublisherSchema = z.object({
-    exposureId: z.string(),
-    gatewayId: z.string(),
-    connect: PublishConnectSchema,
-    path: z.string(),
-    credentials: z.string()
-});
-
 export const MediamtxAuthSchema = z.object({
     issuer: z.string(),
     audience: z.string()
@@ -1328,38 +1313,33 @@ export const IrohSessionSchema = z.object({
 });
 
 export const DeviceConfigurationSchema = z.object({
-    mediamtx: z.object({
-        publishers: z.array(DeliveryPublisherSchema),
-        auth: MediamtxAuthSchema,
-        paths: z.array(z.object({
-            name: z.string(),
-            exposureId: z.string(),
-            source: z.union([
-                z.object({
-                    cameraId: z.string()
-                }),
-                z.object({
-                    path: z.string()
-                }),
-                z.object({
-                    push: z.object({
-                        keySha256: z.string().nullable()
-                    })
-                })
-            ])
-        })),
+    gateway: z.object({
         gatewayId: z.string(),
-        previews: z.array(z.object({
-            name: z.string(),
-            previewId: z.string()
-        })).optional(),
+        organisationId: z.string(),
+        auth: MediamtxAuthSchema,
         tls: MediamtxTlsSchema.optional(),
-        probes: z.array(z.object({
-            subjectId: z.string(),
-            cameraId: z.string()
-        }))
+        duties: z.array(z.object({
+            admission: z.object({
+                revision: z.string(),
+                keySha256: z.string().nullable()
+            }),
+            deliveryId: z.string(),
+            streamId: z.string(),
+            does: z.enum(['send', 'hold']),
+            source: z.object({
+                kind: z.enum([
+                    'camera',
+                    'publisher',
+                    'delivery'
+                ]),
+                id: z.string().nullable()
+            }),
+            gatewayId: z.string()
+        })),
+        cameraIds: z.array(z.string()),
+        previewIds: z.array(z.string())
     }).optional(),
-    obs: z.object({
+    output: z.object({
         previews: z.array(z.object({
             connect: PreviewPublishConnectSchema,
             gatewayId: z.string(),

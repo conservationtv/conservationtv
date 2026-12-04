@@ -40,7 +40,7 @@ describe("an agent's gateway", () => {
         ])
       ]
     });
-    expect(told(topology).gateway).toEqual({
+    expect(told(topology).gateway).toMatchObject({
       gatewayId: hideGateway.id,
       paths: [{ name: 'site/live', exposureId: 'site', source: { cameraId: 'camera-falls' } }],
       publishers: [

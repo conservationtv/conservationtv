@@ -7,7 +7,7 @@ import { ensureGatewayTls } from '../../gateways/certificates.ts';
 import { gatewayProvider } from '../../gateways/index.ts';
 import { loadFacts } from '../../plan/load.ts';
 import { plan } from '../../plan/plan.ts';
-import { projectGateway, projectRelays } from '../../plan/project.ts';
+import { credentialsRevision, projectGateway, projectRelays } from '../../plan/project.ts';
 import { ONLY_RENDITION } from '../../topology/renditions.ts';
 import { useEnvironment } from '../../env/env.ts';
 import { selectListenedCommands, selectListenedStandardCommands } from '../../services/chat-commands.ts';
@@ -25,11 +25,13 @@ import {
   selectPreferredAddress
 } from './helpers.ts';
 import type {
+  AgentDuty,
   CamerasConfiguration,
   ChatConfiguration,
   StandardChatConfiguration,
   ControllingConfiguration,
   DeliveringConfiguration,
+  DutiesConfiguration,
   MoqDeviceConfiguration,
   NegotiatingConfiguration,
   ObsConfiguration,
@@ -75,8 +77,14 @@ export type * from './types.ts';
 // After the plan, outside its transaction since it waits on the network, the gateway's hostname and certificate
 // (src/gateways/certificates.ts): pointed at the agent's preferred address, and issued or renewed when due.
 
+/** A device's configuration as planned, with its gateway's duties as the plan says them. */
+interface PlannedDevice {
+  configuration: PlannedDeviceConfiguration;
+  duties?: AgentDuty[];
+}
+
 /** The signing device's configuration, read by trusted code: a device principal cannot read the topology. */
-export async function planConfiguration(device: AuthenticatedDevice): Promise<PlannedDeviceConfiguration> {
+async function planDevice(device: AuthenticatedDevice): Promise<PlannedDevice> {
   if (device.kind !== 'agent') {
     throw new Error('Currently planning configuration is only supported for agents.');
   }
@@ -84,7 +92,37 @@ export async function planConfiguration(device: AuthenticatedDevice): Promise<Pl
   const { gateway, relays } = await planTopology(device);
   const { obs, show, chat } = await planOutput(device);
   const { cameras, peers } = await planReach(device, gateway?.cameras ?? []);
-  return { mediamtx: gateway?.configuration, relays, cameras, obs, show, chat, peers };
+  const configuration = { mediamtx: gateway?.configuration, relays, cameras, obs, show, chat, peers };
+  return { configuration, duties: gateway?.duties };
+}
+
+/** The signing device's configuration as the released versions say it, each its own way. */
+export async function planConfiguration(device: AuthenticatedDevice): Promise<PlannedDeviceConfiguration> {
+  const { configuration } = await planDevice(device);
+  return configuration;
+}
+
+/**
+ * The signing device's configuration as version 6 returns it: what the plan has it do, in the plan's words, with
+ * nothing named for what it runs. The same plan as the versions before it are said from.
+ */
+export async function planDuties(device: AuthenticatedDevice): Promise<DutiesConfiguration> {
+  const { configuration, duties } = await planDevice(device);
+  const { mediamtx, obs, ...rest } = withNegotiation(configuration);
+  const told: DutiesConfiguration = rest;
+  if (obs !== undefined) told.output = obs;
+  if (mediamtx === undefined || duties === undefined) return told;
+  const { gatewayId, auth, tls, probes, previews } = mediamtx;
+  told.gateway = {
+    gatewayId,
+    organisationId: device.organisationId,
+    auth,
+    ...(tls !== undefined && { tls }),
+    duties,
+    cameraIds: probes.map(probe => probe.cameraId),
+    previewIds: (previews ?? []).map(preview => preview.previewId)
+  };
+  return told;
 }
 
 /**
@@ -184,6 +222,7 @@ function withoutSigners(obs: SignedObsConfiguration): ObsConfiguration {
 /** The `mediamtx` runtime, with the cameras its paths and probes name. */
 interface PlannedGateway {
   configuration: PlannedMediamtxConfiguration;
+  duties: AgentDuty[];
   cameras: PlannedCamera[];
 }
 
@@ -237,22 +276,27 @@ async function planTopology(device: AuthenticatedDevice): Promise<PlannedTopolog
       const relays = projectRelays(organisationPlan, facts, device.id, published, pages);
       if (projected === undefined) return { relays };
 
-      const { gatewayId, previews, ...runs } = projected;
+      const { gatewayId, previews, duties: planned, ...runs } = projected;
+      const duties = planned.map(({ deliveryId, streamId, does, source, gatewayId: at }): AgentDuty => {
+        const keySha256 = keyDigests.get(streamId);
+        const admission = { revision: credentialsRevision(keySha256), keySha256: keySha256 ?? null };
+        return { deliveryId, streamId, does, source, gatewayId: at, admission };
+      });
       const configuration: PlannedMediamtxConfiguration = { gatewayId, auth: mediamtxAuth(gatewayId), ...runs };
       configuration.previews = previews;
       const gateway = await selectGatewayIdentity(gatewayId);
       const address = await selectPreferredAddress(device.id);
       const cameras = await selectCameras(device.organisationId, namedCameras(configuration));
-      return { relays, configuration, gateway, address, cameras };
+      return { relays, configuration, duties, gateway, address, cameras };
     },
     { name: 'configuration.topology' }
   );
-  const { relays, configuration, gateway, address, cameras } = planned;
+  const { relays, configuration, duties, gateway, address, cameras } = planned;
   if (configuration === undefined) return { relays };
 
   const tls = await ensureGatewayTls(gateway, address);
   if (tls !== undefined) configuration.tls = tls;
-  return { relays, gateway: { configuration, cameras } };
+  return { relays, gateway: { configuration, duties, cameras } };
 }
 
 /** The cameras the planned paths and probes name, each once, in the order they are first named. */
