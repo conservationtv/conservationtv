@@ -313,6 +313,126 @@ export const DeliveryDefaultsRule = rule({
 export type DeliveryDefaultsInput = rule.input<typeof DeliveryDefaultsRule>;
 export type DeliveryDefaultsOutput = rule.output<typeof DeliveryDefaultsRule>;
 
+/** The gateway on the internet a reader or a publisher is sent to before any other. */
+const PREFERRED_INTERNET_GATEWAY = 'conservationtv';
+
+/** Where a gateway is, as reaching it is decided. */
+interface Placed {
+  gatewayId: string;
+  networkId: string | null;
+}
+
+/** Who is reaching it: the network they are on, and the one gateway they read from, if they name one. */
+interface Reaching {
+  networkId: string | null;
+  inputGatewayId: string | null;
+}
+
+/**
+ * Whether a reader reaches a gateway, and may read there: one on the internet, or on the reader's own network; and,
+ * for a reader that reads from one gateway, only that one.
+ */
+export function reachable(placed: Placed, reader: Reaching): boolean {
+  if (reader.inputGatewayId !== null && placed.gatewayId !== reader.inputGatewayId) return false;
+  return placed.networkId === null || placed.networkId === reader.networkId;
+}
+
+/** How near a reachable gateway is: the caller's own network, then conservation.tv, then the rest of the internet. */
+function nearness(placed: Placed): number {
+  if (placed.networkId !== null) return 0;
+  return placed.gatewayId === PREFERRED_INTERNET_GATEWAY ? 1 : 2;
+}
+
+const DeliveryCandidateSchema = z.object({
+  deliveryId: z.string(),
+  gatewayId: z.string(),
+  networkId: z.string().nullable().describe('The network its gateway is on: null on the internet.'),
+  offers: z.array(z.string()).describe('The protocols its gateway is read by.'),
+  failing: z.boolean().describe('Whether the delivery is failing by its own state: false where that is not asked.'),
+  live: z
+    .boolean()
+    .nullable()
+    .describe('Whether its gateway says it is live now: null where the gateway cannot say, or it is not asked.')
+});
+export type DeliveryCandidate = z.output<typeof DeliveryCandidateSchema>;
+
+const ChosenProtocolSchema = z.string().describe('The first protocol the caller named that the gateway speaks.');
+export type ChosenProtocol = z.output<typeof ChosenProtocolSchema>;
+
+export const ChooseDeliveryRule = rule({
+  id: 'route.delivery',
+  title: 'Which delivery of a stream a reader reads',
+  description:
+    'Of the deliveries on gateways the reader reaches (the internet, and its own network; only its one input gateway, if it names one) that are read by a protocol it named: those not known to be offline before those that are, then those not failing, then the nearest (its own network, then conservation.tv, then the rest of the internet), then by its order of protocols, then the oldest. None, when it reaches none it can play.',
+  input: z.object({
+    networkId: z.string().nullable().describe('The network the reader is on: null for the internet alone.'),
+    inputGatewayId: z.string().nullable().describe('The one gateway the reader reads from, if it names one.'),
+    protocols: z.array(z.string()).describe('The protocols the reader plays, in its order of preference.'),
+    candidates: z.array(DeliveryCandidateSchema).describe("The stream's deliveries, oldest first.")
+  }),
+  output: z.object({ deliveryId: z.string(), protocol: ChosenProtocolSchema }).nullable(),
+  // Reached and playable, then ranked by each criterion in turn until one tells two apart.
+  run: ({ networkId, inputGatewayId, protocols, candidates }) => {
+    const readable = candidates.flatMap((candidate, order) => {
+      if (!reachable(candidate, { networkId, inputGatewayId })) return [];
+      const preference = protocols.findIndex(protocol => candidate.offers.includes(protocol));
+      return preference === -1 ? [] : [{ candidate, preference, order }];
+    });
+    const [chosen] = readable.sort(
+      // Each criterion in turn, in the order the description gives, until one tells the two apart.
+      (a, b) =>
+        Number(a.candidate.live === false) - Number(b.candidate.live === false) ||
+        Number(a.candidate.failing) - Number(b.candidate.failing) ||
+        nearness(a.candidate) - nearness(b.candidate) ||
+        a.preference - b.preference ||
+        a.order - b.order
+    );
+    const protocol = chosen === undefined ? undefined : protocols[chosen.preference];
+    if (chosen === undefined || protocol === undefined) return null;
+    return { deliveryId: chosen.candidate.deliveryId, protocol };
+  }
+});
+export type ChooseDeliveryInput = rule.input<typeof ChooseDeliveryRule>;
+export type ChooseDeliveryOutput = rule.output<typeof ChooseDeliveryRule>;
+
+const IngestCandidateSchema = z.object({
+  gatewayId: z.string(),
+  networkId: z.string().nullable().describe('The network the gateway is on: null on the internet.'),
+  accepts: z.array(z.string()).describe('The protocols the gateway is published to by, that it has a server for now.')
+});
+export type IngestCandidate = z.output<typeof IngestCandidateSchema>;
+
+export const ChooseIngestRule = rule({
+  id: 'route.ingest',
+  title: 'Which gateway someone going live publishes to',
+  description:
+    'As a reader’s delivery is chosen: of the gateways the publisher reaches (the internet, and the network it says it is on) that are published to by a protocol it named, the one on its own network first, then conservation.tv, then any other on the internet; then by its order of protocols; then the order given, oldest first. None, when it reaches none it can send to.',
+  input: z.object({
+    networkId: z.string().nullable().describe('The network the publisher says it is on: null for the internet.'),
+    protocols: z.array(z.string()).describe('The protocols the publisher can send, in its order of preference.'),
+    candidates: z
+      .array(IngestCandidateSchema)
+      .describe('The gateways it could publish to, in the order to prefer them.')
+  }),
+  output: z.object({ gatewayId: z.string(), protocol: ChosenProtocolSchema }).nullable(),
+  // Reached and sendable, then ranked: nearest, then the preferred protocol, then the order given.
+  run: ({ networkId, protocols, candidates }) => {
+    const sendable = candidates.flatMap((candidate, order) => {
+      if (candidate.networkId !== null && candidate.networkId !== networkId) return [];
+      const preference = protocols.findIndex(protocol => candidate.accepts.includes(protocol));
+      return preference === -1 ? [] : [{ candidate, preference, order }];
+    });
+    const [chosen] = sendable.sort(
+      (a, b) => nearness(a.candidate) - nearness(b.candidate) || a.preference - b.preference || a.order - b.order
+    );
+    const protocol = chosen === undefined ? undefined : protocols[chosen.preference];
+    if (chosen === undefined || protocol === undefined) return null;
+    return { gatewayId: chosen.candidate.gatewayId, protocol };
+  }
+});
+export type ChooseIngestInput = rule.input<typeof ChooseIngestRule>;
+export type ChooseIngestOutput = rule.output<typeof ChooseIngestRule>;
+
 const RouteCandidateSchema = z.object({
   deliveryId: z.string(),
   gatewayId: z.string(),
@@ -321,14 +441,11 @@ const RouteCandidateSchema = z.object({
 });
 export type RouteCandidate = z.output<typeof RouteCandidateSchema>;
 
-/** The gateway on the internet a reader is sent to before any other. */
-const PREFERRED_INTERNET_GATEWAY = 'conservationtv';
-
 export const ReaderRouteRule = rule({
   id: 'route.reader',
-  title: 'Which delivery a reader reads, and by which protocol',
+  title: 'How a reader would read a stream, or why it cannot',
   description:
-    'A reader reaches a delivery on the internet, or on the network it is on itself; one that reads from a single gateway reaches only deliveries there. Of those it reaches by a protocol it plays: on its own network first, then conservation.tv, then the rest of the internet; then by the protocol it prefers; then the oldest. With none: `undelivered` when the stream has no delivery, `unreachable` when it reaches none, `unplayable` when those it reaches offer nothing it plays. What is observed (health, whether a pushed delivery is live) is left out: this is the route were every delivery healthy.',
+    'The delivery `route.delivery` chooses for the reader, were every delivery healthy and live: what is observed is left out, so this is known from the topology alone. With none: `undelivered` when the stream has no delivery, `unreachable` when the reader reaches none, `unplayable` when those it reaches offer nothing it plays.',
   input: z.object({
     streamId: z.string(),
     reader: ReaderSchema,
@@ -340,29 +457,21 @@ export const ReaderRouteRule = rule({
       .describe("The stream's deliveries whose gateways are there, oldest first.")
   }),
   output: RouteSchema,
-  // Reached, then playable, then ranked: nearest, then the preferred protocol, then the oldest.
+  // The delivery chosen, or which of the three reasons there is none.
   run: ({ streamId, reader, networkId, inputGatewayId, plays, candidates }) => {
-    const reached = candidates.filter(candidate => {
-      if (inputGatewayId !== null && candidate.gatewayId !== inputGatewayId) return false;
-      return candidate.networkId === null || candidate.networkId === networkId;
+    const chosen = ChooseDeliveryRule({
+      networkId,
+      inputGatewayId,
+      protocols: plays,
+      candidates: candidates.map(candidate => ({ ...candidate, failing: false, live: null }))
     });
-    const nearness = (candidate: RouteCandidate) => {
-      if (candidate.networkId !== null) return 0;
-      return candidate.gatewayId === PREFERRED_INTERNET_GATEWAY ? 1 : 2;
-    };
-    const playable = reached.flatMap((candidate, order) => {
-      const preference = plays.findIndex(protocol => candidate.offers.includes(protocol));
-      return preference === -1 ? [] : [{ candidate, preference, order }];
-    });
-    const [chosen] = playable.sort(
-      (a, b) => nearness(a.candidate) - nearness(b.candidate) || a.preference - b.preference || a.order - b.order
-    );
-    if (chosen !== undefined) {
-      const protocol = plays[chosen.preference] ?? null;
-      return { streamId, reader, deliveryId: chosen.candidate.deliveryId, protocol, reason: null };
+    if (chosen !== null) {
+      const protocol = plays.find(played => played === chosen.protocol) ?? null;
+      return { streamId, reader, deliveryId: chosen.deliveryId, protocol, reason: null };
     }
+    const reached = candidates.some(candidate => reachable(candidate, { networkId, inputGatewayId }));
     const none: Route['reason'] = candidates.length === 0 ? 'undelivered' : 'unreachable';
-    const reason: Route['reason'] = reached.length > 0 ? 'unplayable' : none;
+    const reason: Route['reason'] = reached ? 'unplayable' : none;
     return { streamId, reader, deliveryId: null, protocol: null, reason };
   }
 });
@@ -385,5 +494,7 @@ export const PLAN_RULES = [
   OriginReasonsRule,
   ProgrammeReasonsRule,
   DeliveryDefaultsRule,
+  ChooseDeliveryRule,
+  ChooseIngestRule,
   ReaderRouteRule
 ] as const;
