@@ -79,9 +79,9 @@ function filledBy({ source }: CarriedDuty): ServedPlace['source'] {
 
 export const ServeDutiesRule = rule({
   id: 'agent.serve',
-  title: 'What a gateway serves to do its duties',
+  title: 'What an agent’s gateway serves and sends for its duties',
   description:
-    'A delivery the agent holds has a place on its gateway, filled from the camera, by the publisher, or from the place of the delivery it copies. A delivery it sends has a sending, which reads a place: the place of the delivery it copies, or, sent straight from a camera or a publisher, a place of its own made for it. So a copy that is only sent on costs no place, and nothing is sent that is not first somewhere to be read.',
+    'A delivery the agent serves has a place on its gateway, filled from the camera, by the publisher, or from the place of the delivery it copies. A delivery it sends has a sending, which reads a place: the place of the delivery it copies, or, sent straight from a camera or a publisher, a place of its own made for it. So a copy that is only sent on costs no place, and nothing is sent that is not first somewhere to be read.',
   input: z.object({ duties: z.array(CarriedDutySchema) }),
   output: ServedDutiesSchema,
   run: ({ duties }) => {

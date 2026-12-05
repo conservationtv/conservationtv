@@ -55,9 +55,9 @@ export type Feed = z.output<typeof FeedSchema>;
 
 export const PinnedCarrierRule = rule({
   id: 'carrier.pinned',
-  title: 'Who carries a pinned delivery',
+  title: 'Who sends a delivery that has a device pinned to it',
   description:
-    "The device pinned to it: an agent, or another device such as a browser. One exception: what a publisher pushes to the gateway the pinned agent itself runs is the publisher's to carry, and the agent holds it.",
+    'The device pinned to it: an agent, or another device such as a browser. One exception: what a publisher pushes to the gateway the pinned agent itself runs is the publisher’s to send, and the agent serves it at that gateway.',
   input: z.object({
     deviceId: z.string().describe('The device pinned to the delivery.'),
     isAgent: z.boolean().describe('Whether that device is one of the agents.'),
@@ -77,9 +77,9 @@ export type PinnedCarrierOutput = rule.output<typeof PinnedCarrierRule>;
 
 export const CopyCarrierRule = rule({
   id: 'carrier.copy',
-  title: 'Who sends a copy on',
+  title: 'Who sends a delivery that copies another',
   description:
-    'A delivery fed by another is sent on by an agent that has the feed: the agent running the gateway it is fed from, before the one running the gateway it arrives at, and of the two the first that has the feed itself. With neither having it, the first of them; with neither there, nobody.',
+    'A delivery that takes the stream from another delivery is sent by an agent that has that other delivery: the agent running the gateway it copies from, before the one running the gateway it arrives at, and of the two the first that has the stream itself. With neither having it, the first of them; with neither there, nobody.',
   input: z.object({ feed: FeedSchema, hostAgentId: HostAgentSchema }),
   output: CarrierSchema.nullable(),
   // The two agents placed to send it, in order; the first that has the feed, else the first, else nobody.
@@ -95,9 +95,9 @@ export type CopyCarrierOutput = rule.output<typeof CopyCarrierRule>;
 
 export const OriginCarrierRule = rule({
   id: 'carrier.origin',
-  title: 'Who carries a delivery fed by the stream’s origin',
+  title: 'Who sends a delivery that takes the stream straight from its camera or publisher',
   description:
-    'What a publisher pushes is the publisher’s to carry, wherever it lands: someone outside the organisation, given what to send to. A camera is pulled by the agent running the gateway the delivery arrives at; with no agent running it, nobody.',
+    'What a publisher pushes is the publisher’s to send, wherever it lands: someone outside the organisation, given what to send to. A camera is pulled by the agent running the gateway the delivery arrives at; with no agent running it, nobody.',
   input: z.object({ origin: OriginKindSchema, hostAgentId: HostAgentSchema }),
   output: CarrierSchema.nullable(),
   run: ({ origin, hostAgentId }) => {
@@ -116,9 +116,9 @@ export type Pinned = z.output<typeof PinnedSchema>;
 
 export const CarrierRule = rule({
   id: 'carrier',
-  title: 'Who carries a delivery',
+  title: 'Who sends a delivery',
   description:
-    'A pinned device, if one was pinned (`carrier.pinned`). Otherwise a delivery fed by another follows what it copies (`carrier.copy`), and one fed by the stream’s origin follows the origin (`carrier.origin`).',
+    'A pinned device, if one was pinned (`carrier.pinned`). Otherwise a delivery that copies another follows the one it copies (`carrier.copy`), and one that takes the stream straight from its camera or publisher follows that (`carrier.origin`).',
   input: z.object({
     pinned: PinnedSchema,
     fedByDelivery: z.boolean().describe('Whether another delivery feeds it, rather than the stream’s origin.'),
@@ -159,7 +159,7 @@ export const ObserverRule = rule({
   id: 'observer',
   title: 'Who reports a delivery’s health',
   description:
-    'The agent running its gateway, for a gateway watched that way. For one watched by its relays’ stats or a stats page: the agent carrying it, when that agent runs a gateway, and otherwise the organisation’s oldest active agent, chosen from the topology alone so every agent works it out the same. Nobody, for a gateway nothing can watch.',
+    'The agent running its gateway, for a gateway whose agent can report on it. For a gateway known only by its relays’ stats or a stats page: the agent sending the delivery, when that agent runs a gateway, and otherwise the organisation’s oldest active agent, chosen from the topology alone so every agent works it out the same. Nobody, for a gateway nothing can report on.',
   input: z.object({
     observed: ObservationSchema,
     hostAgentId: HostAgentSchema,
@@ -194,7 +194,7 @@ export const HeardRule = rule({
   id: 'delivery.heard',
   title: 'Whether anything is set to report a delivery’s health',
   description:
-    'A delivery the plan does not run is off: nobody is set to deliver it, so its silence is no failure. One that runs with someone watching it (`observer`) is reported, and going quiet is a failure. One that runs with nobody placed to watch it, as when a publisher pushes to a relay that publishes no stats or the organisation has no active agent, is unknown: it may well be live, and nothing can say.',
+    'A delivery the plan does not run is off: nobody is set to deliver it, so its silence is no failure. One that runs with an agent set to report its health (`observer`) is reported, and going quiet is a failure. One that runs with nobody placed to report on it, as when a publisher pushes to a relay that publishes no stats or the organisation has no active agent, is unknown: it may well be live, and nothing can say.',
   input: z.object({
     runs: z.boolean(),
     watchedBy: AgentIdSchema.describe('The agent the plan has watching it: null for none.')
@@ -220,9 +220,9 @@ export type GatewayStanding = z.output<typeof GatewayStandingSchema>;
 
 export const PlaceReasonsRule = rule({
   id: 'reasons.place',
-  title: 'What about its carrier or its gateway stops a delivery',
+  title: 'What about its sender or its gateway stops a delivery',
   description:
-    'Its gateway is not there (`gateway_missing`). Nobody is placed to carry it (`no_carrier`). The agent carrying it runs no gateway, so has nothing to send from (`carrier_runs_no_gateway`). Its gateway is not published to, unless the delivery is held there (`gateway_accepts_nothing`). Its gateway holds one delivery at a time and an older one is already there (`gateway_holds_another`): the oldest keeps the place.',
+    'Its gateway is not there (`gateway_missing`). Nobody is placed to send it (`no_carrier`). The agent sending it runs no gateway, so has nothing to send from (`carrier_runs_no_gateway`). Its gateway is not published to, unless an agent serves the delivery there itself (`gateway_accepts_nothing`). Its gateway takes one stream at a time and an older delivery is already there (`gateway_holds_another`): the oldest keeps the place.',
   input: GatewayStandingSchema.extend({
     heldByAnother: z
       .boolean()
@@ -249,9 +249,9 @@ export type PlaceReasonsOutput = rule.output<typeof PlaceReasonsRule>;
 
 export const FeedReasonsRule = rule({
   id: 'reasons.feed',
-  title: 'What about its feed stops a copy',
+  title: 'What about the delivery it copies stops a delivery',
   description:
-    'The delivery that feeds it is not there (`feed_missing`). Its carrier is an agent that does not have the feed itself, since an agent sends on only what it carries or what is pushed to the gateway it runs (`feed_carried_elsewhere`). The feed does not run (`feed_not_running`). A copy carried by a device that is no agent is that device’s to feed.',
+    'The delivery it copies is not there (`feed_missing`). Its sender is an agent that does not have that delivery itself, since an agent sends on only what it serves or what is pushed to the gateway it runs (`feed_carried_elsewhere`). The delivery it copies does not run (`feed_not_running`). A copy sent by a device that is no agent is that device’s to supply.',
   input: z.object({
     feedId: z.string().describe('The delivery that feeds it.'),
     feed: FeedSchema,
@@ -271,9 +271,9 @@ export type FeedReasonsOutput = rule.output<typeof FeedReasonsRule>;
 
 export const OriginReasonsRule = rule({
   id: 'reasons.origin',
-  title: 'What about its origin stops a delivery the origin feeds',
+  title: 'What about its camera or publisher stops a delivery',
   description:
-    'Its camera is switched off (`camera_off`). Or it is a publisher’s stream that an agent was pinned to send: only the agent running the gateway a publisher pushes to takes what it pushes, and it is then not its carrier (`publisher_needs_own_gateway`).',
+    'Its camera is switched off (`camera_off`). Or it is a publisher’s stream that an agent was pinned to send: only the agent running the gateway a publisher pushes to takes what it pushes, and it then serves it rather than sends it (`publisher_needs_own_gateway`).',
   input: z.object({
     origin: OriginKindSchema,
     cameraId: z.string().nullable().describe('The camera, for a stream from one.'),
@@ -322,7 +322,7 @@ export const DeliveryDefaultsRule = rule({
   id: 'delivery.defaults',
   title: 'What each of a new stream’s deliveries takes the stream from, and which device is pinned to send it',
   description:
-    'Deliveries on site (at a gateway an agent runs on a network) come first, each fed by the stream’s origin. Any other is fed by the first on-site delivery, if there is one, which that gateway’s agent sends on. With none: a camera’s is fed by the camera and pinned to the active agent of the camera’s network, the only device placed to pull it; a publisher’s is fed by its publisher. A gateway that holds one signal is where a publisher sends, so it is fed by the origin and never pinned. A device a publisher’s stream is to be published by is pinned to each delivery its origin feeds, except at a gateway that holds one signal.',
+    'Deliveries on site (at a gateway an agent runs on a network) come first, each taking the stream straight from its camera or publisher. Any other copies the first on-site delivery, if there is one, and that gateway’s agent sends it on. With none: a camera’s takes the stream from the camera and is pinned to the active agent of the camera’s network, the only device placed to pull it; a publisher’s takes it from its publisher. A gateway that takes one stream at a time is where a publisher sends, so its delivery takes the stream from the publisher and is never pinned. A device a publisher’s stream is to be published by is pinned to each delivery that takes the stream from the publisher, except at a gateway that takes one stream at a time.',
   input: z.object({
     origin: OriginKindSchema,
     cameraAgentId: AgentIdSchema.describe('The active agent of the camera’s network: null with none, or no camera.'),
@@ -360,7 +360,7 @@ export const OnwardDeliveryRule = rule({
   id: 'delivery.onward',
   title: 'Whether going live somewhere adds a delivery onward',
   description:
-    'A publisher who goes live at a gateway on site (one an agent runs on a network) is watched from conservation.tv, so the stream also gets a delivery there, fed by the one on site, which that gateway’s agent sends on. Not when it has one already, nor when it goes live at conservation.tv itself or at any gateway off site, where nothing is placed to send it on.',
+    'A publisher who goes live at a gateway on site (one an agent runs on a network) is read from conservation.tv, so the stream also gets a delivery there, copying the one on site, which that gateway’s agent sends on. Not when it has one already, nor when it goes live at conservation.tv itself or at any gateway off site, where nothing is placed to send it on.',
   input: z.object({
     gatewayId: z.string().describe('The gateway the publisher goes live at.'),
     onSite: z.boolean().describe('Whether an agent runs it on a network.'),
@@ -544,7 +544,7 @@ export const DutyRule = rule({
   id: 'agent.duty',
   title: 'What an agent does for a delivery',
   description:
-    'An agent has a duty by a delivery that runs and that it carries, or that a publisher pushes to the gateway it runs. Held at its own gateway, it serves it there: from the camera it pulls, from the publisher that pushes it, or from another delivery it already has. Otherwise it sends it to the gateway it is at: straight from the camera, or from the delivery it has that feeds it. A copy is read from the nearest delivery up its chain that the agent has itself, since one it only sends on is not at its gateway to read.',
+    'An agent has a duty by a delivery that runs and that it sends, or that a publisher pushes to the gateway it runs. At its own gateway, it serves the delivery there: from the camera it pulls, from the publisher that pushes it, or from another delivery it already has. Otherwise it sends it to the delivery’s gateway: straight from the camera, or from the delivery it has that this one copies. A copy is read from the nearest delivery up its chain that the agent has itself, since one it only sends on is not at its gateway to read.',
   input: z.object({
     leg: LegSchema,
     agentId: z.string(),
