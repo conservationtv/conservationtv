@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Origin } from '../../src/plan/facts.ts';
-import { proposeDeliveries, proposeDelivery, proposeStream } from '../../src/plan/propose.ts';
+import { proposeCameraDeliveries, proposeDeliveries, proposeDelivery, proposeStream } from '../../src/plan/propose.ts';
 import { plan } from '../../src/plan/plan.ts';
 import {
   cameraStream,
@@ -141,5 +141,28 @@ describe('proposeDelivery', () => {
     expect(proposeDelivery(facts(), { ...ask, gatewayId: relay.id })).toBeUndefined();
     const gone = { ...ask, deliveryId: 'gone', gatewayId: relay.id };
     expect(proposeDelivery(facts({ streams: [falls] }), gone)).toBeUndefined();
+  });
+});
+
+describe('proposeCameraDeliveries', () => {
+  it('delivers a new camera’s stream on site on its network, and from there to conservation.tv', () => {
+    expect(proposeCameraDeliveries(facts(), camera)).toEqual([
+      { gatewayId: hideGateway.id, feedGatewayId: null, pinnedDeviceId: null },
+      { gatewayId: conservationtv.id, feedGatewayId: hideGateway.id, pinnedDeviceId: null }
+    ]);
+  });
+
+  it('delivers to conservation.tv alone for a camera on no network, or on one with no gateway on site', () => {
+    const nowhere: Origin = { kind: 'camera', deviceId: 'camera', networkId: null, enabled: true };
+    expect(proposeCameraDeliveries(facts(), nowhere).map(delivery => delivery.gatewayId)).toEqual([conservationtv.id]);
+    const elsewhere: Origin = { kind: 'camera', deviceId: 'camera', networkId: 'other', enabled: true };
+    expect(proposeCameraDeliveries(facts(), elsewhere).map(delivery => delivery.gatewayId)).toEqual([
+      conservationtv.id
+    ]);
+  });
+
+  it('never chooses a hosted relay, which takes publishers only', () => {
+    const gatewayIds = proposeCameraDeliveries(facts(), camera).map(delivery => delivery.gatewayId);
+    expect(gatewayIds).not.toContain(relay.id);
   });
 });

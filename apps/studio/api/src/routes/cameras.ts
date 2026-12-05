@@ -33,6 +33,9 @@ import {
   updateCameraPreset
 } from '../services/cameras.ts';
 import { createDevice, deleteDevice, requireDevicePermission } from '../services/devices.ts';
+import { createStreamDelivered, deleteStream, listSourceStreams } from '../services/streams.ts';
+import { loadFacts, loadOrigin } from '../plan/load.ts';
+import { proposeCameraDeliveries } from '../plan/propose.ts';
 import { NetworkReferenceSchema } from '../topology/settings.ts';
 import { DeviceNameSchema } from './devices.ts';
 import {
@@ -159,6 +162,11 @@ async function addCamera(organisationId: string, body: NewCamera, aliases: strin
       state: body.state,
       aliases
     });
+    // A camera comes with its stream, delivered where `stream.defaults` says (src/plan/rules.ts).
+    const { facts } = await loadFacts(organisationId);
+    const origin = await loadOrigin(organisationId, device.id);
+    const deliveries = proposeCameraDeliveries(facts, origin);
+    await createStreamDelivered(organisationId, { name: body.name, sourceDeviceId: device.id }, deliveries);
     const camera = await getCamera(organisationId, device.id);
     return camera!;
   });
@@ -243,7 +251,7 @@ export default new Hono()
       ...operationVersion(1),
       summary: 'Add a camera',
       description:
-        'Administrators only. Creates the camera’s device, with a new Ed25519 identity, and the camera: its `settings` name the driver that reads it, and its `credentials`, never returned, how to authenticate to its streams. It starts `enabled` unless a `state` is given.',
+        'Administrators only. Creates the camera’s device, with a new Ed25519 identity, and the camera: its `settings` name the driver that reads it, and its `credentials`, never returned, how to authenticate to its streams. It starts `enabled` unless a `state` is given. A camera comes with its stream, of the same name, delivered to the gateway on site on its network, if there is one, and to conservation.tv (`stream.defaults`, `plan.rules.list`).',
       responses: createResponses
     }),
     requirePrincipal,
@@ -265,7 +273,7 @@ export default new Hono()
       ...operationVersion(2),
       summary: 'Add a camera',
       description:
-        'Administrators only. Creates the camera’s device, with a new Ed25519 identity, and the camera: its `settings` name the driver that reads and controls it, and its `credentials`, never returned, how to authenticate to it. It starts `enabled` unless a `state` is given. From this version, with its `aliases`: `conflict` (409) when another camera is already called by one.',
+        'Administrators only. Creates the camera’s device, with a new Ed25519 identity, and the camera: its `settings` name the driver that reads and controls it, and its `credentials`, never returned, how to authenticate to it. It starts `enabled` unless a `state` is given. A camera comes with its stream, of the same name, delivered to the gateway on site on its network, if there is one, and to conservation.tv (`stream.defaults`, `plan.rules.list`). From this version, with its `aliases`: `conflict` (409) when another camera is already called by one.',
       responses: { ...createResponses, 409: aliasTaken }
     }),
     requirePrincipal,
@@ -386,7 +394,7 @@ export default new Hono()
       ...operationVersion(1),
       summary: 'Remove a camera',
       description:
-        'Administrators only. Removes its device too, and its presets. Refused while a stream uses it as its source.',
+        'Administrators only. Removes its device too, its presets, and every stream that comes from it, with their deliveries and recorders.',
       responses: {
         204: { description: 'Removed' },
         400: invalidRequest,
@@ -407,6 +415,9 @@ export default new Hono()
       // Trusted, so the device's principal grant is revoked with it (src/services/devices.ts).
       await trustedTransaction(async () => {
         await requireDevicePermission(id, principal.id, 'remove');
+        // Its streams go with it: a camera and its stream are made and removed together.
+        const streams = await listSourceStreams(id, cameraId);
+        for (const stream of streams) await deleteStream(id, stream.id);
         await deleteCamera(id, cameraId);
         await deleteDevice(id, cameraId);
       });

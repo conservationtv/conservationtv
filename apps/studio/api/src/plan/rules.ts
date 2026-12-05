@@ -435,6 +435,34 @@ export type DeliveryDefaultsOutput = rule.output<typeof DeliveryDefaultsRule>;
 /** The gateway on the internet a reader or a publisher is sent to before any other. */
 export const PREFERRED_INTERNET_GATEWAY = 'conservationtv';
 
+export const CameraStreamGatewaysRule = rule({
+  id: 'stream.defaults',
+  title: 'Where a new camera’s stream is delivered',
+  description:
+    'A camera comes with its stream, delivered without anyone choosing: to the first gateway on site on the camera’s network (one an agent of the organisation runs there), so it can be read on that network, and to conservation.tv, so it can be watched anywhere. A camera on no network, or on one with no gateway on site, has the delivery to conservation.tv alone. What each delivery takes the stream from, and who sends it, is then `delivery.defaults`.',
+  input: z.object({
+    cameraNetworkId: z.string().nullable().describe('The network the camera is on: null for none.'),
+    gateways: z
+      .array(
+        z.object({
+          id: z.string(),
+          networkId: z.string().nullable().describe('The network the gateway is on: null on the internet.'),
+          onSite: z.boolean().describe('Whether an agent of the organisation runs it, on a network.')
+        })
+      )
+      .describe('The organisation’s gateways, oldest first.')
+  }),
+  output: z.array(z.string()).describe('The gateways to deliver it to, in the order they are made.'),
+  run: ({ cameraNetworkId, gateways }) => {
+    const local = gateways.find(gateway => gateway.onSite && gateway.networkId === cameraNetworkId);
+    return local === undefined || cameraNetworkId === null
+      ? [PREFERRED_INTERNET_GATEWAY]
+      : [local.id, PREFERRED_INTERNET_GATEWAY];
+  }
+});
+export type CameraStreamGatewaysInput = rule.input<typeof CameraStreamGatewaysRule>;
+export type CameraStreamGatewaysOutput = rule.output<typeof CameraStreamGatewaysRule>;
+
 export const OnwardDeliveryRule = rule({
   id: 'delivery.onward',
   title: 'Whether going live somewhere adds a delivery onward',
@@ -674,6 +702,7 @@ export const PLAN_RULES = [
   OriginReasonsRule,
   ProgrammeReasonsRule,
   DeliveryDefaultsRule,
+  CameraStreamGatewaysRule,
   OnwardDeliveryRule,
   RefusalRule,
   ChooseDeliveryRule,

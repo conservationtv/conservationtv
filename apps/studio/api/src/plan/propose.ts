@@ -1,6 +1,6 @@
 import { isOnSite, type DeliveryFact, type Facts, type GatewayFact, type Origin, type StreamFact } from './facts.ts';
 import { legInto, legsOf, plan } from './plan.ts';
-import { DeliveryDefaultsRule, RefusalRule } from './rules.ts';
+import { CameraStreamGatewaysRule, DeliveryDefaultsRule, RefusalRule } from './rules.ts';
 import type { DeliveryProposal, ProposedDelivery, StreamProposal } from './schemas.ts';
 
 export type { DeliveryProposal, ProposedDelivery, StreamProposal };
@@ -52,6 +52,19 @@ export function proposeDeliveries(facts: Facts, ask: StreamProposalAsk): Propose
     publisherDeviceId: ask.publisherDeviceId,
     gateways: chosen.map(gateway => ({ id: gateway.id, onSite: onSite(gateway), capacity: gateway.record.capacity }))
   });
+}
+
+/**
+ * The deliveries a new camera's stream is made with, nobody having chosen (`stream.defaults`): on site on the
+ * camera's network, and conservation.tv.
+ */
+export function proposeCameraDeliveries(facts: Facts, origin: Origin): ProposedDelivery[] {
+  const gatewayIds = CameraStreamGatewaysRule({
+    cameraNetworkId: origin.kind === 'camera' ? origin.networkId : null,
+    // Built-in gateways are on no network, so only the organisation's own can be on site.
+    gateways: facts.gateways.map(gateway => ({ id: gateway.id, networkId: gateway.networkId, onSite: onSite(gateway) }))
+  });
+  return proposeDeliveries(facts, { origin, gatewayIds, publisherDeviceId: null });
 }
 
 /** The proposed deliveries as a stream's facts: each delivery standing in by its gateway's ID. */

@@ -6322,7 +6322,7 @@
         "operationId": "organisations.create",
         "x-operation-version": 1,
         "summary": "Create an organisation",
-        "description": "Creates an organisation with the signed-in account as its first member and administrator.",
+        "description": "Creates an organisation with the signed-in account as its first member and administrator. It starts with what almost every organisation has one of: a network (Main network) with its gateway on site, and a broadcast, which is a show (Main) and an output (Main) that follows it. Each is an ordinary row, renamed or removed like any other.",
         "responses": {
           "201": {
             "description": "The new organisation",
@@ -7960,7 +7960,7 @@
         "operationId": "organisations.networks.create",
         "x-operation-version": 1,
         "summary": "Create a network",
-        "description": "Administrators only.",
+        "description": "Administrators only. A network comes with its gateway on site, which its active agent serves streams from: an ordinary gateway, renamed or removed like any other.",
         "responses": {
           "201": {
             "description": "The new network",
@@ -9573,7 +9573,7 @@
         "operationId": "organisations.cameras.create",
         "x-operation-version": 2,
         "summary": "Add a camera",
-        "description": "Administrators only. Creates the camera’s device, with a new Ed25519 identity, and the camera: its `settings` name the driver that reads and controls it, and its `credentials`, never returned, how to authenticate to it. It starts `enabled` unless a `state` is given. From this version, with its `aliases`: `conflict` (409) when another camera is already called by one.",
+        "description": "Administrators only. Creates the camera’s device, with a new Ed25519 identity, and the camera: its `settings` name the driver that reads and controls it, and its `credentials`, never returned, how to authenticate to it. It starts `enabled` unless a `state` is given. A camera comes with its stream, of the same name, delivered to the gateway on site on its network, if there is one, and to conservation.tv (`stream.defaults`, `plan.rules.list`). From this version, with its `aliases`: `conflict` (409) when another camera is already called by one.",
         "responses": {
           "201": {
             "description": "The new camera",
@@ -10139,7 +10139,7 @@
         "operationId": "organisations.cameras.delete",
         "x-operation-version": 1,
         "summary": "Remove a camera",
-        "description": "Administrators only. Removes its device too, and its presets. Refused while a stream uses it as its source.",
+        "description": "Administrators only. Removes its device too, its presets, and every stream that comes from it, with their deliveries and recorders.",
         "responses": {
           "204": {
             "description": "Removed"
@@ -28285,7 +28285,7 @@
             "operationId": "organisations.create",
             "x-operation-version": 1,
             "summary": "Create an organisation",
-            "description": "Creates an organisation with the signed-in account as its first member and administrator.",
+            "description": "Creates an organisation with the signed-in account as its first member and administrator. It starts with what almost every organisation has one of: a network (Main network) with its gateway on site, and a broadcast, which is a show (Main) and an output (Main) that follows it. Each is an ordinary row, renamed or removed like any other.",
             "responses": {
               "201": {
                 "description": "The new organisation",
@@ -30801,7 +30801,7 @@
             "operationId": "organisations.networks.create",
             "x-operation-version": 1,
             "summary": "Create a network",
-            "description": "Administrators only.",
+            "description": "Administrators only. A network comes with its gateway on site, which its active agent serves streams from: an ordinary gateway, renamed or removed like any other.",
             "responses": {
               "201": {
                 "description": "The new network",
@@ -33785,7 +33785,7 @@
             "operationId": "organisations.cameras.create",
             "x-operation-version": 1,
             "summary": "Add a camera",
-            "description": "Administrators only. Creates the camera’s device, with a new Ed25519 identity, and the camera: its `settings` name the driver that reads it, and its `credentials`, never returned, how to authenticate to its streams. It starts `enabled` unless a `state` is given.",
+            "description": "Administrators only. Creates the camera’s device, with a new Ed25519 identity, and the camera: its `settings` name the driver that reads it, and its `credentials`, never returned, how to authenticate to its streams. It starts `enabled` unless a `state` is given. A camera comes with its stream, of the same name, delivered to the gateway on site on its network, if there is one, and to conservation.tv (`stream.defaults`, `plan.rules.list`).",
             "responses": {
               "201": {
                 "description": "The new camera",
@@ -34228,7 +34228,7 @@
             "operationId": "organisations.cameras.create",
             "x-operation-version": 2,
             "summary": "Add a camera",
-            "description": "Administrators only. Creates the camera’s device, with a new Ed25519 identity, and the camera: its `settings` name the driver that reads and controls it, and its `credentials`, never returned, how to authenticate to it. It starts `enabled` unless a `state` is given. From this version, with its `aliases`: `conflict` (409) when another camera is already called by one.",
+            "description": "Administrators only. Creates the camera’s device, with a new Ed25519 identity, and the camera: its `settings` name the driver that reads and controls it, and its `credentials`, never returned, how to authenticate to it. It starts `enabled` unless a `state` is given. A camera comes with its stream, of the same name, delivered to the gateway on site on its network, if there is one, and to conservation.tv (`stream.defaults`, `plan.rules.list`). From this version, with its `aliases`: `conflict` (409) when another camera is already called by one.",
             "responses": {
               "201": {
                 "description": "The new camera",
@@ -35932,7 +35932,7 @@
             "operationId": "organisations.cameras.delete",
             "x-operation-version": 1,
             "summary": "Remove a camera",
-            "description": "Administrators only. Removes its device too, and its presets. Refused while a stream uses it as its source.",
+            "description": "Administrators only. Removes its device too, its presets, and every stream that comes from it, with their deliveries and recorders.",
             "responses": {
               "204": {
                 "description": "Removed"

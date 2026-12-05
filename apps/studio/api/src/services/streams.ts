@@ -106,6 +106,16 @@ export async function getStream(organisationId: string, streamId: string) {
   return row;
 }
 
+/** The streams that come from the device, oldest first. */
+export function listSourceStreams(organisationId: string, deviceId: string) {
+  const db = useDB();
+  return db
+    .select({ id: streams.id })
+    .from(streams)
+    .where(and(eq(streams.organisationId, organisationId), eq(streams.sourceDeviceId, deviceId)))
+    .orderBy(streams.id);
+}
+
 /** Refuses a source, already written, that is not a camera (`invalid_reference`): only a camera is one so far. */
 async function checkSource(organisationId: string, deviceId: string) {
   const db = useDB();
