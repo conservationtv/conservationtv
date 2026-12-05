@@ -247,7 +247,9 @@ const databaseRole = (name: string, inheritedRoles: string[]) =>
 const gatekeeperAppRole = databaseRole('gatekeeper', ['pg_read_all_data', 'pg_write_all_data']);
 const gatekeeperMigrationRole = databaseRole('gatekeeper_migrate', ['postgres']);
 
-// Query caching is disabled: lease and revocation reads must be fresh.
+// Query caching is disabled: lease and revocation reads must be fresh. The pool is capped well beneath what the
+// database allows clients (PS-5: 25 connections, 3 kept for superusers and 5 held by PlanetScale's own roles): left at
+// Hyperdrive's default of 60 it takes every slot, and the migration role is refused one.
 const gatekeeperHyperdrive = new cloudflare.HyperdriveConfig('gatekeeper', {
   accountId,
   name: gatekeeperName,
@@ -259,6 +261,7 @@ const gatekeeperHyperdrive = new cloudflare.HyperdriveConfig('gatekeeper', {
     user: gatekeeperAppRole.username,
     password: gatekeeperAppRole.password
   },
+  originConnectionLimit: 10,
   caching: { disabled: true }
 });
 
