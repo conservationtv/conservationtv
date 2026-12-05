@@ -95,8 +95,8 @@ export const meta: Route.MetaFunction = () => [{ title: 'Stream · conservation.
 const StreamRoute: FC<Route.ComponentProps> = ({ params }) => {
   return (
     <Page className="gap-6">
-      <BackLink to=".." relative="path">
-        Streams
+      <BackLink to="../../cameras" relative="path">
+        Cameras
       </BackLink>
       <Suspense fallback={<PageLoading />}>
         <StreamView streamId={params.streamId} />

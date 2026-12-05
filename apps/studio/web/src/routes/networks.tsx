@@ -40,15 +40,7 @@ import { NativeSelect, NativeSelectOption } from '@conservationtv/ui/components/
 
 import type { Route } from './+types/networks';
 import { FormError } from '@/components/common/form-error';
-import {
-  BackLink,
-  Page,
-  PageActions,
-  PageDescription,
-  PageHeader,
-  PageHeading,
-  PageTitle
-} from '@/components/common/page';
+import { PageActions, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
 import { AdministratorsOnly } from '@/components/app/organisation';
 import { PageLoading } from '@/components/common/page-loading';
 import { NameSchema, type NameInput } from '@/forms/schemas';
@@ -82,8 +74,7 @@ export const handle = {
  */
 const NetworksRoute: FC = () => {
   return (
-    <Page>
-      <BackLink to="..">Overview</BackLink>
+    <>
       <PageHeader>
         <PageHeading>
           <PageTitle>Networks</PageTitle>
@@ -108,7 +99,7 @@ const NetworksRoute: FC = () => {
       </Suspense>
       {/* A dialog routed over the page, such as adding one: `new`. */}
       <Outlet />
-    </Page>
+    </>
   );
 };
 

@@ -5,7 +5,6 @@ import {
   CloudIcon,
   HardDrivesIcon,
   MonitorPlayIcon,
-  NetworkIcon,
   PlusIcon,
   RecordIcon,
   ScreencastIcon,
@@ -72,8 +71,11 @@ export const OverviewNew: FC = () => {
           <DropdownMenuGroup>
             <DropdownMenuLabel>On air</DropdownMenuLabel>
             <AdministratorsOnly>
+              <NewItem to="cameras/new" icon={<VideoCameraIcon />}>
+                Camera
+              </NewItem>
               <NewItem to="streams/new" icon={<VideoIcon />}>
-                Stream
+                Published stream
               </NewItem>
               <NewItem to="shows/new" icon={<MonitorPlayIcon />}>
                 Show
@@ -91,14 +93,8 @@ export const OverviewNew: FC = () => {
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuLabel>Infrastructure</DropdownMenuLabel>
-              <NewItem to="networks/new" icon={<NetworkIcon />}>
-                Network
-              </NewItem>
               <NewItem to="agents/new" icon={<HardDrivesIcon />}>
                 Agent
-              </NewItem>
-              <NewItem to="cameras/new" icon={<VideoCameraIcon />}>
-                Camera
               </NewItem>
               <NewItem to="gateways/new" icon={<CloudIcon />}>
                 Gateway

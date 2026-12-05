@@ -25,8 +25,6 @@ import {
 
 import type { Route } from './+types/agents';
 import {
-  BackLink,
-  Page,
   PageActions,
   PageDescription,
   PageHeader,
@@ -63,8 +61,7 @@ export const handle = {
  */
 const AgentsRoute: FC = () => {
   return (
-    <Page>
-      <BackLink to="..">Overview</BackLink>
+    <>
       <PageHeader>
         <PageHeading>
           <PageTitle>Agents</PageTitle>
@@ -82,7 +79,7 @@ const AgentsRoute: FC = () => {
       </Suspense>
       {/* A dialog routed over the page, such as adding one: `new`. */}
       <Outlet />
-    </Page>
+    </>
   );
 };
 

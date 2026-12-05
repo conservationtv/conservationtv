@@ -10,7 +10,7 @@ import { cn } from '@conservationtv/ui/lib/utils';
 
 import type { Route } from './+types/devices';
 import { CopyButton } from '@/components/common/copy-button';
-import { Page, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
+import { PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
 import { PageLoading } from '@/components/common/page-loading';
 import { PageTabsBar, PageTabsList, PageTabsTrigger } from '@/components/common/page-tabs';
 import { DeviceDetailsDialog } from '@/components/devices/device-details-dialog';
@@ -42,7 +42,7 @@ export const handle = {
  */
 const DevicesRoute: FC = () => {
   return (
-    <Page>
+    <>
       <PageHeader>
         <PageHeading>
           <PageTitle>Devices</PageTitle>
@@ -55,7 +55,7 @@ const DevicesRoute: FC = () => {
       <Suspense fallback={<PageLoading />}>
         <DeviceTabs />
       </Suspense>
-    </Page>
+    </>
   );
 };
 

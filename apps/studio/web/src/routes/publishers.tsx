@@ -6,7 +6,7 @@ import type { Network } from '@conservationtv/studio-sdk';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@conservationtv/ui/components/empty';
 
 import type { Route } from './+types/publishers';
-import { Page, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
+import { PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
 import { PageLoading } from '@/components/common/page-loading';
 import { DEVICE_KINDS, DeviceKindIcon } from '@/components/devices/device-kind';
 import { devicePathOf, networkNameOf } from '@/components/devices/devices';
@@ -42,7 +42,7 @@ export const handle = {
  */
 const PublishersRoute: FC = () => {
   return (
-    <Page>
+    <>
       <PageHeader>
         <PageHeading>
           <PageTitle>Publishers</PageTitle>
@@ -55,7 +55,7 @@ const PublishersRoute: FC = () => {
       <Suspense fallback={<PageLoading />}>
         <PublisherList />
       </Suspense>
-    </Page>
+    </>
   );
 };
 

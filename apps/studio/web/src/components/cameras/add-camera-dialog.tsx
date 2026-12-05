@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@conservationtv/ui/components/dialog';
+import { cn } from '@conservationtv/ui/lib/utils';
 import { FieldGroup, FieldSeparator } from '@conservationtv/ui/components/field';
 
 import {
@@ -82,14 +83,17 @@ export const AddCameraDialog: FC<AddCameraDialogProps> = ({ onAdded }) => {
             <form.Field name="name">
               {field => <TextField field={field} label="Name" placeholder="Hide camera" autoComplete="off" />}
             </form.Field>
-            <div className="grid grid-cols-2 gap-4">
-              <form.Field name="networkId">
-                {field => (
-                  <SelectField field={field} label="Network">
-                    <NetworkOptions networks={networks} />
-                  </SelectField>
-                )}
-              </form.Field>
+            {/* Most organisations have one network, which the camera is then on: there is nothing to choose. */}
+            <div className={cn('grid gap-4', networks.length > 1 && 'grid-cols-2')}>
+              {networks.length > 1 && (
+                <form.Field name="networkId">
+                  {field => (
+                    <SelectField field={field} label="Network">
+                      <NetworkOptions networks={networks} />
+                    </SelectField>
+                  )}
+                </form.Field>
+              )}
               <form.Field name="state">{field => <CameraStateField field={field} />}</form.Field>
             </div>
             <form.Field name="driver">{field => <CameraDriverField field={field} />}</form.Field>

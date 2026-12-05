@@ -20,8 +20,6 @@ import {
 
 import type { Route } from './+types/gateways';
 import {
-  BackLink,
-  Page,
   PageActions,
   PageDescription,
   PageHeader,
@@ -77,8 +75,7 @@ export const handle = {
  */
 const GatewaysRoute: FC = () => {
   return (
-    <Page>
-      <BackLink to="..">Overview</BackLink>
+    <>
       <PageHeader>
         <PageHeading>
           <PageTitle>Gateways</PageTitle>
@@ -108,7 +105,7 @@ const GatewaysRoute: FC = () => {
       </Suspense>
       {/* A dialog routed over the page, such as adding one: `new`. */}
       <Outlet />
-    </Page>
+    </>
   );
 };
 

@@ -6,22 +6,17 @@ import {
   CaretUpDownIcon,
   ChatCircleTextIcon,
   CheckIcon,
-  CloudIcon,
-  DevicesIcon,
   GearIcon,
   HardDrivesIcon,
   HouseIcon,
   JoystickIcon,
   MonitorPlayIcon,
-  NetworkIcon,
   PlusIcon,
   RecordIcon,
   ScreencastIcon,
-  UploadSimpleIcon,
-  VideoCameraIcon,
-  VideoIcon
+  VideoCameraIcon
 } from '@phosphor-icons/react';
-import { Link, NavLink, useMatch, useResolvedPath } from 'react-router';
+import { Link, NavLink, useLocation, useMatch, useResolvedPath } from 'react-router';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,7 +32,6 @@ import {
   SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -54,8 +48,8 @@ import { usePagePrefetch } from '@/lib/page-prefetch';
 import { organisationListQueryOptions } from '@/queries/organisations';
 
 /**
- * An organisation's section navigation: what is on air first, then what that runs on, and the organisation itself at
- * the foot. Beside the pages, a column; collapsed (the organisation layout collapses it on a tablet), its icons, opening
+ * An organisation's section navigation: what is on air, the cameras first; then, at the foot, what that runs on, as
+ * one page, and the organisation itself. Beside the pages, a column; collapsed (the organisation layout collapses it on a tablet), its icons, opening
  * out over the page while pointed at; on a phone, where there's no room for it, a sheet the app bar's button slides
  * out, put away again as one of its pages is opened. Needs a SidebarProvider and the organisation layout above it.
  */
@@ -87,9 +81,9 @@ export const OrganisationSidebar: FC = () => {
                 <JoystickIcon />
                 <span>Controls</span>
               </SidebarNavItem>
-              <SidebarNavItem to="streams">
-                <VideoIcon />
-                <span>Streams</span>
+              <SidebarNavItem to="cameras" also={['streams']}>
+                <VideoCameraIcon />
+                <span>Cameras</span>
               </SidebarNavItem>
               <SidebarNavItem to="shows">
                 <MonitorPlayIcon />
@@ -110,43 +104,14 @@ export const OrganisationSidebar: FC = () => {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-        <SidebarGroup>
-          {/* The label, with a hairline from it to the edge the group's items end at. */}
-          <SidebarGroupLabel className="gap-2 after:h-px after:flex-1 after:bg-sidebar-border after:content-['']">
-            Infrastructure
-          </SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              <SidebarNavItem to="networks">
-                <NetworkIcon />
-                <span>Networks</span>
-              </SidebarNavItem>
-              <SidebarNavItem to="agents">
-                <HardDrivesIcon />
-                <span>Agents</span>
-              </SidebarNavItem>
-              <SidebarNavItem to="cameras">
-                <VideoCameraIcon />
-                <span>Cameras</span>
-              </SidebarNavItem>
-              <SidebarNavItem to="gateways">
-                <CloudIcon />
-                <span>Gateways</span>
-              </SidebarNavItem>
-              <SidebarNavItem to="publishers">
-                <UploadSimpleIcon />
-                <span>Publishers</span>
-              </SidebarNavItem>
-              <SidebarNavItem to="devices">
-                <DevicesIcon />
-                <span>Devices</span>
-              </SidebarNavItem>
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
+          {/* What it all runs on, as one page: its tabs are the lists that were each a page here. */}
+          <SidebarNavItem to="agents" also={['gateways', 'publishers', 'devices', 'networks']}>
+            <HardDrivesIcon />
+            <span>Infrastructure</span>
+          </SidebarNavItem>
           <SidebarNavItem to="settings">
             <GearIcon />
             <span>Organisation settings</span>
@@ -184,6 +149,8 @@ interface SidebarNavItemProps {
   to: string;
   /** Current only on exactly this path, not on the pages beneath it. */
   end?: boolean;
+  /** Other pages of the organisation it is also current on: those it leads to that have addresses of their own. */
+  also?: string[];
   /** An icon, then the label in a span. */
   children: ReactNode;
 }
@@ -193,15 +160,21 @@ interface SidebarNavItemProps {
  * it puts the phone's sheet away, for the page to have the screen. Pointing at it or focusing it starts reading the
  * page's code and data (page-prefetch.ts), so it usually opens whole.
  */
-const SidebarNavItem: FC<SidebarNavItemProps> = ({ to, end = false, children }) => {
+const SidebarNavItem: FC<SidebarNavItemProps> = ({ to, end = false, also = [], children }) => {
   const sidebar = useSidebar();
   const path = useResolvedPath(to);
   const match = useMatch({ path: path.pathname, end });
+  const organisation = useResolvedPath('.');
+  const location = useLocation();
+  const elsewhere = also.some(page => {
+    const under = `${organisation.pathname.replace(/\/$/, '')}/${page}`;
+    return location.pathname === under || location.pathname.startsWith(`${under}/`);
+  });
   const prefetch = usePagePrefetch(to);
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
-        isActive={match !== null}
+        isActive={match !== null || elsewhere}
         render={
           <NavLink
             to={to}

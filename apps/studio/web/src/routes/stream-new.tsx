@@ -1,8 +1,8 @@
 import { Suspense, useDeferredValue, type ComponentProps, type FC, type ReactNode } from 'react';
 import { useForm, useStore } from '@tanstack/react-form';
 import { useSuspenseQueries } from '@tanstack/react-query';
-import { CloudIcon, HardDrivesIcon, PlusIcon, VideoCameraIcon } from '@phosphor-icons/react';
-import { Link, Outlet, useNavigate } from 'react-router';
+import { CloudIcon, HardDrivesIcon, VideoCameraIcon } from '@phosphor-icons/react';
+import { useNavigate } from 'react-router';
 import type { Camera, Network } from '@conservationtv/studio-sdk';
 import { Button } from '@conservationtv/ui/components/button';
 import { Checkbox } from '@conservationtv/ui/components/checkbox';
@@ -69,14 +69,15 @@ export const meta: Route.MetaFunction = () => [{ title: 'New stream · conservat
 const StreamNewRoute: FC = () => {
   return (
     <Page className="gap-6">
-      <BackLink to=".." relative="path">
-        Streams
+      <BackLink to="../../cameras" relative="path">
+        Cameras
       </BackLink>
       <PageHeader>
         <PageHeading>
-          <PageTitle>Create new stream</PageTitle>
+          <PageTitle>New published stream</PageTitle>
           <PageDescription>
-            A stream is one live picture, from a camera or a publisher, delivered to the gateways it is read from.
+            A stream that is published to, from a phone, a backpack or an encoder, delivered to the gateways it is read
+            from. A camera needs none made here: it comes with its own.
           </PageDescription>
         </PageHeading>
       </PageHeader>
@@ -106,11 +107,6 @@ const NewStreamGate: FC = () => {
   );
 };
 
-/** What the new-stream form gives the dialog routed over it, to choose the camera it adds. */
-export interface NewStreamOutletContext {
-  onCameraAdded: (camera: Camera) => void;
-}
-
 /**
  * The new stream's fields and the delivery they amount to, which the API proposes as they change and makes with the
  * stream, in one write: a delivery it refuses refuses the stream, and the form says why.
@@ -134,7 +130,7 @@ const NewStreamForm: FC = () => {
   const defaultValues: NewStreamInput = {
     name: '',
     code: '',
-    source: 'camera',
+    source: 'publisher',
     cameraId: '',
     publisherDeviceId: '',
     deliveries: []
@@ -164,9 +160,6 @@ const NewStreamForm: FC = () => {
     }
   });
   const values = useStore(form.store, state => state.values);
-  const outletContext: NewStreamOutletContext = {
-    onCameraAdded: added => form.setFieldValue('cameraId', added.id)
-  };
   const { candidates, ask: asked } = askOf(values);
   // The proposal is asked for again as the form changes; what was proposed last stays drawn until the next arrives.
   const sourceDeviceId = useDeferredValue(asked.sourceDeviceId);
@@ -217,11 +210,11 @@ const NewStreamForm: FC = () => {
                 value={field.state.value}
                 onValueChange={value => field.handleChange(StreamSourceSchema.parse(value))}
               >
-                <SourceCard value="camera" title="Camera">
-                  Pulled from a camera on one of your networks, by the network’s agent.
-                </SourceCard>
                 <SourceCard value="publisher" title="Publisher">
-                  Published to a gateway from a phone, a PC or OBS, by the device you pin to it.
+                  Published to a gateway from a phone, a backpack, a PC or OBS.
+                </SourceCard>
+                <SourceCard value="camera" title="Camera">
+                  Another stream from a camera you have. A new camera already comes with its stream.
                 </SourceCard>
               </RadioGroup>
             </FieldSet>
@@ -232,19 +225,15 @@ const NewStreamForm: FC = () => {
             {field => (
               <Field data-invalid={field.state.meta.isTouched && !field.state.meta.isValid}>
                 <FieldLabel htmlFor="camera-search">Camera</FieldLabel>
-                <div className="flex gap-2">
-                  <CameraPicker
-                    cameras={cameras}
-                    networks={networks}
-                    value={field.state.value}
-                    onChange={cameraId => field.handleChange(cameraId)}
-                  />
-                  <Button variant="outline" nativeButton={false} render={<Link to="camera" />}>
-                    <PlusIcon />
-                    Add new
-                  </Button>
-                </div>
-                <FieldDescription>A plain RTSP address is a camera too: add it with the RTSP driver.</FieldDescription>
+                <CameraPicker
+                  cameras={cameras}
+                  networks={networks}
+                  value={field.state.value}
+                  onChange={cameraId => field.handleChange(cameraId)}
+                />
+                <FieldDescription>
+                  Cameras are added on the Cameras page, each with a stream of its own.
+                </FieldDescription>
                 {field.state.meta.isTouched && <FieldError errors={field.state.meta.errors} />}
               </Field>
             )}
@@ -318,9 +307,6 @@ const NewStreamForm: FC = () => {
           </Suspense>
         </div>
       </form>
-      {/* Adding a camera, at `camera`: a dialog over the form, which keeps what has been filled in and chooses it. It is
-          outside the form, so submitting the dialog's own form doesn't bubble up to this one through the portal. */}
-      <Outlet context={outletContext} />
     </>
   );
 };

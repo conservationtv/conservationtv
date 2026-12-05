@@ -20,6 +20,7 @@ import { CameraDeck, CameraOperation } from '@/components/cameras/deck/camera-de
 import { CameraAliasesDialog } from '@/components/cameras/camera-aliases-dialog';
 import { ClearCredentialsDialog, ReplaceCredentialsDialog } from '@/components/cameras/camera-credentials-dialogs';
 import { CameraSettingsDialog } from '@/components/cameras/camera-settings-dialog';
+import { CameraDelivery } from '@/components/cameras/camera-delivery';
 import { CameraStateBadge } from '@/components/cameras/camera-state-badge';
 import { CameraStateSelect } from '@/components/cameras/camera-state-select';
 import { cameraChatNamesOf, cameraDriverLabelOf, cameraStateDetailsOf } from '@/components/cameras/cameras';
@@ -138,6 +139,7 @@ const CameraView: FC<CameraViewProps> = ({ cameraId }) => {
           {first && <StreamLinks streams={streams} />}
         </Section>
       </CameraOperation>
+      <CameraDelivery streams={streams} />
       <CameraFacts camera={camera} name={name} networks={networksQuery.data} streams={streams} />
       <Section>
         <SectionHeader>

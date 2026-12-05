@@ -7,6 +7,7 @@ import { useOrganisationId } from '@/hooks/use-organisation';
 import { deviceListQueryOptions } from '@/queries/devices';
 import { outputListQueryOptions } from '@/queries/outputs';
 import { planQueryOptions } from '@/queries/plan';
+import { streamListQueryOptions } from '@/queries/streams';
 
 export interface PlannedLegProps {
   /** The delivery the leg arrives as: an exposure's, a preview's or a forward's ID. */
@@ -19,18 +20,25 @@ export interface PlannedLegProps {
  */
 export const PlannedLeg: FC<PlannedLegProps> = ({ deliveryId }) => {
   const organisationId = useOrganisationId();
-  const [planQuery, devicesQuery, outputsQuery] = useSuspenseQueries({
+  const [planQuery, devicesQuery, outputsQuery, streamsQuery] = useSuspenseQueries({
     queries: [
       planQueryOptions(organisationId),
       deviceListQueryOptions(organisationId),
-      outputListQueryOptions(organisationId)
+      outputListQueryOptions(organisationId),
+      streamListQueryOptions(organisationId)
     ]
   });
+  const gateways = new Map(planQuery.data.gateways.map(gateway => [gateway.id, gateway.name]));
+  // A delivery another is copied from is named for the gateway it is at.
+  const deliveries = streamsQuery.data.flatMap(stream =>
+    stream.exposures.map(exposure => [exposure.id, gateways.get(exposure.gatewayId) ?? 'another gateway'] as const)
+  );
   const leg = planQuery.data.legs.find(candidate => candidate.id === deliveryId);
   const names = new Map([
     ...devicesQuery.data.map(device => [device.id, device.name] as const),
     ...outputsQuery.data.map(output => [output.id, output.name] as const),
-    ...planQuery.data.gateways.map(gateway => [gateway.id, gateway.name] as const)
+    ...gateways,
+    ...deliveries
   ]);
   return (
     <>

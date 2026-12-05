@@ -31,6 +31,7 @@ import { OverviewSignal } from '@/components/overview/overview-signal';
 import { useOrganisation, useOrganisationId } from '@/hooks/use-organisation';
 import { agentListQueryOptions } from '@/queries/agents';
 import { cameraListQueryOptions } from '@/queries/cameras';
+import { channelListQueryOptions } from '@/queries/channels';
 import { networkListQueryOptions } from '@/queries/networks';
 import { streamListQueryOptions } from '@/queries/streams';
 import { organisationQueryOptions, organisationStatusQueryOptions } from '@/queries/organisations';
@@ -100,25 +101,19 @@ const OrganisationTitle: FC = () => {
 };
 
 /**
- * The steps to a first stream, for an organisation still being set up, read from its lists once and together; nothing
+ * The steps to a camera on air, for an organisation still being set up, read from its lists once and together; nothing
  * once they're all done.
  */
 const OverviewSetup: FC = () => {
   const organisationId = useOrganisationId();
-  const [networksQuery, agentsQuery, camerasQuery, streamsQuery] = useSuspenseQueries({
+  const [agentsQuery, camerasQuery, channelsQuery] = useSuspenseQueries({
     queries: [
-      networkListQueryOptions(organisationId),
       agentListQueryOptions(organisationId),
       cameraListQueryOptions(organisationId),
-      streamListQueryOptions(organisationId)
+      channelListQueryOptions(organisationId)
     ]
   });
-  const steps = setupOf({
-    networks: networksQuery.data,
-    agents: agentsQuery.data,
-    cameras: camerasQuery.data,
-    streams: streamsQuery.data
-  });
+  const steps = setupOf({ agents: agentsQuery.data, cameras: camerasQuery.data, channels: channelsQuery.data });
   if (steps.every(step => step.done)) return null;
   return <Setup steps={steps} />;
 };
@@ -134,7 +129,7 @@ const Setup: FC<SetupProps> = ({ steps }) => {
       <SectionHeader>
         <SectionHeading>
           <SectionTitle>Getting set up</SectionTitle>
-          <SectionDescription>From nothing to a camera on air, in order.</SectionDescription>
+          <SectionDescription>From nothing to a camera on air, in three steps.</SectionDescription>
         </SectionHeading>
       </SectionHeader>
       <ItemGroup className="gap-2">

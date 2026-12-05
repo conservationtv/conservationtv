@@ -120,13 +120,16 @@ export const EditGatewayDialog: FC<EditGatewayDialogProps> = ({ gateway, network
           </DialogHeader>
           <FieldGroup className="py-4">
             <form.Field name="name">{field => <TextField field={field} label="Name" autoComplete="off" />}</form.Field>
-            <form.Field name="networkId">
-              {field => (
-                <SelectField field={field} label="Network">
-                  <NetworkOptions networks={networks} />
-                </SelectField>
-              )}
-            </form.Field>
+            {/* Most organisations have one network, which the gateway is then on: there is nothing to choose. */}
+            {networks.length > 1 && (
+              <form.Field name="networkId">
+                {field => (
+                  <SelectField field={field} label="Network">
+                    <NetworkOptions networks={networks} />
+                  </SelectField>
+                )}
+              </form.Field>
+            )}
             <GatewayUrlFields>
               {GATEWAY_PROTOCOLS.map(({ protocol, label }) => (
                 <form.Field key={protocol} name={`urls.${protocol}`}>

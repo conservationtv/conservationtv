@@ -9,15 +9,20 @@ import { PageTabsBar, PageTabsList, PageTabsTrigger } from '@/components/common/
 // matched just beneath the settings layout, which a dialog routed over that page (members' `invite`) doesn't change.
 
 export interface SettingsTabsProps {
+  /** The layout route the tabs are rendered by, as its file is named: the page under it is the current tab. */
+  layout?: string;
   /** SettingsTab elements. */
   children: ReactNode;
 }
 
-/** The settings pages' tabs, as a line under the page's title, with the tab for the current page underlined. */
-export const SettingsTabs: FC<SettingsTabsProps> = ({ children }) => {
+/**
+ * A layout route's pages as tabs, in a line under the page's title, with the tab for the current page underlined:
+ * the settings pages', unless another layout is named.
+ */
+export const SettingsTabs: FC<SettingsTabsProps> = ({ layout: layoutId = 'routes/settings-layout', children }) => {
   const location = useLocation();
   const matches = useMatches();
-  const layout = matches.findIndex(match => match.id === 'routes/settings-layout');
+  const layout = matches.findIndex(match => match.id === layoutId);
   const page = matches[layout + 1]?.pathname ?? location.pathname;
   return (
     <Tabs value={withoutTrailingSlash(page)}>
