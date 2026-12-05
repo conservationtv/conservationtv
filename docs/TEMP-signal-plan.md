@@ -295,6 +295,32 @@ The rules today (`src/plan/rules.ts`, and `agent.serve` in `@conservationtv/duti
 `agent.serve`, `delivery.onward`. Still to become a rule: on the agent, which
 mechanism carries a leg.
 
+### What else could be a rule
+
+A pass over the rest of the project (2026-12-05). Strongest first; the first three are decisions made in more than
+one place that already disagree.
+
+1. **Whether anything is set to report on a delivery** (`deliveredExposures`, `src/health/status.ts`). It decides
+   again what the plan's `carrier` and `observer` decide, by its own test: a pinned delivery always counts, and any
+   gateway on a network with an active agent counts, whatever runs it. Should read the plan's legs.
+2. **Which streams can be swapped or take over a show.** Chat refuses a locked or switched-off camera
+   (`src/chat/shows.ts`); the studio's own swap and takeover (`src/services/shows.ts`) do not check.
+3. **What "on site" means**: `host === 'agent'` on a network (the plan), `provider.onward` on a network (going
+   live), `kind === 'mediamtx'` on a network (the web's Go live place field).
+4. A subject's own status and whether it is affected by what feeds it (`ownStatus`, `settled`); rolling a group up
+   into one status (`overall`, copied twice in the web with different orders).
+5. What one use of a chat command comes to (`decideUse`, `src/chat/decide.ts`): already pure, no tests.
+6. A stream's card, offline or loading (`broadcastStream`, `src/shows/resolve.ts`).
+7. Health: when an opinion takes a new verdict (`hysteresis`), and combining reporters' opinions (`combine`).
+8. Which agent runs a gateway, signs its tokens or serves a camera: seven places, mostly SQL, with different filters.
+9. Protocol negotiation (`negotiate`, `src/gateways/provider.ts`), how a gateway is observed (`recordOf`), when a
+   certificate is due (`due`), what a device may read (`outputReads`).
+10. On the agent: when to ask again where to push (`forgetFailedPush`), when a read carries on or restarts
+    (`carriesOn`), who wins a camera (`heldAgainst`).
+
+Not rules: metric thresholds (each finding already says why), orderings (`worstHealth`), lineup sorting, the
+version shims, integrity checks tied to locks and SQL, port and hostname choosing, wording.
+
 ## 5. To decide
 
 1. **How far the collapse goes.** Previews as deliveries is clear. Channels as gateways (step 4) is the larger
