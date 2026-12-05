@@ -17,6 +17,7 @@ credentials through `opts.provider(s)`. Components never call methods on each ot
 
 ```
 Fleet ──▶ DigitalOceanMachine / OpenStackMachine      one VPS, base firewall, cloud-init done
+          OvhVpsMachine                               an ordered OVH VPS, reinstalled, host firewall
              │ (Machine)
              ▼
           ComposeDeployment                            one Compose app on one machine: files, systemd unit,
@@ -105,8 +106,8 @@ export const sshPrivateKey = fleet.privateKeyPem;
   written by one script before any redeploy, so a deploy never sees a half-written app.
 - A file's `onChange` decides its rollout: `redeploy` (pull and recreate), `restart` (restart in place, used for
   certificates so renewals roll independently of redeploys) or `none`. Health checks gate both.
-- Public host endpoints open the cloud firewall for exactly their port and transport; private and loopback endpoints
-  stay closed.
+- Public host endpoints open the machine's firewall (the provider's, or nftables on an OVH VPS) for exactly their port
+  and transport; private and loopback endpoints stay closed.
 - Untagged images produce a warning; pin a tag and preferably a digest.
 - The bootstrap SSH key, ACME keys, relay tokens and Mesh tokens are Pulumi secrets. Use an encrypted state backend.
 

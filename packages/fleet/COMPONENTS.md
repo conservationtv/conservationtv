@@ -44,6 +44,27 @@ emails a root password to droplets created without one. `project` assigns the dr
 (`Ubuntu 24.04`) and `networkName` (`Ext-Net`), owns a per-machine keypair and security group, and deploys as `ubuntu`
 through sudo.
 
+### `OvhVpsMachine`
+
+An OVH VPS that was ordered already, taken over by its service name. OVH's VPS takes no user data and has no firewall
+in front of it that suits a relay (its Edge Network Firewall drops UDP 443 once enabled), so the machine is set up in
+two steps instead of by cloud-init: `<name>-install` reinstalls it through OVH's API with a first-boot script that
+gives root the fleet key and moves sshd to the fleet port, and `<name>-setup` installs Docker, a default-deny nftables
+firewall and the `cloudInit` additions over SSH. Deployments add their public ports to the firewall as files it
+includes. It implements `Machine`, with `installation`: a value that changes each time the VPS is reinstalled, since
+its address does not, so that everything deployed to it is deployed again.
+
+| Arg           | Meaning                                                                                             |
+| ------------- | --------------------------------------------------------------------------------------------------- |
+| `serviceName` | The VPS, e.g. `vps-1a2b3c4d.vps.ovh.net`. The first deploy reinstalls it, erasing everything on it. |
+| `region`      | OVH's datacentre for it, e.g. `UK`: shown in directories.                                           |
+| `image`       | OVH's name for the image. Defaults to `Ubuntu 24.04`. Changing it reinstalls the VPS.               |
+
+The common args apply, except `enableIpv6` only exposes the address the VPS already has. The VPS is reinstalled again
+when its service name, image or the fleet key changes. Removing the machine leaves the VPS and its subscription. The
+install signs in as an OVH service account from `OVH_CLIENT_ID` and `OVH_CLIENT_SECRET` (`OVH_ENDPOINT` if not
+`ovh-eu`), which needs `vps:apiovh:get`, `ips/get`, `images/available/get`, `tasks/get` and `rebuild` on the VPS.
+
 ### `MachineIngress`
 
 `{ firewall: FirewallTarget; rules: FirewallRule[] }`. Extra inbound rules on an existing machine, owned by whoever
@@ -124,7 +145,7 @@ characters; one leading `*.` label is allowed) via DNS-01, renewed by `pulumi up
 | `tls`     | Must cover every relay hostname.                                                                |
 | `auth`    | `{ origin, token, clusterToken }`, see below.                                                   |
 | `dns`     | Optional `DnsZone` for relay hostnames.                                                         |
-| `image`   | Defaults to `MOQ_RELAY_IMAGE` (`moqdev/moq-relay:0.17.18`).                                      |
+| `image`   | Defaults to `MOQ_RELAY_IMAGE` (`moqdev/moq-relay:0.17.18`).                                     |
 | `rollout` | `parallel` (default) or `serial`.                                                               |
 
 Each relay serves HTTPS on TCP 443 (`moq.https`), WebTransport on UDP 443 (`moq.webtransport`) and Prometheus on private
@@ -198,6 +219,6 @@ Runs the official `cloudflare/mesh` container (`/opt/cloudflare-mesh`) with pers
 ## Extending
 
 Implement `Machine` to add a provider: expose a `connection`, a `ready` resource and a `MachineClaimLedger` as
-`claims`. `FirewallTarget` is a closed union (DigitalOcean or OpenStack), so a provider with a new firewall model also
+`claims`. `FirewallTarget` is a closed union (DigitalOcean, OpenStack or the host's own), so a provider with a new firewall model also
 needs a `MachineIngress` case. Build new node services or protocol clusters as
 components that create a `ComposeWorkload` with `{ parent: this, dependsOn: opts?.dependsOn }`.

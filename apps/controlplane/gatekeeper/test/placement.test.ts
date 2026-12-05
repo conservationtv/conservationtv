@@ -225,6 +225,28 @@ describe('placement', () => {
     expect(await nodeFor('org-a/last', { location: LONDON })).toBe('ldn');
   });
 
+  it('names the other relays to fall back to, those that answer first, nearest first', async () => {
+    const { body } = await place('org-a/camera', { publish: true, location: LONDON });
+    const moq = body.credentials!.moq!;
+    expect(moq.node).toBe('ldn');
+    expect(moq.fallbacks).toEqual([
+      { node: 'ams', relay: 'https://ams.example/' },
+      { node: 'nyc', relay: 'https://nyc.example/' }
+    ]);
+    // A relay the scheduled run could not read is down at once, sessions or none: passed over, and tried last.
+    const at = new Date();
+    await database.database
+      .insert(relayNodes)
+      .values({ node: 'ldn', firstSeenAt: at, lastSeenAt: at, unreadSince: at });
+    expect((await stateOf('ldn')).state).toBe('silent');
+    const next = await place('org-a/next', { publish: true, location: LONDON });
+    expect(next.body.credentials!.moq!.node).toBe('ams');
+    expect(next.body.credentials!.moq!.fallbacks?.map(fallback => fallback.node)).toEqual(['nyc', 'ldn']);
+    // Read again, it is placed on as before.
+    await database.database.update(relayNodes).set({ unreadSince: null }).where(eq(relayNodes.node, 'ldn'));
+    expect(await nodeFor('org-a/last', { location: LONDON })).toBe('ldn');
+  });
+
   it('still places when every relay is silent, since gatekeeper cannot tell which is alive', async () => {
     for (const location of [LONDON, AMSTERDAM, NEW_YORK]) await publish(`org-a/${location.latitude}`, location);
     await new Promise(resolve => setTimeout(resolve, 2_500));

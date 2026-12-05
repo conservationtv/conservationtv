@@ -19,7 +19,7 @@ import {
 } from './openapi.ts';
 
 /** Version 1's MoQ credential, which named only its relay's URL. */
-type MoqCredentialV1 = Omit<MoqCredential, 'node'>;
+type MoqCredentialV1 = Omit<MoqCredential, 'node' | 'fallbacks'>;
 
 /** Version 1's credentials. */
 interface CredentialsV1 {
@@ -88,7 +88,8 @@ export default new Hono()
         'Exchanges a grant for relay credentials: a MoQ capability token and/or an Iroh endpoint lease. Requires the ' +
         "environment's consumer token as `Authorization: Bearer …`. Responses are secrets and are never cacheable. " +
         'From this version, the MoQ credential is placed on the nearest relay to `location` with room for what its ' +
-        "sessions carry (`moq.kind`), and names that relay's `node`. `quota_exceeded` (403) when the organisation " +
+        "sessions carry (`moq.kind`), and names that relay's `node`, and as `fallbacks` the other relays, in the order " +
+        'to try them when that one cannot be reached: each admits the token. `quota_exceeded` (403) when the organisation ' +
         "(the root's first segment) is over its concurrent-session or monthly byte quota, and `relay_busy` (503, with " +
         '`Retry-After`) when every relay is at its hard budget.',
       responses: {

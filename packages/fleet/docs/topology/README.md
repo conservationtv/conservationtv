@@ -6,7 +6,7 @@ covers structure: what each layer consumes, what it creates, and what ends up on
 ```mermaid
 flowchart BT
   V["Values<br/>FirewallRule · ComposeApp · ServiceEndpoint · DnsZone · PublicTlsMaterial"]
-  M["Machines<br/>Fleet · DigitalOceanMachine · OpenStackMachine · MachineIngress"]
+  M["Machines<br/>Fleet · DigitalOceanMachine · OpenStackMachine · OvhVpsMachine · MachineIngress"]
   D["Deployment<br/>ComposeDeployment · AddressRecords"]
   W["Workload<br/>ComposeWorkload"]
   R["Relay clusters and node services<br/>MoqRelayCluster · IrohRelayCluster · NetdataAgent · CloudflareMeshConnector"]
@@ -37,6 +37,10 @@ DigitalOceanMachine <id>                OpenStackMachine <id>
 ├─ Firewall           <id>-firewall     ├─ Instance                <id>
 └─ remote.Command     <id>-cloud-init-ready  └─ remote.Command     <id>-cloud-init-ready
 ```
+
+`OvhVpsMachine` takes over a VPS that exists: a local `<id>-install` command reinstalls it through OVH's API, and a
+remote `<id>-setup` command installs Docker and an nftables firewall on the machine itself, which is its
+`FirewallTarget`.
 
 `MachineIngress` adds inbound rules to an existing machine's `FirewallTarget`. It belongs to whoever creates it, so
 removing a deployment removes its rules.

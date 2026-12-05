@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { transaction, trustedTransaction } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
 import { connectPreview } from '../gateways/connect.ts';
-import { ConnectionActionSchema } from '../gateways/provider.ts';
+import { ConnectionActionSchema, withoutFallbacks } from '../gateways/provider.ts';
 import { requireDevice, useDevice } from '../middleware/device.ts';
 import { requirePrincipal } from '../middleware/principal.ts';
 import { audited } from '../audit/audit.ts';
@@ -936,7 +936,7 @@ export default new Hono()
       // After whatever refuses the connection otherwise, as when a preview listed what it offered.
       checkOffered(rendition);
       c.header('Cache-Control', 'no-store');
-      return c.json(withRenditions(connection), 200);
+      return c.json(withRenditions(withoutFallbacks(connection)), 200);
     }
   )
   .post(

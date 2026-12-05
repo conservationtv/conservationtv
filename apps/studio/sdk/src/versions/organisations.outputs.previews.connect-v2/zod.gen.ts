@@ -38,7 +38,8 @@ export const PostOrganisationsByIdOutputsByOutputIdPreviewsByPreviewIdConnection
         path: z.string(),
         broadcast: z.string(),
         token: z.string().optional(),
-        expiresAt: z.string().optional()
+        expiresAt: z.string().optional(),
+        fallbacks: z.array(z.string()).optional()
     }),
     z.object({
         protocol: z.string(),

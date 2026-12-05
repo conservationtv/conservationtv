@@ -262,6 +262,7 @@ export type Stat = {
     path: string;
     token?: string;
     expiresAt?: string;
+    fallbacks?: Array<string>;
 };
 
 export type Stream = {
@@ -4917,6 +4918,7 @@ export type PostOrganisationsByIdStreamsByStreamIdConnectionsResponses = {
             broadcast: string;
             token?: string;
             expiresAt?: string;
+            fallbacks?: Array<string>;
         } | {
             protocol: string;
             url: string;
@@ -5389,6 +5391,7 @@ export type PostOrganisationsByIdStreamsByStreamIdExposuresByExposureIdConnectio
         broadcast: string;
         token?: string;
         expiresAt?: string;
+        fallbacks?: Array<string>;
     } | {
         protocol: string;
         url: string;
@@ -8425,6 +8428,7 @@ export type PostOrganisationsByIdOutputsByOutputIdPreviewsByPreviewIdConnections
         broadcast: string;
         token?: string;
         expiresAt?: string;
+        fallbacks?: Array<string>;
     } | {
         protocol: string;
         url: string;

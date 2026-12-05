@@ -2,6 +2,7 @@ import type { Client } from '@conservationtv/studio-sdk';
 import { getLogger } from '@logtape/logtape';
 import { PUBLISH_PROTOCOLS } from '../binaries/mediamtx.ts';
 import { pushDestination } from '../mediamtx/push.ts';
+import { relayOf } from '../relays.ts';
 import { type DeviceConfiguration, keepLeases, leased, type PreviewAsk, withToken } from '../studio.ts';
 import type { ChannelsSpec, ReportedChannel } from './channels/runtime.ts';
 import { isPushedPreviewProtocol, type PreviewPublish } from './obs/program.ts';
@@ -116,7 +117,7 @@ async function previewTarget(
   const key = previewKey(ask.previewId, signer);
   const connection = await leased(connections, key, renew);
   if ('relay' in connection) {
-    const url = new URL(connection.path, connection.relay);
+    const url = new URL(connection.path, relayOf(connection));
     return { protocol: 'moq', connect: withToken(url, connection.token), broadcast: connection.broadcast };
   }
   const { protocol } = connection;

@@ -35,6 +35,8 @@ interface ComposePlan {
 interface RemoteTarget {
   connection: pulumi.Input<commandTypes.input.remote.ConnectionArgs>;
   sudo: boolean;
+  /** The machine's `installation`: every command runs again when it changes. */
+  installation?: pulumi.Input<string>;
 }
 
 /** Validates `app` and decides, at plan time, every file, claim and check the lifecycle will use. */
@@ -139,7 +141,13 @@ export function deployComposePlan(
     const remoteScript = pulumi.output(script).apply(body => asRemoteScript(body, target.sudo));
     return new remote.Command(
       `${name}-${suffix}`,
-      { connection: target.connection, create: remoteScript, update: remoteScript, triggers: digest(triggers) },
+      {
+        connection: target.connection,
+        create: remoteScript,
+        update: remoteScript,
+        // A machine without an installation keeps the digest it always had.
+        triggers: digest(target.installation === undefined ? triggers : [...triggers, target.installation])
+      },
       after(...deps)
     );
   };

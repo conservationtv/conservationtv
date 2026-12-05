@@ -3,6 +3,7 @@ import type { Client } from '@conservationtv/studio-sdk';
 import { BehaviorSubject } from 'rxjs';
 import { PathHolds } from '../../mediamtx/hold.ts';
 import { inputOf, inputPath, type ProgramMediamtx } from './program.ts';
+import type { RelayReach } from '../../relays.ts';
 import { Relay, RESTART_SPACING_MS, RETRY_MS, StudioTooOldError } from './relay.ts';
 
 // The streams OBS plays, whoever drives its scenes: the show (output/show/ctv-stream.ts), or something outside the
@@ -43,6 +44,8 @@ const RELEASE_AFTER_MS = 30_000;
  */
 export interface InputRelaysOptions {
   studio: Client;
+  /** Which relays answer (relays.ts). */
+  reach: RelayReach;
   program: ProgramMediamtx;
   /** The Node executable; whatever else it needs is in the program MediaMTX's environment, which it inherits. */
   node: string;
@@ -131,9 +134,9 @@ export class InputRelays {
     if (Date.now() < this.unsupportedUntil) return;
     let wanted = this.wanted.get(path);
     if (wanted === undefined) {
-      const { studio, program, directory } = this.options;
+      const { studio, reach, program, directory } = this.options;
       const book = (at: number) => this.book(streamId, at);
-      const options = { studio, program, ...binaries, directory: join(directory, streamId), book };
+      const options = { studio, reach, program, ...binaries, directory: join(directory, streamId), book };
       const relay = new Relay(options, { organisationId, streamId }, path);
       wanted = { relay, readers: 0, release: undefined };
       this.wanted.set(path, wanted);

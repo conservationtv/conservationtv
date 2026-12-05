@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ce0f1b77-ddd6-498f-a338-7b8421d6bf9c",
+  "prevIds": [
+    "623cc2aa-936a-4eb8-ae13-16ca33606d56"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "relay_nodes",
+        "unread_since"
+      ],
+      "writes": [
+        "s|col|public.relay_nodes.unread_since",
+        "n|col|public.relay_nodes.unread_since",
+        "e|col|public.relay_nodes.unread_since"
+      ],
+      "reads": [
+        "n|tbl|public.relay_nodes",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "relay_nodes",
+        "name": "unread_since",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

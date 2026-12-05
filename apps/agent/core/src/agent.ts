@@ -12,6 +12,7 @@ import type { SystemStatus } from '@conservationtv/converge';
 import { BehaviorSubject, catchError, map, of, switchMap, type Observable, type Subscription } from 'rxjs';
 import { journalSystem } from './reporting/events.ts';
 import { Journal, withJournal } from './reporting/journal.ts';
+import { RelayReach, withRelayReach } from './relays.ts';
 import { MetricReporter, withMetricReporter } from './reporting/reporter.ts';
 import { withStudio } from './studio.ts';
 import { startSystem, type AgentControllers, type AgentSystem } from './system/system.ts';
@@ -115,11 +116,18 @@ export class Agent {
     const reporter = new MetricReporter(config);
     const journal = new Journal(reporter);
     this.journal = journal;
-    await withStudio(studio, () =>
-      withMediamtxClient(gateway.mediamtx, () =>
-        withMetricReporter(reporter, () => withJournal(journal, () => this.serve(config, identity, gateway)))
-      )
-    );
+    const reach = new RelayReach();
+    try {
+      await withStudio(studio, () =>
+        withMediamtxClient(gateway.mediamtx, () =>
+          withMetricReporter(reporter, () =>
+            withJournal(journal, () => withRelayReach(reach, () => this.serve(config, identity, gateway)))
+          )
+        )
+      );
+    } finally {
+      reach.dispose();
+    }
   }
 
   /**

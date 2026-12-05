@@ -4,6 +4,19 @@ config:
   controlplane:acmeEmail: james@siliconlemonade.com
   controlplane:gatekeeperDomain: gatekeeper.staging.conservation.tv
   controlplane:planetscaleOrganization: conservationtv
+  controlplane:relaySites:
+    - site: gra1
+      vps: vps-ac6da78f.vps.ovh.net
+      region: GRA
+      latitude: 50.99
+      longitude: 2.13
+      capacityKbps: 2000000
+    - site: bhs1
+      vps: vps-0a3ccd5f.vps.ovh.ca
+      region: BHS
+      latitude: 45.31
+      longitude: -73.87
+      capacityKbps: 1000000
   controlplane:consumers:
     staging: 1
     local: 1

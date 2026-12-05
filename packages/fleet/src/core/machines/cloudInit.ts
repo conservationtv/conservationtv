@@ -5,7 +5,7 @@ import type { SshAccess } from '../contracts';
 
 // sshd keeps the first value it reads for each keyword and reads drop-ins in lexical order, so this must sort
 // before the image's own drop-ins (e.g. 50-cloud-init.conf) for key-only auth to take effect.
-const SSHD_CONFIG_PATH = '/etc/ssh/sshd_config.d/10-fleet.conf';
+export const SSHD_CONFIG_PATH = '/etc/ssh/sshd_config.d/10-fleet.conf';
 
 export interface CloudInitFile {
   path: string;
@@ -71,22 +71,33 @@ export function renderCloudInit(args: CloudInitArgs): pulumi.Output<string> {
     );
 }
 
-export function renderCloudInitYaml(profile: CloudInitProfile): string {
-  const dockerScript = dedent`
-    set -eu
-    apt-get update
-    apt-get install -y ca-certificates curl gnupg
-    install -m 0755 -d /etc/apt/keyrings
-    curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-    chmod a+r /etc/apt/keyrings/docker.asc
-    ARCH="$(dpkg --print-architecture)"
-    CODENAME="$(. /etc/os-release && echo "$VERSION_CODENAME")"
-    echo "deb [arch=$ARCH signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $CODENAME stable" > /etc/apt/sources.list.d/docker.list
-    apt-get update
-    apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-    systemctl enable --now docker
+/** sshd on the fleet's port, taking keys only. */
+export function sshdConfig(port: number): string {
+  return dedent`
+    Port ${port}
+    PermitRootLogin prohibit-password
+    PasswordAuthentication no
+    KbdInteractiveAuthentication no
   `;
+}
 
+/** Installs Docker and Compose from Docker's apt repository; safe to run again. */
+export const INSTALL_DOCKER = dedent`
+  set -eu
+  apt-get update
+  apt-get install -y ca-certificates curl gnupg
+  install -m 0755 -d /etc/apt/keyrings
+  curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+  chmod a+r /etc/apt/keyrings/docker.asc
+  ARCH="$(dpkg --print-architecture)"
+  CODENAME="$(. /etc/os-release && echo "$VERSION_CODENAME")"
+  echo "deb [arch=$ARCH signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $CODENAME stable" > /etc/apt/sources.list.d/docker.list
+  apt-get update
+  apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  systemctl enable --now docker
+`;
+
+export function renderCloudInitYaml(profile: CloudInitProfile): string {
   return yaml.stringify({
     package_update: true,
     // cloud-init's schema rejects an empty `packages` list, so omit the key when there is nothing to install.
@@ -102,12 +113,7 @@ export function renderCloudInitYaml(profile: CloudInitProfile): string {
         path: SSHD_CONFIG_PATH,
         owner: 'root:root',
         permissions: '0644',
-        content: dedent`
-          Port ${profile.ssh.port}
-          PermitRootLogin prohibit-password
-          PasswordAuthentication no
-          KbdInteractiveAuthentication no
-        `
+        content: sshdConfig(profile.ssh.port)
       },
       {
         path: '/root/.ssh/authorized_keys',
@@ -123,7 +129,7 @@ export function renderCloudInitYaml(profile: CloudInitProfile): string {
       }))
     ],
     runcmd: [
-      dockerScript,
+      INSTALL_DOCKER,
       dedent`
         set -eu
         chmod 0700 /root/.ssh

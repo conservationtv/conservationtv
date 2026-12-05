@@ -26,6 +26,12 @@ export interface RelayStanding {
   silent: boolean;
 }
 
+/** Where a credential is placed: the relay to dial, and the others, in the order to try them if it cannot be reached. */
+export interface Placement {
+  relay: MoqRelay;
+  fallbacks: MoqRelay[];
+}
+
 const EARTH_RADIUS_KM = 6371;
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
 
@@ -62,8 +68,11 @@ export async function relayStandings(db: Database, at: Moment, excludeGrant?: st
  * 3. Otherwise, the nearest relay (or with no location, the least loaded) that stays within its soft budget.
  * 4. Otherwise, the least loaded relay anywhere that stays within its hard budget.
  * 5. Otherwise, `relay_busy`, with a retry: existing streams keep their headroom rather than everything degrading.
+ *
+ * And the relays to try if that one cannot be reached, which every one of them admits the credential to: the rest,
+ * those not silent first, nearest first. Nothing is reserved on them: a session counts where it connects.
  */
-export function chooseRelay(standings: RelayStanding[], request: PlacementRequest, publishers: Set<string>): MoqRelay {
+export function chooseRelay(standings: RelayStanding[], request: PlacementRequest, publishers: Set<string>): Placement {
   const healthy = standings.filter(standing => !standing.silent);
   const pool = healthy.length > 0 ? healthy : standings;
   const fraction = (standing: RelayStanding) => (standing.load + request.weightKbps) / standing.relay.capacity_kbps;
@@ -87,7 +96,9 @@ export function chooseRelay(standings: RelayStanding[], request: PlacementReques
       cause: `No relay has ${request.weightKbps} kbit/s within its hard budget`
     });
   }
-  return chosen.relay;
+  const rest = standings.filter(standing => standing !== chosen);
+  const fallbacks = rest.toSorted((a, b) => Number(a.silent) - Number(b.silent) || nearest(a, b));
+  return { relay: chosen.relay, fallbacks: fallbacks.map(standing => standing.relay) };
 }
 
 /** Serialises placements, so two exchanges never both take the last of a relay's headroom. */
@@ -97,7 +108,7 @@ const PLACEMENT_LOCK = sql`select pg_advisory_xact_lock(hashtext('gatekeeper.pla
  * Place a credential on a relay, within the caller's transaction, which then records the grant and its reservation
  * on that relay before the lock is released.
  */
-export async function placeCredential(tx: Database, request: PlacementRequest): Promise<MoqRelay> {
+export async function placeCredential(tx: Database, request: PlacementRequest): Promise<Placement> {
   await tx.execute(PLACEMENT_LOCK);
   const at = moment();
   const [standings, publishers] = await Promise.all([

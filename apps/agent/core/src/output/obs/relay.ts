@@ -6,6 +6,7 @@ import { AttachedProcess, type Run } from '@conservationtv/converge/process';
 import { type Client, HttpError, OperationVersionUnavailableError } from '@conservationtv/studio-sdk';
 import { getLogger } from '@logtape/logtape';
 import { createStore, type EnqueueObject, type ExtractEvents, type Store } from '@xstate/store';
+import type { RelayReach } from '../../relays.ts';
 import { expiryOf, withToken } from '../../studio.ts';
 import { Alarms, realTime, type Time } from '../../time.ts';
 import type { ProgramMediamtx } from './program.ts';
@@ -95,11 +96,15 @@ type PulledProtocol = (typeof PULLED_PROTOCOLS)[number];
 const PROTOCOLS = AGENT_PLAYS;
 const PLAIN_PROTOCOLS = withoutSecured(PROTOCOLS);
 
-/** A read of the stream by MoQ: the relay URL, carrying its token as `?jwt=`, and the broadcast. */
+/**
+ * A read of the stream by MoQ: the relay URL, carrying its token as `?jwt=`, and the broadcast; and the same at each
+ * other relay that admits the token, in the order to try them when the one read from stops answering.
+ */
 interface MoqRead {
   protocol: 'moq';
   url: string;
   broadcast: string;
+  fallbacks: string[];
 }
 
 /** A read pulled by URL: the gateway's URL, carrying its token as `?jwt=`. */
@@ -233,6 +238,10 @@ interface ProbedEvent extends SeqEvent {
   publishing: boolean;
 }
 
+interface LostEvent extends AtEvent {
+  url: string;
+}
+
 export type RelayEvents = {
   /** Relay the stream: ask how to read it. */
   started: AtEvent;
@@ -256,6 +265,8 @@ export type RelayEvents = {
   checkDue: AtEvent;
   /** Whether run `seq`'s path is published. */
   probed: ProbedEvent;
+  /** The relay the latest read is from, at `url`, stopped answering. */
+  relayLost: LostEvent;
 };
 
 interface FailureEvent {
@@ -471,6 +482,19 @@ export function relayStore(streamId: string, io: RelayIO): RelayStore {
           logger.info('Stream {streamId} lost its source after its read expired: starting it again', { streamId })
         );
         return start(context, latest, enq);
+      },
+      // The relay read from is down: the read moves to the next that admits its token, and what runs is started
+      // again there at once, since the input is dark anyway. With no other relay it reads on, for when this one is back.
+      relayLost: (context, event, enq) => {
+        const { latest, run } = context;
+        if (latest?.protocol !== 'moq' || latest.url !== event.url) return context;
+        const [next, ...rest] = latest.fallbacks;
+        if (next === undefined) return context;
+        const moved: Delivery = { ...latest, url: next, fallbacks: [...rest, latest.url] };
+        enq.effect(() => logger.warn('Stream {streamId} is read from another relay: its own is down', { streamId }));
+        const following: RelayContext = { ...context, latest: moved };
+        // One still starting settles once it runs, and is replaced then; with nothing running, the next answer starts.
+        return run.status === 'running' ? start(following, moved, enq) : following;
       }
     }
   });
@@ -493,6 +517,8 @@ export interface RelayOptions {
   directory: string;
   /** When a restart wanted at `at` may happen, apart from every other relay's. */
   book: (at: number) => number;
+  /** Which relays answer: a MoQ read is from one that does (relays.ts). */
+  reach: RelayReach;
   time?: Time;
 }
 
@@ -508,6 +534,11 @@ export class Relay {
   private readonly pull: AttachedProcess;
   private readonly path: string;
   private readonly config: string;
+  /** Stops hearing which relays answer. */
+  private readonly unwatch: () => void;
+  /** The relays held asked, as one string, and what lets them go. */
+  private heldKey = '';
+  private release: () => void = () => undefined;
 
   constructor(
     private readonly options: RelayOptions,
@@ -524,7 +555,7 @@ export class Relay {
     this.pull = new AttachedProcess(directory, { name: 'mediamtx', probe, readyTimeoutMs: READY_TIMEOUT_MS });
     const store = relayStore(stream.streamId, {
       time: this.time,
-      ask: () => readDelivery(options.studio, stream),
+      ask: () => readDelivery(options.studio, options.reach, stream),
       run: (seq, delivery) => this.run(seq, delivery),
       refresh: (seq, delivery) => this.refresh(seq, delivery),
       book: at => options.book(at),
@@ -541,6 +572,38 @@ export class Relay {
     });
     store.subscribe(() => alarms.sync());
     this.store = store;
+    this.unwatch = options.reach.onChange(() => this.leaveLostRelay());
+    store.subscribe(() => this.holdRelays());
+  }
+
+  /**
+   * Keep the relays the latest read names asked for as long as it is the latest: a read lasts far longer than a relay
+   * stays asked after being chosen from, and nothing else on the agent need be asking the same ones.
+   */
+  private holdRelays(): void {
+    const { latest } = this.store.getSnapshot().context;
+    const relays = latest?.protocol === 'moq' ? [latest.url, ...latest.fallbacks].map(relayAt).sort() : [];
+    const key = relays.join(' ');
+    if (key === this.heldKey) return;
+    this.release();
+    this.heldKey = key;
+    this.release = this.options.reach.hold(relays);
+  }
+
+  /**
+   * While the relay the latest read is from is down, move the read on, to each of its others in turn, until it is on
+   * one that answers or has tried them all.
+   */
+  private leaveLostRelay(): void {
+    const { reach } = this.options;
+    for (let tried = 0; ; tried += 1) {
+      // The latest read, as the store has it now: moved on by the last turn's event, if it moved.
+      const snapshot = this.store.getSnapshot();
+      const { latest } = snapshot.context;
+      if (latest?.protocol !== 'moq' || tried >= latest.fallbacks.length) return;
+      if (!reach.down(relayAt(latest.url))) return;
+      this.store.trigger.relayLost({ url: latest.url, at: this.time.now() });
+    }
   }
 
   /** Relay the stream: rejects if its first read can't be had, or nothing it starts publishes in time. */
@@ -572,6 +635,8 @@ export class Relay {
   /** Stop both processes, and the path's report. Before they have stopped: see `stop` in inputs.ts. */
   private async halt(): Promise<void> {
     this.stopping.abort();
+    this.unwatch();
+    this.release();
     this.options.program.removeInput(this.path);
     await Promise.all([this.moq.stop(), this.pull.stop()]);
   }
@@ -645,16 +710,16 @@ export class StudioTooOldError extends Error {
  * the plain ones when the gateway chosen has no secure server. Throws if the API refuses it, is too old to be asked
  * (`StudioTooOldError`), or answers with a protocol the relay can't play.
  */
-async function readDelivery(studio: Client, stream: RelayedStream): Promise<Delivery> {
+async function readDelivery(studio: Client, reach: RelayReach, stream: RelayedStream): Promise<Delivery> {
   const answer = await connectStream(studio, stream, PROTOCOLS);
   if (answer instanceof OperationVersionUnavailableError && answer.negotiated === undefined) {
     throw new StudioTooOldError({ cause: answer });
   }
   if (answer instanceof HttpError && answer.code === 'gateway_unavailable') {
     const plain = await connectStream(studio, stream, PLAIN_PROTOCOLS);
-    return deliveryOf(stream, plain);
+    return deliveryOf(stream, reach, plain);
   }
-  return deliveryOf(stream, answer);
+  return deliveryOf(stream, reach, answer);
 }
 
 function connectStream(studio: Client, stream: RelayedStream, protocols: readonly string[]) {
@@ -667,13 +732,22 @@ function connectStream(studio: Client, stream: RelayedStream, protocols: readonl
 
 type Answer = Awaited<ReturnType<typeof connectStream>>;
 
-function deliveryOf(stream: RelayedStream, answer: Answer): Delivery {
+/** The relay a read's URL dials, as the studio API names it: the URL without its path or token. */
+function relayAt(url: string): string {
+  return new URL('/', url).href;
+}
+
+function deliveryOf(stream: RelayedStream, reach: RelayReach, answer: Answer): Delivery {
   if (answer instanceof Error) throw answer;
   const { connection, exposureId } = answer;
   const expiresAt = expiryOf(connection);
   if ('relay' in connection) {
-    const url = withToken(new URL(connection.path, connection.relay), connection.token);
-    return { protocol: 'moq', url, broadcast: connection.broadcast, exposureId, expiresAt };
+    // From the relay that answers now, of those that admit the token; the rest to move to if it stops.
+    const chosen = reach.choose(connection);
+    const others = [connection.relay, ...(connection.fallbacks ?? [])].filter(relay => relay !== chosen);
+    const at = (relay: string) => withToken(new URL(connection.path, relay), connection.token);
+    const fallbacks = others.map(at);
+    return { protocol: 'moq', url: at(chosen), broadcast: connection.broadcast, fallbacks, exposureId, expiresAt };
   }
   const protocol = PULLED_PROTOCOLS.find(pulled => pulled === connection.protocol);
   if (protocol === undefined) {

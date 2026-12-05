@@ -123,8 +123,15 @@ export function moqGrant(path: string, options: GrantOptions = {}): MoqGrant {
 export interface MoqCredential {
   relay: string;
   node: string;
+  fallbacks?: Fallback[];
   root: string;
   token: string;
+}
+
+/** A relay a credential names to fall back to. */
+export interface Fallback {
+  relay: string;
+  node: string;
 }
 
 /** The credentials an exchange issued. */

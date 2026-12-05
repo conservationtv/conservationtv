@@ -32,6 +32,32 @@ async function announcedPaths(relay: string, root: string, token: string): Promi
   return new Set(lines.filter(line => line !== ''));
 }
 
+/** A credential from gatekeeper: the relay it is placed on, and the others that admit it. */
+type MoqCredential = Awaited<ReturnType<typeof moqToken>>;
+
+/** The other relays to try when the credential's own cannot be reached, as a connection names them; none with none. */
+function fallbacksOf(credential: MoqCredential) {
+  const fallbacks = (credential.fallbacks ?? []).map(fallback => fallback.relay);
+  return fallbacks.length > 0 ? { fallbacks } : {};
+}
+
+/**
+ * What is announced beneath the credential's root, as the first relay that answers says: the one it is placed on, then
+ * the others, which hear every announcement in the cluster too. Throws what the last said if none can.
+ */
+async function announcedAnywhere(credential: MoqCredential): Promise<Set<string>> {
+  const relays = [credential.relay, ...(credential.fallbacks ?? []).map(fallback => fallback.relay)];
+  let failure: unknown = undefined;
+  for (const relay of relays) {
+    try {
+      return await announcedPaths(relay, credential.root, credential.token);
+    } catch (error) {
+      failure = error;
+    }
+  }
+  throw failure;
+}
+
 export const conservationtv = provider.builtin({
   name: 'conservation.tv',
   kind: 'moq-relay',
@@ -52,13 +78,14 @@ export const conservationtv = provider.builtin({
       path: credential.root,
       broadcast: MOQ_BROADCAST,
       token: credential.token,
-      expiresAt: credential.expires_at
+      expiresAt: credential.expires_at,
+      ...fallbacksOf(credential)
     };
   },
   // Live while the broadcast readers watch is announced beneath the organisation's path, or a route covering it is.
   live: async request => {
     const credential = await moqToken(request.subject, request.organisationId, 'monitor', ANNOUNCED_TOKEN_SECONDS);
-    const announced = await announcedPaths(credential.relay, credential.root, credential.token);
+    const announced = await announcedAnywhere(credential);
     const live = (deliveryId: string) => announced.has(`${deliveryId}/${MOQ_BROADCAST}`) || announced.has(deliveryId);
     return Object.fromEntries(request.deliveryIds.map(deliveryId => [deliveryId, live(deliveryId)]));
   },
@@ -70,7 +97,8 @@ export const conservationtv = provider.builtin({
       relay: credential.relay,
       path: credential.root,
       token: credential.token,
-      expiresAt: credential.expires_at
+      expiresAt: credential.expires_at,
+      ...fallbacksOf(credential)
     };
   }
 });

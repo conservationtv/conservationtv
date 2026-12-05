@@ -139,6 +139,7 @@ export * from './organisations.gateways.list-v2/index.js';
 export * from './organisations.gateways.create-v2/index.js';
 export * from './organisations.gateways.get-v2/index.js';
 export * from './organisations.gateways.update-v2/index.js';
+export * from './organisations.gateways.stats.connect-v2/index.js';
 export * from './organisations.streams.list-v2/index.js';
 export * from './organisations.streams.live.list-v1/index.js';
 export * from './organisations.streams.create-v2/index.js';

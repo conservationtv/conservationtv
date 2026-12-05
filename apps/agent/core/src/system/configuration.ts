@@ -9,6 +9,7 @@ import type { RelayTrafficSpec } from '../gateway/relay-traffic/runtime.ts';
 import type { PeersSpec } from '../iroh/peers.ts';
 import { outputSpecs, type ChatSpec, type OutputLeases, type OutputSpecs } from '../output/index.ts';
 import { REPORT_INTERVAL_MS } from '../reporting/sampler.ts';
+import { type RelayReach, useRelayReach } from '../relays.ts';
 import {
   type AgentPublisher,
   type DeliveringConfiguration,
@@ -76,6 +77,7 @@ interface Leases {
  */
 export async function watchStudioConfiguration(signal: AbortSignal, apply: ApplyStudioSpecs): Promise<void> {
   const studio = useStudio();
+  const reach = useRelayReach();
   const leases: Leases = {
     gateway: { publish: new Map(), retries: new Map(), watch: new Map(), stats: new Map() },
     output: { previews: new Map() }
@@ -88,7 +90,23 @@ export async function watchStudioConfiguration(signal: AbortSignal, apply: Apply
       // Stopping aborts whatever ask is in flight: that is no failure.
       if (!signal.aborted) logger.error('Asking for the configuration failed: {error}', { error });
     }
-    await sleep(INTERVAL_MS, undefined, { signal }).catch(() => undefined);
+    await nextAsk(signal, reach);
+  }
+}
+
+/**
+ * Until the next ask is due: `INTERVAL_MS` from now, or as soon as a relay goes down or comes back, since what dials
+ * it is named in the specs, which are made again with each ask.
+ */
+async function nextAsk(signal: AbortSignal, reach: RelayReach): Promise<void> {
+  const waiting = new AbortController();
+  const forget = reach.onChange(() => waiting.abort());
+  try {
+    await sleep(INTERVAL_MS, undefined, { signal: AbortSignal.any([signal, waiting.signal]) });
+  } catch {
+    // Stopped, or woken early: either way the wait is over.
+  } finally {
+    forget();
   }
 }
 

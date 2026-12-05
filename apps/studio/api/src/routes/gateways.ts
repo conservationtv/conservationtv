@@ -3,6 +3,7 @@ import { describeRoute } from 'hono-openapi';
 import { z } from 'zod';
 import { transaction } from '../db/transaction.ts';
 import { connectStats } from '../gateways/connect.ts';
+import { withoutStatsFallbacks } from '../gateways/provider.ts';
 import { ApiFailure } from '../errors.ts';
 import {
   BUILTIN_GATEWAY_IDS,
@@ -71,6 +72,9 @@ const GatewayCredentialsSchema = SettingsSchema.nullable().describe(
 // An organisation's gateways, in the principal's request session: members read them, administrators manage them. A
 // gateway's network must belong to the same organisation, which the database's composite foreign key enforces. The
 // built-in gateways (src/gateways/index.ts) are listed and read beside them, but never changed.
+const STATS_CONNECT_DESCRIPTION =
+  "Where to read what the gateway's relays carry of the organisation's broadcasts, with the short-lived, read-only credential that admits the caller there: dial `relay` at `path`, presenting `token` as the URL's `jwt` query parameter. Each relay node announces a broadcast beneath it, `node/<node>`, whose `subscriber.json` track holds what the node received and `publisher.json` what it sent, each a JSON object of cumulative counters (`bytes`, `frames`, `broadcasts_started`, `broadcasts_ended`, …) by broadcast path. Ask again before `expiresAt`. Only built-in MoQ relays publish stats. Members read, signed in, and the organisation's devices with an RFC 9421 HTTP Message Signature by their own identity.";
+
 export default new Hono()
   .get(
     '/',
@@ -422,8 +426,33 @@ export default new Hono()
       operationId: 'organisations.gateways.stats.connect',
       ...operationVersion(1),
       summary: "Read a gateway's traffic stats",
-      description:
-        "Where to read what the gateway's relays carry of the organisation's broadcasts, with the short-lived, read-only credential that admits the caller there: dial `relay` at `path`, presenting `token` as the URL's `jwt` query parameter. Each relay node announces a broadcast beneath it, `node/<node>`, whose `subscriber.json` track holds what the node received and `publisher.json` what it sent, each a JSON object of cumulative counters (`bytes`, `frames`, `broadcasts_started`, `broadcasts_ended`, …) by broadcast path. Ask again before `expiresAt`. Only built-in MoQ relays publish stats. Members read, signed in, and the organisation's devices with an RFC 9421 HTTP Message Signature by their own identity.",
+      description: STATS_CONNECT_DESCRIPTION,
+      responses: {
+        200: { description: 'Where to read the stats' },
+        400: invalidRequest,
+        401: noCaller,
+        404: notFound,
+        412: versionMismatch,
+        422: unsupportedStats,
+        503: gatewayUnavailable
+      }
+    }),
+    requirePrincipal,
+    validator('param', GatewayParamsSchema),
+    async c => {
+      const { id, gatewayId } = c.req.valid('param');
+      const connection = await connectStats(id, gatewayId);
+      c.header('Cache-Control', 'no-store');
+      return c.json(withoutStatsFallbacks(connection), 200);
+    }
+  )
+  .post(
+    '/:gatewayId/stats',
+    describeRoute({
+      operationId: 'organisations.gateways.stats.connect',
+      ...operationVersion(2),
+      summary: "Read a gateway's traffic stats",
+      description: `${STATS_CONNECT_DESCRIPTION} From this version the answer names, as \`fallbacks\`, the other relays that admit the token, in the order to try them when \`relay\` cannot be reached: every node's stats are announced on each.`,
       responses: {
         200: { description: 'Where to read the stats' },
         400: invalidRequest,

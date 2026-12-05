@@ -79,6 +79,7 @@ import type { GatewayListV1Input, GatewayListV1Output } from '../versions/organi
 import type { GatewayListV2Input, GatewayListV2Output } from '../versions/organisations.gateways.list-v2/flat-params.gen.js';
 import type { GatewayListEndpointsV1Input, GatewayListEndpointsV1Output } from '../versions/organisations.gateways.listEndpoints-v1/flat-params.gen.js';
 import type { StatConnectV1Input, StatConnectV1Output } from '../versions/organisations.gateways.stats.connect-v1/flat-params.gen.js';
+import type { StatConnectV2Input, StatConnectV2Output } from '../versions/organisations.gateways.stats.connect-v2/flat-params.gen.js';
 import type { GatewayUpdateV1Input, GatewayUpdateV1Output } from '../versions/organisations.gateways.update-v1/flat-params.gen.js';
 import type { GatewayUpdateV2Input, GatewayUpdateV2Output } from '../versions/organisations.gateways.update-v2/flat-params.gen.js';
 import type { OrganisationGetV1Input, OrganisationGetV1Output } from '../versions/organisations.get-v1/flat-params.gen.js';
@@ -734,6 +735,10 @@ export class Client extends ClientCore {
                 }) }),
             stats: {
                 connect: this.versioned('organisations.gateways.stats.connect', { v1: operation<StatConnectV1Output, StatConnectV1Input>({
+                        method: 'POST',
+                        url: '/organisations/{id}/gateways/{gatewayId}/stats',
+                        fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'gatewayId' }]
+                    }), v2: operation<StatConnectV2Output, StatConnectV2Input>({
                         method: 'POST',
                         url: '/organisations/{id}/gateways/{gatewayId}/stats',
                         fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'gatewayId' }]

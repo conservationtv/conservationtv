@@ -53,7 +53,14 @@ const PreviewConnection: FC<PreviewConnectionProps> = ({ streamId, exposureId })
   const readQuery = useSuspenseQuery(moqReadQueryOptions(organisationId, streamId, exposureId));
   const read = readQuery.data;
   if ('failure' in read) return <PreviewNote>Preview unavailable: {read.failure}</PreviewNote>;
-  return <MoqPlayer url={read.url} broadcast={read.broadcast} className="aspect-video w-full rounded-lg bg-muted" />;
+  return (
+    <MoqPlayer
+      url={read.url}
+      fallbacks={read.fallbacks}
+      broadcast={read.broadcast}
+      className="aspect-video w-full rounded-lg bg-muted"
+    />
+  );
 };
 
 interface PreviewNoteProps {
