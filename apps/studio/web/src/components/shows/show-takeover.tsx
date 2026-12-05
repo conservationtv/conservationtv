@@ -37,6 +37,8 @@ export const ShowTakeover: FC<ShowTakeoverProps> = ({ showId }) => {
   const cameraIds = new Set(lineup.map(stream => stream.streamId));
   const others = streams.filter(stream => !cameraIds.has(stream.id));
   const cameras = streams.filter(stream => cameraIds.has(stream.id));
+  // Locked is locked for everyone: the show refuses a locked camera a takeover, so it is not offered one.
+  const locked = new Set(lineup.filter(stream => stream.absence === 'locked').map(stream => stream.streamId));
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
@@ -68,8 +70,8 @@ export const ShowTakeover: FC<ShowTakeoverProps> = ({ showId }) => {
         {cameras.length > 0 && (
           <NativeSelectOptGroup label="Cameras, solo">
             {cameras.map(stream => (
-              <NativeSelectOption key={stream.id} value={stream.id}>
-                {optionLabel(stream)}
+              <NativeSelectOption key={stream.id} value={stream.id} disabled={locked.has(stream.id)}>
+                {locked.has(stream.id) ? `${optionLabel(stream)} (locked)` : optionLabel(stream)}
               </NativeSelectOption>
             ))}
           </NativeSelectOptGroup>

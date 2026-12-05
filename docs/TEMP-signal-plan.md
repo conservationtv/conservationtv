@@ -300,13 +300,13 @@ mechanism carries a leg.
 A pass over the rest of the project (2026-12-05). Strongest first; the first three are decisions made in more than
 one place that already disagree.
 
-1. **Whether anything is set to report on a delivery** (`deliveredExposures`, `src/health/status.ts`). It decides
-   again what the plan's `carrier` and `observer` decide, by its own test: a pinned delivery always counts, and any
-   gateway on a network with an active agent counts, whatever runs it. Should read the plan's legs.
-2. **Which streams can be swapped or take over a show.** Chat refuses a locked or switched-off camera
-   (`src/chat/shows.ts`); the studio's own swap and takeover (`src/services/shows.ts`) do not check.
-3. **What "on site" means**: `host === 'agent'` on a network (the plan), `provider.onward` on a network (going
-   live), `kind === 'mediamtx'` on a network (the web's Go live place field).
+1. **Done. Whether anything is set to report on a delivery.** The status reads the plan's legs, and one rule
+   (`delivery.heard`) says what silence means: off for a delivery that does not run, unknown for one that runs
+   unwatched, a failure otherwise.
+2. **Done. Which streams can be added, swapped or take over a show.** Locked is locked for everyone, until an
+   administrator unlocks the camera: one rule (`show.use`, `src/shows/rules.ts`) for the studio and for chat.
+3. **Done. What "on site" means**: `isOnSite` (`src/plan/facts.ts`), read by the plan, going live and the web (the
+   plan's gateways say `onSite`). The provider's `onward` flag is gone.
 4. A subject's own status and whether it is affected by what feeds it (`ownStatus`, `settled`); rolling a group up
    into one status (`overall`, copied twice in the web with different orders).
 5. What one use of a chat command comes to (`decideUse`, `src/chat/decide.ts`): already pure, no tests.
