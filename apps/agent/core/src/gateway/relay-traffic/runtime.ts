@@ -10,8 +10,8 @@ import { PolledPageSchema, RelayPages } from './pages.ts';
 // relay node publishes its traffic stats for the organisation as a broadcast, `node/<node>`, beneath the stats path the
 // studio API hands out (`organisations.gateways.stats.connect`), with a pair of tracks per tier of session:
 // `subscriber.json`, what the node received, and `publisher.json`, what it sent, each a JSON object of cumulative
-// counters by broadcast path. Only the consumer tier's count: the sessions publishers and viewers hold, rather than the
-// relays' own peering. The agent follows every node's, samples every few seconds how fast the counters of each
+// counters by broadcast path. Only the default tier's count (follow.ts): the sessions publishers and viewers hold, rather than
+// the relays' own peering, which is a tier of its own. The agent follows every node's, samples every few seconds how fast the counters of each
 // exposure's broadcasts (those beneath its prefix) moved, and each interval submits each exposure's summary
 // (reporting/sampler.ts): what the relays received of it, which is what actually left this agent for the internet, what they
 // sent on to its viewers, and how many watch.

@@ -1,4 +1,6 @@
 import { afterAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { moqSessions, relayNodes, relayTraffic } from '../src/db/schema.ts';
 import { connectTestDatabase, startWorker } from './support/harness.ts';
 import {
   exchanged,
@@ -139,6 +141,55 @@ describe('placement', () => {
     expect((await stateOf('ldn')).load_kbps).toBe(4000);
     expect(await relays.end(session)).toBe(204);
     expect((await stateOf('ldn')).load_kbps).toBe(0);
+  });
+
+  it('weighs a path by what the relays measured of its broadcasts', async () => {
+    const sampledAt = new Date();
+    await database.database.insert(relayTraffic).values([
+      {
+        node: 'ldn',
+        path: 'test/org-a/camera/live.hang',
+        bytesReceived: 1,
+        bytesSent: 1,
+        receivedKbps: 900,
+        sampledAt
+      },
+      // Another relay carried less of it, and a broadcast with no rate yet says nothing.
+      {
+        node: 'ams',
+        path: 'test/org-a/camera/live.hang',
+        bytesReceived: 1,
+        bytesSent: 1,
+        receivedKbps: 300,
+        sampledAt
+      },
+      { node: 'ldn', path: 'test/org-a/new/live.hang', bytesReceived: 1, bytesSent: 1, sampledAt }
+    ]);
+    await publish('org-a/camera', LONDON);
+    expect((await stateOf('ldn')).load_kbps).toBe(900);
+    // A viewer of the path carries a copy of the same; paths the relays have not measured keep their defaults.
+    await place('org-a/camera', { location: LONDON });
+    expect((await stateOf('ldn')).load_kbps).toBe(900 + 900);
+    await publish('org-a/new', LONDON);
+    expect((await stateOf('ldn')).load_kbps).toBe(900 + 900 + 4000);
+  });
+
+  it('carries what a relay measured, and the weights of only the sessions newer than the measure', async () => {
+    const session = await publish('org-a/camera', LONDON);
+    const measure = (measuredAt: Date) =>
+      database.database.update(relayNodes).set({ measuredKbps: 1200, measuredAt }).where(eq(relayNodes.node, 'ldn'));
+    // A session that has just connected is not in the measure yet.
+    await measure(new Date());
+    expect((await stateOf('ldn')).load_kbps).toBe(1200 + 4000);
+    // One that connected well before it is.
+    await database.database
+      .update(moqSessions)
+      .set({ connectedAt: new Date(Date.now() - 10 * 60_000) })
+      .where(eq(moqSessions.id, session.id));
+    expect((await stateOf('ldn')).load_kbps).toBe(1200);
+    // A measure gone stale is not trusted: the sessions' weights again.
+    await measure(new Date(Date.now() - 10 * 60_000));
+    expect((await stateOf('ldn')).load_kbps).toBe(4000);
   });
 
   it('releases a reservation no session takes up', async () => {

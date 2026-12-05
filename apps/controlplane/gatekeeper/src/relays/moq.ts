@@ -7,6 +7,7 @@ import {
   type ReportedSession
 } from '../ledger/sessions.ts';
 import { moment } from '../placement/load.ts';
+import { measuredKbps } from '../placement/measured.ts';
 import { relayStandings } from '../placement/place.ts';
 import { holdsLoad, weightOf, type SessionKind } from '../placement/weights.ts';
 import { quotaBreach } from '../tenants/quotas.ts';
@@ -20,6 +21,7 @@ import { MOQ_SIGNING_ALGORITHM } from '../moq/keys.ts';
 import { isSubtreePattern, ScopeError, scopeToDialedPath } from '../moq/scope.ts';
 import { useEnvironment } from '../env/env.ts';
 import { matchesSecret } from '../secrets.ts';
+import { STATS_READER_GRANT } from './traffic.ts';
 
 /**
  * How long a peer session outlives gatekeeper being unreachable. Each revalidation extends it, so it bounds only an
@@ -69,7 +71,8 @@ export interface MoqGrant {
   subscribe: string[];
   expires: number;
   revalidate: number;
-  tier: string;
+  /** The stats bucket the session's traffic is counted in; absent for the relay's default. */
+  tier?: string;
   peer?: boolean;
 }
 
@@ -200,7 +203,8 @@ function clusterGrant(request: MoqAuthRequest): MoqGrant {
 /** A decision on a session: the grant the relay applies and what the ledger records the session as. */
 interface Decision {
   grant: MoqGrant;
-  admitted: AdmittedSession;
+  /** Absent for gatekeeper's own stats reads, which the ledger does not keep. */
+  admitted?: AdmittedSession;
 }
 
 /**
@@ -248,6 +252,30 @@ function scopedPermissions(claims: MoqTokenClaims, path: string) {
   }
 }
 
+/**
+ * What a session is expected to carry: at its connect, what the relays measured of the broadcasts on the path it
+ * dialed; otherwise what its grant was placed with, or its kind's default.
+ */
+async function expectedKbps(request: MoqAuthRequest, kind: SessionKind, placed: number | null): Promise<number> {
+  const fallback = placed ?? weightOf(kind);
+  if (request.event !== 'connect') return fallback;
+  const db = await useEnvironment().database();
+  return (await measuredKbps(db, request.path, kind)) ?? fallback;
+}
+
+/**
+ * Gatekeeper's own read of a relay's stats (traffic.ts): a token it signed for itself, with no grant behind it, good
+ * only for the relay's one-shot HTTP routes.
+ */
+function statsReaderGrant(request: MoqAuthRequest, claims: MoqTokenClaims): MoqGrant {
+  if (request.transport !== 'http') throw new Refusal('the stats reader reads over HTTP only');
+  return {
+    ...scopedPermissions(claims, request.path),
+    expires: claims.exp,
+    revalidate: useEnvironment().variables.MOQ_REVALIDATE_SECONDS
+  };
+}
+
 // The shared secret authorizes cluster peers; consumer JWTs retain their recorded, scoped grants.
 async function decide(request: MoqAuthRequest): Promise<Decision> {
   const token = sessionToken(request);
@@ -255,11 +283,12 @@ async function decide(request: MoqAuthRequest): Promise<Decision> {
     return { grant: clusterGrant(request), admitted: { kind: 'peer', weightKbps: 0 } };
   }
   const claims = await verifiedClaims(token);
+  if (claims.jti === STATS_READER_GRANT) return { grant: statsReaderGrant(request, claims) };
   const grant = await standingGrant(claims);
   const permissions = scopedPermissions(claims, request.path);
   // Grants from before the ledger carry no kind: they are weighed by what they may do.
   const kind: SessionKind = grant.moqKind ?? (claims.publish.length > 0 ? 'publisher' : 'viewer');
-  const weightKbps = holdsLoad(request.transport) ? (grant.moqWeightKbps ?? weightOf(kind)) : 0;
+  const weightKbps = holdsLoad(request.transport) ? await expectedKbps(request, kind, grant.moqWeightKbps) : 0;
   const admitted: AdmittedSession = {
     grantId: claims.jti,
     tenant: tenantOf(claims.root),
@@ -272,8 +301,8 @@ async function decide(request: MoqAuthRequest): Promise<Decision> {
     grant: {
       ...permissions,
       expires: claims.exp,
-      revalidate: useEnvironment().variables.MOQ_REVALIDATE_SECONDS,
-      tier: 'consumer'
+      // No tier: the relay counts the session in its default one, whose stats tracks its HTTP routes can serve.
+      revalidate: useEnvironment().variables.MOQ_REVALIDATE_SECONDS
     },
     admitted
   };
@@ -311,7 +340,7 @@ export async function admitMoqSession(authorization: string | undefined, body: s
   }
   try {
     const decision = await decide(request);
-    await recordAdmission(reported(request), decision.admitted, request.event);
+    if (decision.admitted) await recordAdmission(reported(request), decision.admitted, request.event);
     return { outcome: 'granted', grant: decision.grant };
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;

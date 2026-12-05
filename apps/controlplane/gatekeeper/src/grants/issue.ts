@@ -9,6 +9,7 @@ import { STATS_PREFIX } from './identifiers.ts';
 import type { MoqRelay } from '../env/config.ts';
 import { GatekeeperError } from '../errors.ts';
 import { moment } from '../placement/load.ts';
+import { measuredKbps } from '../placement/measured.ts';
 import { placeCredential } from '../placement/place.ts';
 import { kindOf, type SessionKind, weightOf } from '../placement/weights.ts';
 import { quotaBreach } from '../tenants/quotas.ts';
@@ -124,7 +125,8 @@ async function placeMoq(tx: Transaction, grant: Grant, options: IssueOptions): P
   const root = moqRootOf(useConsumer().namespace, request);
   const tenant = tenantOf(root);
   const kind = kindOf(request);
-  const weightKbps = weightOf(kind);
+  // What the relays measured of the broadcasts on its path, or its kind's default for a path they have not carried.
+  const weightKbps = (await measuredKbps(tx, `/${root}`, kind)) ?? weightOf(kind);
   if (options.enforceQuotas && tenant !== undefined) {
     const breach = await quotaBreach(tx, tenant, kind, moment());
     if (breach !== undefined) throw new GatekeeperError('quota_exceeded', { cause: `Over its ${breach} quota` });

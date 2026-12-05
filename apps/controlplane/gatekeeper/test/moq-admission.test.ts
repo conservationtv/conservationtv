@@ -68,8 +68,7 @@ describe('MoQ relay auth callout', () => {
         publish: ['camera/**'],
         subscribe: [],
         expires: expect.any(Number),
-        revalidate: 60,
-        tier: 'consumer'
+        revalidate: 60
       }
     });
   });
