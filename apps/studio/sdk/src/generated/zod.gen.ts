@@ -287,7 +287,8 @@ export const StatSchema = z.object({
     relay: z.string(),
     path: z.string(),
     token: z.string().optional(),
-    expiresAt: z.string().optional()
+    expiresAt: z.string().optional(),
+    fallbacks: z.array(z.string()).optional()
 });
 
 export const StreamSchema = z.object({
@@ -2959,7 +2960,8 @@ export const PostOrganisationsByIdStreamsByStreamIdConnectionsResponseSchema = z
             path: z.string(),
             broadcast: z.string(),
             token: z.string().optional(),
-            expiresAt: z.string().optional()
+            expiresAt: z.string().optional(),
+            fallbacks: z.array(z.string()).optional()
         }),
         z.object({
             protocol: z.string(),
@@ -3129,7 +3131,8 @@ export const PostOrganisationsByIdStreamsByStreamIdExposuresByExposureIdConnecti
         path: z.string(),
         broadcast: z.string(),
         token: z.string().optional(),
-        expiresAt: z.string().optional()
+        expiresAt: z.string().optional(),
+        fallbacks: z.array(z.string()).optional()
     }),
     z.object({
         protocol: z.string(),
@@ -4450,7 +4453,8 @@ export const PostOrganisationsByIdOutputsByOutputIdPreviewsByPreviewIdConnection
         path: z.string(),
         broadcast: z.string(),
         token: z.string().optional(),
-        expiresAt: z.string().optional()
+        expiresAt: z.string().optional(),
+        fallbacks: z.array(z.string()).optional()
     }),
     z.object({
         protocol: z.string(),

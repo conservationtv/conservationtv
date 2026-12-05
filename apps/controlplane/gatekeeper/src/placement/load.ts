@@ -78,9 +78,10 @@ export async function relayLoads(db: Database, at: Moment, excludeGrant?: string
 }
 
 /**
- * Relay nodes whose sessions have stopped revalidating: marked silent by the sweep, or with a live-looking session
- * that has gone quiet while nothing else has been heard from the node since. A relay with no sessions is never
- * silent: there is nothing it should have said.
+ * Relay nodes taken to be down. One whose sessions have stopped revalidating: marked silent by the sweep, or with a
+ * live-looking session that has gone quiet while nothing else has been heard from the node since; a relay with no
+ * sessions is never silent that way, as there is nothing it should have said. And one the scheduled run could not read
+ * the stats of (src/relays/traffic.ts), which is known within a minute, sessions or none.
  */
 export async function silentNodes(db: Database, at: Moment): Promise<Set<string>> {
   const quiet = db
@@ -93,7 +94,11 @@ export async function silentNodes(db: Database, at: Moment): Promise<Set<string>
     .select({ node: relayNodes.node })
     .from(relayNodes)
     .where(
-      or(isNotNull(relayNodes.silentSince), and(lt(relayNodes.lastSeenAt, at.freshSince), sql`exists (${quiet})`))
+      or(
+        isNotNull(relayNodes.silentSince),
+        isNotNull(relayNodes.unreadSince),
+        and(lt(relayNodes.lastSeenAt, at.freshSince), sql`exists (${quiet})`)
+      )
     );
   return new Set(rows.map(row => row.node));
 }

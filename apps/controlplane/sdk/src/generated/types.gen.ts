@@ -22,6 +22,10 @@ export type Grant = {
         moq?: {
             relay: string;
             node: string;
+            fallbacks?: Array<{
+                relay: string;
+                node: string;
+            }>;
             root: string;
             token: string;
             expires_at: string;

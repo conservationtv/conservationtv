@@ -1,6 +1,7 @@
 export { Fleet, type FleetArgs } from './fleet';
 export { DigitalOceanMachine, type DigitalOceanMachineArgs } from './machines/digitalocean';
 export { OpenStackMachine, type OpenStackMachineArgs } from './machines/openstack';
+export { OvhVpsMachine, type OvhVpsMachineArgs } from './machines/ovhVps';
 export type { MachineArgsBase } from './machines/shared';
 export type { CloudInitFile, MachineCloudInit } from './machines/cloudInit';
 export { MachineClaimLedger } from './machines/claims';
@@ -50,6 +51,7 @@ export type {
   HealthCheck,
   HostClaimLedger,
   HostClaims,
+  HostFirewallTarget,
   Machine,
   OpenStackFirewallTarget,
   PortRange,

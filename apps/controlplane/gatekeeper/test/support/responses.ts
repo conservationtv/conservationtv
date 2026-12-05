@@ -11,6 +11,7 @@ export const GrantExchangeResultSchema = z.strictObject({
         relay: z.url(),
         // From version 2.
         node: z.string().optional(),
+        fallbacks: z.array(z.strictObject({ relay: z.url(), node: z.string() })).optional(),
         root: z.string(),
         token: z.string(),
         expires_at: z.iso.datetime()

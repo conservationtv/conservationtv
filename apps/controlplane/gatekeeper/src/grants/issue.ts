@@ -20,6 +20,12 @@ export interface MoqCredential {
   relay: string;
   /** The relay's node, as gatekeeper's records and the relays' stats name it. */
   node: string;
+  /**
+   * The other relays, in the order to try them when `relay` cannot be reached: each admits the token as `relay` does.
+   * Stay on one that answers until the credential is renewed. Always given; optional so that a consumer built against
+   * this answer still reads one from a gatekeeper released before it.
+   */
+  fallbacks?: FallbackRelay[];
   /** The root to dial: the requested root beneath the consumer's namespace. */
   root: string;
   /** A control-plane-signed moq-relay token. Treat it as a secret. */
@@ -27,8 +33,17 @@ export interface MoqCredential {
   expires_at: string;
 }
 
+/** A relay to dial when the one a credential is placed on cannot be reached: its URL, and its node. */
+export interface FallbackRelay {
+  relay: string;
+  node: string;
+}
+
 export interface IrohCredential {
-  /** The relay the lease admits the endpoint to. Every endpoint gets the same one, so each finds the others there. */
+  /**
+   * The relay the lease admits the endpoint to. Every endpoint gets the same URL, so each finds the others there; its
+   * hostname resolves to whichever relay is in use.
+   */
   relay: string;
   endpoint_id: string;
   lease_id: string;
@@ -76,12 +91,8 @@ async function leaseEndpoint(tx: Transaction, issuance: Issuance, iroh: IrohRequ
 }
 
 /** A token for `root`, the requested root beneath the consumer's namespace, on the relay it was placed on. */
-async function moqCredential(
-  issuance: Issuance,
-  moq: MoqRequest,
-  root: string,
-  relay: MoqRelay
-): Promise<MoqCredential> {
+async function moqCredential(issuance: Issuance, placed: PlacedMoq): Promise<MoqCredential> {
+  const { request: moq, root, relay } = placed;
   const token = await signMoqToken({
     grantId: issuance.grantId,
     root,
@@ -90,7 +101,8 @@ async function moqCredential(
     issuedAt: issuance.issuedAt.getTime() / 1000,
     expiresAt: issuance.expiresAt.getTime() / 1000
   });
-  return { relay: relay.url, node: relay.node, root, token, expires_at: timestamp(issuance.expiresAt) };
+  const fallbacks = placed.fallbacks.map(fallback => ({ relay: fallback.url, node: fallback.node }));
+  return { relay: relay.url, node: relay.node, fallbacks, root, token, expires_at: timestamp(issuance.expiresAt) };
 }
 
 /** The relay root a MoQ capability is for: its root beneath the consumer's namespace, or the stats published for it. */
@@ -112,6 +124,8 @@ interface PlacedMoq {
   kind: SessionKind;
   weightKbps: number;
   relay: MoqRelay;
+  /** The other relays, in the order to try them if `relay` cannot be reached. */
+  fallbacks: MoqRelay[];
 }
 
 /**
@@ -132,8 +146,8 @@ async function placeMoq(tx: Transaction, grant: Grant, options: IssueOptions): P
     if (breach !== undefined) throw new GatekeeperError('quota_exceeded', { cause: `Over its ${breach} quota` });
   }
   const tenantPrefix = tenant && `${tenant.namespace}/${tenant.organisation}/`;
-  const relay = await placeCredential(tx, { root, tenantPrefix, kind, weightKbps, location: grant.location });
-  return { request, root, tenant, kind, weightKbps, relay };
+  const placement = await placeCredential(tx, { root, tenantPrefix, kind, weightKbps, location: grant.location });
+  return { request, root, tenant, kind, weightKbps, ...placement };
 }
 
 /** What the grant audit record keeps of a placed MoQ capability, reserving its weight on its relay until then. */
@@ -177,7 +191,7 @@ export async function issueCredentials(grant: Grant, options: IssueOptions): Pro
       ...(moq && moqColumns(moq, reservedUntil))
     });
     const credentials: Credentials = {};
-    if (moq) credentials.moq = await moqCredential(issuance, moq.request, moq.root, moq.relay);
+    if (moq) credentials.moq = await moqCredential(issuance, moq);
     if (iroh) credentials.iroh = await leaseEndpoint(tx, issuance, iroh);
     return {
       grant_id: issuance.grantId,

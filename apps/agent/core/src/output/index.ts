@@ -31,6 +31,8 @@ import { ShowRuntime, ShowSpecSchema } from './show/runtime.ts';
 // them together. In show/: show-stream.ts how the show is followed, ctv-stream.ts how the exposures it places are
 // played, and runtime.ts the target driving OBS. The releases they run are in binaries/.
 
+import { useRelayReach } from '../relays.ts';
+
 export { outputSpecs, type OutputLeases, type OutputSpecs } from './configuration.ts';
 export { ChatSpecSchema, type ChatSpec, type ChatStatus } from './chat/runtime.ts';
 
@@ -40,6 +42,7 @@ export const DEFAULT_OBS_WEBSOCKET_PORT = 4455;
 /** The output's runtimes, by the key of the spec each converges to. */
 export function outputControllers(config: AgentConfiguration, identity: DeviceIdentity, courier: CameraCourier) {
   const studio = useStudio();
+  const reach = useRelayReach();
   const obs = new ObsRuntime({
     directory: join(config.directory, 'obs'),
     binary: OBS_MANIFEST,
@@ -49,7 +52,8 @@ export function outputControllers(config: AgentConfiguration, identity: DeviceId
     programPorts: DEFAULT_PROGRAM_PORTS,
     websocketPort: config.obsWebsocketPort ?? DEFAULT_OBS_WEBSOCKET_PORT,
     node: config.node ?? { path: process.execPath },
-    studio
+    studio,
+    reach
   });
   const show = new ShowRuntime(obs, identity);
   const channels = new ChannelStatsRuntime();

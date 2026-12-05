@@ -82,6 +82,7 @@ export type PostOrganisationsByIdStreamsByStreamIdExposuresByExposureIdConnectio
         broadcast: string;
         token?: string;
         expiresAt?: string;
+        fallbacks?: Array<string>;
     } | {
         protocol: string;
         url: string;

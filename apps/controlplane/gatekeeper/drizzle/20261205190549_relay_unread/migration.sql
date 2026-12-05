@@ -1,0 +1,1 @@
+ALTER TABLE "relay_nodes" ADD COLUMN "unread_since" timestamp with time zone;

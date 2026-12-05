@@ -200,6 +200,7 @@ const TakeoverPreview: FC<TakeoverPreviewProps> = ({ streamId }) => {
       <TakeoverNote>No picture yet</TakeoverNote>
       <MoqPlayer
         url={read.url}
+        fallbacks={read.fallbacks}
         broadcast={read.broadcast}
         className="relative block size-full object-contain opacity-0 data-picture:opacity-100"
       />

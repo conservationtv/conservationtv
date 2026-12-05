@@ -65,6 +65,21 @@ export interface MoqConnection {
   token?: string;
   /** When the token stops admitting connections; ask again before then. */
   expiresAt?: string;
+  /**
+   * The other relays that admit `token`, in the order to try them when `relay` cannot be reached: dial one at `path`
+   * as `relay` is, and stay on one that answers until the connection is asked for again. Absent with no other.
+   */
+  fallbacks?: string[];
+}
+
+/** A MoQ connection as the versions from before it named `fallbacks` answer it. */
+export type SingleRelayMoqConnection = Omit<MoqConnection, 'fallbacks'>;
+
+/** The connection as the versions from before a MoQ connection named `fallbacks` answer it: without them. */
+export function withoutFallbacks(connection: ConnectionDetails): SingleRelayMoqConnection | UrlConnection {
+  if (!('relay' in connection)) return connection;
+  const { fallbacks: _fallbacks, ...single } = connection;
+  return single;
 }
 
 /**
@@ -265,6 +280,14 @@ export interface StatsConnection {
   path: string;
   token?: string;
   expiresAt?: string;
+  /** The other relays that admit `token`, in the order to try them when `relay` cannot be reached. */
+  fallbacks?: string[];
+}
+
+/** Where to read stats as version 1 answers it: the one relay. */
+export function withoutStatsFallbacks(connection: StatsConnection): Omit<StatsConnection, 'fallbacks'> {
+  const { fallbacks: _fallbacks, ...single } = connection;
+  return single;
 }
 
 /**

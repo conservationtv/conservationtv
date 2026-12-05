@@ -135,6 +135,18 @@ export const moqSessions = pgTable(
 );
 
 /**
+ * Which of the Iroh relays is the one in use, the one the relays' shared name points at: one row at most. With none,
+ * it is the first configured (src/relays/iroh-active.ts).
+ */
+export const irohActiveRelay = pgTable('iroh_active_relay', {
+  /** Always `active`: what keeps the table to one row. */
+  id: text('id').primaryKey(),
+  node: text('node').notNull(),
+  /** When it became the one in use. */
+  since: instant('since').notNull()
+});
+
+/**
  * Each relay node gatekeeper has heard from. `silent_since` is set when its sessions stop revalidating, which keeps
  * it out of placement, and cleared by its next callback.
  */
@@ -143,6 +155,8 @@ export const relayNodes = pgTable('relay_nodes', {
   firstSeenAt: instant('first_seen_at').notNull(),
   lastSeenAt: instant('last_seen_at').notNull(),
   silentSince: instant('silent_since'),
+  /** Since when the scheduled run has not been able to read the node's stats: it is taken to be down until it can. */
+  unreadSince: instant('unread_since'),
   /** What the node carried, received and sent together, when its traffic was last sampled; absent until two samples. */
   measuredKbps: integer('measured_kbps'),
   measuredAt: instant('measured_at')

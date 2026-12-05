@@ -48,7 +48,7 @@ export interface FleetContext {
  * Where additional firewall rules attach on an existing machine. A deployment creates a
  * `MachineIngress` component under itself with this target; it never asks the machine to.
  */
-export type FirewallTarget = DigitalOceanFirewallTarget | OpenStackFirewallTarget;
+export type FirewallTarget = DigitalOceanFirewallTarget | OpenStackFirewallTarget | HostFirewallTarget;
 
 export interface DigitalOceanFirewallTarget {
   kind: 'digitalocean';
@@ -61,6 +61,16 @@ export interface OpenStackFirewallTarget {
   kind: 'openstack';
   securityGroupId: pulumi.Output<string>;
   region: string;
+}
+
+/** A firewall on the machine itself (nftables), for providers without a cloud firewall: rules are written over SSH. */
+export interface HostFirewallTarget {
+  kind: 'host';
+  connection: pulumi.Output<commandTypes.input.remote.ConnectionArgs>;
+  /** Completes once the machine's base ruleset is loaded. */
+  ready: pulumi.Resource;
+  /** The machine's `installation`. */
+  installation: pulumi.Output<string>;
 }
 
 /** Plan-time host resources a deployment occupies on a machine. */
@@ -95,8 +105,13 @@ export interface Machine {
   readonly connection: pulumi.Output<commandTypes.input.remote.ConnectionArgs>;
   /** True when the deployment user is not root, so remote scripts run through sudo. */
   readonly sudo: boolean;
-  /** Completes once cloud-init has finished. Remote work must depend on it. */
+  /** Completes once the machine is set up (cloud-init has finished). Remote work must depend on it. */
   readonly ready: pulumi.Resource;
+  /**
+   * Set by a machine that is wiped in place, keeping its address: a new value each time it is reinstalled, so that
+   * everything deployed to it is deployed again. A machine replaced by a new one needs none: its address changes.
+   */
+  readonly installation?: pulumi.Output<string>;
   readonly firewall: FirewallTarget;
   readonly claims: HostClaimLedger;
 }

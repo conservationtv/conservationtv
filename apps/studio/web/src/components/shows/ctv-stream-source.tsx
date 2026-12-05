@@ -57,6 +57,7 @@ const CtvStreamPlayer: FC<CtvStreamPlayerProps> = ({ source }) => {
     <MoqPlayer
       ref={setCanvas}
       url={read.url}
+      fallbacks={read.fallbacks}
       broadcast={read.broadcast}
       video={video}
       onAudio={heard ? setAudio : undefined}

@@ -4,6 +4,7 @@ import { getLogger } from '@logtape/logtape';
 import { PUBLISH_PROTOCOLS } from '../binaries/mediamtx.ts';
 import { pushDestination, type PushDestination } from '../mediamtx/push.ts';
 import { REPORT_INTERVAL_MS } from '../reporting/sampler.ts';
+import { relayOf } from '../relays.ts';
 import { type AgentPublisher, type DeviceConfiguration, keepLeases, leased, withToken } from '../studio.ts';
 import type { MetricsSpec } from './metrics/runtime.ts';
 import type { RelayStatsSource, RelayTrafficSpec, WatchedBroadcast } from './relay-traffic/runtime.ts';
@@ -35,6 +36,10 @@ import type { StreamsSpec } from './streams/runtime.ts';
 // the spec: the relays' traffic follows a renewed stats URL afresh, and has no rates for a sample or two after it, and
 // a renewed watch carries on with its new token (relay-traffic/runtime.ts). Leases for what the configuration no longer
 // names are forgotten with each pass.
+//
+// A MoQ connection names the relay it is placed on and the others that admit its token. The specs name whichever of
+// them answers now (relays.ts): a publisher, a watch or the stats' reader is started again at the next when the one it
+// dials goes down, and stays there until its credential is renewed.
 //
 // Where to push an exposure may last until it is replaced (no `expiresAt`), as a gateway's own stream key does. It is
 // kept until the configuration names another gateway for the exposure, or says its credentials changed (the
@@ -76,7 +81,7 @@ interface PushRetry {
 
 /** Where `stats.connect` says to read a gateway's traffic stats. */
 type StatsConnection = Exclude<
-  Awaited<ReturnType<Client['organisations']['gateways']['stats']['connect']['v1']>>,
+  Awaited<ReturnType<Client['organisations']['gateways']['stats']['connect']['v2']>>,
   Error
 >;
 
@@ -246,7 +251,7 @@ async function watchTarget(studio: Client, connections: GatewayLeases['watch'], 
   const connect = studio.organisations.streams.exposures.connect;
   const connection = await leased(connections, ask.exposureId, () => connect.v2(ask));
   if (!('relay' in connection)) throw new Error(`Exposure ${ask.exposureId} is not read by MoQ`);
-  const url = new URL(connection.path, connection.relay);
+  const url = new URL(connection.path, relayOf(connection));
   return { connect: withToken(url, connection.token), broadcast: connection.broadcast };
 }
 
@@ -291,7 +296,7 @@ type UrlConnection = Exclude<Connection, Relayed>;
 
 /** Where the moq CLI publishes: the relay URL at the exposure's path, carrying its token, and the broadcast under it. */
 function moqTarget(connection: MoqConnection) {
-  const url = new URL(connection.path, connection.relay);
+  const url = new URL(connection.path, relayOf(connection));
   return { connect: withToken(url, connection.token), broadcast: connection.broadcast };
 }
 
@@ -316,8 +321,10 @@ type StatsConnect = RelaysSection['stats'][number];
  * from the lease `stats.connect` gives (studio.ts); throws if it refuses.
  */
 async function statsTarget(studio: Client, connections: GatewayLeases['stats'], ask: StatsConnect) {
-  const renew = () => studio.organisations.gateways.stats.connect.v1(ask);
+  const { connect } = studio.organisations.gateways.stats;
+  // Version 2 names the other relays to read from when the first cannot be reached; an API from before it, the one.
+  const renew = () => (connect.version === 2 ? connect.v2(ask) : connect.v1(ask));
   const connection = await leased(connections, ask.gatewayId, renew);
-  const url = new URL(connection.path, connection.relay);
+  const url = new URL(connection.path, relayOf(connection));
   return withToken(url, connection.token);
 }

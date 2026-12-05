@@ -25,6 +25,17 @@ const MoqRelaySchema = z.strictObject({
 });
 export type MoqRelay = z.output<typeof MoqRelaySchema>;
 
+/** An Iroh relay: one of those that can be the one in use. */
+const IrohRelaySchema = z.strictObject({
+  /** How its admission callouts name it, as their `node` query parameter (fleet's machine ID). */
+  node: z.string().min(1).max(64),
+  /** Its own URL, whichever relay the shared name points at: where it is asked whether it answers. */
+  url: z.url(),
+  /** Its IPv4 address, which the shared name's A record is given while it is the one in use. */
+  address: z.ipv4()
+});
+export type IrohRelay = z.output<typeof IrohRelaySchema>;
+
 /** A session kind's weight, in kbit/s. */
 const WeightSchema = z.int().min(0).max(1_000_000);
 export type Weight = z.output<typeof WeightSchema>;
@@ -73,6 +84,22 @@ export const config = {
   MOQ_BUSY_RETRY_SECONDS: z.int().min(1).max(3_600),
   /** The Iroh relay an Iroh lease admits the endpoint to, and where every endpoint finds every other. */
   IROH_RELAY_URL: z.url(),
+  /**
+   * Every Iroh relay behind `IROH_RELAY_URL`, the first being the one in use until another takes over. Iroh relays
+   * are independent, so only one is used at a time: with two or more, the scheduled run moves the name to another
+   * when the one in use stops answering, and only the one in use admits endpoints (src/relays/iroh-active.ts). Empty
+   * where the URL names one relay directly, as in local development.
+   */
+  IROH_RELAYS: z
+    .array(IrohRelaySchema)
+    .refine(relays => new Set(relays.map(relay => relay.node)).size === relays.length, {
+      message: 'Duplicate relay node'
+    }),
+  /** The DNS record `IROH_RELAY_URL`'s hostname resolves by, which gatekeeper rewrites: its Cloudflare zone and name. */
+  IROH_DNS_ZONE_ID: optionalText(z.string().min(1)),
+  IROH_DNS_NAME: optionalText(z.string().min(1)),
+  /** A Cloudflare API token that may edit that zone's DNS records. Without it the name is never moved. */
+  CLOUDFLARE_DNS_TOKEN: optionalText(z.string().min(1)),
   /** Relay credentials. Empty ones match nothing, so that relay is refused. */
   IROH_RELAY_TOKEN: z.string(),
   MOQ_RELAY_TOKEN: z.string(),

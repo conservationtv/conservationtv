@@ -177,6 +177,7 @@ interface MoqConnectionAnswer {
   broadcast: string;
   token?: string;
   expiresAt?: string;
+  fallbacks?: string[];
 }
 
 /** Any other protocol's connection: a URL. */
@@ -195,6 +196,8 @@ export interface ReadRefused {
 /** How to read over MoQ: the relay URL with the token in it, the broadcast, and when to ask again. */
 export interface MoqReadable {
   url: string;
+  /** The same at each other relay that admits the token, in the order to try them when `url`'s cannot be reached. */
+  fallbacks: string[];
   broadcast: string;
   renewIn: number;
   /** The delivery it reads, where the API chose one (a stream's read, not an exposure's or a show's). */
@@ -232,7 +235,8 @@ export function moqReadOf(result: ReadConnection | Error): MoqRead {
   if (result instanceof Error) return { failure: result.message };
   // A MoQ connection names a relay; any other protocol's is a URL.
   if (!('relay' in result)) return { failure: `The gateway offered ${result.protocol}, not MoQ.` };
-  return { url: relayUrl(result), broadcast: result.broadcast, renewIn: renewalDelay(result.expiresAt) };
+  const fallbacks = (result.fallbacks ?? []).map(relay => relayUrl({ ...result, relay }));
+  return { url: relayUrl(result), fallbacks, broadcast: result.broadcast, renewIn: renewalDelay(result.expiresAt) };
 }
 
 /** A protocol's read from the API's answer, or why there isn't one. */

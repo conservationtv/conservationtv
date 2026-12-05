@@ -29,6 +29,7 @@ import {
   type StreamingState,
   StreamingWatchdog
 } from './watchdog.ts';
+import type { RelayReach } from '../../relays.ts';
 
 const logger = getLogger(['agent', 'obs']);
 
@@ -93,6 +94,8 @@ export interface ObsRuntimeOptions {
   node: NodeCommand;
   /** The studio API, as the agent's device, for read sessions, the channels' ingests, and reporting control. */
   studio: Client;
+  /** Which relays answer, for the input relays to read from one that does. */
+  reach: RelayReach;
 }
 
 export interface ObsStatus extends ProcessStatus {
@@ -193,6 +196,7 @@ export class ObsRuntime {
     this.program = new ProgramMediamtx(join(options.directory, 'program'), options.programPorts, options.node.env);
     this.inputs = new InputRelays({
       studio: options.studio,
+      reach: options.reach,
       program: this.program,
       node: options.node.path,
       directory: join(options.directory, 'inputs')

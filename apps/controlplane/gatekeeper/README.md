@@ -91,7 +91,7 @@ exchange; its sessions are still checked at connect. Every response is `Cache-Co
 
 ## Placement
 
-Each MoQ relay (`MOQ_RELAYS`) has a capacity, the load it has been measured to carry safely, in kbit/s, and two
+Each MoQ relay (`MOQ_RELAYS`) has a capacity, the load it carries safely (its machine's port speed), in kbit/s, and two
 budgets as fractions of it (`MOQ_BUDGET`, 0.7 and 0.9 by default).
 
 The relays say what they carry. Each node publishes its traffic stats as broadcasts beneath `.stats`, and every minute
@@ -112,11 +112,17 @@ the two minutes before that sample or since, which are not in it yet. A relay wi
 ledger (still revalidating) instead. Either way the credentials placed on it whose sessions have not connected yet are
 added (each holds its weight there for `MOQ_RESERVATION_SECONDS`, and its first session's connect replaces it).
 Placements are serialised by an advisory
-lock, so two exchanges never take the same headroom. For each MoQ credential (`src/placement/place.ts`):
+lock, so two exchanges never take the same headroom. From version 2 the credential also names the other relays, as
+`fallbacks`, in the order to try them when the one it is placed on cannot be reached (those not silent first, nearest
+first): every relay admits the token, nothing is reserved on a fallback, and a session counts on the relay it dials.
+A client that moves stays where it lands until its credential is renewed, rather than going back as soon as the first
+relay recovers, which would be a second gap. For each MoQ credential (`src/placement/place.ts`):
 
 1. **Silent relays are passed over**: one whose sessions stopped revalidating (none heard for `MOQ_SILENCE_SECONDS`)
    while nothing else was heard from it. Its next callback makes it healthy again, so when its clients reconnect their
-   new credentials land somewhere healthy. If every relay is silent gatekeeper cannot tell, and places anyway.
+   new credentials land somewhere healthy. So is one the scheduled run could not read the stats of
+   (`relay_nodes.unread_since`): that is known within a minute, sessions or none, and lasts until a run reads it
+   again. If every relay is silent gatekeeper cannot tell, and places anyway.
 2. **A viewer joins its publisher**: on a relay already carrying a publisher of a path its root covers or is covered by,
    nearest first, while that relay stays within its soft budget. A broadcast crosses to another relay once however
    many viewers it has there; each viewer kept with it saves that crossing.
@@ -253,6 +259,23 @@ Iroh v1.3.0 performs this check on connection; expiry and revocation prevent sub
 connections but do not terminate an already admitted connection. Both
 `X-Iroh-Endpoint-Id` and the deprecated `X-Iroh-NodeId` are accepted; iroh-relay v1.3.0 still sends only the latter.
 
+### The Iroh relay in use
+
+Iroh relays are independent: two endpoints find each other only on the same one. So every lease names the same URL,
+`IROH_RELAY_URL`, whose hostname resolves to one relay at a time, the one in use; the others (`IROH_RELAYS`) stand by.
+The first listed is in use until another takes over (`iroh_active_relay`, `src/relays/iroh-active.ts`).
+
+The scheduled run asks the relay in use whether it answers. When it has not, twice five seconds apart, the hostname's
+A record is rewritten to the first other relay that does answer, and that one is in use from then on. An endpoint
+whose relay connection dropped resolves the name again as it retries, and lands on the new relay by itself: about two
+minutes at worst, the run's minute and the record's 60 second TTL.
+
+Nothing moves back when the first relay recovers. Endpoints stay connected to the relay they are on, so pointing the
+name elsewhere would put new endpoints apart from them. For the same reason only the relay in use admits endpoints:
+each relay names itself on its callout (`?node=<node>`), and one standing by is answered `false`, so an endpoint that
+reaches it by an old address is refused and retries. To move back by hand, stop the relay in use: the next run moves
+the name to the first that answers.
+
 ## Configuration
 
 All bindings are declared by `config` in `src/env/config.ts` (ArkEnv over `process.env`) and parsed on the first
@@ -266,26 +289,29 @@ through a deployment/restart. Revocation options are:
   UI), which immediately stops Iroh admission for those grants' leases and closes their MoQ sessions at their next
   revalidation.
 
-| Binding                            | Kind              | Purpose                                                        |
-| ---------------------------------- | ----------------- | -------------------------------------------------------------- |
-| `DENIED_IROH_ENDPOINTS`            | text (JSON array) | Denied endpoint IDs; `[]` by default                           |
-| `HYPERDRIVE`                       | Hyperdrive        | PlanetScale Postgres, uncached; ID from the controlplane stack |
-| `MOQ_SIGNING_KEYS`                 | secret            | `{ active_kid, keys: [private ES256 JWK…] }`                   |
-| `IROH_RELAY_TOKEN`                 | secret            | shared with the Iroh relay's `access.http.bearer_token`        |
-| `MOQ_RELAY_TOKEN`                  | secret            | Pulumi-generated key MoQ relays present on admission callbacks |
-| `MOQ_CLUSTER_TOKEN`                | secret            | Pulumi-generated opaque credential shared by MoQ peers         |
-| `MAX_CREDENTIAL_LIFETIME_SECONDS`  | text              | environment ceiling on credential lifetimes                    |
-| `MOQ_RELAYS`                       | text (JSON array) | `{ node, url, latitude, longitude, capacity_kbps }` per relay  |
-| `MOQ_BUDGET`                       | text (JSON)       | `{ soft, hard }` fractions of capacity; 0.7 and 0.9            |
-| `MOQ_SESSION_WEIGHTS`              | text (JSON)       | kbit/s per `publisher`, `viewer`, `monitor`, `stats`           |
-| `MOQ_REVALIDATE_SECONDS`           | text              | relays' revalidation cadence; 60                               |
-| `MOQ_SILENCE_SECONDS`              | text              | without a revalidation, a session no longer counts; 150        |
-| `MOQ_RESERVATION_SECONDS`          | text              | how long a placed credential holds its weight; 30              |
-| `MOQ_BUSY_RETRY_SECONDS`           | text              | `relay_busy`'s `Retry-After`; 15                               |
-| `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` | text              | the Access team and admin application; from the stack          |
-| `ADMIN_DEV_IDENTITY`               | text              | local development only, refused alongside Access               |
-| `ASSETS`                           | static assets     | the admin UI                                                   |
-| `IROH_RELAY_URL`                   | text              | the Iroh relay leases name; from the controlplane stack        |
+| Binding                             | Kind              | Purpose                                                        |
+| ----------------------------------- | ----------------- | -------------------------------------------------------------- |
+| `DENIED_IROH_ENDPOINTS`             | text (JSON array) | Denied endpoint IDs; `[]` by default                           |
+| `HYPERDRIVE`                        | Hyperdrive        | PlanetScale Postgres, uncached; ID from the controlplane stack |
+| `MOQ_SIGNING_KEYS`                  | secret            | `{ active_kid, keys: [private ES256 JWK…] }`                   |
+| `IROH_RELAY_TOKEN`                  | secret            | shared with the Iroh relay's `access.http.bearer_token`        |
+| `MOQ_RELAY_TOKEN`                   | secret            | Pulumi-generated key MoQ relays present on admission callbacks |
+| `MOQ_CLUSTER_TOKEN`                 | secret            | Pulumi-generated opaque credential shared by MoQ peers         |
+| `MAX_CREDENTIAL_LIFETIME_SECONDS`   | text              | environment ceiling on credential lifetimes                    |
+| `MOQ_RELAYS`                        | text (JSON array) | `{ node, url, latitude, longitude, capacity_kbps }` per relay  |
+| `MOQ_BUDGET`                        | text (JSON)       | `{ soft, hard }` fractions of capacity; 0.7 and 0.9            |
+| `MOQ_SESSION_WEIGHTS`               | text (JSON)       | kbit/s per `publisher`, `viewer`, `monitor`, `stats`           |
+| `MOQ_REVALIDATE_SECONDS`            | text              | relays' revalidation cadence; 60                               |
+| `MOQ_SILENCE_SECONDS`               | text              | without a revalidation, a session no longer counts; 150        |
+| `MOQ_RESERVATION_SECONDS`           | text              | how long a placed credential holds its weight; 30              |
+| `MOQ_BUSY_RETRY_SECONDS`            | text              | `relay_busy`'s `Retry-After`; 15                               |
+| `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`  | text              | the Access team and admin application; from the stack          |
+| `ADMIN_DEV_IDENTITY`                | text              | local development only, refused alongside Access               |
+| `ASSETS`                            | static assets     | the admin UI                                                   |
+| `IROH_RELAY_URL`                    | text              | the Iroh relay leases name; from the controlplane stack        |
+| `IROH_RELAYS`                       | text (JSON array) | every relay behind that URL: `node`, `url`, `address`; `[]`    |
+| `IROH_DNS_ZONE_ID`, `IROH_DNS_NAME` | text              | the A record that URL's hostname resolves by                   |
+| `CLOUDFLARE_DNS_TOKEN`              | secret            | may edit that zone's DNS records; without it nothing moves     |
 
 Each controlplane Pulumi stack (`staging`, `prod`) owns its Worker, Hyperdrive config and every secret, including the
 signing keys, the consumer tokens (`pulumi stack output gatekeeperConsumerTokens --show-secrets`), which it applies

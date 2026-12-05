@@ -4,6 +4,11 @@ import type { Net, Player, Signals, Video } from '@moq/watch';
 export interface MoqPlayerProps {
   /** The relay URL to dial, carrying its credential as `?jwt=`. */
   url: string;
+  /**
+   * The same at each other relay that admits the credential, in the order to try them: dialed in turn while the one
+   * it is on cannot be reached.
+   */
+  fallbacks?: string[];
   /** The broadcast to watch under it. */
   broadcast: string;
   className?: string;
@@ -23,14 +28,16 @@ export interface MoqPlayerProps {
 /**
  * Plays a MoQ broadcast into a canvas, whether or not it's on screen, and never out loud. A renewed credential is a new
  * `url`, which is set on the open connection's signal: the player stays, and the connection redials. A different
- * broadcast starts a new player.
+ * broadcast starts a new player. While the relay it dials has not connected for `MOVE_ON_AFTER_MS`, it dials the next
+ * of `fallbacks`, round to `url` again, and stays on whichever connects until it is given a new `url`.
  *
  * The canvas is marked `data-picture` while it shows a picture: the broadcast is announced, a frame has been drawn and
  * frames are still arriving. Otherwise the player paints it black, so a caller that wants whatever is beneath to show
  * through hides it without the mark (`opacity-0 data-picture:opacity-100`). It asks for the picture in the broadcast's
  * catalog closest to the size it is drawn at, in device pixels, as that changes.
  */
-export const MoqPlayer: FC<MoqPlayerProps> = ({ url, broadcast, className, ref, video = true, onAudio, onPicture }) => {
+export const MoqPlayer: FC<MoqPlayerProps> = props => {
+  const { url, fallbacks, broadcast, className, ref, video = true, onAudio, onPicture } = props;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const connectionRef = useRef<Net.Connection | null>(null);
   const [picture, setPicture] = useState(false);
@@ -41,6 +48,12 @@ export const MoqPlayer: FC<MoqPlayerProps> = ({ url, broadcast, className, ref, 
   const urlRef = useRef(url);
   const onAudioRef = useRef(onAudio);
   const takerRef = useRef<Signals.Signal<AudioTaker | undefined> | null>(null);
+  // Every relay it may dial, the one it was placed on first: what a running player moves on through.
+  const relaysRef = useRef([url, ...(fallbacks ?? [])]);
+  useEffect(() => {
+    relaysRef.current = [url, ...(fallbacks ?? [])];
+  }, [url, fallbacks]);
+  // Only a new `url` is dialed: the same credential's other relays, given again, change nothing on their own.
   useEffect(() => {
     urlRef.current = url;
     connectionRef.current?.url.set(new URL(url));
@@ -81,6 +94,7 @@ export const MoqPlayer: FC<MoqPlayerProps> = ({ url, broadcast, className, ref, 
         const take = effect.get(taker);
         if (take !== undefined) handOverAudio(effect, player, take);
       });
+      watching.run(effect => moveOnWhileUnreached(effect, connection, () => relaysRef.current));
       const stopSizing = canvas ? followDrawnSize(canvas, target) : undefined;
       connectionRef.current = connection;
       takerRef.current = taker;
@@ -113,6 +127,27 @@ function showsPicture(effect: Signals.Effect, player: Player): boolean {
   const drawn = effect.get(player.renderer.out.frame) !== undefined;
   const stalled = effect.get(player.video.out.stalled);
   return live && drawn && !stalled;
+}
+
+/** How long the relay being dialed may go without connecting before the next is dialed. */
+const MOVE_ON_AFTER_MS = 8_000;
+
+/**
+ * While the connection is not connected, dials the next of `relays` after the one it is dialing, every
+ * `MOVE_ON_AFTER_MS`: each new URL starts the connection's dialing afresh. With one relay there is nowhere to move.
+ */
+function moveOnWhileUnreached(effect: Signals.Effect, connection: Net.Connection, relays: () => string[]) {
+  if (effect.get(connection.status) === 'connected') return;
+  // Read so that each move, which leaves the status as it was, starts the wait for the next.
+  const dialing = effect.get(connection.url)?.href;
+  effect.timer(() => {
+    // The relay after the one being dialed, round to the first again: nothing to do with one relay, or the same one.
+    const candidates = relays();
+    if (candidates.length < 2) return;
+    const index = dialing === undefined ? -1 : candidates.indexOf(dialing);
+    const next = candidates[(index + 1) % candidates.length];
+    if (next !== undefined && next !== dialing) connection.url.set(new URL(next));
+  }, MOVE_ON_AFTER_MS);
 }
 
 /** Who takes a player's sound: handed a stream of it, and undefined once there is none for them. */

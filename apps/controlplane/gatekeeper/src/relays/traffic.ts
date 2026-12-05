@@ -178,12 +178,27 @@ export async function recordRelayTraffic(db: Database, node: string, traffic: Ma
   await db
     .insert(relayNodes)
     .values({ node, firstSeenAt: at, lastSeenAt: at, measuredKbps, measuredAt: at })
-    .onConflictDoUpdate({ target: relayNodes.node, set: { measuredKbps, measuredAt: at } });
+    .onConflictDoUpdate({ target: relayNodes.node, set: { measuredKbps, measuredAt: at, unreadSince: null } });
+}
+
+/**
+ * Record that `node` could not be read: placement takes it to be down from now (load.ts), until a run reads it again.
+ * Its sessions are left as they are, for the relay to end or the sweep to close.
+ */
+export async function recordRelayUnread(db: Database, node: string, at: Date) {
+  await db
+    .insert(relayNodes)
+    .values({ node, firstSeenAt: at, lastSeenAt: at, unreadSince: at })
+    .onConflictDoUpdate({
+      target: relayNodes.node,
+      set: { unreadSince: sql`coalesce(${relayNodes.unreadSince}, excluded.unread_since)` }
+    });
 }
 
 /**
  * Sample every configured relay's traffic. A relay that cannot be read keeps its last sample, which placement stops
- * trusting once it is old (load.ts); the others are sampled regardless.
+ * trusting once it is old, and is passed over from now until it is read again (load.ts): a relay that does not answer
+ * here does not answer anyone. The others are sampled regardless.
  */
 export async function sampleRelayTraffic(): Promise<void> {
   const environment = useEnvironment();
@@ -195,6 +210,7 @@ export async function sampleRelayTraffic(): Promise<void> {
         await recordRelayTraffic(db, relay.node, traffic, new Date(environment.clock()));
       } catch (error) {
         console.warn(JSON.stringify({ event: 'relay_traffic_unread', node: relay.node, error: String(error) }));
+        await recordRelayUnread(db, relay.node, new Date(environment.clock()));
       }
     })
   );

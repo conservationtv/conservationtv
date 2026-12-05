@@ -5,5 +5,18 @@ config:
   controlplane:acmeEmail: james@siliconlemonade.com
   controlplane:gatekeeperDomain: gatekeeper.conservation.tv
   controlplane:planetscaleOrganization: conservationtv
+  controlplane:relaySites:
+    - site: ldn1
+      vps: vps-1753ec31.vps.ovh.net
+      region: UK
+      latitude: 51.51
+      longitude: -0.13
+      capacityKbps: 2000000
+    - site: bhs1
+      vps: vps-31a04608.vps.ovh.ca
+      region: BHS
+      latitude: 45.31
+      longitude: -73.87
+      capacityKbps: 1000000
   controlplane:consumers:
     prod: 1

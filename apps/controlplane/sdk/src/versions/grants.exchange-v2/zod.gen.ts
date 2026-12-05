@@ -16,6 +16,10 @@ export const GrantSchema = z.object({
         moq: z.object({
             relay: z.string(),
             node: z.string(),
+            fallbacks: z.array(z.object({
+                relay: z.string(),
+                node: z.string()
+            })).optional(),
             root: z.string(),
             token: z.string(),
             expires_at: z.string()

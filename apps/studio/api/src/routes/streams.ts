@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { connectExposure, connectStream } from '../gateways/connect.ts';
 import { deliveryPublishing, publishStream } from '../gateways/publish.ts';
 import { liveExposures } from '../gateways/live.ts';
-import { ConnectionActionSchema } from '../gateways/provider.ts';
+import { ConnectionActionSchema, withoutFallbacks } from '../gateways/provider.ts';
 import { transaction, trustedTransaction } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
 import { requirePrincipal, useUser } from '../middleware/principal.ts';
@@ -930,7 +930,7 @@ export default new Hono()
       // After whatever refuses the connection otherwise, as when the exposure listed what it offered.
       checkOffered(rendition);
       c.header('Cache-Control', 'no-store');
-      return c.json(withRenditions(connection), 200);
+      return c.json(withRenditions(withoutFallbacks(connection)), 200);
     }
   )
   .post(

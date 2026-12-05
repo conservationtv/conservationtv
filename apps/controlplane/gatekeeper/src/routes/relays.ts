@@ -32,12 +32,14 @@ export default new Hono()
         return c.json({ error: 'invalid_request', error_description: 'Expected a moq-auth request.' }, 400);
     }
   })
-  // iroh-relay `access.http`: a bodiless POST naming the endpoint; `200 true` admits, anything else refuses.
+  // iroh-relay `access.http`: a bodiless POST naming the endpoint, to a URL naming the relay (`?node=`); `200 true`
+  // admits, anything else refuses.
   .post('/relays/iroh/admission', describeRoute({ hide: true }), async c => {
     // Prefer the current header, falling back to the one older relays send.
     const admission = await admitIrohEndpoint(
       c.req.header('authorization'),
-      c.req.header('x-iroh-endpoint-id') ?? c.req.header('x-iroh-nodeid')
+      c.req.header('x-iroh-endpoint-id') ?? c.req.header('x-iroh-nodeid'),
+      c.req.query('node')
     );
     c.header('Cache-Control', 'no-store');
     return c.text(admission === 'allow' ? 'true' : 'false', irohStatus[admission]);

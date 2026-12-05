@@ -3,6 +3,7 @@ import { grants, irohLeases } from '../db/schema.ts';
 import { EndpointIdSchema } from '../grants/identifiers.ts';
 import { useEnvironment } from '../env/env.ts';
 import { matchesSecret } from '../secrets.ts';
+import { activeIrohRelay } from './iroh-active.ts';
 
 export type RelayAdmission = 'allow' | 'deny' | 'unauthenticated';
 
@@ -12,17 +13,24 @@ const isRelayToken = (authorization: string | undefined) =>
 
 /**
  * The Iroh relay's access callout. Admits an endpoint only while it holds an active, unexpired lease whose grant has
- * not been revoked, for an endpoint that isn't denied.
+ * not been revoked, for an endpoint that isn't denied, and only on the relay in use: `node` is the relay asking, as
+ * its callout's URL names it, and one standing by admits no one, so every endpoint is on the same relay
+ * (iroh-active.ts). A relay that does not name itself is asked no such thing.
  */
 export async function admitIrohEndpoint(
   authorization: string | undefined,
-  endpointHeader: string | undefined
+  endpointHeader: string | undefined,
+  node: string | undefined
 ): Promise<RelayAdmission> {
   if (!(await isRelayToken(authorization))) return 'unauthenticated';
   const endpoint = EndpointIdSchema.safeParse(endpointHeader);
   const { variables, clock } = useEnvironment();
   if (!endpoint.success || variables.DENIED_IROH_ENDPOINTS.includes(endpoint.data)) return 'deny';
   const db = await useEnvironment().database();
+  if (node !== undefined) {
+    const active = await activeIrohRelay(db);
+    if (active !== undefined && active.node !== node) return 'deny';
+  }
   const [lease] = await db
     .select({ id: irohLeases.id })
     .from(irohLeases)

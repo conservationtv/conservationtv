@@ -1,6 +1,6 @@
-# Minimal relay deployment
+# Relay deployment
 
-One MoQ droplet and one Iroh droplet in DigitalOcean London (`lon1`), each using Ubuntu 24.04 and `s-1vcpu-2gb` (1 vCPU, 2 GB RAM). Cloudflare provides DNS; Let's Encrypt provides public TLS certificates. Docker Compose runs the relays.
+Each stack runs on OVH VPSes that were ordered beforehand, one per relay site, reinstalled with Ubuntu 24.04 when the stack first takes them over. Every site runs a MoQ relay, and the relays dial each other in a full mesh; every site also runs an Iroh relay, of which devices are given the first site's. Cloudflare provides DNS; Let's Encrypt provides public TLS certificates. Docker Compose runs the relays.
 
 There are two stacks of this program, each an environment of its own: `prod` (`conservation.tv`), which production services use, and `staging` (`staging.conservation.tv`), which trusted developers use from their local studio API. Each has its own relays, gatekeeper and consumer token. The third environment, local, is docker compose; see [gatekeeper's README](../gatekeeper/README.md#develop).
 
@@ -39,17 +39,36 @@ and the application's audience as `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`, and ver
 against them. The account must have a Zero Trust organisation, and the Cloudflare token must be able to read it and
 edit Access identity providers, applications and policies.
 
-MoQ relays are listed by site in `moqSites` (optional; one London site by default): each `{ site, region, latitude,
-longitude, capacityKbps }` is a droplet named `moq-<site>` at `moq.<site>.nodes.<domain>`, and the relays dial each
-other in a full mesh. `capacityKbps` is the load the relay has been measured to carry safely; gatekeeper's soft budget
-is 70% of it and its hard budget 90%. The default (200 Mbit/s) is a placeholder until it is measured. Gatekeeper
-receives the list as `MOQ_RELAYS` and places each credential on the nearest relay with room.
+Each stack lists its relay sites in `relaySites` (`Pulumi.<stack>.yaml`): each `{ site, vps, region, latitude,
+longitude, capacityKbps }` is a machine named `moq-<site>` whose MoQ relay is at `moq.<site>.nodes.<domain>`. `vps` is
+the VPS's OVH service name and `region` its datacentre. `capacityKbps` is the VPS's port speed, which OVH does not
+meter: 2 Gbit/s for a VPS-3 and 1 Gbit/s for a VPS-2. Gatekeeper's soft budget is 70% of it and its hard budget 90%, of
+what the relay receives and sends together; what a relay's CPU carries has not been measured, so lower it if a relay
+struggles below its budget. Gatekeeper receives the list as `MOQ_RELAYS` and places each credential on the nearest
+relay with room. Each site's Iroh relay is at `iroh.<site>.nodes.<domain>` on port 8443, since MoQ has 443 on the
+machine. Iroh relays are independent, so every device is given the same URL, at `iroh.nodes.<domain>`, which resolves
+to the relay in use. This stack makes that record pointing at the first site's relay and then leaves it alone:
+gatekeeper moves it to another relay when the one in use stops answering, with a token this stack makes for it that
+may edit the zone's DNS records and nothing else. Making that token needs the stack's own Cloudflare token to hold
+`User: API Tokens: Edit`.
 
-Neither provider token is stack config. The DigitalOcean provider reads `DIGITALOCEAN_TOKEN`, which `.env.pulumi` loads from the `digitalocean_api_token` item in the `conservationtv` 1Password vault. The Cloudflare provider, the ACME DNS challenge and `cf` all read `CLOUDFLARE_API_TOKEN`, which `.env.pulumi` loads from the `cloudflare_api_token` item in the `conservationtv` 1Password vault. It is a user token, "pulumi controlplane prod (conservation.tv)", with `Zone Read`, `DNS Write` and `Workers Routes Write` on the zone and `Workers Scripts Write`, `Hyperdrive Write`, `Access: Apps and Policies Write` and `Access: Service Tokens Write` on its account. The Cloudflare account is the zone's. The PlanetScale provider reads a service token from `PLANETSCALE_SERVICE_TOKEN_ID` and `PLANETSCALE_SERVICE_TOKEN`; `.env.pulumi` reads both from the `planetscale_service_token` item in the `conservationtv` 1Password vault. The token (`pulumi-controlplane`) has only the organization accesses `create_databases`, `read_databases` and `read_organization`: PlanetScale grants a token full access to the databases it creates, so it controls the gatekeeper databases (`gatekeeper`, `gatekeeper-staging`) and nothing else. `gatekeeperDomain` is the hostname gatekeeper is served on; relays call back to `https://<gatekeeperDomain>`.
+| Stack     | Site   | VPS                        | Plan  | Datacentre  |
+| --------- | ------ | -------------------------- | ----- | ----------- |
+| `prod`    | `ldn1` | `vps-1753ec31.vps.ovh.net` | VPS-3 | UK (London) |
+| `prod`    | `bhs1` | `vps-31a04608.vps.ovh.ca`  | VPS-2 | Beauharnois |
+| `staging` | `gra1` | `vps-ac6da78f.vps.ovh.net` | VPS-3 | Gravelines  |
+| `staging` | `bhs1` | `vps-0a3ccd5f.vps.ovh.ca`  | VPS-2 | Beauharnois |
+
+To add a site, order a VPS and list it. The first `pulumi up` that names a VPS reinstalls it, erasing everything on
+it; removing a site from the list leaves its VPS as it is, and its subscription running. OVH's Edge Network Firewall
+must stay off for the relays' addresses: enabled, it drops UDP 443, which is QUIC. Each machine has a firewall of its
+own instead (nftables), open only to SSH and its relays' public ports.
+
+No provider credential is stack config. The machines are reinstalled through OVH's API as a service account, `pulumi-controlplane`, read from `OVH_CLIENT_ID` and `OVH_CLIENT_SECRET`; its IAM policy (also `pulumi-controlplane`) lets it read and rebuild the four VPSes above and nothing else, so list a new VPS in the policy before the stack. The Cloudflare provider, the ACME DNS challenge and `cf` all read `CLOUDFLARE_API_TOKEN`, which `.env.pulumi` loads from the `cloudflare_api_token` item in the `conservationtv` 1Password vault. It is a user token, "pulumi controlplane prod (conservation.tv)", with `Zone Read`, `DNS Write` and `Workers Routes Write` on the zone and `Workers Scripts Write`, `Hyperdrive Write`, `Access: Apps and Policies Write` and `Access: Service Tokens Write` on its account. The Cloudflare account is the zone's. The PlanetScale provider reads a service token from `PLANETSCALE_SERVICE_TOKEN_ID` and `PLANETSCALE_SERVICE_TOKEN`; `.env.pulumi` reads both from the `planetscale_service_token` item in the `conservationtv` 1Password vault. The token (`pulumi-controlplane`) has only the organization accesses `create_databases`, `read_databases` and `read_organization`: PlanetScale grants a token full access to the databases it creates, so it controls the gatekeeper databases (`gatekeeper`, `gatekeeper-staging`) and nothing else. `gatekeeperDomain` is the hostname gatekeeper is served on; relays call back to `https://<gatekeeperDomain>`.
 
 Gatekeeper's database is `gatekeeper` in `aws-eu-west-2` on `PS_5_AWS_X86` (PS-5 is only offered on x86 in London; `databaseClusterSize` overrides it). Account-wide names (the Worker, its database and Hyperdrive config) are `gatekeeper` for prod and `gatekeeper-<stack>` otherwise; the stack exports the Worker's name as `gatekeeper.workerName`, which the upload reads. The PlanetScale provider creates it with its `main` branch and cannot choose single-node, so it runs as HA (a primary and two replicas). The branch is protected in Pulumi and deletion-protected in PlanetScale. The Worker connects through Hyperdrive as the read/write `gatekeeper` role; migrations run as `gatekeeper_migrate`, which inherits `postgres`. The PlanetScale SDK in `sdks/` is generated by `pulumi package add terraform-provider planetscale/planetscale 1.12.0`; rerun it to upgrade.
 
-Deployment connects to the droplets over SSH on port 2222. SSH is key-only and open to any source, so `pulumi up` works from CI as well as a workstation. Relays are named `<service>.<site>.nodes.<domain>`: `https://moq.ldn1.nodes.example.com/` and `https://iroh.ldn1.nodes.example.com/`. Both records are DNS-only so clients connect directly to the relays. Each droplet raises the UDP socket buffer ceiling to 8 MiB for QUIC.
+Deployment connects to the machines over SSH on port 2222. SSH is key-only and open to any source, so `pulumi up` works from CI as well as a workstation. Relays are named `<service>.<site>.nodes.<domain>`: `https://moq.ldn1.nodes.example.com/` and `https://iroh.ldn1.nodes.example.com:8443/`. The records are DNS-only so clients connect directly to the relays. Each machine raises the UDP socket buffer ceiling to 8 MiB for QUIC.
 
 ## Release gatekeeper
 
@@ -62,7 +81,7 @@ Gatekeeper releases like an image: upload a version as the artefact, then deploy
 
 `gatekeeperVersion` is not kept in `Pulumi.prod.yaml`. When it is unset, the stack reads the deployed tag from its own last outputs and keeps it, so a `pulumi up` from a workstation never rolls gatekeeper back. To roll back, `pulumi up --config gatekeeperVersion=<earlier commit>`.
 
-The `staging` and `prod` environments each hold `PULUMI_CONFIG_PASSPHRASE`, `PULUMI_STATE_ACCESS_KEY_ID`, `PULUMI_STATE_SECRET_ACCESS_KEY` (the state bucket's credentials, passed to Pulumi as `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`), `PLANETSCALE_SERVICE_TOKEN_ID`, `PLANETSCALE_SERVICE_TOKEN`, `CLOUDFLARE_API_TOKEN` and `DIGITALOCEAN_TOKEN` as secrets, copied from the 1Password items `.env.pulumi` refers to, and `CLOUDFLARE_ACCOUNT_ID` as a variable. The state backend is the project's `backend.url` in `Pulumi.yaml`; see [Pulumi](../../../docs/infra/pulumi.md). To rotate one, update 1Password and run `op read --no-newline <reference> | gh secret set <NAME> --env <stack> -R conservationtv/conservationtv`.
+The `staging` and `prod` environments each hold `PULUMI_CONFIG_PASSPHRASE`, `PULUMI_STATE_ACCESS_KEY_ID`, `PULUMI_STATE_SECRET_ACCESS_KEY` (the state bucket's credentials, passed to Pulumi as `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`), `PLANETSCALE_SERVICE_TOKEN_ID`, `PLANETSCALE_SERVICE_TOKEN`, `CLOUDFLARE_API_TOKEN`, `OVH_CLIENT_ID` and `OVH_CLIENT_SECRET` as secrets, copied from the 1Password items `.env.pulumi` refers to, and `CLOUDFLARE_ACCOUNT_ID` as a variable. The state backend is the project's `backend.url` in `Pulumi.yaml`; see [Pulumi](../../../docs/infra/pulumi.md). To rotate one, update 1Password and run `op read --no-newline <reference> | gh secret set <NAME> --env <stack> -R conservationtv/conservationtv`.
 
 Secrets reach gatekeeper only with a release. After rotating one here, release to apply it. Uploads keep secrets that are not in the file.
 

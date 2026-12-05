@@ -13,6 +13,9 @@ const StackOutputsSchema = z.object({
     /** The MoQ relays gatekeeper places on, as MOQ_RELAYS (src/env/config.ts) reads them. */
     moqRelays: z.array(z.record(z.string(), z.unknown())).min(1),
     irohRelayUrl: z.url(),
+    /** Every Iroh relay behind that URL, as IROH_RELAYS reads them, and the DNS record gatekeeper moves between them. */
+    irohRelays: z.array(z.record(z.string(), z.unknown())),
+    irohDns: z.object({ zoneId: z.string().min(1), name: z.string().min(1) }),
     /** The Access team and the admin application's audience, which admit administrators to /admin. */
     accessTeamDomain: z.url(),
     accessAud: z.string().min(1)
@@ -61,6 +64,10 @@ export default defineConfig({
       MOQ_BUSY_RETRY_SECONDS: bindings.text('15'),
       /** The Iroh relay leases admit endpoints to: docker-compose's, in plain HTTP dev mode, locally. */
       IROH_RELAY_URL: bindings.text(stack?.irohRelayUrl ?? 'http://localhost:3340/'),
+      /** Every relay behind that URL, and the DNS record moved between them: none locally, where there is one relay. */
+      IROH_RELAYS: bindings.text(JSON.stringify(stack?.irohRelays ?? [])),
+      IROH_DNS_ZONE_ID: bindings.text(stack?.irohDns.zoneId ?? ''),
+      IROH_DNS_NAME: bindings.text(stack?.irohDns.name ?? ''),
       /** Endpoint IDs never admitted to the Iroh relay, as a JSON array; replaceable through .dev.vars. */
       DENIED_IROH_ENDPOINTS: bindings.text('[]'),
       ...administrators,
@@ -72,6 +79,8 @@ export default defineConfig({
       MOQ_SIGNING_KEYS: bindings.secret(),
       /** Shared with the Iroh relay's `access.http.bearer_token`. */
       IROH_RELAY_TOKEN: bindings.secret(),
+      /** May edit the zone's DNS records, to move the Iroh relays' shared name; unset locally. */
+      CLOUDFLARE_DNS_TOKEN: bindings.secret(),
       /** Shared with the MoQ relays' auth URL, which they present as HTTP Basic credentials. */
       MOQ_RELAY_TOKEN: bindings.secret(),
       /** Pulumi-generated opaque credential shared by the MoQ peers. */

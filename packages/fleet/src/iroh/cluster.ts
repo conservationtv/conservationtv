@@ -21,7 +21,10 @@ export interface IrohRelayDirectoryEntry extends RelayDirectoryEntry {
   relayUrl: string;
 }
 
-/** Independent Iroh relays sharing one configuration, deployed as one Compose workload. */
+/**
+ * Independent Iroh relays sharing one configuration, but for the name each gives itself on its admission callouts,
+ * deployed as one Compose workload.
+ */
 export class IrohRelayCluster extends pulumi.ComponentResource {
   public readonly directory: pulumi.Output<IrohRelayDirectoryEntry[]>;
   /** In rollout order. */
@@ -36,7 +39,15 @@ export class IrohRelayCluster extends pulumi.ComponentResource {
         targets: args.relays,
         dns: args.dns,
         rollout: args.rollout,
-        app: irohRelayApp({ admission: args.admission, tls: args.tls, ports: args.ports, image: args.image })
+        // Each relay names itself on its admission callouts, as `?node=<machine id>`, so what answers them can tell
+        // the relays apart.
+        app: target =>
+          irohRelayApp({
+            admission: { ...args.admission, url: admissionUrlFor(args.admission.url, target.machine.id) },
+            tls: args.tls,
+            ports: args.ports,
+            image: args.image
+          })
       },
       { parent: this, dependsOn: opts?.dependsOn }
     );
@@ -46,6 +57,13 @@ export class IrohRelayCluster extends pulumi.ComponentResource {
     this.summary = workload.summary;
     this.registerOutputs({ directory: this.directory, relayUrls: this.relayUrls, summary: this.summary });
   }
+}
+
+/** The admission URL a relay on machine `node` calls: the cluster's, naming the relay as its `node` parameter. */
+function admissionUrlFor(admissionUrl: string, node: string): string {
+  const url = new URL(admissionUrl);
+  url.searchParams.set('node', node);
+  return url.href;
 }
 
 function relayUrl({ endpoints, target }: ComposeDeployment): string {
