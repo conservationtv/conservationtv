@@ -17315,8 +17315,8 @@
       "get": {
         "operationId": "plan.rules.list",
         "x-operation-version": 1,
-        "summary": "List the rules plans are made by",
-        "description": "Anyone signed in. Every rule a plan is made of (`organisations.plan.get`), by ID: what it decides (`title`), how (`description`), and what it takes and gives, as JSON Schema (`input`, `output`). A leg's `decisions` name these: each is the rule's `id` and what it gave. The list is the code's own: a rule is declared with its description and schemas, runs only on what its input schema allows, and gives only what its output schema allows.",
+        "summary": "List the rules the studio decides by",
+        "description": "Anyone signed in. Every rule a plan is made of (`organisations.plan.get`), and those a show is operated by (`show.use`: what may be added, swapped or take over), by ID: what it decides (`title`), how (`description`), and what it takes and gives, as JSON Schema (`input`, `output`). A leg's `decisions` name these: each is the rule's `id` and what it gave. The list is the code's own: a rule is declared with its description and schemas, runs only on what its input schema allows, and gives only what its output schema allows.",
         "responses": {
           "200": {
             "description": "The rules",
@@ -18056,7 +18056,7 @@
         "operationId": "organisations.shows.controls.update",
         "x-operation-version": 1,
         "summary": "Operate a show",
-        "description": "Any member: change its layout (`slots`), its own mix (`volumeDb`, `muted`), or its takeover: `takeoverStreamId` arms any of the organisation's streams, placed off air so it is already playing, and `takeoverLive` puts it on air, which takes the grid off and releases its cameras. Arming another stream, or disarming (`takeoverStreamId: null`), ends a live takeover unless `takeoverLive` is given too: `{ takeoverStreamId, takeoverLive: true }` cuts straight to the new stream. A takeover whose stream drops holds on its card until someone ends it. Only the fields given change; everyone following the show sees the result as its next update.",
+        "description": "Any member: change its layout (`slots`), its own mix (`volumeDb`, `muted`), or its takeover: `takeoverStreamId` arms any of the organisation's streams, placed off air so it is already playing, and `takeoverLive` puts it on air, which takes the grid off and releases its cameras. Arming another stream, or disarming (`takeoverStreamId: null`), ends a live takeover unless `takeoverLive` is given too: `{ takeoverStreamId, takeoverLive: true }` cuts straight to the new stream. A stream whose camera is locked or switched off cannot be armed, by anyone (`conflict`), until an administrator unlocks it (`organisations.cameras.update`). A takeover whose stream drops holds on its card until someone ends it. Only the fields given change; everyone following the show sees the result as its next update.",
         "responses": {
           "200": {
             "description": "The show, without its outputs and lineup",
@@ -18272,7 +18272,7 @@
         "operationId": "organisations.shows.lineup.swap",
         "x-operation-version": 1,
         "summary": "Swap two streams in a show's lineup",
-        "description": "Any member. `a` and `b` each name a stream in the lineup, by its ID or its position (from 1), resolved against the lineup as it is when the swap is made; the two exchange places wherever they are: both on screen, or one off it, which is how a stream is brought on. Refused (`invalid_reference`) for a stream that is not in the lineup, or a position past its end. Returns the lineup after, as `organisations.shows.get` reads it.",
+        "description": "Any member. `a` and `b` each name a stream in the lineup, by its ID or its position (from 1), resolved against the lineup as it is when the swap is made; the two exchange places wherever they are: both on screen, or one off it, which is how a stream is brought on. Refused (`invalid_reference`) for a stream that is not in the lineup, a position past its end, or a camera that is locked: locked is locked for everyone, until an administrator unlocks it. Returns the lineup after, as `organisations.shows.get` reads it.",
         "responses": {
           "200": {
             "description": "The lineup after the swap",
@@ -54543,8 +54543,8 @@
           "get": {
             "operationId": "plan.rules.list",
             "x-operation-version": 1,
-            "summary": "List the rules plans are made by",
-            "description": "Anyone signed in. Every rule a plan is made of (`organisations.plan.get`), by ID: what it decides (`title`), how (`description`), and what it takes and gives, as JSON Schema (`input`, `output`). A leg's `decisions` name these: each is the rule's `id` and what it gave. The list is the code's own: a rule is declared with its description and schemas, runs only on what its input schema allows, and gives only what its output schema allows.",
+            "summary": "List the rules the studio decides by",
+            "description": "Anyone signed in. Every rule a plan is made of (`organisations.plan.get`), and those a show is operated by (`show.use`: what may be added, swapped or take over), by ID: what it decides (`title`), how (`description`), and what it takes and gives, as JSON Schema (`input`, `output`). A leg's `decisions` name these: each is the rule's `id` and what it gave. The list is the code's own: a rule is declared with its description and schemas, runs only on what its input schema allows, and gives only what its output schema allows.",
             "responses": {
               "200": {
                 "description": "The rules",
@@ -56578,7 +56578,7 @@
             "operationId": "organisations.shows.controls.update",
             "x-operation-version": 1,
             "summary": "Operate a show",
-            "description": "Any member: change its layout (`slots`), its own mix (`volumeDb`, `muted`), or its takeover: `takeoverStreamId` arms any of the organisation's streams, placed off air so it is already playing, and `takeoverLive` puts it on air, which takes the grid off and releases its cameras. Arming another stream, or disarming (`takeoverStreamId: null`), ends a live takeover unless `takeoverLive` is given too: `{ takeoverStreamId, takeoverLive: true }` cuts straight to the new stream. A takeover whose stream drops holds on its card until someone ends it. Only the fields given change; everyone following the show sees the result as its next update.",
+            "description": "Any member: change its layout (`slots`), its own mix (`volumeDb`, `muted`), or its takeover: `takeoverStreamId` arms any of the organisation's streams, placed off air so it is already playing, and `takeoverLive` puts it on air, which takes the grid off and releases its cameras. Arming another stream, or disarming (`takeoverStreamId: null`), ends a live takeover unless `takeoverLive` is given too: `{ takeoverStreamId, takeoverLive: true }` cuts straight to the new stream. A stream whose camera is locked or switched off cannot be armed, by anyone (`conflict`), until an administrator unlocks it (`organisations.cameras.update`). A takeover whose stream drops holds on its card until someone ends it. Only the fields given change; everyone following the show sees the result as its next update.",
             "responses": {
               "200": {
                 "description": "The show, without its outputs and lineup",
@@ -56884,7 +56884,7 @@
             "operationId": "organisations.shows.lineup.swap",
             "x-operation-version": 1,
             "summary": "Swap two streams in a show's lineup",
-            "description": "Any member. `a` and `b` each name a stream in the lineup, by its ID or its position (from 1), resolved against the lineup as it is when the swap is made; the two exchange places wherever they are: both on screen, or one off it, which is how a stream is brought on. Refused (`invalid_reference`) for a stream that is not in the lineup, or a position past its end. Returns the lineup after, as `organisations.shows.get` reads it.",
+            "description": "Any member. `a` and `b` each name a stream in the lineup, by its ID or its position (from 1), resolved against the lineup as it is when the swap is made; the two exchange places wherever they are: both on screen, or one off it, which is how a stream is brought on. Refused (`invalid_reference`) for a stream that is not in the lineup, a position past its end, or a camera that is locked: locked is locked for everyone, until an administrator unlocks it. Returns the lineup after, as `organisations.shows.get` reads it.",
             "responses": {
               "200": {
                 "description": "The lineup after the swap",

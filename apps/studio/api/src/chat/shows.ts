@@ -5,7 +5,7 @@ import {
   type MemberFact,
   normalised,
   positionedOf,
-  stateOf,
+  mayBe,
   swapped,
   type RankChange,
   type ShowFacts,
@@ -115,8 +115,8 @@ function streamCalled(facts: ShowFacts, word: string, cameras: readonly NamedCam
 /** Why a stream cannot be swapped, in words: undefined while it is in the lineup with a position. */
 function whyNotInLineup(stream: StreamFact, facts: ShowFacts): string | undefined {
   if (!lineupOf(facts).includes(stream)) return `${stream.name} isn't in the lineup: add it from the show's controls.`;
-  // A locked camera keeps its place but is skipped: swapping it would move a blank, not a picture.
-  return stateOf(stream, facts) === 'locked' ? `${stream.name} is switched off.` : undefined;
+  // A locked camera keeps its place but is skipped: swapping it would move a blank, not a picture (`show.use`).
+  return mayBe('swap', stream, facts) ? undefined : `${stream.name} is switched off.`;
 }
 
 /** The lineup stream a word means: a position, or a name of a stream in it. */
@@ -165,9 +165,8 @@ export function planShowTakeover(
   const facts = normalised(show);
   const stream = streamCalled(facts, word, cameras, 'stream');
   if ('reply' in stream) return stream;
-  const state = stateOf(stream, facts);
-  // A camera that is switched off is off every screen, a takeover's too.
-  if (state === 'locked' || state === 'disabled') return unresolved(`${stream.name} is switched off.`);
+  // A camera that is locked or switched off is off every screen, a takeover's too (`show.use`).
+  if (!mayBe('takeover', stream, facts)) return unresolved(`${stream.name} is switched off.`);
   return {
     ok: true,
     change: { kind: 'takeover', streamId: stream.id, live: true },

@@ -308,7 +308,7 @@ export default new Hono()
       ...operationVersion(1),
       summary: 'Operate a show',
       description:
-        "Any member: change its layout (`slots`), its own mix (`volumeDb`, `muted`), or its takeover: `takeoverStreamId` arms any of the organisation's streams, placed off air so it is already playing, and `takeoverLive` puts it on air, which takes the grid off and releases its cameras. Arming another stream, or disarming (`takeoverStreamId: null`), ends a live takeover unless `takeoverLive` is given too: `{ takeoverStreamId, takeoverLive: true }` cuts straight to the new stream. A takeover whose stream drops holds on its card until someone ends it. Only the fields given change; everyone following the show sees the result as its next update.",
+        "Any member: change its layout (`slots`), its own mix (`volumeDb`, `muted`), or its takeover: `takeoverStreamId` arms any of the organisation's streams, placed off air so it is already playing, and `takeoverLive` puts it on air, which takes the grid off and releases its cameras. Arming another stream, or disarming (`takeoverStreamId: null`), ends a live takeover unless `takeoverLive` is given too: `{ takeoverStreamId, takeoverLive: true }` cuts straight to the new stream. A stream whose camera is locked or switched off cannot be armed, by anyone (`conflict`), until an administrator unlocks it (`organisations.cameras.update`). A takeover whose stream drops holds on its card until someone ends it. Only the fields given change; everyone following the show sees the result as its next update.",
       responses: {
         200: { description: 'The show, without its outputs and lineup' },
         400: invalidRequest,
@@ -351,7 +351,7 @@ export default new Hono()
       ...operationVersion(1),
       summary: "Swap two streams in a show's lineup",
       description:
-        'Any member. `a` and `b` each name a stream in the lineup, by its ID or its position (from 1), resolved against the lineup as it is when the swap is made; the two exchange places wherever they are: both on screen, or one off it, which is how a stream is brought on. Refused (`invalid_reference`) for a stream that is not in the lineup, or a position past its end. Returns the lineup after, as `organisations.shows.get` reads it.',
+        'Any member. `a` and `b` each name a stream in the lineup, by its ID or its position (from 1), resolved against the lineup as it is when the swap is made; the two exchange places wherever they are: both on screen, or one off it, which is how a stream is brought on. Refused (`invalid_reference`) for a stream that is not in the lineup, a position past its end, or a camera that is locked: locked is locked for everyone, until an administrator unlocks it. Returns the lineup after, as `organisations.shows.get` reads it.',
       responses: {
         200: { description: 'The lineup after the swap' },
         400: invalidRequest,

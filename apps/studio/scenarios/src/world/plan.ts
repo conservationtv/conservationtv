@@ -8,7 +8,7 @@ import { agentPlans } from '../../../api/src/plan/duties.ts';
 import { plan } from '../../../api/src/plan/plan.ts';
 import { proposeStream } from '../../../api/src/plan/propose.ts';
 import { planGateways, routes } from '../../../api/src/plan/routes.ts';
-import { PLAN_RULES } from '../../../api/src/plan/rules.ts';
+import { STUDIO_RULES } from '../../../api/src/rules.ts';
 import { catalogue } from '../../../../../packages/rules/src/index.ts';
 import { BUILTIN_GATEWAY_ID } from './generate.ts';
 import type { PlanProposeV1Input, PublishingGetV1Output } from '@conservationtv/studio-sdk/versions';
@@ -160,5 +160,5 @@ export function proposalOf(world: World, organisationId: string, ask: StreamAsk)
 
 /** The rules plans are made by, as `plan.rules.list` answers: the API's own. */
 export function planRules() {
-  return catalogue(PLAN_RULES);
+  return catalogue(STUDIO_RULES);
 }

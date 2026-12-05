@@ -10,7 +10,7 @@ import { loadFacts, loadOrigin } from '../plan/load.ts';
 import { plan } from '../plan/plan.ts';
 import { proposeStream, type StreamProposal } from '../plan/propose.ts';
 import { planGateways, routes } from '../plan/routes.ts';
-import { PLAN_RULES } from '../plan/rules.ts';
+import { STUDIO_RULES } from '../rules.ts';
 import { getOrganisation } from '../services/organisations.ts';
 import { GatewayIdSchema } from './gateways.ts';
 import {
@@ -100,9 +100,9 @@ export const rules = new Hono().get(
   describeRoute({
     operationId: 'plan.rules.list',
     ...operationVersion(1),
-    summary: 'List the rules plans are made by',
+    summary: 'List the rules the studio decides by',
     description:
-      "Anyone signed in. Every rule a plan is made of (`organisations.plan.get`), by ID: what it decides (`title`), how (`description`), and what it takes and gives, as JSON Schema (`input`, `output`). A leg's `decisions` name these: each is the rule's `id` and what it gave. The list is the code's own: a rule is declared with its description and schemas, runs only on what its input schema allows, and gives only what its output schema allows.",
+      "Anyone signed in. Every rule a plan is made of (`organisations.plan.get`), and those a show is operated by (`show.use`: what may be added, swapped or take over), by ID: what it decides (`title`), how (`description`), and what it takes and gives, as JSON Schema (`input`, `output`). A leg's `decisions` name these: each is the rule's `id` and what it gave. The list is the code's own: a rule is declared with its description and schemas, runs only on what its input schema allows, and gives only what its output schema allows.",
     responses: {
       200: { description: 'The rules' },
       401: unauthenticated,
@@ -110,7 +110,7 @@ export const rules = new Hono().get(
     }
   }),
   requirePrincipal,
-  c => c.json({ rules: catalogue(PLAN_RULES) }, 200)
+  c => c.json({ rules: catalogue(STUDIO_RULES) }, 200)
 );
 
 export default new Hono()
