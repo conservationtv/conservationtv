@@ -8,7 +8,7 @@ import { requirePrincipal } from '../middleware/principal.ts';
 import { agentPlans } from '../plan/duties.ts';
 import { loadFacts, loadOrigin } from '../plan/load.ts';
 import { plan } from '../plan/plan.ts';
-import { proposeStream, type StreamProposal } from '../plan/propose.ts';
+import { proposeDelivery, proposeStream, type DeliveryProposal, type StreamProposal } from '../plan/propose.ts';
 import { planGateways, routes } from '../plan/routes.ts';
 import { STUDIO_RULES } from '../rules.ts';
 import { getOrganisation } from '../services/organisations.ts';
@@ -91,6 +91,46 @@ async function readProposal(organisationId: string, ask: StreamAsk) {
   return proposeFor(organisationId, ask);
 }
 
+const DeliveryAskSchema = z.strictObject({
+  streamId: z.uuid().describe('The stream the delivery is of.'),
+  exposureId: z.uuid().nullable().default(null).describe('The exposure to change: null for one to make.'),
+  gatewayId: GatewayIdSchema.describe(
+    'The gateway a new delivery would go to. An exposure that is there stays at the gateway it was made at.'
+  ),
+  upstreamExposureId: z
+    .uuid()
+    .nullable()
+    .default(null)
+    .describe('The exposure of the same stream it would be fed by: null for the stream’s source.'),
+  publisherDeviceId: z
+    .uuid()
+    .nullable()
+    .default(null)
+    .describe('The device that would be pinned to send it: null for whoever the plan chooses.')
+});
+export type DeliveryAsk = z.output<typeof DeliveryAskSchema>;
+
+/** A delivery's proposal, for a caller who can see the organisation: `not_found` for a stream or exposure not there. */
+async function readDeliveryProposal(organisationId: string, ask: DeliveryAsk): Promise<DeliveryProposal> {
+  const organisation = await transaction(() => getOrganisation(organisationId));
+  if (!organisation) throw new ApiFailure('not_found');
+  const proposal = await trustedTransaction(
+    async () => {
+      const { facts } = await loadFacts(organisationId);
+      return proposeDelivery(facts, {
+        streamId: ask.streamId,
+        deliveryId: ask.exposureId,
+        gatewayId: ask.gatewayId,
+        feedDeliveryId: ask.upstreamExposureId,
+        pinnedDeviceId: ask.publisherDeviceId
+      });
+    },
+    { name: 'plan.deliveries.propose' }
+  );
+  if (proposal === undefined) throw new ApiFailure('not_found');
+  return proposal;
+}
+
 /**
  * The rules, apart from any organisation's plan: mounted at `/plan/rules`. They are the same for everyone, and say
  * nothing of anyone's topology.
@@ -121,7 +161,7 @@ export default new Hono()
       ...operationVersion(1),
       summary: 'Propose a stream',
       description:
-        "Members: what a stream would be made with, were it made now, and how the plan would move it. Nothing is written. Given where it would come from (`sourceDeviceId`, a camera, or null for one published to) and the gateways it would go to, `deliveries` is what `organisations.streams.create` makes for the same ask, in the order it makes them: a delivery at a gateway an agent of the organisation runs on a network is fed by the stream's origin; any other is fed by the first of those, if there is one, which that gateway's agent sends on, and otherwise by the origin, a camera's pinned to the active agent of the camera's network, the only device placed to pull it. A gateway that holds one signal is fed by the origin and never pinned. `publisherDeviceId` is pinned to the deliveries a published stream's origin feeds, but one at a gateway that holds one signal. `legs` is the plan's leg into each (`organisations.plan.get`), each named by its gateway's ID: who would carry and watch it, or why it could not run.",
+        "Members: what a stream would be made with, were it made now, and how the plan would move it. Nothing is written. Given where it would come from (`sourceDeviceId`, a camera, or null for one published to) and the gateways it would go to, `deliveries` is what `organisations.streams.create` makes for the same ask, in the order it makes them: a delivery at a gateway an agent of the organisation runs on a network is fed by the stream's origin; any other is fed by the first of those, if there is one, which that gateway's agent sends on, and otherwise by the origin, a camera's pinned to the active agent of the camera's network, the only device placed to pull it. A gateway that holds one signal is fed by the origin and never pinned. `publisherDeviceId` is pinned to the deliveries a published stream's origin feeds, but one at a gateway that holds one signal. `legs` is the plan's leg into each (`organisations.plan.get`), each named by its gateway's ID: who would carry and watch it, or why it could not run. `refusal` is how `organisations.streams.create` would refuse the same ask, for the first delivery with a permanent reason against it: null when the stream would be made.",
       responses: {
         200: { description: 'The proposal' },
         400: invalidRequest,
@@ -137,6 +177,33 @@ export default new Hono()
     async c => {
       const { id } = c.req.valid('param');
       const proposal = await readProposal(id, c.req.valid('json'));
+      c.header('Cache-Control', 'no-store');
+      return c.json(proposal, 200);
+    }
+  )
+  .post(
+    '/proposals/deliveries',
+    describeRoute({
+      operationId: 'organisations.plan.deliveries.propose',
+      ...operationVersion(1),
+      summary: 'Propose a delivery',
+      description:
+        "Members: how the plan would move one delivery of a stream, were it made (`exposureId` null) or changed in what feeds it and who is pinned to it, beside everything the organisation has. Nothing is written. `leg` is the plan's leg into it (`organisations.plan.get`), named `proposed` for one not made yet: who would send it and report on it, or each reason it could not run, each `permanent` or not. `refusal` is how `organisations.streams.exposures.create` or `update` would refuse the same ask (`delivery.refusal`, `plan.rules.list`), null when it would be made: a write is refused for a permanent reason alone, by the rules this is answered by, so what is shown here is what the write does. An upstream that would lead back to the exposure is refused by the write alone (`exposure_cycle`).",
+      responses: {
+        200: { description: 'The proposal' },
+        400: invalidRequest,
+        401: unauthenticated,
+        404: notFound,
+        412: versionMismatch,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    validator('param', OrganisationParamsSchema),
+    validator('json', DeliveryAskSchema),
+    async c => {
+      const { id } = c.req.valid('param');
+      const proposal = await readDeliveryProposal(id, c.req.valid('json'));
       c.header('Cache-Control', 'no-store');
       return c.json(proposal, 200);
     }

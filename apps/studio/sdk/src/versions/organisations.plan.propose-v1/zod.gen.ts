@@ -60,13 +60,17 @@ export const PlanSchema = z.object({
                 'gateway_missing',
                 'gateway_accepts_nothing',
                 'gateway_holds_another',
+                'gateway_takes_publishers_only',
+                'pinned_cannot_send',
                 'feed_missing',
+                'feed_sends_nothing_on',
                 'feed_not_running',
                 'feed_carried_elsewhere',
                 'publisher_needs_own_gateway',
                 'no_agent'
             ]),
-            about: z.string().nullable()
+            about: z.string().nullable(),
+            permanent: z.boolean()
         })),
         observer: z.object({
             means: z.enum([
@@ -82,7 +86,12 @@ export const PlanSchema = z.object({
             rule: z.string(),
             outcome: z.unknown()
         }))
-    }))
+    })),
+    refusal: z.enum([
+        'in_use',
+        'invalid_reference',
+        'unsupported_delivery'
+    ]).nullable()
 });
 
 export const PostOrganisationsByIdPlanProposalsBodySchema = z.object({

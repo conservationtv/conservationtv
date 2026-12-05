@@ -13,7 +13,7 @@ import {
 } from '../db/schema.ts';
 import { useAccess, useDB } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
-import { checkGateway, checkPreviewGateway } from '../topology/exposures.ts';
+import { checkGateway, checkPlanned } from '../topology/exposures.ts';
 import { checkImmutable } from '../topology/immutable.ts';
 import type { OutputControl, OutputRecorderKind } from '../topology/output-recorder-kinds.ts';
 import type { Settings } from '../topology/settings.ts';
@@ -372,7 +372,7 @@ export async function createOutputPreview(organisationId: string, outputId: stri
     .insert(outputPreviews)
     .values({ organisationId, outputId, gatewayId })
     .returning({ id: outputPreviews.id, gatewayId: outputPreviews.gatewayId, createdAt: outputPreviews.createdAt });
-  await checkPreviewGateway(organisationId, gatewayId);
+  await checkPlanned(organisationId, gatewayId, row!.id);
   return row!;
 }
 

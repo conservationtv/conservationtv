@@ -4,16 +4,26 @@ import { z } from 'zod';
 import { plannedStatus } from '../../src/health/status.ts';
 import { agentPlans } from '../../src/plan/duties.ts';
 import { plan } from '../../src/plan/plan.ts';
-import { CopyCarrierRule, HeardRule, HeldRule, OnwardDeliveryRule, PLAN_RULES } from '../../src/plan/rules.ts';
+import { proposeStream } from '../../src/plan/propose.ts';
+import {
+  CopyCarrierRule,
+  HeardRule,
+  HeldRule,
+  OnwardDeliveryRule,
+  PLAN_RULES,
+  RefusalRule
+} from '../../src/plan/rules.ts';
 import {
   cameraStream,
   conservationtv,
   delivery,
   facts,
+  forbids,
   hideAgent,
   hideGateway,
   publisherStream,
-  relay
+  relay,
+  stops
 } from './fixtures.ts';
 
 const DoubleRule = rule({
@@ -86,6 +96,7 @@ describe('the plan’s rules', () => {
       'held',
       'observer',
       'reasons.place',
+      'reasons.fit',
       'reasons.feed'
     ]);
     expect(decided[0]?.outcome).toEqual({ kind: 'agent', id: hideAgent.id });
@@ -146,5 +157,40 @@ describe('delivery.heard', () => {
     const topology = facts({ agents: [], streams: [cameraStream('hide', [delivery('away', conservationtv.id)])] });
     const [away] = plannedStatus(plan(topology), []).deliveries;
     expect(away).toMatchObject({ runs: false });
+  });
+});
+
+describe('delivery.refusal', () => {
+  it('refuses nothing for reasons that may yet lift', () => {
+    expect(RefusalRule({ reasons: [] })).toBeNull();
+    expect(RefusalRule({ reasons: [stops('camera_off', 'camera'), stops('no_carrier')] })).toBeNull();
+  });
+
+  it('refuses a permanent reason as the write it stops is refused', () => {
+    expect(RefusalRule({ reasons: [forbids('gateway_missing', 'gone')] })).toBe('invalid_reference');
+    expect(RefusalRule({ reasons: [forbids('pinned_cannot_send', 'camera')] })).toBe('invalid_reference');
+    expect(RefusalRule({ reasons: [forbids('feed_sends_nothing_on', 'feed')] })).toBe('unsupported_delivery');
+    expect(RefusalRule({ reasons: [forbids('gateway_holds_another', 'relay')] })).toBe('in_use');
+  });
+
+  it('says what is not there before what has no place, before what is taken', () => {
+    const taken = forbids('gateway_holds_another', 'relay');
+    const unfit = forbids('gateway_takes_publishers_only', 'relay');
+    expect(RefusalRule({ reasons: [taken, unfit] })).toBe('unsupported_delivery');
+    expect(RefusalRule({ reasons: [taken, unfit, forbids('feed_missing', 'feed')] })).toBe('invalid_reference');
+  });
+
+  it('refuses what a proposal shows could never run, and passes what it shows may', () => {
+    const publisher = { kind: 'publisher' } as const;
+    const taken = facts({ streams: [publisherStream('backpack', [delivery('there', relay.id)])] });
+    const refused = proposeStream(taken, { origin: publisher, gatewayIds: [relay.id], publisherDeviceId: null });
+    expect(RefusalRule({ reasons: refused.legs[0]!.reasons })).toBe('in_use');
+    const idle = proposeStream(facts({ agents: [] }), {
+      origin: { kind: 'camera', deviceId: 'camera', networkId: 'hide', enabled: true },
+      gatewayIds: [conservationtv.id],
+      publisherDeviceId: null
+    });
+    expect(idle.legs[0]?.runs).toBe(false);
+    expect(RefusalRule({ reasons: idle.legs[0]!.reasons })).toBeNull();
   });
 });

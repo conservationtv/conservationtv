@@ -6,8 +6,11 @@ import type { StatsPage } from '../gateways/provider.ts';
 import type { Facts, GatewayFact, Origin } from './facts.ts';
 
 // Reading an organisation's topology as the plan's facts (src/plan/facts.ts): the only part of planning that touches
-// the database. Trusted code, inside the caller's transaction: a device cannot read the topology, and a plan is of the
-// whole organisation, whoever asks. What is secret stays beside the facts, never in them.
+// the database. Two readers. `loadFacts` is trusted code, inside the caller's trusted transaction: a device cannot read
+// the topology, and a plan is of the whole organisation, whoever asks. What is secret stays beside the facts, never in
+// them. `loadTopology` reads the same as the caller, inside its request transaction, so a write can be planned with
+// what it has just written (src/topology/planned.ts): it reads no credentials, which a request cannot, so it does not
+// know which gateways have a stats page, and says only what does not depend on that.
 
 /** An organisation's facts, and the secrets of its topology that only what is handed to an agent may carry. */
 export interface LoadedFacts {
@@ -16,17 +19,11 @@ export interface LoadedFacts {
   pages: Map<string, StatsPage>;
 }
 
+type Reader = ReturnType<typeof useDB>;
+
 /** The organisation's topology, read once, each list in the order the plan keeps. */
 export async function loadFacts(organisationId: string): Promise<LoadedFacts> {
   const db = useDB({ trusted: true });
-
-  const agentRows = await db
-    .select({ id: agents.id, name: devices.name, networkId: agents.networkId, active: agents.active })
-    .from(agents)
-    .innerJoin(devices, eq(devices.id, agents.id))
-    .where(eq(agents.organisationId, organisationId))
-    .orderBy(agents.id);
-
   const gatewayRows = await db
     .select({
       id: gateways.id,
@@ -44,6 +41,41 @@ export async function loadFacts(organisationId: string): Promise<LoadedFacts> {
     if (page !== null) pages.set(gateway.id, page);
     return { ...gateway, record: recordOf(gateway.id, kind, page !== null) };
   });
+  return { facts: await readFacts(db, organisationId, own), pages };
+}
+
+/**
+ * The organisation's topology as the caller reads it, in the transaction it is in: what a write is planned with
+ * (src/topology/planned.ts). No gateway is known to have a stats page, so who reports on a delivery may differ from
+ * the plan an agent is told; what stops a delivery does not.
+ */
+export async function loadTopology(organisationId: string): Promise<Facts> {
+  const db = useDB();
+  const gatewayRows = await db
+    .select({ id: gateways.id, name: gateways.name, kind: gateways.kind, networkId: gateways.networkId })
+    .from(gateways)
+    .where(eq(gateways.organisationId, organisationId))
+    .orderBy(gateways.id);
+  const own = gatewayRows.map(({ kind, ...gateway }): GatewayFact => ({
+    ...gateway,
+    record: recordOf(gateway.id, kind, false)
+  }));
+  return readFacts(db, organisationId, own);
+}
+
+/** Everything but the organisation's own gateways, which each reader reads its own way. */
+async function readFacts(db: Reader, organisationId: string, own: GatewayFact[]): Promise<Facts> {
+  const agentRows = await db
+    .select({ id: agents.id, name: devices.name, networkId: agents.networkId, active: agents.active })
+    .from(agents)
+    .innerJoin(devices, eq(devices.id, agents.id))
+    .where(eq(agents.organisationId, organisationId))
+    .orderBy(agents.id);
+  const cameraRows = await db
+    .select({ id: cameras.id })
+    .from(cameras)
+    .where(eq(cameras.organisationId, organisationId))
+    .orderBy(cameras.id);
   const builtin = BUILTIN_GATEWAY_IDS.map((id): GatewayFact => {
     const { name, kind } = BUILTIN_GATEWAYS[id];
     return { id, name, networkId: null, record: recordOf(id, kind, false) };
@@ -89,7 +121,8 @@ export async function loadFacts(organisationId: string): Promise<LoadedFacts> {
   });
   const outputs = outputRows.map(({ device, ...output }) => ({ ...output, agentId: device?.deviceId ?? null }));
 
-  return { facts: { organisationId, agents: agentRows, gateways: [...builtin, ...own], streams, outputs }, pages };
+  const cameraIds = cameraRows.map(camera => camera.id);
+  return { organisationId, agents: agentRows, cameraIds, gateways: [...builtin, ...own], streams, outputs };
 }
 
 /**

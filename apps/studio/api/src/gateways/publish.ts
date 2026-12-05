@@ -8,7 +8,7 @@ import { selectRegisteredProtocols } from '../services/gateway-endpoints.ts';
 import { getStreamKey, requireOwnStream, requirePublisher, selectBrowserUser } from '../services/publishing.ts';
 import { isOnSite } from '../plan/facts.ts';
 import { OnwardDeliveryRule, PREFERRED_INTERNET_GATEWAY } from '../plan/rules.ts';
-import { checkExposureGateway } from '../topology/exposures.ts';
+import { checkPlanned } from '../topology/exposures.ts';
 import type { Settings } from '../topology/settings.ts';
 import { chooseIngest, type IngestCandidate } from './delivery.ts';
 import { selectGateway } from './connect.ts';
@@ -178,10 +178,10 @@ async function ensureChain(organisationId: string, streamId: string, gateway: In
   const { gatewayId } = gateway;
   await db.execute(sqlChainLock(streamId));
   const existing = await selectIngest(streamId, gatewayId);
-  // Its ingest: fed by whoever pushes the stream, so with no upstream and no pinned publisher.
-  const ingest = { id: existing ?? null, streamId, publisherDeviceId: null, upstreamExposureId: null };
-  await checkExposureGateway(organisationId, gatewayId, ingest);
+  // Its ingest: fed by whoever pushes the stream, so with no upstream and no pinned publisher. Made, then planned:
+  // one the plan says could never run is refused, and what was made goes with the transaction.
   const ingestId = existing ?? (await insertExposure(organisationId, streamId, gatewayId, null));
+  await checkPlanned(organisationId, gatewayId, ingestId);
   const read = await selectGateway(organisationId, gatewayId);
   // Whether it also gets a delivery onward is a rule (`delivery.onward`, src/plan/rules.ts).
   const onSite = isOnSite(recordOf(gatewayId, read.kind, false).host, gateway.networkId);

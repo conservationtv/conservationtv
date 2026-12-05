@@ -156,6 +156,7 @@ export * from './organisations.streams.exposures.connect-v3/index.js';
 export * from './organisations.streams.recorders.create-v2/index.js';
 export * from './organisations.streams.recorders.update-v2/index.js';
 export * from './organisations.plan.propose-v1/index.js';
+export * from './organisations.plan.deliveries.propose-v1/index.js';
 export * from './organisations.plan.get-v1/index.js';
 export * from './plan.rules.list-v1/index.js';
 export * from './organisations.shows.list-v2/index.js';

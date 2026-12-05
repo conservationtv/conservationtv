@@ -7,6 +7,7 @@ import type {
   OutputFact,
   StreamFact
 } from '../../src/plan/facts.ts';
+import type { Reason, ReasonCode } from '../../src/plan/schemas.ts';
 
 // A small organisation to plan: one site, Hide, with an agent and the gateway it runs; conservation.tv; and a hosted
 // relay with a stats page. Each test says only how its topology differs.
@@ -65,9 +66,16 @@ export function facts(overrides: Partial<Facts> = {}): Facts {
   return {
     organisationId: 'organisation',
     agents: [hideAgent],
+    cameraIds: [],
     gateways: [conservationtv, hideGateway, relay],
     streams: [],
     outputs: [],
     ...overrides
   };
 }
+
+/** A reason that may yet lift, with nothing rewritten. */
+export const stops = (code: ReasonCode, about: string | null = null): Reason => ({ code, about, permanent: false });
+
+/** A reason that stands until the delivery is changed: what a write is refused for. */
+export const forbids = (code: ReasonCode, about: string | null = null): Reason => ({ code, about, permanent: true });

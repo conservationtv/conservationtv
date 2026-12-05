@@ -5,11 +5,13 @@ import {
   conservationtv,
   delivery,
   facts,
+  forbids,
   hideAgent,
   hideGateway,
   output,
   publisherStream,
-  relay
+  relay,
+  stops
 } from './fixtures.ts';
 
 const legOf = (topology: ReturnType<typeof facts>, deliveryId: string) => legInto(plan(topology), deliveryId)!;
@@ -66,7 +68,7 @@ describe('a camera', () => {
     expect(legOf(unpinned, 'direct')).toMatchObject({
       carrier: null,
       runs: false,
-      reasons: [{ code: 'no_carrier', about: null }]
+      reasons: [stops('no_carrier', null)]
     });
 
     const pinned = facts({
@@ -89,8 +91,8 @@ describe('a camera', () => {
         )
       ]
     });
-    expect(legOf(topology, 'site').reasons).toEqual([{ code: 'camera_off', about: 'camera-falls' }]);
-    expect(legOf(topology, 'copy').reasons).toEqual([{ code: 'feed_not_running', about: 'site' }]);
+    expect(legOf(topology, 'site').reasons).toEqual([stops('camera_off', 'camera-falls')]);
+    expect(legOf(topology, 'copy').reasons).toEqual([stops('feed_not_running', 'site')]);
   });
 
   it('on a site with no active agent is carried and watched by nobody', () => {
@@ -102,7 +104,7 @@ describe('a camera', () => {
       carrier: null,
       hostAgentId: null,
       runs: false,
-      reasons: [{ code: 'no_carrier', about: null }],
+      reasons: [stops('no_carrier', null)],
       observer: { means: 'hostAgent', agentId: null }
     });
   });
@@ -186,7 +188,7 @@ describe('a publisher', () => {
     });
     expect(legOf(topology, 'direct')).toMatchObject({
       runs: false,
-      reasons: [{ code: 'publisher_needs_own_gateway', about: hideAgent.id }]
+      reasons: [stops('publisher_needs_own_gateway', hideAgent.id)]
     });
   });
 });
@@ -194,7 +196,7 @@ describe('a publisher', () => {
 describe('what stops a leg', () => {
   it('a gateway that is not there', () => {
     const leg = legOf(facts({ streams: [publisherStream('phone', [delivery('lost', 'gone')])] }), 'lost');
-    expect(leg.reasons).toEqual([{ code: 'gateway_missing', about: 'gone' }]);
+    expect(leg.reasons).toEqual([forbids('gateway_missing', 'gone')]);
   });
 
   it('a gateway nothing is published to', () => {
@@ -203,17 +205,14 @@ describe('what stops a leg', () => {
       gateways: [conservationtv, hideGateway, deaf],
       streams: [publisherStream('phone', [delivery('to-deaf', 'deaf')])]
     });
-    expect(legOf(topology, 'to-deaf').reasons).toEqual([{ code: 'gateway_accepts_nothing', about: 'deaf' }]);
+    expect(legOf(topology, 'to-deaf').reasons).toEqual([forbids('gateway_accepts_nothing', 'deaf')]);
   });
 
   it('a feed that is not there', () => {
     const topology = facts({
       streams: [cameraStream('falls', [delivery('copy', conservationtv.id, { feedDeliveryId: 'missing' })])]
     });
-    expect(legOf(topology, 'copy').reasons).toEqual([
-      { code: 'no_carrier', about: null },
-      { code: 'feed_missing', about: 'missing' }
-    ]);
+    expect(legOf(topology, 'copy').reasons).toEqual([stops('no_carrier', null), forbids('feed_missing', 'missing')]);
   });
 
   it('a feed another agent has', () => {
@@ -229,7 +228,7 @@ describe('what stops a leg', () => {
         ])
       ]
     });
-    expect(legOf(topology, 'copy').reasons).toEqual([{ code: 'feed_carried_elsewhere', about: 'site' }]);
+    expect(legOf(topology, 'copy').reasons).toEqual([stops('feed_carried_elsewhere', 'site')]);
   });
 
   it('an agent pinned to carry that runs no gateway', () => {
@@ -238,7 +237,61 @@ describe('what stops a leg', () => {
       agents: [hideAgent, idle],
       streams: [cameraStream('falls', [delivery('direct', conservationtv.id, { pinnedDeviceId: idle.id })])]
     });
-    expect(legOf(topology, 'direct').reasons).toEqual([{ code: 'carrier_runs_no_gateway', about: idle.id }]);
+    expect(legOf(topology, 'direct').reasons).toEqual([stops('carrier_runs_no_gateway', idle.id)]);
+  });
+
+  it('a camera’s stream at a gateway that takes publishers only', () => {
+    const topology = facts({ streams: [cameraStream('falls', [delivery('to-relay', relay.id)])] });
+    expect(legOf(topology, 'to-relay').reasons).toEqual([
+      stops('no_carrier', null),
+      forbids('gateway_takes_publishers_only', relay.id)
+    ]);
+  });
+
+  it('a copy, or a pinned device, at a gateway that takes publishers only', () => {
+    const topology = facts({
+      streams: [
+        publisherStream('phone', [
+          delivery('site', hideGateway.id),
+          delivery('copy', relay.id, { feedDeliveryId: 'site' })
+        ]),
+        publisherStream('tablet', [delivery('pinned', relay.id, { pinnedDeviceId: 'browser' })])
+      ]
+    });
+    const refused = forbids('gateway_takes_publishers_only', relay.id);
+    expect(legOf(topology, 'copy').reasons).toEqual([refused]);
+    // The second there is also refused the place the first has.
+    expect(legOf(topology, 'pinned').reasons).toEqual([forbids('gateway_holds_another', relay.id), refused]);
+  });
+
+  it('a copy of a delivery at a gateway nothing is sent on from', () => {
+    const topology = facts({
+      streams: [
+        publisherStream('phone', [
+          delivery('at-relay', relay.id),
+          delivery('copy', conservationtv.id, { feedDeliveryId: 'at-relay' })
+        ])
+      ]
+    });
+    expect(legOf(topology, 'at-relay').runs).toBe(true);
+    expect(legOf(topology, 'copy').reasons).toContainEqual(forbids('feed_sends_nothing_on', 'at-relay'));
+  });
+
+  it('a camera pinned to send', () => {
+    const topology = facts({
+      cameraIds: ['camera-other'],
+      streams: [publisherStream('phone', [delivery('site', hideGateway.id, { pinnedDeviceId: 'camera-other' })])]
+    });
+    expect(legOf(topology, 'site').reasons).toContainEqual(forbids('pinned_cannot_send', 'camera-other'));
+  });
+
+  it('a preview at a gateway that takes publishers only', () => {
+    const broadcast = output('broadcast', {
+      agentId: hideAgent.id,
+      previews: [{ id: 'preview', gatewayId: relay.id }]
+    });
+    const leg = legOf(facts({ outputs: [broadcast] }), 'preview');
+    expect(leg.reasons).toEqual([forbids('gateway_takes_publishers_only', relay.id)]);
   });
 
   it('a chain that feeds itself, which ends rather than running', () => {
@@ -291,7 +344,7 @@ describe('a programme', () => {
     expect(legOf(topology, 'preview')).toMatchObject({
       carrier: null,
       runs: false,
-      reasons: [{ code: 'no_agent', about: 'broadcast' }]
+      reasons: [stops('no_agent', 'broadcast')]
     });
   });
 });

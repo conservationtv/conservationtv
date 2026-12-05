@@ -80,8 +80,9 @@ export type Plan = {
         accepts: Array<'moq' | 'rtsp' | 'rtmp' | 'webrtc' | 'rtsps' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls'>;
         runs: boolean;
         reasons: Array<{
-            code: 'no_carrier' | 'carrier_runs_no_gateway' | 'camera_off' | 'gateway_missing' | 'gateway_accepts_nothing' | 'gateway_holds_another' | 'feed_missing' | 'feed_not_running' | 'feed_carried_elsewhere' | 'publisher_needs_own_gateway' | 'no_agent';
+            code: 'no_carrier' | 'carrier_runs_no_gateway' | 'camera_off' | 'gateway_missing' | 'gateway_accepts_nothing' | 'gateway_holds_another' | 'gateway_takes_publishers_only' | 'pinned_cannot_send' | 'feed_missing' | 'feed_sends_nothing_on' | 'feed_not_running' | 'feed_carried_elsewhere' | 'publisher_needs_own_gateway' | 'no_agent';
             about: string | null;
+            permanent: boolean;
         }>;
         observer: {
             means: 'stats' | 'hostAgent' | 'statsPage' | 'none' | 'carrier';

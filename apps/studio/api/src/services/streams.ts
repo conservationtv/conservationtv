@@ -2,7 +2,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { devices, exposures, recorders, shows, showStreams, streams } from '../db/schema.ts';
 import { useDB } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
-import { checkChain, checkExposureGateway, checkPublisher, checkUpstreamGateway } from '../topology/exposures.ts';
+import { checkChain, checkPlanned } from '../topology/exposures.ts';
 import { checkImmutable } from '../topology/immutable.ts';
 import type { ExposureParams, Settings } from '../topology/settings.ts';
 import { unchanged } from '../topology/transaction.ts';
@@ -232,9 +232,10 @@ export function listExposures(organisationId: string, streamId: string) {
 }
 
 /**
- * Expose the stream: `invalid_reference` for a gateway that is not there, or a pinned publisher that is a camera;
- * `unsupported_delivery` for an upstream at a singular gateway, or what a singular gateway has no place for, and
- * `in_use` for one that holds another. A new exposure is no one's upstream yet, so its chain cannot loop.
+ * Expose the stream, unless the plan says the exposure could never run (`checkPlanned`): `invalid_reference` for a
+ * gateway that is not there, or a pinned publisher that is a camera; `unsupported_delivery` for an upstream at a
+ * gateway nothing is sent on from, or what a gateway that takes publishers only has no place for, and `in_use` for
+ * one that holds another. A new exposure is no one's upstream yet, so its chain cannot loop.
  */
 export async function createExposure(organisationId: string, streamId: string, payload: NewExposure) {
   const db = useDB();
@@ -256,9 +257,7 @@ export async function createExposure(organisationId: string, streamId: string, p
       params: exposures.params,
       createdAt: exposures.createdAt
     });
-  if (row!.publisherDeviceId !== null) await checkPublisher(organisationId, row!.publisherDeviceId);
-  if (row!.upstreamExposureId !== null) await checkUpstreamGateway(organisationId, row!.upstreamExposureId);
-  await checkExposureGateway(organisationId, row!.gatewayId, { ...row!, streamId });
+  await checkPlanned(organisationId, row!.gatewayId, row!.id);
   return row!;
 }
 
@@ -296,15 +295,11 @@ export async function updateExposure(
     });
   if (!row) throw await unchanged(exposures.id, exposureId);
   checkImmutable(changes.gatewayId, row.gatewayId);
-  if (changes.publisherDeviceId) await checkPublisher(organisationId, changes.publisherDeviceId);
   // The chain before the gateway: the order going live takes their locks in (src/gateways/publish.ts).
-  if (changes.upstreamExposureId) {
-    await checkChain(streamId, exposureId);
-    await checkUpstreamGateway(organisationId, changes.upstreamExposureId);
-  }
-  // What feeds it changed: its gateway may have no place for one fed so.
+  if (changes.upstreamExposureId) await checkChain(streamId, exposureId);
+  // What feeds it changed: the plan says whether it can still run as it now is.
   const fed = changes.publisherDeviceId !== undefined || changes.upstreamExposureId !== undefined;
-  if (fed) await checkExposureGateway(organisationId, row.gatewayId, { ...row, streamId });
+  if (fed) await checkPlanned(organisationId, row.gatewayId, row.id);
   return row;
 }
 

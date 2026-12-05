@@ -11,12 +11,15 @@ import {
   ProposedDeliverySchema,
   ReaderSchema,
   ReasonSchema,
+  RefusalSchema,
   RouteSchema,
   type Carrier,
   type Duty,
   type DutySource,
   type Leg,
   type Reason,
+  type ReasonCode,
+  type Refusal,
   type Route
 } from './schemas.ts';
 
@@ -26,7 +29,26 @@ import {
 
 const byAgent = (id: string): Carrier => ({ kind: 'agent', id });
 const EXTERNAL: Carrier = { kind: 'external', id: null };
-const reason = (code: Reason['code'], about: string | null = null): Reason => ({ code, about });
+
+/**
+ * The reasons that stand whatever else changes: only changing or removing the delivery, or what it names, lets it
+ * run. A write that would make a leg with one is refused (`delivery.refusal`); the rest are shown, and may pass.
+ */
+export const PERMANENT_REASONS: ReadonlySet<ReasonCode> = new Set<ReasonCode>([
+  'gateway_missing',
+  'gateway_accepts_nothing',
+  'gateway_holds_another',
+  'gateway_takes_publishers_only',
+  'pinned_cannot_send',
+  'feed_missing',
+  'feed_sends_nothing_on'
+]);
+
+const reason = (code: ReasonCode, about: string | null = null): Reason => ({
+  code,
+  about,
+  permanent: PERMANENT_REASONS.has(code)
+});
 
 /** The agent carrying something: null for what a device or someone outside carries, or nobody does. */
 export function carryingAgent(carrier: Carrier | null): string | null {
@@ -247,20 +269,47 @@ export const PlaceReasonsRule = rule({
 export type PlaceReasonsInput = rule.input<typeof PlaceReasonsRule>;
 export type PlaceReasonsOutput = rule.output<typeof PlaceReasonsRule>;
 
+export const FitReasonsRule = rule({
+  id: 'reasons.fit',
+  title: 'Whether a delivery is one its gateway and its pinned device can take',
+  description:
+    'A gateway that takes one stream at a time takes only what a publisher sends straight to it: not a camera’s stream, a copy of another delivery, or anything a device is pinned to send (`gateway_takes_publishers_only`). A camera pinned to send a delivery sends nothing (`pinned_cannot_send`). Neither lifts until the delivery is changed, so a write that would make one is refused (`delivery.refusal`).',
+  input: z.object({
+    gatewayId: z.string(),
+    publishersOnly: z
+      .boolean()
+      .describe('Whether the gateway takes one stream at a time, which only a publisher sending straight to it fills.'),
+    straightFromPublisher: z
+      .boolean()
+      .describe('Whether a publisher sends it straight to its gateway: no camera, no copy, and no device pinned.'),
+    pinnedCameraId: z.string().nullable().describe('The camera pinned to send it: null when what is pinned is none.')
+  }),
+  output: z.array(ReasonSchema),
+  run: ({ gatewayId, publishersOnly, straightFromPublisher, pinnedCameraId }) => {
+    const unfit = publishersOnly && !straightFromPublisher;
+    const place = unfit ? [reason('gateway_takes_publishers_only', gatewayId)] : [];
+    return pinnedCameraId === null ? place : [...place, reason('pinned_cannot_send', pinnedCameraId)];
+  }
+});
+export type FitReasonsInput = rule.input<typeof FitReasonsRule>;
+export type FitReasonsOutput = rule.output<typeof FitReasonsRule>;
+
 export const FeedReasonsRule = rule({
   id: 'reasons.feed',
   title: 'What about the delivery it copies stops a delivery',
   description:
-    'The delivery it copies is not there (`feed_missing`). Its sender is an agent that does not have that delivery itself, since an agent sends on only what it serves or what is pushed to the gateway it runs (`feed_carried_elsewhere`). The delivery it copies does not run (`feed_not_running`). A copy sent by a device that is no agent is that device’s to supply.',
+    'The delivery it copies is not there (`feed_missing`). The delivery it copies is at a gateway that takes one stream at a time, which nothing is sent on from (`feed_sends_nothing_on`). Its sender is an agent that does not have that delivery itself, since an agent sends on only what it serves or what is pushed to the gateway it runs (`feed_carried_elsewhere`). The delivery it copies does not run (`feed_not_running`). A copy sent by a device that is no agent is that device’s to supply.',
   input: z.object({
     feedId: z.string().describe('The delivery that feeds it.'),
     feed: FeedSchema,
+    feedSendsOn: z.boolean().describe('Whether anything is sent on from the gateway of the delivery that feeds it.'),
     carrierAgentId: AgentIdSchema.describe('The agent carrying the copy: null when no agent does.')
   }),
   output: z.array(ReasonSchema),
-  // The first of the three that holds, in the order they are given above.
-  run: ({ feedId, feed, carrierAgentId }) => {
+  // The first of the four that holds, in the order they are given above.
+  run: ({ feedId, feed, feedSendsOn, carrierAgentId }) => {
     if (feed === null) return [reason('feed_missing', feedId)];
+    if (!feedSendsOn) return [reason('feed_sends_nothing_on', feedId)];
     if (carrierAgentId === null) return [];
     if (!handledBy(feed, carrierAgentId)) return [reason('feed_carried_elsewhere', feedId)];
     return feed.runs ? [] : [reason('feed_not_running', feedId)];
@@ -293,23 +342,53 @@ export const ProgrammeReasonsRule = rule({
   id: 'reasons.programme',
   title: 'What stops an output’s programme going somewhere',
   description:
-    'Its output has no agent to make the programme (`no_agent`). To a gateway, for a preview: the gateway is not there (`gateway_missing`), or is not published to (`gateway_accepts_nothing`). A channel it forwards to is the output’s own to reach, so nothing about the channel is known to stop it.',
+    'Its output has no agent to make the programme (`no_agent`). To a gateway, for a preview: the gateway is not there (`gateway_missing`), is not published to (`gateway_accepts_nothing`), or takes one stream at a time, which only a publisher fills (`gateway_takes_publishers_only`). A channel it forwards to is the output’s own to reach, so nothing about the channel is known to stop it.',
   input: GatewayStandingSchema.extend({
     outputId: z.string(),
     agentId: AgentIdSchema.describe('The agent the output runs on: null for none.'),
-    to: z.enum(['gateway', 'channel']).describe('A preview at a gateway, or a forward to a channel.')
+    to: z.enum(['gateway', 'channel']).describe('A preview at a gateway, or a forward to a channel.'),
+    publishersOnly: z
+      .boolean()
+      .describe('Whether the gateway takes one stream at a time, which only a publisher sending straight to it fills.')
   }),
   output: z.array(ReasonSchema),
   // No agent stops it wherever it goes; a gateway adds what stops a delivery to one.
-  run: ({ outputId, agentId, to, gatewayId, gatewayThere, gatewayAccepts }) => {
+  run: ({ outputId, agentId, to, gatewayId, gatewayThere, gatewayAccepts, publishersOnly }) => {
     const unmanned = agentId === null ? [reason('no_agent', outputId)] : [];
     if (to === 'channel') return unmanned;
     if (!gatewayThere) return [...unmanned, reason('gateway_missing', gatewayId)];
+    if (publishersOnly) return [...unmanned, reason('gateway_takes_publishers_only', gatewayId)];
     return gatewayAccepts ? unmanned : [...unmanned, reason('gateway_accepts_nothing', gatewayId)];
   }
 });
 export type ProgrammeReasonsInput = rule.input<typeof ProgrammeReasonsRule>;
 export type ProgrammeReasonsOutput = rule.output<typeof ProgrammeReasonsRule>;
+
+/** How each permanent reason refuses a write, in the order the first that holds is the one said. */
+const REFUSALS: readonly (readonly [ReasonCode, NonNullable<Refusal>])[] = [
+  ['gateway_missing', 'invalid_reference'],
+  ['feed_missing', 'invalid_reference'],
+  ['pinned_cannot_send', 'invalid_reference'],
+  ['gateway_takes_publishers_only', 'unsupported_delivery'],
+  ['feed_sends_nothing_on', 'unsupported_delivery'],
+  ['gateway_accepts_nothing', 'unsupported_delivery'],
+  ['gateway_holds_another', 'in_use']
+];
+
+export const RefusalRule = rule({
+  id: 'delivery.refusal',
+  title: 'Whether a delivery or a preview may be made as asked',
+  description:
+    'A write is refused when the plan, made as if the write had happened, has a permanent reason against the leg it makes: one only changing or removing the delivery would lift. Something named that is not there, or a camera pinned to send (`gateway_missing`, `feed_missing`, `pinned_cannot_send`), before a delivery its gateway has no place for (`gateway_takes_publishers_only`, `feed_sends_nothing_on`, `gateway_accepts_nothing`), before a gateway that already holds another (`gateway_holds_another`). Reasons that may yet lift, such as a camera switched off or no active agent, refuse nothing: the delivery is made, and says why it does not run.',
+  input: z.object({ reasons: z.array(ReasonSchema) }),
+  output: RefusalSchema,
+  run: ({ reasons }) => {
+    const codes = new Set(reasons.filter(given => given.permanent).map(given => given.code));
+    return REFUSALS.find(([code]) => codes.has(code))?.[1] ?? null;
+  }
+});
+export type RefusalInput = rule.input<typeof RefusalRule>;
+export type RefusalOutput = rule.output<typeof RefusalRule>;
 
 const ChosenGatewaySchema = z.object({
   id: z.string(),
@@ -590,11 +669,13 @@ export const PLAN_RULES = [
   ObserverRule,
   HeardRule,
   PlaceReasonsRule,
+  FitReasonsRule,
   FeedReasonsRule,
   OriginReasonsRule,
   ProgrammeReasonsRule,
   DeliveryDefaultsRule,
   OnwardDeliveryRule,
+  RefusalRule,
   ChooseDeliveryRule,
   ChooseIngestRule,
   ReaderRouteRule,

@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { Origin } from '../../src/plan/facts.ts';
-import { proposeDeliveries, proposeStream } from '../../src/plan/propose.ts';
+import { proposeDeliveries, proposeDelivery, proposeStream } from '../../src/plan/propose.ts';
 import { plan } from '../../src/plan/plan.ts';
-import { conservationtv, delivery, facts, hideAgent, hideGateway, publisherStream, relay } from './fixtures.ts';
+import {
+  cameraStream,
+  conservationtv,
+  delivery,
+  facts,
+  forbids,
+  hideAgent,
+  hideGateway,
+  publisherStream,
+  relay
+} from './fixtures.ts';
 
 const camera: Origin = { kind: 'camera', deviceId: 'camera', networkId: 'hide', enabled: true };
 const publisher: Origin = { kind: 'publisher' };
@@ -80,8 +90,56 @@ describe('proposeStream', () => {
     const ask = { origin: publisher, gatewayIds: [relay.id], publisherDeviceId: null };
     const { legs } = proposeStream(taken, ask);
     expect(legs[0]?.runs).toBe(false);
-    expect(legs[0]?.reasons).toEqual([{ code: 'gateway_holds_another', about: relay.id }]);
+    expect(legs[0]?.reasons).toEqual([forbids('gateway_holds_another', relay.id)]);
     // The one already there keeps its place.
     expect(plan(taken).legs[0]).toMatchObject({ id: 'there', runs: true, reasons: [] });
+  });
+});
+
+describe('proposeDelivery', () => {
+  const falls = cameraStream('falls', [delivery('site', hideGateway.id)]);
+  const ask = { streamId: 'falls', deliveryId: null, feedDeliveryId: null, pinnedDeviceId: null };
+
+  it('plans a delivery to be made beside the stream’s others, and refuses nothing that runs', () => {
+    const proposal = proposeDelivery(facts({ streams: [falls] }), {
+      ...ask,
+      gatewayId: conservationtv.id,
+      feedDeliveryId: 'site'
+    });
+    expect(proposal?.leg).toMatchObject({ id: 'proposed', runs: true, carrier: { kind: 'agent', id: hideAgent.id } });
+    expect(proposal?.refusal).toBeNull();
+  });
+
+  it('refuses one its gateway has no place for, as the write would', () => {
+    const proposal = proposeDelivery(facts({ streams: [falls] }), { ...ask, gatewayId: relay.id });
+    expect(proposal?.leg.reasons).toContainEqual(forbids('gateway_takes_publishers_only', relay.id));
+    expect(proposal?.refusal).toBe('unsupported_delivery');
+  });
+
+  it('shows why one would not run yet without refusing it', () => {
+    const off = cameraStream('falls', [delivery('site', hideGateway.id)], false);
+    const proposal = proposeDelivery(facts({ streams: [off] }), {
+      ...ask,
+      gatewayId: conservationtv.id,
+      feedDeliveryId: 'site'
+    });
+    expect(proposal?.leg.runs).toBe(false);
+    expect(proposal?.refusal).toBeNull();
+  });
+
+  it('plans a change to a delivery that is there, where it stands', () => {
+    const phone = publisherStream('phone', [delivery('site', hideGateway.id), delivery('at-relay', relay.id)]);
+    const change = { streamId: 'phone', deliveryId: 'at-relay', gatewayId: relay.id, pinnedDeviceId: null };
+    const kept = proposeDelivery(facts({ streams: [phone] }), { ...change, feedDeliveryId: null });
+    expect(kept?.refusal).toBeNull();
+    const fed = proposeDelivery(facts({ streams: [phone] }), { ...change, feedDeliveryId: 'site' });
+    expect(fed?.leg.id).toBe('at-relay');
+    expect(fed?.refusal).toBe('unsupported_delivery');
+  });
+
+  it('answers nothing for a stream or a delivery that is not there', () => {
+    expect(proposeDelivery(facts(), { ...ask, gatewayId: relay.id })).toBeUndefined();
+    const gone = { ...ask, deliveryId: 'gone', gatewayId: relay.id };
+    expect(proposeDelivery(facts({ streams: [falls] }), gone)).toBeUndefined();
   });
 });

@@ -4,6 +4,7 @@ import { recording } from '@conservationtv/rules';
 import {
   CarrierRule,
   FeedReasonsRule,
+  FitReasonsRule,
   HeldRule,
   ObserverRule,
   OriginReasonsRule,
@@ -60,6 +61,7 @@ interface Lookups {
   /** The agent running each gateway that one runs, by gateway. */
   hosts: Map<string, string>;
   agentIds: Set<string>;
+  cameraIds: Set<string>;
   /** The organisation's oldest active agent: who watches what nobody else is placed to. */
   fallback: string | null;
   /** The delivery that has the place at each gateway that holds one at a time: the first there, in the facts' order. */
@@ -83,6 +85,7 @@ function lookups(facts: Facts): Lookups {
     hosted,
     hosts: new Map([...hosted].map(([agentId, gatewayId]) => [gatewayId, agentId])),
     agentIds: new Set(facts.agents.map(agent => agent.id)),
+    cameraIds: new Set(facts.cameraIds),
     fallback: facts.agents.find(agent => agent.active)?.id ?? null
   };
 }
@@ -113,9 +116,11 @@ function sourceOf(stream: StreamFact, delivery: DeliveryFact): LegSource {
 }
 
 /** Why the leg's start stops it: its feed, for a copy, or the stream's origin. */
-function sourceReasons({ stream, delivery, feed }: Planning, carrierAgentId: string | null): Reason[] {
+function sourceReasons({ stream, delivery, feed, found }: Planning, carrierAgentId: string | null): Reason[] {
   if (delivery.feedDeliveryId !== null) {
-    return FeedReasonsRule({ feedId: delivery.feedDeliveryId, feed, carrierAgentId });
+    const feedGateway = feed === null ? undefined : found.gateways.get(feed.gatewayId);
+    const feedSendsOn = feedGateway?.record.capacity !== 'one';
+    return FeedReasonsRule({ feedId: delivery.feedDeliveryId, feed, feedSendsOn, carrierAgentId });
   }
   const { origin } = stream;
   const camera = origin.kind === 'camera' ? origin : undefined;
@@ -124,6 +129,18 @@ function sourceReasons({ stream, delivery, feed }: Planning, carrierAgentId: str
     cameraId: camera?.deviceId ?? null,
     cameraOn: camera?.enabled ?? false,
     carrierAgentId
+  });
+}
+
+/** Why the delivery is not one its gateway or its pinned device can take (`reasons.fit`). */
+function fitReasons({ stream, delivery, found }: Planning): Reason[] {
+  const pinned = delivery.pinnedDeviceId;
+  const fromPublisher = stream.origin.kind === 'publisher' && delivery.feedDeliveryId === null;
+  return FitReasonsRule({
+    gatewayId: delivery.gatewayId,
+    publishersOnly: found.gateways.get(delivery.gatewayId)?.record.capacity === 'one',
+    straightFromPublisher: fromPublisher && pinned === null,
+    pinnedCameraId: pinned !== null && found.cameraIds.has(pinned) ? pinned : null
   });
 }
 
@@ -183,7 +200,7 @@ function finish(leg: Leg, planning: Planning): void {
       carrierRunsGateway,
       held: leg.held
     });
-    leg.reasons = [...placed, ...sourceReasons(planning, agentId)];
+    leg.reasons = [...placed, ...fitReasons(planning), ...sourceReasons(planning, agentId)];
   });
   leg.runs = leg.reasons.length === 0;
   leg.decisions = decisions;
@@ -227,10 +244,17 @@ function programmeLegs(output: OutputFact, found: Lookups): Leg[] {
     held: false
   };
   const previews = output.previews.map((preview): Leg => {
+    // What stands at the preview's gateway, then what the rule makes of it.
     const { gatewayId } = preview;
     const gateway = found.gateways.get(gatewayId);
     const accepts = [...(gateway?.record.accepts ?? [])];
-    const standing = { gatewayId, gatewayThere: gateway !== undefined, gatewayAccepts: accepts.length > 0 };
+    const publishersOnly = gateway?.record.capacity === 'one';
+    const standing = {
+      gatewayId,
+      gatewayThere: gateway !== undefined,
+      gatewayAccepts: accepts.length > 0,
+      publishersOnly
+    };
     const { result: reasons, decisions } = recording(() =>
       ProgrammeReasonsRule({ outputId, agentId, to: 'gateway', ...standing })
     );
@@ -240,7 +264,7 @@ function programmeLegs(output: OutputFact, found: Lookups): Leg[] {
   const on = output.forwards.filter(forward => forward.enabled);
   const forwards = on.map((forward): Leg => {
     // A channel is no gateway of the plan's: nothing is known of it but that the output sends there.
-    const standing = { gatewayId: forward.channelId, gatewayThere: true, gatewayAccepts: true };
+    const standing = { gatewayId: forward.channelId, gatewayThere: true, gatewayAccepts: true, publishersOnly: false };
     const { result: reasons, decisions } = recording(() =>
       ProgrammeReasonsRule({ outputId, agentId, to: 'channel', ...standing })
     );

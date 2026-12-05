@@ -127,6 +127,7 @@ import type { OutputSetDeviceV1Input, OutputSetDeviceV1Output } from '../version
 import type { OutputUpdateV1Input, OutputUpdateV1Output } from '../versions/organisations.outputs.update-v1/flat-params.gen.js';
 import type { OutputUpdateV2Input, OutputUpdateV2Output } from '../versions/organisations.outputs.update-v2/flat-params.gen.js';
 import type { OutputUpdateRecorderV1Input, OutputUpdateRecorderV1Output } from '../versions/organisations.outputs.updateRecorder-v1/flat-params.gen.js';
+import type { DeliveryProposeV1Input, DeliveryProposeV1Output } from '../versions/organisations.plan.deliveries.propose-v1/flat-params.gen.js';
 import type { PlanGetV1Input, PlanGetV1Output } from '../versions/organisations.plan.get-v1/flat-params.gen.js';
 import type { PlanProposeV1Input, PlanProposeV1Output } from '../versions/organisations.plan.propose-v1/flat-params.gen.js';
 import type { ControlUpdateV1Input, ControlUpdateV1Output } from '../versions/organisations.shows.controls.update-v1/flat-params.gen.js';
@@ -1120,6 +1121,20 @@ export class Client extends ClientCore {
                         { in: 'body', key: 'publisherDeviceId' }
                     ]
                 }) }),
+            deliveries: {
+                propose: this.versioned('organisations.plan.deliveries.propose', { v1: operation<DeliveryProposeV1Output, DeliveryProposeV1Input>({
+                        method: 'POST',
+                        url: '/organisations/{id}/plan/proposals/deliveries',
+                        fields: [
+                            { in: 'path', key: 'id' },
+                            { in: 'body', key: 'streamId' },
+                            { in: 'body', key: 'exposureId' },
+                            { in: 'body', key: 'gatewayId' },
+                            { in: 'body', key: 'upstreamExposureId' },
+                            { in: 'body', key: 'publisherDeviceId' }
+                        ]
+                    }) })
+            },
             get: this.versioned('organisations.plan.get', { v1: operation<PlanGetV1Output, PlanGetV1Input>({
                     method: 'GET',
                     url: '/organisations/{id}/plan',

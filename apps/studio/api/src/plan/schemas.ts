@@ -52,7 +52,10 @@ export const REASON_CODES = [
   'gateway_missing',
   'gateway_accepts_nothing',
   'gateway_holds_another',
+  'gateway_takes_publishers_only',
+  'pinned_cannot_send',
   'feed_missing',
+  'feed_sends_nothing_on',
   'feed_not_running',
   'feed_carried_elsewhere',
   'publisher_needs_own_gateway',
@@ -64,13 +67,18 @@ export const ReasonSchema = z
     code: z
       .enum(REASON_CODES)
       .describe(
-        "Why the leg cannot run. `no_carrier`: nobody is placed to move it. `carrier_runs_no_gateway`: the agent pinned to it runs no gateway. `camera_off`: its camera is switched off. `gateway_missing`: its gateway is not there. `gateway_accepts_nothing`: its gateway is not published to. `gateway_holds_another`: its gateway holds one delivery at a time, and already holds another. `feed_missing`: what feeds it is not there. `feed_not_running`: what feeds it does not run. `feed_carried_elsewhere`: what feeds it is another device's to carry. `publisher_needs_own_gateway`: an agent takes what a publisher pushes only at the gateway it runs. `no_agent`: its output has no agent."
+        "Why the leg cannot run. `no_carrier`: nobody is placed to move it. `carrier_runs_no_gateway`: the agent pinned to it runs no gateway. `camera_off`: its camera is switched off. `gateway_missing`: its gateway is not there. `gateway_accepts_nothing`: its gateway is not published to. `gateway_holds_another`: its gateway holds one delivery at a time, and already holds another. `gateway_takes_publishers_only`: its gateway takes only what a publisher sends straight to it, so no camera's stream, no copy of another delivery, nothing a device is pinned to send, and no output's programme. `pinned_cannot_send`: the device pinned to send it is a camera, which sends nothing. `feed_missing`: what feeds it is not there. `feed_sends_nothing_on`: what feeds it is at a gateway nothing is sent on from. `feed_not_running`: what feeds it does not run. `feed_carried_elsewhere`: what feeds it is another device's to carry. `publisher_needs_own_gateway`: an agent takes what a publisher pushes only at the gateway it runs. `no_agent`: its output has no agent."
       ),
     about: z
       .string()
       .nullable()
       .describe(
         'The ID of what the reason is about (an agent, a camera, a gateway, a delivery or an output): null for none.'
+      ),
+    permanent: z
+      .boolean()
+      .describe(
+        'Whether the leg can never run as it is made: only changing or removing the delivery, or what it names, would let it. A write that would make such a leg is refused. False for what may yet change with nothing rewritten, such as a camera switched off or an agent that is not active.'
       )
   })
   .meta({ id: 'PlanReason' });
@@ -254,6 +262,15 @@ export const ProposedDeliverySchema = z
 /** A delivery a stream would be made with. */
 export type ProposedDelivery = z.output<typeof ProposedDeliverySchema>;
 
+export const RefusalSchema = z
+  .enum(['invalid_reference', 'unsupported_delivery', 'in_use'])
+  .nullable()
+  .describe(
+    'How a write that would make the leg is refused: `invalid_reference` for something it names that is not there or cannot be what it is named as, `unsupported_delivery` for a delivery its gateway has no place for, `in_use` for a gateway that already holds another. Null for one that may be made.'
+  );
+/** How a write is refused, if it is. */
+export type Refusal = z.output<typeof RefusalSchema>;
+
 export const StreamProposalSchema = z
   .object({
     deliveries: z.array(ProposedDeliverySchema).describe('The deliveries, in the order they would be made.'),
@@ -261,8 +278,22 @@ export const StreamProposalSchema = z
       .array(LegSchema)
       .describe(
         "The plan's leg into each, were the stream made: each named by its gateway's ID, as it has no delivery yet."
-      )
+      ),
+    refusal: RefusalSchema.describe(
+      'How making the stream would be refused, for the first of its deliveries that could never run: null when it may be made.'
+    )
   })
   .meta({ id: 'PlanStreamProposal' });
+export const DeliveryProposalSchema = z
+  .object({
+    leg: LegSchema.describe(
+      'The plan’s leg into the delivery, were it made or changed as asked: named `proposed` for one not made yet.'
+    ),
+    refusal: RefusalSchema
+  })
+  .meta({ id: 'PlanDeliveryProposal' });
+/** How the plan would move one delivery, made or changed as asked, and whether the write would be refused. */
+export type DeliveryProposal = z.output<typeof DeliveryProposalSchema>;
+
 /** What is proposed, and the plan's leg into each delivery of it, each named by its gateway's ID. */
 export type StreamProposal = z.output<typeof StreamProposalSchema>;

@@ -110,6 +110,8 @@ export interface OutputFact {
 export interface Facts {
   organisationId: string;
   agents: AgentFact[];
+  /** The organisation's cameras, by device ID: a camera sends nothing, so one pinned to a delivery cannot send it. */
+  cameraIds: string[];
   gateways: GatewayFact[];
   streams: StreamFact[];
   outputs: OutputFact[];

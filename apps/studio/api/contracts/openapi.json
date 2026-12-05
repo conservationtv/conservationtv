@@ -3630,7 +3630,10 @@
                           "gateway_missing",
                           "gateway_accepts_nothing",
                           "gateway_holds_another",
+                          "gateway_takes_publishers_only",
+                          "pinned_cannot_send",
                           "feed_missing",
+                          "feed_sends_nothing_on",
                           "feed_not_running",
                           "feed_carried_elsewhere",
                           "publisher_needs_own_gateway",
@@ -3646,11 +3649,15 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "permanent": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
                       "code",
-                      "about"
+                      "about",
+                      "permanent"
                     ]
                   }
                 },
@@ -3724,6 +3731,260 @@
           "organisationId",
           "revision",
           "legs"
+        ]
+      },
+      "Delivery": {
+        "type": "object",
+        "properties": {
+          "leg": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "signal": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "stream",
+                      "programme"
+                    ]
+                  },
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id"
+                ]
+              },
+              "from": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "camera",
+                      "publisher",
+                      "delivery",
+                      "programme"
+                    ]
+                  },
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id"
+                ]
+              },
+              "gatewayId": {
+                "type": "string"
+              },
+              "carrier": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "device",
+                          "external",
+                          "agent"
+                        ]
+                      },
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "id"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "hostAgentId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "held": {
+                "type": "boolean"
+              },
+              "accepts": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "moq",
+                    "rtsp",
+                    "rtmp",
+                    "webrtc",
+                    "rtsps",
+                    "rtmps",
+                    "srt",
+                    "srtla",
+                    "rist",
+                    "hls"
+                  ]
+                }
+              },
+              "runs": {
+                "type": "boolean"
+              },
+              "reasons": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "no_carrier",
+                        "carrier_runs_no_gateway",
+                        "camera_off",
+                        "gateway_missing",
+                        "gateway_accepts_nothing",
+                        "gateway_holds_another",
+                        "gateway_takes_publishers_only",
+                        "pinned_cannot_send",
+                        "feed_missing",
+                        "feed_sends_nothing_on",
+                        "feed_not_running",
+                        "feed_carried_elsewhere",
+                        "publisher_needs_own_gateway",
+                        "no_agent"
+                      ]
+                    },
+                    "about": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "permanent": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "about",
+                    "permanent"
+                  ]
+                }
+              },
+              "observer": {
+                "type": "object",
+                "properties": {
+                  "means": {
+                    "type": "string",
+                    "enum": [
+                      "stats",
+                      "hostAgent",
+                      "statsPage",
+                      "none",
+                      "carrier"
+                    ]
+                  },
+                  "agentId": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "means",
+                  "agentId"
+                ]
+              },
+              "decisions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "rule": {
+                      "type": "string"
+                    },
+                    "outcome": {}
+                  },
+                  "required": [
+                    "rule",
+                    "outcome"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "id",
+              "signal",
+              "from",
+              "gatewayId",
+              "carrier",
+              "hostAgentId",
+              "held",
+              "accepts",
+              "runs",
+              "reasons",
+              "observer",
+              "decisions"
+            ]
+          },
+          "refusal": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "in_use",
+                  "invalid_reference",
+                  "unsupported_delivery"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "leg",
+          "refusal"
         ]
       },
       "Rule": {
@@ -16813,7 +17074,7 @@
         "operationId": "organisations.plan.propose",
         "x-operation-version": 1,
         "summary": "Propose a stream",
-        "description": "Members: what a stream would be made with, were it made now, and how the plan would move it. Nothing is written. Given where it would come from (`sourceDeviceId`, a camera, or null for one published to) and the gateways it would go to, `deliveries` is what `organisations.streams.create` makes for the same ask, in the order it makes them: a delivery at a gateway an agent of the organisation runs on a network is fed by the stream's origin; any other is fed by the first of those, if there is one, which that gateway's agent sends on, and otherwise by the origin, a camera's pinned to the active agent of the camera's network, the only device placed to pull it. A gateway that holds one signal is fed by the origin and never pinned. `publisherDeviceId` is pinned to the deliveries a published stream's origin feeds, but one at a gateway that holds one signal. `legs` is the plan's leg into each (`organisations.plan.get`), each named by its gateway's ID: who would carry and watch it, or why it could not run.",
+        "description": "Members: what a stream would be made with, were it made now, and how the plan would move it. Nothing is written. Given where it would come from (`sourceDeviceId`, a camera, or null for one published to) and the gateways it would go to, `deliveries` is what `organisations.streams.create` makes for the same ask, in the order it makes them: a delivery at a gateway an agent of the organisation runs on a network is fed by the stream's origin; any other is fed by the first of those, if there is one, which that gateway's agent sends on, and otherwise by the origin, a camera's pinned to the active agent of the camera's network, the only device placed to pull it. A gateway that holds one signal is fed by the origin and never pinned. `publisherDeviceId` is pinned to the deliveries a published stream's origin feeds, but one at a gateway that holds one signal. `legs` is the plan's leg into each (`organisations.plan.get`), each named by its gateway's ID: who would carry and watch it, or why it could not run. `refusal` is how `organisations.streams.create` would refuse the same ask, for the first delivery with a permanent reason against it: null when the stream would be made.",
         "responses": {
           "200": {
             "description": "The proposal",
@@ -16998,7 +17259,10 @@
                                     "gateway_missing",
                                     "gateway_accepts_nothing",
                                     "gateway_holds_another",
+                                    "gateway_takes_publishers_only",
+                                    "pinned_cannot_send",
                                     "feed_missing",
+                                    "feed_sends_nothing_on",
                                     "feed_not_running",
                                     "feed_carried_elsewhere",
                                     "publisher_needs_own_gateway",
@@ -17014,11 +17278,15 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "permanent": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
                                 "code",
-                                "about"
+                                "about",
+                                "permanent"
                               ]
                             }
                           },
@@ -17083,11 +17351,27 @@
                           "decisions"
                         ]
                       }
+                    },
+                    "refusal": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "in_use",
+                            "invalid_reference",
+                            "unsupported_delivery"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
                     "deliveries",
-                    "legs"
+                    "legs",
+                    "refusal"
                   ]
                 }
               }
@@ -17215,6 +17499,173 @@
                     ]
                   }
                 },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "x-operation-versions": [
+          1
+        ]
+      }
+    },
+    "/organisations/{id}/plan/proposals/deliveries": {
+      "post": {
+        "operationId": "organisations.plan.deliveries.propose",
+        "x-operation-version": 1,
+        "summary": "Propose a delivery",
+        "description": "Members: how the plan would move one delivery of a stream, were it made (`exposureId` null) or changed in what feeds it and who is pinned to it, beside everything the organisation has. Nothing is written. `leg` is the plan's leg into it (`organisations.plan.get`), named `proposed` for one not made yet: who would send it and report on it, or each reason it could not run, each `permanent` or not. `refusal` is how `organisations.streams.exposures.create` or `update` would refuse the same ask (`delivery.refusal`, `plan.rules.list`), null when it would be made: a write is refused for a permanent reason alone, by the rules this is answered by, so what is shown here is what the write does. An upstream that would lead back to the exposure is refused by the write alone (`exposure_cycle`).",
+        "responses": {
+          "200": {
+            "description": "The proposal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Delivery"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session was presented",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or is not visible to this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The selected operation version is not served",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "required": true,
+            "description": "The organisation."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "streamId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "description": "The stream the delivery is of."
+                  },
+                  "exposureId": {
+                    "default": null,
+                    "description": "The exposure to change: null for one to make.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "gatewayId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "conservationtv"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
+                    ],
+                    "description": "The gateway a new delivery would go to. An exposure that is there stays at the gateway it was made at."
+                  },
+                  "upstreamExposureId": {
+                    "default": null,
+                    "description": "The exposure of the same stream it would be fed by: null for the stream’s source.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "publisherDeviceId": {
+                    "default": null,
+                    "description": "The device that would be pinned to send it: null for whoever the plan chooses.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "streamId",
+                  "gatewayId"
+                ],
                 "additionalProperties": false
               }
             }
@@ -53466,7 +53917,10 @@
                               "gateway_missing",
                               "gateway_accepts_nothing",
                               "gateway_holds_another",
+                              "gateway_takes_publishers_only",
+                              "pinned_cannot_send",
                               "feed_missing",
+                              "feed_sends_nothing_on",
                               "feed_not_running",
                               "feed_carried_elsewhere",
                               "publisher_needs_own_gateway",
@@ -53482,11 +53936,15 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "permanent": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
                           "code",
-                          "about"
+                          "about",
+                          "permanent"
                         ]
                       }
                     },
@@ -53551,11 +54009,27 @@
                     "decisions"
                   ]
                 }
+              },
+              "refusal": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "in_use",
+                      "invalid_reference",
+                      "unsupported_delivery"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
               "deliveries",
-              "legs"
+              "legs",
+              "refusal"
             ]
           }
         }
@@ -53566,7 +54040,7 @@
             "operationId": "organisations.plan.propose",
             "x-operation-version": 1,
             "summary": "Propose a stream",
-            "description": "Members: what a stream would be made with, were it made now, and how the plan would move it. Nothing is written. Given where it would come from (`sourceDeviceId`, a camera, or null for one published to) and the gateways it would go to, `deliveries` is what `organisations.streams.create` makes for the same ask, in the order it makes them: a delivery at a gateway an agent of the organisation runs on a network is fed by the stream's origin; any other is fed by the first of those, if there is one, which that gateway's agent sends on, and otherwise by the origin, a camera's pinned to the active agent of the camera's network, the only device placed to pull it. A gateway that holds one signal is fed by the origin and never pinned. `publisherDeviceId` is pinned to the deliveries a published stream's origin feeds, but one at a gateway that holds one signal. `legs` is the plan's leg into each (`organisations.plan.get`), each named by its gateway's ID: who would carry and watch it, or why it could not run.",
+            "description": "Members: what a stream would be made with, were it made now, and how the plan would move it. Nothing is written. Given where it would come from (`sourceDeviceId`, a camera, or null for one published to) and the gateways it would go to, `deliveries` is what `organisations.streams.create` makes for the same ask, in the order it makes them: a delivery at a gateway an agent of the organisation runs on a network is fed by the stream's origin; any other is fed by the first of those, if there is one, which that gateway's agent sends on, and otherwise by the origin, a camera's pinned to the active agent of the camera's network, the only device placed to pull it. A gateway that holds one signal is fed by the origin and never pinned. `publisherDeviceId` is pinned to the deliveries a published stream's origin feeds, but one at a gateway that holds one signal. `legs` is the plan's leg into each (`organisations.plan.get`), each named by its gateway's ID: who would carry and watch it, or why it could not run. `refusal` is how `organisations.streams.create` would refuse the same ask, for the first delivery with a permanent reason against it: null when the stream would be made.",
             "responses": {
               "200": {
                 "description": "The proposal",
@@ -53710,6 +54184,475 @@
                         ]
                       }
                     },
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "Delivery": {
+            "type": "object",
+            "properties": {
+              "leg": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "signal": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "stream",
+                          "programme"
+                        ]
+                      },
+                      "id": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "id"
+                    ]
+                  },
+                  "from": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "camera",
+                          "publisher",
+                          "delivery",
+                          "programme"
+                        ]
+                      },
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "id"
+                    ]
+                  },
+                  "gatewayId": {
+                    "type": "string"
+                  },
+                  "carrier": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "device",
+                              "external",
+                              "agent"
+                            ]
+                          },
+                          "id": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "id"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "hostAgentId": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "held": {
+                    "type": "boolean"
+                  },
+                  "accepts": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "moq",
+                        "rtsp",
+                        "rtmp",
+                        "webrtc",
+                        "rtsps",
+                        "rtmps",
+                        "srt",
+                        "srtla",
+                        "rist",
+                        "hls"
+                      ]
+                    }
+                  },
+                  "runs": {
+                    "type": "boolean"
+                  },
+                  "reasons": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "no_carrier",
+                            "carrier_runs_no_gateway",
+                            "camera_off",
+                            "gateway_missing",
+                            "gateway_accepts_nothing",
+                            "gateway_holds_another",
+                            "gateway_takes_publishers_only",
+                            "pinned_cannot_send",
+                            "feed_missing",
+                            "feed_sends_nothing_on",
+                            "feed_not_running",
+                            "feed_carried_elsewhere",
+                            "publisher_needs_own_gateway",
+                            "no_agent"
+                          ]
+                        },
+                        "about": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "permanent": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "about",
+                        "permanent"
+                      ]
+                    }
+                  },
+                  "observer": {
+                    "type": "object",
+                    "properties": {
+                      "means": {
+                        "type": "string",
+                        "enum": [
+                          "stats",
+                          "hostAgent",
+                          "statsPage",
+                          "none",
+                          "carrier"
+                        ]
+                      },
+                      "agentId": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "means",
+                      "agentId"
+                    ]
+                  },
+                  "decisions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "rule": {
+                          "type": "string"
+                        },
+                        "outcome": {}
+                      },
+                      "required": [
+                        "rule",
+                        "outcome"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "signal",
+                  "from",
+                  "gatewayId",
+                  "carrier",
+                  "hostAgentId",
+                  "held",
+                  "accepts",
+                  "runs",
+                  "reasons",
+                  "observer",
+                  "decisions"
+                ]
+              },
+              "refusal": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "in_use",
+                      "invalid_reference",
+                      "unsupported_delivery"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "leg",
+              "refusal"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/organisations/{id}/plan/proposals/deliveries": {
+          "post": {
+            "operationId": "organisations.plan.deliveries.propose",
+            "x-operation-version": 1,
+            "summary": "Propose a delivery",
+            "description": "Members: how the plan would move one delivery of a stream, were it made (`exposureId` null) or changed in what feeds it and who is pinned to it, beside everything the organisation has. Nothing is written. `leg` is the plan's leg into it (`organisations.plan.get`), named `proposed` for one not made yet: who would send it and report on it, or each reason it could not run, each `permanent` or not. `refusal` is how `organisations.streams.exposures.create` or `update` would refuse the same ask (`delivery.refusal`, `plan.rules.list`), null when it would be made: a write is refused for a permanent reason alone, by the rules this is answered by, so what is shown here is what the write does. An upstream that would lead back to the exposure is refused by the write alone (`exposure_cycle`).",
+            "responses": {
+              "200": {
+                "description": "The proposal",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Delivery"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "No signed-in session was presented",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "404": {
+                "description": "The resource does not exist or is not visible to this account",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "The database is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "path",
+                "name": "id",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The organisation."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "1"
+                }
+              }
+            ],
+            "requestBody": {
+              "required": true,
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "streamId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "description": "The stream the delivery is of."
+                      },
+                      "exposureId": {
+                        "default": null,
+                        "description": "The exposure to change: null for one to make.",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "gatewayId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "conservationtv"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          }
+                        ],
+                        "description": "The gateway a new delivery would go to. An exposure that is there stays at the gateway it was made at."
+                      },
+                      "upstreamExposureId": {
+                        "default": null,
+                        "description": "The exposure of the same stream it would be fed by: null for the stream’s source.",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "publisherDeviceId": {
+                        "default": null,
+                        "description": "The device that would be pinned to send it: null for whoever the plan chooses.",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "streamId",
+                      "gatewayId"
+                    ],
                     "additionalProperties": false
                   }
                 }
@@ -54266,7 +55209,10 @@
                               "gateway_missing",
                               "gateway_accepts_nothing",
                               "gateway_holds_another",
+                              "gateway_takes_publishers_only",
+                              "pinned_cannot_send",
                               "feed_missing",
+                              "feed_sends_nothing_on",
                               "feed_not_running",
                               "feed_carried_elsewhere",
                               "publisher_needs_own_gateway",
@@ -54282,11 +55228,15 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "permanent": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
                           "code",
-                          "about"
+                          "about",
+                          "permanent"
                         ]
                       }
                     },

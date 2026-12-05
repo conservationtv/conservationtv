@@ -929,13 +929,17 @@ export const PlanSchema = z.object({
                 'gateway_missing',
                 'gateway_accepts_nothing',
                 'gateway_holds_another',
+                'gateway_takes_publishers_only',
+                'pinned_cannot_send',
                 'feed_missing',
+                'feed_sends_nothing_on',
                 'feed_not_running',
                 'feed_carried_elsewhere',
                 'publisher_needs_own_gateway',
                 'no_agent'
             ]),
-            about: z.string().nullable()
+            about: z.string().nullable(),
+            permanent: z.boolean()
         })),
         observer: z.object({
             means: z.enum([
@@ -952,6 +956,88 @@ export const PlanSchema = z.object({
             outcome: z.unknown()
         }))
     }))
+});
+
+export const DeliverySchema = z.object({
+    leg: z.object({
+        id: z.string(),
+        signal: z.object({
+            kind: z.enum(['stream', 'programme']),
+            id: z.string()
+        }),
+        from: z.object({
+            kind: z.enum([
+                'camera',
+                'publisher',
+                'delivery',
+                'programme'
+            ]),
+            id: z.string().nullable()
+        }),
+        gatewayId: z.string(),
+        carrier: z.object({
+            kind: z.enum([
+                'device',
+                'external',
+                'agent'
+            ]),
+            id: z.string().nullable()
+        }).nullable(),
+        hostAgentId: z.string().nullable(),
+        held: z.boolean(),
+        accepts: z.array(z.enum([
+            'moq',
+            'rtsp',
+            'rtmp',
+            'webrtc',
+            'rtsps',
+            'rtmps',
+            'srt',
+            'srtla',
+            'rist',
+            'hls'
+        ])),
+        runs: z.boolean(),
+        reasons: z.array(z.object({
+            code: z.enum([
+                'no_carrier',
+                'carrier_runs_no_gateway',
+                'camera_off',
+                'gateway_missing',
+                'gateway_accepts_nothing',
+                'gateway_holds_another',
+                'gateway_takes_publishers_only',
+                'pinned_cannot_send',
+                'feed_missing',
+                'feed_sends_nothing_on',
+                'feed_not_running',
+                'feed_carried_elsewhere',
+                'publisher_needs_own_gateway',
+                'no_agent'
+            ]),
+            about: z.string().nullable(),
+            permanent: z.boolean()
+        })),
+        observer: z.object({
+            means: z.enum([
+                'stats',
+                'hostAgent',
+                'statsPage',
+                'none',
+                'carrier'
+            ]),
+            agentId: z.string().nullable()
+        }),
+        decisions: z.array(z.object({
+            rule: z.string(),
+            outcome: z.unknown()
+        }))
+    }),
+    refusal: z.enum([
+        'in_use',
+        'invalid_reference',
+        'unsupported_delivery'
+    ]).nullable()
 });
 
 export const RuleSchema = z.object({
@@ -3434,13 +3520,17 @@ export const PostOrganisationsByIdPlanProposalsResponseSchema = z.object({
                 'gateway_missing',
                 'gateway_accepts_nothing',
                 'gateway_holds_another',
+                'gateway_takes_publishers_only',
+                'pinned_cannot_send',
                 'feed_missing',
+                'feed_sends_nothing_on',
                 'feed_not_running',
                 'feed_carried_elsewhere',
                 'publisher_needs_own_gateway',
                 'no_agent'
             ]),
-            about: z.string().nullable()
+            about: z.string().nullable(),
+            permanent: z.boolean()
         })),
         observer: z.object({
             means: z.enum([
@@ -3456,10 +3546,39 @@ export const PostOrganisationsByIdPlanProposalsResponseSchema = z.object({
             rule: z.string(),
             outcome: z.unknown()
         }))
-    }))
+    })),
+    refusal: z.enum([
+        'in_use',
+        'invalid_reference',
+        'unsupported_delivery'
+    ]).nullable()
 }).register(z.globalRegistry, {
     description: 'The proposal'
 });
+
+export const PostOrganisationsByIdPlanProposalsDeliveriesBodySchema = z.object({
+    streamId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The stream the delivery is of.'
+    }),
+    exposureId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish().default(null),
+    gatewayId: z.union([
+        z.enum(['conservationtv']),
+        z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+    ]),
+    upstreamExposureId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish().default(null),
+    publisherDeviceId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish().default(null)
+});
+
+export const PostOrganisationsByIdPlanProposalsDeliveriesPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    })
+});
+
+/**
+ * The proposal
+ */
+export const PostOrganisationsByIdPlanProposalsDeliveriesResponseSchema = DeliverySchema;
 
 export const GetOrganisationsByIdPlanPathSchema = z.object({
     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {

@@ -77,7 +77,8 @@ export function factsOf(world: World, organisationId: string): Facts {
       .sort(oldestFirst)
       .map(({ id, channelId, enabled: on }) => ({ id, channelId, enabled: on }))
   }));
-  return { organisationId, agents, gateways: [builtin, ...own], streams, outputs };
+  const cameraIds = world.cameras.map(camera => camera.id).sort();
+  return { organisationId, agents, cameraIds, gateways: [builtin, ...own], streams, outputs };
 }
 
 /** The organisation's plan, as `organisations.plan.get` answers it. */

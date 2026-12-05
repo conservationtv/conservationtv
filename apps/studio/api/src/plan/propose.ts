@@ -1,9 +1,9 @@
 import { isOnSite, type DeliveryFact, type Facts, type GatewayFact, type Origin, type StreamFact } from './facts.ts';
-import { legsOf, plan } from './plan.ts';
-import { DeliveryDefaultsRule } from './rules.ts';
-import type { ProposedDelivery, StreamProposal } from './schemas.ts';
+import { legInto, legsOf, plan } from './plan.ts';
+import { DeliveryDefaultsRule, RefusalRule } from './rules.ts';
+import type { DeliveryProposal, ProposedDelivery, StreamProposal } from './schemas.ts';
 
-export type { ProposedDelivery, StreamProposal };
+export type { DeliveryProposal, ProposedDelivery, StreamProposal };
 
 // What a stream's deliveries would be, before any is made: the one place that says what feeds a new delivery and who
 // is pinned to it when nobody chose. Pure, from the facts and what is asked for, so the page that offers a new stream
@@ -77,5 +77,51 @@ export function proposeStream(facts: Facts, ask: StreamProposalAsk): StreamPropo
   const deliveries = proposeDeliveries(facts, ask);
   const stream = proposedStream(ask.origin, deliveries);
   const planned = plan({ ...facts, streams: [...facts.streams, stream] });
-  return { deliveries, legs: legsOf(planned, { kind: 'stream', id: PROPOSED_STREAM_ID }) };
+  const legs = legsOf(planned, { kind: 'stream', id: PROPOSED_STREAM_ID });
+  // Deliveries are made in order, so the first that would be refused is how making the stream is.
+  const refusals = legs.map(leg => RefusalRule({ reasons: leg.reasons }));
+  return { deliveries, legs, refusal: refusals.find(refusal => refusal !== null) ?? null };
+}
+
+/** One delivery of a stream that is there, to be made, or changed in what feeds it and who is pinned to it. */
+export interface DeliveryAsk {
+  streamId: string;
+  /** The delivery to change: null for one to make. */
+  deliveryId: string | null;
+  /** The gateway a new delivery goes to. One that is there stays at the gateway it was made at. */
+  gatewayId: string;
+  feedDeliveryId: string | null;
+  pinnedDeviceId: string | null;
+}
+
+/** The ID a delivery that is not made yet is planned under. */
+export const PROPOSED_DELIVERY_ID = 'proposed';
+
+/** The stream's deliveries with the one asked for made last, or changed where it stands. */
+function withDelivery(stream: StreamFact, ask: DeliveryAsk): DeliveryFact[] {
+  const { feedDeliveryId, pinnedDeviceId } = ask;
+  if (ask.deliveryId === null) {
+    return [
+      ...stream.deliveries,
+      { id: PROPOSED_DELIVERY_ID, gatewayId: ask.gatewayId, feedDeliveryId, pinnedDeviceId }
+    ];
+  }
+  return stream.deliveries.map(delivery =>
+    delivery.id === ask.deliveryId ? { ...delivery, feedDeliveryId, pinnedDeviceId } : delivery
+  );
+}
+
+/**
+ * How the plan would move one delivery were it made, or changed, as asked, beside everything the organisation has,
+ * and how the write would be refused (`delivery.refusal`): what `checkPlanned` (src/topology/exposures.ts) decides
+ * after the write, decided before it. Undefined for a stream, or a delivery to change, that is not there.
+ */
+export function proposeDelivery(facts: Facts, ask: DeliveryAsk): DeliveryProposal | undefined {
+  const stream = facts.streams.find(candidate => candidate.id === ask.streamId);
+  if (stream === undefined) return undefined;
+  const changed = { ...stream, deliveries: withDelivery(stream, ask) };
+  const streams = facts.streams.map(candidate => (candidate.id === stream.id ? changed : candidate));
+  const leg = legInto(plan({ ...facts, streams }), ask.deliveryId ?? PROPOSED_DELIVERY_ID);
+  if (leg === undefined) return undefined;
+  return { leg, refusal: RefusalRule({ reasons: leg.reasons }) };
 }
