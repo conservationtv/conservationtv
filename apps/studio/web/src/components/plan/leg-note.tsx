@@ -11,15 +11,15 @@ export interface LegNoteProps {
 }
 
 /**
- * What the plan says of one delivery, under its row: who carries it and who watches it, or, for one the topology
+ * What the plan says of one delivery, under its row: who moves it, from what and to which gateway, and who reports its health, or, for one the topology
  * stops, each reason why. Nothing here is observed: how it is doing is its status, beside its name.
  */
 export const LegNote: FC<LegNoteProps> = ({ leg, names }) => {
   if (leg === undefined) return null;
   if (leg.runs) {
     return (
-      <p className="text-custom-12 text-muted-foreground first-letter:uppercase">
-        {carrierText(leg, names)} · {observerText(leg, names)}
+      <p className="text-custom-12 text-muted-foreground">
+        {carrierText(leg, names)} {observerText(leg, names)}
       </p>
     );
   }

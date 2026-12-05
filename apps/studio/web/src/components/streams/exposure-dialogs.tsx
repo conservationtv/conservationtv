@@ -281,7 +281,7 @@ interface FedByFieldProps {
 /** What feeds a delivery: the stream's source, or another of its deliveries. */
 const FedByField: FC<FedByFieldProps> = ({ field, choices, feeders }) => {
   return (
-    <SelectField field={field} label="Fed by">
+    <SelectField field={field} label="Takes the stream from">
       <NativeSelectOption value="">{choices.sourceName ?? 'Its publisher'} (the source)</NativeSelectOption>
       {feeders.map(feeder => (
         <NativeSelectOption key={feeder.id} value={feeder.id}>

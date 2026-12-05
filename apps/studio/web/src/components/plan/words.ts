@@ -1,6 +1,6 @@
 import type { Leg, LegReason } from '@/queries/plan';
 
-// The plan in words (queries/plan.ts): who carries a leg, who watches it, and why one that cannot run cannot. One
+// The plan in words (queries/plan.ts): who moves a leg, from what and to which gateway, who reports its health, and why one that cannot run cannot. One
 // sentence for each reason the API names, so every page says the same thing of the same leg.
 
 /** What the plan's IDs are called: devices, gateways and deliveries (named for their gateways), by ID. */
@@ -12,15 +12,15 @@ const nameOf = (names: PlanNames, id: string | null, fallback: string) =>
 /** Why a leg cannot run, as a sentence. */
 export function reasonText({ code, about }: LegReason, names: PlanNames): string {
   const sentences = {
-    no_carrier: 'Nothing is placed to send it here: pin an agent that can reach both ends.',
+    no_carrier: 'Nothing is placed to send it to this gateway: pin an agent that can reach both ends.',
     carrier_runs_no_gateway: `${nameOf(names, about, 'The pinned agent')} runs no gateway, so it has nothing to send from.`,
     camera_off: `${nameOf(names, about, 'Its camera')} is switched off.`,
     gateway_missing: 'Its gateway is no longer there.',
     gateway_accepts_nothing: `${nameOf(names, about, 'Its gateway')} is not published to.`,
     gateway_holds_another: `${nameOf(names, about, 'Its gateway')} holds one stream at a time, and already has another.`,
-    feed_missing: 'The delivery that feeds it is no longer there.',
-    feed_not_running: `What feeds it (${nameOf(names, about, 'another delivery')}) does not run.`,
-    feed_carried_elsewhere: `What feeds it (${nameOf(names, about, 'another delivery')}) is carried by another device, which this agent cannot read from.`,
+    feed_missing: 'The delivery it takes the stream from is no longer there.',
+    feed_not_running: `The delivery it takes the stream from (${nameOf(names, about, 'another delivery')}) does not run.`,
+    feed_carried_elsewhere: `The delivery it takes the stream from (${nameOf(names, about, 'another delivery')}) is sent by another device, which this agent cannot read from.`,
     publisher_needs_own_gateway:
       'An agent takes what is published to this stream only at the gateway it runs: publish to it there, or straight to this gateway.',
     no_agent: `${nameOf(names, about, 'Its output')} has no agent to make its programme.`
@@ -28,21 +28,58 @@ export function reasonText({ code, about }: LegReason, names: PlanNames): string
   return sentences[code];
 }
 
-/** Who moves a leg, as a clause: "sent by Hide agent". */
-export function carrierText(leg: Leg, names: PlanNames): string {
-  if (leg.carrier === null) return 'nobody is placed to send it';
-  if (leg.carrier.kind === 'external') return 'published from outside the organisation';
-  const name = nameOf(names, leg.carrier.id, 'a device that is no longer there');
-  if (leg.held) return `held by ${name}`;
-  return leg.carrier.kind === 'agent' ? `sent by ${name}` : `sent by ${name}, pinned to it`;
+/** What a leg starts from, by name: a camera, another delivery's gateway, or an output. */
+const sourceName = (leg: Leg, names: PlanNames) => {
+  const fallbacks = {
+    camera: 'its camera',
+    delivery: 'another gateway',
+    programme: 'its output',
+    publisher: 'its publisher'
+  } satisfies Record<Leg['from']['kind'], string>;
+  return nameOf(names, leg.from.id, fallbacks[leg.from.kind]);
+};
+
+/** What an agent does to serve a leg at the gateway it runs, each end named. */
+function servedText(leg: Leg, agent: string, gateway: string, names: PlanNames): string {
+  const source = sourceName(leg, names);
+  const sentences = {
+    camera: `${agent} pulls it from ${source} and serves it at ${gateway}.`,
+    delivery: `${agent} takes it from ${source} and serves it at ${gateway}.`,
+    programme: `${agent} serves ${source}’s programme at ${gateway}.`,
+    publisher: `${agent} serves at ${gateway} what is published to it.`
+  } satisfies Record<Leg['from']['kind'], string>;
+  return sentences[leg.from.kind];
 }
 
-/** Who reports whether a leg arrives, as a clause. */
+/** What a device does to send a leg on to a gateway someone else runs, each end named. */
+function sentText(leg: Leg, sender: string, gateway: string, names: PlanNames): string {
+  const source = sourceName(leg, names);
+  const sentences = {
+    camera: `${sender} sends it from ${source} to ${gateway}.`,
+    delivery: `${sender} sends it from ${source} to ${gateway}.`,
+    programme: `${sender} sends ${source}’s programme to ${gateway}.`,
+    publisher: `${sender} publishes it to ${gateway}.`
+  } satisfies Record<Leg['from']['kind'], string>;
+  return sentences[leg.from.kind];
+}
+
+/** Who moves a leg, from what and to which gateway, as a sentence: "Local agent sends it from A to B." */
+export function carrierText(leg: Leg, names: PlanNames): string {
+  const gateway = nameOf(names, leg.gatewayId, 'its gateway');
+  if (leg.carrier === null) return `Nobody is placed to send it to ${gateway}.`;
+  if (leg.carrier.kind === 'external') return `Whoever goes live publishes it straight to ${gateway}.`;
+  const name = nameOf(names, leg.carrier.id, 'A device that is no longer there');
+  if (leg.held) return servedText(leg, name, gateway, names);
+  const sent = sentText(leg, name, gateway, names);
+  return leg.carrier.kind === 'agent' ? sent : `${sent} It is pinned to ${name}.`;
+}
+
+/** Who reports a leg's health, as a sentence. */
 export function observerText(leg: Leg, names: PlanNames): string {
   const { means, agentId } = leg.observer;
-  if (means === 'none' || agentId === null) return 'nothing reports on it';
+  if (means === 'none' || agentId === null) return 'Nothing reports its health.';
   const name = nameOf(names, agentId, 'an agent');
-  if (means === 'stats') return `watched by ${name}, from the relays’ stats`;
-  if (means === 'statsPage') return `watched by ${name}, from the relay’s stats page`;
-  return `watched by ${name}`;
+  if (means === 'stats') return `Health reported by ${name}, from the relays’ stats.`;
+  if (means === 'statsPage') return `Health reported by ${name}, from the relay’s stats page.`;
+  return `Health reported by ${name}.`;
 }

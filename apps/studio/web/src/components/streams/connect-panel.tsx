@@ -113,7 +113,6 @@ const ConnectDelivery: FC<ConnectDeliveryProps> = ({ streamId, delivery, leg, na
             {delivery.name}
             <StatusLabel status={delivery.status}>{statusLabels[delivery.status]}</StatusLabel>
           </ItemTitle>
-          <ItemDescription>Fed by {delivery.fedBy}</ItemDescription>
           <LegNote leg={leg} names={names} />
         </ItemContent>
       </div>

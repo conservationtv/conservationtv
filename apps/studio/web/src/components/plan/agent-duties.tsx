@@ -19,7 +19,7 @@ import { planQueryOptions, type AgentDuty, type Plan } from '@/queries/plan';
 import { streamListQueryOptions } from '@/queries/streams';
 
 // What an agent is doing, as the plan says (`organisations.plan.get`, `agents`): for each delivery that is its
-// business, whether it holds it at the gateway it runs or sends it on, and what it takes it from. The plan's own
+// business, whether it serves it at the gateway it runs or sends it on, and what it takes it from. The plan's own
 // words: nothing here names the software the agent runs to do it.
 
 export interface AgentDutiesProps {
@@ -37,12 +37,19 @@ function dutyNamesOf(plan: Plan, streams: Stream[], devices: ReadonlyMap<string,
   return new Map([...devices, ...gateways, ...deliveries, ...streams.map(stream => [stream.id, stream.name] as const)]);
 }
 
-/** What a duty takes the stream from, as a clause. */
-function sourceText({ source }: AgentDuty, names: DutyNames): string {
-  if (source.kind === 'publisher') return 'from whoever publishes it';
-  const name = source.id === null ? undefined : names.get(source.id);
-  if (source.kind === 'camera') return `from ${name ?? 'its camera'}`;
-  return `from what it has at ${name ?? 'another gateway'}`;
+/** What a duty is, as a sentence that names each end: what the stream is taken from, and the gateway it goes to. */
+function dutyText(duty: AgentDuty, names: DutyNames): string {
+  const gateway = names.get(duty.gatewayId) ?? 'a gateway';
+  const held = duty.does === 'hold';
+  if (duty.source.kind === 'publisher') {
+    return held ? `Serves at ${gateway} what is published to it` : `Sends what is published to it on to ${gateway}`;
+  }
+  const fallback = duty.source.kind === 'camera' ? 'its camera' : 'another gateway';
+  const source = (duty.source.id === null ? undefined : names.get(duty.source.id)) ?? fallback;
+  if (!held) return `Sends it from ${source} to ${gateway}`;
+  return duty.source.kind === 'camera'
+    ? `Pulls it from ${source} and serves it at ${gateway}`
+    : `Takes it from ${source} and serves it at ${gateway}`;
 }
 
 /** The agent's duties, each as a row that leads to its stream. */
@@ -62,11 +69,11 @@ export const AgentDuties: FC<AgentDutiesProps> = ({ agentId }) => {
     return (
       <Empty className="border">
         <EmptyHeader>
-          <EmptyTitle>Nothing to hold or send</EmptyTitle>
+          <EmptyTitle>Nothing to serve or send</EmptyTitle>
           <EmptyDescription>
             {mine?.gatewayId
-              ? 'No delivery that runs is this agent’s to hold or send.'
-              : 'It runs no gateway: only its network’s active agent holds and sends streams.'}
+              ? 'No delivery that runs is this agent’s to serve or send.'
+              : 'It runs no gateway: only its network’s active agent serves and sends streams.'}
           </EmptyDescription>
         </EmptyHeader>
       </Empty>
@@ -86,7 +93,7 @@ interface DutyRowProps {
   names: DutyNames;
 }
 
-/** One duty: its stream, whether it is held or sent, where, and from what. It leads to the stream. */
+/** One duty: its stream, and what the agent does with it, each end named. It leads to the stream. */
 const DutyRow: FC<DutyRowProps> = ({ duty, names }) => {
   const held = duty.does === 'hold';
   return (
@@ -94,9 +101,7 @@ const DutyRow: FC<DutyRowProps> = ({ duty, names }) => {
       <ItemMedia variant="icon">{held ? <ArrowLineDownIcon /> : <PaperPlaneTiltIcon />}</ItemMedia>
       <ItemContent>
         <ItemTitle>{names.get(duty.streamId) ?? 'A stream'}</ItemTitle>
-        <ItemDescription>
-          {held ? 'Holds it at' : 'Sends it to'} {names.get(duty.gatewayId) ?? 'a gateway'}, {sourceText(duty, names)}
-        </ItemDescription>
+        <ItemDescription>{dutyText(duty, names)}</ItemDescription>
       </ItemContent>
     </Item>
   );

@@ -145,7 +145,7 @@ const NewStreamForm: FC = () => {
       gatewayIds: chosen.map(delivery => delivery.gatewayId),
       publisherDeviceId: values.source === 'publisher' ? values.publisherDeviceId || null : null
     };
-    return { camera, candidates, ask };
+    return { candidates, ask };
   };
   const form = useForm({
     defaultValues,
@@ -163,7 +163,7 @@ const NewStreamForm: FC = () => {
   const outletContext: NewStreamOutletContext = {
     onCameraAdded: added => form.setFieldValue('cameraId', added.id)
   };
-  const { camera, candidates, ask: asked } = askOf(values);
+  const { candidates, ask: asked } = askOf(values);
   // The proposal is asked for again as the form changes; what was proposed last stays drawn until the next arrives.
   const sourceDeviceId = useDeferredValue(asked.sourceDeviceId);
   const publisherDeviceId = useDeferredValue(asked.publisherDeviceId);
@@ -296,11 +296,7 @@ const NewStreamForm: FC = () => {
         <section className="flex flex-col gap-3" aria-label="How it will be delivered">
           <Suspense fallback={<Skeleton className="h-28 w-full" />}>
             <StreamProposalDiagram ask={ask} devices={devicesQuery.data} gateways={gateways} networks={networks} />
-            <StreamProposalSummary
-              ask={ask}
-              names={names}
-              sourceName={values.source === 'camera' ? (camera?.device?.name ?? 'the camera') : 'its publisher'}
-            />
+            <StreamProposalSummary ask={ask} names={names} />
           </Suspense>
         </section>
         <div className="flex flex-col items-start gap-3">

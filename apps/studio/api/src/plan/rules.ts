@@ -142,9 +142,9 @@ export type CarrierOutput = rule.output<typeof CarrierRule>;
 
 export const HeldRule = rule({
   id: 'held',
-  title: 'Whether a delivery is held or sent on',
+  title: 'Whether an agent serves a delivery at its own gateway or sends it on',
   description:
-    'Held: it arrives at a gateway an agent of the organisation runs, and either that agent carries it or a publisher pushes it there, so it is served from where it lands. Otherwise it is sent on to a gateway someone else runs.',
+    'Served: it arrives at a gateway an agent of the organisation runs, and either that agent brings it there or a publisher pushes it there, so that agent serves it from that gateway. Otherwise it is sent on to a gateway someone else runs.',
   input: z.object({ carrier: CarrierSchema.nullable(), hostAgentId: HostAgentSchema }),
   output: z.boolean(),
   run: ({ carrier, hostAgentId }) => {
@@ -157,7 +157,7 @@ export type HeldOutput = rule.output<typeof HeldRule>;
 
 export const ObserverRule = rule({
   id: 'observer',
-  title: 'Who reports whether a delivery arrives',
+  title: 'Who reports a delivery’s health',
   description:
     'The agent running its gateway, for a gateway watched that way. For one watched by its relays’ stats or a stats page: the agent carrying it, when that agent runs a gateway, and otherwise the organisation’s oldest active agent, chosen from the topology alone so every agent works it out the same. Nobody, for a gateway nothing can watch.',
   input: z.object({
@@ -192,7 +192,7 @@ export type Heard = z.output<typeof HeardSchema>;
 
 export const HeardRule = rule({
   id: 'delivery.heard',
-  title: 'Whether anything is set to say how a delivery is',
+  title: 'Whether anything is set to report a delivery’s health',
   description:
     'A delivery the plan does not run is off: nobody is set to deliver it, so its silence is no failure. One that runs with someone watching it (`observer`) is reported, and going quiet is a failure. One that runs with nobody placed to watch it, as when a publisher pushes to a relay that publishes no stats or the organisation has no active agent, is unknown: it may well be live, and nothing can say.',
   input: z.object({
@@ -320,7 +320,7 @@ export type ChosenGateway = z.output<typeof ChosenGatewaySchema>;
 
 export const DeliveryDefaultsRule = rule({
   id: 'delivery.defaults',
-  title: 'What a new stream’s deliveries are fed by and pinned to',
+  title: 'What each of a new stream’s deliveries takes the stream from, and which device is pinned to send it',
   description:
     'Deliveries on site (at a gateway an agent runs on a network) come first, each fed by the stream’s origin. Any other is fed by the first on-site delivery, if there is one, which that gateway’s agent sends on. With none: a camera’s is fed by the camera and pinned to the active agent of the camera’s network, the only device placed to pull it; a publisher’s is fed by its publisher. A gateway that holds one signal is where a publisher sends, so it is fed by the origin and never pinned. A device a publisher’s stream is to be published by is pinned to each delivery its origin feeds, except at a gateway that holds one signal.',
   input: z.object({
