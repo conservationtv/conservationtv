@@ -25,17 +25,19 @@ pulumi config set zoneId CLOUDFLARE_ZONE_ID
 pulumi config set acmeEmail ops@example.com
 pulumi config set gatekeeperDomain gatekeeper.example.com
 pulumi config set planetscaleOrganization conservationtv
-pulumi config set accessTeamDomain https://<team>.cloudflareaccess.com
-pulumi config set --path 'adminEmails[0]' ops@example.com
 pulumi preview
 pulumi up
 ```
 
-`accessTeamDomain` is the account's Cloudflare Zero Trust team, and `adminEmails` the people who may sign in to
-gatekeeper's `/admin` (the admin UI and API). The stack creates a self-hosted Access application on
-`<gatekeeperDomain>/admin` with two policies: those emails, and a service token (`gatekeeperAdminServiceToken`, for this
-stack's own automation and the CLI). Gatekeeper receives the team domain and the application's audience as
-`ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`, and verifies every admin request's Access JWT against them.
+Gatekeeper's `/admin` (the admin UI and API) is open to every member of the Cloudflare account, whatever their role in
+it, and needs no configuration. The stack creates a self-hosted Access application on `<gatekeeperDomain>/admin` with
+two policies: members of the account, who sign in with their Cloudflare account, and a service token
+(`gatekeeperAdminServiceToken`, for this stack's own automation and the CLI). Signing in with a Cloudflare account is
+an identity provider of the account's Zero Trust organisation, shared by every stack: the first stack to run makes it
+if the account has none, and it is kept when a stack is destroyed. Gatekeeper receives the organisation's team domain
+and the application's audience as `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`, and verifies every admin request's Access JWT
+against them. The account must have a Zero Trust organisation, and the Cloudflare token must be able to read it and
+edit Access identity providers, applications and policies.
 
 MoQ relays are listed by site in `moqSites` (optional; one London site by default): each `{ site, region, latitude,
 longitude, capacityKbps }` is a droplet named `moq-<site>` at `moq.<site>.nodes.<domain>`, and the relays dial each

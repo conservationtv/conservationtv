@@ -142,15 +142,23 @@ const consumerTokens = Object.fromEntries(
   ])
 );
 
-// /admin (the admin UI and API) is behind Cloudflare Access: the stack's administrators sign in by email, and the
-// stack's own automation (Pulumi setting consumers, CI, the CLI) presents a service token. Gatekeeper verifies the
-// Access JWT itself against the team's keys and this application's audience.
-const accessTeamDomain = config.require('accessTeamDomain');
-if (!/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(accessTeamDomain)) {
-  throw new Error('accessTeamDomain must be https://<team>.cloudflareaccess.com');
-}
-const adminEmails = config.requireObject<string[]>('adminEmails');
-if (adminEmails.length === 0) throw new Error('adminEmails must list at least one administrator');
+// /admin (the admin UI and API) is behind Cloudflare Access: any member of this Cloudflare account signs in with
+// their Cloudflare account, and the stack's own automation (Pulumi setting consumers, CI, the CLI) presents a service
+// token. Gatekeeper verifies the Access JWT itself against the team's keys and this application's audience. Nothing
+// here is stack config: the team is the account's Zero Trust organisation, and who gets in is who is in the account.
+const account = (await cloudflare.getZone({ zoneId })).account.id;
+const accessTeamDomain = `https://${(await cloudflare.getZeroTrustOrganization({ accountId: account })).authDomain}`;
+// Signing in with a Cloudflare account is an identity provider of the Zero Trust organisation, which every stack in
+// the account shares: the first stack to find none makes it, and every run after finds it. It is kept when a stack
+// stops declaring it (which is every run after the one that made it) or is destroyed, since other stacks use it.
+const identityProviders = await cloudflare.getZeroTrustAccessIdentityProviders({ accountId: account });
+const cloudflareSignIn =
+  identityProviders.results.find(provider => provider.type === 'cloudflare')?.id ??
+  new cloudflare.ZeroTrustAccessIdentityProvider(
+    'cloudflare-sign-in',
+    { accountId, name: 'Cloudflare', type: 'cloudflare', config: {} },
+    { retainOnDelete: true }
+  ).id;
 const adminServiceToken = new cloudflare.ZeroTrustAccessServiceToken('gatekeeper-admin', {
   accountId,
   name: `${gatekeeperName} admin automation`,
@@ -160,7 +168,8 @@ const adminPeople = new cloudflare.ZeroTrustAccessPolicy('gatekeeper-admin-peopl
   accountId,
   name: `${gatekeeperName} administrators`,
   decision: 'allow',
-  includes: adminEmails.map(email => ({ email: { email } }))
+  // With no account named, members of the account the policy is in.
+  includes: [{ cloudflareAccountMember: {} }]
 });
 const adminAutomation = new cloudflare.ZeroTrustAccessPolicy('gatekeeper-admin-automation', {
   accountId,
@@ -175,6 +184,9 @@ const adminApplication = new cloudflare.ZeroTrustAccessApplication('gatekeeper-a
   domain: `${gatekeeperDomain}/admin`,
   sessionDuration: '12h',
   appLauncherVisible: false,
+  // Only the Cloudflare sign-in, so nobody is offered a one-time PIN that no policy would admit.
+  allowedIdps: [cloudflareSignIn],
+  autoRedirectToIdentity: true,
   policies: [
     { id: adminPeople.id, precedence: 1 },
     { id: adminAutomation.id, precedence: 2 }
