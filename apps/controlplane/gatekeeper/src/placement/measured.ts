@@ -1,4 +1,4 @@
-import { and, eq, gt, isNotNull, like, max, or } from 'drizzle-orm';
+import { and, eq, gt, like, max, or } from 'drizzle-orm';
 import type { Queryable as Database } from '../db/client.ts';
 import { relayTraffic } from '../db/schema.ts';
 import { useEnvironment } from '../env/env.ts';
@@ -24,7 +24,7 @@ const literal = (path: string) => path.replace(/[\\%_]/gu, '\\$&');
 /**
  * The rate, in kbit/s, the relays last measured receiving of the broadcasts at or beneath `path` (as a session dialed
  * it, or a credential's root): each broadcast by the relay that received most of it, where it entered. Undefined for a
- * kind that is not measured, or a path with no broadcast sampled lately.
+ * kind that is not measured, or a path with no broadcast sampled carrying anything lately.
  */
 export async function measuredKbps(db: Database, path: string, kind: SessionKind): Promise<number | undefined> {
   if (!MEASURED_KINDS.includes(kind)) return undefined;
@@ -37,7 +37,8 @@ export async function measuredKbps(db: Database, path: string, kind: SessionKind
       and(
         or(eq(relayTraffic.path, root), like(relayTraffic.path, `${literal(root)}/%`)),
         gt(relayTraffic.sampledAt, since),
-        isNotNull(relayTraffic.receivedKbps)
+        // A broadcast the relays last sampled receiving nothing of has stopped: what it carries next is not known.
+        gt(relayTraffic.receivedKbps, 0)
       )
     )
     .groupBy(relayTraffic.path);

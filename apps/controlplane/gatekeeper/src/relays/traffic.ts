@@ -103,15 +103,30 @@ interface Rates {
   sentKbps: number | null;
 }
 
-/** A broadcast's rates since the node's last sample of it, keeping the last known where there is nothing to go by. */
-function ratesSince(before: TrafficRow | undefined, bytes: BroadcastBytes, at: Date): Rates {
-  // A broadcast seen for the first time has no rate yet.
-  if (before === undefined) return { receivedKbps: null, sentKbps: null };
-  const seconds = (at.getTime() - before.sampledAt.getTime()) / 1000;
-  if (seconds <= 0) return { receivedKbps: before.receivedKbps, sentKbps: before.sentKbps };
+/** What a broadcast's rates are measured from: its counters at an earlier moment, and the rates known then. */
+interface Baseline extends Rates {
+  bytesReceived: number;
+  bytesSent: number;
+  at: Date | null;
+}
+
+/**
+ * Where a broadcast's rates are measured from: the node's last sample of it, or, for one the node had not reported
+ * before, nothing at the node's last sample (`since`), which it started after.
+ */
+function baselineOf(before: TrafficRow | undefined, since: Date | null): Baseline {
+  if (before !== undefined) return { ...before, at: before.sampledAt };
+  return { bytesReceived: 0, bytesSent: 0, receivedKbps: null, sentKbps: null, at: since };
+}
+
+/** A broadcast's rates since its baseline, keeping the last known where there is nothing to go by. */
+function ratesSince(baseline: Baseline, bytes: BroadcastBytes, at: Date): Rates {
+  const seconds = baseline.at === null ? 0 : (at.getTime() - baseline.at.getTime()) / 1000;
+  // No earlier moment to measure from: a node's first sample, or two at once.
+  if (seconds <= 0) return { receivedKbps: baseline.receivedKbps, sentKbps: baseline.sentKbps };
   return {
-    receivedKbps: rate(bytes.received, before.bytesReceived, seconds) ?? before.receivedKbps,
-    sentKbps: rate(bytes.sent, before.bytesSent, seconds) ?? before.sentKbps
+    receivedKbps: rate(bytes.received, baseline.bytesReceived, seconds) ?? baseline.receivedKbps,
+    sentKbps: rate(bytes.sent, baseline.bytesSent, seconds) ?? baseline.sentKbps
   };
 }
 
@@ -130,12 +145,18 @@ function measuredOf(rows: Rates[]): number | null {
 export async function recordRelayTraffic(db: Database, node: string, traffic: Map<string, BroadcastBytes>, at: Date) {
   const known = await db.select().from(relayTraffic).where(eq(relayTraffic.node, node));
   const previous = new Map(known.map(row => [row.path, row]));
+  const [sampled] = await db
+    .select({ at: relayNodes.measuredAt })
+    .from(relayNodes)
+    .where(eq(relayNodes.node, node))
+    .limit(1);
+  const since = sampled?.at ?? null;
   const rows = [...traffic].map(([path, bytes]) => ({
     node,
     path,
     bytesReceived: bytes.received,
     bytesSent: bytes.sent,
-    ...ratesSince(previous.get(path), bytes, at),
+    ...ratesSince(baselineOf(previous.get(path), since), bytes, at),
     sampledAt: at
   }));
   if (rows.length > 0) {
