@@ -18,7 +18,7 @@ const PROBE_TIMEOUT_MS = 3_000;
 /** How many asks running a relay leaves unanswered before it is taken to be down. */
 const DOWN_AFTER = 2;
 
-/** How long after a relay was last chosen from it is still asked. */
+/** How long after a relay was last chosen from it is still asked, unless it is held. */
 const FORGET_AFTER_MS = 5 * 60_000;
 
 /** A connection to a MoQ relay, as the studio API hands one out: the relay, and the others to try. */
@@ -49,6 +49,8 @@ export class RelayReach {
   private readonly listeners = new Set<() => void>();
   /** The relay each connection dials, once it has moved off the one it was placed on: by the connection itself. */
   private readonly moved = new WeakMap<Relayed, string>();
+  /** The holds there are, each the relays it keeps asked whether or not they are chosen from. */
+  private readonly holds = new Set<string[]>();
   private timer: NodeJS.Timeout | undefined = undefined;
 
   /** Whether `relay` is taken to be down. One never asked is not. */
@@ -77,6 +79,16 @@ export class RelayReach {
     return () => this.listeners.delete(listener);
   }
 
+  /**
+   * Keep asking `relays` until the returned function is called: for what stays on a relay long after it chose it, and
+   * would otherwise not hear of it going down.
+   */
+  hold(relays: string[]): () => void {
+    this.holds.add(relays);
+    for (const relay of relays) this.want(relay);
+    return () => this.holds.delete(relays);
+  }
+
   /** Stop asking, for good: when the agent stops. */
   dispose(): void {
     clearInterval(this.timer);
@@ -94,12 +106,18 @@ export class RelayReach {
     this.timer.unref();
   }
 
-  /** Ask every relay still wanted, and tell the listeners if any went down or came back. */
-  private async probe(): Promise<void> {
+  /** Stop asking the relays neither chosen from lately nor held. */
+  private forget(): void {
+    const held = new Set([...this.holds].flat());
     const now = Date.now();
     for (const [relay, probed] of this.relays) {
-      if (now - probed.wantedAt > FORGET_AFTER_MS) this.relays.delete(relay);
+      if (!held.has(relay) && now - probed.wantedAt > FORGET_AFTER_MS) this.relays.delete(relay);
     }
+  }
+
+  /** Ask every relay still wanted, and tell the listeners if any went down or came back. */
+  private async probe(): Promise<void> {
+    this.forget();
     const asked = [...this.relays.keys()];
     const results = await Promise.all(asked.map(async relay => ({ relay, up: await answers(relay) })));
     let changed = false;

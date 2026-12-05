@@ -45,7 +45,10 @@ async function answers(relay: IrohRelay): Promise<boolean> {
 }
 
 /** What Cloudflare answers a listing of DNS records with, as far as it is read. */
-const RecordsSchema = z.object({ success: z.literal(true), result: z.array(z.object({ id: z.string() })) });
+const RecordsSchema = z.object({
+  success: z.literal(true),
+  result: z.array(z.object({ id: z.string(), content: z.string() }))
+});
 type Records = z.output<typeof RecordsSchema>;
 
 /** What Cloudflare answers a change with, as far as it is read. */
@@ -63,8 +66,11 @@ async function cloudflare<Schema extends z.ZodType>(token: string, path: string,
   return schema.parse(await response.json());
 }
 
-/** Points the relays' shared name at `relay`. Throws when it cannot, or the stack gave no record or token to. */
-async function pointNameAt(relay: IrohRelay): Promise<void> {
+/**
+ * Points the relays' shared name at `relay`, and says whether that changed it. Throws when it cannot, or the stack
+ * gave no record or token to.
+ */
+async function pointNameAt(relay: IrohRelay): Promise<boolean> {
   const { IROH_DNS_ZONE_ID: zone, IROH_DNS_NAME: name, CLOUDFLARE_DNS_TOKEN: token } = useEnvironment().variables;
   if (zone === undefined || name === undefined || token === undefined) {
     throw new Error('No DNS record or token is configured to move the Iroh relay name with');
@@ -73,12 +79,26 @@ async function pointNameAt(relay: IrohRelay): Promise<void> {
   const listed: Records = await cloudflare(token, `zones/${zone}/dns_records?${query.toString()}`, RecordsSchema);
   const [record] = listed.result;
   if (record === undefined) throw new Error(`${name} has no A record`);
+  if (record.content === relay.address) return false;
   const body = JSON.stringify({ content: relay.address });
   const changed: Changed = await cloudflare(token, `zones/${zone}/dns_records/${record.id}`, ChangedSchema, {
     method: 'PATCH',
     body
   });
-  if (!changed.success) throw new Error(`${name} was not changed`);
+  return changed.success;
+}
+
+/**
+ * Put the name back on the relay in use, where it points elsewhere: the stack sets the record once and then leaves
+ * it, so sites reordered or removed would otherwise leave the name on a relay that admits nobody.
+ */
+async function keepNameOn(active: IrohRelay): Promise<void> {
+  try {
+    if (await pointNameAt(active))
+      console.warn(JSON.stringify({ event: 'iroh_relay_name_corrected', to: active.node }));
+  } catch (error) {
+    console.error(JSON.stringify({ event: 'iroh_relay_name_unchecked', error: String(error) }));
+  }
 }
 
 /**
@@ -92,7 +112,8 @@ export async function keepIrohRelayAnswering(): Promise<void> {
   if (relays.length < 2) return;
   const db = await environment.database();
   const active = await activeIrohRelay(db);
-  if (active === undefined || (await answers(active))) return;
+  if (active === undefined) return;
+  if (await answers(active)) return keepNameOn(active);
   await new Promise(resolve => setTimeout(resolve, PROBE_AGAIN_MS));
   if (await answers(active)) return;
   for (const relay of relays) {

@@ -129,25 +129,30 @@ function showsPicture(effect: Signals.Effect, player: Player): boolean {
   return live && drawn && !stalled;
 }
 
-/** How long the relay being dialed may go without connecting before the next is dialed. */
-const MOVE_ON_AFTER_MS = 8_000;
+/** How often the connection is looked at, and how many looks running it may be unconnected before the next is dialed. */
+const LOOK_EVERY_MS = 4_000;
+const MOVE_ON_AFTER_LOOKS = 2;
 
 /**
- * While the connection is not connected, dials the next of `relays` after the one it is dialing, every
- * `MOVE_ON_AFTER_MS`: each new URL starts the connection's dialing afresh. With one relay there is nowhere to move.
+ * While the connection is not connected, dials the next of `relays` after the one it is dialing: once it has been
+ * found unconnected `MOVE_ON_AFTER_LOOKS` times running, so between four and eight seconds after it dropped. Each new
+ * URL starts the connection's dialing, and the count, afresh. With one relay there is nowhere to move.
  */
 function moveOnWhileUnreached(effect: Signals.Effect, connection: Net.Connection, relays: () => string[]) {
-  if (effect.get(connection.status) === 'connected') return;
-  // Read so that each move, which leaves the status as it was, starts the wait for the next.
+  // Read so that each move starts the count for the next. The status is not: dialing flips it between connecting and
+  // disconnected with every attempt, and each flip would start the count again, so it is only looked at.
   const dialing = effect.get(connection.url)?.href;
-  effect.timer(() => {
+  let unconnected = 0;
+  effect.interval(() => {
     // The relay after the one being dialed, round to the first again: nothing to do with one relay, or the same one.
+    unconnected = connection.status.peek() === 'connected' ? 0 : unconnected + 1;
+    if (unconnected < MOVE_ON_AFTER_LOOKS) return;
     const candidates = relays();
     if (candidates.length < 2) return;
     const index = dialing === undefined ? -1 : candidates.indexOf(dialing);
     const next = candidates[(index + 1) % candidates.length];
     if (next !== undefined && next !== dialing) connection.url.set(new URL(next));
-  }, MOVE_ON_AFTER_MS);
+  }, LOOK_EVERY_MS);
 }
 
 /** Who takes a player's sound: handed a stream of it, and undefined once there is none for them. */

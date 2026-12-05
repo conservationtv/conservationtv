@@ -536,6 +536,9 @@ export class Relay {
   private readonly config: string;
   /** Stops hearing which relays answer. */
   private readonly unwatch: () => void;
+  /** The relays held asked, as one string, and what lets them go. */
+  private heldKey = '';
+  private release: () => void = () => undefined;
 
   constructor(
     private readonly options: RelayOptions,
@@ -570,6 +573,21 @@ export class Relay {
     store.subscribe(() => alarms.sync());
     this.store = store;
     this.unwatch = options.reach.onChange(() => this.leaveLostRelay());
+    store.subscribe(() => this.holdRelays());
+  }
+
+  /**
+   * Keep the relays the latest read names asked for as long as it is the latest: a read lasts far longer than a relay
+   * stays asked after being chosen from, and nothing else on the agent need be asking the same ones.
+   */
+  private holdRelays(): void {
+    const { latest } = this.store.getSnapshot().context;
+    const relays = latest?.protocol === 'moq' ? [latest.url, ...latest.fallbacks].map(relayAt).sort() : [];
+    const key = relays.join(' ');
+    if (key === this.heldKey) return;
+    this.release();
+    this.heldKey = key;
+    this.release = this.options.reach.hold(relays);
   }
 
   /**
@@ -618,6 +636,7 @@ export class Relay {
   private async halt(): Promise<void> {
     this.stopping.abort();
     this.unwatch();
+    this.release();
     this.options.program.removeInput(this.path);
     await Promise.all([this.moq.stop(), this.pull.stop()]);
   }

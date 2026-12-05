@@ -276,6 +276,9 @@ each relay names itself on its callout (`?node=<node>`), and one standing by is 
 reaches it by an old address is refused and retries. To move back by hand, stop the relay in use: the next run moves
 the name to the first that answers.
 
+A run that finds the relay in use answering also checks the record points at it, and corrects it where it does not:
+the stack sets the record once and then leaves it, so reordering or removing sites would otherwise strand the name.
+
 ## Configuration
 
 All bindings are declared by `config` in `src/env/config.ts` (ArkEnv over `process.env`) and parsed on the first
