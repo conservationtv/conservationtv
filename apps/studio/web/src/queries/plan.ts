@@ -1,5 +1,10 @@
 import { queryOptions } from '@tanstack/react-query';
-import type { PlanGetV1Output, PlanProposeV1Output, RuleListV1Output } from '@conservationtv/studio-sdk/versions';
+import type {
+  DeliveryProposeV1Output,
+  PlanGetV1Output,
+  PlanProposeV1Output,
+  RuleListV1Output
+} from '@conservationtv/studio-sdk/versions';
 
 import { api } from '@/lib/api';
 
@@ -73,6 +78,32 @@ export const streamProposalQueryOptions = (organisationId: string, ask: StreamAs
     queryKey: ['plan', organisationId, 'proposal', ask] as const,
     queryFn: async () => {
       const result = await api.organisations.plan.propose.v1({ id: organisationId, ...ask });
+      if (result instanceof Error) throw result;
+      return result;
+    }
+  });
+
+/** One delivery of a stream that is there, to be made (`exposureId` null) or changed in what it takes and who sends it. */
+export interface DeliveryAsk {
+  streamId: string;
+  exposureId: string | null;
+  gatewayId: string;
+  upstreamExposureId: string | null;
+  publisherDeviceId: string | null;
+}
+
+export type DeliveryProposal = DeliveryProposeV1Output;
+
+/**
+ * How the plan would move the delivery asked for, and how writing it would be refused, if it would
+ * (`organisations.plan.deliveries.propose`): decided by the rules the write is, so a form shows before it is sent
+ * what the write will do. Nothing is written by asking.
+ */
+export const deliveryProposalQueryOptions = (organisationId: string, ask: DeliveryAsk) =>
+  queryOptions({
+    queryKey: ['plan', organisationId, 'delivery-proposal', ask] as const,
+    queryFn: async () => {
+      const result = await api.organisations.plan.deliveries.propose.v1({ id: organisationId, ...ask });
       if (result instanceof Error) throw result;
       return result;
     }

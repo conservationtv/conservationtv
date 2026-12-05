@@ -37,7 +37,11 @@ import { BackLink, Page, PageDescription, PageHeader, PageHeading, PageTitle } f
 import { PageLoading } from '@/components/common/page-loading';
 import { PublisherOptions } from '@/components/streams/publisher-options';
 import type { ListedGateway } from '@/components/streams/stream-detail';
-import { StreamProposalDiagram, StreamProposalSummary } from '@/components/streams/stream-proposal';
+import {
+  StreamProposalDiagram,
+  StreamProposalSubmit,
+  StreamProposalSummary
+} from '@/components/streams/stream-proposal';
 import { CodeField } from '@/forms/code-field';
 import {
   NewStreamSchema,
@@ -138,7 +142,7 @@ const NewStreamForm: FC = () => {
   /** What the form's values ask for: the camera chosen, the gateways open to it, and those of them chosen. */
   const askOf = (values: NewStreamInput) => {
     const camera = values.source === 'camera' ? cameras.find(({ id }) => id === values.cameraId) : undefined;
-    const candidates = candidateGateways(gateways, recordsQuery.data, values.source, camera);
+    const candidates = candidateGateways(gateways, recordsQuery.data, camera);
     const chosen = values.deliveries.filter(delivery => candidates.some(({ id }) => id === delivery.gatewayId));
     const ask: StreamAsk = {
       sourceDeviceId: camera?.id ?? null,
@@ -301,9 +305,17 @@ const NewStreamForm: FC = () => {
         </section>
         <div className="flex flex-col items-start gap-3">
           <FormError error={create.error} />
-          <Button type="submit" loading={create.isPending}>
-            Create stream
-          </Button>
+          <Suspense
+            fallback={
+              <Button type="submit" disabled>
+                Create stream
+              </Button>
+            }
+          >
+            <StreamProposalSubmit ask={ask} loading={create.isPending}>
+              Create stream
+            </StreamProposalSubmit>
+          </Suspense>
         </div>
       </form>
       {/* Adding a camera, at `camera`: a dialog over the form, which keeps what has been filled in and chooses it. It is
@@ -406,20 +418,16 @@ const DeliveryCardHeader: FC<DeliveryCardHeaderProps> = ({ gateway, networks, ch
 /**
  * The gateways a stream can go to, in delivery order: those on the camera's network, then the internet's; without a
  * camera chosen, or for a publisher's stream, every network's. Only those published to at all, as the plan reads them
- * (`records`), and one that holds a single signal only for a publisher's stream, which is what is sent to it.
+ * (`records`). Whether a stream like this one can go to each is the plan's to say, in the proposal.
  */
 function candidateGateways(
   gateways: ListedGateway[],
   records: GatewayRecords,
-  source: StreamSource,
   camera: Camera | undefined
 ): ListedGateway[] {
   const networkId = camera?.device?.networkId;
-  const open = gateways.filter(gateway => {
-    const record = records.get(gateway.id);
-    if (record === undefined || record.accepts.length === 0) return false;
-    return record.capacity === 'many' || source === 'publisher';
-  });
+  // What a gateway takes is the plan's to say: one that could never run is offered, and the proposal says why.
+  const open = gateways.filter(gateway => (records.get(gateway.id)?.accepts.length ?? 0) > 0);
   const onNetworks = open.filter(
     gateway => gateway.networkId !== null && (networkId === undefined || gateway.networkId === networkId)
   );

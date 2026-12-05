@@ -1,6 +1,7 @@
-import type { FC } from 'react';
+import type { FC, ReactNode } from 'react';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import type { Device, Network } from '@conservationtv/studio-sdk';
+import { Button } from '@conservationtv/ui/components/button';
 
 import { LegNote } from '@/components/plan/leg-note';
 import type { PlanNames } from '@/components/plan/words';
@@ -15,7 +16,8 @@ import { streamProposalQueryOptions, type StreamAsk } from '@/queries/plan';
 // proposal from the cache.
 //
 //   <StreamProposalDiagram ask={ask} … />   the deliveries, drawn as the stream's page will draw them
-//   <StreamProposalSummary ask={ask} … />   each in words: what feeds it, who carries it, or why it could not run
+//   <StreamProposalSummary ask={ask} … />   each in words: who sends it and from what, or why it could not run
+//   <StreamProposalSubmit ask={ask} … />    the form's button, off while making the stream would be refused
 //   <ProposedLegNote ask={ask} gatewayId />  one delivery's part of that, beside the gateway that chooses it
 
 export interface StreamProposalDiagramProps {
@@ -75,5 +77,22 @@ export const StreamProposalSummary: FC<StreamProposalSummaryProps> = ({ ask, nam
         </li>
       ))}
     </ul>
+  );
+};
+
+export interface StreamProposalSubmitProps {
+  ask: StreamAsk;
+  loading: boolean;
+  children: ReactNode;
+}
+
+/** The form's submit button: off while the plan says making the stream as asked would be refused. */
+export const StreamProposalSubmit: FC<StreamProposalSubmitProps> = ({ ask, loading, children }) => {
+  const organisationId = useOrganisationId();
+  const proposalQuery = useSuspenseQuery(streamProposalQueryOptions(organisationId, ask));
+  return (
+    <Button type="submit" loading={loading} disabled={proposalQuery.data.refusal !== null}>
+      {children}
+    </Button>
   );
 };

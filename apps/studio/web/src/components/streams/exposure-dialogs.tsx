@@ -1,5 +1,5 @@
-import type { FC } from 'react';
-import { useForm, type AnyFieldApi } from '@tanstack/react-form';
+import { Suspense, useDeferredValue, type FC } from 'react';
+import { useForm, useStore, type AnyFieldApi } from '@tanstack/react-form';
 import { PlusIcon } from '@phosphor-icons/react';
 import type { Device, Network, Stream } from '@conservationtv/studio-sdk';
 import {
@@ -23,10 +23,12 @@ import {
   DialogTitle,
   DialogTrigger
 } from '@conservationtv/ui/components/dialog';
-import { FieldDescription, FieldGroup } from '@conservationtv/ui/components/field';
+import { FieldGroup } from '@conservationtv/ui/components/field';
 import { NativeSelectOptGroup, NativeSelectOption } from '@conservationtv/ui/components/native-select';
 
 import { FormError } from '@/components/common/form-error';
+import type { PlanNames } from '@/components/plan/words';
+import { DeliveryProposalNote, DeliveryProposalSubmit } from '@/components/streams/delivery-proposal';
 import { PublisherOptions } from '@/components/streams/publisher-options';
 import {
   gatewayGroups,
@@ -39,16 +41,15 @@ import { ExposureFeedSchema, ExposureSchema, type ExposureFeedInput, type Exposu
 import { SelectField } from '@/forms/select-field';
 import { useDialog } from '@/hooks/use-dialog';
 import { useOrganisationId } from '@/hooks/use-organisation';
-import { conflictAs } from '@/lib/conflict';
-import { holdsOne, type GatewayRecords } from '@/queries/plan';
+import type { DeliveryAsk, GatewayRecords } from '@/queries/plan';
 import { useCreateExposure, useDeleteExposure, useUpdateExposure } from '@/queries/streams';
 
-// Adding, changing and removing a stream's deliveries: its exposures, each to one gateway, fed by its source or by
-// another of its exposures, carrying the picture its source gives. A delivery stays at the gateway it was made at: to
-// go somewhere else, it is removed and another added. A gateway that holds one signal (the plan's `capacity`, as a
-// hosted relay is) takes only what is published to it from outside, so it is offered to a stream with no source of its
-// own, with nothing to choose about what feeds it or who sends it, and feeds nothing on. The API checks the chain (no loops,
-// nothing removed from under what depends on it) and its refusals show in place.
+// Adding, changing and removing a stream's deliveries: its exposures, each to one gateway, taking the stream from its
+// source or from another of its exposures. A delivery stays at the gateway it was made at: to go somewhere else, it is
+// removed and another added. Nothing here says what a gateway takes or what may be sent on from it: the form asks the
+// plan how the delivery chosen would run (delivery-proposal.tsx), shows what it says, and cannot be sent while the
+// plan says the write would be refused, which the API then decides by the same rules. The one thing left to the write
+// alone is a chain that loops, which is not offered (`upstreamChoices`).
 
 /** What a delivery's form chooses from: the stream, the gateways it can go to, and the devices that can send it. */
 export interface ExposureChoices {
@@ -62,30 +63,81 @@ export interface ExposureChoices {
   records: GatewayRecords;
 }
 
-/**
- * The gateways a new delivery of the stream may go to: those published to at all, and one that holds one signal only
- * for a stream with no source of its own.
- */
-function destinationsOf({ stream, gateways, records }: ExposureChoices): ListedGateway[] {
-  const pushed = stream.sourceDeviceId === null;
-  return gateways.filter(gateway => {
-    const record = records.get(gateway.id);
-    if (record === undefined || record.accepts.length === 0) return false;
-    return record.capacity === 'many' || pushed;
-  });
+/** What the plan's IDs in a proposal are called: devices, gateways, and the stream's deliveries by their gateways. */
+function namesOf({ stream, gateways, devices }: ExposureChoices): PlanNames {
+  const byGateway = new Map(gateways.map(gateway => [gateway.id, gateway.name]));
+  return new Map([
+    ...devices.map(device => [device.id, device.name] as const),
+    ...byGateway,
+    ...stream.exposures.map(exposure => [exposure.id, byGateway.get(exposure.gatewayId) ?? 'Unknown gateway'] as const)
+  ]);
 }
 
-/** Why the API refuses a gateway that holds one signal (`in_use`), which it says only as a conflict. */
-const GATEWAY_HELD =
-  'That gateway already carries another stream, and carries one at a time: remove that stream’s delivery to it first.';
+interface ProposalProps {
+  choices: ExposureChoices;
+  ask: DeliveryAsk;
+}
+
+/** What the plan says of the delivery the form holds, once it has a gateway. */
+const Proposal: FC<ProposalProps> = ({ choices, ask }) => {
+  if (ask.gatewayId === '') return null;
+  return (
+    <Suspense fallback={null}>
+      <DeliveryProposalNote ask={ask} names={namesOf(choices)} />
+    </Suspense>
+  );
+};
 
 /**
- * The exposures one may be fed by: the stream's others that would not loop (`upstreamChoices`), except any at a
- * gateway that holds one signal, which is where a stream arrives and feeds nothing on.
+ * The delivery a form holds, as the plan is asked about it. Each value is deferred on its own, so the plan is asked
+ * again as the form changes while what it said last stays shown until the next answer arrives.
  */
-function feedersOf({ stream, records }: ExposureChoices, exposureId: string | undefined): StreamExposure[] {
-  return upstreamChoices(stream, exposureId).filter(upstream => !holdsOne(records, upstream.gatewayId));
+function useDeliveryAsk(
+  streamId: string,
+  exposureId: string | null,
+  gatewayId: string,
+  values: ExposureFeedInput
+): DeliveryAsk {
+  const chosenGatewayId = useDeferredValue(gatewayId);
+  const upstreamExposureId = useDeferredValue(values.upstreamExposureId);
+  const publisherDeviceId = useDeferredValue(values.publisherDeviceId);
+  return {
+    streamId,
+    exposureId,
+    gatewayId: chosenGatewayId,
+    upstreamExposureId: upstreamExposureId || null,
+    publisherDeviceId: publisherDeviceId || null
+  };
 }
+
+interface SubmitProps {
+  ask: DeliveryAsk;
+  loading: boolean;
+  label: string;
+}
+
+/** The form's button, which waits on the plan once the form has a gateway to ask it about. */
+const Submit: FC<SubmitProps> = ({ ask, loading, label }) => {
+  if (ask.gatewayId === '') {
+    return (
+      <Button type="submit" loading={loading}>
+        {label}
+      </Button>
+    );
+  }
+  const waiting = (
+    <Button type="submit" disabled>
+      {label}
+    </Button>
+  );
+  return (
+    <Suspense fallback={waiting}>
+      <DeliveryProposalSubmit ask={ask} loading={loading}>
+        {label}
+      </DeliveryProposalSubmit>
+    </Suspense>
+  );
+};
 
 export interface AddExposureDialogProps {
   choices: ExposureChoices;
@@ -99,15 +151,12 @@ export const AddExposureDialog: FC<AddExposureDialogProps> = ({ choices }) => {
   const form = useForm({
     defaultValues,
     validators: { onSubmit: ExposureSchema },
-    onSubmit: ({ value }) => {
-      // Nothing feeds or is pinned to a gateway that holds one signal, whatever the form held before it was chosen.
-      const single = holdsOne(choices.records, value.gatewayId);
-      const chosen = single ? { ...value, upstreamExposureId: '', publisherDeviceId: '' } : value;
-      dialog.mutate({ streamId: choices.stream.id, ...ExposureSchema.parse(chosen) });
-    }
+    onSubmit: ({ value }) => dialog.mutate({ streamId: choices.stream.id, ...ExposureSchema.parse(value) })
   });
   const dialog = useDialog(create, { onOpen: () => form.reset() });
-  const gateways = destinationsOf(choices);
+  const values = useStore(form.store, state => state.values);
+  // The plan is asked again as the form changes; what it said last stays shown until the next answer arrives.
+  const ask = useDeliveryAsk(choices.stream.id, null, values.gatewayId, values);
   return (
     <Dialog {...dialog.props}>
       <DialogTrigger render={<Button variant="outline" />}>
@@ -135,7 +184,7 @@ export const AddExposureDialog: FC<AddExposureDialogProps> = ({ choices }) => {
                   <NativeSelectOption value="" disabled>
                     Choose a gateway
                   </NativeSelectOption>
-                  {gatewayGroups(gateways, choices.networks).map(group => (
+                  {gatewayGroups(choices.gateways, choices.networks).map(group => (
                     <NativeSelectOptGroup key={group.label} label={group.label}>
                       {group.gateways.map(gateway => (
                         <NativeSelectOption key={gateway.id} value={gateway.id}>
@@ -147,31 +196,19 @@ export const AddExposureDialog: FC<AddExposureDialogProps> = ({ choices }) => {
                 </SelectField>
               )}
             </form.Field>
-            <form.Subscribe selector={state => holdsOne(choices.records, state.values.gatewayId)}>
-              {single =>
-                single ? (
-                  <FieldDescription>
-                    It holds one stream, published to it from outside: what to connect with is on the stream’s Connect
-                    tab once it is added.
-                  </FieldDescription>
-                ) : (
-                  <>
-                    <form.Field name="upstreamExposureId">
-                      {field => <FedByField field={field} choices={choices} feeders={feedersOf(choices, undefined)} />}
-                    </form.Field>
-                    <form.Field name="publisherDeviceId">
-                      {field => <PublishedByField field={field} devices={choices.devices} />}
-                    </form.Field>
-                  </>
-                )
-              }
-            </form.Subscribe>
-            <FormError error={conflictAs(create.error, GATEWAY_HELD)} />
+            <form.Field name="upstreamExposureId">
+              {field => (
+                <FedByField field={field} choices={choices} feeders={upstreamChoices(choices.stream, undefined)} />
+              )}
+            </form.Field>
+            <form.Field name="publisherDeviceId">
+              {field => <PublishedByField field={field} devices={choices.devices} />}
+            </form.Field>
+            <Proposal choices={choices} ask={ask} />
+            <FormError error={create.error} />
           </FieldGroup>
           <DialogFooter>
-            <Button type="submit" loading={create.isPending}>
-              Add delivery
-            </Button>
+            <Submit ask={ask} loading={create.isPending} label="Add delivery" />
           </DialogFooter>
         </form>
       </DialogContent>
@@ -203,6 +240,9 @@ export const EditExposureDialog: FC<ExposureDialogProps> = ({ choices, delivery 
       dialog.mutate({ streamId: choices.stream.id, exposureId: exposure.id, ...ExposureFeedSchema.parse(value) })
   });
   const dialog = useDialog(update, { onOpen: () => form.reset() });
+  const values = useStore(form.store, state => state.values);
+  // As adding one: the plan is asked again as the form changes.
+  const ask = useDeliveryAsk(choices.stream.id, exposure.id, exposure.gatewayId, values);
   return (
     <Dialog {...dialog.props}>
       <DialogTrigger render={<Button variant="ghost" size="sm" />}>Edit</DialogTrigger>
@@ -221,17 +261,18 @@ export const EditExposureDialog: FC<ExposureDialogProps> = ({ choices, delivery 
           </DialogHeader>
           <FieldGroup className="py-4">
             <form.Field name="upstreamExposureId">
-              {field => <FedByField field={field} choices={choices} feeders={feedersOf(choices, exposure.id)} />}
+              {field => (
+                <FedByField field={field} choices={choices} feeders={upstreamChoices(choices.stream, exposure.id)} />
+              )}
             </form.Field>
             <form.Field name="publisherDeviceId">
               {field => <PublishedByField field={field} devices={choices.devices} />}
             </form.Field>
+            {dialog.props.open && <Proposal choices={choices} ask={ask} />}
             <FormError error={update.error} />
           </FieldGroup>
           <DialogFooter>
-            <Button type="submit" loading={update.isPending}>
-              Save
-            </Button>
+            {dialog.props.open && <Submit ask={ask} loading={update.isPending} label="Save" />}
           </DialogFooter>
         </form>
       </DialogContent>
@@ -274,7 +315,7 @@ export const DeleteExposureDialog: FC<ExposureDialogProps> = ({ choices, deliver
 interface FedByFieldProps {
   field: AnyFieldApi;
   choices: ExposureChoices;
-  /** The exposures it may be fed by (`feedersOf`). */
+  /** The exposures it may take the stream from: those that would not loop (`upstreamChoices`). */
   feeders: StreamExposure[];
 }
 
@@ -302,8 +343,8 @@ const PublishedByField: FC<PublishedByFieldProps> = ({ field, devices }) => {
   return (
     <SelectField
       field={field}
-      label="Published by"
-      description="Left to the system, a network’s active agent sends to its own MediaMTX gateway. Anywhere else needs a device pinned here."
+      label="Sent by"
+      description="Left to the system, the plan chooses who sends it. Pin a device only to have that device send it."
     >
       <NativeSelectOption value="">Chosen by the system</NativeSelectOption>
       <PublisherOptions devices={devices} />

@@ -6,12 +6,16 @@ import { plannedStatus } from '../../../api/src/health/status.ts';
 import type { Facts, GatewayFact, Origin } from '../../../api/src/plan/facts.ts';
 import { agentPlans } from '../../../api/src/plan/duties.ts';
 import { plan } from '../../../api/src/plan/plan.ts';
-import { proposeStream } from '../../../api/src/plan/propose.ts';
+import { proposeDelivery, proposeStream } from '../../../api/src/plan/propose.ts';
 import { planGateways, routes } from '../../../api/src/plan/routes.ts';
 import { STUDIO_RULES } from '../../../api/src/rules.ts';
 import { catalogue } from '../../../../../packages/rules/src/index.ts';
 import { BUILTIN_GATEWAY_ID } from './generate.ts';
-import type { PlanProposeV1Input, PublishingGetV1Output } from '@conservationtv/studio-sdk/versions';
+import type {
+  DeliveryProposeV1Input,
+  PlanProposeV1Input,
+  PublishingGetV1Output
+} from '@conservationtv/studio-sdk/versions';
 import type { World } from './model.ts';
 
 interface Identified {
@@ -156,6 +160,20 @@ export function proposalOf(world: World, organisationId: string, ask: StreamAsk)
     origin,
     gatewayIds: ask.gatewayIds ?? [],
     publisherDeviceId: ask.publisherDeviceId ?? null
+  });
+}
+
+/** One delivery to make or change, as `organisations.plan.deliveries.propose` is asked of it. */
+type DeliveryAsk = Omit<DeliveryProposeV1Input, 'id'>;
+
+/** How the plan would move the delivery asked for, as the API answers it: undefined for a stream not there. */
+export function deliveryProposalOf(world: World, organisationId: string, ask: DeliveryAsk) {
+  return proposeDelivery(factsOf(world, organisationId), {
+    streamId: ask.streamId,
+    deliveryId: ask.exposureId ?? null,
+    gatewayId: ask.gatewayId,
+    feedDeliveryId: ask.upstreamExposureId ?? null,
+    pinnedDeviceId: ask.publisherDeviceId ?? null
   });
 }
 
