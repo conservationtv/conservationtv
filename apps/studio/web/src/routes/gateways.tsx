@@ -1,7 +1,7 @@
-import type { FC } from 'react';
+import { Suspense, type FC } from 'react';
 import { useSuspenseQueries } from '@tanstack/react-query';
 import { Link, Outlet } from 'react-router';
-import { CaretDownIcon, CloudIcon, PlusIcon, ShareNetworkIcon } from '@phosphor-icons/react';
+import { BroadcastIcon, CaretDownIcon, CloudIcon, PlusIcon, ShareNetworkIcon } from '@phosphor-icons/react';
 import type { Device, Network, Stream } from '@conservationtv/studio-sdk';
 import { Badge } from '@conservationtv/ui/components/badge';
 import { Button } from '@conservationtv/ui/components/button';
@@ -20,7 +20,6 @@ import {
 
 import type { Route } from './+types/gateways';
 import {
-  Page,
   PageActions,
   PageDescription,
   PageHeader,
@@ -32,13 +31,20 @@ import {
   SectionHeading,
   SectionTitle
 } from '@/components/common/page';
+import { AdministratorsOnly } from '@/components/app/organisation';
+import { PageLoading } from '@/components/common/page-loading';
 import { networkNameOf } from '@/components/devices/devices';
 import { SubjectHealth } from '@/components/devices/subject-health';
 import { deviceSubjectId } from '@/components/devices/subjects';
-import { DeleteGatewayDialog, EditGatewayDialog } from '@/components/gateways/gateway-dialogs';
+import { DeleteGatewayDialog, EditGatewayDialog, EditRelayDialog } from '@/components/gateways/gateway-dialogs';
 import { GatewayEndpoints } from '@/components/gateways/gateway-endpoints';
 import { GatewayHostname } from '@/components/gateways/gateway-hostname';
-import { gatewayKindLabelOf, gatewayOverridesOf, type ListedGateway } from '@/components/gateways/gateways';
+import {
+  gatewayKindLabelOf,
+  gatewayOverridesOf,
+  isRelayGateway,
+  type ListedGateway
+} from '@/components/gateways/gateways';
 import { useIsAdministrator, useOrganisationId } from '@/hooks/use-organisation';
 import { counted } from '@/lib/format';
 import { deviceListQueryOptions } from '@/queries/devices';
@@ -46,17 +52,66 @@ import { gatewayListQueryOptions } from '@/queries/gateways';
 import { networkListQueryOptions } from '@/queries/networks';
 import { organisationStatusQueryOptions } from '@/queries/organisations';
 import { streamListQueryOptions } from '@/queries/streams';
+import type { RouteHandle } from '@/lib/page-prefetch';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Gateways · conservation.tv studio' }];
 
+/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
+export const handle = {
+  prefetch: ({ queryClient, params }) => {
+    const { organisationId } = params;
+    void queryClient.prefetchQuery(gatewayListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(networkListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(streamListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(deviceListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(organisationStatusQueryOptions(organisationId));
+  }
+} satisfies RouteHandle<Route.ComponentProps['params']>;
+
 /**
  * Where an organisation's streams are delivered: conservation.tv itself, built in and the same for everyone, then the
- * organisation's own MediaMTX servers, each run by the active agent on its network. Everyone reads them;
- * administrators add, change and remove the organisation's own.
+ * organisation's own MediaMTX servers, each run by the active agent on its network, and its IRLrelays relays. Everyone
+ * reads them; administrators add, change and remove the organisation's own.
  */
 const GatewaysRoute: FC = () => {
+  return (
+    <>
+      <PageHeader>
+        <PageHeading>
+          <PageTitle>Gateways</PageTitle>
+          <PageDescription>
+            Where your streams are delivered. conservation.tv carries them to viewers anywhere; a MediaMTX gateway on
+            one of your networks serves them there, run by that network’s active agent; an IRLrelays relay carries one
+            phone or bonded encoder’s stream to your outputs.
+          </PageDescription>
+        </PageHeading>
+        <Suspense fallback={null}>
+          <AdministratorsOnly>
+            <PageActions>
+              <Button variant="outline" nativeButton={false} render={<Link to="new/irlrelays" />}>
+                <PlusIcon />
+                Add IRLrelays relay
+              </Button>
+              <Button nativeButton={false} render={<Link to="new" />}>
+                <PlusIcon />
+                Add gateway
+              </Button>
+            </PageActions>
+          </AdministratorsOnly>
+        </Suspense>
+      </PageHeader>
+      <Suspense fallback={<PageLoading />}>
+        <GatewayList />
+      </Suspense>
+      {/* A dialog routed over the page, such as adding one: `new`. */}
+      <Outlet />
+    </>
+  );
+};
+
+/** The built-in gateways, then the organisation’s own, each with what it carries and what runs it. */
+const GatewayList: FC = () => {
   const organisationId = useOrganisationId();
-  const administrator = useIsAdministrator();
   const [gatewaysQuery, networksQuery, streamsQuery, devicesQuery] = useSuspenseQueries({
     queries: [
       gatewayListQueryOptions(organisationId),
@@ -71,24 +126,7 @@ const GatewaysRoute: FC = () => {
   const own = gatewaysQuery.data.filter(gateway => !gateway.builtin);
   const networks = networksQuery.data;
   return (
-    <Page>
-      <PageHeader>
-        <PageHeading>
-          <PageTitle>Gateways</PageTitle>
-          <PageDescription>
-            Where your streams are delivered. conservation.tv carries them to viewers anywhere; a MediaMTX gateway on
-            one of your networks serves them there, run by that network’s active agent.
-          </PageDescription>
-        </PageHeading>
-        {administrator && (
-          <PageActions>
-            <Button nativeButton={false} render={<Link to="new" />}>
-              <PlusIcon />
-              Add gateway
-            </Button>
-          </PageActions>
-        )}
-      </PageHeader>
+    <>
       <ItemGroup className="gap-2">
         {builtin.map(gateway => (
           <BuiltinGatewayRow
@@ -102,12 +140,21 @@ const GatewaysRoute: FC = () => {
         <SectionHeader>
           <SectionHeading>
             <SectionTitle>Your gateways</SectionTitle>
-            <SectionDescription>MediaMTX servers on your networks.</SectionDescription>
+            <SectionDescription>MediaMTX servers on your networks, and IRLrelays relays.</SectionDescription>
           </SectionHeading>
         </SectionHeader>
         {own.length > 0 ? (
           <ItemGroup className="gap-2">
             {own.map(gateway => {
+              if (isRelayGateway(gateway)) {
+                return (
+                  <RelayGatewayRow
+                    key={gateway.id}
+                    gateway={gateway}
+                    streamCount={streamCountOf(streamsQuery.data, gateway.id)}
+                  />
+                );
+              }
               const runner = runnerOf(gateway, networks, devicesQuery.data);
               return (
                 <GatewayRow
@@ -134,9 +181,7 @@ const GatewaysRoute: FC = () => {
           </Empty>
         )}
       </Section>
-      {/* A dialog routed over the page, such as adding one: `new`. */}
-      <Outlet />
-    </Page>
+    </>
   );
 };
 
@@ -177,6 +222,40 @@ const BuiltinGatewayRow: FC<BuiltinGatewayRowProps> = ({ gateway, streamCount })
       <ItemActions>
         <span className="text-custom-12 text-custom-text-secondary">Read-only</span>
       </ItemActions>
+    </Item>
+  );
+};
+
+interface RelayGatewayRowProps {
+  gateway: ListedGateway;
+  streamCount: number;
+}
+
+/**
+ * An IRLrelays relay: hosted, so on the internet and run by nobody of the organisation's, and holding one stream at a
+ * time, which a stream's encoder settings send to it by name. It takes no previews.
+ */
+const RelayGatewayRow: FC<RelayGatewayRowProps> = ({ gateway, streamCount }) => {
+  const administrator = useIsAdministrator();
+  return (
+    <Item variant="outline">
+      <ItemMedia variant="icon">
+        <BroadcastIcon />
+      </ItemMedia>
+      <ItemContent className="min-w-0">
+        <ItemTitle className="max-w-full">
+          <span className="truncate">{gateway.name}</span>
+        </ItemTitle>
+        <ItemDescription>
+          {gatewayKindLabelOf(gateway.kind)} · Internet · {streamCount === 0 ? 'Free' : 'Holds a stream'}
+        </ItemDescription>
+      </ItemContent>
+      {administrator && (
+        <ItemActions>
+          <EditRelayDialog gateway={gateway} />
+          <DeleteGatewayDialog gateway={gateway} />
+        </ItemActions>
+      )}
     </Item>
   );
 };

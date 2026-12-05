@@ -19,13 +19,12 @@ export default [
         index('./routes/organisation-home.tsx'),
         // Operating the organisation's cameras: one on screen with its controls, the others beside it to swap to.
         route('controls', './routes/controls.tsx'),
-        // Going live from this browser, a phone's or a computer's: one tap from the app bar on a phone.
+        // Going live from this browser, a phone's or a computer's: a button in the overview's header.
         route('live', './routes/go-live.tsx'),
+        // A stream's own page: a camera's, reached from the camera, or one that is published to. The list of them
+        // is the cameras page, which `streams` leads to.
         route('streams', './routes/streams.tsx'),
-        route('streams/new', './routes/stream-new.tsx', [
-          // Adding a camera without leaving the new stream's form, which then chooses it.
-          route('camera', './routes/stream-new-camera.tsx')
-        ]),
+        route('streams/new', './routes/stream-new.tsx'),
         route('streams/:streamId', './routes/stream.tsx'),
         // The organisation's shows: what is on screen, each composed from its streams.
         route('shows', './routes/shows.tsx', [route('new', './routes/show-new.tsx')]),
@@ -36,18 +35,25 @@ export default [
         route('outputs/:outputId', './routes/output.tsx'),
         // Where outputs go out to: Twitch channels and RTMP destinations.
         route('channels', './routes/channels.tsx', [route('rtmp/new', './routes/channel-rtmp-new.tsx')]),
-        // What viewers can ask for in those channels' chat: a reply, or a camera pointed at one of its presets.
+        // What viewers can ask for in those channels' chat: the standard camera, layout and audio commands, and
+        // replies.
         route('chat-commands', './routes/chat-commands.tsx', [route('new', './routes/chat-command-new.tsx')]),
-        // What the streams run on: the sites, and the agents, cameras and gateways on them.
-        // Adding one is a dialog routed over its list, at `new`, so it can be linked to.
-        route('networks', './routes/networks.tsx', [route('new', './routes/network-new.tsx')]),
-        route('agents', './routes/agents.tsx', [route('new', './routes/agent-new.tsx')]),
+        // What the cameras and broadcasts run on, as one page under a line of tabs: each tab is a list at the address
+        // it always had. Adding one is a dialog routed over its list, at `new`, so it can be linked to.
+        layout('./routes/infrastructure-layout.tsx', [
+          route('agents', './routes/agents.tsx', [route('new', './routes/agent-new.tsx')]),
+          route('gateways', './routes/gateways.tsx', [
+            route('new', './routes/gateway-new.tsx'),
+            route('new/irlrelays', './routes/gateway-new-relay.tsx')
+          ]),
+          route('publishers', './routes/publishers.tsx'),
+          route('devices', './routes/devices.tsx'),
+          route('networks', './routes/networks.tsx', [route('new', './routes/network-new.tsx')])
+        ]),
         route('agents/:agentId', './routes/agent.tsx'),
+        // The cameras, each with the stream it came with, and the streams that are published to instead.
         route('cameras', './routes/cameras.tsx', [route('new', './routes/camera-new.tsx')]),
         route('cameras/:cameraId', './routes/camera.tsx'),
-        route('gateways', './routes/gateways.tsx', [route('new', './routes/gateway-new.tsx')]),
-        route('publishers', './routes/publishers.tsx'),
-        route('devices', './routes/devices.tsx'),
         // The organisation itself, under its own tabs.
         route('settings', './routes/settings-layout.tsx', [
           index('./routes/settings-general.tsx'),

@@ -90,6 +90,7 @@ function broadcastOf(
     height: output.height,
     recording: output.recorders.length > 0,
     agent: agent?.name ?? 'No agent',
+    showId: output.control === 'show' ? (output.showId ?? undefined) : undefined,
     // With no agent, nothing runs it to report on it.
     status: output.device ? statusOf(programSubjectId(output.id)) : 'unknown'
   };
@@ -130,6 +131,7 @@ function networksOf(topology: Topology, devices: Map<string, TopologyDevice>, st
       id: network.id,
       name: network.name,
       agent: agent?.name ?? 'No active agent',
+      agentId: agent?.id,
       // With no active agent, nothing on the network is being looked after, nor known to be down.
       status: agent ? statusOf(deviceSubjectId(agent.id)) : 'unknown'
     };

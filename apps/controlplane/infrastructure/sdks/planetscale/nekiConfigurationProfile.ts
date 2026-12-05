@@ -35,7 +35,7 @@ export class NekiConfigurationProfile extends pulumi.CustomResource {
     }
 
     /**
-     * Branch name from <span pulumi-lang-nodejs="`listBranches`" pulumi-lang-dotnet="`ListBranches`" pulumi-lang-go="`listBranches`" pulumi-lang-python="`list_branches`" pulumi-lang-yaml="`listBranches`" pulumi-lang-java="`listBranches`">`list_branches`</span>. Example: <span pulumi-lang-nodejs="`main`" pulumi-lang-dotnet="`Main`" pulumi-lang-go="`main`" pulumi-lang-python="`main`" pulumi-lang-yaml="`main`" pulumi-lang-java="`main`">`main`</span>. Requires replacement if changed.
+     * Branch name from <span pulumi-lang-nodejs="`listBranches`" pulumi-lang-dotnet="`ListBranches`" pulumi-lang-go="`listBranches`" pulumi-lang-python="`list_branches`" pulumi-lang-yaml="`listBranches`" pulumi-lang-java="`listBranches`" pulumi-lang-hcl="`list_branches`">`listBranches`</span>. Example: <span pulumi-lang-nodejs="`main`" pulumi-lang-dotnet="`Main`" pulumi-lang-go="`main`" pulumi-lang-python="`main`" pulumi-lang-yaml="`main`" pulumi-lang-java="`main`" pulumi-lang-hcl="`main`">`main`</span>. Requires replacement if changed.
      */
     declare public readonly branch: pulumi.Output<string>;
     /**
@@ -43,11 +43,11 @@ export class NekiConfigurationProfile extends pulumi.CustomResource {
      */
     declare public readonly clusterSize: pulumi.Output<string>;
     /**
-     * Database name slug from <span pulumi-lang-nodejs="`listDatabases`" pulumi-lang-dotnet="`ListDatabases`" pulumi-lang-go="`listDatabases`" pulumi-lang-python="`list_databases`" pulumi-lang-yaml="`listDatabases`" pulumi-lang-java="`listDatabases`">`list_databases`</span>. Example: `app-db`. Requires replacement if changed.
+     * Database name slug from <span pulumi-lang-nodejs="`listDatabases`" pulumi-lang-dotnet="`ListDatabases`" pulumi-lang-go="`listDatabases`" pulumi-lang-python="`list_databases`" pulumi-lang-yaml="`listDatabases`" pulumi-lang-java="`listDatabases`" pulumi-lang-hcl="`list_databases`">`listDatabases`</span>. Example: `app-db`. Requires replacement if changed.
      */
     declare public readonly database: pulumi.Output<string>;
     /**
-     * Extensions to enable. This replaces the current set; omit it to leave them unchanged. Use an empty set to disable them. Do not combine this with<span pulumi-lang-nodejs=" sharedPreloadLibraries " pulumi-lang-dotnet=" SharedPreloadLibraries " pulumi-lang-go=" sharedPreloadLibraries " pulumi-lang-python=" shared_preload_libraries " pulumi-lang-yaml=" sharedPreloadLibraries " pulumi-lang-java=" sharedPreloadLibraries "> shared_preload_libraries </span>or<span pulumi-lang-nodejs=" sessionPreloadLibraries " pulumi-lang-dotnet=" SessionPreloadLibraries " pulumi-lang-go=" sessionPreloadLibraries " pulumi-lang-python=" session_preload_libraries " pulumi-lang-yaml=" sessionPreloadLibraries " pulumi-lang-java=" sessionPreloadLibraries "> session_preload_libraries </span>parameters.
+     * Extensions to enable. This replaces the current set; omit it to leave them unchanged. Use an empty set to disable them. Do not combine this with<span pulumi-lang-nodejs=" sharedPreloadLibraries " pulumi-lang-dotnet=" SharedPreloadLibraries " pulumi-lang-go=" sharedPreloadLibraries " pulumi-lang-python=" shared_preload_libraries " pulumi-lang-yaml=" sharedPreloadLibraries " pulumi-lang-java=" sharedPreloadLibraries " pulumi-lang-hcl=" shared_preload_libraries "> sharedPreloadLibraries </span>or<span pulumi-lang-nodejs=" sessionPreloadLibraries " pulumi-lang-dotnet=" SessionPreloadLibraries " pulumi-lang-go=" sessionPreloadLibraries " pulumi-lang-python=" session_preload_libraries " pulumi-lang-yaml=" sessionPreloadLibraries " pulumi-lang-java=" sessionPreloadLibraries " pulumi-lang-hcl=" session_preload_libraries "> sessionPreloadLibraries </span>parameters.
      */
     declare public readonly extensions: pulumi.Output<string[] | undefined>;
     /**
@@ -59,11 +59,11 @@ export class NekiConfigurationProfile extends pulumi.CustomResource {
      */
     declare public readonly name: pulumi.Output<string>;
     /**
-     * Organization name slug from <span pulumi-lang-nodejs="`listOrganizations`" pulumi-lang-dotnet="`ListOrganizations`" pulumi-lang-go="`listOrganizations`" pulumi-lang-python="`list_organizations`" pulumi-lang-yaml="`listOrganizations`" pulumi-lang-java="`listOrganizations`">`list_organizations`</span>. Example: <span pulumi-lang-nodejs="`acme`" pulumi-lang-dotnet="`Acme`" pulumi-lang-go="`acme`" pulumi-lang-python="`acme`" pulumi-lang-yaml="`acme`" pulumi-lang-java="`acme`">`acme`</span>. Requires replacement if changed.
+     * Organization name slug from <span pulumi-lang-nodejs="`listOrganizations`" pulumi-lang-dotnet="`ListOrganizations`" pulumi-lang-go="`listOrganizations`" pulumi-lang-python="`list_organizations`" pulumi-lang-yaml="`listOrganizations`" pulumi-lang-java="`listOrganizations`" pulumi-lang-hcl="`list_organizations`">`listOrganizations`</span>. Example: <span pulumi-lang-nodejs="`acme`" pulumi-lang-dotnet="`Acme`" pulumi-lang-go="`acme`" pulumi-lang-python="`acme`" pulumi-lang-yaml="`acme`" pulumi-lang-java="`acme`" pulumi-lang-hcl="`acme`">`acme`</span>. Requires replacement if changed.
      */
     declare public readonly organization: pulumi.Output<string>;
     /**
-     * Desired effective parameter values nested by namespace, e.g. { pgconf = {<span pulumi-lang-nodejs=" maxConnections " pulumi-lang-dotnet=" MaxConnections " pulumi-lang-go=" maxConnections " pulumi-lang-python=" max_connections " pulumi-lang-yaml=" maxConnections " pulumi-lang-java=" maxConnections "> max_connections </span>= "200" } }. Configure extension settings using their <span pulumi-lang-nodejs="`pgconf`" pulumi-lang-dotnet="`Pgconf`" pulumi-lang-go="`pgconf`" pulumi-lang-python="`pgconf`" pulumi-lang-yaml="`pgconf`" pulumi-lang-java="`pgconf`">`pgconf`</span> keys (for example, `pgconf.auto_explain.log_level`). Omitted parameters reset to their defaults, except<span pulumi-lang-nodejs=" sharedPreloadLibraries " pulumi-lang-dotnet=" SharedPreloadLibraries " pulumi-lang-go=" sharedPreloadLibraries " pulumi-lang-python=" shared_preload_libraries " pulumi-lang-yaml=" sharedPreloadLibraries " pulumi-lang-java=" sharedPreloadLibraries "> shared_preload_libraries </span>and session_preload_libraries, which remain unchanged. To disable extensions, set extensions to an empty list or explicitly update the preload parameters.
+     * Desired effective parameter values nested by namespace, e.g. { pgconf = {<span pulumi-lang-nodejs=" maxConnections " pulumi-lang-dotnet=" MaxConnections " pulumi-lang-go=" maxConnections " pulumi-lang-python=" max_connections " pulumi-lang-yaml=" maxConnections " pulumi-lang-java=" maxConnections " pulumi-lang-hcl=" max_connections "> maxConnections </span>= "200" } }. Configure extension settings using their <span pulumi-lang-nodejs="`pgconf`" pulumi-lang-dotnet="`Pgconf`" pulumi-lang-go="`pgconf`" pulumi-lang-python="`pgconf`" pulumi-lang-yaml="`pgconf`" pulumi-lang-java="`pgconf`" pulumi-lang-hcl="`pgconf`">`pgconf`</span> keys (for example, `pgconf.auto_explain.log_level`). Omitted parameters reset to their defaults, except<span pulumi-lang-nodejs=" sharedPreloadLibraries " pulumi-lang-dotnet=" SharedPreloadLibraries " pulumi-lang-go=" sharedPreloadLibraries " pulumi-lang-python=" shared_preload_libraries " pulumi-lang-yaml=" sharedPreloadLibraries " pulumi-lang-java=" sharedPreloadLibraries " pulumi-lang-hcl=" shared_preload_libraries "> sharedPreloadLibraries </span>and session_preload_libraries, which remain unchanged. To disable extensions, set extensions to an empty list or explicitly update the preload parameters.
      */
     declare public readonly parameters: pulumi.Output<{[key: string]: {[key: string]: string}}>;
     /**
@@ -71,7 +71,7 @@ export class NekiConfigurationProfile extends pulumi.CustomResource {
      */
     declare public readonly postgresMajorVersion: pulumi.Output<number>;
     /**
-     * The PostgreSQL minor version for the shard configuration profile. Requires<span pulumi-lang-nodejs=" postgresMajorVersion " pulumi-lang-dotnet=" PostgresMajorVersion " pulumi-lang-go=" postgresMajorVersion " pulumi-lang-python=" postgres_major_version " pulumi-lang-yaml=" postgresMajorVersion " pulumi-lang-java=" postgresMajorVersion "> postgres_major_version </span>when specified.
+     * The PostgreSQL minor version for the shard configuration profile. Requires<span pulumi-lang-nodejs=" postgresMajorVersion " pulumi-lang-dotnet=" PostgresMajorVersion " pulumi-lang-go=" postgresMajorVersion " pulumi-lang-python=" postgres_major_version " pulumi-lang-yaml=" postgresMajorVersion " pulumi-lang-java=" postgresMajorVersion " pulumi-lang-hcl=" postgres_major_version "> postgresMajorVersion </span>when specified.
      */
     declare public readonly postgresMinorVersion: pulumi.Output<number>;
     /**
@@ -151,7 +151,7 @@ export class NekiConfigurationProfile extends pulumi.CustomResource {
  */
 export interface NekiConfigurationProfileState {
     /**
-     * Branch name from <span pulumi-lang-nodejs="`listBranches`" pulumi-lang-dotnet="`ListBranches`" pulumi-lang-go="`listBranches`" pulumi-lang-python="`list_branches`" pulumi-lang-yaml="`listBranches`" pulumi-lang-java="`listBranches`">`list_branches`</span>. Example: <span pulumi-lang-nodejs="`main`" pulumi-lang-dotnet="`Main`" pulumi-lang-go="`main`" pulumi-lang-python="`main`" pulumi-lang-yaml="`main`" pulumi-lang-java="`main`">`main`</span>. Requires replacement if changed.
+     * Branch name from <span pulumi-lang-nodejs="`listBranches`" pulumi-lang-dotnet="`ListBranches`" pulumi-lang-go="`listBranches`" pulumi-lang-python="`list_branches`" pulumi-lang-yaml="`listBranches`" pulumi-lang-java="`listBranches`" pulumi-lang-hcl="`list_branches`">`listBranches`</span>. Example: <span pulumi-lang-nodejs="`main`" pulumi-lang-dotnet="`Main`" pulumi-lang-go="`main`" pulumi-lang-python="`main`" pulumi-lang-yaml="`main`" pulumi-lang-java="`main`" pulumi-lang-hcl="`main`">`main`</span>. Requires replacement if changed.
      */
     branch?: pulumi.Input<string | undefined>;
     /**
@@ -159,11 +159,11 @@ export interface NekiConfigurationProfileState {
      */
     clusterSize?: pulumi.Input<string | undefined>;
     /**
-     * Database name slug from <span pulumi-lang-nodejs="`listDatabases`" pulumi-lang-dotnet="`ListDatabases`" pulumi-lang-go="`listDatabases`" pulumi-lang-python="`list_databases`" pulumi-lang-yaml="`listDatabases`" pulumi-lang-java="`listDatabases`">`list_databases`</span>. Example: `app-db`. Requires replacement if changed.
+     * Database name slug from <span pulumi-lang-nodejs="`listDatabases`" pulumi-lang-dotnet="`ListDatabases`" pulumi-lang-go="`listDatabases`" pulumi-lang-python="`list_databases`" pulumi-lang-yaml="`listDatabases`" pulumi-lang-java="`listDatabases`" pulumi-lang-hcl="`list_databases`">`listDatabases`</span>. Example: `app-db`. Requires replacement if changed.
      */
     database?: pulumi.Input<string | undefined>;
     /**
-     * Extensions to enable. This replaces the current set; omit it to leave them unchanged. Use an empty set to disable them. Do not combine this with<span pulumi-lang-nodejs=" sharedPreloadLibraries " pulumi-lang-dotnet=" SharedPreloadLibraries " pulumi-lang-go=" sharedPreloadLibraries " pulumi-lang-python=" shared_preload_libraries " pulumi-lang-yaml=" sharedPreloadLibraries " pulumi-lang-java=" sharedPreloadLibraries "> shared_preload_libraries </span>or<span pulumi-lang-nodejs=" sessionPreloadLibraries " pulumi-lang-dotnet=" SessionPreloadLibraries " pulumi-lang-go=" sessionPreloadLibraries " pulumi-lang-python=" session_preload_libraries " pulumi-lang-yaml=" sessionPreloadLibraries " pulumi-lang-java=" sessionPreloadLibraries "> session_preload_libraries </span>parameters.
+     * Extensions to enable. This replaces the current set; omit it to leave them unchanged. Use an empty set to disable them. Do not combine this with<span pulumi-lang-nodejs=" sharedPreloadLibraries " pulumi-lang-dotnet=" SharedPreloadLibraries " pulumi-lang-go=" sharedPreloadLibraries " pulumi-lang-python=" shared_preload_libraries " pulumi-lang-yaml=" sharedPreloadLibraries " pulumi-lang-java=" sharedPreloadLibraries " pulumi-lang-hcl=" shared_preload_libraries "> sharedPreloadLibraries </span>or<span pulumi-lang-nodejs=" sessionPreloadLibraries " pulumi-lang-dotnet=" SessionPreloadLibraries " pulumi-lang-go=" sessionPreloadLibraries " pulumi-lang-python=" session_preload_libraries " pulumi-lang-yaml=" sessionPreloadLibraries " pulumi-lang-java=" sessionPreloadLibraries " pulumi-lang-hcl=" session_preload_libraries "> sessionPreloadLibraries </span>parameters.
      */
     extensions?: pulumi.Input<pulumi.Input<string>[] | undefined>;
     /**
@@ -175,11 +175,11 @@ export interface NekiConfigurationProfileState {
      */
     name?: pulumi.Input<string | undefined>;
     /**
-     * Organization name slug from <span pulumi-lang-nodejs="`listOrganizations`" pulumi-lang-dotnet="`ListOrganizations`" pulumi-lang-go="`listOrganizations`" pulumi-lang-python="`list_organizations`" pulumi-lang-yaml="`listOrganizations`" pulumi-lang-java="`listOrganizations`">`list_organizations`</span>. Example: <span pulumi-lang-nodejs="`acme`" pulumi-lang-dotnet="`Acme`" pulumi-lang-go="`acme`" pulumi-lang-python="`acme`" pulumi-lang-yaml="`acme`" pulumi-lang-java="`acme`">`acme`</span>. Requires replacement if changed.
+     * Organization name slug from <span pulumi-lang-nodejs="`listOrganizations`" pulumi-lang-dotnet="`ListOrganizations`" pulumi-lang-go="`listOrganizations`" pulumi-lang-python="`list_organizations`" pulumi-lang-yaml="`listOrganizations`" pulumi-lang-java="`listOrganizations`" pulumi-lang-hcl="`list_organizations`">`listOrganizations`</span>. Example: <span pulumi-lang-nodejs="`acme`" pulumi-lang-dotnet="`Acme`" pulumi-lang-go="`acme`" pulumi-lang-python="`acme`" pulumi-lang-yaml="`acme`" pulumi-lang-java="`acme`" pulumi-lang-hcl="`acme`">`acme`</span>. Requires replacement if changed.
      */
     organization?: pulumi.Input<string | undefined>;
     /**
-     * Desired effective parameter values nested by namespace, e.g. { pgconf = {<span pulumi-lang-nodejs=" maxConnections " pulumi-lang-dotnet=" MaxConnections " pulumi-lang-go=" maxConnections " pulumi-lang-python=" max_connections " pulumi-lang-yaml=" maxConnections " pulumi-lang-java=" maxConnections "> max_connections </span>= "200" } }. Configure extension settings using their <span pulumi-lang-nodejs="`pgconf`" pulumi-lang-dotnet="`Pgconf`" pulumi-lang-go="`pgconf`" pulumi-lang-python="`pgconf`" pulumi-lang-yaml="`pgconf`" pulumi-lang-java="`pgconf`">`pgconf`</span> keys (for example, `pgconf.auto_explain.log_level`). Omitted parameters reset to their defaults, except<span pulumi-lang-nodejs=" sharedPreloadLibraries " pulumi-lang-dotnet=" SharedPreloadLibraries " pulumi-lang-go=" sharedPreloadLibraries " pulumi-lang-python=" shared_preload_libraries " pulumi-lang-yaml=" sharedPreloadLibraries " pulumi-lang-java=" sharedPreloadLibraries "> shared_preload_libraries </span>and session_preload_libraries, which remain unchanged. To disable extensions, set extensions to an empty list or explicitly update the preload parameters.
+     * Desired effective parameter values nested by namespace, e.g. { pgconf = {<span pulumi-lang-nodejs=" maxConnections " pulumi-lang-dotnet=" MaxConnections " pulumi-lang-go=" maxConnections " pulumi-lang-python=" max_connections " pulumi-lang-yaml=" maxConnections " pulumi-lang-java=" maxConnections " pulumi-lang-hcl=" max_connections "> maxConnections </span>= "200" } }. Configure extension settings using their <span pulumi-lang-nodejs="`pgconf`" pulumi-lang-dotnet="`Pgconf`" pulumi-lang-go="`pgconf`" pulumi-lang-python="`pgconf`" pulumi-lang-yaml="`pgconf`" pulumi-lang-java="`pgconf`" pulumi-lang-hcl="`pgconf`">`pgconf`</span> keys (for example, `pgconf.auto_explain.log_level`). Omitted parameters reset to their defaults, except<span pulumi-lang-nodejs=" sharedPreloadLibraries " pulumi-lang-dotnet=" SharedPreloadLibraries " pulumi-lang-go=" sharedPreloadLibraries " pulumi-lang-python=" shared_preload_libraries " pulumi-lang-yaml=" sharedPreloadLibraries " pulumi-lang-java=" sharedPreloadLibraries " pulumi-lang-hcl=" shared_preload_libraries "> sharedPreloadLibraries </span>and session_preload_libraries, which remain unchanged. To disable extensions, set extensions to an empty list or explicitly update the preload parameters.
      */
     parameters?: pulumi.Input<{[key: string]: pulumi.Input<{[key: string]: pulumi.Input<string>}>} | undefined>;
     /**
@@ -187,7 +187,7 @@ export interface NekiConfigurationProfileState {
      */
     postgresMajorVersion?: pulumi.Input<number | undefined>;
     /**
-     * The PostgreSQL minor version for the shard configuration profile. Requires<span pulumi-lang-nodejs=" postgresMajorVersion " pulumi-lang-dotnet=" PostgresMajorVersion " pulumi-lang-go=" postgresMajorVersion " pulumi-lang-python=" postgres_major_version " pulumi-lang-yaml=" postgresMajorVersion " pulumi-lang-java=" postgresMajorVersion "> postgres_major_version </span>when specified.
+     * The PostgreSQL minor version for the shard configuration profile. Requires<span pulumi-lang-nodejs=" postgresMajorVersion " pulumi-lang-dotnet=" PostgresMajorVersion " pulumi-lang-go=" postgresMajorVersion " pulumi-lang-python=" postgres_major_version " pulumi-lang-yaml=" postgresMajorVersion " pulumi-lang-java=" postgresMajorVersion " pulumi-lang-hcl=" postgres_major_version "> postgresMajorVersion </span>when specified.
      */
     postgresMinorVersion?: pulumi.Input<number | undefined>;
     /**
@@ -210,7 +210,7 @@ export interface NekiConfigurationProfileState {
  */
 export interface NekiConfigurationProfileArgs {
     /**
-     * Branch name from <span pulumi-lang-nodejs="`listBranches`" pulumi-lang-dotnet="`ListBranches`" pulumi-lang-go="`listBranches`" pulumi-lang-python="`list_branches`" pulumi-lang-yaml="`listBranches`" pulumi-lang-java="`listBranches`">`list_branches`</span>. Example: <span pulumi-lang-nodejs="`main`" pulumi-lang-dotnet="`Main`" pulumi-lang-go="`main`" pulumi-lang-python="`main`" pulumi-lang-yaml="`main`" pulumi-lang-java="`main`">`main`</span>. Requires replacement if changed.
+     * Branch name from <span pulumi-lang-nodejs="`listBranches`" pulumi-lang-dotnet="`ListBranches`" pulumi-lang-go="`listBranches`" pulumi-lang-python="`list_branches`" pulumi-lang-yaml="`listBranches`" pulumi-lang-java="`listBranches`" pulumi-lang-hcl="`list_branches`">`listBranches`</span>. Example: <span pulumi-lang-nodejs="`main`" pulumi-lang-dotnet="`Main`" pulumi-lang-go="`main`" pulumi-lang-python="`main`" pulumi-lang-yaml="`main`" pulumi-lang-java="`main`" pulumi-lang-hcl="`main`">`main`</span>. Requires replacement if changed.
      */
     branch: pulumi.Input<string>;
     /**
@@ -218,11 +218,11 @@ export interface NekiConfigurationProfileArgs {
      */
     clusterSize?: pulumi.Input<string | undefined>;
     /**
-     * Database name slug from <span pulumi-lang-nodejs="`listDatabases`" pulumi-lang-dotnet="`ListDatabases`" pulumi-lang-go="`listDatabases`" pulumi-lang-python="`list_databases`" pulumi-lang-yaml="`listDatabases`" pulumi-lang-java="`listDatabases`">`list_databases`</span>. Example: `app-db`. Requires replacement if changed.
+     * Database name slug from <span pulumi-lang-nodejs="`listDatabases`" pulumi-lang-dotnet="`ListDatabases`" pulumi-lang-go="`listDatabases`" pulumi-lang-python="`list_databases`" pulumi-lang-yaml="`listDatabases`" pulumi-lang-java="`listDatabases`" pulumi-lang-hcl="`list_databases`">`listDatabases`</span>. Example: `app-db`. Requires replacement if changed.
      */
     database: pulumi.Input<string>;
     /**
-     * Extensions to enable. This replaces the current set; omit it to leave them unchanged. Use an empty set to disable them. Do not combine this with<span pulumi-lang-nodejs=" sharedPreloadLibraries " pulumi-lang-dotnet=" SharedPreloadLibraries " pulumi-lang-go=" sharedPreloadLibraries " pulumi-lang-python=" shared_preload_libraries " pulumi-lang-yaml=" sharedPreloadLibraries " pulumi-lang-java=" sharedPreloadLibraries "> shared_preload_libraries </span>or<span pulumi-lang-nodejs=" sessionPreloadLibraries " pulumi-lang-dotnet=" SessionPreloadLibraries " pulumi-lang-go=" sessionPreloadLibraries " pulumi-lang-python=" session_preload_libraries " pulumi-lang-yaml=" sessionPreloadLibraries " pulumi-lang-java=" sessionPreloadLibraries "> session_preload_libraries </span>parameters.
+     * Extensions to enable. This replaces the current set; omit it to leave them unchanged. Use an empty set to disable them. Do not combine this with<span pulumi-lang-nodejs=" sharedPreloadLibraries " pulumi-lang-dotnet=" SharedPreloadLibraries " pulumi-lang-go=" sharedPreloadLibraries " pulumi-lang-python=" shared_preload_libraries " pulumi-lang-yaml=" sharedPreloadLibraries " pulumi-lang-java=" sharedPreloadLibraries " pulumi-lang-hcl=" shared_preload_libraries "> sharedPreloadLibraries </span>or<span pulumi-lang-nodejs=" sessionPreloadLibraries " pulumi-lang-dotnet=" SessionPreloadLibraries " pulumi-lang-go=" sessionPreloadLibraries " pulumi-lang-python=" session_preload_libraries " pulumi-lang-yaml=" sessionPreloadLibraries " pulumi-lang-java=" sessionPreloadLibraries " pulumi-lang-hcl=" session_preload_libraries "> sessionPreloadLibraries </span>parameters.
      */
     extensions?: pulumi.Input<pulumi.Input<string>[] | undefined>;
     /**
@@ -230,11 +230,11 @@ export interface NekiConfigurationProfileArgs {
      */
     name?: pulumi.Input<string | undefined>;
     /**
-     * Organization name slug from <span pulumi-lang-nodejs="`listOrganizations`" pulumi-lang-dotnet="`ListOrganizations`" pulumi-lang-go="`listOrganizations`" pulumi-lang-python="`list_organizations`" pulumi-lang-yaml="`listOrganizations`" pulumi-lang-java="`listOrganizations`">`list_organizations`</span>. Example: <span pulumi-lang-nodejs="`acme`" pulumi-lang-dotnet="`Acme`" pulumi-lang-go="`acme`" pulumi-lang-python="`acme`" pulumi-lang-yaml="`acme`" pulumi-lang-java="`acme`">`acme`</span>. Requires replacement if changed.
+     * Organization name slug from <span pulumi-lang-nodejs="`listOrganizations`" pulumi-lang-dotnet="`ListOrganizations`" pulumi-lang-go="`listOrganizations`" pulumi-lang-python="`list_organizations`" pulumi-lang-yaml="`listOrganizations`" pulumi-lang-java="`listOrganizations`" pulumi-lang-hcl="`list_organizations`">`listOrganizations`</span>. Example: <span pulumi-lang-nodejs="`acme`" pulumi-lang-dotnet="`Acme`" pulumi-lang-go="`acme`" pulumi-lang-python="`acme`" pulumi-lang-yaml="`acme`" pulumi-lang-java="`acme`" pulumi-lang-hcl="`acme`">`acme`</span>. Requires replacement if changed.
      */
     organization: pulumi.Input<string>;
     /**
-     * Desired effective parameter values nested by namespace, e.g. { pgconf = {<span pulumi-lang-nodejs=" maxConnections " pulumi-lang-dotnet=" MaxConnections " pulumi-lang-go=" maxConnections " pulumi-lang-python=" max_connections " pulumi-lang-yaml=" maxConnections " pulumi-lang-java=" maxConnections "> max_connections </span>= "200" } }. Configure extension settings using their <span pulumi-lang-nodejs="`pgconf`" pulumi-lang-dotnet="`Pgconf`" pulumi-lang-go="`pgconf`" pulumi-lang-python="`pgconf`" pulumi-lang-yaml="`pgconf`" pulumi-lang-java="`pgconf`">`pgconf`</span> keys (for example, `pgconf.auto_explain.log_level`). Omitted parameters reset to their defaults, except<span pulumi-lang-nodejs=" sharedPreloadLibraries " pulumi-lang-dotnet=" SharedPreloadLibraries " pulumi-lang-go=" sharedPreloadLibraries " pulumi-lang-python=" shared_preload_libraries " pulumi-lang-yaml=" sharedPreloadLibraries " pulumi-lang-java=" sharedPreloadLibraries "> shared_preload_libraries </span>and session_preload_libraries, which remain unchanged. To disable extensions, set extensions to an empty list or explicitly update the preload parameters.
+     * Desired effective parameter values nested by namespace, e.g. { pgconf = {<span pulumi-lang-nodejs=" maxConnections " pulumi-lang-dotnet=" MaxConnections " pulumi-lang-go=" maxConnections " pulumi-lang-python=" max_connections " pulumi-lang-yaml=" maxConnections " pulumi-lang-java=" maxConnections " pulumi-lang-hcl=" max_connections "> maxConnections </span>= "200" } }. Configure extension settings using their <span pulumi-lang-nodejs="`pgconf`" pulumi-lang-dotnet="`Pgconf`" pulumi-lang-go="`pgconf`" pulumi-lang-python="`pgconf`" pulumi-lang-yaml="`pgconf`" pulumi-lang-java="`pgconf`" pulumi-lang-hcl="`pgconf`">`pgconf`</span> keys (for example, `pgconf.auto_explain.log_level`). Omitted parameters reset to their defaults, except<span pulumi-lang-nodejs=" sharedPreloadLibraries " pulumi-lang-dotnet=" SharedPreloadLibraries " pulumi-lang-go=" sharedPreloadLibraries " pulumi-lang-python=" shared_preload_libraries " pulumi-lang-yaml=" sharedPreloadLibraries " pulumi-lang-java=" sharedPreloadLibraries " pulumi-lang-hcl=" shared_preload_libraries "> sharedPreloadLibraries </span>and session_preload_libraries, which remain unchanged. To disable extensions, set extensions to an empty list or explicitly update the preload parameters.
      */
     parameters?: pulumi.Input<{[key: string]: pulumi.Input<{[key: string]: pulumi.Input<string>}>} | undefined>;
     /**
@@ -242,7 +242,7 @@ export interface NekiConfigurationProfileArgs {
      */
     postgresMajorVersion?: pulumi.Input<number | undefined>;
     /**
-     * The PostgreSQL minor version for the shard configuration profile. Requires<span pulumi-lang-nodejs=" postgresMajorVersion " pulumi-lang-dotnet=" PostgresMajorVersion " pulumi-lang-go=" postgresMajorVersion " pulumi-lang-python=" postgres_major_version " pulumi-lang-yaml=" postgresMajorVersion " pulumi-lang-java=" postgresMajorVersion "> postgres_major_version </span>when specified.
+     * The PostgreSQL minor version for the shard configuration profile. Requires<span pulumi-lang-nodejs=" postgresMajorVersion " pulumi-lang-dotnet=" PostgresMajorVersion " pulumi-lang-go=" postgresMajorVersion " pulumi-lang-python=" postgres_major_version " pulumi-lang-yaml=" postgresMajorVersion " pulumi-lang-java=" postgresMajorVersion " pulumi-lang-hcl=" postgres_major_version "> postgresMajorVersion </span>when specified.
      */
     postgresMinorVersion?: pulumi.Input<number | undefined>;
     /**

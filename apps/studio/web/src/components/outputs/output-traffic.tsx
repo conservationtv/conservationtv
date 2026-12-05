@@ -6,7 +6,7 @@ import { Section, SectionDescription, SectionHeader, SectionHeading, SectionTitl
 import { StatusLabel } from '@/components/common/status';
 import { OUTPUT_LINES, PART_LINES, useOutputChart } from '@/components/outputs/output-charts';
 import type { OutputDetail } from '@/components/outputs/output-detail';
-import { BitrateChart, BitrateChartLegend } from '@/components/streams/stream-chart';
+import { BitrateChart, BitrateChartLegend, BitrateChartPlaceholder } from '@/components/streams/stream-chart';
 import { statusLabels } from '@/components/streams/topology';
 import { anyReported, type BitrateRow, type ChartWindow } from '@/components/streams/stream-charts';
 
@@ -23,16 +23,7 @@ export const OutputTraffic: FC<OutputTrafficProps> = ({ detail }) => {
   const { chartWindow, rows, parts } = useOutputChart(detail.output);
   return (
     <div className="flex flex-col gap-10">
-      <Section>
-        <SectionHeader>
-          <SectionHeading>
-            <SectionTitle>Programme</SectionTitle>
-            <SectionDescription>
-              What OBS sends, and what goes out of it to channels and previews, in bits a second.
-            </SectionDescription>
-          </SectionHeading>
-          <BitrateChartLegend lines={OUTPUT_LINES} />
-        </SectionHeader>
+      <ProgrammeSection>
         <div className="flex flex-col gap-2">
           <BitrateChart lines={OUTPUT_LINES} rows={rows} from={chartWindow.from} to={chartWindow.to} className="h-52" />
           {!anyReported(rows) && (
@@ -41,7 +32,7 @@ export const OutputTraffic: FC<OutputTrafficProps> = ({ detail }) => {
             </p>
           )}
         </div>
-      </Section>
+      </ProgrammeSection>
       {(detail.forwards.length > 0 || detail.previews.length > 0) && (
         <Section>
           <SectionHeader>
@@ -84,6 +75,41 @@ export const OutputTraffic: FC<OutputTrafficProps> = ({ detail }) => {
         </Section>
       )}
     </div>
+  );
+};
+
+/**
+ * The traffic's place while its series are read, as a Suspense fallback: the programme's section with its chart's
+ * empty frame. Each way out's cards follow once read.
+ */
+export const OutputTrafficPlaceholder: FC = () => {
+  return (
+    <ProgrammeSection>
+      <BitrateChartPlaceholder lines={OUTPUT_LINES} className="h-52" />
+    </ProgrammeSection>
+  );
+};
+
+interface ProgrammeSectionProps {
+  /** Its chart. */
+  children: ReactNode;
+}
+
+/** The programme's section: its heading and legend over its chart. */
+const ProgrammeSection: FC<ProgrammeSectionProps> = ({ children }) => {
+  return (
+    <Section>
+      <SectionHeader>
+        <SectionHeading>
+          <SectionTitle>Programme</SectionTitle>
+          <SectionDescription>
+            What OBS sends, and what goes out of it to channels and previews, in bits a second.
+          </SectionDescription>
+        </SectionHeading>
+        <BitrateChartLegend lines={OUTPUT_LINES} />
+      </SectionHeader>
+      {children}
+    </Section>
   );
 };
 

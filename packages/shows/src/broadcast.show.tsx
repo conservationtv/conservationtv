@@ -1,5 +1,16 @@
 import type { FC } from 'react';
-import { Color, Frame, Layer, Scene, Show, Text, Use, type AudioChannelInput } from '@strangecyan/vignette';
+import {
+  Color,
+  Frame,
+  Layer,
+  Pending,
+  Scene,
+  Show,
+  Text,
+  Use,
+  type AudioChannelInput,
+  type PendingProps
+} from '@strangecyan/vignette';
 
 import { Clock } from './clock.frame.tsx';
 import { CtvStream } from './ctv-stream.ts';
@@ -19,6 +30,11 @@ import { soundFrom, soundSources, type BroadcastCard, type BroadcastState, type 
 // a late or wrong verdict can never hide a live picture, and a picture that returns covers its card at once. Cards and
 // labels are built from the show's own colour and text sources, set in Nunito (`assets/fonts/Nunito.woff2`, from the
 // bundle `vignette bundle` builds beside the clock's page), and scaled to their slot.
+//
+// Each video is in a `<Pending hold>` boundary of its slot (`holdOf`): when a slot's stream is swapped for one that has
+// not drawn yet, each target keeps the old picture over it until the new one has, rather than showing the card between
+// them. A slot is named for its position for this, since a boundary is its layer's; a video is still named for its
+// stream, and targets match a picture by its source, so a stream that moves to another slot keeps playing.
 //
 // Each stream placed with its picture is heard through its own channel (its level, mute and sync offset in the show),
 // unless its sound comes `from` another stream: then it is placed without sound, and that other stream is placed once
@@ -80,6 +96,15 @@ const CARDS = {
 interface CardLook {
   color: string;
   text: string | undefined;
+}
+
+/**
+ * What a slot's boundary does when its stream is swapped for one not drawn yet: keeps the old picture until the new
+ * one draws, unless the new one is judged offline. A hold has no timeout of its own, so this is what ends one for a
+ * stream that will not draw: its verdict recomposes the show without the hold, and the old picture, and its sound, go.
+ */
+function holdOf(stream: BroadcastStream): PendingProps['hold'] {
+  return stream.card === 'offline' ? 'none' : 'previous';
 }
 
 /** Where a slot sits on the canvas. */
@@ -192,7 +217,9 @@ const Grid: FC<GridProps> = ({ state }) => {
   return rects.map((rect, index) => {
     const camera = state.cameras[index];
     if (camera === undefined) return <EmptySlot key={`empty-${String(index)}`} rect={rect} position={index + 1} />;
-    return <CameraSlot key={camera.streamId} state={state} camera={camera} rect={rect} />;
+    return (
+      <CameraSlot key={`slot-${String(index + 1)}`} state={state} camera={camera} rect={rect} position={index + 1} />
+    );
   });
 };
 
@@ -200,30 +227,36 @@ interface CameraSlotProps {
   state: BroadcastState;
   camera: BroadcastStream;
   rect: SlotRect;
+  /** The slot's position, from 1. */
+  position: number;
 }
 
 /**
- * One camera in its slot: its card, its video over it, and its name across its top. Its layers and its source are
- * named for its stream, so a stream that moves to another slot keeps playing where it moved, at its new size, rather
- * than its player being replaced. The video is cropped to fill the slot, centred.
+ * One camera in its slot: its card, its video over it, and its name across its top. The slot's layers are named for
+ * its position, so the video's boundary is the same one when the slot's stream is swapped (`holdOf`). The video's layer
+ * and source are named for its stream, so a stream that moves to another slot keeps playing where it moved, at its new
+ * size, rather than its player being replaced. The video is cropped to fill the slot, centred.
  */
-const CameraSlot: FC<CameraSlotProps> = ({ state, camera, rect }) => {
+const CameraSlot: FC<CameraSlotProps> = ({ state, camera, rect, position }) => {
+  const slot = `slot-${String(position)}`;
   const id = `camera-${camera.streamId}`;
   const scale = scaleOf(rect);
   return (
-    <Layer id={`slot-${camera.streamId}`} style={placement(rect)}>
-      <Card id={`card-${camera.streamId}`} kind={camera.card} scale={scale} />
-      <Layer id={id} style={FILL} fit="cover">
-        <CtvStream
-          id={id}
-          organisationId={camera.organisationId}
-          streamId={camera.streamId}
-          exposureId={state.exposures?.[camera.streamId]}
-          size={CANVAS}
-          audio={pictureChannel(state, camera.streamId)}
-        />
-      </Layer>
-      <Label id={`label-${camera.streamId}`} text={camera.name} scale={scale} />
+    <Layer id={slot} style={placement(rect)}>
+      <Card id={`${slot}-card`} kind={camera.card} scale={scale} />
+      <Pending hold={holdOf(camera)}>
+        <Layer id={id} style={FILL} fit="cover">
+          <CtvStream
+            id={id}
+            organisationId={camera.organisationId}
+            streamId={camera.streamId}
+            exposureId={state.exposures?.[camera.streamId]}
+            size={CANVAS}
+            audio={pictureChannel(state, camera.streamId)}
+          />
+        </Layer>
+      </Pending>
+      <Label id={`${slot}-label`} text={camera.name} scale={scale} />
     </Layer>
   );
 };
@@ -247,22 +280,28 @@ interface TakeoverProps {
   stream: BroadcastStream;
 }
 
-/** The takeover's stream, fitted whole over its card; a source of its own, apart from the grid's. */
+/**
+ * The takeover's stream, fitted whole over its card; a source of its own, apart from the grid's. Its slot is one layer
+ * whichever stream it is, so a takeover switched to another stream holds the old picture until the new one draws, as a
+ * grid slot does (`holdOf`).
+ */
 const Takeover: FC<TakeoverProps> = ({ state, stream }) => {
   const id = `takeover-${stream.streamId}`;
   return (
-    <Layer id={`takeover-slot-${stream.streamId}`} style={FILL}>
-      <Card id={`takeover-card-${stream.streamId}`} kind={stream.card} scale={scaleOf(WHOLE)} />
-      <Layer id={id} style={FILL} fit="contain">
-        <CtvStream
-          id={id}
-          organisationId={stream.organisationId}
-          streamId={stream.streamId}
-          exposureId={state.exposures?.[stream.streamId]}
-          size={CANVAS}
-          audio={pictureChannel(state, stream.streamId)}
-        />
-      </Layer>
+    <Layer id="takeover-slot" style={FILL}>
+      <Card id="takeover-card" kind={stream.card} scale={scaleOf(WHOLE)} />
+      <Pending hold={holdOf(stream)}>
+        <Layer id={id} style={FILL} fit="contain">
+          <CtvStream
+            id={id}
+            organisationId={stream.organisationId}
+            streamId={stream.streamId}
+            exposureId={state.exposures?.[stream.streamId]}
+            size={CANVAS}
+            audio={pictureChannel(state, stream.streamId)}
+          />
+        </Layer>
+      </Pending>
     </Layer>
   );
 };

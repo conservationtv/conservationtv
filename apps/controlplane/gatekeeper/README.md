@@ -6,8 +6,13 @@ The conservation.stream control plane: a **relay capability broker** for the MoQ
 staging. A consumer authenticates its own users, decides what they may do, and asks for relay credentials on their
 behalf. Its MoQ roots are placed beneath its namespace, so consumers sharing the relays can use the same paths. Gatekeeper records each grant and issues:
 
-- a control-plane-signed **moq-relay token**, and/or
+- a control-plane-signed **moq-relay token**, placed on the nearest MoQ relay with room for it, and/or
 - a short-lived **Iroh endpoint lease**, checked by the Iroh relay's access callout.
+
+It also keeps the **session ledger** (every MoQ session the relays admit, from their callbacks), each tenant's
+**usage** and **quotas** (a tenant is an organisation, the first segment of a consumer's roots, within its namespace),
+and serves an **admin API and UI** under `/admin`, behind Cloudflare Access. The studio owns plans and billing;
+gatekeeper owns enforcement and the records; live meters are the relays' `.stats` broadcasts.
 
 It is a Cloudflare Worker (Hono) backed by Postgres through Hyperdrive. Its API is versioned per operation and
 publishes an OpenAPI bundle from which the SDK (`../sdk`) and CLI (`../cli`) are generated, following
@@ -19,7 +24,13 @@ release gates and SDK/CLI generators are shared through [`@conservationtv/versio
 | Route                         | Audience   | Contract                                                                                  |
 | ----------------------------- | ---------- | ----------------------------------------------------------------------------------------- |
 | `GET /health`                 | anyone     | `health.get`, versionless                                                                 |
-| `POST /grants/exchange`       | consumer   | `grants.exchange` v1 (`Operation-Version: 1`), with the consumer token                    |
+| `POST /grants/exchange`       | consumer   | `grants.exchange` v1 and v2 (`Operation-Version`), with the consumer token                |
+| `GET /sessions`               | consumer   | `sessions.list` v1: the namespace's live MoQ sessions                                     |
+| `GET /usage`                  | consumer   | `usage.get` v1: bytes and minutes per organisation for a month                            |
+| `GET /quotas`                 | consumer   | `quotas.get` v1: the namespace's quotas, with what counts against them                    |
+| `PUT /quotas/{organisation}`  | consumer   | `quotas.set` v1                                                                           |
+| `/admin/api/*`                | admin      | `admin.*` v1, behind Cloudflare Access: any namespace, consumers, grants, relays          |
+| `GET /admin/*`                | admin      | the admin UI (`../admin`), behind Cloudflare Access                                       |
 | `GET /operations.json`        | SDK        | the operation manifest: each versioned operation's served versions, read by the handshake |
 | `GET /openapi.json`           | SDK/CLI    | the published capability bundle; SDKs older than the manifest handshake here              |
 | `POST /relays/moq/admission`  | MoQ relay  | moq-relay `--auth-url`: a moq-auth `Request` in, a `Grant` or 401/403 out                 |
@@ -30,9 +41,11 @@ Signing keys are never published: the control plane is the only party that verif
 
 ## Grant exchange
 
-`POST /grants/exchange` requires one of the environment's consumer tokens (from `CONSUMERS`) as
-`Authorization: Bearer <token>`, compared with the fixed-length digest comparison the relay callbacks use, and takes the grant itself as strict JSON (duplicate
-members and unknown fields are refused at every level):
+`POST /grants/exchange` requires one of the environment's consumer tokens as `Authorization: Bearer <token>`.
+Consumers live in the database (`consumers`), kept by their token's SHA-256 digest, and are set by an administrator
+(`admin.consumers.set`; Pulumi does it for each stack's consumers, and `pnpm db:seed` for local development). A
+suspended consumer's token is refused. It takes the grant itself as strict JSON (duplicate members and unknown fields
+are refused at every level):
 
 ```json
 {
@@ -41,9 +54,15 @@ members and unknown fields are refused at every level):
     "moq": { "root": "org/stream", "publish": ["camera"], "subscribe": [] },
     "iroh": { "endpoint_id": "<lowercase hex Ed25519 public key>", "action": "connect" }
   },
-  "expires_in": 3600
+  "expires_in": 3600,
+  "location": { "latitude": 51.5, "longitude": -0.1 }
 }
 ```
+
+`location` (version 2) is roughly where the credentials' holder is, such as the Cloudflare edge's position for their
+request; `moq.kind` (version 2) is what its sessions carry: `publisher`, `viewer` or `monitor` (a brief check, such as
+what is announced). Without one, a capability that may publish is a publisher and any other a viewer; stats
+capabilities are always weighed as stats.
 
 `subject` is the consumer's own label for who the credentials are for, kept for audit with the consumer's namespace.
 Paths are canonical (no empty, `.`, `..`, wildcard or encoded segments), at most one of each capability, and at least
@@ -55,16 +74,83 @@ that as `credentials.moq.root`, the path to dial. A consumer's root has one segm
 (223) than a token's, leaving room for the namespace. Iroh leases are not namespaced: an endpoint ID is the endpoint's
 own key, and the relay admits it whichever consumer leased it.
 
-Each credential names the relay it is for: `credentials.moq.relay` (dial it, presenting the token) and
-`credentials.iroh.relay` (bind the endpoint to it). They are the environment's `MOQ_RELAY_URL` and `IROH_RELAY_URL`,
-so consumers configure only gatekeeper. Credentials are not tied to one relay (every relay asks gatekeeper), so the
-URL only says where to connect; every Iroh endpoint gets the same relay, where each finds the others.
+Each credential names the relay it is for: `credentials.moq.relay` (dial it, presenting the token; version 2 also
+names its `node`) and `credentials.iroh.relay` (bind the endpoint to it, the environment's `IROH_RELAY_URL`), so
+consumers configure only gatekeeper. The MoQ relay is placed (below); every Iroh endpoint gets the same relay, where
+each finds the others. Credentials are not tied to one relay (every relay asks gatekeeper), so the URL only says where
+to connect, and the relay a session dials is the one its load counts against.
 
 The credential lifetime is the lowest of the requested `expires_in`, `MAX_CREDENTIAL_LIFETIME_SECONDS` and 24 hours.
 
 Failures use `{ "error", "error_description" }` with fixed, non-revealing descriptions: 400 `invalid_request` for
 malformed requests, 401 `invalid_token` without the consumer token, 403 `invalid_endpoint_id` for a denied endpoint,
-and 503 when the database is unavailable. Every response is `Cache-Control: no-store`.
+403 `quota_exceeded` (version 2) when the organisation is over a quota, 503 `relay_busy` (version 2, with
+`Retry-After`) when no relay has room within its hard budget, and 503 `relay_unavailable` when the database is
+unavailable, or (version 1, which has no `relay_busy`) when no relay has room. Version 1 does not check quotas at
+exchange; its sessions are still checked at connect. Every response is `Cache-Control: no-store`.
+
+## Placement
+
+Each MoQ relay (`MOQ_RELAYS`) has a capacity, the load it has been measured to carry safely, in kbit/s, and two
+budgets as fractions of it (`MOQ_BUDGET`, 0.7 and 0.9 by default). Each session is weighed by what it carries
+(`MOQ_SESSION_WEIGHTS`: a publisher 4000 kbit/s, a viewer 1500, a monitor or stats reader 50; sessions over the relays'
+one-shot HTTP routes weigh nothing). A relay's load is the weight of its live sessions in the ledger (still
+revalidating) plus the credentials placed on it whose sessions have not connected yet (each holds its weight there for
+`MOQ_RESERVATION_SECONDS`, and its first session's connect replaces it). Placements are serialised by an advisory
+lock, so two exchanges never take the same headroom. For each MoQ credential (`src/placement/place.ts`):
+
+1. **Silent relays are passed over**: one whose sessions stopped revalidating (none heard for `MOQ_SILENCE_SECONDS`)
+   while nothing else was heard from it. Its next callback makes it healthy again, so when its clients reconnect their
+   new credentials land somewhere healthy. If every relay is silent gatekeeper cannot tell, and places anyway.
+2. **A viewer joins its publisher**: on a relay already carrying a publisher of a path its root covers or is covered by,
+   nearest first, while that relay stays within its soft budget. A broadcast crosses to another relay once however
+   many viewers it has there; each viewer kept with it saves that crossing.
+3. **The nearest relay with headroom**: nearest to `location` (or least loaded, without one) that stays within its
+   soft budget.
+4. **The least loaded anywhere** that stays within its hard budget.
+5. **Otherwise refused**, `relay_busy` with `Retry-After: MOQ_BUSY_RETRY_SECONDS`, so existing streams keep their
+   headroom rather than everything degrading together.
+
+At a relay's `connect` callback, a session that would take that relay over its hard budget is refused too, wherever
+its credential was placed. A revalidation is never refused for a budget: placement protects the sessions already
+running. Live sessions cannot be moved off a busy relay (that needs a relay of our own), only drained with the whole
+relay.
+
+## Session ledger, usage and quotas
+
+Every MoQ session the relays admit is a row of `moq_sessions`, keyed by the relay's node and its session ID: written
+at `connect` (with its grant, tenant, subject, path, kind and weight), kept fresh by each revalidation, and closed by
+`end`, which reports the session's reason, duration and bytes (only over QUIC; other transports report none). The
+ended session's bytes and duration are added to its tenant's `usage` for the month. Peer sessions are recorded without
+a tenant: their revalidations are each relay's heartbeat. A refused session is not recorded. The scheduled run (every
+minute) closes sessions that stopped revalidating long ago as `lost` and marks their relays silent.
+
+A tenant's `quotas` are its concurrent publisher and viewer sessions (monitors and stats readers are not counted) and
+its bytes in a calendar month (UTC): what ended sessions reported, plus what live ones are estimated to have moved
+(their weight over the time since they connected), since bytes come only at the end. Gatekeeper enforces them at
+exchange (version 2), at connect, and every revalidation: a session over a lowered session limit is closed, newest
+first, and once a month's bytes are over, only monitors and stats readers are admitted. The relay can only close a
+live session, not narrow it: a narrower grant ends it in moq-relay 0.17.
+
+`sessions.list`, `usage.get`, `quotas.get` and `quotas.set` give a consumer these records for its own namespace; the
+`admin.*` operations give them for any. Usage suits billing totals rather than live meters, which are the relays'
+`.stats` broadcasts, read with a stats capability. The grant's stats tier stays `consumer`: a tier prefixes the
+`.stats` track names the agents read, and fleet's `stats.depth = 2` already gives each organisation its own broadcast.
+
+## Admin API and UI
+
+`/admin/api/*` (`admin.identity.get`, `admin.consumers.{list,set,update,delete}`, `admin.grants.{list,revoke,
+revokeMatching}`, `admin.sessions.list`, `admin.usage.get`, `admin.quotas.{list,set,delete}`, `admin.relays.list`)
+and the admin UI at `/admin/` (`../admin`, built into the Worker's static assets by `pnpm build` and `pnpm upload`)
+are behind a Cloudflare Access application on `<gatekeeperDomain>/admin`. Gatekeeper verifies the Access JWT itself
+(the `Cf-Access-Jwt-Assertion` header, or the `CF_Authorization` cookie): signed by the team's keys
+(`ACCESS_TEAM_DOMAIN/cdn-cgi/access/certs`), issued by the team, for the application's audience (`ACCESS_AUD`). A
+person is identified by their email; a service token (Pulumi, CI, the CLI) by its client ID. Revocations, quotas and
+consumers record who changed them.
+
+Locally there is no Access: `ADMIN_DEV_IDENTITY` (`developer@localhost`, declared only when no stack is given) acts
+for every admin request. The configuration refuses it alongside Access, so a deployed version never has it. With
+neither, every admin request is refused.
 
 ### MoQ tokens
 
@@ -82,7 +168,8 @@ refused session gets 403, and an accepted `end` event gets 204.
 
 For consumer sessions, the client's token comes from `?jwt=` or a type 0 SETUP token (both only if they agree).
 Gatekeeper verifies the ES256 signature and recorded grant, checks revocation, and scopes permissions to the dialed
-path. Grants expire with the token and revalidate every 60 seconds. A consumer token never receives `peer: true`.
+path, then checks the tenant's quotas and (at connect) the relay's hard budget. Grants expire with the token and
+revalidate every `MOQ_REVALIDATE_SECONDS` (60). A consumer token never receives `peer: true`.
 
 ### Peer authentication
 
@@ -157,32 +244,43 @@ All bindings are declared by `config` in `src/env/config.ts` (ArkEnv over `proce
 request in each isolate; an invalid one fails every request rather than falling back to a default. Apply changes
 through a deployment/restart. Revocation options are:
 
-- rotate a consumer's token in `CONSUMERS`, which stops its new exchanges (issued credentials last until they expire or
-  are revoked);
+- replace or suspend a consumer (`admin.consumers.set` or `update`), which stops its new exchanges (issued credentials
+  last until they expire or are revoked);
 - add an endpoint to `DENIED_IROH_ENDPOINTS`;
-- set `grants.revoked_at`, which immediately stops Iroh admission for that grant's leases and closes its MoQ sessions
-  at their next revalidation.
+- revoke a grant, or every grant of a subject or organisation (`admin.grants.revoke`, `revokeMatching`, or the admin
+  UI), which immediately stops Iroh admission for those grants' leases and closes their MoQ sessions at their next
+  revalidation.
 
-| Binding                           | Kind              | Purpose                                                        |
-| --------------------------------- | ----------------- | -------------------------------------------------------------- |
-| `CONSUMERS`                       | secret            | JSON array of `{ namespace, token }`, one per consumer         |
-| `DENIED_IROH_ENDPOINTS`           | text (JSON array) | Denied endpoint IDs; `[]` by default                           |
-| `HYPERDRIVE`                      | Hyperdrive        | PlanetScale Postgres, uncached; ID from the controlplane stack |
-| `MOQ_SIGNING_KEYS`                | secret            | `{ active_kid, keys: [private ES256 JWK…] }`                   |
-| `IROH_RELAY_TOKEN`                | secret            | shared with the Iroh relay's `access.http.bearer_token`        |
-| `MOQ_RELAY_TOKEN`                 | secret            | Pulumi-generated key MoQ relays present on admission callbacks |
-| `MOQ_CLUSTER_TOKEN`               | secret            | Pulumi-generated opaque credential shared by MoQ peers         |
-| `MAX_CREDENTIAL_LIFETIME_SECONDS` | text              | environment ceiling on credential lifetimes                    |
-| `MOQ_RELAY_URL`                   | text              | the MoQ relay credentials name; from the controlplane stack    |
-| `IROH_RELAY_URL`                  | text              | the Iroh relay leases name; from the controlplane stack        |
+| Binding                            | Kind              | Purpose                                                        |
+| ---------------------------------- | ----------------- | -------------------------------------------------------------- |
+| `DENIED_IROH_ENDPOINTS`            | text (JSON array) | Denied endpoint IDs; `[]` by default                           |
+| `HYPERDRIVE`                       | Hyperdrive        | PlanetScale Postgres, uncached; ID from the controlplane stack |
+| `MOQ_SIGNING_KEYS`                 | secret            | `{ active_kid, keys: [private ES256 JWK…] }`                   |
+| `IROH_RELAY_TOKEN`                 | secret            | shared with the Iroh relay's `access.http.bearer_token`        |
+| `MOQ_RELAY_TOKEN`                  | secret            | Pulumi-generated key MoQ relays present on admission callbacks |
+| `MOQ_CLUSTER_TOKEN`                | secret            | Pulumi-generated opaque credential shared by MoQ peers         |
+| `MAX_CREDENTIAL_LIFETIME_SECONDS`  | text              | environment ceiling on credential lifetimes                    |
+| `MOQ_RELAYS`                       | text (JSON array) | `{ node, url, latitude, longitude, capacity_kbps }` per relay  |
+| `MOQ_BUDGET`                       | text (JSON)       | `{ soft, hard }` fractions of capacity; 0.7 and 0.9            |
+| `MOQ_SESSION_WEIGHTS`              | text (JSON)       | kbit/s per `publisher`, `viewer`, `monitor`, `stats`           |
+| `MOQ_REVALIDATE_SECONDS`           | text              | relays' revalidation cadence; 60                               |
+| `MOQ_SILENCE_SECONDS`              | text              | without a revalidation, a session no longer counts; 150        |
+| `MOQ_RESERVATION_SECONDS`          | text              | how long a placed credential holds its weight; 30              |
+| `MOQ_BUSY_RETRY_SECONDS`           | text              | `relay_busy`'s `Retry-After`; 15                               |
+| `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` | text              | the Access team and admin application; from the stack          |
+| `ADMIN_DEV_IDENTITY`               | text              | local development only, refused alongside Access               |
+| `ASSETS`                           | static assets     | the admin UI                                                   |
+| `IROH_RELAY_URL`                   | text              | the Iroh relay leases name; from the controlplane stack        |
 
 Each controlplane Pulumi stack (`staging`, `prod`) owns its Worker, Hyperdrive config and every secret, including the
-signing keys and the consumer tokens (`pulumi stack output gatekeeperConsumerTokens --show-secrets`).
+signing keys, the consumer tokens (`pulumi stack output gatekeeperConsumerTokens --show-secrets`), which it applies
+through the admin API, and the admin service token (`gatekeeperAdminServiceToken`).
 `pnpm upload` uploads a version without deploying it; the Hyperdrive ID and relay URLs come from that stack's outputs, passed as
 `STACK_OUTPUT_JSON`. CI releases it on pushes to `main`, as described in the
 [controlplane README](../infrastructure/README.md#release-gatekeeper), which also covers key rotation.
 
-A cron trigger (every 15 minutes) purges leases that expired over a day ago. Grant audit records are kept.
+A cron trigger (every minute) closes sessions that stopped revalidating as lost, marks their relays silent, and purges
+leases that expired over a day ago. Grant audit records, sessions and usage are kept.
 
 ## Develop
 
@@ -193,12 +291,17 @@ server on the host, which the relays call back to through `host.docker.internal:
 pnpm install
 pnpm --filter @conservationtv/gatekeeper local:up     # Postgres on :5433, iroh-relay on :3340, moq-relay on :4433/:4443
 pnpm --filter @conservationtv/gatekeeper db:migrate
+pnpm --filter @conservationtv/gatekeeper db:seed     # the local consumer, local-consumer-token
 cp .dev.vars.example .dev.vars                       # then generate MOQ_SIGNING_KEYS as it describes
 pnpm --filter @conservationtv/gatekeeper dev         # http://localhost:6422
 pnpm --filter @conservationtv/gatekeeper test        # builds Worker, then tests in workerd; needs Docker
 ```
 
-The local tokens are fixed in `.dev.vars.example` (one consumer, `local`), the compose file and the studio API's `.dev.vars.example`, so the
+The admin UI's own dev server (`pnpm --filter @conservationtv/controlplane-admin dev`, http://localhost:6424/admin/)
+proxies the admin API to this one; `pnpm build` serves the built UI at http://localhost:6422/admin/ too. Locally every
+admin request acts as `developer@localhost`.
+
+The local tokens are fixed in `.dev.vars.example`, `scripts/seed-local.ts` (one consumer, `local`), the compose file and the studio API's `.dev.vars.example`, so the
 studio API leases endpoints on the local iroh-relay with `pnpm dev` (see its README). iroh-relay runs in `--dev` mode over plain HTTP. moq-relay generates a
 certificate for `localhost` and publishes its hash at `http://localhost:4443/certificate.sha256`, for WebTransport's
 `serverCertificateHashes`. `pnpm db:up` starts Postgres alone; `pnpm local:down` stops everything.
@@ -235,8 +338,10 @@ pnpm --filter @conservationtv/gatekeeper generate             # contracts/openap
 pnpm --filter @conservationtv/controlplane-sdk generate
 pnpm --filter @conservationtv/controlplane-cli generate
 GATEKEEPER_URL=http://localhost:6422 GATEKEEPER_TOKEN=local-consumer-token pnpm --filter @conservationtv/controlplane-cli \
-  cli grants exchange v1 --subject cli:me --requested_capabilities '{"iroh":{"endpoint_id":"<id>","action":"connect"}}' \
+  cli grants exchange v2 --subject cli:me --requested_capabilities '{"iroh":{"endpoint_id":"<id>","action":"connect"}}' \
   --expires_in 300
+GATEKEEPER_URL=https://<gatekeeperDomain> GATEKEEPER_ACCESS_CLIENT_ID=… GATEKEEPER_ACCESS_CLIENT_SECRET=… \
+  pnpm --filter @conservationtv/controlplane-cli cli admin relays list v1     # the admin service token's, from the stack
 ```
 
 Every API in the repository releases together under one version, `vX.Y.Z` (`pnpm release:prepare` at the root, then a

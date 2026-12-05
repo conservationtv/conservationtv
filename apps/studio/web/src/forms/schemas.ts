@@ -1,4 +1,5 @@
 import { chatName, MAX_ALIAS_LENGTH, MAX_ALIASES } from '@conservationtv/cameras';
+import { STANDARD_WORDS } from '@conservationtv/chat';
 import { z } from 'zod';
 
 // Form inputs, validated in the browser before anything is sent. Limits mirror the studio API's own validation.
@@ -335,21 +336,80 @@ export const GatewaySchema = z
 export type Gateway = z.output<typeof GatewaySchema>;
 export type GatewayInput = z.input<typeof GatewaySchema>;
 
+/** A relay's address for one protocol, as its dashboard gives it: with one of the schemes given, or empty for none. */
+function relayUrl(schemes: readonly string[], example: string, required = false) {
+  return z
+    .string()
+    .trim()
+    .refine(
+      url => (url === '' && !required) || (URL.canParse(url) && schemes.includes(new URL(url).protocol)),
+      required ? `Enter a URL such as ${example}.` : `Enter a URL such as ${example}, or leave it empty.`
+    );
+}
+
 /**
- * Delivering a stream to a gateway: what feeds it (another of the stream's exposures, or the empty string for its
- * source), and the device pinned to publish it (the empty string to let the system choose).
+ * An IRLrelays relay: its name, and everything its dashboard gives, which are its credentials: where each protocol
+ * publishes (at least one), the OBS playback URL, and the private stats URL NOALBS reads.
  */
-export const ExposureSchema = z.object({
-  gatewayId: z.string().min(1, 'Choose a gateway.'),
+export const RelayGatewaySchema = z
+  .object({
+    name: z.string().trim().min(1, 'Enter a name.').max(120, 'Use 120 characters or fewer.'),
+    srtla: relayUrl(['srtla:'], 'srtla://relay.example.com:4002?streamid=…'),
+    srt: relayUrl(['srt:'], 'srt://relay.example.com:4001?streamid=…'),
+    rist: relayUrl(['rist:'], 'rist://relay.example.com:5000'),
+    rtmpServer: relayUrl(['rtmp:', 'rtmps:'], 'rtmp://relay.example.com/live'),
+    rtmpStreamKey: z.string().trim(),
+    playback: relayUrl(['srt:'], 'srt://relay.example.com:4000?streamid=…', true),
+    stats: relayUrl(['https:'], 'https://relay.example.com/stats/…')
+  })
+  .refine(relay => (relay.rtmpServer === '') === (relay.rtmpStreamKey === ''), {
+    message: 'Enter both the RTMP server and its stream key, or neither.',
+    path: ['rtmpStreamKey']
+  })
+  .refine(relay => [relay.srtla, relay.srt, relay.rist, relay.rtmpServer].some(url => url !== ''), {
+    message: 'Enter at least one address to publish to.',
+    path: ['srtla']
+  })
+  .transform(relay => ({
+    name: relay.name,
+    credentials: {
+      // Only the addresses given: the API refuses an empty one.
+      publish: {
+        ...(relay.srtla !== '' && { srtla: relay.srtla }),
+        ...(relay.srt !== '' && { srt: relay.srt }),
+        ...(relay.rist !== '' && { rist: relay.rist }),
+        ...(relay.rtmpServer !== '' && { rtmp: { server: relay.rtmpServer, streamKey: relay.rtmpStreamKey } })
+      },
+      playback: relay.playback,
+      ...(relay.stats !== '' && { stats: relay.stats })
+    }
+  }));
+export type RelayGateway = z.output<typeof RelayGatewaySchema>;
+export type RelayGatewayInput = z.input<typeof RelayGatewaySchema>;
+
+/**
+ * What can change about a delivery once it is made: what feeds it (another of the stream's exposures, or the empty
+ * string for its source), and the device pinned to publish it (the empty string to let the system choose).
+ */
+export const ExposureFeedSchema = z.object({
   upstreamExposureId: z.string().transform(id => id || null),
   publisherDeviceId: z.string().transform(id => id || null)
 });
+export type ExposureFeed = z.output<typeof ExposureFeedSchema>;
+export type ExposureFeedInput = z.input<typeof ExposureFeedSchema>;
+
+/** Delivering a stream to a gateway, which the delivery stays at, with what feeds it and who publishes it. */
+export const ExposureSchema = ExposureFeedSchema.extend({ gatewayId: z.string().min(1, 'Choose a gateway.') });
 export type Exposure = z.output<typeof ExposureSchema>;
 export type ExposureInput = z.input<typeof ExposureSchema>;
 
-/** Recording one of a stream's exposures, the largest picture it carries, by a kind of recorder. */
-export const RecorderSchema = z.object({
-  exposureId: z.string().min(1, 'Choose a delivery to record.'),
+/** What can change about a recorder once it is made: which of its stream's exposures it records. */
+export const RecorderDeliverySchema = z.object({ exposureId: z.string().min(1, 'Choose a delivery to record.') });
+export type RecorderDelivery = z.output<typeof RecorderDeliverySchema>;
+export type RecorderDeliveryInput = z.input<typeof RecorderDeliverySchema>;
+
+/** Recording one of a stream's exposures, the largest picture it carries, by a kind of recorder, which it stays. */
+export const RecorderSchema = RecorderDeliverySchema.extend({
   kind: z.string().trim().min(1, 'Enter the kind of recorder.').max(60, 'Use 60 characters or fewer.')
 });
 export type Recorder = z.output<typeof RecorderSchema>;
@@ -449,117 +509,52 @@ export type InputGatewayInput = z.input<typeof InputGatewaySchema>;
 const ChatAudienceSchema = z.enum(['everyone', 'subscriber', 'vip', 'moderator', 'broadcaster']);
 export type ChatAudience = z.output<typeof ChatAudienceSchema>;
 
-/**
- * What a chat command does: says something, points a camera at one of its presets, swaps two cameras in the show its
- * output follows, or takes that show over with a stream.
- */
-const ChatActionKindSchema = z.enum(['reply', 'cameraPreset', 'showSwap', 'showTakeover']);
-export type ChatActionKind = z.output<typeof ChatActionKindSchema>;
-
-/** Whether a command's preset is the word that follows it in chat, or one the command names itself. */
-const ChatPresetSourceSchema = z.enum(['chat', 'named']);
-export type ChatPresetSource = z.output<typeof ChatPresetSourceSchema>;
-
-// A chat command's action is a choice of kind, each reading its own fields, as a camera's settings are a choice of
-// driver: the form keeps both kinds' fields as typed, and the chosen kind checks only its own.
-
-/** What every chat command has, whatever it does, as the form holds it. */
-const CHAT_COMMAND_DETAILS = {
-  name: z
-    .string()
-    .trim()
-    // Typed with its `!` or in capitals, it is still the same word.
-    .transform(name => name.replace(/^!/u, '').toLowerCase())
-    .pipe(
-      z
-        .string()
-        .regex(
-          /^[a-z0-9][a-z0-9_-]{0,39}$/u,
-          'Use up to 40 lowercase letters, digits, - and _, starting with a letter or digit.'
-        )
-    ),
-  audience: ChatAudienceSchema,
-  cooldownSeconds: z
-    .string()
-    .trim()
-    .regex(/^\d+$/u, 'Enter a whole number of seconds.')
-    .transform(Number)
-    .pipe(z.int().max(86_400, 'Use a day (86400 seconds) or less.'))
-};
-
-/** Every kind's fields, as the form holds them. */
-const ChatCommandFormFieldsSchema = z.object({
-  name: z.string(),
-  audience: ChatAudienceSchema,
-  cooldownSeconds: z.string(),
-  kind: ChatActionKindSchema,
-  text: z.string(),
-  cameraId: z.string(),
-  presetSource: ChatPresetSourceSchema,
-  preset: z.string()
-});
-export type ChatCommandFormFields = z.output<typeof ChatCommandFormFieldsSchema>;
-
-/** A command that says something in chat. */
-const ReplyCommandFieldsSchema = z.object({
-  ...CHAT_COMMAND_DETAILS,
-  kind: z.literal('reply'),
-  text: z.string().trim().min(1, 'Enter what it says.').max(400, 'Use 400 characters or fewer.'),
-  cameraId: z.string(),
-  presetSource: ChatPresetSourceSchema,
-  preset: z.string()
-});
-type ReplyCommandFields = z.output<typeof ReplyCommandFieldsSchema>;
+/** How long a chat command rests after it runs, typed in seconds. */
+const ChatCooldownSchema = z
+  .string()
+  .trim()
+  .regex(/^\d+$/u, 'Enter a whole number of seconds.')
+  .transform(Number)
+  .pipe(z.int().max(86_400, 'Use a day (86400 seconds) or less.'));
+export type ChatCooldown = z.output<typeof ChatCooldownSchema>;
 
 /**
- * A command that points a camera at a preset: the camera chosen, or the empty string for the word that follows the
- * command in chat; and the preset named, or likewise taken from chat.
+ * One of the organisation's own chat commands, as the API takes it: the word it is used by, who may use it, how long
+ * it rests, and what it says. Its word can't be one a standard command is used by, by its name or an alias.
  */
-const PresetCommandFieldsSchema = z
+export const ChatCommandSettingsSchema = z
   .object({
-    ...CHAT_COMMAND_DETAILS,
-    kind: z.literal('cameraPreset'),
-    text: z.string(),
-    cameraId: z.string(),
-    presetSource: ChatPresetSourceSchema,
-    preset: z.string().trim().max(60, 'Use 60 characters or fewer.')
+    name: z
+      .string()
+      .trim()
+      // Typed with its `!` or in capitals, it is still the same word.
+      .transform(name => name.replace(/^!/u, '').toLowerCase())
+      .pipe(
+        z
+          .string()
+          .regex(
+            /^[a-z0-9][a-z0-9_-]{0,39}$/u,
+            'Use up to 40 lowercase letters, digits, - and _, starting with a letter or digit.'
+          )
+          .refine(name => !STANDARD_WORDS.has(name), 'A standard command is already used by that word.')
+      ),
+    audience: ChatAudienceSchema,
+    cooldownSeconds: ChatCooldownSchema,
+    text: z.string().trim().min(1, 'Enter what it says.').max(400, 'Use 400 characters or fewer.')
   })
-  .refine(command => command.presetSource === 'chat' || command.preset !== '', {
-    path: ['preset'],
-    error: 'Name the preset, or take it from chat.'
-  });
-type PresetCommandFields = z.output<typeof PresetCommandFieldsSchema>;
-
-/** A command for the show its output follows: everything it acts on is named in chat, so it has no fields of its own. */
-const ShowCommandFieldsSchema = z.object({
-  ...CHAT_COMMAND_DETAILS,
-  kind: z.enum(['showSwap', 'showTakeover']),
-  text: z.string(),
-  cameraId: z.string(),
-  presetSource: ChatPresetSourceSchema,
-  preset: z.string()
-});
-type ShowCommandFields = z.output<typeof ShowCommandFieldsSchema>;
-
-/** The action the API keeps for a command, from its kind's fields: what chat supplies is null. */
-function chatActionOf(fields: ReplyCommandFields | PresetCommandFields | ShowCommandFields) {
-  if (fields.kind === 'reply') return { kind: fields.kind, text: fields.text };
-  if (fields.kind === 'showSwap' || fields.kind === 'showTakeover') return { kind: fields.kind };
-  return {
-    kind: fields.kind,
-    cameraId: fields.cameraId || null,
-    preset: fields.presetSource === 'chat' ? null : fields.preset
-  };
-}
-
-/** A chat command, as the API takes it: the word it is used by, who may use it, how long it rests, and what it does. */
-export const ChatCommandSettingsSchema = ChatCommandFormFieldsSchema.pipe(
-  z.discriminatedUnion('kind', [ReplyCommandFieldsSchema, PresetCommandFieldsSchema, ShowCommandFieldsSchema])
-).transform(command => ({
-  name: command.name,
-  audience: command.audience,
-  cooldownSeconds: command.cooldownSeconds,
-  action: chatActionOf(command)
-}));
+  .transform(command => ({
+    name: command.name,
+    audience: command.audience,
+    cooldownSeconds: command.cooldownSeconds,
+    action: { kind: 'reply' as const, text: command.text }
+  }));
 export type ChatCommandSettings = z.output<typeof ChatCommandSettingsSchema>;
 export type ChatCommandSettingsInput = z.input<typeof ChatCommandSettingsSchema>;
+
+/** What the organisation changes about a standard command: who may use it and how long it rests. */
+export const StandardChatCommandSettingsSchema = z.object({
+  audience: ChatAudienceSchema,
+  cooldownSeconds: ChatCooldownSchema
+});
+export type StandardChatCommandSettings = z.output<typeof StandardChatCommandSettingsSchema>;
+export type StandardChatCommandSettingsInput = z.input<typeof StandardChatCommandSettingsSchema>;

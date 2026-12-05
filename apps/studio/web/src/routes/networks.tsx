@@ -1,4 +1,4 @@
-import type { FC } from 'react';
+import { Suspense, type ComponentProps, type FC } from 'react';
 import { useForm } from '@tanstack/react-form';
 import { useSuspenseQueries } from '@tanstack/react-query';
 import { Link, Outlet } from 'react-router';
@@ -40,7 +40,9 @@ import { NativeSelect, NativeSelectOption } from '@conservationtv/ui/components/
 
 import type { Route } from './+types/networks';
 import { FormError } from '@/components/common/form-error';
-import { Page, PageActions, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
+import { PageActions, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
+import { AdministratorsOnly } from '@/components/app/organisation';
+import { PageLoading } from '@/components/common/page-loading';
 import { NameSchema, type NameInput } from '@/forms/schemas';
 import { TextField } from '@/forms/text-field';
 import { useDialog } from '@/hooks/use-dialog';
@@ -50,8 +52,20 @@ import { agentListQueryOptions } from '@/queries/agents';
 import { cameraListQueryOptions } from '@/queries/cameras';
 import { gatewayListQueryOptions } from '@/queries/gateways';
 import { networkListQueryOptions, useDeleteNetwork, useSetActiveAgent, useUpdateNetwork } from '@/queries/networks';
+import type { RouteHandle } from '@/lib/page-prefetch';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Networks · conservation.tv studio' }];
+
+/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
+export const handle = {
+  prefetch: ({ queryClient, params }) => {
+    const { organisationId } = params;
+    void queryClient.prefetchQuery(networkListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(agentListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(cameraListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(gatewayListQueryOptions(organisationId));
+  }
+} satisfies RouteHandle<Route.ComponentProps['params']>;
 
 /**
  * An organisation's networks: the sites its cameras and agents are on. Each lists what is on it, and which of its
@@ -59,8 +73,39 @@ export const meta: Route.MetaFunction = () => [{ title: 'Networks · conservatio
  * choose the active agent.
  */
 const NetworksRoute: FC = () => {
+  return (
+    <>
+      <PageHeader>
+        <PageHeading>
+          <PageTitle>Networks</PageTitle>
+          <PageDescription>
+            The sites your cameras and agents are on. One agent on each network is active: it pulls from the cameras
+            there and delivers their streams.
+          </PageDescription>
+        </PageHeading>
+        <Suspense fallback={null}>
+          <AdministratorsOnly>
+            <PageActions>
+              <Button nativeButton={false} render={<Link to="new" />}>
+                <PlusIcon />
+                Add network
+              </Button>
+            </PageActions>
+          </AdministratorsOnly>
+        </Suspense>
+      </PageHeader>
+      <Suspense fallback={<PageLoading />}>
+        <NetworkList />
+      </Suspense>
+      {/* A dialog routed over the page, such as adding one: `new`. */}
+      <Outlet />
+    </>
+  );
+};
+
+/** The networks, each with its agents and what is on it; or that there are none yet. */
+const NetworkList: FC = () => {
   const organisationId = useOrganisationId();
-  const administrator = useIsAdministrator();
   const [networksQuery, agentsQuery, camerasQuery, gatewaysQuery] = useSuspenseQueries({
     queries: [
       networkListQueryOptions(organisationId),
@@ -71,24 +116,7 @@ const NetworksRoute: FC = () => {
   });
   const networks = networksQuery.data;
   return (
-    <Page>
-      <PageHeader>
-        <PageHeading>
-          <PageTitle>Networks</PageTitle>
-          <PageDescription>
-            The sites your cameras and agents are on. One agent on each network is active: it pulls from the cameras
-            there and delivers their streams.
-          </PageDescription>
-        </PageHeading>
-        {administrator && (
-          <PageActions>
-            <Button nativeButton={false} render={<Link to="new" />}>
-              <PlusIcon />
-              Add network
-            </Button>
-          </PageActions>
-        )}
-      </PageHeader>
+    <>
       {networks.length > 0 ? (
         <ItemGroup className="gap-2">
           {networks.map(network => (
@@ -112,9 +140,7 @@ const NetworksRoute: FC = () => {
           </EmptyHeader>
         </Empty>
       )}
-      {/* A dialog routed over the page, such as adding one: `new`. */}
-      <Outlet />
-    </Page>
+    </>
   );
 };
 
@@ -140,7 +166,9 @@ const NetworkRow: FC<NetworkRowProps> = ({ network, agents, cameraCount, gateway
       <ItemContent>
         <ItemTitle>{network.name}</ItemTitle>
         <ItemDescription>
-          {counted(cameraCount, 'camera')} · {counted(agents.length, 'agent')} · {counted(gatewayCount, 'gateway')}
+          <CountLink to="../cameras">{counted(cameraCount, 'camera')}</CountLink> ·{' '}
+          <CountLink to="../agents">{counted(agents.length, 'agent')}</CountLink> ·{' '}
+          <CountLink to="../gateways">{counted(gatewayCount, 'gateway')}</CountLink>
         </ItemDescription>
       </ItemContent>
       {administrator && (
@@ -159,6 +187,11 @@ const NetworkRow: FC<NetworkRowProps> = ({ network, agents, cameraCount, gateway
       </ItemFooter>
     </Item>
   );
+};
+
+/** One of a network's counts, opening the organisation's list of that kind of thing: the way to those lists. */
+const CountLink: FC<ComponentProps<typeof Link>> = props => {
+  return <Link className="underline-offset-2 hover:text-foreground hover:underline" {...props} />;
 };
 
 interface ActiveAgentSelectProps {

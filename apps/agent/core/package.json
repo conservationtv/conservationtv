@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./binaries": "./src/binaries/variants.ts",
     "./openapi.json": "./contracts/openapi.json"
   },
   "scripts": {
@@ -20,7 +21,9 @@
     "@conservationtv/cameras": "workspace:*",
     "@conservationtv/chat": "workspace:*",
     "@conservationtv/converge": "workspace:*",
+    "@conservationtv/duties": "workspace:*",
     "@conservationtv/mediamtx": "workspace:*",
+    "@conservationtv/protocols": "workspace:*",
     "@conservationtv/reports": "workspace:*",
     "@conservationtv/shows": "workspace:*",
     "@conservationtv/store": "workspace:*",
@@ -32,7 +35,7 @@
     "@moq/net": "0.4.4",
     "@number0/iroh": "catalog:",
     "@strangecyan/iroh-http-node": "catalog:",
-    "@strangecyan/vignette": "3.1.1",
+    "@strangecyan/vignette": "3.2.0",
     "@xstate/store": "catalog:",
     "hono": "4.13.8",
     "hono-openapi": "1.3.3",

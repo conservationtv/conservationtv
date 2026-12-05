@@ -1,27 +1,24 @@
+import { PROTOCOL_IDS, ProtocolSchema } from '@conservationtv/protocols';
 import { createStore } from '@conservationtv/store';
 import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import { describeRoute } from 'hono-openapi';
 import { z } from 'zod';
 import { connectExposure, connectStream } from '../gateways/connect.ts';
-import { encoderIngest, publishStream } from '../gateways/publish.ts';
+import { deliveryPublishing, publishStream } from '../gateways/publish.ts';
 import { liveExposures } from '../gateways/live.ts';
 import { ConnectionActionSchema } from '../gateways/provider.ts';
 import { transaction, trustedTransaction } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
 import { requirePrincipal, useUser } from '../middleware/principal.ts';
-import {
-  deleteStreamKey,
-  ensurePersonalStream,
-  replaceStreamKey,
-  requirePublisher,
-  updateStreamAndKey
-} from '../services/publishing.ts';
+import { deleteStreamKey, ensurePersonalStream, replaceStreamKey, requirePublisher } from '../services/publishing.ts';
 import { audited } from '../audit/audit.ts';
+import { streamCredentialsChanged } from '../services/credentials.ts';
 import {
   createExposure,
   createRecorder,
   createStream,
+  createStreamDelivered,
   deleteExposure,
   deleteRecorder,
   deleteStream,
@@ -31,6 +28,7 @@ import {
   listStreams,
   updateExposure,
   updateRecorder,
+  updateStream,
   withoutCode
 } from '../services/streams.ts';
 import {
@@ -44,6 +42,7 @@ import {
 import { PERSONAL_DEVICES } from '../topology/personal-devices.ts';
 import { ExposureParamsSchema, SettingsSchema } from '../topology/settings.ts';
 import { GatewayIdSchema } from './gateways.ts';
+import { ProposedGatewaysSchema, proposeFor } from './plan.ts';
 import {
   conflict,
   connectionRefused,
@@ -51,13 +50,13 @@ import {
   gatewayUnavailable,
   inUse,
   exposureInUse,
+  gatewayHeld,
   invalidExposureReference,
   invalidRecorderReference,
   invalidRecorderRendition,
   invalidReference,
   invalidRequest,
   noCaller,
-  noIngest,
   notFound,
   notPublisher,
   notPushed,
@@ -120,6 +119,13 @@ const EncoderNetworkSchema = z
     "The organisation's network the encoder publishes from, such as OBS on a site's own network, which reaches that network's gateways as well as the internet's; null (the default) for the internet alone."
   );
 export type EncoderNetwork = z.output<typeof EncoderNetworkSchema>;
+const EncoderGatewaySchema = z
+  .uuid()
+  .optional()
+  .describe(
+    "One of the organisation's gateways to publish to, and no other: how a singular one, such as an IRLrelays relay, is published to, which is never chosen otherwise. Absent to choose one as `networkId` says."
+  );
+export type EncoderGateway = z.output<typeof EncoderGatewaySchema>;
 const PersonalDeviceParamsSchema = OrganisationParamsSchema.extend({
   device: z.enum(PERSONAL_DEVICES).describe('The kind of device you go live from.')
 });
@@ -154,6 +160,14 @@ const ConnectionProtocolSchema = z
   .max(60)
   .describe('One of the protocols the gateway is read by (to read), or published to (to publish), such as `webrtc`.');
 export type ConnectionProtocol = z.output<typeof ConnectionProtocolSchema>;
+const ConnectionProtocolsSchema = z
+  .array(ProtocolSchema)
+  .min(1)
+  .max(PROTOCOL_IDS.length)
+  .describe(
+    'The protocols the caller can send (to publish) or play (to read), in its order of preference, such as `moq` or `srt`.'
+  );
+export type ConnectionProtocols = z.output<typeof ConnectionProtocolsSchema>;
 const ConnectionRenditionSchema = RenditionSchema.optional().describe(
   'The rendition to connect to: `default`, the one every exposure offers, or left out.'
 );
@@ -305,7 +319,8 @@ export default new Hono()
       operationId: 'organisations.streams.create',
       ...operationVersion(2),
       summary: 'Create a stream',
-      description: 'Administrators only. Refused (`conflict`) for a `code` another of its streams has.',
+      description:
+        "Administrators only. Refused (`conflict`) for a `code` another of its streams has. With a `sourceDeviceId`, a camera (`invalid_reference` for any other device), it comes from that camera; with none it is pushed, by a browser or an encoder. Which it is cannot be changed later. With `gatewayIds`, it is made with a delivery to each, in one write: what feeds each and who is pinned to it are what `organisations.plan.propose` answers for the same ask, and a delivery that is refused, as `organisations.streams.exposures.create` would refuse it, refuses the stream with it. `publisherDeviceId` is the device a pushed stream is published by, pinned to the deliveries it feeds. The answer's `exposures` are the deliveries made, in the order they were.",
       responses: {
         201: { description: 'The new stream' },
         400: invalidRequest,
@@ -325,13 +340,18 @@ export default new Hono()
       z.strictObject({
         name: StreamNameSchema,
         code: StreamCodeSchema.default(null),
-        sourceDeviceId: SourceDeviceSchema.default(null)
+        sourceDeviceId: SourceDeviceSchema.default(null),
+        gatewayIds: ProposedGatewaysSchema,
+        publisherDeviceId: PublisherDeviceSchema.default(null)
       })
     ),
     async c => {
       const { id } = c.req.valid('param');
-      const body = c.req.valid('json');
-      const row = await transaction(() => createStream(id, body));
+      const { gatewayIds, publisherDeviceId, ...stream } = c.req.valid('json');
+      const ask = { sourceDeviceId: stream.sourceDeviceId, gatewayIds, publisherDeviceId };
+      // What it is made with is decided from the whole topology before anything is written: the write is the member's.
+      const deliveries = gatewayIds.length === 0 ? [] : (await proposeFor(id, ask)).deliveries;
+      const row = await transaction(() => createStreamDelivered(id, stream, deliveries));
       c.header('Cache-Control', 'no-store');
       return c.json(row, 201);
     }
@@ -468,7 +488,7 @@ export default new Hono()
     async c => {
       const { id, streamId } = c.req.valid('param');
       const body = c.req.valid('json');
-      const row = await transaction(() => updateStreamAndKey(id, streamId, body));
+      const row = await transaction(() => updateStream(id, streamId, body));
       c.header('Cache-Control', 'no-store');
       return c.json(withoutCode(row), 200);
     }
@@ -480,7 +500,7 @@ export default new Hono()
       ...operationVersion(2),
       summary: 'Update a stream',
       description:
-        "Administrators only: rename it, change its short `code` (refused as `conflict` when another of its streams has it), or change its source device. The stream's identity stays the same when its camera changes. A stream given a source device loses its encoders' key, if it had one.",
+        "Administrators only: rename it, change its short `code` (refused as `conflict` when another of its streams has it), or change the camera it comes from. The stream's identity stays the same when its camera changes. Whether it comes from a source or is pushed is what it was made as: giving a pushed stream a source, or taking a stream's source away, is refused (`immutable`); remove the stream and make another. A source is a camera (`invalid_reference` for any other device).",
       responses: {
         200: { description: 'The updated stream, without its exposures and recorders' },
         400: invalidRequest,
@@ -509,7 +529,7 @@ export default new Hono()
     async c => {
       const { id, streamId } = c.req.valid('param');
       const body = c.req.valid('json');
-      const row = await transaction(() => updateStreamAndKey(id, streamId, body));
+      const row = await transaction(() => updateStream(id, streamId, body));
       c.header('Cache-Control', 'no-store');
       return c.json(row, 200);
     }
@@ -561,36 +581,32 @@ export default new Hono()
       return c.json(published, 200);
     }
   )
-  .put(
-    '/:streamId/encoder',
+  .get(
+    '/:streamId/exposures/:exposureId/publishing',
     describeRoute({
-      operationId: 'organisations.streams.encoder.ensure',
+      operationId: 'organisations.streams.exposures.publishing.get',
       ...operationVersion(1),
-      summary: 'Get where an encoder publishes a stream',
+      summary: 'Read what an encoder publishes a delivery with',
       description:
-        "Members with the right to publish (`streamPublisher`, which administrators hold), for a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). What to paste into an encoder that only takes a URL, such as OBS or a phone's streaming app: for each protocol the chosen gateway's servers are known for (`rtmps`, `rtmp`, `webrtc` for WHIP), the whole `url`, and the `server` and `streamKey` an encoder that asks for them apart takes (RTMP), or the `bearerToken` (WHIP). They carry the stream's `key`, made now if it has none, which lasts until it is replaced. The gateway is a MediaMTX one, chosen as `organisations.streams.connect` chooses one to publish to, from those on the network named as `networkId` (an encoder on site) and the internet's (null, the default), and the stream's exposure there is made if it has none, with one at conservation.tv its agent republishes to; so the URL keeps working. A new one is served once the gateway's agent next asks for its configuration, within about half a minute.",
+        "Members with the right to publish (`streamPublisher`, which administrators hold), for a delivery of a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). What someone outside the organisation publishes this delivery with, as it stands: nothing is chosen and nothing is made. `encoders` is whether its gateway gives an encoder that only takes a URL anything to paste (false for one published to only from the studio, such as conservation.tv). `admission` is how the gateway admits one: by the stream's key (`streamKey`), or by addresses of its own that carry what admits them (`own`), as a hosted relay's do. `key` is the stream's, null while it has none (`organisations.streams.key.replace` makes one). `servers` is what to paste for each protocol the gateway's servers are known for (such as `rtmps`, `rtmp`, `webrtc` for WHIP, or `srt`): the whole `url`, and the `fields` an encoder that asks for them apart takes, in the order it asks, each with its `name` (`server`, `streamKey`, `bearerToken`, `streamId`, `passphrase`), what encoders call it (`label`), its `value`, and whether it is a `secret`. Empty while the stream has no key a gateway that admits by one could use, or while none of the gateway's servers is known, as while no agent runs it.",
       responses: {
-        200: { description: 'Where an encoder publishes, and the key' },
+        200: { description: 'What an encoder publishes the delivery with' },
         400: invalidRequest,
         401: unauthenticated,
         403: notPublisher,
         404: notFound,
         409: notPushed,
-        412: versionMismatch,
-        422: noIngest,
-        503: gatewayUnavailable
+        412: versionMismatch
       }
     }),
     requirePrincipal,
     audited('secrets'),
-    validator('param', StreamParamsSchema),
-    validator('json', z.strictObject({ networkId: EncoderNetworkSchema })),
+    validator('param', ExposurePathParamsSchema),
     async c => {
-      const { id, streamId } = c.req.valid('param');
-      const { networkId } = c.req.valid('json');
-      const ingest = await encoderIngest({ organisationId: id, streamId }, networkId);
+      const { id, streamId, exposureId } = c.req.valid('param');
+      const publishing = await deliveryPublishing({ organisationId: id, streamId }, exposureId);
       c.header('Cache-Control', 'no-store');
-      return c.json(ingest, 200);
+      return c.json(publishing, 200);
     }
   )
   .post(
@@ -600,7 +616,7 @@ export default new Hono()
       ...operationVersion(1),
       summary: "Replace a stream's key",
       description:
-        "Members with the right to publish (`streamPublisher`, which administrators hold), for a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). A new key for encoders to publish the stream with, in place of any it had: an encoder with the old one is refused once the gateway's agent next asks for its configuration, within about half a minute, and one already publishing carries on until it reconnects. `organisations.streams.encoder.ensure` gives it with where to paste it.",
+        "Members with the right to publish (`streamPublisher`, which administrators hold), for a stream with no source device (`not_pushed` otherwise); a member's own stream (`organisations.streams.personal.ensure`) only for that member (`forbidden` for anyone else). A new key for encoders to publish the stream with, in place of any it had: an encoder with the old one is refused once the gateway's agent next asks for its configuration, within about half a minute, and one already publishing carries on until it reconnects. `organisations.streams.exposures.publishing.get` gives it with where to paste it, for each of the stream's deliveries.",
       responses: {
         200: { description: 'The new key' },
         400: invalidRequest,
@@ -619,6 +635,7 @@ export default new Hono()
       const { id, streamId } = c.req.valid('param');
       const member = useUser();
       const row = await transaction(() => replaceStreamKey(id, streamId, member.id));
+      await streamCredentialsChanged(id, [streamId]);
       c.header('Cache-Control', 'no-store');
       return c.json(row, 200);
     }
@@ -630,7 +647,7 @@ export default new Hono()
       ...operationVersion(1),
       summary: "Remove a stream's key",
       description:
-        "Members with the right to publish (`streamPublisher`, which administrators hold); a member's own stream (`organisations.streams.personal.ensure`) only for that member or an administrator (`forbidden` for anyone else). No encoder publishes the stream by a key from the gateway's agent's next configuration on, until `organisations.streams.encoder.ensure` makes another. `not_found` for a stream with none.",
+        "Members with the right to publish (`streamPublisher`, which administrators hold); a member's own stream (`organisations.streams.personal.ensure`) only for that member or an administrator (`forbidden` for anyone else). No encoder publishes the stream by a key from the gateway's agent's next configuration on, until `organisations.streams.key.replace` makes another. `not_found` for a stream with none.",
       responses: {
         204: { description: 'Removed' },
         400: invalidRequest,
@@ -648,6 +665,7 @@ export default new Hono()
       const { id, streamId } = c.req.valid('param');
       const member = useUser();
       await transaction(() => deleteStreamKey(id, streamId, member.id));
+      await streamCredentialsChanged(id, [streamId]);
       return c.body(null, 204);
     }
   )
@@ -728,13 +746,14 @@ export default new Hono()
       ...operationVersion(2),
       summary: 'Expose a stream',
       description:
-        'Administrators only. Declares how the stream is delivered: to which gateway, and by which publisher from which upstream. The gateway decides the protocols it is read by. It carries the picture its source gives, and smaller ones where its protocol can and its source can make them, which the system decides.',
+        "Administrators only. Declares how the stream is delivered: to which gateway, and by which publisher from which upstream. The gateway decides the protocols it is read by. It carries the picture its source gives, and smaller ones where its protocol can and its source can make them, which the system decides. A pinned publisher is an agent or a browser, never a camera (`invalid_reference`). A gateway that holds one stream, as an `irlrelays` relay does, takes only a pushed stream's exposure with no upstream and no pinned publisher, and nothing is published from one there (`unsupported_delivery`).",
       responses: {
         201: { description: 'The new exposure' },
         400: invalidRequest,
         401: unauthenticated,
         403: forbidden,
         404: notFound,
+        409: gatewayHeld,
         412: versionMismatch,
         422: invalidExposureReference,
         503: unavailable
@@ -814,7 +833,7 @@ export default new Hono()
       ...operationVersion(2),
       summary: 'Update an exposure',
       description:
-        'Administrators only. Changes only the fields given; `params` is replaced whole. Refused if its upstream would lead back to it.',
+        'Administrators only. Changes only the fields given; `params` is replaced whole. Refused if its upstream would lead back to it. Its gateway is what it was made at and cannot be changed: remove the exposure and make another. A pinned publisher is an agent or a browser, never a camera (`invalid_reference`), and nothing is published from an exposure at a gateway that holds one stream (`unsupported_delivery`).',
       responses: {
         200: { description: 'The updated exposure' },
         400: invalidRequest,
@@ -834,7 +853,6 @@ export default new Hono()
       'json',
       z
         .strictObject({
-          gatewayId: GatewaySchema.optional(),
           publisherDeviceId: PublisherDeviceSchema.optional(),
           upstreamExposureId: UpstreamExposureSchema.optional(),
           params: ExposureParamsSchema.optional()
@@ -906,8 +924,9 @@ export default new Hono()
     ),
     async c => {
       const { id, streamId, exposureId } = c.req.valid('param');
-      const { rendition, ...ask } = c.req.valid('json');
-      const connection = await connectExposure({ organisationId: id, streamId, exposureId }, ask);
+      const { rendition, action, protocol } = c.req.valid('json');
+      const location = { organisationId: id, streamId, exposureId };
+      const connection = await connectExposure(location, { action, protocols: [protocol] });
       // After whatever refuses the connection otherwise, as when the exposure listed what it offered.
       checkOffered(rendition);
       c.header('Cache-Control', 'no-store');
@@ -935,6 +954,36 @@ export default new Hono()
     requirePrincipal,
     validator('param', ExposurePathParamsSchema),
     validator('json', z.strictObject({ action: ConnectionActionSchema, protocol: ConnectionProtocolSchema })),
+    async c => {
+      const { id, streamId, exposureId } = c.req.valid('param');
+      const { action, protocol } = c.req.valid('json');
+      const location = { organisationId: id, streamId, exposureId };
+      const connection = await connectExposure(location, { action, protocols: [protocol] });
+      c.header('Cache-Control', 'no-store');
+      return c.json(connection, 200);
+    }
+  )
+  .post(
+    '/:streamId/exposures/:exposureId/connections',
+    describeRoute({
+      operationId: 'organisations.streams.exposures.connect',
+      ...operationVersion(3),
+      summary: 'Connect to an exposure',
+      description: `${CONNECT_DESCRIPTION} From this version the caller names every protocol it can send or play, in its order of preference (\`protocols\`), as it does to \`organisations.streams.connect\`, and the connection is by the first the gateway speaks for the action, preferring one it has a server for now; \`protocol\` in the answer says which. \`unsupported_protocol\` when it speaks none of them. A URL that carries its own credential, such as a stream key, has no \`token\`, and one that lasts until it is replaced no \`expiresAt\`: keep it until the publisher's configuration says the delivery's credentials changed, or it is refused.`,
+      responses: {
+        200: { description: 'The connection details' },
+        400: invalidRequest,
+        401: noCaller,
+        403: connectionRefused,
+        404: notFound,
+        412: versionMismatch,
+        422: unsupportedConnection,
+        503: gatewayUnavailable
+      }
+    }),
+    requirePrincipal,
+    validator('param', ExposurePathParamsSchema),
+    validator('json', z.strictObject({ action: ConnectionActionSchema, protocols: ConnectionProtocolsSchema })),
     async c => {
       const { id, streamId, exposureId } = c.req.valid('param');
       const ask = c.req.valid('json');
@@ -1083,7 +1132,8 @@ export default new Hono()
       operationId: 'organisations.streams.recorders.update',
       ...operationVersion(2),
       summary: 'Update a recorder',
-      description: 'Administrators only. Changes only the fields given; `params` is replaced whole.',
+      description:
+        'Administrators only. Changes only the fields given; `params` is replaced whole. Its `kind` is what it was made as and cannot be changed: remove the recorder and make another.',
       responses: {
         200: { description: 'The updated recorder' },
         400: invalidRequest,
@@ -1103,7 +1153,6 @@ export default new Hono()
       z
         .strictObject({
           exposureId: z.uuid().optional().describe('The exposure of this stream to record.'),
-          kind: RecorderKindSchema.optional(),
           params: SettingsSchema.optional()
         })
         .refine(changes => Object.keys(changes).length > 0, 'Provide at least one field to change')

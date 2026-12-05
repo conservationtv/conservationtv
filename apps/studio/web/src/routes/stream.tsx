@@ -1,11 +1,8 @@
-import { Suspense, useState, type FC } from 'react';
+import { Suspense, type FC } from 'react';
 import { useSuspenseQueries } from '@tanstack/react-query';
 import { NetworkIcon, PlayIcon, RecordIcon, VideoCameraIcon, XIcon } from '@phosphor-icons/react';
-import { useLocation } from 'react-router';
 import { parseAsBoolean, useQueryState } from 'nuqs';
-import { z } from 'zod';
-import type { Camera, Stream } from '@conservationtv/studio-sdk';
-import { Alert, AlertAction, AlertDescription, AlertTitle } from '@conservationtv/ui/components/alert';
+import type { Camera, Device, Stream } from '@conservationtv/studio-sdk';
 import { Button } from '@conservationtv/ui/components/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@conservationtv/ui/components/empty';
 import {
@@ -17,7 +14,6 @@ import {
   ItemMedia,
   ItemTitle
 } from '@conservationtv/ui/components/item';
-import { Skeleton } from '@conservationtv/ui/components/skeleton';
 import { Tabs, TabsContent } from '@conservationtv/ui/components/tabs';
 
 import type { Route } from './+types/stream';
@@ -39,6 +35,7 @@ import {
   SectionHeading,
   SectionTitle
 } from '@/components/common/page';
+import { PageLoading } from '@/components/common/page-loading';
 import {
   PageTabsActionLabel,
   PageTabsActions,
@@ -62,11 +59,15 @@ import {
   type ExposureChoices
 } from '@/components/streams/exposure-dialogs';
 import { CONSERVATIONTV_GATEWAY, gatewayNameOf } from '@/components/gateways/gateways';
-import { EncoderSettings } from '@/components/streams/encoder-settings';
+import { LegDecisions } from '@/components/plan/leg-decisions';
+import { LegNote } from '@/components/plan/leg-note';
+import { RouteList } from '@/components/plan/route-list';
+import type { PlanNames } from '@/components/plan/words';
+import { ConnectPanel } from '@/components/streams/connect-panel';
 import { LocalRead } from '@/components/streams/local-read';
 import { MoqRead } from '@/components/streams/output-read';
 import { AddRecorderDialog, DeleteRecorderDialog, EditRecorderDialog } from '@/components/streams/recorder-dialogs';
-import { BitrateChartLegend } from '@/components/streams/stream-chart';
+import { BitrateChartLegend, BitrateChartPlaceholder } from '@/components/streams/stream-chart';
 import { STREAM_LINES } from '@/components/streams/stream-charts';
 import { streamDetailOf, type Delivery, type StreamDetail } from '@/components/streams/stream-detail';
 import { StreamCode } from '@/components/streams/stream-code';
@@ -75,12 +76,13 @@ import { TopologyDiagram } from '@/components/streams/stream-topology';
 import { StreamTrafficChart } from '@/components/streams/stream-traffic';
 import { isGoingOut, subjectStatusesOf } from '@/components/streams/topology';
 import { useTabsQuery } from '@/hooks/use-tabs-query';
-import { useIsAdministrator, useMayPublish, useOrganisationId } from '@/hooks/use-organisation';
+import { useIsAdministrator, useOrganisationId } from '@/hooks/use-organisation';
 import { formatDate } from '@/lib/format';
 import { cameraListQueryOptions } from '@/queries/cameras';
 import { deviceListQueryOptions } from '@/queries/devices';
 import { gatewayListQueryOptions } from '@/queries/gateways';
 import { networkListQueryOptions } from '@/queries/networks';
+import { gatewayRecordsOf, holdsOne, legsOf, planQueryOptions, type Leg, type Plan } from '@/queries/plan';
 import { exposureReadQueryOptions, moqReadQueryOptions, streamListQueryOptions } from '@/queries/streams';
 import { organisationStatusQueryOptions } from '@/queries/organisations';
 
@@ -92,11 +94,11 @@ export const meta: Route.MetaFunction = () => [{ title: 'Stream · conservation.
  */
 const StreamRoute: FC<Route.ComponentProps> = ({ params }) => {
   return (
-    <Page className="max-w-5xl gap-6">
-      <BackLink to=".." relative="path">
-        Streams
+    <Page className="gap-6">
+      <BackLink to="../../cameras" relative="path">
+        Cameras
       </BackLink>
-      <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+      <Suspense fallback={<PageLoading />}>
         <StreamView streamId={params.streamId} />
       </Suspense>
     </Page>
@@ -112,19 +114,21 @@ interface StreamViewProps {
 /** The stream and everything it names, read at once from the organisation's lists, then laid out in render. */
 const StreamView: FC<StreamViewProps> = ({ streamId }) => {
   const organisationId = useOrganisationId();
-  const [streamQuery, camerasQuery, devicesQuery, gatewaysQuery, networksQuery, statusQuery] = useSuspenseQueries({
-    queries: [
-      {
-        ...streamListQueryOptions(organisationId),
-        select: (streams: Stream[]) => streams.find(stream => stream.id === streamId)
-      },
-      cameraListQueryOptions(organisationId),
-      deviceListQueryOptions(organisationId),
-      gatewayListQueryOptions(organisationId),
-      networkListQueryOptions(organisationId),
-      { ...organisationStatusQueryOptions(organisationId), select: subjectStatusesOf }
-    ]
-  });
+  const [streamQuery, camerasQuery, devicesQuery, gatewaysQuery, networksQuery, statusQuery, planQuery] =
+    useSuspenseQueries({
+      queries: [
+        {
+          ...streamListQueryOptions(organisationId),
+          select: (streams: Stream[]) => streams.find(stream => stream.id === streamId)
+        },
+        cameraListQueryOptions(organisationId),
+        deviceListQueryOptions(organisationId),
+        gatewayListQueryOptions(organisationId),
+        networkListQueryOptions(organisationId),
+        { ...organisationStatusQueryOptions(organisationId), select: subjectStatusesOf },
+        planQueryOptions(organisationId)
+      ]
+    });
   const stream = streamQuery.data;
   if (!stream) return <StreamNotFound />;
   const detail = streamDetailOf({
@@ -140,7 +144,12 @@ const StreamView: FC<StreamViewProps> = ({ streamId }) => {
     gateways: gatewaysQuery.data,
     networks: networksQuery.data,
     devices: devicesQuery.data,
-    sourceName: detail.source?.name
+    sourceName: detail.source?.name,
+    records: gatewayRecordsOf(planQuery.data)
+  };
+  const planned: PlannedStream = {
+    legs: legsOf(planQuery.data, 'stream', stream.id),
+    names: planNamesOf(planQuery.data, devicesQuery.data, stream)
   };
   return (
     <>
@@ -155,35 +164,26 @@ const StreamView: FC<StreamViewProps> = ({ streamId }) => {
           <PinButton label={stream.name} kind="stream" />
         </PageActions>
       </PageHeader>
-      <DeliveryFailureNote />
-      <StreamTabs detail={detail} choices={choices} cameras={camerasQuery.data} />
+      <StreamTabs detail={detail} choices={choices} cameras={camerasQuery.data} planned={planned} />
     </>
   );
 };
 
-/** What the new-stream page passes on when a delivery it asked for was refused after the stream was made. */
-const DeliveryFailureSchema = z.object({ deliveryFailure: z.string() });
-type DeliveryFailure = z.output<typeof DeliveryFailureSchema>;
+/** The stream's part of the plan: the leg into each of its deliveries, and what the plan's IDs are called. */
+interface PlannedStream {
+  legs: Map<string, Leg>;
+  names: PlanNames;
+}
 
-/** Says which delivery the new-stream page couldn't make, and why, until it is dismissed or the page is left. */
-const DeliveryFailureNote: FC = () => {
-  const location = useLocation();
-  const [dismissed, setDismissed] = useState(false);
-  const parsed = DeliveryFailureSchema.safeParse(location.state);
-  if (!parsed.success || dismissed) return null;
-  const failure: DeliveryFailure = parsed.data;
-  return (
-    <Alert variant="destructive">
-      <AlertTitle>The stream was made, but not all of its deliveries</AlertTitle>
-      <AlertDescription>{failure.deliveryFailure} Add the rest from Configuration below.</AlertDescription>
-      <AlertAction>
-        <Button variant="ghost" size="icon-sm" aria-label="Dismiss" onClick={() => setDismissed(true)}>
-          <XIcon />
-        </Button>
-      </AlertAction>
-    </Alert>
-  );
-};
+/** What the plan's IDs are called on this page: devices and gateways by name, each delivery for its gateway. */
+function planNamesOf(plan: Plan, devices: Device[], stream: Stream): PlanNames {
+  const gateways = new Map(plan.gateways.map(gateway => [gateway.id, gateway.name]));
+  return new Map([
+    ...devices.map(device => [device.id, device.name] as const),
+    ...gateways,
+    ...stream.exposures.map(exposure => [exposure.id, gateways.get(exposure.gatewayId) ?? 'Unknown gateway'] as const)
+  ]);
+}
 
 /** An ID that names no stream of this organisation: deleted, or never one. */
 const StreamNotFound: FC = () => {
@@ -204,14 +204,18 @@ interface StreamTabsProps {
   detail: StreamDetail;
   choices: ExposureChoices;
   cameras: Camera[];
+  planned: PlannedStream;
 }
 
 /** Whether the live preview is open, as `?watch=true` in its address, so a link can open the stream playing. */
 const watchParser = parseAsBoolean.withDefault(false);
 
-/** Configuration, recording and outputs, under line tabs, with the live preview a button away at the row's end. */
-const StreamTabs: FC<StreamTabsProps> = ({ detail, choices, cameras }) => {
-  const tabs = useTabsQuery('tab', ['configuration', 'recording', 'outputs']);
+/**
+ * Configuration, recording, how it is published to (Connect) and how it is read (Outputs), under line tabs, with the
+ * live preview a button away at the row's end.
+ */
+const StreamTabs: FC<StreamTabsProps> = ({ detail, choices, cameras, planned }) => {
+  const tabs = useTabsQuery('tab', ['configuration', 'recording', 'connect', 'outputs']);
   const [watching, setWatching] = useQueryState('watch', watchParser);
   return (
     <Tabs {...tabs} className="gap-8">
@@ -224,6 +228,7 @@ const StreamTabs: FC<StreamTabsProps> = ({ detail, choices, cameras }) => {
               <span className="text-muted-foreground tabular-nums">{detail.stream.recorders.length}</span>
             )}
           </PageTabsTrigger>
+          <PageTabsTrigger value="connect">Connect</PageTabsTrigger>
           <PageTabsTrigger value="outputs">Outputs</PageTabsTrigger>
         </PageTabsList>
         <PageTabsActions>
@@ -247,34 +252,64 @@ const StreamTabs: FC<StreamTabsProps> = ({ detail, choices, cameras }) => {
         </div>
       )}
       <TabsContent value="configuration" className="flex flex-col gap-12">
-        <ConfigurationPanel detail={detail} choices={choices} cameras={cameras} />
+        <ConfigurationPanel detail={detail} choices={choices} cameras={cameras} planned={planned} />
       </TabsContent>
       <TabsContent value="recording">
         <RecordingPanel detail={detail} />
       </TabsContent>
+      <TabsContent value="connect">
+        <ConnectPanel
+          deliveries={detail.sections.flatMap(section => section.deliveries)}
+          choices={choices}
+          names={planned.names}
+        />
+      </TabsContent>
       <TabsContent value="outputs">
-        <OutputsPanel detail={detail} />
+        <OutputsPanel detail={detail} names={planned.names} />
       </TabsContent>
     </Tabs>
   );
 };
 
-interface PushedStreamEncoderProps {
-  stream: Stream;
+interface StreamSourceProps {
+  detail: StreamDetail;
+  cameras: Camera[];
 }
 
 /**
- * Where an encoder publishes the stream, for those who may go live (`streamPublisher`, which administrators hold), of
- * a stream with no source of its own; else nothing.
+ * Where the stream comes from. A stream is made as a camera's or as one published to, and stays that, so an
+ * administrator swaps a camera's stream to another camera and nothing else; anyone else reads what it is.
  */
-const PushedStreamEncoder: FC<PushedStreamEncoderProps> = ({ stream }) => {
-  const mayPublish = useMayPublish();
-  if (!mayPublish || stream.sourceDeviceId !== null) return null;
-  return <EncoderSettings streamId={stream.id} />;
+const StreamSource: FC<StreamSourceProps> = ({ detail, cameras }) => {
+  const administrator = useIsAdministrator();
+  const { stream, source } = detail;
+  if (administrator && stream.sourceDeviceId !== null) {
+    return <SourceSelect stream={stream} cameras={cameras} source={source} />;
+  }
+  return source?.name ?? 'None: published to it';
+};
+
+interface DeliveryActionsProps {
+  choices: ExposureChoices;
+  delivery: Delivery;
+}
+
+/**
+ * What an administrator does to a delivery: change what feeds it and who sends it, or remove it. One at a gateway that
+ * holds one signal is only what is published to it, so nothing about it changes: it is only removed.
+ */
+const DeliveryActions: FC<DeliveryActionsProps> = ({ choices, delivery }) => {
+  const single = holdsOne(choices.records, delivery.exposure.gatewayId);
+  return (
+    <ItemActions>
+      {!single && <EditExposureDialog choices={choices} delivery={delivery} />}
+      <DeleteExposureDialog choices={choices} delivery={delivery} />
+    </ItemActions>
+  );
 };
 
 /** The stream's name and source, its delivery drawn and as rows to change, its traffic, and deleting it. */
-const ConfigurationPanel: FC<StreamTabsProps> = ({ detail, choices, cameras }) => {
+const ConfigurationPanel: FC<StreamTabsProps> = ({ detail, choices, cameras, planned }) => {
   const administrator = useIsAdministrator();
   const { stream } = detail;
   return (
@@ -297,11 +332,7 @@ const ConfigurationPanel: FC<StreamTabsProps> = ({ detail, choices, cameras }) =
           <Fact>
             <FactLabel>Source</FactLabel>
             <FactValue className="overflow-visible">
-              {administrator ? (
-                <SourceSelect stream={stream} cameras={cameras} source={detail.source} />
-              ) : (
-                (detail.source?.name ?? 'None: published to it')
-              )}
+              <StreamSource detail={detail} cameras={cameras} />
             </FactValue>
           </Fact>
           <Fact>
@@ -315,7 +346,7 @@ const ConfigurationPanel: FC<StreamTabsProps> = ({ detail, choices, cameras }) =
           <SectionHeading>
             <SectionTitle>Delivery</SectionTitle>
             <SectionDescription>
-              The gateways it is sent to, on its networks and the internet, and what feeds each.
+              The gateways it is sent to, on its networks and the internet, and how the stream gets to each.
             </SectionDescription>
           </SectionHeading>
           {administrator && <AddExposureDialog choices={choices} />}
@@ -332,13 +363,11 @@ const ConfigurationPanel: FC<StreamTabsProps> = ({ detail, choices, cameras }) =
               <DeliveryRows>
                 {section.deliveries.map(delivery => (
                   <DeliveryRow key={delivery.exposure.id}>
-                    <DeliverySummary delivery={delivery} />
-                    {administrator && (
-                      <ItemActions>
-                        <EditExposureDialog choices={choices} delivery={delivery} />
-                        <DeleteExposureDialog choices={choices} delivery={delivery} />
-                      </ItemActions>
-                    )}
+                    <DeliverySummary delivery={delivery}>
+                      <LegNote leg={planned.legs.get(delivery.exposure.id)} names={planned.names} />
+                      <LegDecisions leg={planned.legs.get(delivery.exposure.id)} />
+                    </DeliverySummary>
+                    {administrator && <DeliveryActions choices={choices} delivery={delivery} />}
                   </DeliveryRow>
                 ))}
               </DeliveryRows>
@@ -355,7 +384,6 @@ const ConfigurationPanel: FC<StreamTabsProps> = ({ detail, choices, cameras }) =
           </Empty>
         )}
       </Section>
-      <PushedStreamEncoder stream={stream} />
       <Section>
         <SectionHeader>
           <SectionHeading>
@@ -365,7 +393,7 @@ const ConfigurationPanel: FC<StreamTabsProps> = ({ detail, choices, cameras }) =
           <BitrateChartLegend lines={STREAM_LINES} />
         </SectionHeader>
         {stream.exposures.length > 0 ? (
-          <Suspense fallback={<Skeleton className="h-52 w-full" />}>
+          <Suspense fallback={<BitrateChartPlaceholder lines={STREAM_LINES} className="h-52" />}>
             <StreamTrafficChart stream={stream} />
           </Suspense>
         ) : (
@@ -455,15 +483,30 @@ function deliveryName(deliveries: Delivery[], exposureId: string): string {
   return deliveries.find(delivery => delivery.exposure.id === exposureId)?.name ?? 'Unknown delivery';
 }
 
+interface OutputsPanelProps extends PanelProps {
+  names: PlanNames;
+}
+
 /**
- * Where the stream can be read: first from anywhere, its deliveries to gateways on the internet; then each network's own
+ * Who can read the stream, as the plan says; then where: first from anywhere, its deliveries to gateways on the internet; then each network's own
  * delivery, which only readers on that network reach.
  */
-const OutputsPanel: FC<PanelProps> = ({ detail }) => {
+const OutputsPanel: FC<OutputsPanelProps> = ({ detail, names }) => {
   const outputs = detail.sections.filter(section => section.networkId === null).flatMap(section => section.deliveries);
   const local = detail.sections.filter(section => section.networkId !== null && section.deliveries.length > 0);
   return (
     <div className="flex flex-col gap-10">
+      <Section>
+        <SectionHeader>
+          <SectionHeading>
+            <SectionTitle>Who can read it</SectionTitle>
+            <SectionDescription>
+              The delivery each reader would read, and by which protocol, were every delivery healthy.
+            </SectionDescription>
+          </SectionHeading>
+        </SectionHeader>
+        <RouteList streamId={detail.stream.id} names={names} />
+      </Section>
       <Section>
         <SectionHeader>
           <SectionHeading>

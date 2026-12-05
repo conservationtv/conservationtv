@@ -1,4 +1,5 @@
-import { exposureSubject, pathMetrics } from '@conservationtv/reports';
+import { pathMetrics } from '@conservationtv/reports';
+import { pathOf } from '../plan/project.ts';
 import { and, eq } from 'drizzle-orm';
 import { importJWK, SignJWT } from 'jose';
 import { z } from 'zod';
@@ -7,9 +8,15 @@ import { trustedTransaction, useDB } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
 import { useEnvironment } from '../env/env.ts';
 import { registeredEndpointUrls } from '../services/gateway-endpoints.ts';
-import { latestPoints } from '../services/subjects.ts';
 import { MEDIAMTX_PROTOCOLS, type MediamtxProtocol } from './mediamtx-protocols.ts';
-import { CONNECTION_LIFETIME_SECONDS, provider, type ConnectionAction, type ConnectionRequest } from './provider.ts';
+import {
+  CONNECTION_LIFETIME_SECONDS,
+  provider,
+  type ConnectionAction,
+  type ConnectionRequest,
+  type EncoderServer
+} from './provider.ts';
+import { reportedDeliveries } from './reported.ts';
 
 // MediaMTX gateways admit connections by JWTs this API signs with the identity of the agent running the gateway: the
 // network's active agent's own Ed25519 key, which this API holds (src/topology/identity.ts) and the agent verifies
@@ -25,19 +32,16 @@ import { CONNECTION_LIFETIME_SECONDS, provider, type ConnectionAction, type Conn
 //
 // What is live on it is what the agent running it last said of each path: a delivery is live while its path is ready
 // (`path.ready`; an agent from before a delivery had one path may say so of several), as reported within the last few
-// report intervals. One nothing has said
+// report intervals (src/gateways/reported.ts). One nothing has said
 // anything of so recently, as while no agent runs the gateway, it cannot say of.
-
-/** How recent a path's last report must be to say whether it is ready now: three of the agent's 15-second reports. */
-const READY_REPORT_SECONDS = 45;
 
 /** How gateway tokens are signed: by the agent's Ed25519 identity, as JOSE names it. */
 const GATEWAY_SIGNING_ALGORITHM = 'EdDSA';
 
 // Every MediaMTX protocol carries one path per connection, and a delivery is one path: the one picture its source
-// gives. HLS serves its playlist with no master playlist of other sizes.
-const INGEST = ['webrtc', 'rtsp', 'rtsps', 'rtmp', 'rtmps'] as const;
-const EGRESS = [...INGEST, 'hls'] as const;
+// gives. HLS serves its playlist with no master playlist of other sizes, and is read only.
+const EGRESS = MEDIAMTX_PROTOCOLS;
+const INGEST = EGRESS.filter((protocol): protocol is Exclude<MediamtxProtocol, 'hls'> => protocol !== 'hls');
 
 /**
  * Where the gateway's protocols' servers listen, as its network reaches them, in place of what the agent running it
@@ -54,7 +58,7 @@ export type MediamtxSettings = z.output<typeof MediamtxSettingsSchema>;
  * serves what this says. Two segments, since RTMP reads a path as its app and stream key: the moq CLI that publishes
  * an exposure from its path refuses an RTMP URL with one.
  */
-export const mediamtxPath = (deliveryId: string) => `${deliveryId}/live`;
+export const mediamtxPath = pathOf;
 
 /** Which organisation's gateway a server is asked of. */
 interface GatewayAt {
@@ -136,25 +140,6 @@ async function mediamtxToken(request: ConnectionRequest, path: string, issuedAt:
 }
 
 /**
- * Whether each delivery is live, by its paths' last reports: any one ready, by the last value reported of it. Read by
- * trusted code, for deliveries the caller has already seen; null for one with no report so recent.
- */
-async function readyDeliveries(organisationId: string, deliveryIds: readonly string[]) {
-  const subjectIds = deliveryIds.map(exposureSubject);
-  const { name, unit } = pathMetrics.ready;
-  const points = await trustedTransaction(
-    () => latestPoints(organisationId, { subjectIds, name, unit, seconds: READY_REPORT_SECONDS }),
-    { name: 'gateway.live' }
-  );
-  return Object.fromEntries(
-    deliveryIds.map(deliveryId => {
-      const paths = points.filter(point => point.subjectId === exposureSubject(deliveryId));
-      return [deliveryId, paths.length === 0 ? null : paths.some(path => path.last >= 1)];
-    })
-  );
-}
-
-/**
  * The protocols an encoder is offered, in the order it is told of them: RTMP over TLS, plain RTMP (on site, where TLS
  * is not worth a failure), and WHIP. SRT is served by the agent's MediaMTX but no agent registers where (no
  * `MEDIAMTX_PROTOCOLS` entry), so it is not offered yet.
@@ -168,14 +153,28 @@ const ENCODER_PROTOCOLS = ['rtmps', 'rtmp', 'webrtc'] as const satisfies readonl
  * `live?key=<key>`, and an encoder that takes a whole URL is given both joined. WHIP takes its endpoint and a bearer
  * token, which is the key itself.
  */
-function encoderServer(protocol: (typeof ENCODER_PROTOCOLS)[number], base: string, deliveryId: string, key: string) {
+function encoderServer(
+  protocol: (typeof ENCODER_PROTOCOLS)[number],
+  base: string,
+  deliveryId: string,
+  key: string
+): EncoderServer {
   const root = base.endsWith('/') ? base.slice(0, -1) : base;
   if (protocol === 'webrtc') {
-    return { protocol, url: endpoint(protocol, root, mediamtxPath(deliveryId), 'publish'), bearerToken: key };
+    const url = endpoint(protocol, root, mediamtxPath(deliveryId), 'publish');
+    const fields = [
+      { name: 'server', label: 'Server', value: url, secret: false },
+      { name: 'bearerToken', label: 'Bearer token', value: key, secret: true }
+    ];
+    return { protocol, url, fields };
   }
   const server = `${root}/${deliveryId}`;
   const streamKey = `live?key=${encodeURIComponent(key)}`;
-  return { protocol, url: `${server}/${streamKey}`, server, streamKey };
+  const fields = [
+    { name: 'server', label: 'Server', value: server, secret: false },
+    { name: 'streamKey', label: 'Stream key', value: streamKey, secret: true }
+  ];
+  return { protocol, url: `${server}/${streamKey}`, fields };
 }
 
 export const mediamtx = provider.organisation({
@@ -183,7 +182,10 @@ export const mediamtx = provider.organisation({
   ingest: INGEST,
   egress: EGRESS,
   settings: MediamtxSettingsSchema,
-  live: request => readyDeliveries(request.organisationId, request.deliveryIds),
+  // The network's active agent runs it, and republishes what is pushed to it to conservation.tv; encoders are admitted
+  // by the stream's key, which it checks against the digest its configuration gives.
+  agent: true,
+  live: request => reportedDeliveries(request.organisationId, request.deliveryIds, pathMetrics.ready),
   // Each protocol whose server is known, from the gateway's settings or what its agent registered: as `serverUrl` finds
   // one. None while no agent runs it and nothing is overridden.
   served: (registered, settings) => {

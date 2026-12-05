@@ -21,20 +21,6 @@ export type Relay = {
     authToken?: string;
 };
 
-export type ExposurePublisher = {
-    exposureId: string;
-    connect: PublisherConnect;
-    path: string;
-};
-
-export type PublisherConnect = {
-    id: string;
-    streamId: string;
-    exposureId: string;
-    action: 'publish';
-    protocol: 'moq';
-};
-
 export type MediamtxAuth = {
     issuer: string;
     audience: string;
@@ -45,6 +31,13 @@ export type MediamtxTls = {
     certificate: string;
     privateKey: string;
     notAfter: string;
+};
+
+export type PreviewPublishConnect = {
+    id: string;
+    outputId: string;
+    previewId: string;
+    action: 'publish';
 };
 
 export type StatsConnect = {
@@ -65,12 +58,10 @@ export type WatchConnect = {
     protocol: 'moq';
 };
 
-export type PreviewConnect = {
-    id: string;
-    outputId: string;
-    previewId: string;
-    action: 'publish';
-    protocol: string;
+export type RelayPage = {
+    exposureId: string;
+    format: 'srt-live-server';
+    url: string;
 };
 
 export type Health = {
@@ -135,6 +126,7 @@ export type Device = {
 
 export type Camera = {
     id: string;
+    state: 'enabled' | 'locked' | 'disabled';
     settings: {
         driver: 'axis';
         host: string;
@@ -144,7 +136,6 @@ export type Camera = {
         driver: 'rtsp';
         url: string;
     };
-    state: 'enabled' | 'locked' | 'disabled';
     aliases: Array<string>;
     device: {
         name: string;
@@ -233,16 +224,6 @@ export type Agent = {
 
 export type Gateway = {
     gateways: Array<{
-        id: 'conservationtv';
-        builtin: true;
-        name: string;
-        kind: string;
-        networkId: null;
-        settings: {
-            [key: string]: unknown;
-        };
-        createdAt: null;
-    } | {
         id: string;
         builtin: boolean;
         name: string;
@@ -260,6 +241,18 @@ export type Gateway = {
             attemptedAt: string | null;
             error: string | null;
         } | null;
+        origin: 'manual' | 'connected';
+    } | {
+        id: 'conservationtv';
+        builtin: true;
+        name: string;
+        kind: string;
+        networkId: null;
+        settings: {
+            [key: string]: unknown;
+        };
+        createdAt: null;
+        origin: 'manual' | 'connected';
     }>;
 };
 
@@ -316,17 +309,22 @@ export type Personal = {
     createdAt: string;
 };
 
-export type Encoder = {
+export type Publishing = {
     exposureId: string;
     gatewayId: string;
-    key: string;
-    keyCreatedAt: string;
+    encoders: boolean;
+    admission: 'own' | 'streamKey';
+    key: string | null;
+    keyCreatedAt: string | null;
     servers: Array<{
-        protocol: string;
+        protocol: 'moq' | 'rtsp' | 'rtmp' | 'webrtc' | 'rtsps' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls';
         url: string;
-        server?: string;
-        streamKey?: string;
-        bearerToken?: string;
+        fields: Array<{
+            name: string;
+            label: string;
+            value: string;
+            secret: boolean;
+        }>;
     }>;
 };
 
@@ -677,6 +675,143 @@ export type Topology = {
     }>;
 };
 
+export type Plan = {
+    routes: Array<{
+        streamId: string;
+        reader: {
+            kind: 'output' | 'browser';
+            id: string | null;
+        };
+        deliveryId: string | null;
+        protocol: 'moq' | 'rtsp' | 'rtmp' | 'webrtc' | 'rtsps' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls' | null;
+        reason: 'unreachable' | 'undelivered' | 'unplayable' | null;
+    }>;
+    gateways: Array<{
+        id: string;
+        name: string;
+        networkId: string | null;
+        accepts: Array<'moq' | 'rtsp' | 'rtmp' | 'webrtc' | 'rtsps' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls'>;
+        offers: Array<'moq' | 'rtsp' | 'rtmp' | 'webrtc' | 'rtsps' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls'>;
+        capacity: 'many' | 'one';
+        host: 'agent' | 'platform' | 'hosted';
+        onSite: boolean;
+        hostAgentId: string | null;
+        observed: 'stats' | 'hostAgent' | 'statsPage' | 'none';
+    }>;
+    agents: Array<{
+        agentId: string;
+        gatewayId: string | null;
+        duties: Array<{
+            deliveryId: string;
+            streamId: string;
+            does: 'send' | 'hold';
+            source: {
+                kind: 'camera' | 'publisher' | 'delivery';
+                id: string | null;
+            };
+            gatewayId: string;
+            accepts: Array<'moq' | 'rtsp' | 'rtmp' | 'webrtc' | 'rtsps' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls'>;
+            decisions: Array<{
+                rule: string;
+                outcome: unknown;
+            }>;
+        }>;
+        programmes: Array<string>;
+        probes: Array<string>;
+        watches: Array<{
+            deliveryId: string;
+            gatewayId: string;
+            means: 'stats' | 'hostAgent' | 'statsPage';
+        }>;
+    }>;
+    organisationId: string;
+    revision: string;
+    legs: Array<{
+        id: string;
+        signal: {
+            kind: 'stream' | 'programme';
+            id: string;
+        };
+        from: {
+            kind: 'camera' | 'publisher' | 'delivery' | 'programme';
+            id: string | null;
+        };
+        gatewayId: string;
+        carrier: {
+            kind: 'device' | 'external' | 'agent';
+            id: string | null;
+        } | null;
+        hostAgentId: string | null;
+        held: boolean;
+        accepts: Array<'moq' | 'rtsp' | 'rtmp' | 'webrtc' | 'rtsps' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls'>;
+        runs: boolean;
+        reasons: Array<{
+            code: 'no_carrier' | 'carrier_runs_no_gateway' | 'camera_off' | 'gateway_missing' | 'gateway_accepts_nothing' | 'gateway_holds_another' | 'gateway_takes_publishers_only' | 'pinned_cannot_send' | 'feed_missing' | 'feed_sends_nothing_on' | 'feed_not_running' | 'feed_carried_elsewhere' | 'publisher_needs_own_gateway' | 'no_agent';
+            about: string | null;
+            permanent: boolean;
+        }>;
+        observer: {
+            means: 'stats' | 'hostAgent' | 'statsPage' | 'none' | 'carrier';
+            agentId: string | null;
+        };
+        decisions: Array<{
+            rule: string;
+            outcome: unknown;
+        }>;
+    }>;
+};
+
+export type Delivery = {
+    leg: {
+        id: string;
+        signal: {
+            kind: 'stream' | 'programme';
+            id: string;
+        };
+        from: {
+            kind: 'camera' | 'publisher' | 'delivery' | 'programme';
+            id: string | null;
+        };
+        gatewayId: string;
+        carrier: {
+            kind: 'device' | 'external' | 'agent';
+            id: string | null;
+        } | null;
+        hostAgentId: string | null;
+        held: boolean;
+        accepts: Array<'moq' | 'rtsp' | 'rtmp' | 'webrtc' | 'rtsps' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls'>;
+        runs: boolean;
+        reasons: Array<{
+            code: 'no_carrier' | 'carrier_runs_no_gateway' | 'camera_off' | 'gateway_missing' | 'gateway_accepts_nothing' | 'gateway_holds_another' | 'gateway_takes_publishers_only' | 'pinned_cannot_send' | 'feed_missing' | 'feed_sends_nothing_on' | 'feed_not_running' | 'feed_carried_elsewhere' | 'publisher_needs_own_gateway' | 'no_agent';
+            about: string | null;
+            permanent: boolean;
+        }>;
+        observer: {
+            means: 'stats' | 'hostAgent' | 'statsPage' | 'none' | 'carrier';
+            agentId: string | null;
+        };
+        decisions: Array<{
+            rule: string;
+            outcome: unknown;
+        }>;
+    };
+    refusal: 'in_use' | 'invalid_reference' | 'unsupported_delivery' | null;
+};
+
+export type Rule = {
+    rules: Array<{
+        id: string;
+        title: string;
+        description: string;
+        input: {
+            [key: string]: unknown;
+        };
+        output: {
+            [key: string]: unknown;
+        };
+    }>;
+};
+
 export type Status = {
     status: 'unknown' | 'healthy' | 'degraded' | 'idle' | 'off' | 'failing';
     summary: string;
@@ -757,7 +892,7 @@ export type Show = {
         name: string;
         code: string | null;
         source: 'camera' | 'pushed';
-        state: 'locked' | 'disabled' | 'ready' | 'live' | 'undelivered';
+        state: 'live' | 'locked' | 'disabled' | 'ready' | 'undelivered';
     }>;
     takeoverMix: {
         streamId: string;
@@ -831,6 +966,10 @@ export type Output = {
         enabled: boolean;
         channelId: string;
     }>;
+    controlChannels: Array<{
+        createdAt: string;
+        channelId: string;
+    }>;
     previews: Array<{
         id: string;
         createdAt: string;
@@ -842,6 +981,11 @@ export type Forward = {
     id: string;
     channelId: string;
     enabled: boolean;
+    createdAt: string;
+};
+
+export type ControlChannel = {
+    channelId: string;
     createdAt: string;
 };
 
@@ -870,20 +1014,32 @@ export type ChatCommand = {
     action: {
         kind: 'reply';
         text: string;
-    } | {
-        kind: 'cameraPreset';
-        cameraId: string | null;
-        preset: string | null;
-    } | {
-        kind: 'showSwap';
-    } | {
-        kind: 'showTakeover';
     };
     audience: 'broadcaster' | 'everyone' | 'subscriber' | 'vip' | 'moderator';
     cooldownSeconds: number;
     enabled: boolean;
     triggeredAt: string | null;
     createdAt: string;
+};
+
+export type Standard = {
+    commands: Array<{
+        name: 'slots' | 'ptzhome' | 'ptzload' | 'ptzlist' | 'ptzpan' | 'ptztilt' | 'ptzzoom' | 'ptzset' | 'ptzseta' | 'ptzmove' | 'ptzcenter' | 'ptzfocusa' | 'swap' | 'scenecams' | 'takeover' | 'livecams' | 'mute' | 'unmute' | 'setvolume' | 'getvolume' | 'resetvolume';
+        aliases: Array<string>;
+        group: 'camera' | 'layout' | 'audio';
+        target: 'camera' | 'show';
+        usage: string;
+        description: string;
+        enabled: boolean;
+        audience: 'broadcaster' | 'everyone' | 'subscriber' | 'vip' | 'moderator';
+        cooldownSeconds: number;
+        changedAt: string | null;
+    }>;
+};
+
+export type Use = {
+    restsUntil: string | null;
+    replied: boolean;
 };
 
 export type Report = {
@@ -900,69 +1056,34 @@ export type IrohSession = {
 };
 
 export type DeviceConfiguration = {
-    mediamtx?: {
-        paths: Array<{
-            name: string;
-            exposureId: string;
-            source: {
-                cameraId: string;
-            } | {
-                path: string;
-            } | {
-                push: {
-                    keySha256: string | null;
-                };
-            };
-        }>;
-        publishers: Array<ExposurePublisher>;
-        auth: MediamtxAuth;
+    gateway?: {
         gatewayId: string;
-        previews?: Array<{
-            name: string;
-            previewId: string;
-        }>;
+        organisationId: string;
+        auth: MediamtxAuth;
         tls?: MediamtxTls;
-        probes: Array<{
-            subjectId: string;
-            cameraId: string;
-        }>;
-    };
-    relays?: {
-        stats: Array<StatsConnect>;
-        watched: Array<WatchedExposure>;
-    };
-    cameras?: {
-        cameras: Array<{
-            id: string;
-            settings: {
-                driver: 'axis';
-                host: string;
-                resolutions: Array<string>;
-                rtspPort?: number;
-            } | {
-                driver: 'rtsp';
-                url: string;
+        duties: Array<{
+            admission: {
+                revision: string;
+                keySha256: string | null;
             };
-            credentials?: {
-                username: string;
-                password: string;
+            deliveryId: string;
+            streamId: string;
+            does: 'send' | 'hold';
+            source: {
+                kind: 'camera' | 'publisher' | 'delivery';
+                id: string | null;
             };
-            state: 'enabled' | 'locked' | 'disabled';
+            gatewayId: string;
         }>;
-        grants: {
-            issuer: string;
-        };
+        cameraIds: Array<string>;
+        previewIds: Array<string>;
     };
-    show?: {
-        id: string;
-        url: string;
-    };
-    obs?: {
+    output?: {
         previews: Array<{
+            connect: PreviewPublishConnect;
+            gatewayId: string;
             signer: string | null;
             previewId: string;
-            gatewayId: string;
-            connect: PreviewConnect;
         }>;
         output: {
             id: string;
@@ -993,7 +1114,45 @@ export type DeviceConfiguration = {
             };
         };
     };
+    relays?: {
+        stats: Array<StatsConnect>;
+        watched: Array<WatchedExposure>;
+        pages?: Array<RelayPage>;
+    };
+    cameras?: {
+        cameras: Array<{
+            id: string;
+            settings: {
+                driver: 'axis';
+                host: string;
+                resolutions: Array<string>;
+                rtspPort?: number;
+            } | {
+                driver: 'rtsp';
+                url: string;
+            };
+            credentials?: {
+                username: string;
+                password: string;
+            };
+            state: 'enabled' | 'locked' | 'disabled';
+        }>;
+        grants: {
+            issuer: string;
+        };
+    };
+    show?: {
+        id: string;
+        url: string;
+    };
     chat?: {
+        standard: Array<{
+            name: 'slots' | 'ptzhome' | 'ptzload' | 'ptzlist' | 'ptzpan' | 'ptztilt' | 'ptzzoom' | 'ptzset' | 'ptzseta' | 'ptzmove' | 'ptzcenter' | 'ptzfocusa' | 'swap' | 'scenecams' | 'takeover' | 'livecams' | 'mute' | 'unmute' | 'setvolume' | 'getvolume' | 'resetvolume';
+            words: Array<string>;
+            audience: 'broadcaster' | 'everyone' | 'subscriber' | 'vip' | 'moderator';
+            cooldownSeconds: number;
+            target: 'camera' | 'show';
+        }>;
         organisationId: string;
         channels: Array<{
             channelId: string;
@@ -2652,6 +2811,7 @@ export type GetOrganisationsByIdCamerasResponses = {
     200: {
         cameras: Array<{
             id: string;
+            state: 'enabled' | 'locked' | 'disabled';
             settings: {
                 driver: 'axis';
                 host: string;
@@ -2661,7 +2821,6 @@ export type GetOrganisationsByIdCamerasResponses = {
                 driver: 'rtsp';
                 url: string;
             };
-            state: 'enabled' | 'locked' | 'disabled';
             aliases: Array<string>;
             device: {
                 name: string;
@@ -3810,9 +3969,9 @@ export type PostOrganisationsByIdGatewaysData = {
          */
         name: string;
         /**
-         * The gateway implementation, such as `mediamtx`.
+         * The gateway implementation, such as `mediamtx`, or `irlrelays` for an IRLrelays relay: one made from settings.
          */
-        kind: 'mediamtx';
+        kind: 'mediamtx' | 'irlrelays';
         /**
          * A network of the organisation, or null for the internet.
          */
@@ -3823,6 +3982,12 @@ export type PostOrganisationsByIdGatewaysData = {
         settings?: {
             [key: string]: Schema0;
         };
+        /**
+         * Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's `publish` addresses by protocol (`srt`, `srtla`, `rist` URLs; `rtmp` as `server` and `streamKey`), its OBS `playback` SRT URL, and its private NOALBS `stats` URL. Null for none, as a `mediamtx` gateway has.
+         */
+        credentials?: {
+            [key: string]: Schema0;
+        } | null;
     };
     path: {
         /**
@@ -3847,6 +4012,10 @@ export type PostOrganisationsByIdGatewaysErrors = {
      * The resource is visible, but this account may not do this to it
      */
     403: Error;
+    /**
+     * The credentials stand for what another of the organisation's gateways does, such as the same relay (`conflict`)
+     */
+    409: Error;
     /**
      * The selected operation version is not served
      */
@@ -3877,6 +4046,7 @@ export type PostOrganisationsByIdGatewaysResponses = {
             [key: string]: unknown;
         };
         createdAt: string;
+        origin: 'manual' | 'connected';
     };
 };
 
@@ -3995,6 +4165,7 @@ export type GetOrganisationsByIdGatewaysByGatewayIdResponses = {
             [key: string]: unknown;
         };
         createdAt: null;
+        origin: 'manual' | 'connected';
     } | {
         id: string;
         builtin: boolean;
@@ -4013,6 +4184,7 @@ export type GetOrganisationsByIdGatewaysByGatewayIdResponses = {
             attemptedAt: string | null;
             error: string | null;
         } | null;
+        origin: 'manual' | 'connected';
     };
 };
 
@@ -4025,10 +4197,6 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdData = {
          */
         name?: string;
         /**
-         * The gateway implementation, such as `mediamtx`.
-         */
-        kind?: 'mediamtx';
-        /**
          * A network of the organisation, or null for the internet.
          */
         networkId?: string | null;
@@ -4038,6 +4206,12 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdData = {
         settings?: {
             [key: string]: Schema0;
         };
+        /**
+         * Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's `publish` addresses by protocol (`srt`, `srtla`, `rist` URLs; `rtmp` as `server` and `streamKey`), its OBS `playback` SRT URL, and its private NOALBS `stats` URL. Null for none, as a `mediamtx` gateway has.
+         */
+        credentials?: {
+            [key: string]: Schema0;
+        } | null;
     };
     path: {
         /**
@@ -4071,6 +4245,10 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdErrors = {
      */
     404: Error;
     /**
+     * The credentials stand for what another of the organisation's gateways does, such as the same relay (`conflict`)
+     */
+    409: Error;
+    /**
      * The selected operation version is not served
      */
     412: Error;
@@ -4100,6 +4278,7 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdResponses = {
             [key: string]: unknown;
         };
         createdAt: string;
+        origin: 'manual' | 'connected';
     };
 };
 
@@ -4300,6 +4479,14 @@ export type PostOrganisationsByIdStreamsData = {
          * The device the stream comes from, such as its camera, or null for none yet.
          */
         sourceDeviceId?: string | null;
+        /**
+         * The gateway.
+         */
+        gatewayIds?: Array<'conservationtv' | string>;
+        /**
+         * The device that publishes the exposure to its gateway, or null for whichever the system chooses.
+         */
+        publisherDeviceId?: string | null;
     };
     path: {
         /**
@@ -4349,6 +4536,16 @@ export type PostOrganisationsByIdStreamsResponses = {
      * The new stream
      */
     201: {
+        exposures: Array<{
+            id: string;
+            gatewayId: string;
+            publisherDeviceId: string | null;
+            upstreamExposureId: string | null;
+            params: {
+                [key: string]: unknown;
+            };
+            createdAt: string;
+        }>;
         id: string;
         name: string;
         code: string | null;
@@ -4731,13 +4928,8 @@ export type PostOrganisationsByIdStreamsByStreamIdConnectionsResponses = {
 
 export type PostOrganisationsByIdStreamsByStreamIdConnectionsResponse = PostOrganisationsByIdStreamsByStreamIdConnectionsResponses[keyof PostOrganisationsByIdStreamsByStreamIdConnectionsResponses];
 
-export type PutOrganisationsByIdStreamsByStreamIdEncoderData = {
-    body: {
-        /**
-         * The organisation's network the encoder publishes from, such as OBS on a site's own network, which reaches that network's gateways as well as the internet's; null (the default) for the internet alone.
-         */
-        networkId?: string | null;
-    };
+export type GetOrganisationsByIdStreamsByStreamIdExposuresByExposureIdPublishingData = {
+    body?: never;
     path: {
         /**
          * The organisation.
@@ -4747,12 +4939,16 @@ export type PutOrganisationsByIdStreamsByStreamIdEncoderData = {
          * The stream.
          */
         streamId: string;
+        /**
+         * The exposure.
+         */
+        exposureId: string;
     };
     query?: never;
-    url: '/organisations/{id}/streams/{streamId}/encoder';
+    url: '/organisations/{id}/streams/{streamId}/exposures/{exposureId}/publishing';
 };
 
-export type PutOrganisationsByIdStreamsByStreamIdEncoderErrors = {
+export type GetOrganisationsByIdStreamsByStreamIdExposuresByExposureIdPublishingErrors = {
     /**
      * The request is malformed
      */
@@ -4777,26 +4973,18 @@ export type PutOrganisationsByIdStreamsByStreamIdEncoderErrors = {
      * The selected operation version is not served
      */
     412: Error;
-    /**
-     * No gateway that takes an encoder by the stream key is where the encoder says it is (the internet, or the network named), or none of its servers is known
-     */
-    422: Error;
-    /**
-     * The database is unavailable, or the gateway is not configured or cannot issue credentials right now
-     */
-    503: Error;
 };
 
-export type PutOrganisationsByIdStreamsByStreamIdEncoderError = PutOrganisationsByIdStreamsByStreamIdEncoderErrors[keyof PutOrganisationsByIdStreamsByStreamIdEncoderErrors];
+export type GetOrganisationsByIdStreamsByStreamIdExposuresByExposureIdPublishingError = GetOrganisationsByIdStreamsByStreamIdExposuresByExposureIdPublishingErrors[keyof GetOrganisationsByIdStreamsByStreamIdExposuresByExposureIdPublishingErrors];
 
-export type PutOrganisationsByIdStreamsByStreamIdEncoderResponses = {
+export type GetOrganisationsByIdStreamsByStreamIdExposuresByExposureIdPublishingResponses = {
     /**
-     * Where an encoder publishes, and the key
+     * What an encoder publishes the delivery with
      */
-    200: Encoder;
+    200: Publishing;
 };
 
-export type PutOrganisationsByIdStreamsByStreamIdEncoderResponse = PutOrganisationsByIdStreamsByStreamIdEncoderResponses[keyof PutOrganisationsByIdStreamsByStreamIdEncoderResponses];
+export type GetOrganisationsByIdStreamsByStreamIdExposuresByExposureIdPublishingResponse = GetOrganisationsByIdStreamsByStreamIdExposuresByExposureIdPublishingResponses[keyof GetOrganisationsByIdStreamsByStreamIdExposuresByExposureIdPublishingResponses];
 
 export type DeleteOrganisationsByIdStreamsByStreamIdKeyData = {
     body?: never;
@@ -4960,6 +5148,10 @@ export type PostOrganisationsByIdStreamsByStreamIdExposuresErrors = {
      */
     404: Error;
     /**
+     * The gateway holds one exposure at a time, and already holds another (`in_use`)
+     */
+    409: Error;
+    /**
      * The selected operation version is not served
      */
     412: Error;
@@ -5049,10 +5241,6 @@ export type DeleteOrganisationsByIdStreamsByStreamIdExposuresByExposureIdRespons
 export type PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdData = {
     body: {
         /**
-         * The gateway the stream is delivered to: built in, or the organisation's own.
-         */
-        gatewayId?: 'conservationtv' | string;
-        /**
          * The device that publishes the exposure to its gateway, or null for whichever the system chooses.
          */
         publisherDeviceId?: string | null;
@@ -5135,9 +5323,9 @@ export type PostOrganisationsByIdStreamsByStreamIdExposuresByExposureIdConnectio
          */
         action: 'read' | 'publish';
         /**
-         * One of the protocols the gateway is read by (to read), or published to (to publish), such as `webrtc`.
+         * The protocols the caller can send (to publish) or play (to read), in its order of preference, such as `moq` or `srt`.
          */
-        protocol: string;
+        protocols: Array<'moq' | 'webrtc' | 'rtsp' | 'rtsps' | 'rtmp' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls'>;
     };
     path: {
         /**
@@ -5348,10 +5536,6 @@ export type PatchOrganisationsByIdStreamsByStreamIdRecordersByRecorderIdData = {
          * The exposure of this stream to record.
          */
         exposureId?: string;
-        /**
-         * The recording implementation.
-         */
-        kind?: string;
         /**
          * Settings validated by the implementation that reads them.
          */
@@ -5942,6 +6126,247 @@ export type GetOrganisationsByIdTopologyResponses = {
 
 export type GetOrganisationsByIdTopologyResponse = GetOrganisationsByIdTopologyResponses[keyof GetOrganisationsByIdTopologyResponses];
 
+export type PostOrganisationsByIdPlanProposalsData = {
+    body: {
+        /**
+         * The camera the stream would come from: null for one published to.
+         */
+        sourceDeviceId?: string | null;
+        /**
+         * The gateway.
+         */
+        gatewayIds?: Array<'conservationtv' | string>;
+        /**
+         * The device a stream that is published to would be published by: null for whoever is given what to send to.
+         */
+        publisherDeviceId?: string | null;
+    };
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/plan/proposals';
+};
+
+export type PostOrganisationsByIdPlanProposalsErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type PostOrganisationsByIdPlanProposalsError = PostOrganisationsByIdPlanProposalsErrors[keyof PostOrganisationsByIdPlanProposalsErrors];
+
+export type PostOrganisationsByIdPlanProposalsResponses = {
+    /**
+     * The proposal
+     */
+    200: {
+        deliveries: Array<{
+            gatewayId: string;
+            feedGatewayId: string | null;
+            pinnedDeviceId: string | null;
+        }>;
+        legs: Array<{
+            id: string;
+            signal: {
+                kind: 'stream' | 'programme';
+                id: string;
+            };
+            from: {
+                kind: 'camera' | 'publisher' | 'delivery' | 'programme';
+                id: string | null;
+            };
+            gatewayId: string;
+            carrier: {
+                kind: 'device' | 'external' | 'agent';
+                id: string | null;
+            } | null;
+            hostAgentId: string | null;
+            held: boolean;
+            accepts: Array<'moq' | 'rtsp' | 'rtmp' | 'webrtc' | 'rtsps' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls'>;
+            runs: boolean;
+            reasons: Array<{
+                code: 'no_carrier' | 'carrier_runs_no_gateway' | 'camera_off' | 'gateway_missing' | 'gateway_accepts_nothing' | 'gateway_holds_another' | 'gateway_takes_publishers_only' | 'pinned_cannot_send' | 'feed_missing' | 'feed_sends_nothing_on' | 'feed_not_running' | 'feed_carried_elsewhere' | 'publisher_needs_own_gateway' | 'no_agent';
+                about: string | null;
+                permanent: boolean;
+            }>;
+            observer: {
+                means: 'stats' | 'hostAgent' | 'statsPage' | 'none' | 'carrier';
+                agentId: string | null;
+            };
+            decisions: Array<{
+                rule: string;
+                outcome: unknown;
+            }>;
+        }>;
+        refusal: 'in_use' | 'invalid_reference' | 'unsupported_delivery' | null;
+    };
+};
+
+export type PostOrganisationsByIdPlanProposalsResponse = PostOrganisationsByIdPlanProposalsResponses[keyof PostOrganisationsByIdPlanProposalsResponses];
+
+export type PostOrganisationsByIdPlanProposalsDeliveriesData = {
+    body: {
+        /**
+         * The stream the delivery is of.
+         */
+        streamId: string;
+        /**
+         * The exposure to change: null for one to make.
+         */
+        exposureId?: string | null;
+        /**
+         * The gateway a new delivery would go to. An exposure that is there stays at the gateway it was made at.
+         */
+        gatewayId: 'conservationtv' | string;
+        /**
+         * The exposure of the same stream it would be fed by: null for the stream’s source.
+         */
+        upstreamExposureId?: string | null;
+        /**
+         * The device that would be pinned to send it: null for whoever the plan chooses.
+         */
+        publisherDeviceId?: string | null;
+    };
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/plan/proposals/deliveries';
+};
+
+export type PostOrganisationsByIdPlanProposalsDeliveriesErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type PostOrganisationsByIdPlanProposalsDeliveriesError = PostOrganisationsByIdPlanProposalsDeliveriesErrors[keyof PostOrganisationsByIdPlanProposalsDeliveriesErrors];
+
+export type PostOrganisationsByIdPlanProposalsDeliveriesResponses = {
+    /**
+     * The proposal
+     */
+    200: Delivery;
+};
+
+export type PostOrganisationsByIdPlanProposalsDeliveriesResponse = PostOrganisationsByIdPlanProposalsDeliveriesResponses[keyof PostOrganisationsByIdPlanProposalsDeliveriesResponses];
+
+export type GetOrganisationsByIdPlanData = {
+    body?: never;
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/plan';
+};
+
+export type GetOrganisationsByIdPlanErrors = {
+    /**
+     * The request is invalid
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type GetOrganisationsByIdPlanError = GetOrganisationsByIdPlanErrors[keyof GetOrganisationsByIdPlanErrors];
+
+export type GetOrganisationsByIdPlanResponses = {
+    /**
+     * The plan
+     */
+    200: Plan;
+};
+
+export type GetOrganisationsByIdPlanResponse = GetOrganisationsByIdPlanResponses[keyof GetOrganisationsByIdPlanResponses];
+
+export type GetPlanRulesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/plan/rules';
+};
+
+export type GetPlanRulesErrors = {
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+};
+
+export type GetPlanRulesError = GetPlanRulesErrors[keyof GetPlanRulesErrors];
+
+export type GetPlanRulesResponses = {
+    /**
+     * The rules
+     */
+    200: Rule;
+};
+
+export type GetPlanRulesResponse = GetPlanRulesResponses[keyof GetPlanRulesResponses];
+
 export type GetOrganisationsByIdStatusData = {
     body?: never;
     path: {
@@ -6521,7 +6946,7 @@ export type PostOrganisationsByIdShowsByShowIdLineupAddResponses = {
             name: string;
             code: string | null;
             source: 'camera' | 'pushed';
-            state: 'locked' | 'disabled' | 'ready' | 'live' | 'undelivered';
+            state: 'live' | 'locked' | 'disabled' | 'ready' | 'undelivered';
         }>;
     };
 };
@@ -6613,7 +7038,7 @@ export type PostOrganisationsByIdShowsByShowIdLineupRemoveResponses = {
             name: string;
             code: string | null;
             source: 'camera' | 'pushed';
-            state: 'locked' | 'disabled' | 'ready' | 'live' | 'undelivered';
+            state: 'live' | 'locked' | 'disabled' | 'ready' | 'undelivered';
         }>;
     };
 };
@@ -6854,6 +7279,10 @@ export type GetOrganisationsByIdOutputsResponses = {
                 id: string;
                 createdAt: string;
                 enabled: boolean;
+                channelId: string;
+            }>;
+            controlChannels: Array<{
+                createdAt: string;
                 channelId: string;
             }>;
             previews: Array<{
@@ -7649,6 +8078,10 @@ export type PatchOrganisationsByIdOutputsByOutputIdForwardsByForwardIdErrors = {
      */
     404: Error;
     /**
+     * Another output's forward to the same channel is on: a channel is on for one output at a time (`conflict`)
+     */
+    409: Error;
+    /**
      * The selected operation version is not served
      */
     412: Error;
@@ -7668,6 +8101,131 @@ export type PatchOrganisationsByIdOutputsByOutputIdForwardsByForwardIdResponses 
 };
 
 export type PatchOrganisationsByIdOutputsByOutputIdForwardsByForwardIdResponse = PatchOrganisationsByIdOutputsByOutputIdForwardsByForwardIdResponses[keyof PatchOrganisationsByIdOutputsByOutputIdForwardsByForwardIdResponses];
+
+export type PostOrganisationsByIdOutputsByOutputIdControlChannelsData = {
+    body: {
+        /**
+         * The channel: one of the organisation's Twitch channels.
+         */
+        channelId: string;
+    };
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+        /**
+         * The output.
+         */
+        outputId: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/outputs/{outputId}/control-channels';
+};
+
+export type PostOrganisationsByIdOutputsByOutputIdControlChannelsErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource is visible, but this account may not do this to it
+     */
+    403: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The change conflicts with the current state of the resource
+     */
+    409: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * A referenced resource does not exist, is not visible to this account, or belongs to another organisation
+     */
+    422: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type PostOrganisationsByIdOutputsByOutputIdControlChannelsError = PostOrganisationsByIdOutputsByOutputIdControlChannelsErrors[keyof PostOrganisationsByIdOutputsByOutputIdControlChannelsErrors];
+
+export type PostOrganisationsByIdOutputsByOutputIdControlChannelsResponses = {
+    /**
+     * The channel, controlling the output
+     */
+    201: ControlChannel;
+};
+
+export type PostOrganisationsByIdOutputsByOutputIdControlChannelsResponse = PostOrganisationsByIdOutputsByOutputIdControlChannelsResponses[keyof PostOrganisationsByIdOutputsByOutputIdControlChannelsResponses];
+
+export type DeleteOrganisationsByIdOutputsByOutputIdControlChannelsByChannelIdData = {
+    body?: never;
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+        /**
+         * The output.
+         */
+        outputId: string;
+        /**
+         * The channel.
+         */
+        channelId: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/outputs/{outputId}/control-channels/{channelId}';
+};
+
+export type DeleteOrganisationsByIdOutputsByOutputIdControlChannelsByChannelIdErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource is visible, but this account may not do this to it
+     */
+    403: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type DeleteOrganisationsByIdOutputsByOutputIdControlChannelsByChannelIdError = DeleteOrganisationsByIdOutputsByOutputIdControlChannelsByChannelIdErrors[keyof DeleteOrganisationsByIdOutputsByOutputIdControlChannelsByChannelIdErrors];
+
+export type DeleteOrganisationsByIdOutputsByOutputIdControlChannelsByChannelIdResponses = {
+    /**
+     * Removed
+     */
+    204: void;
+};
+
+export type DeleteOrganisationsByIdOutputsByOutputIdControlChannelsByChannelIdResponse = DeleteOrganisationsByIdOutputsByOutputIdControlChannelsByChannelIdResponses[keyof DeleteOrganisationsByIdOutputsByOutputIdControlChannelsByChannelIdResponses];
 
 export type PostOrganisationsByIdOutputsByOutputIdPreviewsData = {
     body: {
@@ -7801,9 +8359,9 @@ export type PostOrganisationsByIdOutputsByOutputIdPreviewsByPreviewIdConnections
          */
         action: 'read' | 'publish';
         /**
-         * One of the protocols the gateway is read by (to read), or published to (to publish), such as `webrtc`.
+         * The protocols the caller can publish the preview by (to publish) or play it by (to read), in its order of preference, such as `moq` or `srt`.
          */
-        protocol: string;
+        protocols: Array<'moq' | 'webrtc' | 'rtsp' | 'rtsps' | 'rtmp' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls'>;
     };
     path: {
         /**
@@ -8580,14 +9138,6 @@ export type GetOrganisationsByIdChatCommandsResponses = {
             action: {
                 kind: 'reply';
                 text: string;
-            } | {
-                kind: 'cameraPreset';
-                cameraId: string | null;
-                preset: string | null;
-            } | {
-                kind: 'showSwap';
-            } | {
-                kind: 'showTakeover';
             };
             audience: 'broadcaster' | 'everyone' | 'subscriber' | 'vip' | 'moderator';
             cooldownSeconds: number;
@@ -8603,23 +9153,15 @@ export type GetOrganisationsByIdChatCommandsResponse = GetOrganisationsByIdChatC
 export type PostOrganisationsByIdChatCommandsData = {
     body: {
         /**
-         * The word the command is used by, without its `!`.
+         * The word the command is used by, without its `!`: not one a standard command is used by.
          */
         name: string;
         /**
-         * What the command does, by `kind`: `reply` with `text`; `cameraPreset`, pointing a camera at one of its presets, each named by the command or, when null, by the words that follow it in chat, the camera first; `showSwap`, swapping two streams in the lineup of the show the output follows, each named by a word that follows it, a position or a name; or `showTakeover`, taking over that show with the stream the word that follows it names, or ending the takeover with `off`. A name is a stream's code or name, or its camera's name or one of its aliases.
+         * What the command does: `reply`, saying `text` in chat.
          */
         action: {
             kind: 'reply';
             text: string;
-        } | {
-            kind: 'cameraPreset';
-            cameraId: string | null;
-            preset: string | null;
-        } | {
-            kind: 'showSwap';
-        } | {
-            kind: 'showTakeover';
         };
         /**
          * Who may use the command: `everyone`, or only those who are at least a `subscriber`, a `vip`, a `moderator` or the `broadcaster`.
@@ -8786,23 +9328,15 @@ export type GetOrganisationsByIdChatCommandsByCommandIdResponse = GetOrganisatio
 export type PatchOrganisationsByIdChatCommandsByCommandIdData = {
     body: {
         /**
-         * The word the command is used by, without its `!`.
+         * The word the command is used by, without its `!`: not one a standard command is used by.
          */
         name?: string;
         /**
-         * What the command does, by `kind`: `reply` with `text`; `cameraPreset`, pointing a camera at one of its presets, each named by the command or, when null, by the words that follow it in chat, the camera first; `showSwap`, swapping two streams in the lineup of the show the output follows, each named by a word that follows it, a position or a name; or `showTakeover`, taking over that show with the stream the word that follows it names, or ending the takeover with `off`. A name is a stream's code or name, or its camera's name or one of its aliases.
+         * What the command does: `reply`, saying `text` in chat.
          */
         action?: {
             kind: 'reply';
             text: string;
-        } | {
-            kind: 'cameraPreset';
-            cameraId: string | null;
-            preset: string | null;
-        } | {
-            kind: 'showSwap';
-        } | {
-            kind: 'showTakeover';
         };
         /**
          * Who may use the command: `everyone`, or only those who are at least a `subscriber`, a `vip`, a `moderator` or the `broadcaster`.
@@ -9066,6 +9600,377 @@ export type PostOrganisationsByIdChatCommandsByCommandIdSettlementsResponses = {
 };
 
 export type PostOrganisationsByIdChatCommandsByCommandIdSettlementsResponse = PostOrganisationsByIdChatCommandsByCommandIdSettlementsResponses[keyof PostOrganisationsByIdChatCommandsByCommandIdSettlementsResponses];
+
+export type GetOrganisationsByIdStandardChatCommandsData = {
+    body?: never;
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/standard-chat-commands';
+};
+
+export type GetOrganisationsByIdStandardChatCommandsErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type GetOrganisationsByIdStandardChatCommandsError = GetOrganisationsByIdStandardChatCommandsErrors[keyof GetOrganisationsByIdStandardChatCommandsErrors];
+
+export type GetOrganisationsByIdStandardChatCommandsResponses = {
+    /**
+     * The commands, camera commands first
+     */
+    200: Standard;
+};
+
+export type GetOrganisationsByIdStandardChatCommandsResponse = GetOrganisationsByIdStandardChatCommandsResponses[keyof GetOrganisationsByIdStandardChatCommandsResponses];
+
+export type DeleteOrganisationsByIdStandardChatCommandsByNameData = {
+    body?: never;
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+        /**
+         * A standard command, by its name: `ptzload`, `swap`, `mute` and the rest.
+         */
+        name: 'ptzhome' | 'ptzload' | 'ptzlist' | 'ptzpan' | 'ptztilt' | 'ptzzoom' | 'ptzset' | 'ptzseta' | 'ptzmove' | 'ptzcenter' | 'ptzfocusa' | 'swap' | 'slots' | 'scenecams' | 'takeover' | 'livecams' | 'mute' | 'unmute' | 'setvolume' | 'getvolume' | 'resetvolume';
+    };
+    query?: never;
+    url: '/organisations/{id}/standard-chat-commands/{name}';
+};
+
+export type DeleteOrganisationsByIdStandardChatCommandsByNameErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource is visible, but this account may not do this to it
+     */
+    403: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type DeleteOrganisationsByIdStandardChatCommandsByNameError = DeleteOrganisationsByIdStandardChatCommandsByNameErrors[keyof DeleteOrganisationsByIdStandardChatCommandsByNameErrors];
+
+export type DeleteOrganisationsByIdStandardChatCommandsByNameResponses = {
+    /**
+     * The command, as it comes
+     */
+    200: {
+        name: 'slots' | 'ptzhome' | 'ptzload' | 'ptzlist' | 'ptzpan' | 'ptztilt' | 'ptzzoom' | 'ptzset' | 'ptzseta' | 'ptzmove' | 'ptzcenter' | 'ptzfocusa' | 'swap' | 'scenecams' | 'takeover' | 'livecams' | 'mute' | 'unmute' | 'setvolume' | 'getvolume' | 'resetvolume';
+        aliases: Array<string>;
+        group: 'camera' | 'layout' | 'audio';
+        target: 'camera' | 'show';
+        usage: string;
+        description: string;
+        enabled: boolean;
+        audience: 'broadcaster' | 'everyone' | 'subscriber' | 'vip' | 'moderator';
+        cooldownSeconds: number;
+        changedAt: string | null;
+    };
+};
+
+export type DeleteOrganisationsByIdStandardChatCommandsByNameResponse = DeleteOrganisationsByIdStandardChatCommandsByNameResponses[keyof DeleteOrganisationsByIdStandardChatCommandsByNameResponses];
+
+export type PatchOrganisationsByIdStandardChatCommandsByNameData = {
+    body: {
+        /**
+         * Whether chat can use it.
+         */
+        enabled?: boolean;
+        /**
+         * Who may use the command: `everyone`, or only those who are at least a `subscriber`, a `vip`, a `moderator` or the `broadcaster`.
+         */
+        audience?: 'everyone' | 'subscriber' | 'vip' | 'moderator' | 'broadcaster';
+        /**
+         * How many seconds it rests after it runs on a camera (a camera command) or the show (a layout or audio command).
+         */
+        cooldownSeconds?: number;
+    };
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+        /**
+         * A standard command, by its name: `ptzload`, `swap`, `mute` and the rest.
+         */
+        name: 'ptzhome' | 'ptzload' | 'ptzlist' | 'ptzpan' | 'ptztilt' | 'ptzzoom' | 'ptzset' | 'ptzseta' | 'ptzmove' | 'ptzcenter' | 'ptzfocusa' | 'swap' | 'slots' | 'scenecams' | 'takeover' | 'livecams' | 'mute' | 'unmute' | 'setvolume' | 'getvolume' | 'resetvolume';
+    };
+    query?: never;
+    url: '/organisations/{id}/standard-chat-commands/{name}';
+};
+
+export type PatchOrganisationsByIdStandardChatCommandsByNameErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource is visible, but this account may not do this to it
+     */
+    403: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type PatchOrganisationsByIdStandardChatCommandsByNameError = PatchOrganisationsByIdStandardChatCommandsByNameErrors[keyof PatchOrganisationsByIdStandardChatCommandsByNameErrors];
+
+export type PatchOrganisationsByIdStandardChatCommandsByNameResponses = {
+    /**
+     * The command, as the organisation has it now
+     */
+    200: {
+        name: 'slots' | 'ptzhome' | 'ptzload' | 'ptzlist' | 'ptzpan' | 'ptztilt' | 'ptzzoom' | 'ptzset' | 'ptzseta' | 'ptzmove' | 'ptzcenter' | 'ptzfocusa' | 'swap' | 'scenecams' | 'takeover' | 'livecams' | 'mute' | 'unmute' | 'setvolume' | 'getvolume' | 'resetvolume';
+        aliases: Array<string>;
+        group: 'camera' | 'layout' | 'audio';
+        target: 'camera' | 'show';
+        usage: string;
+        description: string;
+        enabled: boolean;
+        audience: 'broadcaster' | 'everyone' | 'subscriber' | 'vip' | 'moderator';
+        cooldownSeconds: number;
+        changedAt: string | null;
+    };
+};
+
+export type PatchOrganisationsByIdStandardChatCommandsByNameResponse = PatchOrganisationsByIdStandardChatCommandsByNameResponses[keyof PatchOrganisationsByIdStandardChatCommandsByNameResponses];
+
+export type PostOrganisationsByIdChatUsesData = {
+    body: {
+        /**
+         * The channel it was used in.
+         */
+        channelId: string;
+        /**
+         * The chat message's ID on its platform, to answer it.
+         */
+        messageId: string;
+        /**
+         * Who used it.
+         */
+        user: {
+            id: string;
+            name: string;
+            /**
+             * What they are in the channel, as its platform says.
+             */
+            roles: Array<'everyone' | 'subscriber' | 'vip' | 'moderator' | 'broadcaster'>;
+        };
+        /**
+         * The words that followed the command, in order.
+         */
+        words: Array<string>;
+        /**
+         * The word the command was used by, after its `!`, lowercased: a standard command's name or alias, or one of the organisation's own.
+         */
+        command: string;
+    };
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/chat-uses';
+};
+
+export type PostOrganisationsByIdChatUsesErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * The signature is missing, wrong, stale or replayed, its device is unknown, or the body does not match its digest
+     */
+    401: Error;
+    /**
+     * The signing device is not an agent an output runs on, or its output does not go out to the channel
+     */
+    403: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type PostOrganisationsByIdChatUsesError = PostOrganisationsByIdChatUsesErrors[keyof PostOrganisationsByIdChatUsesErrors];
+
+export type PostOrganisationsByIdChatUsesResponses = {
+    /**
+     * What came of it
+     */
+    200: {
+        status: 'planned';
+        restsUntil: string | null;
+        cameraCommands: Array<{
+            agent: {
+                id: string;
+                publicId: string;
+            };
+            cameraId: string;
+            command: {
+                kind: 'moveTo';
+                pan?: number;
+                tilt?: number;
+                zoom?: number;
+                focus?: number;
+            } | {
+                kind: 'moveBy';
+                pan?: number;
+                tilt?: number;
+                zoom?: number;
+            } | {
+                kind: 'moveToPoint';
+                x: number;
+                y: number;
+            } | {
+                kind: 'moveToRegion';
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+            } | {
+                kind: 'drive';
+                pan?: number;
+                tilt?: number;
+                zoom?: number;
+                focus?: number;
+            } | {
+                kind: 'stop';
+            } | {
+                kind: 'configure';
+                key: string;
+                value: string;
+            } | {
+                kind: 'run';
+                action: string;
+            };
+            grant: string;
+            expiresAt: string;
+        }>;
+        receipt: string;
+    } | {
+        replied: boolean;
+        status: 'notRun';
+        reason: 'disabled' | 'audience' | 'resting' | 'unresolved' | 'unavailable';
+        reply: string | null;
+        restsUntil: string | null;
+    } | {
+        replied: boolean;
+        status: 'ran';
+        reply: string;
+        restsUntil: string | null;
+    };
+};
+
+export type PostOrganisationsByIdChatUsesResponse = PostOrganisationsByIdChatUsesResponses[keyof PostOrganisationsByIdChatUsesResponses];
+
+export type PostOrganisationsByIdChatUsesSettlementsData = {
+    body: {
+        /**
+         * The `receipt` the use was planned with.
+         */
+        receipt: string;
+        /**
+         * What came of carrying the camera commands out: `carried`, and the camera took them; or the camera was `held` by someone at its controls, the agent that reaches it was `unreachable`, it `refused` the grant, or the camera `failed` to take the command.
+         */
+        result: 'carried' | 'held' | 'unreachable' | 'refused' | 'failed';
+    };
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/chat-uses/settlements';
+};
+
+export type PostOrganisationsByIdChatUsesSettlementsErrors = {
+    /**
+     * The request is malformed, or its receipt is forged, lapsed, or for another use or device
+     */
+    400: Error;
+    /**
+     * The signature is missing, wrong, stale or replayed, its device is unknown, or the body does not match its digest
+     */
+    401: Error;
+    /**
+     * The signing device is not an agent an output runs on, or its output does not go out to the channel
+     */
+    403: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type PostOrganisationsByIdChatUsesSettlementsError = PostOrganisationsByIdChatUsesSettlementsErrors[keyof PostOrganisationsByIdChatUsesSettlementsErrors];
+
+export type PostOrganisationsByIdChatUsesSettlementsResponses = {
+    /**
+     * Settled
+     */
+    200: Use;
+};
+
+export type PostOrganisationsByIdChatUsesSettlementsResponse = PostOrganisationsByIdChatUsesSettlementsResponses[keyof PostOrganisationsByIdChatUsesSettlementsResponses];
 
 export type GetInvitationsData = {
     body?: never;

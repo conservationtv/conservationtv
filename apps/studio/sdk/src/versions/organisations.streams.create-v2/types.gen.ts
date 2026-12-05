@@ -10,6 +10,16 @@ export type Error = {
 };
 
 export type Stream = {
+    exposures: Array<{
+        id: string;
+        gatewayId: string;
+        publisherDeviceId: string | null;
+        upstreamExposureId: string | null;
+        params: {
+            [key: string]: unknown;
+        };
+        createdAt: string;
+    }>;
     id: string;
     name: string;
     code: string | null;
@@ -31,6 +41,14 @@ export type PostOrganisationsByIdStreamsData = {
          * The device the stream comes from, such as its camera, or null for none yet.
          */
         sourceDeviceId?: string | null;
+        /**
+         * The gateway.
+         */
+        gatewayIds?: Array<'conservationtv' | string>;
+        /**
+         * The device that publishes the exposure to its gateway, or null for whichever the system chooses.
+         */
+        publisherDeviceId?: string | null;
     };
     path: {
         /**

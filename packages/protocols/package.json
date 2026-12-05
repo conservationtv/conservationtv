@@ -1,0 +1,19 @@
+{
+  "name": "@conservationtv/protocols",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "What each delivery protocol is, wherever it is used: its name and label, whether a URL by it is encrypted, its plain and secure pair, and how MediaMTX names it as a source or a destination. Shared by the studio API, the agent and the studio web app.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:"
+  }
+}

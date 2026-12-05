@@ -4,11 +4,14 @@ import {
   type MediamtxConfiguration,
   type PlannedConfiguration,
   planConfiguration,
+  planDuties,
   type ProbingMediamtxConfiguration,
   withCameraUrls,
+  withNegotiation,
   withPathRenditions,
   withRelays
 } from '../configuration/plan/index.ts';
+import { withMoqPublishers } from '../configuration/protocols.ts';
 import { requireDevice, useDevice } from '../middleware/device.ts';
 import { invalidSignature, operationVersion, unavailable, versionMismatch } from './openapi.ts';
 
@@ -34,7 +37,19 @@ const CAMERAS_DESCRIPTION =
 
 /** What version 4 changes. */
 const RELAYS_DESCRIPTION =
-  "From this version each of `mediamtx`'s `publishers` names the one `path` it reads, and publishes it as one broadcast, whose catalog says what it carries; and `mediamtx` has no `stats`. `relays`, for an agent that covers some of the organisation's exposures on a gateway whose relays publish stats (each such exposure is covered by exactly one agent: the one that delivers it, otherwise the organisation's oldest active agent): the `stats` asks (`organisations.gateways.stats.connect`) for each such gateway, and the exposures it covers but does not publish (`watched`), each with the `connect` ask (`organisations.streams.exposures.connect`, `action: read`) to read its catalog back through the relay by. It reports what the relays carry of every exposure it covers, and whether they have it.";
+  "From this version each of `mediamtx`'s `publishers` names the one `path` it reads, and publishes it as one broadcast, whose catalog says what it carries; and `mediamtx` has no `stats`. `relays`, for an agent that covers some of the organisation's exposures on a gateway whose relays publish stats (each such exposure is covered by exactly one agent: the one that delivers it, otherwise the organisation's oldest active agent): the `stats` asks (`organisations.gateways.stats.connect`) for each such gateway, and the exposures it covers but does not publish (`watched`), each with the `connect` ask (`organisations.streams.exposures.connect`, `action: read`) to read its catalog back through the relay by. It reports what the relays carry of every exposure it covers, and whether they have it. An exposure it covers on a relay that answers with a stats page, such as an IRLrelays relay registered with one, is in `pages` instead (absent with none): the `url` to poll, a secret, and the `format` it answers in (`srt-live-server`: an SRT Live Server's stats, `publishers` by publisher while something publishes), which says whether the relay has the exposure and what it receives of it.";
+
+/** What version 4 says of chat. */
+const STANDARD_CHAT_DESCRIPTION =
+  "`chat` also lists the `standard` commands the organisation has on (`organisations.chatCommands.standard.list`), each by every word it is used by, with its `audience`, its `cooldownSeconds` and the `target` it rests per (a `camera`, or the `show`), and is there whenever the output listens to a Twitch channel's chat: the channels it goes out to and its control channels (`organisations.outputs.controlChannels.create`). A use of any command, its own or standard, is told by its word (`organisations.chatCommands.uses.create`).";
+
+/** What version 5 changes. */
+const NEGOTIATION_DESCRIPTION =
+  "From this version the configuration says what to publish and where, never by which protocol. Each of `mediamtx`'s `publishers` is an exposure to publish at any gateway that is published to (`gatewayId`), not only by MoQ: its `connect` ask (`organisations.streams.exposures.connect`, version 3) names no protocol, and the agent adds every protocol it can send, in its order of preference; the answer's `protocol` says which the gateway settled on (`moq`: a MoQ publisher; any other: a URL to push the path to). `credentials` is the revision of what admits the exposure's stream: when it changes, as when the stream's key is replaced, ask `connect` again rather than keep a credential that lasts until it is replaced (one with no `expiresAt`). Each of `obs`'s `previews` likewise has a `connect` ask (`organisations.outputs.previews.connect`, version 3) that names no protocol. Versions before this one are told MoQ for every publisher, and only the exposures a gateway takes by it.";
+
+/** Version 6, said whole: it names nothing an agent runs. */
+const DUTIES_DESCRIPTION =
+  "What the plan has the signing device do (`organisations.plan.get`), in the plan's words: a section for each part it has, and none for those it hasn't. Nothing here names what a device runs to do it: that is the device's own. `gateway`, for the agent that runs a gateway: the gateway, its organisation, how it checks readers' tokens (`auth`) and its certificate (`tls`), and its `duties`, one for each delivery that is its business. A duty says what it `does` (`hold`: serve the delivery at the gateway it runs; `send`: publish it to the gateway it is at, `gatewayId`, which someone else runs) and its `source` (a `camera` it pulls, a `publisher` that pushes to its gateway, or another `delivery` it already has), with what admits the stream (`admission`): the `revision` to ask for a credential again under when it changes, and the digest of the stream's key, if it has one, which admits its publisher. To send, it asks `organisations.streams.exposures.connect` (version 3, `action: publish`) with every protocol it can send. What a gateway serves to do its duties is one rule, `agent.serve` (`plan.rules.list`). `cameraIds`: the cameras its duties come from, to probe, each in `cameras`. `previewIds`: the previews of outputs' programmes delivered to its gateway, which it holds for whoever publishes them. `output`, for the agent an output runs on: the `output` and who drives its scenes, the `encoding`, the `forwards`, the `previews` it publishes the programme to, the `recording`, and the `program`'s subject, as version 5's `obs` says them. `relays`, `show`, `cameras`, `chat` and `peers` are as version 5 says them. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`, over an empty body.";
 
 const responses = {
   200: { description: 'The configuration' },
@@ -57,7 +72,7 @@ export default new Hono()
     async c => {
       const device = useDevice();
       const planned = await planConfiguration(device);
-      const { mediamtx, obs, show } = withCameraUrls(withPathRenditions(planned));
+      const { mediamtx, obs, show } = withCameraUrls(withPathRenditions(withMoqPublishers(planned)));
       const configuration: PlannedConfiguration = { mediamtx: mediamtx && withoutProbes(mediamtx), obs, show };
       c.header('Cache-Control', 'no-store');
       return c.json(configuration, 200);
@@ -76,7 +91,7 @@ export default new Hono()
     async c => {
       const device = useDevice();
       const planned = await planConfiguration(device);
-      const configuration = withCameraUrls(withPathRenditions(planned));
+      const configuration = withCameraUrls(withPathRenditions(withMoqPublishers(planned)));
       c.header('Cache-Control', 'no-store');
       return c.json(configuration, 200);
     }
@@ -94,7 +109,7 @@ export default new Hono()
     async c => {
       const device = useDevice();
       const planned = await planConfiguration(device);
-      const configuration = withPathRenditions(planned);
+      const configuration = withPathRenditions(withMoqPublishers(planned));
       c.header('Cache-Control', 'no-store');
       return c.json(configuration, 200);
     }
@@ -105,14 +120,49 @@ export default new Hono()
       operationId: 'deviceConfiguration.get',
       ...operationVersion(4),
       summary: "Read the signing device's configuration",
-      description: `${DESCRIPTION} ${CAMERAS_DESCRIPTION} ${RELAYS_DESCRIPTION}`,
+      description: `${DESCRIPTION} ${CAMERAS_DESCRIPTION} ${RELAYS_DESCRIPTION} ${STANDARD_CHAT_DESCRIPTION}`,
       responses
     }),
     requireDevice,
     async c => {
       const device = useDevice();
       const planned = await planConfiguration(device);
-      const configuration = withRelays(planned);
+      const configuration = withRelays(withMoqPublishers(planned));
+      c.header('Cache-Control', 'no-store');
+      return c.json(configuration, 200);
+    }
+  )
+  .get(
+    '/',
+    describeRoute({
+      operationId: 'deviceConfiguration.get',
+      ...operationVersion(5),
+      summary: "Read the signing device's configuration",
+      description: `${DESCRIPTION} ${CAMERAS_DESCRIPTION} ${RELAYS_DESCRIPTION} ${STANDARD_CHAT_DESCRIPTION} ${NEGOTIATION_DESCRIPTION}`,
+      responses
+    }),
+    requireDevice,
+    async c => {
+      const device = useDevice();
+      const planned = await planConfiguration(device);
+      const configuration = withNegotiation(planned);
+      c.header('Cache-Control', 'no-store');
+      return c.json(configuration, 200);
+    }
+  )
+  .get(
+    '/',
+    describeRoute({
+      operationId: 'deviceConfiguration.get',
+      ...operationVersion(6),
+      summary: "Read the signing device's configuration",
+      description: DUTIES_DESCRIPTION,
+      responses
+    }),
+    requireDevice,
+    async c => {
+      const device = useDevice();
+      const configuration = await planDuties(device);
       c.header('Cache-Control', 'no-store');
       return c.json(configuration, 200);
     }

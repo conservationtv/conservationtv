@@ -90,8 +90,6 @@ export interface Operating {
   takeoverLive: number;
   /** An output reading every stream from one gateway (`inputGatewayId`) rather than choosing per stream. */
   outputInputGateways: number;
-  /** A chat command that operates the show its output follows (`!swap`, `!takeover`) rather than a camera or a reply. */
-  showChatCommands: number;
 }
 
 export interface WorldSpec {
@@ -112,6 +110,11 @@ export interface WorldSpec {
   /** The organisation's own MediaMTX gateways on each network, beside the built-in conservation.tv relay. */
   gatewaysPerNetwork: Range;
   presetsPerCamera: Range;
+  /**
+   * Hosted relays (IRLrelays) on the internet: each holds one stream, published to it from outside. The first shared
+   * pushed streams are each delivered to one, and nowhere else.
+   */
+  relays: number;
   shows: number;
   /** Each show's slot count (0–6). Null for as many as the cameras it was set up with (1–4), its lineup's first. */
   slotsPerShow: Range | null;
@@ -166,8 +169,7 @@ export const NOT_OPERATING: Operating = {
   pushedLive: 0,
   takeoverArmed: 0,
   takeoverLive: 0,
-  outputInputGateways: 0,
-  showChatCommands: 0
+  outputInputGateways: 0
 };
 
 /** A small, healthy, fully set-up sanctuary: what a scenario changes. */
@@ -182,6 +184,7 @@ export const BASE_SPEC: WorldSpec = {
   streamsPerCamera: [1, 1],
   gatewaysPerNetwork: [0, 1],
   presetsPerCamera: [0, 3],
+  relays: 0,
   shows: 1,
   slotsPerShow: null,
   pushedStreams: 0,

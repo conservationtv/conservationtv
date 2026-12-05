@@ -6,14 +6,9 @@ import { STREAM_LINES, useStreamChart, type ChartedStream } from '@/components/s
 
 // A stream card's parts, composed where they're used: the grid, the card, its title, a note and its chart.
 
-/** The cards, as many to a row as fit. */
+/** The cards: one to a row, and two once the page has its full width (`@5xl/page`, a Page at its widest). */
 export const StreamGrid: FC<ComponentProps<'div'>> = ({ className, ...props }) => {
-  return (
-    <div
-      className={cn('grid grid-cols-[repeat(auto-fill,minmax(min(100%,28rem),1fr))] gap-x-14 gap-y-16', className)}
-      {...props}
-    />
-  );
+  return <div className={cn('grid grid-cols-1 gap-x-10 gap-y-16 @5xl/page:grid-cols-2', className)} {...props} />;
 };
 
 export const StreamCard: FC<ComponentProps<'article'>> = ({ className, ...props }) => {

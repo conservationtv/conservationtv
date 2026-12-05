@@ -1,6 +1,6 @@
 import { Suspense, type ComponentProps, type FC } from 'react';
 import { useSuspenseQuery } from '@tanstack/react-query';
-import { ListIcon, RecordIcon, SignOutIcon, UserCircleGearIcon, UserCircleIcon } from '@phosphor-icons/react';
+import { ListIcon, SignOutIcon, UserCircleGearIcon, UserCircleIcon } from '@phosphor-icons/react';
 import { Link, NavLink } from 'react-router';
 import { Button } from '@conservationtv/ui/components/button';
 import {
@@ -13,7 +13,6 @@ import {
   DropdownMenuTrigger
 } from '@conservationtv/ui/components/dropdown-menu';
 import { useSidebar } from '@conservationtv/ui/hooks/use-sidebar';
-import { buttonVariants } from '@conservationtv/ui/lib/button-variants';
 import { cn } from '@conservationtv/ui/lib/utils';
 
 import { PinIcon } from '@/components/app/pins';
@@ -24,14 +23,13 @@ import { pinListQueryOptions } from '@/queries/this-device';
 
 // The bar across the top of a phone's screen, where neither the app's rail nor an organisation's sidebar fits beside
 // the page. Each pane layout composes its own above its page, as shadcn's SidebarInset header does: an organisation's
-// with a button sliding out its sidebar, the pages outside one without. Between them, its parts carry what the rail
-// does on a wider screen: home, the pins, the account and signing out.
+// with a button sliding out its sidebar, and its name opening its overview; the pages outside one without. Between
+// them, its parts carry what the rail does on a wider screen: home, the pins, the account and signing out.
 //
 //   <AppBar>
 //     <AppBarSidebarTrigger />
 //     <AppBarHome />
-//     <AppBarTitle>Serval Reserve</AppBarTitle>
-//     <AppBarGoLive />
+//     <AppBarTitle to="/organisations/…">Serval Reserve</AppBarTitle>
 //     <AppBarAccount />
 //   </AppBar>
 
@@ -79,21 +77,16 @@ export const AppBarHome: FC = () => {
   );
 };
 
-/** What the bar is over, in a line, cut to fit: the organisation, say. Takes the room between the ends. */
-export const AppBarTitle: FC<ComponentProps<'span'>> = ({ className, ...props }) => {
-  return <span className={cn('min-w-0 flex-1 truncate text-sm font-medium text-foreground', className)} {...props} />;
-};
-
-/** Going live, in one tap: the organisation's Go live page, relative to the organisation layout it is under. */
-export const AppBarGoLive: FC = () => {
+/** What the bar is over, in a line, cut to fit, opening its page: the organisation, say. Takes the room between the ends. */
+export const AppBarTitle: FC<ComponentProps<typeof Link>> = ({ className, ...props }) => {
   return (
-    <NavLink
-      to="live"
-      aria-label="Go live"
-      className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'size-9')}
-    >
-      <RecordIcon />
-    </NavLink>
+    <Link
+      className={cn(
+        'min-w-0 flex-1 truncate text-sm font-medium text-foreground focus-visible:outline-ring',
+        className
+      )}
+      {...props}
+    />
   );
 };
 

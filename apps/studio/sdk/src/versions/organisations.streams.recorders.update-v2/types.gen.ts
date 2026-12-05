@@ -30,10 +30,6 @@ export type PatchOrganisationsByIdStreamsByStreamIdRecordersByRecorderIdData = {
          */
         exposureId?: string;
         /**
-         * The recording implementation.
-         */
-        kind?: string;
-        /**
          * Settings validated by the implementation that reads them.
          */
         params?: {

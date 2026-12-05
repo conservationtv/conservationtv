@@ -1,3 +1,4 @@
+import { useSuspenseQuery } from '@tanstack/react-query';
 import type { FC } from 'react';
 import { Link } from 'react-router';
 import { BroadcastIcon, CloudIcon, HardDrivesIcon, PlusIcon, TwitchLogoIcon } from '@phosphor-icons/react';
@@ -26,22 +27,29 @@ import { Switch } from '@conservationtv/ui/components/switch';
 
 import { FormError } from '@/components/common/form-error';
 import type { ListedGateway } from '@/components/gateways/gateways';
+import { conflictAs } from '@/lib/conflict';
 import type { ForwardPart, PreviewPart } from '@/components/outputs/output-detail';
 import { useDialog } from '@/hooks/use-dialog';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import {
+  useCreateControlChannel,
   useCreateForward,
   useCreateOutputRecorder,
   useCreatePreview,
+  useDeleteControlChannel,
   useDeleteForward,
   useDeleteOutputRecorder,
   useDeletePreview,
   useUpdateForward
 } from '@/queries/outputs';
+import { gatewayRecordsOf, holdsOne, planQueryOptions } from '@/queries/plan';
 
 // What an administrator changes about where an output goes: the channels it is forwarded to, each on or off; the
-// gateways it is previewed at; and whether OBS records it. Each is a control to compose into a row where the page
-// lists them.
+// channels whose chat controls it; the gateways it is previewed at; and whether OBS records it. Each is a control to
+// compose into a row where the page lists them.
+
+/** Why the API refuses to send an output to a channel (`conflict`): a platform takes one encoder's stream for it. */
+const CHANNEL_TAKEN = 'Another output is sending to that channel. Switch it off there first.';
 
 export interface AddForwardMenuProps {
   output: Output;
@@ -50,7 +58,7 @@ export interface AddForwardMenuProps {
 
 /**
  * Forwards the output to one of the organisation's channels it doesn't go to yet, on from the start; or, when there
- * are none left, says where channels are added.
+ * are none left, says where channels are added. A channel another output is sending to is refused, and says so.
  */
 export const AddForwardMenu: FC<AddForwardMenuProps> = ({ output, channels }) => {
   const organisationId = useOrganisationId();
@@ -58,7 +66,7 @@ export const AddForwardMenu: FC<AddForwardMenuProps> = ({ output, channels }) =>
   const available = channels.filter(channel => !output.forwards.some(forward => forward.channelId === channel.id));
   return (
     <div className="flex items-center gap-3">
-      <FormError error={create.error} />
+      <FormError error={conflictAs(create.error, CHANNEL_TAKEN)} />
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="outline" size="sm" loading={create.isPending} />}>
           <PlusIcon />
@@ -94,14 +102,17 @@ export interface ForwardControlProps {
   part: ForwardPart;
 }
 
-/** Turns a forward on or off, showing the choice being saved until it is. Off keeps the channel the output's. */
+/**
+ * Turns a forward on or off, showing the choice being saved until it is. Off keeps the channel the output's. Turning
+ * one on while another output sends to its channel is refused, and says so.
+ */
 export const ForwardSwitch: FC<ForwardControlProps> = ({ outputId, part }) => {
   const organisationId = useOrganisationId();
   const update = useUpdateForward(organisationId);
   const checked = update.isPending ? update.variables.enabled : part.forward.enabled;
   return (
     <div className="flex items-center gap-2">
-      <FormError error={update.error} />
+      <FormError error={conflictAs(update.error, CHANNEL_TAKEN)} />
       <Switch
         aria-label={`Send the programme to ${part.name}`}
         checked={checked}
@@ -144,16 +155,112 @@ export const RemoveForwardDialog: FC<ForwardControlProps> = ({ outputId, part })
   );
 };
 
+export interface AddControlChannelMenuProps {
+  output: Output;
+  channels: Channel[];
+}
+
+/**
+ * Has the chat of one of the organisation's Twitch channels control the output: those with a login (chat is found by
+ * it) that don't control it already. When there are none left, says where channels are added.
+ */
+export const AddControlChannelMenu: FC<AddControlChannelMenuProps> = ({ output, channels }) => {
+  const organisationId = useOrganisationId();
+  const create = useCreateControlChannel(organisationId);
+  const available = channels.filter(
+    channel =>
+      channel.kind === 'twitch' &&
+      channel.externalLogin !== null &&
+      !output.controlChannels.some(control => control.channelId === channel.id)
+  );
+  return (
+    <div className="flex items-center gap-3">
+      <FormError error={create.error} />
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button variant="outline" size="sm" loading={create.isPending} />}>
+          <PlusIcon />
+          Add channel
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="min-w-56">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>
+              {available.length > 0 ? 'Take commands from the chat of' : 'Every Twitch channel controls it'}
+            </DropdownMenuLabel>
+            {available.map(channel => (
+              <DropdownMenuItem
+                key={channel.id}
+                onClick={() => create.mutate({ outputId: output.id, channelId: channel.id })}
+              >
+                <TwitchLogoIcon />
+                <span className="truncate">{channel.name}</span>
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuItem render={<Link to="../../channels" relative="path" />}>
+              <PlusIcon />
+              Add a channel to the organisation
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+};
+
+export interface RemoveControlChannelDialogProps {
+  outputId: string;
+  channelId: string;
+  /** The channel's name, or a note when it has gone. */
+  name: string;
+}
+
+/** Stops a channel's chat controlling the output, once confirmed. The channel stays, for other outputs. */
+export const RemoveControlChannelDialog: FC<RemoveControlChannelDialogProps> = ({ outputId, channelId, name }) => {
+  const organisationId = useOrganisationId();
+  const remove = useDeleteControlChannel(organisationId);
+  const dialog = useDialog(remove);
+  return (
+    <AlertDialog {...dialog.props}>
+      <AlertDialogTrigger render={<Button variant="ghost" size="sm" />}>Remove</AlertDialogTrigger>
+      <AlertDialogContent size="sm">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Stop taking commands from {name}?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Its chat stops controlling this output, unless the output is forwarded to it. The channel stays in the
+            organisation.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <FormError error={remove.error} />
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            loading={remove.isPending}
+            onClick={() => dialog.mutate({ outputId, channelId })}
+          >
+            Remove
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+};
+
 export interface AddPreviewMenuProps {
   output: Output;
   gateways: ListedGateway[];
 }
 
-/** Previews the output at a gateway it isn't previewed at yet: conservation.tv, or one of the organisation's own. */
+/**
+ * Previews the output at a gateway it isn't previewed at yet: conservation.tv, or one of the organisation's own that
+ * takes previews, which one that holds a single signal (the plan's `capacity`) does not.
+ */
 export const AddPreviewMenu: FC<AddPreviewMenuProps> = ({ output, gateways }) => {
   const organisationId = useOrganisationId();
   const create = useCreatePreview(organisationId);
-  const available = gateways.filter(gateway => !output.previews.some(preview => preview.gatewayId === gateway.id));
+  const recordsQuery = useSuspenseQuery({ ...planQueryOptions(organisationId), select: gatewayRecordsOf });
+  // A gateway that holds one signal takes no previews: its one place is a stream's.
+  const previewable = gateways.filter(gateway => !holdsOne(recordsQuery.data, gateway.id));
+  const available = previewable.filter(gateway => !output.previews.some(preview => preview.gatewayId === gateway.id));
   return (
     <div className="flex items-center gap-3">
       <FormError error={create.error} />

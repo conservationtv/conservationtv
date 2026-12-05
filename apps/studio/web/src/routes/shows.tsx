@@ -12,23 +12,41 @@ import {
   ItemMedia,
   ItemTitle
 } from '@conservationtv/ui/components/item';
-import { Skeleton } from '@conservationtv/ui/components/skeleton';
 
 import type { Route } from './+types/shows';
-import { Page, PageActions, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
-import { useIsAdministrator, useOrganisationId } from '@/hooks/use-organisation';
+import {
+  BackLink,
+  Page,
+  PageActions,
+  PageDescription,
+  PageHeader,
+  PageHeading,
+  PageTitle
+} from '@/components/common/page';
+import { PageLoading } from '@/components/common/page-loading';
+import { AdministratorsOnly } from '@/components/app/organisation';
+import { useOrganisationId } from '@/hooks/use-organisation';
 import { showListQueryOptions } from '@/queries/shows';
+import type { RouteHandle } from '@/lib/page-prefetch';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Shows · conservation.tv studio' }];
+
+/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
+export const handle = {
+  prefetch: ({ queryClient, params }) => {
+    const { organisationId } = params;
+    void queryClient.prefetchQuery(showListQueryOptions(organisationId));
+  }
+} satisfies RouteHandle<Route.ComponentProps['params']>;
 
 /**
  * The organisation's shows: what is on screen, each composed from its streams, with the outputs following it, which
  * send it out. Administrators make new ones.
  */
 const ShowsRoute: FC = () => {
-  const administrator = useIsAdministrator();
   return (
     <Page>
+      <BackLink to="..">Overview</BackLink>
       <PageHeader>
         <PageHeading>
           <PageTitle>Shows</PageTitle>
@@ -37,16 +55,18 @@ const ShowsRoute: FC = () => {
             that follows it.
           </PageDescription>
         </PageHeading>
-        {administrator && (
-          <PageActions>
-            <Button nativeButton={false} render={<Link to="new" />}>
-              <PlusIcon />
-              New show
-            </Button>
-          </PageActions>
-        )}
+        <Suspense fallback={null}>
+          <AdministratorsOnly>
+            <PageActions>
+              <Button nativeButton={false} render={<Link to="new" />}>
+                <PlusIcon />
+                New show
+              </Button>
+            </PageActions>
+          </AdministratorsOnly>
+        </Suspense>
       </PageHeader>
-      <Suspense fallback={<Skeleton className="h-40 w-full" />}>
+      <Suspense fallback={<PageLoading />}>
         <ShowList />
       </Suspense>
       {/* A dialog routed over the page: a new show, at `new`. */}

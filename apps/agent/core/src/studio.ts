@@ -5,13 +5,54 @@ import { createStore } from '@conservationtv/store';
 export const [withStudio, useStudio] = createStore<Client>('studio');
 
 /**
- * The configuration as version 4 of `deviceConfiguration.get` returns it, which names cameras rather than URLs, and
- * serves each exposure at one path.
+ * The configuration as version 5 of `deviceConfiguration.get` returns it, which names cameras rather than URLs, serves
+ * each exposure at one path, and says what to publish and where, but never by which protocol.
  */
-export type DeliveringConfiguration = Exclude<Awaited<ReturnType<Client['deviceConfiguration']['get']['v4']>>, Error>;
+export type NegotiatingConfiguration = Exclude<Awaited<ReturnType<Client['deviceConfiguration']['get']['v5']>>, Error>;
 
-/** The `mediamtx` section as version 4 gives it. */
-type DeliveringMediamtx = NonNullable<DeliveringConfiguration['mediamtx']>;
+/** The `mediamtx` section as version 5 gives it. */
+type NegotiatingMediamtx = NonNullable<NegotiatingConfiguration['mediamtx']>;
+
+/** A publisher as version 5 gives it. */
+type NegotiatingPublisher = NegotiatingMediamtx['publishers'][number];
+
+/**
+ * A `connect` ask as the agent works from it: version 5's, which the agent asks with every protocol it can send; or, as
+ * versions before it gave it, with the one protocol it is to be published by.
+ */
+interface Asked {
+  protocol?: string;
+}
+
+/** A publisher's `connect` ask, as the agent works from it. */
+export type PublisherAsk = NegotiatingPublisher['connect'] & Asked;
+
+/**
+ * A publisher as the agent works from it: as version 5 gives it, but for its ask; from earlier versions, at a gateway
+ * they don't name (`''`), and with credentials they say nothing of (`none`).
+ */
+export interface AgentPublisher extends Omit<NegotiatingPublisher, 'connect'> {
+  connect: PublisherAsk;
+}
+
+/** The `obs` section as version 5 gives it. */
+type NegotiatingObs = NonNullable<NegotiatingConfiguration['obs']>;
+
+/** A preview as version 5 gives it. */
+type NegotiatingPreview = NegotiatingObs['previews'][number];
+
+/** A preview's `connect` ask, as the agent works from it. */
+export type PreviewAsk = NegotiatingPreview['connect'] & Asked;
+
+/** A preview as the agent works from it: as version 5 gives it, but for its ask. */
+export interface AgentPreview extends Omit<NegotiatingPreview, 'connect'> {
+  connect: PreviewAsk;
+}
+
+/** The `obs` section as the agent works from it. */
+export interface ObsSection extends Omit<NegotiatingObs, 'previews'> {
+  previews: AgentPreview[];
+}
 
 /** Where a path is pulled from while it is read: a URL, credentials included, such as a camera's. */
 export interface UrlSource {
@@ -27,7 +68,7 @@ export interface PathSource {
  * A path as the gateway works from it: with the URL to pull, or another of its paths; or none, a pushed stream's
  * ingest, which its publisher pushes to, an encoder admitted by the stream's key whose digest is `keySha256`.
  */
-export interface PulledPath extends Omit<DeliveringMediamtx['paths'][number], 'source'> {
+export interface PulledPath extends Omit<NegotiatingMediamtx['paths'][number], 'source'> {
   source?: UrlSource | PathSource;
   keySha256?: string;
 }
@@ -38,36 +79,42 @@ export interface UrlProbe {
   url: string;
 }
 
-/** The `mediamtx` section the agent works from: as version 4 gives it, with URLs where it names cameras. */
-export interface MediamtxSection extends Omit<DeliveringMediamtx, 'paths' | 'probes'> {
+/** The `mediamtx` section the agent works from: as version 5 gives it, with URLs where it names cameras. */
+export interface MediamtxSection extends Omit<NegotiatingMediamtx, 'paths' | 'probes' | 'publishers'> {
   paths: PulledPath[];
   probes: UrlProbe[];
+  publishers: AgentPublisher[];
 }
 
 /**
  * What only version 3 and later say: the cameras to control, the chat to listen to, and the peers to serve; and who
  * signs each preview's tokens, as signed by no one before it.
  */
-type Reach = Partial<Pick<DeliveringConfiguration, 'cameras' | 'chat' | 'peers'>> &
-  Pick<DeliveringConfiguration, 'obs' | 'show'>;
+type Reach = Partial<Pick<NegotiatingConfiguration, 'cameras' | 'chat' | 'peers'>> &
+  Pick<NegotiatingConfiguration, 'show'>;
 
 /**
  * The `relays` section as version 4 gives it: where to read the relays' stats, and the exposures the agent covers but
  * does not publish. Versions before 4 name only the stats, in their `mediamtx` section, and nothing to watch.
  */
-export type RelaysSection = NonNullable<DeliveringConfiguration['relays']>;
+export type RelaysSection = NonNullable<NegotiatingConfiguration['relays']>;
 
 /**
  * The configuration the agent works from, whichever version the studio API serves: a section for each part of the
  * agent to run (system/configuration.ts), each turned into its keys' specs by that part (gateway/configuration.ts,
- * output/configuration.ts). Its `mediamtx` section is as version 4 gives it, with URLs: from version 3 the agent makes
- * them itself, from the cameras it is given. Its `obs` section is as version 3 and later give it, and its `relays` as
- * version 4 does.
+ * output/configuration.ts). Its `mediamtx` section is as version 5 gives it, with URLs: from version 3 the agent makes
+ * them itself, from the cameras it is given. Its `obs` section is as version 5 gives it, and its `relays` as version 4
+ * and later do. What earlier versions say of publishers and previews is brought up to version 5's, each keeping the
+ * protocol they were told to publish by.
  */
 export interface DeviceConfiguration extends Reach {
   mediamtx?: MediamtxSection;
   relays?: RelaysSection;
+  obs?: ObsSection;
 }
+
+/** The configuration as version 4 returns it, which names a protocol for each publisher and preview. */
+export type DeliveringConfiguration = Exclude<Awaited<ReturnType<Client['deviceConfiguration']['get']['v4']>>, Error>;
 
 /**
  * How long before a credential the studio API hands out expires it is asked for again: longer than the configuration's

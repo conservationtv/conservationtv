@@ -682,6 +682,9 @@
                   "nodes": {
                     "type": "number"
                   },
+                  "pages": {
+                    "type": "number"
+                  },
                   "lastSampledAt": {
                     "anyOf": [
                       {
@@ -701,6 +704,7 @@
                   "lastError",
                   "sources",
                   "nodes",
+                  "pages",
                   "lastSampledAt"
                 ]
               },
@@ -2315,6 +2319,31 @@
                             ]
                           }
                         },
+                        "forwards": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "exposureId": {
+                                "type": "string"
+                              },
+                              "path": {
+                                "type": "string"
+                              },
+                              "dest": {
+                                "type": "string"
+                              },
+                              "whipBearerToken": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "exposureId",
+                              "path",
+                              "dest"
+                            ]
+                          }
+                        },
                         "gatewayId": {
                           "type": "string"
                         },
@@ -2360,7 +2389,8 @@
                       "required": [
                         "paths",
                         "previews",
-                        "publishers"
+                        "publishers",
+                        "forwards"
                       ]
                     },
                     "machine": {
@@ -2460,12 +2490,31 @@
                               "broadcast"
                             ]
                           }
+                        },
+                        "pages": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "exposureId": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "exposureId",
+                              "url"
+                            ]
+                          }
                         }
                       },
                       "required": [
                         "sources",
                         "exposures",
-                        "watched"
+                        "watched",
+                        "pages"
                       ]
                     },
                     "probes": {
@@ -2707,10 +2756,14 @@
                                         "type": "string",
                                         "enum": [
                                           "rtmp",
-                                          "rtmps"
+                                          "rtmps",
+                                          "srt"
                                         ]
                                       },
                                       "url": {
+                                        "type": "string"
+                                      },
+                                      "whipBearerToken": {
                                         "type": "string"
                                       }
                                     },
@@ -2865,12 +2918,57 @@
                               "cooldownSeconds"
                             ]
                           }
+                        },
+                        "standard": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "words": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "audience": {
+                                "type": "string",
+                                "enum": [
+                                  "broadcaster",
+                                  "everyone",
+                                  "subscriber",
+                                  "vip",
+                                  "moderator"
+                                ]
+                              },
+                              "cooldownSeconds": {
+                                "type": "number"
+                              },
+                              "target": {
+                                "type": "string",
+                                "enum": [
+                                  "camera",
+                                  "show"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "words",
+                              "audience",
+                              "cooldownSeconds",
+                              "target"
+                            ]
+                          }
                         }
                       },
                       "required": [
                         "organisationId",
                         "channels",
-                        "commands"
+                        "commands",
+                        "standard"
                       ]
                     },
                     "peers": {
@@ -4203,6 +4301,9 @@
                       "nodes": {
                         "type": "number"
                       },
+                      "pages": {
+                        "type": "number"
+                      },
                       "lastSampledAt": {
                         "anyOf": [
                           {
@@ -4222,6 +4323,7 @@
                       "lastError",
                       "sources",
                       "nodes",
+                      "pages",
                       "lastSampledAt"
                     ]
                   },
@@ -5689,6 +5791,9 @@
                       "nodes": {
                         "type": "number"
                       },
+                      "pages": {
+                        "type": "number"
+                      },
                       "lastSampledAt": {
                         "anyOf": [
                           {
@@ -5708,6 +5813,7 @@
                       "lastError",
                       "sources",
                       "nodes",
+                      "pages",
                       "lastSampledAt"
                     ]
                   },
@@ -7329,6 +7435,9 @@
                       "nodes": {
                         "type": "number"
                       },
+                      "pages": {
+                        "type": "number"
+                      },
                       "lastSampledAt": {
                         "anyOf": [
                           {
@@ -7348,6 +7457,7 @@
                       "lastError",
                       "sources",
                       "nodes",
+                      "pages",
                       "lastSampledAt"
                     ]
                   },
@@ -8679,9 +8789,108 @@
           "System": {
             "type": "object",
             "properties": {
+              "channels": {
+                "type": "object",
+                "properties": {
+                  "channels": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "organisationId": {
+                          "type": "string"
+                        },
+                        "channelId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "organisationId",
+                        "channelId"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "channels"
+                ]
+              },
+              "show": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "url"
+                ]
+              },
               "obs": {
                 "type": "object",
                 "properties": {
+                  "previews": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "publish": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "protocol": {
+                                  "type": "string",
+                                  "const": "moq"
+                                },
+                                "connect": {
+                                  "type": "string"
+                                },
+                                "broadcast": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "protocol",
+                                "connect",
+                                "broadcast"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "url": {
+                                  "type": "string"
+                                },
+                                "protocol": {
+                                  "type": "string",
+                                  "enum": [
+                                    "rtmp",
+                                    "rtmps"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "url",
+                                "protocol"
+                              ]
+                            }
+                          ]
+                        },
+                        "previewId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "publish",
+                        "previewId"
+                      ]
+                    }
+                  },
                   "output": {
                     "type": "object",
                     "properties": {
@@ -8754,64 +8963,6 @@
                       ]
                     }
                   },
-                  "previews": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "previewId": {
-                          "type": "string"
-                        },
-                        "publish": {
-                          "anyOf": [
-                            {
-                              "type": "object",
-                              "properties": {
-                                "protocol": {
-                                  "type": "string",
-                                  "const": "moq"
-                                },
-                                "connect": {
-                                  "type": "string"
-                                },
-                                "broadcast": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "protocol",
-                                "connect",
-                                "broadcast"
-                              ]
-                            },
-                            {
-                              "type": "object",
-                              "properties": {
-                                "protocol": {
-                                  "type": "string",
-                                  "enum": [
-                                    "rtmp",
-                                    "rtmps"
-                                  ]
-                                },
-                                "url": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "protocol",
-                                "url"
-                              ]
-                            }
-                          ]
-                        }
-                      },
-                      "required": [
-                        "previewId",
-                        "publish"
-                      ]
-                    }
-                  },
                   "program": {
                     "type": "object",
                     "properties": {
@@ -8840,52 +8991,11 @@
                   }
                 },
                 "required": [
+                  "previews",
                   "output",
                   "encoding",
                   "forwards",
-                  "previews",
                   "program"
-                ]
-              },
-              "channels": {
-                "type": "object",
-                "properties": {
-                  "channels": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "organisationId": {
-                          "type": "string"
-                        },
-                        "channelId": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "organisationId",
-                        "channelId"
-                      ]
-                    }
-                  }
-                },
-                "required": [
-                  "channels"
-                ]
-              },
-              "show": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  },
-                  "url": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id",
-                  "url"
                 ]
               },
               "relayTraffic": {
@@ -8922,11 +9032,30 @@
                         "prefix"
                       ]
                     }
+                  },
+                  "pages": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "exposureId": {
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "exposureId",
+                        "url"
+                      ]
+                    }
                   }
                 },
                 "required": [
                   "sources",
-                  "exposures"
+                  "exposures",
+                  "pages"
                 ]
               },
               "metrics": {
@@ -9228,6 +9357,174 @@
           "System": {
             "type": "object",
             "properties": {
+              "obs": {
+                "type": "object",
+                "properties": {
+                  "previews": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "publish": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "protocol": {
+                                  "type": "string",
+                                  "const": "moq"
+                                },
+                                "connect": {
+                                  "type": "string"
+                                },
+                                "broadcast": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "protocol",
+                                "connect",
+                                "broadcast"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "url": {
+                                  "type": "string"
+                                },
+                                "protocol": {
+                                  "type": "string",
+                                  "enum": [
+                                    "rtmp",
+                                    "rtmps"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "url",
+                                "protocol"
+                              ]
+                            }
+                          ]
+                        },
+                        "previewId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "publish",
+                        "previewId"
+                      ]
+                    }
+                  },
+                  "output": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "organisationId": {
+                        "type": "string"
+                      },
+                      "control": {
+                        "type": "string",
+                        "enum": [
+                          "external",
+                          "show"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "organisationId",
+                      "control"
+                    ]
+                  },
+                  "encoding": {
+                    "type": "object",
+                    "properties": {
+                      "width": {
+                        "type": "number"
+                      },
+                      "height": {
+                        "type": "number"
+                      },
+                      "fps": {
+                        "type": "number"
+                      },
+                      "bitrateKbps": {
+                        "type": "number"
+                      },
+                      "keyframeSeconds": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "width",
+                      "height",
+                      "fps",
+                      "bitrateKbps",
+                      "keyframeSeconds"
+                    ]
+                  },
+                  "forwards": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "organisationId": {
+                          "type": "string"
+                        },
+                        "channelId": {
+                          "type": "string"
+                        },
+                        "forwardId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "organisationId",
+                        "channelId",
+                        "forwardId"
+                      ]
+                    }
+                  },
+                  "program": {
+                    "type": "object",
+                    "properties": {
+                      "subjectId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "subjectId"
+                    ]
+                  },
+                  "recording": {
+                    "type": "object",
+                    "properties": {
+                      "recorderId": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "recorderId",
+                      "kind"
+                    ]
+                  }
+                },
+                "required": [
+                  "previews",
+                  "output",
+                  "encoding",
+                  "forwards",
+                  "program"
+                ]
+              },
               "relayTraffic": {
                 "type": "object",
                 "properties": {
@@ -9262,11 +9559,30 @@
                         "prefix"
                       ]
                     }
+                  },
+                  "pages": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "exposureId": {
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "exposureId",
+                        "url"
+                      ]
+                    }
                   }
                 },
                 "required": [
                   "sources",
-                  "exposures"
+                  "exposures",
+                  "pages"
                 ]
               },
               "metrics": {
@@ -9608,174 +9924,6 @@
                   "cameras"
                 ]
               },
-              "obs": {
-                "type": "object",
-                "properties": {
-                  "output": {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "string"
-                      },
-                      "organisationId": {
-                        "type": "string"
-                      },
-                      "control": {
-                        "type": "string",
-                        "enum": [
-                          "external",
-                          "show"
-                        ]
-                      }
-                    },
-                    "required": [
-                      "id",
-                      "organisationId",
-                      "control"
-                    ]
-                  },
-                  "encoding": {
-                    "type": "object",
-                    "properties": {
-                      "width": {
-                        "type": "number"
-                      },
-                      "height": {
-                        "type": "number"
-                      },
-                      "fps": {
-                        "type": "number"
-                      },
-                      "bitrateKbps": {
-                        "type": "number"
-                      },
-                      "keyframeSeconds": {
-                        "type": "number"
-                      }
-                    },
-                    "required": [
-                      "width",
-                      "height",
-                      "fps",
-                      "bitrateKbps",
-                      "keyframeSeconds"
-                    ]
-                  },
-                  "forwards": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "organisationId": {
-                          "type": "string"
-                        },
-                        "channelId": {
-                          "type": "string"
-                        },
-                        "forwardId": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "organisationId",
-                        "channelId",
-                        "forwardId"
-                      ]
-                    }
-                  },
-                  "previews": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "previewId": {
-                          "type": "string"
-                        },
-                        "publish": {
-                          "anyOf": [
-                            {
-                              "type": "object",
-                              "properties": {
-                                "protocol": {
-                                  "type": "string",
-                                  "const": "moq"
-                                },
-                                "connect": {
-                                  "type": "string"
-                                },
-                                "broadcast": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "protocol",
-                                "connect",
-                                "broadcast"
-                              ]
-                            },
-                            {
-                              "type": "object",
-                              "properties": {
-                                "protocol": {
-                                  "type": "string",
-                                  "enum": [
-                                    "rtmp",
-                                    "rtmps"
-                                  ]
-                                },
-                                "url": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "protocol",
-                                "url"
-                              ]
-                            }
-                          ]
-                        }
-                      },
-                      "required": [
-                        "previewId",
-                        "publish"
-                      ]
-                    }
-                  },
-                  "program": {
-                    "type": "object",
-                    "properties": {
-                      "subjectId": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "subjectId"
-                    ]
-                  },
-                  "recording": {
-                    "type": "object",
-                    "properties": {
-                      "recorderId": {
-                        "type": "string"
-                      },
-                      "kind": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "recorderId",
-                      "kind"
-                    ]
-                  }
-                },
-                "required": [
-                  "output",
-                  "encoding",
-                  "forwards",
-                  "previews",
-                  "program"
-                ]
-              },
               "channels": {
                 "type": "object",
                 "properties": {
@@ -9878,12 +10026,57 @@
                         "cooldownSeconds"
                       ]
                     }
+                  },
+                  "standard": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "words": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "audience": {
+                          "type": "string",
+                          "enum": [
+                            "broadcaster",
+                            "everyone",
+                            "subscriber",
+                            "vip",
+                            "moderator"
+                          ]
+                        },
+                        "cooldownSeconds": {
+                          "type": "number"
+                        },
+                        "target": {
+                          "type": "string",
+                          "enum": [
+                            "camera",
+                            "show"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "words",
+                        "audience",
+                        "cooldownSeconds",
+                        "target"
+                      ]
+                    }
                   }
                 },
                 "required": [
                   "organisationId",
                   "channels",
-                  "commands"
+                  "commands",
+                  "standard"
                 ]
               },
               "peers": {
@@ -10103,6 +10296,31 @@
                       ]
                     }
                   },
+                  "forwards": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "exposureId": {
+                          "type": "string"
+                        },
+                        "path": {
+                          "type": "string"
+                        },
+                        "dest": {
+                          "type": "string"
+                        },
+                        "whipBearerToken": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "exposureId",
+                        "path",
+                        "dest"
+                      ]
+                    }
+                  },
                   "gatewayId": {
                     "type": "string"
                   },
@@ -10148,7 +10366,8 @@
                 "required": [
                   "paths",
                   "previews",
-                  "publishers"
+                  "publishers",
+                  "forwards"
                 ]
               },
               "machine": {
@@ -10248,12 +10467,31 @@
                         "broadcast"
                       ]
                     }
+                  },
+                  "pages": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "exposureId": {
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "exposureId",
+                        "url"
+                      ]
+                    }
                   }
                 },
                 "required": [
                   "sources",
                   "exposures",
-                  "watched"
+                  "watched",
+                  "pages"
                 ]
               },
               "probes": {
@@ -10495,10 +10733,14 @@
                                   "type": "string",
                                   "enum": [
                                     "rtmp",
-                                    "rtmps"
+                                    "rtmps",
+                                    "srt"
                                   ]
                                 },
                                 "url": {
+                                  "type": "string"
+                                },
+                                "whipBearerToken": {
                                   "type": "string"
                                 }
                               },
@@ -10653,12 +10895,57 @@
                         "cooldownSeconds"
                       ]
                     }
+                  },
+                  "standard": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "words": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "audience": {
+                          "type": "string",
+                          "enum": [
+                            "broadcaster",
+                            "everyone",
+                            "subscriber",
+                            "vip",
+                            "moderator"
+                          ]
+                        },
+                        "cooldownSeconds": {
+                          "type": "number"
+                        },
+                        "target": {
+                          "type": "string",
+                          "enum": [
+                            "camera",
+                            "show"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "words",
+                        "audience",
+                        "cooldownSeconds",
+                        "target"
+                      ]
+                    }
                   }
                 },
                 "required": [
                   "organisationId",
                   "channels",
-                  "commands"
+                  "commands",
+                  "standard"
                 ]
               },
               "peers": {

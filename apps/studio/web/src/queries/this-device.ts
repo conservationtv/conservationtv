@@ -3,7 +3,7 @@ import { queryOptions, useMutation, useQueryClient, type QueryClient } from '@ta
 import { readCameraSurfaceMode, writeCameraSurfaceMode, type CameraSurfaceMode } from '@/lib/camera-surface-mode';
 import { readKnownAccounts, writeKnownAccounts, type KnownAccounts } from '@/lib/known-device';
 import { readLiveSourceDismissals, writeLiveSourceDismissals } from '@/lib/live-source-dismissals';
-import { readPins, withoutPin, withPinToggled, writePins, type Pin } from '@/lib/pins';
+import { readPins, withoutPin, withPinToggled, writePins, type Pin, type Pins } from '@/lib/pins';
 
 // What this browser knows and can do, independent of who is signed in: kept when the session changes, under the
 // 'this-device' key segment.
@@ -73,6 +73,23 @@ export function useRemovePin() {
       return next;
     },
     onSuccess: pins => client.setQueryData(pinListQueryOptions().queryKey, pins)
+  });
+}
+
+/**
+ * Put the pins in a new order, as they're dragged on the rail: the cache is set at once, for the list to follow the
+ * pointer, then the order written to storage.
+ */
+export function useReorderPins() {
+  const client = useQueryClient();
+  return useMutation({
+    onMutate: (pins: Pins) => {
+      client.setQueryData(pinListQueryOptions().queryKey, pins);
+    },
+    mutationFn: async (pins: Pins) => {
+      writePins(pins);
+      return pins;
+    }
   });
 }
 

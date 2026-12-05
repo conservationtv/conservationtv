@@ -9,6 +9,7 @@ import {
 import type { BuiltinGatewayId } from '../gateways/index.ts';
 import { exposureSubject } from '@conservationtv/reports';
 import { streamOffline, type StateInput } from '../health/status.ts';
+import { StreamUseRule, type StreamState } from './rules.ts';
 
 // What a show comes to (docs/shows.md): from its rows in the database and the current state of its organisation's
 // streams, read first (src/shows/lineup.ts), the plain state the broadcast is composed from (packages/shows). Pure, as
@@ -88,7 +89,7 @@ export type Absence = 'locked';
  * `locked` (it would be skipped), `disabled` or `undelivered` (it would show its offline card); or a pushed stream that
  * is `live` (someone is publishing it).
  */
-export type StreamState = 'ready' | 'locked' | 'disabled' | 'undelivered' | 'live';
+export type { StreamState };
 
 /** A rank to write: a stream joining the lineup, or leaving it (null). */
 export interface RankChange {
@@ -164,6 +165,15 @@ export function stateOf(stream: StreamFact, facts: Pick<ShowFacts, 'cameras' | '
   return stream.exposures.length === 0 ? 'undelivered' : 'ready';
 }
 
+/** Whether the show lets the stream be used this way now (`show.use`, src/shows/rules.ts). */
+export function mayBe(
+  use: 'add' | 'swap' | 'takeover',
+  stream: StreamFact,
+  facts: Pick<ShowFacts, 'cameras' | 'states'>
+): boolean {
+  return StreamUseRule({ use, state: stateOf(stream, facts) ?? null }).allowed;
+}
+
 /**
  * Whether a stream has nothing to show, whatever its health says: a pushed one nobody is publishing, or a camera's that
  * is not ready. One from a device that is not a camera is left to its health.
@@ -232,12 +242,14 @@ export function referencedStream(facts: ShowFacts, reference: StreamReference): 
 
 /**
  * Exchange two streams' ranks in normalised facts, wherever they are in the lineup: both on screen, or one off it,
- * which is how a stream is brought on. Undefined if either is not in it; none for a stream swapped with itself.
+ * which is how a stream is brought on. Undefined if either is not in it, or is a locked camera's; none for a stream swapped with itself.
  */
 export function swapped(facts: ShowFacts, a: StreamReference, b: StreamReference): RankChange[] | undefined {
   const first = referencedStream(facts, a);
   const second = referencedStream(facts, b);
   if (first === undefined || second === undefined) return undefined;
+  // Neither may be one the show refuses to move: a locked camera, for everyone (`show.use`, src/shows/rules.ts).
+  if (!mayBe('swap', first, facts) || !mayBe('swap', second, facts)) return undefined;
   if (first.id === second.id) return [];
   const rank = (stream: StreamFact) => facts.members.find(member => member.streamId === stream.id)!.rank;
   return [
@@ -253,8 +265,7 @@ export function swapped(facts: ShowFacts, a: StreamReference, b: StreamReference
 export function added(facts: ShowFacts, streamId: string): RankChange[] | undefined {
   const stream = facts.streams.find(candidate => candidate.id === streamId);
   if (stream === undefined || lineupOf(facts).includes(stream)) return undefined;
-  const state = stateOf(stream, facts);
-  if (state === undefined || state === 'locked') return undefined;
+  if (!mayBe('add', stream, facts)) return undefined;
   return [{ streamId, rank: Math.max(0, ...facts.members.map(member => member.rank ?? 0)) + 1 }];
 }
 

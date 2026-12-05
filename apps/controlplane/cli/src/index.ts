@@ -1,4 +1,5 @@
 import {
+  type Authenticate,
   bearer,
   HttpError,
   HandshakeError,
@@ -28,11 +29,21 @@ cli.use(async (context, next) => {
     throw error;
   }
 });
-// GATEKEEPER_TOKEN is the environment's consumer token, which `grants exchange` requires.
+// GATEKEEPER_TOKEN is the environment's consumer token, which `grants exchange` and the consumer-scoped operations
+// require. The `admin` operations are behind Cloudflare Access: GATEKEEPER_ACCESS_CLIENT_ID and
+// GATEKEEPER_ACCESS_CLIENT_SECRET are an Access service token's, sent as Access expects them (a local gatekeeper needs
+// neither, acting as its development administrator).
 const token = process.env.GATEKEEPER_TOKEN;
-const client = () =>
-  new Client({
-    baseUrl: process.env.GATEKEEPER_URL ?? 'http://localhost:6422',
-    auth: token === undefined ? undefined : bearer(token)
-  });
+const accessClientId = process.env.GATEKEEPER_ACCESS_CLIENT_ID;
+const accessClientSecret = process.env.GATEKEEPER_ACCESS_CLIENT_SECRET;
+const consumer = token === undefined ? undefined : bearer(token);
+const auth: Authenticate = async request => {
+  const authenticated = consumer === undefined ? request : await consumer(request);
+  if (accessClientId !== undefined && accessClientSecret !== undefined) {
+    authenticated.headers.set('cf-access-client-id', accessClientId);
+    authenticated.headers.set('cf-access-client-secret', accessClientSecret);
+  }
+  return authenticated;
+};
+const client = () => new Client({ baseUrl: process.env.GATEKEEPER_URL ?? 'http://localhost:6422', auth });
 await buildCli(cli, client).serve();

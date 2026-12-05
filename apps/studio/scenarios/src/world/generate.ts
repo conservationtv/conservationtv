@@ -603,6 +603,39 @@ function pushedDeliveriesOf(build: Build, rng: Rng, created: Date, throughGatewa
   return byId(exposures);
 }
 
+/** A hosted relay on the internet, which holds one stream: no agent runs it, and it has no certificate of its own. */
+function addRelay(build: Build, index: number): GatewayRow {
+  const rng = build.root.child('relay-gateway', index);
+  const created = after(rng, build.orgCreated);
+  const relay: GatewayRow = {
+    id: rng.uuid(created),
+    builtin: false,
+    name: index === 0 ? 'Backpack relay' : `Backpack relay ${index + 1}`,
+    kind: 'irlrelays',
+    networkId: null,
+    settings: {},
+    createdAt: created.toISOString(),
+    tls: null
+  };
+  build.gateways.push(relay);
+  return relay;
+}
+
+/** A pushed stream's one delivery to a relay that holds it alone: what feeds nothing on, and nothing else feeds. */
+function relayedDeliveryOf(rng: Rng, created: Date, relay: GatewayRow): StreamRow['exposures'] {
+  const deliveryCreated = after(rng.child('relayed'), created);
+  return [
+    {
+      params: {},
+      id: rng.child('relayed').uuid(deliveryCreated),
+      createdAt: deliveryCreated.toISOString(),
+      gatewayId: relay.id,
+      publisherDeviceId: null,
+      upstreamExposureId: null
+    }
+  ];
+}
+
 /** A stream no camera feeds, made at `created`, with the deliveries publishing it made. */
 function pushedStreamOf(build: Build, rng: Rng, name: string, created: Date, throughGateway: number): StreamRow {
   return {
@@ -627,12 +660,15 @@ interface Pushed {
  * Pushed streams: the spec's shared ones (mostly an encoder's, into a gateway), and each one someone who may publish
  * made by going live from a phone or a computer (mostly by MoQ, straight to the relay), keyed by who and which device.
  */
-function pushedStreamsOf(build: Build, members: MemberRow[]): Pushed {
+function pushedStreamsOf(build: Build, members: MemberRow[], relays: GatewayRow[]): Pushed {
   const streams: StreamRow[] = [];
   const sharedStreams: string[] = [];
   for (let p = 0; p < build.spec.pushedStreams; p++) {
     const rng = build.root.child('pushed-stream', p);
     const stream = pushedStreamOf(build, rng, build.names.pushed(p), after(rng, build.orgCreated), 0.7);
+    // Each relay holds one of the first shared streams, which goes nowhere else.
+    const relay = relays[p];
+    if (relay !== undefined) stream.exposures = relayedDeliveryOf(rng, new Date(stream.createdAt), relay);
     streams.push(stream);
     sharedStreams.push(stream.id);
   }
@@ -772,6 +808,23 @@ function forwardsOf(build: Build, rng: Rng, created: Date, channels: ChannelRow[
   return byId(forwards);
 }
 
+/** Twitch channels whose chat controls the output though it doesn't go out to them: now and then, one. */
+function controlChannelsOf(
+  rng: Rng,
+  created: Date,
+  channels: ChannelRow[],
+  forwards: OutputRow['forwards']
+): OutputRow['controlChannels'] {
+  const draw = rng.child('control-channels');
+  const forwarded = new Set(forwards.map(forward => forward.channelId));
+  const candidates = channels.filter(
+    channel => channel.kind === 'twitch' && channel.externalLogin !== null && !forwarded.has(channel.id)
+  );
+  if (candidates.length === 0 || !draw.chance(0.4)) return [];
+  const channel = draw.pick(candidates);
+  return [{ channelId: channel.id, createdAt: after(draw.child('at'), created).toISOString() }];
+}
+
 /** What an output is attached to: the show it follows (none when driven from outside) and the agent running it. */
 interface OutputPlacement {
   show: ShowRow | undefined;
@@ -853,6 +906,7 @@ function outputsOf(build: Build, shows: ShowRow[], channels: ChannelRow[]) {
     const forwards = forwardsOf(build, rng, created, channels);
     const previews = previewsOf(rng, created);
     const recorders = outputRecordersOf(rng, created);
+    const controlChannels = controlChannelsOf(rng, created, channels, forwards);
     const output: OutputRow = {
       name: build.names.output(show?.name ?? null, o),
       id,
@@ -868,42 +922,47 @@ function outputsOf(build: Build, shows: ShowRow[], channels: ChannelRow[]) {
       device: deviceId ? { createdAt: after(rng.child('device-at'), created).toISOString(), deviceId } : null,
       recorders,
       forwards,
+      controlChannels,
       previews
     };
     outputs.push(output);
     if (show) show.outputs.push({ name: output.name, id: output.id });
     if (deviceId) outputControls[id] = controlOf(build, rng, id, deviceId);
   }
+  oneOutputAChannel(outputs);
   return { outputs, outputControls };
 }
 
 /**
- * Chat commands: replies, or a camera with presets pointed at one of them; or, by the spec's share where there are
- * shows, one operating the show its output follows (swapping two of its cameras, or taking over).
+ * A channel is on for one output at a time, as the API keeps it: where several outputs' forwards to one channel came
+ * out switched on, the first output's stays on and the others' are switched off. Decided after every output is made,
+ * so no output's own draws move.
  */
-function chatCommandsOf(build: Build, shows: ShowRow[]): ChatCommandRow[] {
+function oneOutputAChannel(outputs: OutputRow[]): void {
+  const taken = new Set<string>();
+  for (const output of outputs) {
+    for (const forward of output.forwards) {
+      if (!forward.enabled) continue;
+      if (taken.has(forward.channelId)) forward.enabled = false;
+      else taken.add(forward.channelId);
+    }
+  }
+}
+
+/**
+ * Chat commands of the organisation's own: each replies. The cameras, the layout and the mix are the standard
+ * commands'.
+ */
+function chatCommandsOf(build: Build): ChatCommandRow[] {
   const chatCommands: ChatCommandRow[] = [];
-  const presetCameras = build.cameras.filter(camera => camera.presets.length > 0);
-  const showCommands = { showSwap: 0, showTakeover: 0 };
   for (let c = 0; c < build.spec.chatCommands; c++) {
-    // A camera preset command when there's a camera with presets to point, more often than not; else a reply. A show's
-    // is decided apart, after them, so the other draws stay as they were.
     const rng = build.root.child('chat-command', c);
     const created = after(rng, build.orgCreated);
-    const camera = presetCameras.length && rng.chance(0.6) ? rng.pick(presetCameras) : undefined;
     const id = rng.uuid(created);
-    const preset = camera ? rng.pick(camera.presets).name : null;
-    const showAction = rng.child('show-action');
-    const operatesShow = shows.length > 0 && showAction.chance(build.spec.operating.showChatCommands);
-    const kind = showAction.pick(['showSwap', 'showTakeover'] as const);
     chatCommands.push({
       id,
-      name: operatesShow ? build.names.showCommand(kind, showCommands[kind]++) : build.names.command(c),
-      action: operatesShow
-        ? { kind }
-        : camera
-          ? { kind: 'cameraPreset', cameraId: camera.id, preset }
-          : { kind: 'reply', text: 'Welcome to the sanctuary! Type !cam to look around.' },
+      name: build.names.command(c),
+      action: { kind: 'reply', text: 'Welcome to the sanctuary! Type !scenecams to see who is on screen.' },
       audience: rng.pick(['everyone', 'everyone', 'subscriber', 'moderator', 'vip', 'broadcaster']),
       cooldownSeconds: rng.pick([0, 30, 60, 300]),
       enabled: rng.chance(0.85),
@@ -993,7 +1052,8 @@ export function generateWorld(spec: WorldSpec): World {
   for (let n = 0; n < spec.networks; n++) addSite(build, n);
   const cameraStreams = streamsOf(build);
   const { shows, showStreams } = showsOf(build, cameraStreams);
-  const pushed = pushedStreamsOf(build, members);
+  const relays = Array.from({ length: spec.relays }, (_, index) => addRelay(build, index));
+  const pushed = pushedStreamsOf(build, members, relays);
   const streams = withCodes(build, [...cameraStreams, ...pushed.streams]);
   const publishing = publishingOf(build, pushed.streams);
   const sources: ShowSources = {
@@ -1007,7 +1067,7 @@ export function generateWorld(spec: WorldSpec): World {
   for (const [s, show] of shows.entries()) operateShow(build, s, show, sources, pushed, live);
   const channels = channelsOf(build);
   const { outputs, outputControls } = outputsOf(build, shows, channels);
-  const chatCommands = chatCommandsOf(build, shows);
+  const chatCommands = chatCommandsOf(build);
   addBrowsers(build, members);
 
   const world: World = {

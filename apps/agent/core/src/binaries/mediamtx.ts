@@ -1,4 +1,5 @@
 import { defineBinary, reportsVersion } from '@conservationtv/converge/binaries';
+import { AGENT_SENDS } from '@conservationtv/protocols';
 import type { z } from 'zod';
 
 /**
@@ -9,6 +10,13 @@ export const mediamtxBinary = defineBinary({ name: 'mediamtx', checks: [reportsV
 export type MediamtxManifest = z.output<typeof mediamtxBinary.schema>;
 
 const RELEASE = 'v1.21.2';
+
+/**
+ * The protocols the agent publishes an exposure or a preview by, in its order of preference, as it asks `connect` for
+ * where to (`@conservationtv/protocols`, which the studio API plans from too): MoQ by the moq CLI, and the rest pushed
+ * by this MediaMTX's own `forward` (gateway/streams/builders/forwards.ts).
+ */
+export const PUBLISH_PROTOCOLS = AGENT_SENDS;
 
 function release(file: string): string {
   return `https://github.com/bluenviron/mediamtx/releases/download/${RELEASE}/mediamtx_${RELEASE}_${file}`;

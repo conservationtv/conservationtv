@@ -1,84 +1,146 @@
-import type { FC } from 'react';
+import { Suspense, type FC } from 'react';
 import { useSuspenseQueries } from '@tanstack/react-query';
 import { Link, Outlet } from 'react-router';
-import { PlusIcon, VideoCameraIcon } from '@phosphor-icons/react';
-import type { Camera, Network, Stream } from '@conservationtv/studio-sdk';
+import { PlusIcon, UploadSimpleIcon, VideoCameraIcon } from '@phosphor-icons/react';
+import type { Camera } from '@conservationtv/studio-sdk';
 import { Button } from '@conservationtv/ui/components/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@conservationtv/ui/components/empty';
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemFooter,
-  ItemGroup,
-  ItemMedia,
-  ItemTitle
-} from '@conservationtv/ui/components/item';
 
 import type { Route } from './+types/cameras';
+import { AdministratorsOnly } from '@/components/app/organisation';
 import { CameraStateBadge } from '@/components/cameras/camera-state-badge';
-import { cameraAddressOf, cameraDriverLabelOf, cameraStateDetailsOf } from '@/components/cameras/cameras';
-import { Page, PageActions, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
-import { networkNameOf } from '@/components/devices/devices';
+import { cameraStateDetailsOf } from '@/components/cameras/cameras';
+import {
+  BackLink,
+  Page,
+  PageActions,
+  PageDescription,
+  PageHeader,
+  PageHeading,
+  PageTitle,
+  Section,
+  SectionDescription,
+  SectionHeader,
+  SectionHeading,
+  SectionTitle
+} from '@/components/common/page';
+import { PageLoading } from '@/components/common/page-loading';
 import { SubjectHealth } from '@/components/devices/subject-health';
 import { deviceSubjectId } from '@/components/devices/subjects';
+import { CTVMoQPreview } from '@/components/streams/ctv-moq-preview';
+import {
+  StreamCard,
+  StreamCardChart,
+  StreamCardNote,
+  StreamCardTitle,
+  StreamGrid
+} from '@/components/streams/stream-card';
+import { BitrateChartPlaceholder } from '@/components/streams/stream-chart';
+import { STREAM_LINES } from '@/components/streams/stream-charts';
+import { StreamCode } from '@/components/streams/stream-code';
+import { streamPageOf, type PageStream } from '@/components/streams/stream-page';
+import { TopologyDiagram } from '@/components/streams/stream-topology';
+import { subjectStatusesOf } from '@/components/streams/topology';
 import { useIsAdministrator, useOrganisationId } from '@/hooks/use-organisation';
+import type { RouteHandle } from '@/lib/page-prefetch';
 import { cameraListQueryOptions } from '@/queries/cameras';
+import { deviceListQueryOptions } from '@/queries/devices';
+import { gatewayListQueryOptions } from '@/queries/gateways';
 import { networkListQueryOptions } from '@/queries/networks';
 import { organisationStatusQueryOptions } from '@/queries/organisations';
 import { streamListQueryOptions } from '@/queries/streams';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Cameras · conservation.tv studio' }];
 
+/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
+export const handle = {
+  prefetch: ({ queryClient, params }) => {
+    const { organisationId } = params;
+    void queryClient.prefetchQuery(cameraListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(streamListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(deviceListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(gatewayListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(networkListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(organisationStatusQueryOptions(organisationId));
+  }
+} satisfies RouteHandle<Route.ComponentProps['params']>;
+
 /**
- * An organisation's cameras: how each is doing, whether it feeds its streams, how it is reached and from which
- * network, and the streams it is the source of. Everyone reads them; administrators add them here, and change or
- * remove each on its own page.
+ * An organisation's live pictures. A camera comes with its stream, so each camera is shown as its stream is: what it
+ * sees, its traffic, and how it is delivered. Streams that are published to instead (a phone, a backpack, an encoder)
+ * have no camera, and are listed after. Everyone reads them; administrators add cameras here, and change or remove
+ * each on its own page.
  */
 const CamerasRoute: FC = () => {
-  const organisationId = useOrganisationId();
-  const administrator = useIsAdministrator();
-  const [camerasQuery, networksQuery, streamsQuery] = useSuspenseQueries({
-    queries: [
-      cameraListQueryOptions(organisationId),
-      networkListQueryOptions(organisationId),
-      streamListQueryOptions(organisationId),
-      // What each camera's health reads (SubjectHealth), loaded with the page.
-      organisationStatusQueryOptions(organisationId)
-    ]
-  });
-  const cameras = camerasQuery.data;
   return (
     <Page>
+      <BackLink to="..">Overview</BackLink>
       <PageHeader>
         <PageHeading>
           <PageTitle>Cameras</PageTitle>
           <PageDescription>
-            The cameras your streams start from. The active agent on each camera’s network pulls from it, but only while
-            it is enabled: a locked or disabled camera feeds none of its streams.
+            Every camera, with its live picture and how it is delivered: across its network, and out to conservation.tv.
           </PageDescription>
         </PageHeading>
-        {administrator && (
-          <PageActions>
-            <Button nativeButton={false} render={<Link to="new" />}>
-              <PlusIcon />
-              Add camera
-            </Button>
-          </PageActions>
-        )}
+        <Suspense fallback={null}>
+          <AdministratorsOnly>
+            <PageActions>
+              <Button nativeButton={false} render={<Link to="new" />}>
+                <PlusIcon />
+                Add camera
+              </Button>
+            </PageActions>
+          </AdministratorsOnly>
+        </Suspense>
       </PageHeader>
+      <Suspense fallback={<PageLoading />}>
+        <CameraStreams />
+      </Suspense>
+      {/* A dialog routed over the page, such as adding one: `new`. */}
+      <Outlet />
+    </Page>
+  );
+};
+
+export default CamerasRoute;
+
+/** The cameras, each as its stream, then the streams that are published to: everything but their charts, read at once. */
+const CameraStreams: FC = () => {
+  const organisationId = useOrganisationId();
+  const administrator = useIsAdministrator();
+  const [streamsQuery, camerasQuery, devicesQuery, gatewaysQuery, networksQuery, statusQuery] = useSuspenseQueries({
+    queries: [
+      streamListQueryOptions(organisationId),
+      cameraListQueryOptions(organisationId),
+      deviceListQueryOptions(organisationId),
+      gatewayListQueryOptions(organisationId),
+      networkListQueryOptions(organisationId),
+      { ...organisationStatusQueryOptions(organisationId), select: subjectStatusesOf }
+    ]
+  });
+  const cameras = camerasQuery.data;
+  const { active, inactive } = streamPageOf({
+    streams: streamsQuery.data,
+    cameras,
+    devices: devicesQuery.data,
+    gateways: gatewaysQuery.data,
+    networks: networksQuery.data,
+    statuses: statusQuery.data
+  });
+  const streams = [...active, ...inactive];
+  const published = streams.filter(stream => stream.sourceDeviceId === null);
+  return (
+    <>
       {cameras.length > 0 ? (
-        <ItemGroup className="gap-2">
+        <StreamGrid>
           {cameras.map(camera => (
-            <CameraRow
+            <CameraItem
               key={camera.id}
               camera={camera}
-              networks={networksQuery.data}
-              streams={streamsQuery.data.filter(stream => stream.sourceDeviceId === camera.id)}
+              stream={streams.find(stream => stream.sourceDeviceId === camera.id)}
             />
           ))}
-        </ItemGroup>
+        </StreamGrid>
       ) : (
         <Empty className="border">
           <EmptyHeader>
@@ -88,78 +150,121 @@ const CamerasRoute: FC = () => {
             <EmptyTitle>No cameras yet</EmptyTitle>
             <EmptyDescription>
               {administrator
-                ? 'Add a camera by its address on its network, then make a stream from it.'
-                : 'An administrator adds cameras, by their address on their network.'}
+                ? 'Add a camera by its address on your network. Its stream is made with it, and sent to conservation.tv.'
+                : 'An administrator adds cameras, by their address on the network.'}
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
       )}
-      {/* A dialog routed over the page, such as adding one: `new`. */}
-      <Outlet />
-    </Page>
+      {(published.length > 0 || administrator) && (
+        <Section>
+          <SectionHeader>
+            <SectionHeading>
+              <SectionTitle>Published streams</SectionTitle>
+              <SectionDescription>
+                Streams with no camera of their own: whatever is sent to them, from a phone, a backpack or an encoder.
+              </SectionDescription>
+            </SectionHeading>
+            {administrator && (
+              <Button variant="outline" nativeButton={false} render={<Link to="../streams/new" relative="path" />}>
+                <PlusIcon />
+                New published stream
+              </Button>
+            )}
+          </SectionHeader>
+          {published.length > 0 ? (
+            <StreamGrid>
+              {published.map(stream => (
+                <PublishedItem key={stream.id} stream={stream} />
+              ))}
+            </StreamGrid>
+          ) : (
+            <Empty className="border">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <UploadSimpleIcon />
+                </EmptyMedia>
+                <EmptyTitle>No published streams</EmptyTitle>
+                <EmptyDescription>Going live from a browser makes one for you.</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          )}
+        </Section>
+      )}
+    </>
   );
 };
 
-export default CamerasRoute;
-
-interface CameraRowProps {
-  camera: Camera;
-  networks: Network[];
-  /** The streams the camera is the source of. */
-  streams: Stream[];
+interface StreamBodyProps {
+  stream: PageStream;
 }
 
-/**
- * A camera, opening its page: its health and state, how it is reached, and the streams it feeds. The whole row is its
- * page's link; the links to its streams sit above it.
- */
-const CameraRow: FC<CameraRowProps> = ({ camera, networks, streams }) => {
-  const organisationId = useOrganisationId();
-  const name = camera.device?.name ?? 'Unnamed camera';
-  const networkName = networkNameOf(networks, camera.device?.networkId ?? null);
+/** What a stream's card shows under its title: its picture, its traffic, and how it is delivered. */
+const StreamBody: FC<StreamBodyProps> = ({ stream }) => {
   return (
-    <Item variant="outline" className="relative hover:bg-muted/40">
-      <ItemMedia variant="icon">
-        <VideoCameraIcon />
-      </ItemMedia>
-      <ItemContent className="min-w-0">
-        <ItemTitle className="max-w-full">
-          <Link
-            to={`/organisations/${organisationId}/cameras/${camera.id}`}
-            className="truncate after:absolute after:inset-0 after:rounded-md"
-          >
-            {name}
-          </Link>
-          <CameraStateBadge state={camera.state} />
-        </ItemTitle>
-        <ItemDescription className="truncate">
-          {cameraDriverLabelOf(camera.settings.driver)} · {cameraAddressOf(camera.settings)} · {networkName}
-        </ItemDescription>
-        {camera.state !== 'enabled' && (
-          <ItemDescription>{cameraStateDetailsOf(camera.state).description}</ItemDescription>
-        )}
-      </ItemContent>
-      <ItemActions>
-        <SubjectHealth subjectId={deviceSubjectId(camera.id)} />
-      </ItemActions>
-      <ItemFooter className="justify-start gap-3 border-t border-border pt-2.5">
-        <span className="text-custom-12 text-custom-text-secondary">{streams.length === 1 ? 'Stream' : 'Streams'}</span>
-        {streams.length > 0 ? (
-          <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
-            {streams.map(stream => (
-              <Link
-                key={stream.id}
-                to={`/organisations/${organisationId}/streams/${stream.id}`}
-                className="relative z-10 text-custom-12 text-foreground underline-offset-2 hover:underline"
-              >
-                {stream.name}
-              </Link>
-            ))}
-          </span>
-        ) : (
-          <span className="text-custom-12 text-custom-text-secondary">None yet</span>
-        )}
-      </ItemFooter>
-    </Item>
+    <>
+      <CTVMoQPreview stream={stream.id} />
+      <Suspense fallback={<BitrateChartPlaceholder lines={STREAM_LINES} />}>
+        <StreamCardChart stream={stream} />
+      </Suspense>
+      {stream.topology.nodes.length > 0 ? (
+        <TopologyDiagram topology={stream.topology} statuses={stream.statuses} />
+      ) : (
+        <StreamCardNote>No delivery set up yet.</StreamCardNote>
+      )}
+    </>
+  );
+};
+
+interface CameraItemProps {
+  camera: Camera;
+  /** The stream the camera came with: undefined for a camera whose stream was removed, or made before it had one. */
+  stream: PageStream | undefined;
+}
+
+/** A camera's card, opening its page: its health and state, then its stream. */
+const CameraItem: FC<CameraItemProps> = ({ camera, stream }) => {
+  return (
+    <StreamCard>
+      <StreamCardTitle className="flex min-w-0 items-center gap-2">
+        {stream?.code && <StreamCode>{stream.code}</StreamCode>}
+        <Link to={camera.id} className="truncate hover:underline hover:underline-offset-4">
+          {camera.device?.name ?? 'Unnamed camera'}
+        </Link>
+        <CameraStateBadge state={camera.state} />
+        <span className="ml-auto">
+          <SubjectHealth subjectId={deviceSubjectId(camera.id)} />
+        </span>
+      </StreamCardTitle>
+      {camera.state !== 'enabled' && <StreamCardNote>{cameraStateDetailsOf(camera.state).description}</StreamCardNote>}
+      {stream ? (
+        <StreamBody stream={stream} />
+      ) : (
+        <StreamCardNote>It has no stream: add one on its page.</StreamCardNote>
+      )}
+    </StreamCard>
+  );
+};
+
+interface PublishedItemProps {
+  stream: PageStream;
+}
+
+/** A published stream's card, opening its page. */
+const PublishedItem: FC<PublishedItemProps> = ({ stream }) => {
+  return (
+    <StreamCard>
+      <StreamCardTitle className="flex min-w-0 items-center gap-2">
+        {stream.code && <StreamCode>{stream.code}</StreamCode>}
+        <Link
+          to={`../streams/${stream.id}`}
+          relative="path"
+          className="truncate hover:underline hover:underline-offset-4"
+        >
+          {stream.name}
+        </Link>
+      </StreamCardTitle>
+      <StreamBody stream={stream} />
+    </StreamCard>
   );
 };

@@ -53,6 +53,12 @@ export type WatchConnect = {
     protocol: 'moq';
 };
 
+export type RelayPage = {
+    exposureId: string;
+    format: 'srt-live-server';
+    url: string;
+};
+
 export type PreviewConnect = {
     id: string;
     outputId: string;
@@ -92,6 +98,28 @@ export type DeviceConfiguration = {
     relays?: {
         stats: Array<StatsConnect>;
         watched: Array<WatchedExposure>;
+        pages?: Array<RelayPage>;
+    };
+    chat?: {
+        standard: Array<{
+            name: 'slots' | 'ptzhome' | 'ptzload' | 'ptzlist' | 'ptzpan' | 'ptztilt' | 'ptzzoom' | 'ptzset' | 'ptzseta' | 'ptzmove' | 'ptzcenter' | 'ptzfocusa' | 'swap' | 'scenecams' | 'takeover' | 'livecams' | 'mute' | 'unmute' | 'setvolume' | 'getvolume' | 'resetvolume';
+            words: Array<string>;
+            audience: 'broadcaster' | 'everyone' | 'subscriber' | 'vip' | 'moderator';
+            cooldownSeconds: number;
+            target: 'camera' | 'show';
+        }>;
+        organisationId: string;
+        channels: Array<{
+            channelId: string;
+            platform: 'twitch';
+            login: string;
+        }>;
+        commands: Array<{
+            id: string;
+            name: string;
+            audience: 'broadcaster' | 'everyone' | 'subscriber' | 'vip' | 'moderator';
+            cooldownSeconds: number;
+        }>;
     };
     cameras?: {
         cameras: Array<{
@@ -154,20 +182,6 @@ export type DeviceConfiguration = {
                 [key: string]: unknown;
             };
         };
-    };
-    chat?: {
-        organisationId: string;
-        channels: Array<{
-            channelId: string;
-            platform: 'twitch';
-            login: string;
-        }>;
-        commands: Array<{
-            id: string;
-            name: string;
-            audience: 'broadcaster' | 'everyone' | 'subscriber' | 'vip' | 'moderator';
-            cooldownSeconds: number;
-        }>;
     };
     peers: Array<{
         endpointId: string;

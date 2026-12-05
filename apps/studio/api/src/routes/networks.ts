@@ -1,3 +1,4 @@
+import { createNetworkWithGateway } from '../services/defaults.ts';
 import { Hono } from 'hono';
 import { describeRoute } from 'hono-openapi';
 import { z } from 'zod';
@@ -7,7 +8,6 @@ import { requirePrincipal } from '../middleware/principal.ts';
 import { audited } from '../audit/audit.ts';
 import {
   activateAgent,
-  createNetwork,
   deleteNetwork,
   getNetwork,
   listNetworks,
@@ -67,7 +67,8 @@ export default new Hono()
       operationId: 'organisations.networks.create',
       ...operationVersion(1),
       summary: 'Create a network',
-      description: 'Administrators only.',
+      description:
+        'Administrators only. A network comes with its gateway on site, which its active agent serves streams from: an ordinary gateway, renamed or removed like any other.',
       responses: {
         201: { description: 'The new network' },
         400: invalidRequest,
@@ -85,7 +86,7 @@ export default new Hono()
       const { id } = c.req.valid('param');
       const body = c.req.valid('json');
       const row = await transaction(async () => {
-        const network = await createNetwork(id, body);
+        const network = await createNetworkWithGateway(id, body.name);
         const created = await getNetwork(id, network.id);
         return created!;
       });

@@ -40,11 +40,11 @@ export class PostgresBouncer extends pulumi.CustomResource {
      */
     declare public readonly bouncerSize: pulumi.Output<string>;
     /**
-     * Branch name from <span pulumi-lang-nodejs="`listBranches`" pulumi-lang-dotnet="`ListBranches`" pulumi-lang-go="`listBranches`" pulumi-lang-python="`list_branches`" pulumi-lang-yaml="`listBranches`" pulumi-lang-java="`listBranches`">`list_branches`</span>. Example: <span pulumi-lang-nodejs="`main`" pulumi-lang-dotnet="`Main`" pulumi-lang-go="`main`" pulumi-lang-python="`main`" pulumi-lang-yaml="`main`" pulumi-lang-java="`main`">`main`</span>.
+     * Branch name from <span pulumi-lang-nodejs="`listBranches`" pulumi-lang-dotnet="`ListBranches`" pulumi-lang-go="`listBranches`" pulumi-lang-python="`list_branches`" pulumi-lang-yaml="`listBranches`" pulumi-lang-java="`listBranches`" pulumi-lang-hcl="`list_branches`">`listBranches`</span>. Example: <span pulumi-lang-nodejs="`main`" pulumi-lang-dotnet="`Main`" pulumi-lang-go="`main`" pulumi-lang-python="`main`" pulumi-lang-yaml="`main`" pulumi-lang-java="`main`" pulumi-lang-hcl="`main`">`main`</span>.
      */
     declare public readonly branch: pulumi.Output<string>;
     /**
-     * Database name slug from <span pulumi-lang-nodejs="`listDatabases`" pulumi-lang-dotnet="`ListDatabases`" pulumi-lang-go="`listDatabases`" pulumi-lang-python="`list_databases`" pulumi-lang-yaml="`listDatabases`" pulumi-lang-java="`listDatabases`">`list_databases`</span>. Example: `app-db`.
+     * Database name slug from <span pulumi-lang-nodejs="`listDatabases`" pulumi-lang-dotnet="`ListDatabases`" pulumi-lang-go="`listDatabases`" pulumi-lang-python="`list_databases`" pulumi-lang-yaml="`listDatabases`" pulumi-lang-java="`listDatabases`" pulumi-lang-hcl="`list_databases`">`listDatabases`</span>. Example: `app-db`.
      */
     declare public readonly database: pulumi.Output<string>;
     /**
@@ -52,11 +52,11 @@ export class PostgresBouncer extends pulumi.CustomResource {
      */
     declare public readonly name: pulumi.Output<string>;
     /**
-     * Organization name slug from <span pulumi-lang-nodejs="`listOrganizations`" pulumi-lang-dotnet="`ListOrganizations`" pulumi-lang-go="`listOrganizations`" pulumi-lang-python="`list_organizations`" pulumi-lang-yaml="`listOrganizations`" pulumi-lang-java="`listOrganizations`">`list_organizations`</span>. Example: <span pulumi-lang-nodejs="`acme`" pulumi-lang-dotnet="`Acme`" pulumi-lang-go="`acme`" pulumi-lang-python="`acme`" pulumi-lang-yaml="`acme`" pulumi-lang-java="`acme`">`acme`</span>.
+     * Organization name slug from <span pulumi-lang-nodejs="`listOrganizations`" pulumi-lang-dotnet="`ListOrganizations`" pulumi-lang-go="`listOrganizations`" pulumi-lang-python="`list_organizations`" pulumi-lang-yaml="`listOrganizations`" pulumi-lang-java="`listOrganizations`" pulumi-lang-hcl="`list_organizations`">`listOrganizations`</span>. Example: <span pulumi-lang-nodejs="`acme`" pulumi-lang-dotnet="`Acme`" pulumi-lang-go="`acme`" pulumi-lang-python="`acme`" pulumi-lang-yaml="`acme`" pulumi-lang-java="`acme`" pulumi-lang-hcl="`acme`">`acme`</span>.
      */
     declare public readonly organization: pulumi.Output<string>;
     /**
-     * PgBouncer parameter overrides, nested by namespace, e.g. { pgbouncer = {<span pulumi-lang-nodejs=" defaultPoolSize " pulumi-lang-dotnet=" DefaultPoolSize " pulumi-lang-go=" defaultPoolSize " pulumi-lang-python=" default_pool_size " pulumi-lang-yaml=" defaultPoolSize " pulumi-lang-java=" defaultPoolSize "> default_pool_size </span>= "100" } }. Omitted parameters are reset to their defaults.
+     * PgBouncer parameter overrides, nested by namespace, e.g. { pgbouncer = {<span pulumi-lang-nodejs=" defaultPoolSize " pulumi-lang-dotnet=" DefaultPoolSize " pulumi-lang-go=" defaultPoolSize " pulumi-lang-python=" default_pool_size " pulumi-lang-yaml=" defaultPoolSize " pulumi-lang-java=" defaultPoolSize " pulumi-lang-hcl=" default_pool_size "> defaultPoolSize </span>= "100" } }. Omitted parameters are reset to their defaults.
      */
     declare public readonly parameters: pulumi.Output<{[key: string]: {[key: string]: string}}>;
     /**
@@ -64,7 +64,7 @@ export class PostgresBouncer extends pulumi.CustomResource {
      */
     declare public readonly replicasPerCell: pulumi.Output<number>;
     /**
-     * The servers the bouncer routes connections to: <span pulumi-lang-nodejs="`primary`" pulumi-lang-dotnet="`Primary`" pulumi-lang-go="`primary`" pulumi-lang-python="`primary`" pulumi-lang-yaml="`primary`" pulumi-lang-java="`primary`">`primary`</span>, <span pulumi-lang-nodejs="`replica`" pulumi-lang-dotnet="`Replica`" pulumi-lang-go="`replica`" pulumi-lang-python="`replica`" pulumi-lang-yaml="`replica`" pulumi-lang-java="`replica`">`replica`</span>, or <span pulumi-lang-nodejs="`replicaAzAffinity`" pulumi-lang-dotnet="`ReplicaAzAffinity`" pulumi-lang-go="`replicaAzAffinity`" pulumi-lang-python="`replica_az_affinity`" pulumi-lang-yaml="`replicaAzAffinity`" pulumi-lang-java="`replicaAzAffinity`">`replica_az_affinity`</span> (replicas in the same availability zone as the bouncer). must be one of ["primary", "replica", <span pulumi-lang-nodejs=""replicaAzAffinity"" pulumi-lang-dotnet=""ReplicaAzAffinity"" pulumi-lang-go=""replicaAzAffinity"" pulumi-lang-python=""replica_az_affinity"" pulumi-lang-yaml=""replicaAzAffinity"" pulumi-lang-java=""replicaAzAffinity"">"replica_az_affinity"</span>]; Requires replacement if changed.
+     * The servers the bouncer routes connections to: <span pulumi-lang-nodejs="`primary`" pulumi-lang-dotnet="`Primary`" pulumi-lang-go="`primary`" pulumi-lang-python="`primary`" pulumi-lang-yaml="`primary`" pulumi-lang-java="`primary`" pulumi-lang-hcl="`primary`">`primary`</span>, <span pulumi-lang-nodejs="`replica`" pulumi-lang-dotnet="`Replica`" pulumi-lang-go="`replica`" pulumi-lang-python="`replica`" pulumi-lang-yaml="`replica`" pulumi-lang-java="`replica`" pulumi-lang-hcl="`replica`">`replica`</span>, or <span pulumi-lang-nodejs="`replicaAzAffinity`" pulumi-lang-dotnet="`ReplicaAzAffinity`" pulumi-lang-go="`replicaAzAffinity`" pulumi-lang-python="`replica_az_affinity`" pulumi-lang-yaml="`replicaAzAffinity`" pulumi-lang-java="`replicaAzAffinity`" pulumi-lang-hcl="`replica_az_affinity`">`replicaAzAffinity`</span> (replicas in the same availability zone as the bouncer). must be one of ["primary", "replica", <span pulumi-lang-nodejs=""replicaAzAffinity"" pulumi-lang-dotnet=""ReplicaAzAffinity"" pulumi-lang-go=""replicaAzAffinity"" pulumi-lang-python=""replica_az_affinity"" pulumi-lang-yaml=""replicaAzAffinity"" pulumi-lang-java=""replicaAzAffinity"" pulumi-lang-hcl=""replica_az_affinity"">"replicaAzAffinity"</span>]; Requires replacement if changed.
      */
     declare public readonly target: pulumi.Output<string>;
 
@@ -126,11 +126,11 @@ export interface PostgresBouncerState {
      */
     bouncerSize?: pulumi.Input<string | undefined>;
     /**
-     * Branch name from <span pulumi-lang-nodejs="`listBranches`" pulumi-lang-dotnet="`ListBranches`" pulumi-lang-go="`listBranches`" pulumi-lang-python="`list_branches`" pulumi-lang-yaml="`listBranches`" pulumi-lang-java="`listBranches`">`list_branches`</span>. Example: <span pulumi-lang-nodejs="`main`" pulumi-lang-dotnet="`Main`" pulumi-lang-go="`main`" pulumi-lang-python="`main`" pulumi-lang-yaml="`main`" pulumi-lang-java="`main`">`main`</span>.
+     * Branch name from <span pulumi-lang-nodejs="`listBranches`" pulumi-lang-dotnet="`ListBranches`" pulumi-lang-go="`listBranches`" pulumi-lang-python="`list_branches`" pulumi-lang-yaml="`listBranches`" pulumi-lang-java="`listBranches`" pulumi-lang-hcl="`list_branches`">`listBranches`</span>. Example: <span pulumi-lang-nodejs="`main`" pulumi-lang-dotnet="`Main`" pulumi-lang-go="`main`" pulumi-lang-python="`main`" pulumi-lang-yaml="`main`" pulumi-lang-java="`main`" pulumi-lang-hcl="`main`">`main`</span>.
      */
     branch?: pulumi.Input<string | undefined>;
     /**
-     * Database name slug from <span pulumi-lang-nodejs="`listDatabases`" pulumi-lang-dotnet="`ListDatabases`" pulumi-lang-go="`listDatabases`" pulumi-lang-python="`list_databases`" pulumi-lang-yaml="`listDatabases`" pulumi-lang-java="`listDatabases`">`list_databases`</span>. Example: `app-db`.
+     * Database name slug from <span pulumi-lang-nodejs="`listDatabases`" pulumi-lang-dotnet="`ListDatabases`" pulumi-lang-go="`listDatabases`" pulumi-lang-python="`list_databases`" pulumi-lang-yaml="`listDatabases`" pulumi-lang-java="`listDatabases`" pulumi-lang-hcl="`list_databases`">`listDatabases`</span>. Example: `app-db`.
      */
     database?: pulumi.Input<string | undefined>;
     /**
@@ -138,11 +138,11 @@ export interface PostgresBouncerState {
      */
     name?: pulumi.Input<string | undefined>;
     /**
-     * Organization name slug from <span pulumi-lang-nodejs="`listOrganizations`" pulumi-lang-dotnet="`ListOrganizations`" pulumi-lang-go="`listOrganizations`" pulumi-lang-python="`list_organizations`" pulumi-lang-yaml="`listOrganizations`" pulumi-lang-java="`listOrganizations`">`list_organizations`</span>. Example: <span pulumi-lang-nodejs="`acme`" pulumi-lang-dotnet="`Acme`" pulumi-lang-go="`acme`" pulumi-lang-python="`acme`" pulumi-lang-yaml="`acme`" pulumi-lang-java="`acme`">`acme`</span>.
+     * Organization name slug from <span pulumi-lang-nodejs="`listOrganizations`" pulumi-lang-dotnet="`ListOrganizations`" pulumi-lang-go="`listOrganizations`" pulumi-lang-python="`list_organizations`" pulumi-lang-yaml="`listOrganizations`" pulumi-lang-java="`listOrganizations`" pulumi-lang-hcl="`list_organizations`">`listOrganizations`</span>. Example: <span pulumi-lang-nodejs="`acme`" pulumi-lang-dotnet="`Acme`" pulumi-lang-go="`acme`" pulumi-lang-python="`acme`" pulumi-lang-yaml="`acme`" pulumi-lang-java="`acme`" pulumi-lang-hcl="`acme`">`acme`</span>.
      */
     organization?: pulumi.Input<string | undefined>;
     /**
-     * PgBouncer parameter overrides, nested by namespace, e.g. { pgbouncer = {<span pulumi-lang-nodejs=" defaultPoolSize " pulumi-lang-dotnet=" DefaultPoolSize " pulumi-lang-go=" defaultPoolSize " pulumi-lang-python=" default_pool_size " pulumi-lang-yaml=" defaultPoolSize " pulumi-lang-java=" defaultPoolSize "> default_pool_size </span>= "100" } }. Omitted parameters are reset to their defaults.
+     * PgBouncer parameter overrides, nested by namespace, e.g. { pgbouncer = {<span pulumi-lang-nodejs=" defaultPoolSize " pulumi-lang-dotnet=" DefaultPoolSize " pulumi-lang-go=" defaultPoolSize " pulumi-lang-python=" default_pool_size " pulumi-lang-yaml=" defaultPoolSize " pulumi-lang-java=" defaultPoolSize " pulumi-lang-hcl=" default_pool_size "> defaultPoolSize </span>= "100" } }. Omitted parameters are reset to their defaults.
      */
     parameters?: pulumi.Input<{[key: string]: pulumi.Input<{[key: string]: pulumi.Input<string>}>} | undefined>;
     /**
@@ -150,7 +150,7 @@ export interface PostgresBouncerState {
      */
     replicasPerCell?: pulumi.Input<number | undefined>;
     /**
-     * The servers the bouncer routes connections to: <span pulumi-lang-nodejs="`primary`" pulumi-lang-dotnet="`Primary`" pulumi-lang-go="`primary`" pulumi-lang-python="`primary`" pulumi-lang-yaml="`primary`" pulumi-lang-java="`primary`">`primary`</span>, <span pulumi-lang-nodejs="`replica`" pulumi-lang-dotnet="`Replica`" pulumi-lang-go="`replica`" pulumi-lang-python="`replica`" pulumi-lang-yaml="`replica`" pulumi-lang-java="`replica`">`replica`</span>, or <span pulumi-lang-nodejs="`replicaAzAffinity`" pulumi-lang-dotnet="`ReplicaAzAffinity`" pulumi-lang-go="`replicaAzAffinity`" pulumi-lang-python="`replica_az_affinity`" pulumi-lang-yaml="`replicaAzAffinity`" pulumi-lang-java="`replicaAzAffinity`">`replica_az_affinity`</span> (replicas in the same availability zone as the bouncer). must be one of ["primary", "replica", <span pulumi-lang-nodejs=""replicaAzAffinity"" pulumi-lang-dotnet=""ReplicaAzAffinity"" pulumi-lang-go=""replicaAzAffinity"" pulumi-lang-python=""replica_az_affinity"" pulumi-lang-yaml=""replicaAzAffinity"" pulumi-lang-java=""replicaAzAffinity"">"replica_az_affinity"</span>]; Requires replacement if changed.
+     * The servers the bouncer routes connections to: <span pulumi-lang-nodejs="`primary`" pulumi-lang-dotnet="`Primary`" pulumi-lang-go="`primary`" pulumi-lang-python="`primary`" pulumi-lang-yaml="`primary`" pulumi-lang-java="`primary`" pulumi-lang-hcl="`primary`">`primary`</span>, <span pulumi-lang-nodejs="`replica`" pulumi-lang-dotnet="`Replica`" pulumi-lang-go="`replica`" pulumi-lang-python="`replica`" pulumi-lang-yaml="`replica`" pulumi-lang-java="`replica`" pulumi-lang-hcl="`replica`">`replica`</span>, or <span pulumi-lang-nodejs="`replicaAzAffinity`" pulumi-lang-dotnet="`ReplicaAzAffinity`" pulumi-lang-go="`replicaAzAffinity`" pulumi-lang-python="`replica_az_affinity`" pulumi-lang-yaml="`replicaAzAffinity`" pulumi-lang-java="`replicaAzAffinity`" pulumi-lang-hcl="`replica_az_affinity`">`replicaAzAffinity`</span> (replicas in the same availability zone as the bouncer). must be one of ["primary", "replica", <span pulumi-lang-nodejs=""replicaAzAffinity"" pulumi-lang-dotnet=""ReplicaAzAffinity"" pulumi-lang-go=""replicaAzAffinity"" pulumi-lang-python=""replica_az_affinity"" pulumi-lang-yaml=""replicaAzAffinity"" pulumi-lang-java=""replicaAzAffinity"" pulumi-lang-hcl=""replica_az_affinity"">"replicaAzAffinity"</span>]; Requires replacement if changed.
      */
     target?: pulumi.Input<string | undefined>;
 }
@@ -164,11 +164,11 @@ export interface PostgresBouncerArgs {
      */
     bouncerSize?: pulumi.Input<string | undefined>;
     /**
-     * Branch name from <span pulumi-lang-nodejs="`listBranches`" pulumi-lang-dotnet="`ListBranches`" pulumi-lang-go="`listBranches`" pulumi-lang-python="`list_branches`" pulumi-lang-yaml="`listBranches`" pulumi-lang-java="`listBranches`">`list_branches`</span>. Example: <span pulumi-lang-nodejs="`main`" pulumi-lang-dotnet="`Main`" pulumi-lang-go="`main`" pulumi-lang-python="`main`" pulumi-lang-yaml="`main`" pulumi-lang-java="`main`">`main`</span>.
+     * Branch name from <span pulumi-lang-nodejs="`listBranches`" pulumi-lang-dotnet="`ListBranches`" pulumi-lang-go="`listBranches`" pulumi-lang-python="`list_branches`" pulumi-lang-yaml="`listBranches`" pulumi-lang-java="`listBranches`" pulumi-lang-hcl="`list_branches`">`listBranches`</span>. Example: <span pulumi-lang-nodejs="`main`" pulumi-lang-dotnet="`Main`" pulumi-lang-go="`main`" pulumi-lang-python="`main`" pulumi-lang-yaml="`main`" pulumi-lang-java="`main`" pulumi-lang-hcl="`main`">`main`</span>.
      */
     branch: pulumi.Input<string>;
     /**
-     * Database name slug from <span pulumi-lang-nodejs="`listDatabases`" pulumi-lang-dotnet="`ListDatabases`" pulumi-lang-go="`listDatabases`" pulumi-lang-python="`list_databases`" pulumi-lang-yaml="`listDatabases`" pulumi-lang-java="`listDatabases`">`list_databases`</span>. Example: `app-db`.
+     * Database name slug from <span pulumi-lang-nodejs="`listDatabases`" pulumi-lang-dotnet="`ListDatabases`" pulumi-lang-go="`listDatabases`" pulumi-lang-python="`list_databases`" pulumi-lang-yaml="`listDatabases`" pulumi-lang-java="`listDatabases`" pulumi-lang-hcl="`list_databases`">`listDatabases`</span>. Example: `app-db`.
      */
     database: pulumi.Input<string>;
     /**
@@ -176,11 +176,11 @@ export interface PostgresBouncerArgs {
      */
     name?: pulumi.Input<string | undefined>;
     /**
-     * Organization name slug from <span pulumi-lang-nodejs="`listOrganizations`" pulumi-lang-dotnet="`ListOrganizations`" pulumi-lang-go="`listOrganizations`" pulumi-lang-python="`list_organizations`" pulumi-lang-yaml="`listOrganizations`" pulumi-lang-java="`listOrganizations`">`list_organizations`</span>. Example: <span pulumi-lang-nodejs="`acme`" pulumi-lang-dotnet="`Acme`" pulumi-lang-go="`acme`" pulumi-lang-python="`acme`" pulumi-lang-yaml="`acme`" pulumi-lang-java="`acme`">`acme`</span>.
+     * Organization name slug from <span pulumi-lang-nodejs="`listOrganizations`" pulumi-lang-dotnet="`ListOrganizations`" pulumi-lang-go="`listOrganizations`" pulumi-lang-python="`list_organizations`" pulumi-lang-yaml="`listOrganizations`" pulumi-lang-java="`listOrganizations`" pulumi-lang-hcl="`list_organizations`">`listOrganizations`</span>. Example: <span pulumi-lang-nodejs="`acme`" pulumi-lang-dotnet="`Acme`" pulumi-lang-go="`acme`" pulumi-lang-python="`acme`" pulumi-lang-yaml="`acme`" pulumi-lang-java="`acme`" pulumi-lang-hcl="`acme`">`acme`</span>.
      */
     organization: pulumi.Input<string>;
     /**
-     * PgBouncer parameter overrides, nested by namespace, e.g. { pgbouncer = {<span pulumi-lang-nodejs=" defaultPoolSize " pulumi-lang-dotnet=" DefaultPoolSize " pulumi-lang-go=" defaultPoolSize " pulumi-lang-python=" default_pool_size " pulumi-lang-yaml=" defaultPoolSize " pulumi-lang-java=" defaultPoolSize "> default_pool_size </span>= "100" } }. Omitted parameters are reset to their defaults.
+     * PgBouncer parameter overrides, nested by namespace, e.g. { pgbouncer = {<span pulumi-lang-nodejs=" defaultPoolSize " pulumi-lang-dotnet=" DefaultPoolSize " pulumi-lang-go=" defaultPoolSize " pulumi-lang-python=" default_pool_size " pulumi-lang-yaml=" defaultPoolSize " pulumi-lang-java=" defaultPoolSize " pulumi-lang-hcl=" default_pool_size "> defaultPoolSize </span>= "100" } }. Omitted parameters are reset to their defaults.
      */
     parameters?: pulumi.Input<{[key: string]: pulumi.Input<{[key: string]: pulumi.Input<string>}>} | undefined>;
     /**
@@ -188,7 +188,7 @@ export interface PostgresBouncerArgs {
      */
     replicasPerCell?: pulumi.Input<number | undefined>;
     /**
-     * The servers the bouncer routes connections to: <span pulumi-lang-nodejs="`primary`" pulumi-lang-dotnet="`Primary`" pulumi-lang-go="`primary`" pulumi-lang-python="`primary`" pulumi-lang-yaml="`primary`" pulumi-lang-java="`primary`">`primary`</span>, <span pulumi-lang-nodejs="`replica`" pulumi-lang-dotnet="`Replica`" pulumi-lang-go="`replica`" pulumi-lang-python="`replica`" pulumi-lang-yaml="`replica`" pulumi-lang-java="`replica`">`replica`</span>, or <span pulumi-lang-nodejs="`replicaAzAffinity`" pulumi-lang-dotnet="`ReplicaAzAffinity`" pulumi-lang-go="`replicaAzAffinity`" pulumi-lang-python="`replica_az_affinity`" pulumi-lang-yaml="`replicaAzAffinity`" pulumi-lang-java="`replicaAzAffinity`">`replica_az_affinity`</span> (replicas in the same availability zone as the bouncer). must be one of ["primary", "replica", <span pulumi-lang-nodejs=""replicaAzAffinity"" pulumi-lang-dotnet=""ReplicaAzAffinity"" pulumi-lang-go=""replicaAzAffinity"" pulumi-lang-python=""replica_az_affinity"" pulumi-lang-yaml=""replicaAzAffinity"" pulumi-lang-java=""replicaAzAffinity"">"replica_az_affinity"</span>]; Requires replacement if changed.
+     * The servers the bouncer routes connections to: <span pulumi-lang-nodejs="`primary`" pulumi-lang-dotnet="`Primary`" pulumi-lang-go="`primary`" pulumi-lang-python="`primary`" pulumi-lang-yaml="`primary`" pulumi-lang-java="`primary`" pulumi-lang-hcl="`primary`">`primary`</span>, <span pulumi-lang-nodejs="`replica`" pulumi-lang-dotnet="`Replica`" pulumi-lang-go="`replica`" pulumi-lang-python="`replica`" pulumi-lang-yaml="`replica`" pulumi-lang-java="`replica`" pulumi-lang-hcl="`replica`">`replica`</span>, or <span pulumi-lang-nodejs="`replicaAzAffinity`" pulumi-lang-dotnet="`ReplicaAzAffinity`" pulumi-lang-go="`replicaAzAffinity`" pulumi-lang-python="`replica_az_affinity`" pulumi-lang-yaml="`replicaAzAffinity`" pulumi-lang-java="`replicaAzAffinity`" pulumi-lang-hcl="`replica_az_affinity`">`replicaAzAffinity`</span> (replicas in the same availability zone as the bouncer). must be one of ["primary", "replica", <span pulumi-lang-nodejs=""replicaAzAffinity"" pulumi-lang-dotnet=""ReplicaAzAffinity"" pulumi-lang-go=""replicaAzAffinity"" pulumi-lang-python=""replica_az_affinity"" pulumi-lang-yaml=""replicaAzAffinity"" pulumi-lang-java=""replicaAzAffinity"" pulumi-lang-hcl=""replica_az_affinity"">"replicaAzAffinity"</span>]; Requires replacement if changed.
      */
     target?: pulumi.Input<string | undefined>;
 }

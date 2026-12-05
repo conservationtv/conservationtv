@@ -28,7 +28,7 @@ export const cameraListQueryOptions = (organisationId: string) =>
     }
   });
 
-/** Add a camera: its device is made with it. Administrators only. */
+/** Add a camera: its device and its stream are made with it. Administrators only. */
 export function useCreateCamera(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -40,7 +40,8 @@ export function useCreateCamera(organisationId: string) {
     onSuccess: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: ['cameras', organisationId] }),
-        client.invalidateQueries({ queryKey: ['devices', organisationId] })
+        client.invalidateQueries({ queryKey: ['devices', organisationId] }),
+        client.invalidateQueries({ queryKey: ['streams', organisationId] })
       ])
   });
 }
@@ -61,7 +62,7 @@ export function useUpdateCamera(organisationId: string) {
   });
 }
 
-/** Remove a camera, and its device with it. Refused while a stream still uses it as its source. */
+/** Remove a camera, with its device and the streams that come from it. */
 export function useDeleteCamera(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -73,6 +74,7 @@ export function useDeleteCamera(organisationId: string) {
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ['cameras', organisationId] });
       void client.invalidateQueries({ queryKey: ['devices', organisationId] });
+      void client.invalidateQueries({ queryKey: ['streams', organisationId] });
     }
   });
 }

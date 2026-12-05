@@ -1,21 +1,29 @@
+import { isUrlProtocol } from '@conservationtv/protocols';
 import type { Client } from '@conservationtv/studio-sdk';
 import { getLogger } from '@logtape/logtape';
+import { PUBLISH_PROTOCOLS } from '../binaries/mediamtx.ts';
+import { pushDestination, type PushDestination } from '../mediamtx/push.ts';
 import { REPORT_INTERVAL_MS } from '../reporting/sampler.ts';
-import { type DeviceConfiguration, keepLeases, leased, withToken } from '../studio.ts';
+import { type AgentPublisher, type DeviceConfiguration, keepLeases, leased, withToken } from '../studio.ts';
 import type { MetricsSpec } from './metrics/runtime.ts';
 import type { RelayStatsSource, RelayTrafficSpec, WatchedBroadcast } from './relay-traffic/runtime.ts';
-import type { MoqPublisher } from './streams/config.ts';
+import { forwardPath } from './streams/builders/forwards.ts';
+import type { MediamtxForward, MoqPublisher } from './streams/config.ts';
+import { useMediamtxClient } from './streams/control.ts';
 import type { StreamsSpec } from './streams/runtime.ts';
 
 // The gateway's keys, from the configuration's `mediamtx` and `relays` sections (system/configuration.ts):
 //
 //   streams       the gateway it runs, whose endpoints it registers while it serves, the paths it names, as they are,
 //                 the certificate it names for the gateway's hostname, and each publisher it names, with where to
-//                 publish from `organisations.streams.exposures.connect`;
-//   metrics       what each path delivers;
+//                 publish from `organisations.streams.exposures.connect`, asked with every protocol the agent can send
+//                 (`PUBLISH_PROTOCOLS`): a MoQ publisher, run by the moq CLI, for `moq`, and for any protocol by URL a
+//                 forward, pushed by MediaMTX itself (`forwards`);
+//   metrics       what each path delivers, a forward's path for its exposure;
 //   relayTraffic  from `relays`: where to read the relays' stats of what they carry from
 //                 `organisations.gateways.stats.connect`, each exposure the agent covers by the path its broadcast is
-//                 at, without the URL or its token, and each it covers but does not publish, to watch on the relay.
+//                 at, without the URL or its token, each it covers but does not publish, to watch on the relay, and
+//                 each it covers on a relay that answers with a stats page, with the page to poll.
 //
 // The studio API has every exposure of the organisation on such a relay covered by exactly one agent: the one that
 // publishes it, otherwise one it picks (docs/shows.md, Health and stats without an agent). An agent that runs no
@@ -27,6 +35,12 @@ import type { StreamsSpec } from './streams/runtime.ts';
 // the spec: the relays' traffic follows a renewed stats URL afresh, and has no rates for a sample or two after it, and
 // a renewed watch carries on with its new token (relay-traffic/runtime.ts). Leases for what the configuration no longer
 // names are forgotten with each pass.
+//
+// Where to push an exposure may last until it is replaced (no `expiresAt`), as a gateway's own stream key does. It is
+// kept until the configuration names another gateway for the exposure, or says its credentials changed (the
+// publisher's `credentials` revision), or until the push fails: when MediaMTX says its forward is in error, where to
+// push is asked for again, at once the first time and then less and less often while it keeps failing. The agent
+// times no lease out itself.
 
 const logger = getLogger(['agent', 'studio']);
 
@@ -43,7 +57,22 @@ export interface GatewaySpecs {
 }
 
 /** The connection details `connect` returns, whichever protocol. */
-type Connection = Exclude<Awaited<ReturnType<Client['organisations']['streams']['exposures']['connect']['v2']>>, Error>;
+type Connection = Exclude<Awaited<ReturnType<Client['organisations']['streams']['exposures']['connect']['v3']>>, Error>;
+
+/** What a lease to publish was asked for: the gateway, and the revision of what admits the exposure. */
+interface AskedFor {
+  gatewayId: string;
+  credentials: string;
+}
+
+/** Where to publish an exposure, kept with what it was asked for. */
+export type PublishLease = Connection & AskedFor;
+
+/** A push that keeps failing: how many times in a row, and when where to push is asked for again. */
+interface PushRetry {
+  failures: number;
+  retryAt: number;
+}
 
 /** Where `stats.connect` says to read a gateway's traffic stats. */
 type StatsConnection = Exclude<
@@ -57,7 +86,9 @@ type StatsConnection = Exclude<
  * stats, by the gateway's ID.
  */
 export interface GatewayLeases {
-  publish: Map<string, Connection>;
+  publish: Map<string, PublishLease>;
+  /** Each exposure whose push is failing, by its ID. */
+  retries: Map<string, PushRetry>;
   watch: Map<string, Connection>;
   stats: Map<string, StatsConnection>;
 }
@@ -71,32 +102,76 @@ export async function gatewaySpecs(
   studio: Client,
   leases: GatewayLeases
 ): Promise<GatewaySpecs> {
-  keepLeases(
-    leases.publish,
-    mediamtx.publishers.map(({ connect }) => connect.exposureId)
-  );
+  const named = mediamtx.publishers.map(({ connect }) => connect.exposureId);
+  keepLeases(leases.publish, named);
+  keepLeases(leases.retries, named);
   const publishers: MoqPublisher[] = [];
-  for (const { exposureId, connect: ask, path } of mediamtx.publishers) {
+  const forwards: MediamtxForward[] = [];
+  for (const publisher of mediamtx.publishers) {
+    const { exposureId, path } = publisher;
     // One whose credentials cannot be had is left out, and tried again next time.
     try {
-      const connect = await publishTarget(studio, leases.publish, ask);
-      publishers.push({ exposureId, ...connect, path });
+      await forgetFailedPush(leases, exposureId);
+      const connection = await publishLease(studio, leases.publish, publisher);
+      if ('relay' in connection) publishers.push({ exposureId, path, ...moqTarget(connection) });
+      else forwards.push({ exposureId, path, ...pushTarget(exposureId, connection) });
     } catch (error) {
       logger.error('Publisher {exposureId} is unavailable: {error}', { exposureId, error });
     }
   }
   const { gatewayId, auth, tls, paths } = mediamtx;
   const previews = mediamtx.previews ?? [];
-  const streams: StreamsSpec = { gatewayId, paths, previews, auth, tls, publishers };
-  const attributions = paths.map(({ name, exposureId }) => ({ name, exposureId }));
+  const streams: StreamsSpec = { gatewayId, paths, previews, auth, tls, publishers, forwards };
+  // A forward's own path is its exposure's, so whether it is pulling what it pushes is reported about the exposure.
+  const forwarded = forwards.map(({ exposureId }) => ({ name: forwardPath(exposureId), exposureId }));
+  const attributions = [...paths.map(({ name, exposureId }) => ({ name, exposureId })), ...forwarded];
   const metrics: MetricsSpec = { intervalMs: REPORT_INTERVAL_MS, paths: attributions };
   return { streams, metrics };
+}
+
+/** How long after a push failed where to push it is asked for again, after the first time: doubling to a cap. */
+const PUSH_RETRY_MS = 30_000;
+const PUSH_RETRY_CAP_MS = 10 * 60_000;
+
+/** How long MediaMTX may take to say how a forward is doing. */
+const FORWARD_STATE_TIMEOUT_MS = 2_000;
+
+/** How the exposure's forward is doing, as MediaMTX says: none while it has no forward, or does not answer. */
+async function forwardState(exposureId: string): Promise<string | undefined> {
+  const api = useMediamtxClient();
+  const signal = AbortSignal.timeout(FORWARD_STATE_TIMEOUT_MS);
+  const answer = await api.pathsForwardDestsList({ path: forwardPath(exposureId) }, { signal }).catch(() => undefined);
+  const items = answer?.data?.items ?? [];
+  if (items.some(item => item.state === 'error')) return 'error';
+  return items[0]?.state;
+}
+
+/**
+ * Forgets where the exposure is pushed to when MediaMTX says its forward is in error, so it is asked for again: at
+ * once the first time, then after a wait that doubles while it keeps failing. A forward that is forwarding has
+ * recovered. Only for a push: a MoQ publisher is the moq CLI's, which MediaMTX restarts itself.
+ */
+async function forgetFailedPush(leases: GatewayLeases, exposureId: string): Promise<void> {
+  const kept = leases.publish.get(exposureId);
+  if (kept === undefined || 'relay' in kept) return;
+  const state = await forwardState(exposureId);
+  if (state === 'forwarding') leases.retries.delete(exposureId);
+  if (state !== 'error') return;
+  const now = Date.now();
+  const retry = leases.retries.get(exposureId);
+  if (retry !== undefined && now < retry.retryAt) return;
+  const failures = (retry?.failures ?? 0) + 1;
+  const wait = Math.min(PUSH_RETRY_MS * 2 ** (failures - 1), PUSH_RETRY_CAP_MS);
+  leases.retries.set(exposureId, { failures, retryAt: now + wait });
+  leases.publish.delete(exposureId);
+  logger.warn('Pushing {exposureId} failed, so where to push it is asked for again', { exposureId, failures });
 }
 
 /**
  * The `relayTraffic` key's spec, of the `relays` section: the relays' stats to read, from `stats.connect`; each
  * exposure the agent covers by the path its broadcast is beneath on the relay, of those it publishes (`publishers`,
- * the `streams` spec's) and those it watches; and each it watches, with where to read it from `connect`. Absent
+ * the `streams` spec's) and those it watches; each it watches, with where to read it from `connect`; and each it
+ * covers on a relay that answers with a stats page, with the page, as the section gives it. Absent
  * without a section, or with nothing to read. With stats but no exposures, as when none's credentials could be had
  * this time, the relays are still followed: finalising would drop what is pending and the counters the next rates are
  * measured from, for exposures that are back with the next ask.
@@ -127,11 +202,17 @@ export async function relayTrafficSpec(
       logger.error('Watching {exposureId} on the relay is unavailable: {error}', { exposureId, error });
     }
   }
-  if (sources.length === 0 && watched.length === 0) return undefined;
+  // A page in a format this agent does not read is left out: nothing is reported about its exposure.
+  const read = (relays.pages ?? []).filter(page => page.format === PAGE_FORMAT);
+  const pages = read.map(({ exposureId, url }) => ({ exposureId, url }));
+  if (sources.length === 0 && watched.length === 0 && pages.length === 0) return undefined;
   const covered = [...publishers, ...watched];
   const exposures = covered.map(({ exposureId, connect }) => ({ exposureId, prefix: `${pathOf(connect)}/` }));
-  return { sources, exposures, watched };
+  return { sources, exposures, watched, pages };
 }
+
+/** The stats page format the agent reads: an SRT Live Server's (relay-traffic/pages.ts). */
+const PAGE_FORMAT = 'srt-live-server';
 
 /** Forgets the stats and watch leases of what the `relays` section, if any, no longer names. */
 function keepRelayLeases(relays: RelaysSection | undefined, leases: GatewayLeases): void {
@@ -153,9 +234,6 @@ function pathOf(url: string): string {
   return pathname.replace(/^\/+/, '').replace(/\/+$/, '');
 }
 
-/** The `connect` ask the configuration gives for where to publish an exposure. */
-type PublisherConnect = MediamtxSection['publishers'][number]['connect'];
-
 /** The `connect` ask the configuration gives for where to watch an exposure the agent covers but does not publish. */
 type WatchConnect = RelaysSection['watched'][number]['connect'];
 
@@ -173,18 +251,61 @@ async function watchTarget(studio: Client, connections: GatewayLeases['watch'], 
 }
 
 /**
- * Where to publish the exposure: the relay URL to dial at its path, carrying its token as `?jwt=`, which the relay
- * reads, and the broadcast under it, from the lease `connect` gives (studio.ts); throws if it refuses, or the exposure
- * is not published by MoQ.
+ * Where to publish the exposure, from the lease `connect` gives (studio.ts): asked with every protocol the agent can
+ * send (`PUBLISH_PROTOCOLS`), or, as an API from before version 5 says, the one it was told. A lease for another gateway,
+ * or from before the stream's credentials changed, is no use now. Throws if the API refuses.
  */
-async function publishTarget(studio: Client, connections: GatewayLeases['publish'], ask: PublisherConnect) {
-  // Version 1 for an API from before an exposure stopped naming its renditions, which answers the same but for those.
+async function publishLease(studio: Client, leases: GatewayLeases['publish'], publisher: AgentPublisher) {
+  const { exposureId, gatewayId, credentials, connect: ask } = publisher;
+  const kept = leases.get(exposureId);
+  if (kept !== undefined && (kept.gatewayId !== gatewayId || kept.credentials !== credentials))
+    leases.delete(exposureId);
+  return leased(leases, exposureId, async (): Promise<PublishLease | Error> => {
+    const answer = await askPublish(studio, ask);
+    return answer instanceof Error ? answer : { ...answer, gatewayId, credentials };
+  });
+}
+
+/**
+ * `connect`, at version 3 by the protocols the agent can send, where the API serves it; otherwise by the protocol the
+ * configuration named, MoQ, at version 2, or version 1 for an API from before an exposure stopped naming its
+ * renditions, which answers the same but for those.
+ */
+function askPublish(studio: Client, ask: AgentPublisher['connect']) {
   const { connect } = studio.organisations.streams.exposures;
-  const renew = () => (connect.version === 2 ? connect.v2(ask) : connect.v1(ask));
-  const connection = await leased(connections, ask.exposureId, renew);
-  if (!('relay' in connection)) throw new Error(`Exposure ${ask.exposureId} is not published by MoQ`);
+  const { protocol = 'moq', ...asked } = ask;
+  if (connect.version === 3) return connect.v3({ ...asked, protocols: [...PUBLISH_PROTOCOLS] });
+  return connect.version === 2 ? connect.v2({ ...asked, protocol }) : connect.v1({ ...asked, protocol });
+}
+
+/** What sets a MoQ connection apart: its relay. */
+interface Relayed {
+  relay: string;
+}
+
+/** A MoQ connection: the relay URL to dial at its path, carrying its token as `?jwt=`, which the relay reads. */
+type MoqConnection = Extract<Connection, Relayed>;
+
+/** A connection by URL. */
+type UrlConnection = Exclude<Connection, Relayed>;
+
+/** Where the moq CLI publishes: the relay URL at the exposure's path, carrying its token, and the broadcast under it. */
+function moqTarget(connection: MoqConnection) {
   const url = new URL(connection.path, connection.relay);
   return { connect: withToken(url, connection.token), broadcast: connection.broadcast };
+}
+
+/**
+ * Where MediaMTX pushes the exposure, as its `forward` names it (mediamtx/push.ts). Throws for a protocol the agent
+ * cannot push by, or a URL it cannot read, saying nothing of the URL: it is a secret.
+ */
+function pushTarget(exposureId: string, connection: UrlConnection): PushDestination {
+  const { protocol } = connection;
+  if (!isUrlProtocol(protocol) || !PUBLISH_PROTOCOLS.some(publishes => publishes === protocol)) {
+    throw new Error(`Exposure ${exposureId} is published by ${protocol}, which the agent cannot push by`);
+  }
+  if (!URL.canParse(connection.url)) throw new Error(`Exposure ${exposureId} is pushed to a URL that can't be read`);
+  return pushDestination(protocol, connection.url, connection.token);
 }
 
 /** The `stats.connect` ask the configuration gives for where to read a gateway's traffic stats. */

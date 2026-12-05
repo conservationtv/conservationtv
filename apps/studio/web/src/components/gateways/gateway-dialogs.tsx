@@ -26,8 +26,15 @@ import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from '@conservati
 
 import { FormError } from '@/components/common/form-error';
 import { NetworkOptions } from '@/components/devices/network-options';
-import { GATEWAY_PROTOCOLS, gatewayInputOf, type ListedGateway } from '@/components/gateways/gateways';
-import { GatewaySchema } from '@/forms/schemas';
+import {
+  EMPTY_RELAY,
+  GATEWAY_PROTOCOLS,
+  gatewayInputOf,
+  RELAY_FIELDS,
+  RELAY_REGISTERED,
+  type ListedGateway
+} from '@/components/gateways/gateways';
+import { GatewaySchema, RelayGatewaySchema } from '@/forms/schemas';
 import { SelectField } from '@/forms/select-field';
 import { TextField } from '@/forms/text-field';
 import { useDialog } from '@/hooks/use-dialog';
@@ -35,8 +42,8 @@ import { conflictAs } from '@/lib/conflict';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { useDeleteGateway, useUpdateGateway } from '@/queries/gateways';
 
-// Changing and removing the organisation's own gateways (adding one is its own route, gateway-new): MediaMTX servers its agents run. The built-in gateway
-// is never changed.
+// Changing and removing the organisation's own gateways (adding one is its own route, gateway-new and
+// gateway-new-relay): MediaMTX servers its agents run, and IRLrelays relays. The built-in gateway is never changed.
 
 export interface GatewayUrlFieldsProps {
   /** A field for each protocol. */
@@ -57,6 +64,25 @@ export const GatewayUrlFields: FC<GatewayUrlFieldsProps> = ({ children }) => {
   );
 };
 
+export interface RelayFieldsProps {
+  /** A field for each of what the relay's dashboard gives. */
+  children: ReactNode;
+}
+
+/** What a relay's dashboard gives, under what it is for. */
+export const RelayFields: FC<RelayFieldsProps> = ({ children }) => {
+  return (
+    <FieldSet>
+      <FieldLegend variant="label">From the relay’s dashboard</FieldLegend>
+      <FieldDescription>
+        Where a phone or encoder publishes to it, by each protocol you use (at least one), the OBS playback URL your
+        outputs read it from, and, for whether it is live, the private stats URL NOALBS reads.
+      </FieldDescription>
+      <div className="flex flex-col gap-4">{children}</div>
+    </FieldSet>
+  );
+};
+
 export interface GatewayDialogProps {
   gateway: ListedGateway;
 }
@@ -65,7 +91,10 @@ export interface EditGatewayDialogProps extends GatewayDialogProps {
   networks: Network[];
 }
 
-/** Renames the gateway, moves it, or changes its URL overrides; the form starts from what is stored each time. */
+/**
+ * Renames the gateway, moves it, or changes its URL overrides; the form starts from what is stored each time. Its kind
+ * is what it was made as.
+ */
 export const EditGatewayDialog: FC<EditGatewayDialogProps> = ({ gateway, networks }) => {
   const organisationId = useOrganisationId();
   const update = useUpdateGateway(organisationId);
@@ -91,13 +120,16 @@ export const EditGatewayDialog: FC<EditGatewayDialogProps> = ({ gateway, network
           </DialogHeader>
           <FieldGroup className="py-4">
             <form.Field name="name">{field => <TextField field={field} label="Name" autoComplete="off" />}</form.Field>
-            <form.Field name="networkId">
-              {field => (
-                <SelectField field={field} label="Network">
-                  <NetworkOptions networks={networks} />
-                </SelectField>
-              )}
-            </form.Field>
+            {/* Most organisations have one network, which the gateway is then on: there is nothing to choose. */}
+            {networks.length > 1 && (
+              <form.Field name="networkId">
+                {field => (
+                  <SelectField field={field} label="Network">
+                    <NetworkOptions networks={networks} />
+                  </SelectField>
+                )}
+              </form.Field>
+            )}
             <GatewayUrlFields>
               {GATEWAY_PROTOCOLS.map(({ protocol, label }) => (
                 <form.Field key={protocol} name={`urls.${protocol}`}>
@@ -106,6 +138,66 @@ export const EditGatewayDialog: FC<EditGatewayDialogProps> = ({ gateway, network
               ))}
             </GatewayUrlFields>
             <FormError error={update.error} />
+          </FieldGroup>
+          <DialogFooter>
+            <Button type="submit" loading={update.isPending}>
+              Save
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+/**
+ * Renames an IRLrelays relay and replaces what its dashboard gives, whole: none of it is ever read back, so the form
+ * starts empty but for its name, and every address is entered again. Another relay's addresses are refused while that
+ * relay is one of the organisation's gateways too, and it says so.
+ */
+export const EditRelayDialog: FC<GatewayDialogProps> = ({ gateway }) => {
+  const organisationId = useOrganisationId();
+  const update = useUpdateGateway(organisationId);
+  const form = useForm({
+    defaultValues: { ...EMPTY_RELAY, name: gateway.name },
+    validators: { onSubmit: RelayGatewaySchema },
+    onSubmit: ({ value }) => dialog.mutate({ gatewayId: gateway.id, ...RelayGatewaySchema.parse(value) })
+  });
+  const dialog = useDialog(update, { onOpen: () => form.reset() });
+  return (
+    <Dialog {...dialog.props}>
+      <DialogTrigger render={<Button variant="ghost" size="sm" />}>Edit</DialogTrigger>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
+        <form
+          onSubmit={event => {
+            event.preventDefault();
+            form.handleSubmit();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle className="truncate">Edit {gateway.name}</DialogTitle>
+            <DialogDescription>
+              Its addresses are kept secret and never shown, so enter them all again from the relay’s dashboard.
+            </DialogDescription>
+          </DialogHeader>
+          <FieldGroup className="py-4">
+            <form.Field name="name">{field => <TextField field={field} label="Name" autoComplete="off" />}</form.Field>
+            <RelayFields>
+              {RELAY_FIELDS.map(({ name, label, placeholder }) => (
+                <form.Field key={name} name={name}>
+                  {field => (
+                    <TextField
+                      field={field}
+                      label={label}
+                      placeholder={placeholder}
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                  )}
+                </form.Field>
+              ))}
+            </RelayFields>
+            <FormError error={conflictAs(update.error, RELAY_REGISTERED)} />
           </FieldGroup>
           <DialogFooter>
             <Button type="submit" loading={update.isPending}>

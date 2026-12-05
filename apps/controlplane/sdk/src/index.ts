@@ -1,6 +1,7 @@
 export * from './generated/index.js';
 export {
   bearer,
+  type Authenticate,
   ForbiddenError,
   HandshakeError,
   HandshakeRequiredError,

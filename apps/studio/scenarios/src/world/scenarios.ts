@@ -239,7 +239,7 @@ export const NAMED_SCENARIOS: Scenario[] = [
       gatewaysPerNetwork: [1, 1],
       slotsPerShow: [4, 4],
       pushedStreams: 1,
-      operating: { pushedLive: 1, takeoverArmed: 1, takeoverLive: 1, streamCodes: 1, showChatCommands: 0.6 },
+      operating: { pushedLive: 1, takeoverArmed: 1, takeoverLive: 1, streamCodes: 1 },
       chatCommands: 4,
       channels: 1
     }
@@ -253,6 +253,19 @@ export const NAMED_SCENARIOS: Scenario[] = [
       camerasPerNetwork: [2, 3],
       gatewaysPerNetwork: [1, 1],
       pushedStreams: 1,
+      operating: { pushedLive: 1 }
+    }
+  ),
+  scenario(
+    'backpack-relay',
+    'A backpack through a relay',
+    'A pushed stream delivered only to a hosted relay, which holds it alone: its Connect tab gives the relay’s own addresses, an output reads it from the relay, and no browser can play it.',
+    {
+      networks: 1,
+      camerasPerNetwork: [2, 2],
+      gatewaysPerNetwork: [1, 1],
+      relays: 1,
+      pushedStreams: 2,
       operating: { pushedLive: 1 }
     }
   ),
@@ -370,8 +383,7 @@ function randomOperating(rng: Rng, scale: Scale): Pick<SpecOverrides, 'slotsPerS
       pushedLive: operate('pushedLive'),
       takeoverArmed: operate('takeoverArmed'),
       takeoverLive: operate('takeoverLive'),
-      outputInputGateways: operate('outputInputGateways') / 2,
-      showChatCommands: operate('showChatCommands')
+      outputInputGateways: operate('outputInputGateways') / 2
     }
   };
 }

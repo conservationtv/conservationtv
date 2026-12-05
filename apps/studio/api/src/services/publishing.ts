@@ -8,7 +8,7 @@ import type { PersonalDevice } from '../topology/personal-devices.ts';
 import { useAccess, useDB } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
 import { getDisplayName, getMembership, organisationScope } from './organisations.ts';
-import { getStream, updateStream, type StreamChanges } from './streams.ts';
+import { getStream } from './streams.ts';
 
 // Going live (docs/shows.md): who may publish the organisation's pushed streams, the standing stream each member goes
 // live on from the studio, and the keys encoders publish with. Keys are read and written in the caller's request
@@ -47,18 +47,21 @@ async function mayPublish(organisationId: string, userId: string) {
  * refused from its agent's next configuration on: called in the transaction that took their roles away, before their
  * membership goes (which takes `personal_stream` with it). Their streams stay the organisation's. A shared stream's key
  * stays: every publisher may read it, so it is replaced by an administrator (docs/shows.md, Stream keys). Trusted code,
- * since the administrator's own access need not reach the row.
+ * since the administrator's own access need not reach the row. The streams whose keys went, for
+ * `streamCredentialsChanged` (src/services/credentials.ts) once the transaction is committed.
  */
-export async function dropPersonalStreamKeys(organisationId: string, userId: string) {
-  if (await mayPublish(organisationId, userId)) return;
+export async function dropPersonalStreamKeys(organisationId: string, userId: string): Promise<string[]> {
+  if (await mayPublish(organisationId, userId)) return [];
   const db = useDB({ trusted: true });
   const owned = db
     .select({ streamId: personalStreams.streamId })
     .from(personalStreams)
     .where(and(eq(personalStreams.organisationId, organisationId), eq(personalStreams.userId, userId)));
-  await db
+  const dropped = await db
     .delete(streamKeys)
-    .where(and(eq(streamKeys.organisationId, organisationId), inArray(streamKeys.streamId, owned)));
+    .where(and(eq(streamKeys.organisationId, organisationId), inArray(streamKeys.streamId, owned)))
+    .returning({ streamId: streamKeys.streamId });
+  return dropped.map(row => row.streamId);
 }
 
 /** The member the stream is personal to (`personal_stream`), as the transaction sees it: none for a shared stream. */
@@ -217,17 +220,6 @@ export async function deleteStreamKey(organisationId: string, streamId: string, 
   await requireOwnStream(organisationId, streamId, userId, 'ownerOrAdmin');
   const removed = await removeStreamKey(organisationId, streamId);
   if (!removed) throw new ApiFailure('not_found');
-}
-
-/**
- * Change the stream as `updateStream` does, and remove its key once it has a source device of its own: the key admits
- * nothing while it has one, and must not admit an encoder again if the source is taken away. In the caller's request
- * session, an administrator's, whose access reaches the key.
- */
-export async function updateStreamAndKey(organisationId: string, streamId: string, changes: StreamChanges) {
-  const row = await updateStream(organisationId, streamId, changes);
-  if (row.sourceDeviceId !== null) await removeStreamKey(organisationId, streamId);
-  return row;
 }
 
 /** Remove the stream's key if it has one the caller may remove: whether it had. */

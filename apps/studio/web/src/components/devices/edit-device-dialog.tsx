@@ -79,7 +79,7 @@ export const EditDeviceDialog: FC<EditDeviceDialogProps> = ({ device, networks }
           </DialogHeader>
           <FieldGroup className="py-4">
             <form.Field name="name">{field => <TextField field={field} label="Name" autoComplete="off" />}</form.Field>
-            {movable && (
+            {movable && networks.length > 1 && (
               <form.Field name="networkId">
                 {field => (
                   <SelectField field={field} label="Network">

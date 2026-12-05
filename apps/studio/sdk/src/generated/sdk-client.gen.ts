@@ -7,6 +7,8 @@ import type { DeviceConfigurationGetV1Output } from '../versions/deviceConfigura
 import type { DeviceConfigurationGetV2Output } from '../versions/deviceConfiguration.get-v2/flat-params.gen.js';
 import type { DeviceConfigurationGetV3Output } from '../versions/deviceConfiguration.get-v3/flat-params.gen.js';
 import type { DeviceConfigurationGetV4Output } from '../versions/deviceConfiguration.get-v4/flat-params.gen.js';
+import type { DeviceConfigurationGetV5Output } from '../versions/deviceConfiguration.get-v5/flat-params.gen.js';
+import type { DeviceConfigurationGetV6Output } from '../versions/deviceConfiguration.get-v6/flat-params.gen.js';
 import type { GatewayEndpointReplaceV1Input, GatewayEndpointReplaceV1Output } from '../versions/gatewayEndpoints.replace-v1/flat-params.gen.js';
 import type { InvitationAcceptV1Input, InvitationAcceptV1Output } from '../versions/invitations.accept-v1/flat-params.gen.js';
 import type { InvitationDeclineV1Input, InvitationDeclineV1Output } from '../versions/invitations.decline-v1/flat-params.gen.js';
@@ -51,9 +53,14 @@ import type { ChatCommandGetV2Input, ChatCommandGetV2Output } from '../versions/
 import type { ChatCommandListV1Input, ChatCommandListV1Output } from '../versions/organisations.chatCommands.list-v1/flat-params.gen.js';
 import type { ChatCommandListV2Input, ChatCommandListV2Output } from '../versions/organisations.chatCommands.list-v2/flat-params.gen.js';
 import type { ChatCommandSettleV1Input, ChatCommandSettleV1Output } from '../versions/organisations.chatCommands.settle-v1/flat-params.gen.js';
+import type { StandardListV1Input, StandardListV1Output } from '../versions/organisations.chatCommands.standard.list-v1/flat-params.gen.js';
+import type { StandardResetV1Input, StandardResetV1Output } from '../versions/organisations.chatCommands.standard.reset-v1/flat-params.gen.js';
+import type { StandardUpdateV1Input, StandardUpdateV1Output } from '../versions/organisations.chatCommands.standard.update-v1/flat-params.gen.js';
 import type { ChatCommandTriggerV1Input, ChatCommandTriggerV1Output } from '../versions/organisations.chatCommands.trigger-v1/flat-params.gen.js';
 import type { ChatCommandUpdateV1Input, ChatCommandUpdateV1Output } from '../versions/organisations.chatCommands.update-v1/flat-params.gen.js';
 import type { ChatCommandUpdateV2Input, ChatCommandUpdateV2Output } from '../versions/organisations.chatCommands.update-v2/flat-params.gen.js';
+import type { UseCreateV1Input, UseCreateV1Output } from '../versions/organisations.chatCommands.uses.create-v1/flat-params.gen.js';
+import type { UseSettleV1Input, UseSettleV1Output } from '../versions/organisations.chatCommands.uses.settle-v1/flat-params.gen.js';
 import type { OrganisationCreateV1Input, OrganisationCreateV1Output } from '../versions/organisations.create-v1/flat-params.gen.js';
 import type { OrganisationDeleteV1Input, OrganisationDeleteV1Output } from '../versions/organisations.delete-v1/flat-params.gen.js';
 import type { DeviceAllowlistV1Input, DeviceAllowlistV1Output } from '../versions/organisations.devices.allowlist-v1/flat-params.gen.js';
@@ -64,12 +71,16 @@ import type { DeviceListV2Input, DeviceListV2Output } from '../versions/organisa
 import type { DeviceListAddressesV1Input, DeviceListAddressesV1Output } from '../versions/organisations.devices.listAddresses-v1/flat-params.gen.js';
 import type { DeviceUpdateV1Input, DeviceUpdateV1Output } from '../versions/organisations.devices.update-v1/flat-params.gen.js';
 import type { GatewayCreateV1Input, GatewayCreateV1Output } from '../versions/organisations.gateways.create-v1/flat-params.gen.js';
+import type { GatewayCreateV2Input, GatewayCreateV2Output } from '../versions/organisations.gateways.create-v2/flat-params.gen.js';
 import type { GatewayDeleteV1Input, GatewayDeleteV1Output } from '../versions/organisations.gateways.delete-v1/flat-params.gen.js';
 import type { GatewayGetV1Input, GatewayGetV1Output } from '../versions/organisations.gateways.get-v1/flat-params.gen.js';
+import type { GatewayGetV2Input, GatewayGetV2Output } from '../versions/organisations.gateways.get-v2/flat-params.gen.js';
 import type { GatewayListV1Input, GatewayListV1Output } from '../versions/organisations.gateways.list-v1/flat-params.gen.js';
+import type { GatewayListV2Input, GatewayListV2Output } from '../versions/organisations.gateways.list-v2/flat-params.gen.js';
 import type { GatewayListEndpointsV1Input, GatewayListEndpointsV1Output } from '../versions/organisations.gateways.listEndpoints-v1/flat-params.gen.js';
 import type { StatConnectV1Input, StatConnectV1Output } from '../versions/organisations.gateways.stats.connect-v1/flat-params.gen.js';
 import type { GatewayUpdateV1Input, GatewayUpdateV1Output } from '../versions/organisations.gateways.update-v1/flat-params.gen.js';
+import type { GatewayUpdateV2Input, GatewayUpdateV2Output } from '../versions/organisations.gateways.update-v2/flat-params.gen.js';
 import type { OrganisationGetV1Input, OrganisationGetV1Output } from '../versions/organisations.get-v1/flat-params.gen.js';
 import type { InvitationCancelV1Input, InvitationCancelV1Output } from '../versions/organisations.invitations.cancel-v1/flat-params.gen.js';
 import type { InvitationCreateV1Input, InvitationCreateV1Output } from '../versions/organisations.invitations.create-v1/flat-params.gen.js';
@@ -90,6 +101,8 @@ import type { NetworkSetActiveAgentV1Input, NetworkSetActiveAgentV1Output } from
 import type { NetworkUpdateV1Input, NetworkUpdateV1Output } from '../versions/organisations.networks.update-v1/flat-params.gen.js';
 import type { ControlGetV1Input, ControlGetV1Output } from '../versions/organisations.outputs.control.get-v1/flat-params.gen.js';
 import type { ControlReportV1Input, ControlReportV1Output } from '../versions/organisations.outputs.control.report-v1/flat-params.gen.js';
+import type { ControlChannelCreateV1Input, ControlChannelCreateV1Output } from '../versions/organisations.outputs.controlChannels.create-v1/flat-params.gen.js';
+import type { ControlChannelDeleteV1Input, ControlChannelDeleteV1Output } from '../versions/organisations.outputs.controlChannels.delete-v1/flat-params.gen.js';
 import type { OutputCreateV1Input, OutputCreateV1Output } from '../versions/organisations.outputs.create-v1/flat-params.gen.js';
 import type { OutputCreateV2Input, OutputCreateV2Output } from '../versions/organisations.outputs.create-v2/flat-params.gen.js';
 import type { OutputCreateRecorderV1Input, OutputCreateRecorderV1Output } from '../versions/organisations.outputs.createRecorder-v1/flat-params.gen.js';
@@ -99,6 +112,7 @@ import type { OutputDeleteRecorderV1Input, OutputDeleteRecorderV1Output } from '
 import type { ForwardCreateV1Input, ForwardCreateV1Output } from '../versions/organisations.outputs.forwards.create-v1/flat-params.gen.js';
 import type { ForwardDeleteV1Input, ForwardDeleteV1Output } from '../versions/organisations.outputs.forwards.delete-v1/flat-params.gen.js';
 import type { ForwardUpdateV1Input, ForwardUpdateV1Output } from '../versions/organisations.outputs.forwards.update-v1/flat-params.gen.js';
+import type { ForwardUpdateV2Input, ForwardUpdateV2Output } from '../versions/organisations.outputs.forwards.update-v2/flat-params.gen.js';
 import type { OutputGetV1Input, OutputGetV1Output } from '../versions/organisations.outputs.get-v1/flat-params.gen.js';
 import type { OutputGetV2Input, OutputGetV2Output } from '../versions/organisations.outputs.get-v2/flat-params.gen.js';
 import type { OutputGetDeviceV1Input, OutputGetDeviceV1Output } from '../versions/organisations.outputs.getDevice-v1/flat-params.gen.js';
@@ -106,12 +120,16 @@ import type { OutputListV1Input, OutputListV1Output } from '../versions/organisa
 import type { OutputListV2Input, OutputListV2Output } from '../versions/organisations.outputs.list-v2/flat-params.gen.js';
 import type { PreviewConnectV1Input, PreviewConnectV1Output } from '../versions/organisations.outputs.previews.connect-v1/flat-params.gen.js';
 import type { PreviewConnectV2Input, PreviewConnectV2Output } from '../versions/organisations.outputs.previews.connect-v2/flat-params.gen.js';
+import type { PreviewConnectV3Input, PreviewConnectV3Output } from '../versions/organisations.outputs.previews.connect-v3/flat-params.gen.js';
 import type { PreviewCreateV1Input, PreviewCreateV1Output } from '../versions/organisations.outputs.previews.create-v1/flat-params.gen.js';
 import type { PreviewDeleteV1Input, PreviewDeleteV1Output } from '../versions/organisations.outputs.previews.delete-v1/flat-params.gen.js';
 import type { OutputSetDeviceV1Input, OutputSetDeviceV1Output } from '../versions/organisations.outputs.setDevice-v1/flat-params.gen.js';
 import type { OutputUpdateV1Input, OutputUpdateV1Output } from '../versions/organisations.outputs.update-v1/flat-params.gen.js';
 import type { OutputUpdateV2Input, OutputUpdateV2Output } from '../versions/organisations.outputs.update-v2/flat-params.gen.js';
 import type { OutputUpdateRecorderV1Input, OutputUpdateRecorderV1Output } from '../versions/organisations.outputs.updateRecorder-v1/flat-params.gen.js';
+import type { DeliveryProposeV1Input, DeliveryProposeV1Output } from '../versions/organisations.plan.deliveries.propose-v1/flat-params.gen.js';
+import type { PlanGetV1Input, PlanGetV1Output } from '../versions/organisations.plan.get-v1/flat-params.gen.js';
+import type { PlanProposeV1Input, PlanProposeV1Output } from '../versions/organisations.plan.propose-v1/flat-params.gen.js';
 import type { ControlUpdateV1Input, ControlUpdateV1Output } from '../versions/organisations.shows.controls.update-v1/flat-params.gen.js';
 import type { ShowCreateV1Input, ShowCreateV1Output } from '../versions/organisations.shows.create-v1/flat-params.gen.js';
 import type { ShowDeleteV1Input, ShowDeleteV1Output } from '../versions/organisations.shows.delete-v1/flat-params.gen.js';
@@ -129,12 +147,13 @@ import type { StreamConnectV1Input, StreamConnectV1Output } from '../versions/or
 import type { StreamCreateV1Input, StreamCreateV1Output } from '../versions/organisations.streams.create-v1/flat-params.gen.js';
 import type { StreamCreateV2Input, StreamCreateV2Output } from '../versions/organisations.streams.create-v2/flat-params.gen.js';
 import type { StreamDeleteV1Input, StreamDeleteV1Output } from '../versions/organisations.streams.delete-v1/flat-params.gen.js';
-import type { EncoderEnsureV1Input, EncoderEnsureV1Output } from '../versions/organisations.streams.encoder.ensure-v1/flat-params.gen.js';
 import type { ExposureConnectV1Input, ExposureConnectV1Output } from '../versions/organisations.streams.exposures.connect-v1/flat-params.gen.js';
 import type { ExposureConnectV2Input, ExposureConnectV2Output } from '../versions/organisations.streams.exposures.connect-v2/flat-params.gen.js';
+import type { ExposureConnectV3Input, ExposureConnectV3Output } from '../versions/organisations.streams.exposures.connect-v3/flat-params.gen.js';
 import type { ExposureCreateV1Input, ExposureCreateV1Output } from '../versions/organisations.streams.exposures.create-v1/flat-params.gen.js';
 import type { ExposureCreateV2Input, ExposureCreateV2Output } from '../versions/organisations.streams.exposures.create-v2/flat-params.gen.js';
 import type { ExposureDeleteV1Input, ExposureDeleteV1Output } from '../versions/organisations.streams.exposures.delete-v1/flat-params.gen.js';
+import type { PublishingGetV1Input, PublishingGetV1Output } from '../versions/organisations.streams.exposures.publishing.get-v1/flat-params.gen.js';
 import type { ExposureUpdateV1Input, ExposureUpdateV1Output } from '../versions/organisations.streams.exposures.update-v1/flat-params.gen.js';
 import type { ExposureUpdateV2Input, ExposureUpdateV2Output } from '../versions/organisations.streams.exposures.update-v2/flat-params.gen.js';
 import type { StreamGetV1Input, StreamGetV1Output } from '../versions/organisations.streams.get-v1/flat-params.gen.js';
@@ -165,6 +184,7 @@ import type { TransitionListV1Input, TransitionListV1Output } from '../versions/
 import type { TopologyGetV1Input, TopologyGetV1Output } from '../versions/organisations.topology.get-v1/flat-params.gen.js';
 import type { TopologyGetV2Input, TopologyGetV2Output } from '../versions/organisations.topology.get-v2/flat-params.gen.js';
 import type { OrganisationUpdateV1Input, OrganisationUpdateV1Output } from '../versions/organisations.update-v1/flat-params.gen.js';
+import type { RuleListV1Output } from '../versions/plan.rules.list-v1/flat-params.gen.js';
 import type { ReportSubmitV1Input, ReportSubmitV1Output } from '../versions/reports.submit-v1/flat-params.gen.js';
 import type { WhoamiGetV1Output } from '../versions/whoami.get-v1/flat-params.gen.js';
 import { buildClientParams, createClient, mergeHeaders } from './client/index.js';
@@ -643,6 +663,10 @@ export class Client extends ClientCore {
                     method: 'GET',
                     url: '/organisations/{id}/gateways',
                     fields: [{ in: 'path', key: 'id' }, { in: 'query', key: 'networkId' }]
+                }), v2: operation<GatewayListV2Output, GatewayListV2Input>({
+                    method: 'GET',
+                    url: '/organisations/{id}/gateways',
+                    fields: [{ in: 'path', key: 'id' }, { in: 'query', key: 'networkId' }]
                 }) }),
             create: this.versioned('organisations.gateways.create', { v1: operation<GatewayCreateV1Output, GatewayCreateV1Input>({
                     method: 'POST',
@@ -654,8 +678,23 @@ export class Client extends ClientCore {
                         { in: 'body', key: 'networkId' },
                         { in: 'body', key: 'settings' }
                     ]
+                }), v2: operation<GatewayCreateV2Output, GatewayCreateV2Input>({
+                    method: 'POST',
+                    url: '/organisations/{id}/gateways',
+                    fields: [
+                        { in: 'path', key: 'id' },
+                        { in: 'body', key: 'name' },
+                        { in: 'body', key: 'kind' },
+                        { in: 'body', key: 'networkId' },
+                        { in: 'body', key: 'settings' },
+                        { in: 'body', key: 'credentials' }
+                    ]
                 }) }),
             get: this.versioned('organisations.gateways.get', { v1: operation<GatewayGetV1Output, GatewayGetV1Input>({
+                    method: 'GET',
+                    url: '/organisations/{id}/gateways/{gatewayId}',
+                    fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'gatewayId' }]
+                }), v2: operation<GatewayGetV2Output, GatewayGetV2Input>({
                     method: 'GET',
                     url: '/organisations/{id}/gateways/{gatewayId}',
                     fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'gatewayId' }]
@@ -675,6 +714,17 @@ export class Client extends ClientCore {
                         { in: 'body', key: 'kind' },
                         { in: 'body', key: 'networkId' },
                         { in: 'body', key: 'settings' }
+                    ]
+                }), v2: operation<GatewayUpdateV2Output, GatewayUpdateV2Input>({
+                    method: 'PATCH',
+                    url: '/organisations/{id}/gateways/{gatewayId}',
+                    fields: [
+                        { in: 'path', key: 'id' },
+                        { in: 'path', key: 'gatewayId' },
+                        { in: 'body', key: 'name' },
+                        { in: 'body', key: 'networkId' },
+                        { in: 'body', key: 'settings' },
+                        { in: 'body', key: 'credentials' }
                     ]
                 }) }),
             delete: this.versioned('organisations.gateways.delete', { v1: operation<GatewayDeleteV1Output, GatewayDeleteV1Input>({
@@ -722,7 +772,9 @@ export class Client extends ClientCore {
                         { in: 'path', key: 'id' },
                         { in: 'body', key: 'name' },
                         { in: 'body', key: 'code' },
-                        { in: 'body', key: 'sourceDeviceId' }
+                        { in: 'body', key: 'sourceDeviceId' },
+                        { in: 'body', key: 'gatewayIds' },
+                        { in: 'body', key: 'publisherDeviceId' }
                     ]
                 }) }),
             personal: {
@@ -772,35 +824,18 @@ export class Client extends ClientCore {
                         { in: 'body', key: 'networkId' }
                     ]
                 }) }),
-            encoder: {
-                ensure: this.versioned('organisations.streams.encoder.ensure', { v1: operation<EncoderEnsureV1Output, EncoderEnsureV1Input>({
-                        method: 'PUT',
-                        url: '/organisations/{id}/streams/{streamId}/encoder',
-                        fields: [
-                            { in: 'path', key: 'id' },
-                            { in: 'path', key: 'streamId' },
-                            { in: 'body', key: 'networkId' }
-                        ]
-                    }) })
-            },
-            key: {
-                replace: this.versioned('organisations.streams.key.replace', { v1: operation<KeyReplaceV1Output, KeyReplaceV1Input>({
-                        method: 'POST',
-                        url: '/organisations/{id}/streams/{streamId}/key',
-                        fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'streamId' }]
-                    }) }),
-                delete: this.versioned('organisations.streams.key.delete', { v1: operation<KeyDeleteV1Output, KeyDeleteV1Input>({
-                        method: 'DELETE',
-                        url: '/organisations/{id}/streams/{streamId}/key',
-                        fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'streamId' }]
-                    }) })
-            },
-            delete: this.versioned('organisations.streams.delete', { v1: operation<StreamDeleteV1Output, StreamDeleteV1Input>({
-                    method: 'DELETE',
-                    url: '/organisations/{id}/streams/{streamId}',
-                    fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'streamId' }]
-                }) }),
             exposures: {
+                publishing: {
+                    get: this.versioned('organisations.streams.exposures.publishing.get', { v1: operation<PublishingGetV1Output, PublishingGetV1Input>({
+                            method: 'GET',
+                            url: '/organisations/{id}/streams/{streamId}/exposures/{exposureId}/publishing',
+                            fields: [
+                                { in: 'path', key: 'id' },
+                                { in: 'path', key: 'streamId' },
+                                { in: 'path', key: 'exposureId' }
+                            ]
+                        }) })
+                },
                 create: this.versioned('organisations.streams.exposures.create', { v1: operation<ExposureCreateV1Output, ExposureCreateV1Input>({
                         method: 'POST',
                         url: '/organisations/{id}/streams/{streamId}/exposures',
@@ -845,7 +880,6 @@ export class Client extends ClientCore {
                             { in: 'path', key: 'id' },
                             { in: 'path', key: 'streamId' },
                             { in: 'path', key: 'exposureId' },
-                            { in: 'body', key: 'gatewayId' },
                             { in: 'body', key: 'publisherDeviceId' },
                             { in: 'body', key: 'upstreamExposureId' },
                             { in: 'body', key: 'params' }
@@ -860,7 +894,8 @@ export class Client extends ClientCore {
                             { in: 'path', key: 'exposureId' }
                         ]
                     }) }),
-                connect: this.versioned('organisations.streams.exposures.connect', { v1: operation<ExposureConnectV1Output, ExposureConnectV1Input>({
+                connect: this.versioned('organisations.streams.exposures.connect', {
+                    v1: operation<ExposureConnectV1Output, ExposureConnectV1Input>({
                         method: 'POST',
                         url: '/organisations/{id}/streams/{streamId}/exposures/{exposureId}/connections',
                         fields: [
@@ -871,7 +906,8 @@ export class Client extends ClientCore {
                             { in: 'body', key: 'protocol' },
                             { in: 'body', key: 'rendition' }
                         ]
-                    }), v2: operation<ExposureConnectV2Output, ExposureConnectV2Input>({
+                    }),
+                    v2: operation<ExposureConnectV2Output, ExposureConnectV2Input>({
                         method: 'POST',
                         url: '/organisations/{id}/streams/{streamId}/exposures/{exposureId}/connections',
                         fields: [
@@ -881,8 +917,37 @@ export class Client extends ClientCore {
                             { in: 'body', key: 'action' },
                             { in: 'body', key: 'protocol' }
                         ]
+                    }),
+                    v3: operation<ExposureConnectV3Output, ExposureConnectV3Input>({
+                        method: 'POST',
+                        url: '/organisations/{id}/streams/{streamId}/exposures/{exposureId}/connections',
+                        fields: [
+                            { in: 'path', key: 'id' },
+                            { in: 'path', key: 'streamId' },
+                            { in: 'path', key: 'exposureId' },
+                            { in: 'body', key: 'action' },
+                            { in: 'body', key: 'protocols' }
+                        ]
+                    })
+                })
+            },
+            key: {
+                replace: this.versioned('organisations.streams.key.replace', { v1: operation<KeyReplaceV1Output, KeyReplaceV1Input>({
+                        method: 'POST',
+                        url: '/organisations/{id}/streams/{streamId}/key',
+                        fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'streamId' }]
+                    }) }),
+                delete: this.versioned('organisations.streams.key.delete', { v1: operation<KeyDeleteV1Output, KeyDeleteV1Input>({
+                        method: 'DELETE',
+                        url: '/organisations/{id}/streams/{streamId}/key',
+                        fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'streamId' }]
                     }) })
             },
+            delete: this.versioned('organisations.streams.delete', { v1: operation<StreamDeleteV1Output, StreamDeleteV1Input>({
+                    method: 'DELETE',
+                    url: '/organisations/{id}/streams/{streamId}',
+                    fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'streamId' }]
+                }) }),
             recorders: {
                 create: this.versioned('organisations.streams.recorders.create', { v1: operation<RecorderCreateV1Output, RecorderCreateV1Input>({
                         method: 'POST',
@@ -926,7 +991,6 @@ export class Client extends ClientCore {
                             { in: 'path', key: 'streamId' },
                             { in: 'path', key: 'recorderId' },
                             { in: 'body', key: 'exposureId' },
-                            { in: 'body', key: 'kind' },
                             { in: 'body', key: 'params' }
                         ]
                     }) }),
@@ -1043,6 +1107,37 @@ export class Client extends ClientCore {
                 }), v2: operation<TopologyGetV2Output, TopologyGetV2Input>({
                     method: 'GET',
                     url: '/organisations/{id}/topology',
+                    fields: [{ in: 'path', key: 'id' }]
+                }) })
+        },
+        plan: {
+            propose: this.versioned('organisations.plan.propose', { v1: operation<PlanProposeV1Output, PlanProposeV1Input>({
+                    method: 'POST',
+                    url: '/organisations/{id}/plan/proposals',
+                    fields: [
+                        { in: 'path', key: 'id' },
+                        { in: 'body', key: 'sourceDeviceId' },
+                        { in: 'body', key: 'gatewayIds' },
+                        { in: 'body', key: 'publisherDeviceId' }
+                    ]
+                }) }),
+            deliveries: {
+                propose: this.versioned('organisations.plan.deliveries.propose', { v1: operation<DeliveryProposeV1Output, DeliveryProposeV1Input>({
+                        method: 'POST',
+                        url: '/organisations/{id}/plan/proposals/deliveries',
+                        fields: [
+                            { in: 'path', key: 'id' },
+                            { in: 'body', key: 'streamId' },
+                            { in: 'body', key: 'exposureId' },
+                            { in: 'body', key: 'gatewayId' },
+                            { in: 'body', key: 'upstreamExposureId' },
+                            { in: 'body', key: 'publisherDeviceId' }
+                        ]
+                    }) })
+            },
+            get: this.versioned('organisations.plan.get', { v1: operation<PlanGetV1Output, PlanGetV1Input>({
+                    method: 'GET',
+                    url: '/organisations/{id}/plan',
                     fields: [{ in: 'path', key: 'id' }]
                 }) })
         },
@@ -1197,6 +1292,15 @@ export class Client extends ClientCore {
                             { in: 'path', key: 'forwardId' },
                             { in: 'body', key: 'enabled' }
                         ]
+                    }), v2: operation<ForwardUpdateV2Output, ForwardUpdateV2Input>({
+                        method: 'PATCH',
+                        url: '/organisations/{id}/outputs/{outputId}/forwards/{forwardId}',
+                        fields: [
+                            { in: 'path', key: 'id' },
+                            { in: 'path', key: 'outputId' },
+                            { in: 'path', key: 'forwardId' },
+                            { in: 'body', key: 'enabled' }
+                        ]
                     }) }),
                 delete: this.versioned('organisations.outputs.forwards.delete', { v1: operation<ForwardDeleteV1Output, ForwardDeleteV1Input>({
                         method: 'DELETE',
@@ -1205,6 +1309,26 @@ export class Client extends ClientCore {
                             { in: 'path', key: 'id' },
                             { in: 'path', key: 'outputId' },
                             { in: 'path', key: 'forwardId' }
+                        ]
+                    }) })
+            },
+            controlChannels: {
+                create: this.versioned('organisations.outputs.controlChannels.create', { v1: operation<ControlChannelCreateV1Output, ControlChannelCreateV1Input>({
+                        method: 'POST',
+                        url: '/organisations/{id}/outputs/{outputId}/control-channels',
+                        fields: [
+                            { in: 'path', key: 'id' },
+                            { in: 'path', key: 'outputId' },
+                            { in: 'body', key: 'channelId' }
+                        ]
+                    }) }),
+                delete: this.versioned('organisations.outputs.controlChannels.delete', { v1: operation<ControlChannelDeleteV1Output, ControlChannelDeleteV1Input>({
+                        method: 'DELETE',
+                        url: '/organisations/{id}/outputs/{outputId}/control-channels/{channelId}',
+                        fields: [
+                            { in: 'path', key: 'id' },
+                            { in: 'path', key: 'outputId' },
+                            { in: 'path', key: 'channelId' }
                         ]
                     }) })
             },
@@ -1227,7 +1351,8 @@ export class Client extends ClientCore {
                             { in: 'path', key: 'previewId' }
                         ]
                     }) }),
-                connect: this.versioned('organisations.outputs.previews.connect', { v1: operation<PreviewConnectV1Output, PreviewConnectV1Input>({
+                connect: this.versioned('organisations.outputs.previews.connect', {
+                    v1: operation<PreviewConnectV1Output, PreviewConnectV1Input>({
                         method: 'POST',
                         url: '/organisations/{id}/outputs/{outputId}/previews/{previewId}/connections',
                         fields: [
@@ -1238,7 +1363,8 @@ export class Client extends ClientCore {
                             { in: 'body', key: 'protocol' },
                             { in: 'body', key: 'rendition' }
                         ]
-                    }), v2: operation<PreviewConnectV2Output, PreviewConnectV2Input>({
+                    }),
+                    v2: operation<PreviewConnectV2Output, PreviewConnectV2Input>({
                         method: 'POST',
                         url: '/organisations/{id}/outputs/{outputId}/previews/{previewId}/connections',
                         fields: [
@@ -1248,7 +1374,19 @@ export class Client extends ClientCore {
                             { in: 'body', key: 'action' },
                             { in: 'body', key: 'protocol' }
                         ]
-                    }) })
+                    }),
+                    v3: operation<PreviewConnectV3Output, PreviewConnectV3Input>({
+                        method: 'POST',
+                        url: '/organisations/{id}/outputs/{outputId}/previews/{previewId}/connections',
+                        fields: [
+                            { in: 'path', key: 'id' },
+                            { in: 'path', key: 'outputId' },
+                            { in: 'path', key: 'previewId' },
+                            { in: 'body', key: 'action' },
+                            { in: 'body', key: 'protocols' }
+                        ]
+                    })
+                })
             },
             createRecorder: this.versioned('organisations.outputs.createRecorder', { v1: operation<OutputCreateRecorderV1Output, OutputCreateRecorderV1Input>({
                     method: 'POST',
@@ -1429,7 +1567,53 @@ export class Client extends ClientCore {
                         { in: 'body', key: 'receipt' },
                         { in: 'body', key: 'result' }
                     ]
-                }) })
+                }) }),
+            standard: {
+                list: this.versioned('organisations.chatCommands.standard.list', { v1: operation<StandardListV1Output, StandardListV1Input>({
+                        method: 'GET',
+                        url: '/organisations/{id}/standard-chat-commands',
+                        fields: [{ in: 'path', key: 'id' }]
+                    }) }),
+                update: this.versioned('organisations.chatCommands.standard.update', { v1: operation<StandardUpdateV1Output, StandardUpdateV1Input>({
+                        method: 'PATCH',
+                        url: '/organisations/{id}/standard-chat-commands/{name}',
+                        fields: [
+                            { in: 'path', key: 'id' },
+                            { in: 'path', key: 'name' },
+                            { in: 'body', key: 'enabled' },
+                            { in: 'body', key: 'audience' },
+                            { in: 'body', key: 'cooldownSeconds' }
+                        ]
+                    }) }),
+                reset: this.versioned('organisations.chatCommands.standard.reset', { v1: operation<StandardResetV1Output, StandardResetV1Input>({
+                        method: 'DELETE',
+                        url: '/organisations/{id}/standard-chat-commands/{name}',
+                        fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'name' }]
+                    }) })
+            },
+            uses: {
+                create: this.versioned('organisations.chatCommands.uses.create', { v1: operation<UseCreateV1Output, UseCreateV1Input>({
+                        method: 'POST',
+                        url: '/organisations/{id}/chat-uses',
+                        fields: [
+                            { in: 'path', key: 'id' },
+                            { in: 'body', key: 'channelId' },
+                            { in: 'body', key: 'messageId' },
+                            { in: 'body', key: 'user' },
+                            { in: 'body', key: 'words' },
+                            { in: 'body', key: 'command' }
+                        ]
+                    }) }),
+                settle: this.versioned('organisations.chatCommands.uses.settle', { v1: operation<UseSettleV1Output, UseSettleV1Input>({
+                        method: 'POST',
+                        url: '/organisations/{id}/chat-uses/settlements',
+                        fields: [
+                            { in: 'path', key: 'id' },
+                            { in: 'body', key: 'receipt' },
+                            { in: 'body', key: 'result' }
+                        ]
+                    }) })
+            }
         }
     };
     readonly account = {
@@ -1439,6 +1623,11 @@ export class Client extends ClientCore {
                 url: '/account',
                 fields: [{ in: 'body', key: 'name' }, { in: 'body', key: 'image' }]
             }) })
+    };
+    readonly plan = {
+        rules: {
+            list: this.versioned('plan.rules.list', { v1: operation<RuleListV1Output>({ method: 'GET', url: '/plan/rules' }) })
+        }
     };
     readonly invitations = {
         listMine: this.versioned('invitations.listMine', { v1: operation<InvitationListMineV1Output>({ method: 'GET', url: '/invitations' }) }),
@@ -1477,7 +1666,9 @@ export class Client extends ClientCore {
             v1: operation<DeviceConfigurationGetV1Output>({ method: 'GET', url: '/device-configuration' }),
             v2: operation<DeviceConfigurationGetV2Output>({ method: 'GET', url: '/device-configuration' }),
             v3: operation<DeviceConfigurationGetV3Output>({ method: 'GET', url: '/device-configuration' }),
-            v4: operation<DeviceConfigurationGetV4Output>({ method: 'GET', url: '/device-configuration' })
+            v4: operation<DeviceConfigurationGetV4Output>({ method: 'GET', url: '/device-configuration' }),
+            v5: operation<DeviceConfigurationGetV5Output>({ method: 'GET', url: '/device-configuration' }),
+            v6: operation<DeviceConfigurationGetV6Output>({ method: 'GET', url: '/device-configuration' })
         })
     };
     readonly deviceAddresses = {

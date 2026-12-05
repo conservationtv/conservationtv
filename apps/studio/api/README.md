@@ -46,9 +46,12 @@ releases it the way gatekeeper is released. Locally, the Hyperdrive and KV IDs a
 | `POST …/cameras/{cameraId}/presets`; `PATCH`, `DELETE …/presets/{presetId}`                 | administrators                               | `organisations.cameras.presets.*` v1: positions saved by name, in the control contract's units              |
 | `GET`, `PUT`, `DELETE …/cameras/{cameraId}/presets/{presetId}/thumbnail`                    | members read, administrators write           | `organisations.cameras.presets.thumbnail.*` v1: a small picture of the preset's view, kept in `MEDIA`       |
 | `POST /organisations/{id}/cameras/{cameraId}/control`                                       | administrators                               | `organisations.cameras.control.connect` v1: the agent that reaches the camera, and a grant to present to it |
-| `GET`, `POST /organisations/{id}/chat-commands`; `GET`, `PATCH`, `DELETE …/{commandId}`     | members read, administrators write           | `organisations.chatCommands.*` v1; v2 with the show commands, `showSwap` and `showTakeover`                 |
-| `POST /organisations/{id}/chat-commands/{commandId}/triggers`                               | devices, by signature                        | `organisations.chatCommands.trigger` v1: an output's agent says a command was used; what comes of it        |
-| `POST /organisations/{id}/chat-commands/{commandId}/settlements`                            | devices, by signature                        | `organisations.chatCommands.settle` v1: that agent says what came of a planned use; chat is answered        |
+| `GET`, `POST /organisations/{id}/chat-commands`; `GET`, `PATCH`, `DELETE …/{commandId}`     | members read, administrators write           | `organisations.chatCommands.*`: its own, which reply (v2); `create`, `update` v1 retired                    |
+| `GET /organisations/{id}/standard-chat-commands`; `PATCH`, `DELETE …/{name}`                | members read, administrators write           | `organisations.chatCommands.standard.*` v1: as it has them (docs/chat.md)                                   |
+| `POST /organisations/{id}/chat-uses`                                                        | devices, by signature                        | `organisations.chatCommands.uses.create` v1: an agent says a command was used                               |
+| `POST /organisations/{id}/chat-uses/settlements`                                            | devices, by signature                        | `organisations.chatCommands.uses.settle` v1: what came of a planned use                                     |
+| `POST /organisations/{id}/chat-commands/{commandId}/triggers`                               | devices, by signature                        | `organisations.chatCommands.trigger` v1: the same, by an own command's ID                                   |
+| `POST /organisations/{id}/chat-commands/{commandId}/settlements`                            | devices, by signature                        | `organisations.chatCommands.settle` v1: what came of a use triggered so                                     |
 | `PUT /organisations/{id}/browser`                                                           | members                                      | `organisations.browser.ensure` v1: this session's browser device, with its private key                      |
 | `GET`, `POST /organisations/{id}/agents`; `GET`, `PATCH`, `DELETE …/agents/{agentId}`       | members read, administrators write           | `organisations.agents.*` v1                                                                                 |
 | `GET`, `POST /organisations/{id}/gateways`; `GET`, `PATCH`, `DELETE …/gateways/{gatewayId}` | members read, administrators write           | `organisations.gateways.*` v1: with the built-in gateways, read-only                                        |
@@ -171,7 +174,8 @@ Migrations and schema tooling connect directly to Postgres on `:5434`. `db:up` s
 
 Gatekeeper names the relays and admits devices to them, so the API always runs against one. `pnpm dev` uses the local
 controlplane's (see [gatekeeper's README](../../controlplane/gatekeeper/README.md#develop)), with `.dev.vars`'s
-`GATEKEEPER_TOKEN=local-consumer-token`. `pnpm dev:staging` uses staging's instead, and reads its secrets from
+`GATEKEEPER_TOKEN=local-consumer-token`, the consumer gatekeeper's `pnpm db:seed` sets. Credentials are exchanged at
+`grants.exchange` v2, placed on the relay nearest the caller by the edge's position (none locally, so by load). `pnpm dev:staging` uses staging's instead, and reads its secrets from
 `.dev.vars.staging`, which replaces `.dev.vars`: copy `.dev.vars` and set `GATEKEEPER_TOKEN` to staging's `local`
 consumer token from 1Password (`gatekeeper_staging_local_consumer_token`). Gatekeeper places that consumer's MoQ paths
 beneath `local/`, apart from deployed staging's and previews'. Text bindings are never read from `.dev.vars` files, only from the environment.
@@ -307,10 +311,12 @@ organisation revokes every grant at it. Device routes run their queries with
 ### Gateways and exposures
 
 A `gateway` is somewhere streams are delivered to: on a network, or (`networkId` null) the internet. Its `kind` is one
-of the gateway providers (`src/gateways/`): only `mediamtx` so far, on a network, which that network's active agent
-runs, so it fails over with the agent. The provider decides how a publisher delivers to it (its ingest protocols) and
-how readers read it (its egress protocols), and the `settings` it is registered with, such as where its servers
-listen (422 `invalid_settings` otherwise).
+of the gateway providers (`src/gateways/`): `mediamtx`, on a network, which that network's active agent runs, so it
+fails over with the agent; or `irlrelays`, a hosted relay on the internet that holds one pushed stream at a time
+(`docs/shows.md`, Singular gateways). Its kind is what it was made as, and never changes (422 `immutable`: remove it
+and make another). The provider decides how a publisher delivers to it (its ingest protocols) and how readers read it
+(its egress protocols), and the `settings` it is registered with, such as where its servers listen (422
+`invalid_settings` otherwise).
 
 Every organisation also has the built-in gateways (`src/gateways/index.ts`), such as `conservationtv`, a MoQ relay:
 defined in code rather than stored, always on the internet, and identified by their slug. Where each one is belongs to
@@ -321,8 +327,9 @@ An `exposure` delivers a stream to one gateway, built in or the organisation's o
 and, where its protocol can carry them (a MoQ broadcast's catalog), smaller pictures beside it, which the system
 decides from what the source can do and nobody configures (none yet: see `docs/shows.md`, Delivery). Its `gatewayId` is a slug or a UUID, and no foreign key: the code checks that it
 names a gateway of the organisation (422 `invalid_reference`), and refuses removing a gateway an exposure uses (409
-`in_use`). Its publisher, the device that sends it there, is `publisherDeviceId` when pinned, or (null) whichever the
-configuration builders choose: the source camera itself when its capabilities allow, or an agent on its network. What
+`in_use`). It stays at the gateway it was made at (`immutable` for another: remove it and make one there). Its
+publisher, the device that sends it there, is `publisherDeviceId` when pinned, an agent or a browser and never a camera
+(422 `invalid_reference`), or (null) whichever the configuration builders choose: an agent on its network. What
 it publishes is the stream's source, or `upstreamExposureId`, another exposure of the same stream, so exposures chain:
 a camera into MediaMTX on its network, then an agent from there to a relay on the internet. A chain cannot loop (409
 `exposure_cycle`), and an exposure another uses as its upstream cannot be deleted (409 `in_use`). The database checks

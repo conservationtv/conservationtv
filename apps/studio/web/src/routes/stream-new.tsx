@@ -1,9 +1,9 @@
-import { Suspense, type ComponentProps, type FC, type ReactNode } from 'react';
+import { Suspense, useDeferredValue, type ComponentProps, type FC, type ReactNode } from 'react';
 import { useForm, useStore } from '@tanstack/react-form';
 import { useSuspenseQueries } from '@tanstack/react-query';
-import { CloudIcon, HardDrivesIcon, PlusIcon, VideoCameraIcon } from '@phosphor-icons/react';
-import { Link, Outlet, useNavigate } from 'react-router';
-import type { Camera, Device, Network } from '@conservationtv/studio-sdk';
+import { CloudIcon, HardDrivesIcon, VideoCameraIcon } from '@phosphor-icons/react';
+import { useNavigate } from 'react-router';
+import type { Camera, Network } from '@conservationtv/studio-sdk';
 import { Button } from '@conservationtv/ui/components/button';
 import { Checkbox } from '@conservationtv/ui/components/checkbox';
 import {
@@ -34,17 +34,22 @@ import { cn } from '@conservationtv/ui/lib/utils';
 import type { Route } from './+types/stream-new';
 import { FormError } from '@/components/common/form-error';
 import { BackLink, Page, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
-import {
-  draftTopology,
-  planDeliveries,
-  type PlannedDelivery,
-  type SourceKind
-} from '@/components/streams/new-stream-plan';
+import { PageLoading } from '@/components/common/page-loading';
 import { PublisherOptions } from '@/components/streams/publisher-options';
 import type { ListedGateway } from '@/components/streams/stream-detail';
-import { TopologyDiagram } from '@/components/streams/stream-topology';
+import {
+  StreamProposalDiagram,
+  StreamProposalSubmit,
+  StreamProposalSummary
+} from '@/components/streams/stream-proposal';
 import { CodeField } from '@/forms/code-field';
-import { NewStreamSchema, StreamSourceSchema, type NewStream, type NewStreamInput } from '@/forms/schemas';
+import {
+  NewStreamSchema,
+  StreamSourceSchema,
+  type NewStream,
+  type NewStreamInput,
+  type StreamSource
+} from '@/forms/schemas';
 import { SelectField } from '@/forms/select-field';
 import { TextField } from '@/forms/text-field';
 import { useIsAdministrator, useOrganisationId } from '@/hooks/use-organisation';
@@ -52,7 +57,8 @@ import { cameraListQueryOptions } from '@/queries/cameras';
 import { deviceListQueryOptions } from '@/queries/devices';
 import { gatewayListQueryOptions } from '@/queries/gateways';
 import { networkListQueryOptions } from '@/queries/networks';
-import { useCreateStreamWithDeliveries } from '@/queries/streams';
+import { gatewayRecordsOf, planQueryOptions, type GatewayRecords, type StreamAsk } from '@/queries/plan';
+import { useCreateStreamDelivered } from '@/queries/streams';
 
 export const meta: Route.MetaFunction = () => [{ title: 'New stream · conservation.tv studio' }];
 
@@ -62,19 +68,20 @@ export const meta: Route.MetaFunction = () => [{ title: 'New stream · conservat
  */
 const StreamNewRoute: FC = () => {
   return (
-    <Page className="max-w-4xl gap-6">
-      <BackLink to=".." relative="path">
-        Streams
+    <Page className="gap-6">
+      <BackLink to="../../cameras" relative="path">
+        Cameras
       </BackLink>
       <PageHeader>
         <PageHeading>
-          <PageTitle>Create new stream</PageTitle>
+          <PageTitle>New published stream</PageTitle>
           <PageDescription>
-            A stream is one live picture, from a camera or a publisher, delivered to the gateways it is read from.
+            A stream that is published to, from a phone, a backpack or an encoder, delivered to the gateways it is read
+            from. A camera needs none made here: it comes with its own.
           </PageDescription>
         </PageHeading>
       </PageHeader>
-      <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+      <Suspense fallback={<PageLoading />}>
         <NewStreamGate />
       </Suspense>
     </Page>
@@ -100,79 +107,73 @@ const NewStreamGate: FC = () => {
   );
 };
 
-/** What the new-stream form gives the dialog routed over it, to choose the camera it adds. */
-export interface NewStreamOutletContext {
-  onCameraAdded: (camera: Camera) => void;
-}
-
 /**
- * The new stream's fields and the delivery they amount to. Creating makes the stream, then its deliveries in order;
- * if one is refused, the stream already exists, so its page opens saying what wasn't made.
+ * The new stream's fields and the delivery they amount to, which the API proposes as they change and makes with the
+ * stream, in one write: a delivery it refuses refuses the stream, and the form says why.
  */
 const NewStreamForm: FC = () => {
   const organisationId = useOrganisationId();
   const navigate = useNavigate();
-  const [camerasQuery, devicesQuery, gatewaysQuery, networksQuery] = useSuspenseQueries({
+  const [camerasQuery, devicesQuery, gatewaysQuery, networksQuery, recordsQuery] = useSuspenseQueries({
     queries: [
       cameraListQueryOptions(organisationId),
       deviceListQueryOptions(organisationId),
       gatewayListQueryOptions(organisationId),
-      networkListQueryOptions(organisationId)
+      networkListQueryOptions(organisationId),
+      { ...planQueryOptions(organisationId), select: gatewayRecordsOf }
     ]
   });
   const cameras = camerasQuery.data;
   const gateways = gatewaysQuery.data;
   const networks = networksQuery.data;
-  const create = useCreateStreamWithDeliveries(organisationId);
+  const create = useCreateStreamDelivered(organisationId);
   const defaultValues: NewStreamInput = {
     name: '',
     code: '',
-    source: 'camera',
+    source: 'publisher',
     cameraId: '',
     publisherDeviceId: '',
     deliveries: []
   };
-  /** What the form's values amount to: the camera chosen, the gateways open to it, and the deliveries planned. */
-  const planOf = (values: NewStreamInput) => {
+  /** What the form's values ask for: the camera chosen, the gateways open to it, and those of them chosen. */
+  const askOf = (values: NewStreamInput) => {
     const camera = values.source === 'camera' ? cameras.find(({ id }) => id === values.cameraId) : undefined;
-    const candidates = candidateGateways(gateways, camera);
-    const plan = planDeliveries({
-      source: values.source,
-      camera,
-      publisherDeviceId: values.publisherDeviceId || null,
-      deliveries: values.deliveries.filter(delivery => candidates.some(({ id }) => id === delivery.gatewayId)),
-      gateways,
-      networks
-    });
-    return { camera, candidates, plan };
+    const candidates = candidateGateways(gateways, recordsQuery.data, camera);
+    const chosen = values.deliveries.filter(delivery => candidates.some(({ id }) => id === delivery.gatewayId));
+    const ask: StreamAsk = {
+      sourceDeviceId: camera?.id ?? null,
+      gatewayIds: chosen.map(delivery => delivery.gatewayId),
+      publisherDeviceId: values.source === 'publisher' ? values.publisherDeviceId || null : null
+    };
+    return { candidates, ask };
   };
   const form = useForm({
     defaultValues,
     validators: { onSubmit: NewStreamSchema },
     onSubmit: ({ value }) => {
       const stream: NewStream = NewStreamSchema.parse(value);
-      const { camera, plan } = planOf(value);
+      const { ask } = askOf(value);
       create.mutate(
-        { name: stream.name, code: stream.code, sourceDeviceId: camera?.id ?? null, deliveries: plan.deliveries },
-        {
-          onSuccess: ({ stream: made, failure }) =>
-            navigate(`../${made.id}`, { relative: 'path', state: failure ? { deliveryFailure: failure } : undefined })
-        }
+        { name: stream.name, code: stream.code, ...ask },
+        { onSuccess: made => navigate(`../${made.id}`, { relative: 'path' }) }
       );
     }
   });
   const values = useStore(form.store, state => state.values);
-  const outletContext: NewStreamOutletContext = {
-    onCameraAdded: added => form.setFieldValue('cameraId', added.id)
+  const { candidates, ask: asked } = askOf(values);
+  // The proposal is asked for again as the form changes; what was proposed last stays drawn until the next arrives.
+  const sourceDeviceId = useDeferredValue(asked.sourceDeviceId);
+  const publisherDeviceId = useDeferredValue(asked.publisherDeviceId);
+  const gatewayKey = useDeferredValue(asked.gatewayIds.join(','));
+  const ask: StreamAsk = {
+    sourceDeviceId,
+    publisherDeviceId,
+    gatewayIds: gatewayKey === '' ? [] : gatewayKey.split(',')
   };
-  const { camera, candidates, plan } = planOf(values);
-  const draft = draftTopology({
-    sourceDeviceId: camera?.id ?? null,
-    plan: plan.deliveries,
-    devices: devicesQuery.data,
-    gateways,
-    networks
-  });
+  const names = new Map([
+    ...devicesQuery.data.map(device => [device.id, device.name] as const),
+    ...gateways.map(gateway => [gateway.id, gateway.name] as const)
+  ]);
   return (
     <>
       <form
@@ -209,11 +210,11 @@ const NewStreamForm: FC = () => {
                 value={field.state.value}
                 onValueChange={value => field.handleChange(StreamSourceSchema.parse(value))}
               >
-                <SourceCard value="camera" title="Camera">
-                  Pulled from a camera on one of your networks, by the network’s agent.
-                </SourceCard>
                 <SourceCard value="publisher" title="Publisher">
-                  Published to a gateway from a phone, a PC or OBS, by the device you pin to it.
+                  Published to a gateway from a phone, a backpack, a PC or OBS.
+                </SourceCard>
+                <SourceCard value="camera" title="Camera">
+                  Another stream from a camera you have. A new camera already comes with its stream.
                 </SourceCard>
               </RadioGroup>
             </FieldSet>
@@ -224,19 +225,15 @@ const NewStreamForm: FC = () => {
             {field => (
               <Field data-invalid={field.state.meta.isTouched && !field.state.meta.isValid}>
                 <FieldLabel htmlFor="camera-search">Camera</FieldLabel>
-                <div className="flex gap-2">
-                  <CameraPicker
-                    cameras={cameras}
-                    networks={networks}
-                    value={field.state.value}
-                    onChange={cameraId => field.handleChange(cameraId)}
-                  />
-                  <Button variant="outline" nativeButton={false} render={<Link to="camera" />}>
-                    <PlusIcon />
-                    Add new
-                  </Button>
-                </div>
-                <FieldDescription>A plain RTSP address is a camera too: add it with the RTSP driver.</FieldDescription>
+                <CameraPicker
+                  cameras={cameras}
+                  networks={networks}
+                  value={field.state.value}
+                  onChange={cameraId => field.handleChange(cameraId)}
+                />
+                <FieldDescription>
+                  Cameras are added on the Cameras page, each with a stream of its own.
+                </FieldDescription>
                 {field.state.meta.isTouched && <FieldError errors={field.state.meta.errors} />}
               </Field>
             )}
@@ -267,7 +264,7 @@ const NewStreamForm: FC = () => {
               <div className="flex flex-col gap-2">
                 {candidates.map(gateway => {
                   // A gateway is chosen while the form holds a delivery to it, at `index`; ticking adds one,
-                  // unticking removes it. Once chosen, it shows why the plan would leave it unsent.
+                  // unticking removes it.
                   const index = values.deliveries.findIndex(delivery => delivery.gatewayId === gateway.id);
                   return (
                     <DeliveryCard key={gateway.id}>
@@ -282,9 +279,6 @@ const NewStreamForm: FC = () => {
                           }
                         />
                       </DeliveryCardHeader>
-                      {index >= 0 && plan.unsent.has(gateway.id) && (
-                        <FieldDescription>{plan.unsent.get(gateway.id)}</FieldDescription>
-                      )}
                     </DeliveryCard>
                   );
                 })}
@@ -293,37 +287,32 @@ const NewStreamForm: FC = () => {
           )}
         </form.Field>
         <section className="flex flex-col gap-3" aria-label="How it will be delivered">
-          {draft.topology.nodes.length > 0 ? (
-            <div className="rounded-xl border border-border p-5">
-              <TopologyDiagram topology={draft.topology} statuses={draft.statuses} />
-            </div>
-          ) : (
-            <p className="text-custom-13 text-muted-foreground">
-              Choose a camera or where it goes, and how it will be delivered is drawn here.
-            </p>
-          )}
-          <PlanSummary
-            plan={plan.deliveries}
-            devices={devicesQuery.data}
-            sourceName={values.source === 'camera' ? (camera?.device?.name ?? 'the camera') : 'its publisher'}
-          />
+          <Suspense fallback={<Skeleton className="h-28 w-full" />}>
+            <StreamProposalDiagram ask={ask} devices={devicesQuery.data} gateways={gateways} networks={networks} />
+            <StreamProposalSummary ask={ask} names={names} />
+          </Suspense>
         </section>
         <div className="flex flex-col items-start gap-3">
           <FormError error={create.error} />
-          <Button type="submit" loading={create.isPending}>
-            Create stream
-          </Button>
+          <Suspense
+            fallback={
+              <Button type="submit" disabled>
+                Create stream
+              </Button>
+            }
+          >
+            <StreamProposalSubmit ask={ask} loading={create.isPending}>
+              Create stream
+            </StreamProposalSubmit>
+          </Suspense>
         </div>
       </form>
-      {/* Adding a camera, at `camera`: a dialog over the form, which keeps what has been filled in and chooses it. It is
-          outside the form, so submitting the dialog's own form doesn't bubble up to this one through the portal. */}
-      <Outlet context={outletContext} />
     </>
   );
 };
 
 interface SourceCardProps {
-  value: SourceKind;
+  value: StreamSource;
   title: string;
   children: ReactNode;
 }
@@ -412,48 +401,21 @@ const DeliveryCardHeader: FC<DeliveryCardHeaderProps> = ({ gateway, networks, ch
   );
 };
 
-interface PlanSummaryProps {
-  plan: PlannedDelivery[];
-  devices: Device[];
-  /** What feeds a delivery fed by the source: the camera, by name, or its publisher. */
-  sourceName: string;
-}
-
-/** Each delivery to be made, in words: what feeds it, and who sends it. */
-const PlanSummary: FC<PlanSummaryProps> = ({ plan, devices, sourceName }) => {
-  if (plan.length === 0) return null;
-  return (
-    <ul className="flex flex-col gap-2 text-custom-13 text-custom-text-secondary">
-      {plan.map(delivery => (
-        <li key={delivery.gatewayId} className="flex flex-wrap items-center gap-x-2">
-          <span className="text-foreground">{delivery.name}</span>
-          <span>
-            fed by {upstreamName(plan, delivery) ?? sourceName}, {publisherPhrase(devices, delivery.publisherDeviceId)}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-};
-
-/** The planned delivery that feeds this one, by name; undefined when the source feeds it. */
-function upstreamName(plan: PlannedDelivery[], delivery: PlannedDelivery): string | undefined {
-  return plan.find(candidate => candidate.gatewayId === delivery.upstreamGatewayId)?.name;
-}
-
-function publisherPhrase(devices: Device[], publisherDeviceId: string | null): string {
-  const publisher = devices.find(device => device.id === publisherDeviceId);
-  return publisher ? `published by ${publisher.name}` : 'publisher chosen by the system';
-}
-
 /**
- * The gateways a stream from this camera can go to, in delivery order: those on the camera's network, then the
- * internet's. Without a camera chosen, or for a publisher's stream, every network's.
+ * The gateways a stream can go to, in delivery order: those on the camera's network, then the internet's; without a
+ * camera chosen, or for a publisher's stream, every network's. Only those published to at all, as the plan reads them
+ * (`records`). Whether a stream like this one can go to each is the plan's to say, in the proposal.
  */
-function candidateGateways(gateways: ListedGateway[], camera: Camera | undefined): ListedGateway[] {
+function candidateGateways(
+  gateways: ListedGateway[],
+  records: GatewayRecords,
+  camera: Camera | undefined
+): ListedGateway[] {
   const networkId = camera?.device?.networkId;
-  const onNetworks = gateways.filter(
+  // What a gateway takes is the plan's to say: one that could never run is offered, and the proposal says why.
+  const open = gateways.filter(gateway => (records.get(gateway.id)?.accepts.length ?? 0) > 0);
+  const onNetworks = open.filter(
     gateway => gateway.networkId !== null && (networkId === undefined || gateway.networkId === networkId)
   );
-  return [...onNetworks, ...gateways.filter(gateway => gateway.networkId === null)];
+  return [...onNetworks, ...open.filter(gateway => gateway.networkId === null)];
 }

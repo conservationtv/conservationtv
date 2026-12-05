@@ -16,6 +16,7 @@ import {
 } from '@moq-ha/vps-fleet';
 import { MoqRelayCluster } from '@moq-ha/vps-fleet/moq';
 import { IrohRelayCluster } from '@moq-ha/vps-fleet/iroh';
+import { GatekeeperConsumer } from './consumers.js';
 
 const config = new pulumi.Config();
 const stack = pulumi.getStack();
@@ -26,10 +27,37 @@ const gatekeeperUrl = `https://${gatekeeperDomain}`;
 // Account-wide names: prod keeps the bare `gatekeeper`, other stacks (staging) are suffixed with their name.
 const gatekeeperName = stack === 'prod' ? 'gatekeeper' : `gatekeeper-${stack}`;
 const accountId = cloudflare.getZoneOutput({ zoneId }).account.id;
-// Relays are named by service and site: <service>.<site>.nodes.<domain>.
+// Relays are named by service and site: <service>.<site>.nodes.<domain>. The Iroh relay, and the first MoQ site, are
+// in London.
 const site = 'ldn1';
-const moqHostname = `moq.${site}.nodes.${domain}`;
 const irohHostname = `iroh.${site}.nodes.${domain}`;
+
+/**
+ * A MoQ relay site: where its droplet runs, where it is (gatekeeper places each credential on the nearest relay with
+ * room), and the load it has been measured to carry safely, in kbit/s, whose fractions are its budgets.
+ */
+interface MoqSite {
+  site: string;
+  region: string;
+  latitude: number;
+  longitude: number;
+  capacityKbps: number;
+}
+
+// One London relay unless the stack lists more. The capacity is a placeholder until it is measured on the droplet size:
+// gatekeeper's soft budget is 70% of it and its hard budget 90%.
+const moqSites = config.getObject<MoqSite[]>('moqSites') ?? [
+  { site, region: 'lon1', latitude: 51.51, longitude: -0.13, capacityKbps: 200_000 }
+];
+if (moqSites.length === 0) throw new Error('moqSites must list at least one site');
+for (const entry of moqSites) {
+  if (!/^[a-z0-9]{1,16}$/.test(entry.site)) throw new Error(`MoQ site ${entry.site} is not a short lowercase label`);
+  if (!Number.isInteger(entry.capacityKbps) || entry.capacityKbps < 1) {
+    throw new Error(`MoQ site ${entry.site}'s capacityKbps must be a positive integer`);
+  }
+}
+if (new Set(moqSites.map(entry => entry.site)).size !== moqSites.length) throw new Error('moqSites repeats a site');
+const moqHostnameOf = (entry: MoqSite) => `moq.${entry.site}.nodes.${domain}`;
 
 // SSH is key-only on a non-standard port, so it is open to wherever Pulumi runs (CI included).
 const fleet = new Fleet('fleet', {
@@ -53,14 +81,18 @@ const quicHost: MachineCloudInit = {
   ],
   commands: ['sysctl --system']
 };
-const moqMachine = new DigitalOceanMachine(`moq-${site}`, {
-  fleet,
-  region: 'lon1',
-  hostname: moqHostname,
-  sshKeys: [sshKey.id],
-  project: project.id,
-  cloudInit: quicHost
-});
+// Each site's relay is a droplet of its own, named `moq-<site>`: the node name it gives on gatekeeper's callbacks.
+const moqMachines = moqSites.map(
+  entry =>
+    new DigitalOceanMachine(`moq-${entry.site}`, {
+      fleet,
+      region: entry.region,
+      hostname: moqHostnameOf(entry),
+      sshKeys: [sshKey.id],
+      project: project.id,
+      cloudInit: quicHost
+    })
+);
 const irohMachine = new DigitalOceanMachine(`iroh-${site}`, {
   fleet,
   region: 'lon1',
@@ -75,7 +107,7 @@ const acme = new AcmeAccount('acme', {
   email: config.require('acmeEmail'),
   dnsChallenge: { provider: 'cloudflare' }
 });
-const moqCertificate = new AcmeCertificate('moq-relay-tls', { account: acme, names: [moqHostname] });
+const moqCertificate = new AcmeCertificate('moq-relay-tls', { account: acme, names: moqSites.map(moqHostnameOf) });
 const irohCertificate = new AcmeCertificate('iroh-relay-tls', { account: acme, names: [irohHostname] });
 
 const moqRelayToken = new random.RandomBytes('moq-relay-token', { length: 32 });
@@ -109,12 +141,54 @@ const consumerTokens = Object.fromEntries(
     ).hex
   ])
 );
-const consumers = pulumi
-  .all(consumerTokens)
-  .apply(tokens => JSON.stringify(Object.entries(tokens).map(([namespace, token]) => ({ namespace, token }))));
 
+// /admin (the admin UI and API) is behind Cloudflare Access: the stack's administrators sign in by email, and the
+// stack's own automation (Pulumi setting consumers, CI, the CLI) presents a service token. Gatekeeper verifies the
+// Access JWT itself against the team's keys and this application's audience.
+const accessTeamDomain = config.require('accessTeamDomain');
+if (!/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(accessTeamDomain)) {
+  throw new Error('accessTeamDomain must be https://<team>.cloudflareaccess.com');
+}
+const adminEmails = config.requireObject<string[]>('adminEmails');
+if (adminEmails.length === 0) throw new Error('adminEmails must list at least one administrator');
+const adminServiceToken = new cloudflare.ZeroTrustAccessServiceToken('gatekeeper-admin', {
+  accountId,
+  name: `${gatekeeperName} admin automation`,
+  duration: '8760h'
+});
+const adminPeople = new cloudflare.ZeroTrustAccessPolicy('gatekeeper-admin-people', {
+  accountId,
+  name: `${gatekeeperName} administrators`,
+  decision: 'allow',
+  includes: adminEmails.map(email => ({ email: { email } }))
+});
+const adminAutomation = new cloudflare.ZeroTrustAccessPolicy('gatekeeper-admin-automation', {
+  accountId,
+  name: `${gatekeeperName} admin automation`,
+  decision: 'non_identity',
+  includes: [{ serviceToken: { tokenId: adminServiceToken.id } }]
+});
+const adminApplication = new cloudflare.ZeroTrustAccessApplication('gatekeeper-admin', {
+  accountId,
+  name: `${gatekeeperName} admin`,
+  type: 'self_hosted',
+  domain: `${gatekeeperDomain}/admin`,
+  sessionDuration: '12h',
+  appLauncherVisible: false,
+  policies: [
+    { id: adminPeople.id, precedence: 1 },
+    { id: adminAutomation.id, precedence: 2 }
+  ]
+});
+
+// A full mesh: each relay dials every relay after it, so each pair is connected once and a broadcast crosses to another
+// relay once, however many viewers it has there.
 const moq = new MoqRelayCluster('moq-relay', {
-  relays: [{ machine: moqMachine, hostname: moqHostname }],
+  relays: moqSites.map((entry, index) => ({
+    machine: moqMachines[index]!,
+    hostname: moqHostnameOf(entry),
+    peers: moqMachines.slice(index + 1)
+  })),
   tls: moqCertificate,
   dns: { provider: 'cloudflare', zoneId },
   auth: { origin: gatekeeperUrl, token: moqRelayToken.hex, clusterToken: moqClusterToken.hex }
@@ -238,9 +312,23 @@ if (gatekeeperVersionId) {
   // Matches the trigger in gatekeeper's cloudflare.config.ts, which only local development applies.
   new cloudflare.WorkersCronTrigger(
     'gatekeeper',
-    { accountId, scriptName: gatekeeperWorker.name, schedules: [{ cron: '*/15 * * * *' }] },
+    { accountId, scriptName: gatekeeperWorker.name, schedules: [{ cron: '* * * * *' }] },
     { dependsOn: deployment }
   );
+  // Each consumer, set through the admin API once the version serving it has one (see consumers.ts).
+  for (const [namespace, token] of Object.entries(consumerTokens)) {
+    new GatekeeperConsumer(
+      `gatekeeper-consumer-${namespace}`,
+      {
+        gatekeeperUrl,
+        namespace,
+        token,
+        accessClientId: adminServiceToken.clientId,
+        accessClientSecret: adminServiceToken.clientSecret
+      },
+      { dependsOn: [deployment, adminApplication] }
+    );
+  }
 }
 
 /** Gatekeeper's build settings, read from STACK_OUTPUT_JSON. */
@@ -250,17 +338,30 @@ export const gatekeeper = {
   domain: gatekeeperDomain,
   hyperdriveId: gatekeeperHyperdrive.id,
   versionId: gatekeeperVersionId,
-  /** The relays gatekeeper hands out with each credential. */
-  moqRelayUrl: `https://${moqHostname}/`,
-  irohRelayUrl: `https://${irohHostname}/`
+  /** The MoQ relays gatekeeper places credentials on, as its MOQ_RELAYS reads them. */
+  moqRelays: moqSites.map((entry, index) => ({
+    node: moqMachines[index]!.id,
+    url: `https://${moqHostnameOf(entry)}/`,
+    latitude: entry.latitude,
+    longitude: entry.longitude,
+    capacity_kbps: entry.capacityKbps
+  })),
+  irohRelayUrl: `https://${irohHostname}/`,
+  /** Who may use /admin: the Access team gatekeeper verifies JWTs against, and the admin application's audience. */
+  accessTeamDomain,
+  accessAud: adminApplication.aud
 };
+/** The admin API's Access service token, for the CLI (GATEKEEPER_ACCESS_CLIENT_ID and _SECRET) and CI. */
+export const gatekeeperAdminServiceToken = pulumi.secret({
+  clientId: adminServiceToken.clientId,
+  clientSecret: adminServiceToken.clientSecret
+});
 /** Every gatekeeper secret binding, uploaded with each version through `--secrets-file`. */
 export const gatekeeperSecrets = pulumi.secret({
   MOQ_SIGNING_KEYS: moqSigningKeys,
   MOQ_RELAY_TOKEN: moqRelayToken.hex,
   MOQ_CLUSTER_TOKEN: moqClusterToken.hex,
-  IROH_RELAY_TOKEN: irohToken.hex,
-  CONSUMERS: consumers
+  IROH_RELAY_TOKEN: irohToken.hex
 });
 /** Each consumer's token by namespace, which that consumer presents as GATEKEEPER_TOKEN. */
 export const gatekeeperConsumerTokens = pulumi.secret(consumerTokens);
@@ -280,5 +381,5 @@ export const gatekeeperMigrationUrl = pulumi
   });
 export const moqDirectory = moq.directory;
 export const irohDirectory = iroh.directory;
-export const sshConfig = renderSshConfig([moqMachine, irohMachine], { aliasPrefix: `controlplane-${stack}` });
+export const sshConfig = renderSshConfig([...moqMachines, irohMachine], { aliasPrefix: `controlplane-${stack}` });
 export const sshPrivateKey = fleet.privateKeyPem;

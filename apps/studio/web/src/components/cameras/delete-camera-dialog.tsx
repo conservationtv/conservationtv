@@ -26,8 +26,7 @@ export interface DeleteCameraDialogProps {
 }
 
 /**
- * Removes the camera and its device once confirmed, then goes back to the cameras. The API refuses while a stream
- * still starts from it, and says so here.
+ * Removes the camera once confirmed, with its device and its stream, then goes back to the cameras.
  */
 export const DeleteCameraDialog: FC<DeleteCameraDialogProps> = ({ cameraId, name }) => {
   const organisationId = useOrganisationId();
@@ -42,7 +41,8 @@ export const DeleteCameraDialog: FC<DeleteCameraDialogProps> = ({ cameraId, name
         <AlertDialogHeader>
           <AlertDialogTitle className="truncate">Delete {name}?</AlertDialogTitle>
           <AlertDialogDescription>
-            A camera can only be deleted once no stream starts from it. Its identity goes with it.
+            Its stream goes with it, with its deliveries and recorders, and it leaves any show it is in. Its identity
+            goes too.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <FormError error={remove.error} />

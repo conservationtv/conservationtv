@@ -4,7 +4,6 @@ import type { CameraCapabilities } from '@conservationtv/cameras';
 import { Alert, AlertDescription, AlertTitle } from '@conservationtv/ui/components/alert';
 import { Button } from '@conservationtv/ui/components/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@conservationtv/ui/components/empty';
-import { Skeleton } from '@conservationtv/ui/components/skeleton';
 
 import { useCameraAbility, useCameraCapabilities } from '@/components/cameras/control/camera-capabilities';
 import { useCameraCommand } from '@/components/cameras/control/camera-commands';
@@ -16,6 +15,7 @@ import { CameraLockNotice } from '@/components/cameras/control/parts/camera-lock
 import { CameraPosition } from '@/components/cameras/control/parts/settings/camera-position';
 import { STILL } from '@/components/cameras/control/drive/camera-steering';
 import { FormError } from '@/components/common/form-error';
+import { PendingNote } from '@/components/common/pending-note';
 
 // What a camera's control session has beyond driving it and its presets: what stands in the way of controlling it,
 // said where the controls are (`CameraNotices`), and what the camera has to set, to run and to say of itself
@@ -79,7 +79,7 @@ export const CameraSettings: FC = () => {
   const control = useCameraControl();
   if (!control) return null;
   return (
-    <Suspense fallback={<Skeleton className="h-44 w-full" />}>
+    <Suspense fallback={<PendingNote>Asking the camera what it can do…</PendingNote>}>
       <CapableSettings />
     </Suspense>
   );

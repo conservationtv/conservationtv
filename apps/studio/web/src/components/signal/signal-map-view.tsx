@@ -2,6 +2,7 @@ import type { FC, ReactNode } from 'react';
 import { ArrowSquareInIcon, EyeIcon, FolderSimpleIcon, NetworkIcon, NetworkXIcon } from '@phosphor-icons/react';
 import { cn } from '@conservationtv/ui/lib/utils';
 
+import { useSignalBroadcastLayer } from '@/components/signal/signal-broadcast-layer';
 import { useSignalGroup, useSignalTopology } from '@/components/signal/signal-context';
 import {
   SignalGroup,
@@ -42,8 +43,10 @@ import {
   SignalNodeMeta,
   SignalNodeTitle
 } from '@/components/signal/signal-node';
+import { SignalPlace } from '@/components/signal/signal-place';
 import { Appear, Reveal, Swap } from '@/components/signal/signal-presence';
-import type { SignalBroadcast, SignalChannel, SignalNetwork } from '@/components/signal/signal-system';
+import { PRESSABLE, pressable } from '@/components/signal/signal-press';
+import type { SignalBroadcast, SignalChannel, SignalGateway, SignalNetwork } from '@/components/signal/signal-system';
 import { useSignalThing } from '@/components/signal/signal-things';
 import {
   broadcastTroubled,
@@ -119,27 +122,61 @@ interface BroadcastProps {
   broadcast: SignalBroadcast;
 }
 
-const MapBroadcast: FC<BroadcastProps> = ({ broadcast }) => {
+/**
+ * A broadcast's frame and name, then anything wrong with it, and whether it's recording. Links meet the card level
+ * with its frame (`data-signal-port`), however tall the card.
+ */
+const BroadcastSummary: FC<BroadcastProps> = ({ broadcast }) => {
   const trouble = broadcastTrouble(broadcast);
-  const thing = useSignalThing({ kind: 'broadcast', id: broadcast.id });
   return (
-    <SignalNode id={broadcast.id} status={broadcast.status} variant="card" className="items-start" {...thing}>
-      <SignalAspect width={broadcast.width} height={broadcast.height} />
+    <>
+      <SignalAspect data-signal-port width={broadcast.width} height={broadcast.height} />
       <SignalNodeBody>
         <SignalNodeTitle className="font-medium">{broadcast.name}</SignalNodeTitle>
-        <Swap id={trouble ? 'failing' : 'format'}>
-          {trouble ? (
-            <SignalNodeMeta tone="destructive">{trouble}</SignalNodeMeta>
-          ) : (
-            <SignalNodeMeta>
-              {broadcast.width}×{broadcast.height}
-            </SignalNodeMeta>
-          )}
-        </Swap>
+        <Reveal when={trouble !== null}>
+          <SignalNodeMeta tone="destructive">{trouble}</SignalNodeMeta>
+        </Reveal>
         <Reveal when={broadcast.recording && !trouble}>
           <SignalNodeFlag tone="recording">Recording</SignalNodeFlag>
         </Reveal>
       </SignalNodeBody>
+    </>
+  );
+};
+
+/**
+ * A broadcast as a card. With a page's parts in it (SignalBroadcastLayer), its header (its frame and name) is the
+ * broadcast, as pressed and hovered (a hover previewing its path, say), with the page's actions at its end and the
+ * page's body under it, which is worked in place without either; otherwise the whole card is.
+ */
+const MapBroadcast: FC<BroadcastProps> = ({ broadcast }) => {
+  const thing = useSignalThing({ kind: 'broadcast', id: broadcast.id });
+  const layer = useSignalBroadcastLayer();
+  if (!layer) {
+    return (
+      <SignalNode id={broadcast.id} status={broadcast.status} variant="card" className="items-start" {...thing}>
+        <BroadcastSummary broadcast={broadcast} />
+      </SignalNode>
+    );
+  }
+  const { onClick, onKeyDown, role, ...header } = thing;
+  const Actions = layer.actions;
+  const Body = layer.body;
+  return (
+    <SignalNode id={broadcast.id} status={broadcast.status} variant="card" className="flex-col items-stretch">
+      <div className="flex w-full items-start gap-2">
+        <div
+          {...header}
+          {...pressable(onClick, onKeyDown)}
+          // What it's given (a link's role, say) has the last word, as on a node.
+          {...(role === undefined ? {} : { role })}
+          className={cn('-m-1 flex min-w-0 flex-1 items-start gap-2 rounded-md p-1', onClick && PRESSABLE)}
+        >
+          <BroadcastSummary broadcast={broadcast} />
+        </div>
+        {Actions && <Actions broadcast={broadcast} />}
+      </div>
+      {Body && <Body broadcast={broadcast} />}
     </SignalNode>
   );
 };
@@ -223,6 +260,16 @@ interface NetworkProps {
   network: SignalNetwork;
 }
 
+/** The line under a network's label: what's wrong in it, or its agent; either way it stands for the agent. */
+const MapNetworkNote: FC<NetworkProps> = ({ group, network }) => {
+  const thing = useSignalThing({ kind: 'agent', id: network.agentId ?? '' });
+  return (
+    <SignalGroupNote tone={group.trouble ? 'destructive' : 'default'} {...(network.agentId ? thing : {})}>
+      {group.trouble ?? network.agent}
+    </SignalGroupNote>
+  );
+};
+
 /** A network: one label, open or shut, so its caret can turn; its own wire runs from the label either way. */
 const MapNetwork: FC<NetworkProps> = ({ group, network }) => {
   return (
@@ -241,9 +288,7 @@ const MapNetwork: FC<NetworkProps> = ({ group, network }) => {
           <SignalDots statuses={group.sources.map(source => source.seen)} className="flex-nowrap" />
         </SignalGroupShut>
       </SignalGroupTrigger>
-      <SignalGroupNote tone={group.trouble ? 'destructive' : 'default'}>
-        {group.trouble ?? network.agent}
-      </SignalGroupNote>
+      <MapNetworkNote group={group} network={network} />
       {/* Shut, whatever has stopped is on show anyway, straight under the label, whichever subgroup it's in: those in
           one, here, until they open into it; the network's own stay where they are (they're kept members). */}
       <SignalGroupShutContent variant="raised">
@@ -348,7 +393,7 @@ export const SignalMapChannels: FC<SignalMapColumnProps> = ({ children }) => {
   return (
     <SignalColumn className={COLUMN}>
       <SignalColumnHeader>
-        Channels
+        <SignalPlace thing={{ kind: 'column', id: 'channels' }}>Channels</SignalPlace>
         <SignalColumnCount>{system.channels.length}</SignalColumnCount>
       </SignalColumnHeader>
       <SignalColumnContent>
@@ -378,7 +423,7 @@ export const SignalMapBroadcasts: FC<SignalMapColumnProps> = ({ children }) => {
   return (
     <SignalColumn className={COLUMN}>
       <SignalColumnHeader>
-        Broadcasts
+        <SignalPlace thing={{ kind: 'column', id: 'broadcasts' }}>Broadcasts</SignalPlace>
         <SignalColumnCount>{system.broadcasts.length}</SignalColumnCount>
       </SignalColumnHeader>
       <SignalColumnContent gap={4} order={3}>
@@ -400,6 +445,20 @@ export const SignalMapBroadcasts: FC<SignalMapColumnProps> = ({ children }) => {
   );
 };
 
+interface GatewayHeadProps {
+  gateway: SignalGateway;
+}
+
+/** A gateway's rail's head: its icon, named on hover. */
+const MapGatewayHead: FC<GatewayHeadProps> = ({ gateway }) => {
+  const thing = useSignalThing({ kind: 'gateway', id: gateway.id });
+  return (
+    <SignalRailHead label={gateway.name} {...thing}>
+      <GatewayIcon gateway={gateway} />
+    </SignalRailHead>
+  );
+};
+
 /** The gateways, as rails between the broadcasts and the sources. */
 export const SignalMapGateways: FC = () => {
   const { system } = useSignalTopology();
@@ -408,9 +467,7 @@ export const SignalMapGateways: FC = () => {
       {system.gateways.map((gateway, index) => (
         // The first is always there, and only fades up with the page; any other makes room for itself.
         <SignalRail key={gateway.id} id={gateway.id} gather="left" permanent={index === 0}>
-          <SignalRailHead label={gateway.name}>
-            <GatewayIcon gateway={gateway} />
-          </SignalRailHead>
+          <MapGatewayHead gateway={gateway} />
         </SignalRail>
       ))}
     </SignalRails>
@@ -425,7 +482,7 @@ export const SignalMapSources: FC<SignalMapColumnProps> = ({ children }) => {
   return (
     <SignalColumn className={COLUMN}>
       <SignalColumnHeader>
-        Sources
+        <SignalPlace thing={{ kind: 'column', id: 'sources' }}>Sources</SignalPlace>
         <SignalColumnCount>{system.cameras.length + system.ingests.length}</SignalColumnCount>
       </SignalColumnHeader>
       <SignalColumnContent gap={5} order={5}>

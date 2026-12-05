@@ -9,8 +9,8 @@
   },
   "scripts": {
     "dev": "cf dev",
-    "build": "cf build",
-    "upload": "cf workers versions create",
+    "build": "pnpm --filter @conservationtv/controlplane-admin build && cf build",
+    "upload": "pnpm --filter @conservationtv/controlplane-admin build && cf workers versions create",
     "types": "cf workers types",
     "typecheck": "cf workers types && tsc -p tsconfig.json && tsc -p tsconfig.node.json",
     "generate": "api-contracts generate",
@@ -25,6 +25,7 @@
     "local:down": "docker compose --profile relays down",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "db:seed": "tsx scripts/seed-local.ts",
     "test": "pnpm build && vitest run"
   },
   "dependencies": {

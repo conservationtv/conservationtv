@@ -16,13 +16,25 @@ const gatherOf = (rail: HTMLElement): Gather => {
   return side === 'left' || side === 'right' ? side : undefined;
 };
 
+/**
+ * Where links meet a node: the node's own box, unless part of it is marked `data-signal-port` (a card's header, say),
+ * when links meet it level with that part instead, still at the node's edges.
+ */
+function portOf(element: HTMLElement): DOMRect {
+  const box = element.getBoundingClientRect();
+  const port = element.querySelector<HTMLElement>('[data-signal-port]');
+  if (!port) return box;
+  const level = port.getBoundingClientRect();
+  return new DOMRect(box.x, level.y, box.width, level.height);
+}
+
 /** One link's route, from where its ends (and anything it runs through) are on the page; none, if an end isn't. */
 function routeOf(link: SignalLink, anchors: Map<string, HTMLElement>, origin: DOMRect): RoutedLink[] {
   const from = anchors.get(link.from);
   const to = anchors.get(link.to);
   if (!from || !to) return [];
-  const fromBox = from.getBoundingClientRect();
-  const toBox = to.getBoundingClientRect();
+  const fromBox = portOf(from);
+  const toBox = portOf(to);
   const passed = link.via.flatMap(id => {
     const element = anchors.get(id);
     return element ? [{ id, element }] : [];

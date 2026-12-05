@@ -40,6 +40,8 @@ export interface SignalBroadcast {
   height: number;
   recording: boolean;
   agent: string;
+  /** The show it follows, when the studio drives it; none when it's driven from outside, or follows no show yet. */
+  showId?: string;
   status: SignalStatus;
 }
 
@@ -60,7 +62,10 @@ export interface SignalSource {
 export interface SignalNetwork {
   id: string;
   name: string;
+  /** Its active agent's name, or what stands for one when it has none. */
   agent: string;
+  /** Its active agent, when it has one. */
+  agentId?: string;
   /** The agent's state: when it's down, nothing on the network can be seen. */
   status: SignalStatus;
 }

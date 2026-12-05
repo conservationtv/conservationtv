@@ -1,11 +1,12 @@
 import { Hono } from 'hono';
 import { describeRoute } from 'hono-openapi';
 import { z } from 'zod';
-import { BUILTIN_GATEWAY_IDS, BUILTIN_GATEWAYS } from '../gateways/index.ts';
-import { organisationStatus } from '../health/status.ts';
-import { transaction } from '../db/transaction.ts';
+import { organisationStatus, plannedStatus } from '../health/status.ts';
+import { agentPlans } from '../plan/duties.ts';
+import { loadFacts } from '../plan/load.ts';
+import { plan } from '../plan/plan.ts';
+import { transaction, trustedTransaction } from '../db/transaction.ts';
 import { requirePrincipal } from '../middleware/principal.ts';
-import { listAgents } from '../services/agents.ts';
 import { listCameras } from '../services/cameras.ts';
 import {
   invalidRequest,
@@ -46,21 +47,25 @@ export default new Hono().get(
   async c => {
     const { id } = c.req.valid('param');
     const topology = await readTopology(id);
-    // Which agent is set to report about what, and which cameras are switched off: a subject nothing is set to report
-    // about isn't failing for being quiet.
-    const { agents, cameras } = await transaction(async () => {
-      const agents = await listAgents(id, {});
-      const cameras = await listCameras(id);
-      return { agents, cameras };
-    });
+    // Which cameras are switched off: one that is feeds nothing, and nothing probes it.
+    const cameras = await transaction(() => listCameras(id));
     // Each show is the streams its state places, as its object composes it.
     const shows = topology.shows.map(({ id: showId, name }) => {
       const streams = topology.placedStreams.get(showId) ?? [];
       return { id: showId, name, streams };
     });
-    // Every exposure on a relay that publishes stats has an agent covering it (src/configuration/plan/helpers.ts).
-    const statsGatewayIds = BUILTIN_GATEWAY_IDS.filter(gatewayId => BUILTIN_GATEWAYS[gatewayId].stats !== undefined);
-    const status = organisationStatus({ ...topology, shows, agents, cameras, statsGatewayIds });
+    // Which delivery runs, who watches it and which cameras are probed is the organisation's plan (src/plan), read
+    // whole by trusted code, as an agent's is.
+    const { deliveries, probedCameraIds } = await trustedTransaction(
+      async () => {
+        const { facts } = await loadFacts(id);
+        const planned = plan(facts);
+        return plannedStatus(planned, agentPlans(planned, facts));
+      },
+      { name: 'status.plan' }
+    );
+    const inputs = { ...topology, shows, cameras, deliveries, probedCameraIds };
+    const status = organisationStatus(inputs);
     c.header('Cache-Control', 'no-store');
     return c.json(status, 200);
   }

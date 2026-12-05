@@ -17,7 +17,7 @@ import type { Reading } from './metrics.ts';
 
 // An exposure's opinion: one of a stream's deliveries, from the agent whose MediaMTX serves its path, or the agent that
 // covers it on a relay: the one that publishes it there, or, for one no agent publishes (a browser publishing straight
-// to the relay), the one the configuration picks to cover it (`selectRelayCoverage`, src/configuration/plan/
+// to the relay), the one the configuration picks to cover it (the plan's `observer` (src/plan/plan.ts), src/configuration/plan/
 // helpers.ts), which watches it there. Neither is judged by what flows, since both only carry what is asked for:
 // MediaMTX pulls a path from its camera only while it is read, and a relay asks a publisher only for what viewers take,
 // so a relay that received little of an exposure says only that little was watched. So each is judged by what says

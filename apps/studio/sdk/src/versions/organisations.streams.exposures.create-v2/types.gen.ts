@@ -74,6 +74,10 @@ export type PostOrganisationsByIdStreamsByStreamIdExposuresErrors = {
      */
     404: Error;
     /**
+     * The gateway holds one exposure at a time, and already holds another (`in_use`)
+     */
+    409: Error;
+    /**
      * The selected operation version is not served
      */
     412: Error;

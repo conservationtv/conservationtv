@@ -8,6 +8,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -34,7 +35,7 @@ const oneOf = (column: string, values: readonly string[]) =>
   sql.raw(`${column} in (${values.map(value => `'${value}'`).join(', ')})`);
 
 /**
- * Something going out (docs/outputs.md): one OBS, on its agent (`output_device`), streaming a programme encoded as
+ * Something going out: one OBS, on its agent (`output_device`), streaming a programme encoded as
  * this says, with the programme MediaMTX behind it that forwards, previews and records it. Who drives OBS's scenes is
  * its `control`: `show`, the show it follows (`show_id`, none to follow nothing yet), or `external`, something outside
  * the studio, for which the output reads any of its organisation's exposures (src/gateways/connect.ts). An external
@@ -132,8 +133,50 @@ export const outputDevices = withAccess(
 );
 
 /**
+ * A channel whose chat controls an output's broadcast, whether or not the output goes out to it: the output's agent
+ * listens to its chat for commands, as it does to the Twitch channels it forwards to, and this API takes a use heard
+ * there as one of the output's (src/routes/chat-uses.ts). A Twitch channel alone, since only Twitch chat is listened
+ * to.
+ */
+export const outputControlChannels = withAccess(
+  pgTable(
+    'output_control_channel',
+    {
+      organisationId: uuid('organisation_id')
+        .notNull()
+        .references(() => organisations.id, { onDelete: 'cascade' }),
+      outputId: uuid('output_id').notNull(),
+      channelId: uuid('channel_id').notNull(),
+      createdAt: timestamp('created_at').defaultNow().notNull()
+    },
+    t => [
+      primaryKey({ name: 'output_control_channel_pkey', columns: [t.outputId, t.channelId] }),
+      foreignKey({
+        name: 'output_control_channel_output_fk',
+        columns: [t.organisationId, t.outputId],
+        foreignColumns: [outputs.organisationId, outputs.id]
+      }).onDelete('cascade'),
+      foreignKey({
+        name: 'output_control_channel_channel_fk',
+        columns: [t.organisationId, t.channelId],
+        foreignColumns: [channels.organisationId, channels.id]
+      }).onDelete('cascade'),
+      index('output_control_channel_channel_idx').on(t.channelId)
+    ]
+  ),
+  t => ({
+    name: 'outputControlChannels',
+    scope: organisations.$access.scope.via(t.organisationId),
+    immutable: [t.outputId, t.channelId, t.createdAt],
+    actions: topologyActions,
+    roles: topologyRoles
+  })
+);
+
+/**
  * A channel an output's programme is forwarded to while it is `enabled`: a channel can be on for one output and off for
- * another. The output's agent reads the channel's ingest when it forwards to it (`organisations.channels.ingest`).
+ * another, and on for only one at a time, since a platform takes one encoder's stream for a channel. The output's
+ * agent reads the channel's ingest when it forwards to it (`organisations.channels.ingest`).
  */
 export const outputForwards = withAccess(
   pgTable(
@@ -162,7 +205,11 @@ export const outputForwards = withAccess(
         columns: [t.organisationId, t.channelId],
         foreignColumns: [channels.organisationId, channels.id]
       }).onDelete('cascade'),
-      index('output_forward_channel_idx').on(t.channelId)
+      index('output_forward_channel_idx').on(t.channelId),
+      // One output sends to a channel at a time: a platform takes one encoder's stream for a channel.
+      uniqueIndex('output_forward_channel_enabled')
+        .on(t.channelId)
+        .where(sql`${t.enabled}`)
     ]
   ),
   t => ({
@@ -245,7 +292,7 @@ export const outputRecorders = withAccess(
   t => ({
     name: 'outputRecorders',
     scope: organisations.$access.scope.via(t.organisationId),
-    immutable: [t.outputId, t.createdAt],
+    immutable: [t.outputId, t.kind, t.createdAt],
     actions: topologyActions,
     roles: topologyRoles
   })

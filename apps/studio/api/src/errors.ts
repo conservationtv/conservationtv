@@ -41,6 +41,11 @@ const categories = {
     status: 422,
     description: 'The settings are not what a gateway of that kind is registered with.'
   },
+  immutable: {
+    status: 422,
+    description: 'That is what the resource was made as, and cannot be changed: remove it and make another.'
+  },
+  unsupported_delivery: { status: 422, description: 'That gateway does not take a delivery like that.' },
   exposure_cycle: { status: 409, description: 'The upstream exposure would lead back to this exposure.' },
   invalid_report: { status: 400, description: 'The report batch has a report observed in the future.' },
   invalid_signature: { status: 401, description: 'The request signature could not be verified.' },

@@ -4,15 +4,29 @@ import { z } from 'zod';
 import { transaction } from '../db/transaction.ts';
 import { connectStats } from '../gateways/connect.ts';
 import { ApiFailure } from '../errors.ts';
-import { BUILTIN_GATEWAY_IDS, builtinGateways, GATEWAY_KIND_IDS, isBuiltinGateway } from '../gateways/index.ts';
+import {
+  BUILTIN_GATEWAY_IDS,
+  builtinGateways,
+  isBuiltinGateway,
+  MANUAL_GATEWAY_KIND_IDS,
+  withOrigin
+} from '../gateways/index.ts';
 import { requirePrincipal } from '../middleware/principal.ts';
 import { audited } from '../audit/audit.ts';
 import { listGatewayEndpoints } from '../services/gateway-endpoints.ts';
-import { createGateway, deleteGateway, getGateway, listGateways, updateGateway } from '../services/gateways.ts';
+import {
+  createGateway,
+  deleteGateway,
+  getGateway,
+  listGateways,
+  removeGatewayOutside,
+  updateGateway
+} from '../services/gateways.ts';
 import { NetworkReferenceSchema, SettingsSchema } from '../topology/settings.ts';
 import {
   forbidden,
   gatewayUnavailable,
+  duplicateGateway,
   inUse,
   invalidGateway,
   invalidRequest,
@@ -36,8 +50,23 @@ export type GatewayParams = z.output<typeof GatewayParamsSchema>;
 
 const GatewayNameSchema = z.string().trim().min(1).max(120).describe('The gateway name.');
 export type GatewayName = z.output<typeof GatewayNameSchema>;
-const GatewayKindSchema = z.enum(GATEWAY_KIND_IDS).describe('The gateway implementation, such as `mediamtx`.');
+/**
+ * A kind of gateway made from settings (`origin: manual`), such as `mediamtx`. Responses carry any kind as a string,
+ * with its `origin` beside it; a kind made by its own connection flow has operations of its own
+ * (`organisations.gateways.<kind>.*`).
+ */
+const GatewayKindSchema = z
+  .enum(MANUAL_GATEWAY_KIND_IDS)
+  .describe(
+    'The gateway implementation, such as `mediamtx`, or `irlrelays` for an IRLrelays relay: one made from settings.'
+  );
+/** The kinds version 1 takes: MediaMTX alone, as it was released. */
+const GatewayKindV1Schema = z.enum(['mediamtx']).describe('The gateway implementation, such as `mediamtx`.');
+export type GatewayKindV1 = z.output<typeof GatewayKindV1Schema>;
 export type GatewayKind = z.output<typeof GatewayKindSchema>;
+const GatewayCredentialsSchema = SettingsSchema.nullable().describe(
+  "Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's `publish` addresses by protocol (`srt`, `srtla`, `rist` URLs; `rtmp` as `server` and `streamKey`), its OBS `playback` SRT URL, and its private NOALBS `stats` URL. Null for none, as a `mediamtx` gateway has."
+);
 
 // An organisation's gateways, in the principal's request session: members read them, administrators manage them. A
 // gateway's network must belong to the same organisation, which the database's composite foreign key enforces. The
@@ -72,6 +101,35 @@ export default new Hono()
       return c.json({ gateways: [...builtin, ...rows] }, 200);
     }
   )
+  .get(
+    '/',
+    describeRoute({
+      operationId: 'organisations.gateways.list',
+      ...operationVersion(2),
+      summary: "List an organisation's gateways",
+      description:
+        "The built-in gateways, then the organisation's own (none for organisations you are not a member of). Optionally only those on one network, which no built-in gateway is. Each of the organisation's own has `tls`: the hostname it is reached at on its network, where that points, and its certificate's issue and expiry, with the last attempt to issue one and why it failed; null until the deployment gives it a hostname (`GATEWAY_DOMAIN`), which happens when the agent running it next asks for its configuration. From version 2 each gateway says how it was made (`origin`): `manual`, from settings by `organisations.gateways.create`, or `connected`, by its kind's own connection flow (`organisations.gateways.<kind>.*`); `kind` is any kind there is, as a string.",
+      responses: {
+        200: { description: 'The built-in gateways, then the organisation’s own, oldest first' },
+        400: invalidRequest,
+        401: unauthenticated,
+        412: versionMismatch,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    validator('param', OrganisationParamsSchema),
+    validator('query', z.object({ networkId: z.uuid().optional().describe('Only gateways on this network.') })),
+    async c => {
+      const { id } = c.req.valid('param');
+      const filter = c.req.valid('query');
+      const rows = await transaction(() => listGateways(id, filter));
+      // No built-in gateway is on a network.
+      const builtin = filter.networkId === undefined ? builtinGateways : [];
+      c.header('Cache-Control', 'no-store');
+      return c.json({ gateways: [...builtin, ...rows].map(withOrigin) }, 200);
+    }
+  )
   .post(
     '/',
     describeRoute({
@@ -97,7 +155,7 @@ export default new Hono()
       'json',
       z.strictObject({
         name: GatewayNameSchema,
-        kind: GatewayKindSchema,
+        kind: GatewayKindV1Schema,
         networkId: NetworkReferenceSchema.default(null),
         settings: SettingsSchema.default({})
       })
@@ -108,6 +166,46 @@ export default new Hono()
       const row = await transaction(() => createGateway(id, body));
       c.header('Cache-Control', 'no-store');
       return c.json(row, 201);
+    }
+  )
+  .post(
+    '/',
+    describeRoute({
+      operationId: 'organisations.gateways.create',
+      ...operationVersion(2),
+      summary: 'Add a gateway',
+      description:
+        "Administrators only. Somewhere streams are delivered to: on a network, or (`networkId` null) the internet. Its `kind` decides the protocols it is published to and read by, and the `settings` and `credentials` (never returned) it is registered with. An `irlrelays` gateway is singular: it holds one exposure at a time, takes no previews, and a stream is published to it only when it is named; it is hosted on the internet, so takes no `networkId`, and one relay is registered once: credentials that stand for what another of the organisation's gateways does are refused (`conflict`). From version 2 each gateway says how it was made (`origin`): `manual`, from settings by `organisations.gateways.create`, or `connected`, by its kind's own connection flow (`organisations.gateways.<kind>.*`); `kind` is any kind there is, as a string.",
+      responses: {
+        201: { description: 'The new gateway' },
+        400: invalidRequest,
+        401: unauthenticated,
+        403: forbidden,
+        409: duplicateGateway,
+        412: versionMismatch,
+        422: invalidGateway,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    audited('configuration'),
+    validator('param', OrganisationParamsSchema),
+    validator(
+      'json',
+      z.strictObject({
+        name: GatewayNameSchema,
+        kind: GatewayKindSchema,
+        networkId: NetworkReferenceSchema.default(null),
+        settings: SettingsSchema.default({}),
+        credentials: GatewayCredentialsSchema.default(null)
+      })
+    ),
+    async c => {
+      const { id } = c.req.valid('param');
+      const body = c.req.valid('json');
+      const row = await transaction(() => createGateway(id, body));
+      c.header('Cache-Control', 'no-store');
+      return c.json(withOrigin(row), 201);
     }
   )
   .get(
@@ -140,6 +238,36 @@ export default new Hono()
       const row = await transaction(() => getGateway(id, gatewayId));
       if (!row) throw new ApiFailure('not_found');
       return c.json(row, 200);
+    }
+  )
+  .get(
+    '/:gatewayId',
+    describeRoute({
+      operationId: 'organisations.gateways.get',
+      ...operationVersion(2),
+      summary: 'Read a gateway',
+      description:
+        "A built-in gateway, or one of the organisation's own, with its hostname and certificate (`tls`) as `organisations.gateways.list` has them. From version 2 each gateway says how it was made (`origin`): `manual`, from settings by `organisations.gateways.create`, or `connected`, by its kind's own connection flow (`organisations.gateways.<kind>.*`); `kind` is any kind there is, as a string.",
+      responses: {
+        200: { description: 'The gateway' },
+        400: invalidRequest,
+        401: unauthenticated,
+        404: notFound,
+        412: versionMismatch,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    validator('param', GatewayParamsSchema),
+    async c => {
+      const { id, gatewayId } = c.req.valid('param');
+      c.header('Cache-Control', 'no-store');
+      if (isBuiltinGateway(gatewayId)) {
+        return c.json(withOrigin(builtinGateways.find(gateway => gateway.id === gatewayId)!), 200);
+      }
+      const row = await transaction(() => getGateway(id, gatewayId));
+      if (!row) throw new ApiFailure('not_found');
+      return c.json(withOrigin(row), 200);
     }
   )
   .get(
@@ -200,7 +328,7 @@ export default new Hono()
       z
         .strictObject({
           name: GatewayNameSchema.optional(),
-          kind: GatewayKindSchema.optional(),
+          kind: GatewayKindV1Schema.optional(),
           networkId: NetworkReferenceSchema.optional(),
           settings: SettingsSchema.optional()
         })
@@ -213,6 +341,49 @@ export default new Hono()
       const row = await transaction(() => updateGateway(id, gatewayId, body));
       c.header('Cache-Control', 'no-store');
       return c.json(row, 200);
+    }
+  )
+  .patch(
+    '/:gatewayId',
+    describeRoute({
+      operationId: 'organisations.gateways.update',
+      ...operationVersion(2),
+      summary: 'Update a gateway',
+      description:
+        "Administrators only, and never a built-in gateway. Changes only the fields given; `settings` are replaced whole, and checked against its kind, as `credentials` are when given (`null` clears them; they are never returned). Its `kind` is what it was made as and cannot be changed: remove the gateway and add another. A gateway of a kind hosted on the internet, as an `irlrelays` relay is, takes no `networkId`. Credentials that stand for what another of the organisation's gateways does, the same relay again, are refused (`conflict`). A gateway made by its kind's own connection flow (`origin: connected`) changes only its `name`: `unsupported_gateway` for anything else. From version 2 each gateway says how it was made (`origin`): `manual`, from settings by `organisations.gateways.create`, or `connected`, by its kind's own connection flow (`organisations.gateways.<kind>.*`); `kind` is any kind there is, as a string.",
+      responses: {
+        200: { description: 'The updated gateway' },
+        400: invalidRequest,
+        401: unauthenticated,
+        403: forbidden,
+        404: notFound,
+        409: duplicateGateway,
+        412: versionMismatch,
+        422: invalidGateway,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    audited('configuration'),
+    validator('param', GatewayParamsSchema),
+    validator(
+      'json',
+      z
+        .strictObject({
+          name: GatewayNameSchema.optional(),
+          networkId: NetworkReferenceSchema.optional(),
+          settings: SettingsSchema.optional(),
+          credentials: GatewayCredentialsSchema.optional()
+        })
+        .refine(changes => Object.keys(changes).length > 0, 'Provide at least one field to change')
+    ),
+    async c => {
+      const { id, gatewayId } = c.req.valid('param');
+      const body = c.req.valid('json');
+      if (isBuiltinGateway(gatewayId)) throw new ApiFailure('forbidden');
+      const row = await transaction(() => updateGateway(id, gatewayId, body));
+      c.header('Cache-Control', 'no-store');
+      return c.json(withOrigin(row), 200);
     }
   )
   .delete(
@@ -240,7 +411,8 @@ export default new Hono()
     async c => {
       const { id, gatewayId } = c.req.valid('param');
       if (isBuiltinGateway(gatewayId)) throw new ApiFailure('forbidden');
-      await transaction(() => deleteGateway(id, gatewayId));
+      const removed = await transaction(() => deleteGateway(id, gatewayId));
+      await removeGatewayOutside(id, removed);
       return c.body(null, 204);
     }
   )

@@ -131,6 +131,7 @@ export const SystemSchema = z.object({
             lastError: z.string().nullable(),
             sources: z.number(),
             nodes: z.number(),
+            pages: z.number(),
             lastSampledAt: z.string().nullable()
         }),
         apply: z.union([
@@ -463,6 +464,12 @@ export const GetSystemSpecResponseSchema = z.object({
             connect: z.string(),
             broadcast: z.string()
         })),
+        forwards: z.array(z.object({
+            exposureId: z.string(),
+            path: z.string(),
+            dest: z.string(),
+            whipBearerToken: z.string().optional()
+        })),
         gatewayId: z.string().optional(),
         auth: z.object({
             issuer: z.string(),
@@ -497,6 +504,10 @@ export const GetSystemSpecResponseSchema = z.object({
             exposureId: z.string(),
             connect: z.string(),
             broadcast: z.string()
+        })),
+        pages: z.array(z.object({
+            exposureId: z.string(),
+            url: z.string()
         }))
     }).optional(),
     probes: z.object({
@@ -560,8 +571,13 @@ export const GetSystemSpecResponseSchema = z.object({
                     broadcast: z.string()
                 }),
                 z.object({
-                    protocol: z.enum(['rtmp', 'rtmps']),
-                    url: z.string()
+                    protocol: z.enum([
+                        'rtmp',
+                        'rtmps',
+                        'srt'
+                    ]),
+                    url: z.string(),
+                    whipBearerToken: z.string().optional()
                 })
             ])
         })),
@@ -601,6 +617,19 @@ export const GetSystemSpecResponseSchema = z.object({
                 'moderator'
             ]),
             cooldownSeconds: z.number()
+        })),
+        standard: z.array(z.object({
+            name: z.string(),
+            words: z.array(z.string()),
+            audience: z.enum([
+                'broadcaster',
+                'everyone',
+                'subscriber',
+                'vip',
+                'moderator'
+            ]),
+            cooldownSeconds: z.number(),
+            target: z.enum(['camera', 'show'])
         }))
     }).optional(),
     peers: z.object({

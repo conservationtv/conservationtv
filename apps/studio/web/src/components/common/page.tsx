@@ -23,16 +23,17 @@ import { cn } from '@conservationtv/ui/lib/utils';
 //   </Page>
 
 /**
- * The page's column. Lists and forms read best narrow (`max-w-3xl`, the default); pass a wider class for grids. Its
- * margins follow the room the page has, not the window: close in on a phone or beside a sidebar, wider once there's
- * space for them. The wrapper is what it measures (`@container/page`).
+ * The page's column: as wide as the overview's (`max-w-5xl`, overview-page.tsx), so the pages share one edge; pass a
+ * wider class for the pages that need the room, such as grids of pictures. Its margins follow the room the page has,
+ * not the window: close in on a phone or beside a sidebar, wider once there's space for them. The wrapper is what it
+ * measures (`@container/page`).
  */
 export const Page: FC<ComponentProps<'div'>> = ({ className, ...props }) => {
   return (
     <div className="@container/page">
       <div
         className={cn(
-          'mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-6 @md/page:px-6 @2xl/page:px-10 @2xl/page:py-10',
+          'mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-6 @md/page:px-6 @2xl/page:px-10 @2xl/page:py-10',
           className
         )}
         {...props}

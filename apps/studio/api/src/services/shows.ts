@@ -9,6 +9,7 @@ import {
   addableStreams,
   added,
   lineupEntries,
+  mayBe,
   normalised,
   removed,
   swapped,
@@ -171,14 +172,31 @@ export async function renameShow(principal: Principal, organisationId: string, s
 }
 
 /**
+ * Refuses a takeover by a stream the show does not let take over (`show.use`, src/shows/rules.ts): a camera's that is
+ * locked or switched off, for whoever asks (`conflict`). A stream or show that is not there is left to the write.
+ */
+async function checkTakeover(organisationId: string, showId: string, streamId: string): Promise<void> {
+  const facts = await readShowFacts({ organisationId, showId });
+  const stream = facts?.streams.find(candidate => candidate.id === streamId);
+  if (facts === undefined || stream === undefined) return;
+  if (!mayBe('takeover', stream, facts)) {
+    throw new ApiFailure('conflict', { cause: 'Its camera is locked or switched off' });
+  }
+}
+
+/**
  * Operate the show: its layout, mix or takeover. Arming another stream, or disarming, ends a live takeover, unless the
  * change says whether it is live too: what goes on air is only ever what someone asked to put there. Re-arming the
  * stream already armed leaves it as it was. (The database refuses a takeover live with none armed.) `forbidden` or
- * `not_found` when the write reaches no row; `invalid_reference` for a takeover stream the organisation does not have.
+ * `not_found` when the write reaches no row; `invalid_reference` for a takeover stream the organisation does not have; `conflict` for one whose camera is locked
+ * or switched off, which nobody may arm until an administrator unlocks it.
  */
 export async function updateShowControls(organisationId: string, showId: string, controls: ShowControls) {
   const db = useDB();
   const { takeoverStreamId, takeoverLive } = controls;
+  if (takeoverStreamId !== undefined && takeoverStreamId !== null) {
+    await checkTakeover(organisationId, showId, takeoverStreamId);
+  }
   // The right-hand side of a set reads the row as it was, so this is whether the armed stream stays the same.
   const live =
     takeoverLive ??

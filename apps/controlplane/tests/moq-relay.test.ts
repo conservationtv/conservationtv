@@ -1,4 +1,4 @@
-import type { Grant } from '@conservationtv/controlplane-sdk';
+import type { GrantExchangeV1Output as Grant } from '@conservationtv/controlplane-sdk/versions';
 import { CONSUMER_NAMESPACE, exampleGrant, grants, MOQ_CLUSTER_TOKEN } from '@conservationtv/gatekeeper/testing';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';

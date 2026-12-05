@@ -1,5 +1,7 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
 
+import type { PublishingGetV1Output } from '@conservationtv/studio-sdk/versions';
+
 import { api } from '@/lib/api';
 import type { PublishConnection } from '@/lib/publishing';
 
@@ -90,19 +92,26 @@ export async function askToPublish(
   return result;
 }
 
-/** Where an encoder publishes a stream, and its key: made for it if need be, on the network it is on or the internet. */
-export function useEnsureEncoder(organisationId: string, streamId: string) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: async (networkId: string | null) => {
-      const result = await api.organisations.streams.encoder.ensure.v1({ id: organisationId, streamId, networkId });
+/**
+ * What an encoder publishes one delivery of a pushed stream with, as it stands: whether its gateway takes encoders,
+ * how it admits one, the stream's key if it has one, and what to paste by protocol. Reading it makes nothing, and each
+ * read is recorded, so it is asked for on a press and never kept: it holds the stream's key.
+ */
+export const deliveryPublishingQueryOptions = (organisationId: string, streamId: string, exposureId: string) =>
+  queryOptions({
+    queryKey: ['publishing', organisationId, streamId, exposureId] as const,
+    queryFn: async () => {
+      const parameters = { id: organisationId, streamId, exposureId };
+      const result = await api.organisations.streams.exposures.publishing.get.v1(parameters);
       if (result instanceof Error) throw result;
       return result;
     },
-    // It may have made the stream's delivery.
-    onSuccess: () => client.invalidateQueries({ queryKey: ['streams', organisationId, 'list'] })
+    staleTime: 0,
+    gcTime: 0
   });
-}
+
+/** What a delivery is published with, as the API gives it. */
+export type DeliveryPublishing = PublishingGetV1Output;
 
 /** Replace the stream's key: an encoder with the old one is refused from its next connection on. */
 export function useReplaceStreamKey(organisationId: string, streamId: string) {

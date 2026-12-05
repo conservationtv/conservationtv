@@ -1,3 +1,4 @@
+import { STANDARD_COMMANDS } from '@conservationtv/chat';
 import {
   MetricQueryV1ParamsSchema,
   type AccountGetV1Output,
@@ -5,6 +6,7 @@ import {
   type CameraListV2Output,
   type ChannelListV1Output,
   type ChatCommandListV2Output,
+  type StandardListV1Output,
   type ControlGetV1Output,
   type DeviceListAddressesV1Output,
   type DeviceListV2Output,
@@ -20,6 +22,13 @@ import {
   type OrganisationGetV1Output,
   type OrganisationListV1Output,
   type OutputListV2Output,
+  type PlanGetV1Output,
+  type RuleListV1Output,
+  type DeliveryProposeV1Output,
+  DeliveryProposeV1ParamsSchema,
+  type PlanProposeV1Output,
+  PlanProposeV1ParamsSchema,
+  type PublishingGetV1Output,
   type ShowGetV2Output,
   type ShowListV2Output,
   type StateListV2Output,
@@ -29,6 +38,14 @@ import {
 } from '@conservationtv/studio-sdk/versions';
 import { exposureSubject } from '@conservationtv/reports';
 import type { JSONValue } from 'hono/utils/types';
+
+/** The standard chat commands as an organisation has them when it hasn't changed them. */
+const STANDARD_LISTED: StandardListV1Output['commands'] = STANDARD_COMMANDS.map(command => ({
+  ...command,
+  aliases: [...command.aliases],
+  enabled: true,
+  changedAt: null
+}));
 
 // The API's own status rule, so the status the UI shows is the one the API would work out from these states. It is
 // pure (it reads only the lists it is given), and imported from the API's source because the API doesn't export it;
@@ -40,6 +57,7 @@ import { withStreamRenditions } from '../../../api/src/topology/renditions.ts';
 import { BUILTIN_GATEWAY_ID } from '../world/generate.ts';
 import { queryMetrics } from '../world/metrics.ts';
 import { focusOrganisation, type World } from '../world/model.ts';
+import { deliveryProposalOf, plannedStatusOf, planOf, planRules, proposalOf, publishingOf } from '../world/plan.ts';
 import { placedStreamsOf, showFactsOf, unreachableOf, type ShowSources } from '../world/shows.ts';
 
 // Each operation the mock API answers, as a selection from the world: `<operation ID>@<version>` to what the API's
@@ -71,6 +89,7 @@ export type ProjectedResponse =
   | CameraListV2Output
   | ChannelListV1Output
   | ChatCommandListV2Output
+  | StandardListV1Output
   | ControlGetV1Output
   | DeviceListAddressesV1Output
   | DeviceListV2Output
@@ -86,6 +105,11 @@ export type ProjectedResponse =
   | OrganisationGetV1Output
   | OrganisationListV1Output
   | OutputListV2Output
+  | PlanGetV1Output
+  | RuleListV1Output
+  | PlanProposeV1Output
+  | DeliveryProposeV1Output
+  | PublishingGetV1Output
   | ShowGetV2Output
   | ShowListV2Output
   | StateListV2Output
@@ -97,6 +121,12 @@ export type Projection = (call: Call) => ProjectedResponse;
 
 /** A metrics query's body, as the contract has it: its parameters but the organisation, which is in the path. */
 const MetricQueryBodySchema = MetricQueryV1ParamsSchema.omit({ id: true });
+
+/** A stream proposal's body, as the contract has it: its parameters but the organisation, which is in the path. */
+const StreamAskBodySchema = PlanProposeV1ParamsSchema.omit({ id: true });
+
+/** A delivery proposal's body, likewise. */
+const DeliveryAskBodySchema = DeliveryProposeV1ParamsSchema.omit({ id: true });
 
 const notFound = (what: string) => new ApiError(404, 'not_found', `No ${what} by that ID`);
 
@@ -159,15 +189,14 @@ export function statusOf(world: World): StatusGetV1Output {
   return organisationStatus({
     devices: world.devices,
     cameras: world.cameras,
-    agents: world.agents,
     gateways: [BUILTIN_GATEWAY, ...world.gateways],
     streams: world.streams,
     shows: world.shows.map(show => ({ id: show.id, name: show.name, streams: placedStreamsOf(sources, show) })),
     outputs: world.outputs,
     channels: world.channels,
     states: world.states.map(state => ({ ...state, observedAt: new Date(state.observedAt) })),
-    // The built-in relay publishes stats, so an agent covers every exposure there, as the API has it.
-    statsGatewayIds: [BUILTIN_GATEWAY_ID]
+    // Which delivery runs and who watches it, by the API's own planner.
+    ...plannedStatusOf(world, sources.organisationId)
   });
 }
 
@@ -309,6 +338,12 @@ export const PROJECTIONS = new Map(
       return { endpoints: world.endpoints[gatewayId] ?? [] };
     },
     'organisations.streams.list@2': (call): StreamListV2Output => ({ streams: scope(call).streams }),
+    'organisations.streams.exposures.publishing.get@1': (call): PublishingGetV1Output => {
+      const { streamId = '', exposureId = '' } = call.params;
+      const publishing = publishingOf(scope(call), streamId, exposureId);
+      if (publishing === undefined) throw notFound('delivery');
+      return publishing;
+    },
     'organisations.streams.live.list@1': (call): LiveListV1Output => liveOf(scope(call)),
     'organisations.shows.list@2': (call): ShowListV2Output => ({ shows: scope(call).shows }),
     'organisations.shows.get@2': (call): ShowGetV2Output => showOf(scope(call), call.params.showId ?? ''),
@@ -321,6 +356,8 @@ export const PROJECTIONS = new Map(
     },
     'organisations.channels.list@1': (call): ChannelListV1Output => ({ channels: scope(call).channels }),
     'organisations.chatCommands.list@2': (call): ChatCommandListV2Output => ({ commands: scope(call).chatCommands }),
+    // Every organisation has the standard commands; these worlds leave them as they come.
+    'organisations.chatCommands.standard.list@1': (): StandardListV1Output => ({ commands: STANDARD_LISTED }),
     'organisations.subjects.states.list@2': (call): StateListV2Output => {
       const kind = call.query.get('kind');
       return { states: scope(call).states.filter(state => !kind || state.subjectId.startsWith(`${kind}:`)) };
@@ -331,6 +368,20 @@ export const PROJECTIONS = new Map(
       return queryMetrics(scope(call), body.data);
     },
     'organisations.topology.get@2': (call): TopologyGetV2Output => topologyOf(scope(call)),
+    'organisations.plan.get@1': (call): PlanGetV1Output => planOf(scope(call), call.params.id ?? ''),
+    'plan.rules.list@1': (): RuleListV1Output => ({ rules: planRules() }),
+    'organisations.plan.propose@1': (call): PlanProposeV1Output => {
+      const body = StreamAskBodySchema.safeParse(call.body);
+      if (!body.success) throw new ApiError(400, 'invalid_request', body.error.message);
+      return proposalOf(scope(call), call.params.id ?? '', body.data);
+    },
+    'organisations.plan.deliveries.propose@1': (call): DeliveryProposeV1Output => {
+      const body = DeliveryAskBodySchema.safeParse(call.body);
+      if (!body.success) throw new ApiError(400, 'invalid_request', body.error.message);
+      const proposal = deliveryProposalOf(scope(call), call.params.id ?? '', body.data);
+      if (proposal === undefined) throw notFound('stream or exposure');
+      return proposal;
+    },
     'organisations.status.get@1': (call): StatusGetV1Output => statusOf(scope(call)),
     'organisations.browser.ensure@1': unsimulated,
     'organisations.cameras.control.connect@1': unsimulated,

@@ -16,6 +16,8 @@ export interface MoqPlayerProps {
    * stays silent. Called with undefined while there is none. Without it, no audio is fetched at all.
    */
   onAudio?: (audio: MediaStream | undefined) => void;
+  /** Told whether it shows a picture, as `data-picture` marks it: false until it does, and whenever it stops. */
+  onPicture?: (picture: boolean) => void;
 }
 
 /**
@@ -28,10 +30,13 @@ export interface MoqPlayerProps {
  * through hides it without the mark (`opacity-0 data-picture:opacity-100`). It asks for the picture in the broadcast's
  * catalog closest to the size it is drawn at, in device pixels, as that changes.
  */
-export const MoqPlayer: FC<MoqPlayerProps> = ({ url, broadcast, className, ref, video = true, onAudio }) => {
+export const MoqPlayer: FC<MoqPlayerProps> = ({ url, broadcast, className, ref, video = true, onAudio, onPicture }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const connectionRef = useRef<Net.Connection | null>(null);
   const [picture, setPicture] = useState(false);
+  useEffect(() => {
+    onPicture?.(picture);
+  }, [onPicture, picture]);
   // The URL, and who takes the sound, that a player loaded later starts from; then signals the running player follows.
   const urlRef = useRef(url);
   const onAudioRef = useRef(onAudio);

@@ -19,11 +19,22 @@ import {
 import type { Route } from './+types/channels';
 import { ChannelPlatformState } from '@/components/channels/platform-state';
 import { FormError } from '@/components/common/form-error';
-import { Page, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
+import { BackLink, Page, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
+import { PageLoading } from '@/components/common/page-loading';
 import { channelListQueryOptions, useConnectTwitch, useDeleteChannel } from '@/queries/channels';
 import { outputListQueryOptions } from '@/queries/outputs';
+import type { RouteHandle } from '@/lib/page-prefetch';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Channels · conservation.tv studio' }];
+
+/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
+export const handle = {
+  prefetch: ({ queryClient, params }) => {
+    const { organisationId } = params;
+    void queryClient.prefetchQuery(channelListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(outputListQueryOptions(organisationId));
+  }
+} satisfies RouteHandle<Route.ComponentProps['params']>;
 
 /** What the API's Twitch callback says happened, by its `?error=`. */
 const CONNECT_ERRORS = new Map([
@@ -40,12 +51,9 @@ const CONNECT_FAILED = 'Twitch couldn’t be reached, or didn’t answer as expe
  */
 const ChannelsRoute: FC<Route.ComponentProps> = ({ params }) => {
   const { organisationId } = params;
-  const [channelsQuery, outputsQuery] = useSuspenseQueries({
-    queries: [channelListQueryOptions(organisationId), outputListQueryOptions(organisationId)]
-  });
-  const { channels } = channelsQuery.data;
   return (
     <Page>
+      <BackLink to="..">Overview</BackLink>
       <PageHeader>
         <PageHeading>
           <PageTitle>Channels</PageTitle>
@@ -63,35 +71,48 @@ const ChannelsRoute: FC<Route.ComponentProps> = ({ params }) => {
           Add RTMP destination
         </Button>
       </div>
-      {channels.length ? (
-        <ItemGroup className="gap-2">
-          {channels.map(channel => (
-            <ChannelRow
-              key={channel.id}
-              organisationId={organisationId}
-              channel={channel}
-              outputs={outputsQuery.data.filter(output =>
-                output.forwards.some(forward => forward.channelId === channel.id)
-              )}
-            />
-          ))}
-        </ItemGroup>
-      ) : (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <BroadcastIcon />
-            </EmptyMedia>
-            <EmptyTitle>No channels yet</EmptyTitle>
-            <EmptyDescription>
-              Connect a Twitch channel, or add an RTMP destination, to send an output to.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      )}
+      <Suspense fallback={<PageLoading />}>
+        <ChannelList organisationId={organisationId} />
+      </Suspense>
       {/* A dialog routed over the page: adding an RTMP destination at `rtmp/new`. */}
       <Outlet />
     </Page>
+  );
+};
+
+interface ChannelListProps {
+  organisationId: string;
+}
+
+/** The channels, each with the outputs forwarding to it; or that there are none yet. */
+const ChannelList: FC<ChannelListProps> = ({ organisationId }) => {
+  const [channelsQuery, outputsQuery] = useSuspenseQueries({
+    queries: [channelListQueryOptions(organisationId), outputListQueryOptions(organisationId)]
+  });
+  const { channels } = channelsQuery.data;
+  return channels.length ? (
+    <ItemGroup className="gap-2">
+      {channels.map(channel => (
+        <ChannelRow
+          key={channel.id}
+          organisationId={organisationId}
+          channel={channel}
+          outputs={outputsQuery.data.filter(output =>
+            output.forwards.some(forward => forward.channelId === channel.id)
+          )}
+        />
+      ))}
+    </ItemGroup>
+  ) : (
+    <Empty className="border">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <BroadcastIcon />
+        </EmptyMedia>
+        <EmptyTitle>No channels yet</EmptyTitle>
+        <EmptyDescription>Connect a Twitch channel, or add an RTMP destination, to send an output to.</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
   );
 };
 

@@ -1,5 +1,5 @@
-import type { FC } from 'react';
-import { useSuspenseQueries } from '@tanstack/react-query';
+import { Suspense, type FC } from 'react';
+import { useSuspenseQueries, useSuspenseQuery } from '@tanstack/react-query';
 import { CaretRightIcon, HardDrivesIcon, PlusIcon } from '@phosphor-icons/react';
 import { Link, Outlet } from 'react-router';
 import type { Agent, Network } from '@conservationtv/studio-sdk';
@@ -25,7 +25,6 @@ import {
 
 import type { Route } from './+types/agents';
 import {
-  Page,
   PageActions,
   PageDescription,
   PageHeader,
@@ -35,22 +34,74 @@ import {
   SectionHeader,
   SectionTitle
 } from '@/components/common/page';
+import { PageLoading } from '@/components/common/page-loading';
 import { SubjectHealth } from '@/components/devices/subject-health';
 import { deviceSubjectId } from '@/components/devices/subjects';
 import { useIsAdministrator, useOrganisationId } from '@/hooks/use-organisation';
 import { agentListQueryOptions } from '@/queries/agents';
 import { networkListQueryOptions } from '@/queries/networks';
 import { organisationStatusQueryOptions } from '@/queries/organisations';
+import type { RouteHandle } from '@/lib/page-prefetch';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Agents · conservation.tv studio' }];
+
+/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
+export const handle = {
+  prefetch: ({ queryClient, params }) => {
+    const { organisationId } = params;
+    void queryClient.prefetchQuery(agentListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(networkListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(organisationStatusQueryOptions(organisationId));
+  }
+} satisfies RouteHandle<Route.ComponentProps['params']>;
 
 /**
  * An organisation's agents, by the network each is on: the programs that pull from the cameras there and deliver
  * their streams. Each opens its own page, which asks the agent itself how it is doing. Administrators add them here.
  */
 const AgentsRoute: FC = () => {
+  return (
+    <>
+      <PageHeader>
+        <PageHeading>
+          <PageTitle>Agents</PageTitle>
+          <PageDescription>
+            An agent runs on a machine at one of your sites. The active agent on a network pulls from its cameras and
+            delivers their streams; the others stand by.
+          </PageDescription>
+        </PageHeading>
+        <Suspense fallback={null}>
+          <AddAgentAction />
+        </Suspense>
+      </PageHeader>
+      <Suspense fallback={<PageLoading />}>
+        <AgentList />
+      </Suspense>
+      {/* A dialog routed over the page, such as adding one: `new`. */}
+      <Outlet />
+    </>
+  );
+};
+
+/** Adding an agent: for administrators, once there is a network to add it to. */
+const AddAgentAction: FC = () => {
   const organisationId = useOrganisationId();
   const administrator = useIsAdministrator();
+  const networksQuery = useSuspenseQuery(networkListQueryOptions(organisationId));
+  if (!administrator || networksQuery.data.length === 0) return null;
+  return (
+    <PageActions>
+      <Button nativeButton={false} render={<Link to="new" />}>
+        <PlusIcon />
+        Add agent
+      </Button>
+    </PageActions>
+  );
+};
+
+/** The agents by network; or that there are none yet, and what to add first. */
+const AgentList: FC = () => {
+  const organisationId = useOrganisationId();
   const [agentsQuery, networksQuery] = useSuspenseQueries({
     queries: [
       agentListQueryOptions(organisationId),
@@ -62,24 +113,7 @@ const AgentsRoute: FC = () => {
   const networks = networksQuery.data;
   const agents = agentsQuery.data;
   return (
-    <Page>
-      <PageHeader>
-        <PageHeading>
-          <PageTitle>Agents</PageTitle>
-          <PageDescription>
-            An agent runs on a machine at one of your sites. The active agent on a network pulls from its cameras and
-            delivers their streams; the others stand by.
-          </PageDescription>
-        </PageHeading>
-        {administrator && networks.length > 0 && (
-          <PageActions>
-            <Button nativeButton={false} render={<Link to="new" />}>
-              <PlusIcon />
-              Add agent
-            </Button>
-          </PageActions>
-        )}
-      </PageHeader>
+    <>
       {agents.length === 0 && (
         <Empty className="border">
           <EmptyHeader>
@@ -109,9 +143,7 @@ const AgentsRoute: FC = () => {
           agents={agents.filter(agent => agent.networkId === network.id)}
         />
       ))}
-      {/* A dialog routed over the page, such as adding one: `new`. */}
-      <Outlet />
-    </Page>
+    </>
   );
 };
 

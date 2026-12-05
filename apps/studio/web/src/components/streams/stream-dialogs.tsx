@@ -35,7 +35,7 @@ import { useUnpinPage } from '@/hooks/use-unpin-page';
 import { useDeleteStream, useUpdateStream } from '@/queries/streams';
 
 // What an administrator changes about a stream itself, beside its deliveries and recorders: its name and short code,
-// its source, and whether it exists.
+// which camera it comes from, and whether it exists.
 
 export interface StreamDialogProps {
   stream: Stream;
@@ -97,13 +97,14 @@ export const RenameStreamDialog: FC<StreamDialogProps> = ({ stream }) => {
 export interface SourceSelectProps {
   stream: Stream;
   cameras: Camera[];
-  /** The current source, when it is a device other than a camera, so it stays a choice. */
+  /** The current source, so one that is no longer among the cameras stays a choice. */
   source: Device | undefined;
 }
 
 /**
- * Chooses the camera the stream comes from, or none, when something else publishes it. Shows the choice being saved
- * until it is. The stream keeps its deliveries when its camera changes.
+ * Swaps the camera a stream comes from for another, showing the choice being saved until it is. The stream keeps its
+ * deliveries. Only for a stream that has a source: one that is published to was made that way and stays it, as a
+ * camera's stream stays a camera's, so there is no choice of none.
  */
 export const SourceSelect: FC<SourceSelectProps> = ({ stream, cameras, source }) => {
   const organisationId = useOrganisationId();
@@ -118,9 +119,8 @@ export const SourceSelect: FC<SourceSelectProps> = ({ stream, cameras, source })
         aria-label={`Source of ${stream.name}`}
         value={value}
         disabled={update.isPending}
-        onChange={event => update.mutate({ streamId: stream.id, sourceDeviceId: event.target.value || null })}
+        onChange={event => update.mutate({ streamId: stream.id, sourceDeviceId: event.target.value })}
       >
-        <NativeSelectOption value="">None: published to it</NativeSelectOption>
         {otherSource && <NativeSelectOption value={otherSource.id}>{otherSource.name}</NativeSelectOption>}
         {cameras.map(camera => (
           <NativeSelectOption key={camera.id} value={camera.id}>

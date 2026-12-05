@@ -10,7 +10,12 @@ import {
 } from '@conservationtv/ui/components/chart';
 import { cn } from '@conservationtv/ui/lib/utils';
 
-import type { BitrateLine, BitrateLineStyle, BitrateRow } from '@/components/streams/stream-charts';
+import {
+  useChartWindow,
+  type BitrateLine,
+  type BitrateLineStyle,
+  type BitrateRow
+} from '@/components/streams/stream-charts';
 
 /** Headroom above the highest point, before the scale's top is rounded up to a tidy value. */
 const HEADROOM = 1.2;
@@ -121,6 +126,25 @@ export const BitrateChart: FC<BitrateChartProps> = ({ lines, rows, from, to, cla
         )}
       </ComposedChart>
     </ChartContainer>
+  );
+};
+
+export interface BitrateChartPlaceholderProps {
+  lines: BitrateLine[];
+  /** Its size, as the chart it stands in for is sized. */
+  className?: string;
+}
+
+/**
+ * A chart's frame while its series load, as a Suspense fallback: its grid and axes over the window it will show,
+ * empty and faded, so the chart draws into it rather than in place of a block.
+ */
+export const BitrateChartPlaceholder: FC<BitrateChartPlaceholderProps> = ({ lines, className }) => {
+  const chartWindow = useChartWindow();
+  return (
+    <div aria-hidden="true" className="pointer-events-none opacity-50">
+      <BitrateChart lines={lines} rows={[]} from={chartWindow.from} to={chartWindow.to} className={className} />
+    </div>
   );
 };
 

@@ -32,10 +32,6 @@ export interface GetPostgresReadOnlyReplicaResult {
     readonly branch: string;
     readonly clusterSize: string;
     readonly database: string;
-    /**
-     * The provider-assigned unique ID for this managed resource.
-     */
-    readonly id: string;
     readonly name: string;
     readonly organization: string;
     readonly privateAccessHostUrl: string;

@@ -13,6 +13,13 @@ export interface BinaryStoreOptions {
   fetch?: Fetch;
   /** Where the records of what's installed are kept. `.installs.json` in `directory` by default. */
   persistence?: Persistence;
+  /**
+   * A directory another store installed into ahead of time, such as when an image was built, looked at before
+   * `directory` and never changed: an install found there is used without a download, and prune, remove and clear
+   * leave it alone. It may be read-only, so a binary that writes beside itself doesn't belong in one. Only an
+   * optimisation: a cache that's missing or unreadable is as good as empty.
+   */
+  cache?: string;
 }
 
 /** A binary installed and ready to run. */
@@ -63,6 +70,8 @@ export class BinaryStore {
   private readonly staging = new Set<string>();
   /** The records as last saved. */
   private records: InstallRecord[] = [];
+  /** The cache's records, read once. */
+  private cached: Promise<InstallRecord[]> | undefined = undefined;
   private restoring: Promise<void> | undefined = undefined;
   private changes: Promise<void> = Promise.resolve();
 
@@ -108,18 +117,24 @@ export class BinaryStore {
     }
   }
 
-  /** This platform's install of `manifest`, if it's installed once every change already asked for has happened. */
+  /**
+   * This platform's install of `manifest`, if it's installed once every change already asked for has happened: from
+   * the cache if it's there, else from the store's own.
+   */
   async find(manifest: Manifest): Promise<Installed | undefined> {
+    const cached = await this.fromCache(manifest);
+    if (cached !== undefined) return cached;
     return this.serially(async () => {
       const record = this.recordOf(manifest.name, idOf(manifest));
-      if (record === undefined || !(await exists(this.executable(record)))) return undefined;
-      return this.installed(record);
+      const root = this.options.directory;
+      if (record === undefined || !(await exists(executable(root, record)))) return undefined;
+      return installed(root, record);
     });
   }
 
-  /** Every install of the binary `name`, most recently installed first. */
+  /** Every install of the binary `name` in the store's own directory, most recently installed first. */
   async list(name: string): Promise<Installed[]> {
-    return this.serially(async () => this.newestFirst(name).map(record => this.installed(record)));
+    return this.serially(async () => this.newestFirst(name).map(record => installed(this.options.directory, record)));
   }
 
   /**
@@ -163,14 +178,15 @@ export class BinaryStore {
   private async commit(record: InstallRecord, files: string): Promise<Installed> {
     return this.serially(async () => {
       const existing = this.recordOf(record.name, record.id);
-      if (existing !== undefined && (await exists(this.executable(existing)))) return this.installed(existing);
-      const folder = this.folder(record);
+      const root = this.options.directory;
+      if (existing !== undefined && (await exists(executable(root, existing)))) return installed(root, existing);
+      const folder = folderOf(root, record);
       // Anything already here has no record: an install interrupted after moving its files, before saving.
       await rm(folder, { recursive: true, force: true });
       await rename(files, folder);
       const others = this.records.filter(other => other.name !== record.name || other.id !== record.id);
       await this.save([...others, record]);
-      return this.installed(record);
+      return installed(root, record);
     });
   }
 
@@ -201,7 +217,7 @@ export class BinaryStore {
 
   private async restore(): Promise<void> {
     const records = InstallRecordSchema.array().parse(await this.persistence.restore());
-    const present = await Promise.all(records.map(record => exists(this.executable(record))));
+    const present = await Promise.all(records.map(record => exists(executable(this.options.directory, record))));
     this.records = records.filter((_, index) => present[index]);
   }
 
@@ -219,19 +235,35 @@ export class BinaryStore {
     return records.toSorted((a, b) => b.installedAt.localeCompare(a.installedAt));
   }
 
-  private folder(record: InstallRecord): string {
-    return join(this.options.directory, record.name, record.id);
+  /** The cache's install of `manifest`, if there's a cache and it has one. */
+  private async fromCache(manifest: Manifest): Promise<Installed | undefined> {
+    const cache = this.options.cache;
+    if (cache === undefined) return undefined;
+    if (this.cached === undefined) {
+      const persistence = jsonFile(join(cache, '.installs.json'));
+      this.cached = persistence.restore().catch(() => []);
+    }
+    const records = await this.cached;
+    const id = idOf(manifest);
+    const record = records.find(other => other.name === manifest.name && other.id === id);
+    if (record === undefined || !(await exists(executable(cache, record)))) return undefined;
+    return installed(cache, record);
   }
+}
 
-  private executable(record: InstallRecord): string {
-    return join(this.folder(record), record.path);
-  }
+function folderOf(root: string, record: InstallRecord): string {
+  return join(root, record.name, record.id);
+}
 
-  private installed(record: InstallRecord): Installed {
-    const { name, id, installedAt } = record;
-    const version = record.manifest.version;
-    return { name, version, id, path: this.executable(record), directory: this.folder(record), installedAt };
-  }
+function executable(root: string, record: InstallRecord): string {
+  return join(folderOf(root, record), record.path);
+}
+
+function installed(root: string, record: InstallRecord): Installed {
+  const { name, id, installedAt } = record;
+  const version = record.manifest.version;
+  const directory = folderOf(root, record);
+  return { name, version, id, path: join(directory, record.path), directory, installedAt };
 }
 
 /** An install's id: its version, and enough of its checksum to tell re-published downloads apart. */

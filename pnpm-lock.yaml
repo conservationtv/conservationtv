@@ -300,9 +300,15 @@ importers:
       '@conservationtv/converge':
         specifier: workspace:*
         version: link:../../../packages/converge
+      '@conservationtv/duties':
+        specifier: workspace:*
+        version: link:../../../packages/duties
       '@conservationtv/mediamtx':
         specifier: workspace:*
         version: link:../../../packages/mediamtx
+      '@conservationtv/protocols':
+        specifier: workspace:*
+        version: link:../../../packages/protocols
       '@conservationtv/reports':
         specifier: workspace:*
         version: link:../../../packages/reports
@@ -337,8 +343,8 @@ importers:
         specifier: 'catalog:'
         version: 0.4.0
       '@strangecyan/vignette':
-        specifier: 3.1.1
-        version: 3.1.1(@tanstack/react-query@5.104.2(react@19.3.0))(playwright@1.65.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@10.2.2)(vite@8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
+        specifier: 3.2.0
+        version: 3.2.0(@tanstack/react-query@5.104.2(react@19.3.0))(playwright@1.65.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@10.2.2)(vite@8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
       '@xstate/store':
         specifier: 'catalog:'
         version: 4.3.0(xstate@5.33.3)
@@ -542,6 +548,61 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
+
+  apps/controlplane/admin:
+    dependencies:
+      '@conservationtv/controlplane-sdk':
+        specifier: workspace:*
+        version: link:../sdk
+      '@conservationtv/ui':
+        specifier: workspace:*
+        version: link:../../../packages/ui
+      '@phosphor-icons/react':
+        specifier: ^2.1.10
+        version: 2.1.10(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@tanstack/react-query':
+        specifier: 5.104.2
+        version: 5.104.2(react@19.3.0)
+      isbot:
+        specifier: ^5
+        version: 5.2.2
+      react:
+        specifier: ^19.3.0
+        version: 19.3.0
+      react-dom:
+        specifier: ^19.3.0
+        version: 19.3.0(react@19.3.0)
+      react-router:
+        specifier: 8.4.0
+        version: 8.4.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+    devDependencies:
+      '@react-router/dev':
+        specifier: 8.4.0
+        version: 8.4.0(react-router@8.4.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(supports-color@10.2.2)(typescript@7.0.2)(vite@8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
+      '@tailwindcss/vite':
+        specifier: ^4
+        version: 4.3.3(vite@8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
+      '@types/node':
+        specifier: ^24
+        version: 24.10.1
+      '@types/react':
+        specifier: ^19
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: ^19
+        version: 19.3.0(@types/react@19.3.0)
+      '@vitejs/plugin-react':
+        specifier: 6.1.2
+        version: 6.1.2(oxc-transform-react@0.152.0)(vite@8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
+      oxc-transform-react:
+        specifier: 0.152.0
+        version: 0.152.0
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vite:
+        specifier: ^8
+        version: 8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0)
 
   apps/controlplane/cli:
     dependencies:
@@ -786,12 +847,21 @@ importers:
       '@conservationtv/controlplane-sdk':
         specifier: workspace:*
         version: link:../../controlplane/sdk
+      '@conservationtv/duties':
+        specifier: workspace:*
+        version: link:../../../packages/duties
       '@conservationtv/email':
         specifier: workspace:*
         version: link:../../../packages/email
+      '@conservationtv/protocols':
+        specifier: workspace:*
+        version: link:../../../packages/protocols
       '@conservationtv/reports':
         specifier: workspace:*
         version: link:../../../packages/reports
+      '@conservationtv/rules':
+        specifier: workspace:*
+        version: link:../../../packages/rules
       '@conservationtv/shows':
         specifier: workspace:*
         version: link:../../../packages/shows
@@ -817,8 +887,8 @@ importers:
         specifier: 2.10.0
         version: 2.10.0
       '@strangecyan/vignette':
-        specifier: 3.1.1
-        version: 3.1.1(@tanstack/react-query@5.104.2(react@19.3.0))(playwright@1.65.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@10.2.2)(vite@8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
+        specifier: 3.2.0
+        version: 3.2.0(@tanstack/react-query@5.104.2(react@19.3.0))(playwright@1.65.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@10.2.2)(vite@8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
       better-auth:
         specifier: 'catalog:'
         version: 1.7.7(@opentelemetry/api@1.9.1)(@prisma/client@5.22.0)(drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@electric-sql/pglite@0.5.8)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(pg@8.23.1)(valibot@1.5.0)(zod@4.6.2)))(drizzle-orm@1.0.0-rc.6(@electric-sql/pglite@0.5.8)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(pg@8.23.1)(valibot@1.5.0)(zod@4.6.2))(next@16.4.3(@babel/core@7.29.7(supports-color@10.2.2))(@opentelemetry/api@1.9.1)(@types/node@24.10.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(pg@8.23.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(solid-js@1.9.17)(vitest@5.0.3(@opentelemetry/api@1.9.1)(@types/node@24.10.1)(vite@8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0)))
@@ -936,6 +1006,9 @@ importers:
 
   apps/studio/scenarios:
     dependencies:
+      '@conservationtv/chat':
+        specifier: workspace:*
+        version: link:../../../packages/chat
       '@conservationtv/reports':
         specifier: workspace:*
         version: link:../../../packages/reports
@@ -1022,6 +1095,12 @@ importers:
       '@conservationtv/cameras':
         specifier: workspace:*
         version: link:../../../packages/cameras
+      '@conservationtv/chat':
+        specifier: workspace:*
+        version: link:../../../packages/chat
+      '@conservationtv/protocols':
+        specifier: workspace:*
+        version: link:../../../packages/protocols
       '@conservationtv/reports':
         specifier: workspace:*
         version: link:../../../packages/reports
@@ -1050,8 +1129,8 @@ importers:
         specifier: 'catalog:'
         version: 0.4.0
       '@strangecyan/vignette':
-        specifier: 3.1.1
-        version: 3.1.1(@tanstack/react-query@5.104.2(react@19.3.0))(playwright@1.65.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@10.2.2)(vite@8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
+        specifier: 3.2.0
+        version: 3.2.0(@tanstack/react-query@5.104.2(react@19.3.0))(playwright@1.65.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@10.2.2)(vite@8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
       '@tanstack/react-form':
         specifier: 1.33.5
         version: 1.33.5(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -1217,6 +1296,19 @@ importers:
         specifier: 5.0.3
         version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@24.10.1)(vite@8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
 
+  packages/duties:
+    dependencies:
+      '@conservationtv/rules':
+        specifier: workspace:*
+        version: link:../rules
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.2
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+
   packages/email:
     dependencies:
       react-dom:
@@ -1322,7 +1414,27 @@ importers:
         specifier: 'catalog:'
         version: 7.0.2
 
+  packages/protocols:
+    dependencies:
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.2
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+
   packages/reports:
+    dependencies:
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.2
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+
+  packages/rules:
     dependencies:
       zod:
         specifier: 'catalog:'
@@ -1335,8 +1447,8 @@ importers:
   packages/shows:
     dependencies:
       '@strangecyan/vignette':
-        specifier: 3.1.1
-        version: 3.1.1(@tanstack/react-query@5.104.2(react@19.3.0))(playwright@1.65.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@10.2.2)(vite@8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
+        specifier: 3.2.0
+        version: 3.2.0(@tanstack/react-query@5.104.2(react@19.3.0))(playwright@1.65.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@10.2.2)(vite@8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
       react-dom:
         specifier: ^19.3.0
         version: 19.3.0(react@19.3.0)
@@ -4370,8 +4482,8 @@ packages:
     resolution: {integrity: sha512-o1+r+WD3kdl9oii0DhOp9iNZq2FKSSto3rsRh/3kFLwhOKe7TOpS2RZRe0bDoTwbScy+Lup8fa5Hb9LPiKr/yA==}
     engines: {node: '>= 20.3.0'}
 
-  '@strangecyan/vignette@3.1.1':
-    resolution: {integrity: sha512-XJfUl8H4RSPpdYXpKsMKdw4LK6tHhiKnOeInTws9IvHH0QLtZm71r1xiHU2PY8kGLKSVRkHcH1R//VoWLxJrEQ==}
+  '@strangecyan/vignette@3.2.0':
+    resolution: {integrity: sha512-yA817VuUYi/OO6mvxFGPk4/mhowWz9G/Dqc+s3wUQ3E7UOc2GgdDuiu0106oDGTlYNjhx5MvRARCJF85XbF9cA==}
     engines: {node: '>=22'}
     hasBin: true
     peerDependencies:
@@ -11922,7 +12034,7 @@ snapshots:
       '@strangecyan/iroh-linux-x64-musl': 1.1.0-relayed.1
       '@strangecyan/iroh-win32-x64-msvc': 1.1.0-relayed.1
 
-  '@strangecyan/vignette@3.1.1(@tanstack/react-query@5.104.2(react@19.3.0))(playwright@1.65.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@10.2.2)(vite@8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))':
+  '@strangecyan/vignette@3.2.0(@tanstack/react-query@5.104.2(react@19.3.0))(playwright@1.65.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@10.2.2)(vite@8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))':
     dependencies:
       obs-websocket-js: 5.0.8(supports-color@10.2.2)
       react: 19.3.0

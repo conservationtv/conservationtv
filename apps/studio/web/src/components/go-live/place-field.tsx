@@ -4,8 +4,8 @@ import { Field, FieldLabel } from '@conservationtv/ui/components/field';
 import { NativeSelect, NativeSelectOption } from '@conservationtv/ui/components/native-select';
 
 import { useOrganisationId } from '@/hooks/use-organisation';
-import { gatewayListQueryOptions } from '@/queries/gateways';
 import { networkListQueryOptions } from '@/queries/networks';
+import { planQueryOptions } from '@/queries/plan';
 
 export interface PlaceFieldProps extends Omit<ComponentProps<typeof NativeSelect>, 'children'> {
   id: string;
@@ -21,14 +21,11 @@ export interface PlaceFieldProps extends Omit<ComponentProps<typeof NativeSelect
  */
 export const PlaceField: FC<PlaceFieldProps> = ({ id, children, ...props }) => {
   const organisationId = useOrganisationId();
-  const [networksQuery, gatewaysQuery] = useSuspenseQueries({
-    queries: [networkListQueryOptions(organisationId), gatewayListQueryOptions(organisationId)]
+  // Which gateways are on site is the plan's to say: an agent runs them, on a network.
+  const [networksQuery, planQuery] = useSuspenseQueries({
+    queries: [networkListQueryOptions(organisationId), planQueryOptions(organisationId)]
   });
-  const served = new Set(
-    gatewaysQuery.data.flatMap(gateway =>
-      gateway.kind === 'mediamtx' && gateway.networkId !== null ? [gateway.networkId] : []
-    )
-  );
+  const served = new Set(planQuery.data.gateways.flatMap(gateway => (gateway.onSite ? [gateway.networkId] : [])));
   const sites = networksQuery.data.filter(network => served.has(network.id));
   if (sites.length === 0) return null;
   return (

@@ -66,17 +66,20 @@ const AgentNewRoute: FC = () => {
             <form.Field name="name">
               {field => <TextField field={field} label="Name" placeholder="Hide agent" autoComplete="off" />}
             </form.Field>
-            <form.Field name="networkId">
-              {field => (
-                <SelectField field={field} label="Network">
-                  {networks.map(network => (
-                    <NativeSelectOption key={network.id} value={network.id}>
-                      {network.name}
-                    </NativeSelectOption>
-                  ))}
-                </SelectField>
-              )}
-            </form.Field>
+            {/* Most organisations have one network, which the agent is then on: there is nothing to choose. */}
+            {networks.length > 1 && (
+              <form.Field name="networkId">
+                {field => (
+                  <SelectField field={field} label="Network">
+                    {networks.map(network => (
+                      <NativeSelectOption key={network.id} value={network.id}>
+                        {network.name}
+                      </NativeSelectOption>
+                    ))}
+                  </SelectField>
+                )}
+              </form.Field>
+            )}
             <form.Field name="priority">
               {field => (
                 <TextField

@@ -57,7 +57,7 @@ export const DeliveryRow: FC<ComponentProps<typeof Item>> = props => {
 
 export interface DeliverySummaryProps {
   delivery: Delivery;
-  /** Anything more about it, under what feeds it. */
+  /** What the plan says of it (LegNote), in place of the line that only names what it takes the stream from. */
   children?: ReactNode;
 }
 
@@ -72,12 +72,13 @@ export const DeliverySummary: FC<DeliverySummaryProps> = ({ delivery, children }
           {delivery.name}
           <StatusLabel status={delivery.status}>{statusLabels[delivery.status]}</StatusLabel>
         </ItemTitle>
-        <ItemDescription>
-          Fed by {delivery.fedBy} ·{' '}
-          {delivery.publisher ? `published by ${delivery.publisher}` : 'publisher chosen by the system'}
-          {delivery.recorded && ' · has a recorder'}
-        </ItemDescription>
-        {children}
+        {children ?? (
+          <ItemDescription>
+            Takes the stream from {delivery.fedBy}
+            {delivery.publisher && `, sent by ${delivery.publisher}`}
+          </ItemDescription>
+        )}
+        {delivery.recorded && <ItemDescription>Has a recorder</ItemDescription>}
       </ItemContent>
     </>
   );

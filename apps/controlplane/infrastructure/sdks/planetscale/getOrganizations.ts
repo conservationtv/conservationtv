@@ -17,10 +17,6 @@ export function getOrganizations(opts?: pulumi.InvokeOptions): Promise<GetOrgani
  */
 export interface GetOrganizationsResult {
     readonly datas: outputs.GetOrganizationsData[];
-    /**
-     * The provider-assigned unique ID for this managed resource.
-     */
-    readonly id: string;
     readonly type: string;
 }
 export function getOrganizationsOutput(opts?: pulumi.InvokeOutputOptions): pulumi.Output<GetOrganizationsResult> {

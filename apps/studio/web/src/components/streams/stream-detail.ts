@@ -1,4 +1,6 @@
-import type { Camera, Device, Gateway, Network, Stream } from '@conservationtv/studio-sdk';
+import type { Camera, Device, Network, Stream } from '@conservationtv/studio-sdk';
+
+import type { ListedGateway } from '@/components/gateways/gateways';
 
 import {
   layoutTopology,
@@ -14,7 +16,7 @@ import {
 // grouped the way the topology groups them (each network, then the internet), and one status for the whole stream.
 // Pure, from the lists the page reads.
 
-export type ListedGateway = Gateway['gateways'][number];
+export type { ListedGateway };
 export type StreamExposure = Stream['exposures'][number];
 export type StreamRecorder = Stream['recorders'][number];
 

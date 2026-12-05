@@ -9,7 +9,9 @@ export const StreamCreateV2ParamsSchema = z.object({
     id: PostOrganisationsByIdStreamsPathSchema.shape.id.nonoptional().describe('The organisation.'),
     name: PostOrganisationsByIdStreamsBodySchema.shape.name.nonoptional().describe('The stream name.'),
     code: PostOrganisationsByIdStreamsBodySchema.shape.code.optional().describe('A short name for the stream, one to four letters and digits (kept in capitals), unique in the organisation: what chat and a show\'s controls may call it by. Null for none.'),
-    sourceDeviceId: PostOrganisationsByIdStreamsBodySchema.shape.sourceDeviceId.optional().describe('The device the stream comes from, such as its camera, or null for none yet.')
+    sourceDeviceId: PostOrganisationsByIdStreamsBodySchema.shape.sourceDeviceId.optional().describe('The device the stream comes from, such as its camera, or null for none yet.'),
+    gatewayIds: PostOrganisationsByIdStreamsBodySchema.shape.gatewayIds.optional().describe('The gateway.'),
+    publisherDeviceId: PostOrganisationsByIdStreamsBodySchema.shape.publisherDeviceId.optional().describe('The device that publishes the exposure to its gateway, or null for whichever the system chooses.')
 });
 
 export type StreamCreateV2Params = z.infer<typeof StreamCreateV2ParamsSchema>;
@@ -19,6 +21,8 @@ export type StreamCreateV2Input = {
     name: string;
     code?: string | null;
     sourceDeviceId?: string | null;
+    gatewayIds?: Array<'conservationtv' | string>;
+    publisherDeviceId?: string | null;
 };
 
 export type StreamCreateV2Output = PostOrganisationsByIdStreamsResponse;

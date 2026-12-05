@@ -1,0 +1,33 @@
+{
+  "name": "@conservationtv/controlplane-admin",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "description": "The gatekeeper's admin UI, served by its Worker beneath /admin/.",
+  "scripts": {
+    "dev": "react-router dev",
+    "build": "react-router typegen && tsc -b && react-router build",
+    "typecheck": "react-router typegen && tsc -b"
+  },
+  "dependencies": {
+    "@conservationtv/controlplane-sdk": "workspace:*",
+    "@conservationtv/ui": "workspace:*",
+    "@phosphor-icons/react": "^2.1.10",
+    "@tanstack/react-query": "5.104.2",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "react-router": "8.4.0",
+    "isbot": "^5"
+  },
+  "devDependencies": {
+    "@react-router/dev": "8.4.0",
+    "@tailwindcss/vite": "^4",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "6.1.2",
+    "oxc-transform-react": "0.152.0",
+    "typescript": "catalog:",
+    "vite": "^8"
+  }
+}

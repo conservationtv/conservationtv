@@ -31,7 +31,9 @@ const houseRules = {
   'house/no-private-class-fields': 'error',
   'house/require-complexity-comment': 'error',
   'house/require-fc-component': 'error',
+  'house/require-pascal-case-rule-name': 'error',
   'house/require-pascal-case-schema-name': 'error',
+  'house/require-rule-io-types': 'error',
   'house/require-zod-output-type': 'error',
   'anti-slop/no-chained-type-assertions': 'error',
   'anti-slop/no-conditional-empty-object-spread': 'error',
@@ -136,7 +138,12 @@ const showRules = {
 } as const;
 
 /** The React apps and the components they share. */
-const reactFiles = ['apps/studio/web/**/*.{ts,tsx}', 'packages/ui/**/*.{ts,tsx}', 'tools/review/src/app/**/*.{ts,tsx}'];
+const reactFiles = [
+  'apps/studio/web/**/*.{ts,tsx}',
+  'apps/controlplane/admin/**/*.{ts,tsx}',
+  'packages/ui/**/*.{ts,tsx}',
+  'tools/review/src/app/**/*.{ts,tsx}'
+];
 
 /**
  * React Router route modules export these alongside the component; the framework handles them for Fast Refresh, so
@@ -195,7 +202,10 @@ export default defineConfig({
   rules: houseRules,
   overrides: [
     // Before the vendored files' override, which switches house rules off again for the copied-in shadcn code.
-    { files: ['apps/studio/web/src/**/*.{ts,tsx}'], rules: studioWebDataRules },
+    {
+      files: ['apps/studio/web/src/**/*.{ts,tsx}', 'apps/controlplane/admin/src/**/*.{ts,tsx}'],
+      rules: studioWebDataRules
+    },
     { files: vendoredFiles, rules: withoutHouseRules },
     { files: ['**/*.show.tsx'], rules: showRules },
     {

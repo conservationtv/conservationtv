@@ -1,3 +1,4 @@
+import { schemesOf } from '@conservationtv/protocols';
 import { and, eq, gt } from 'drizzle-orm';
 import { z } from 'zod';
 import { selectLocalGateway } from '../configuration/plan/helpers.ts';
@@ -5,7 +6,7 @@ import { agents, gatewayEndpoints, gateways } from '../db/schema.ts';
 import { useDB } from '../db/transaction.ts';
 import { useEnvironment } from '../env/env.ts';
 import { ApiFailure } from '../errors.ts';
-import { MEDIAMTX_PROTOCOLS, MEDIAMTX_SCHEMES } from '../gateways/mediamtx-protocols.ts';
+import { MEDIAMTX_PROTOCOLS } from '../gateways/mediamtx-protocols.ts';
 import type { AuthenticatedDevice } from '../middleware/device.ts';
 
 // Where a MediaMTX gateway's servers are reached (src/db/schemas/gateway-endpoints.ts), registered by the agent running
@@ -30,9 +31,8 @@ export const RegisteredEndpointSchema = z
   })
   .refine(
     endpoint => {
-      const schemes: readonly string[] = MEDIAMTX_SCHEMES[endpoint.protocol];
       const url = new URL(endpoint.url);
-      return schemes.includes(url.protocol);
+      return schemesOf(endpoint.protocol).includes(url.protocol);
     },
     {
       message: "The URL's scheme must be the protocol's",

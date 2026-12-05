@@ -1,8 +1,39 @@
-import { index, pgEnum, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import {
+  bigint,
+  date,
+  doublePrecision,
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp
+} from 'drizzle-orm/pg-core';
 
-// Only relay state lives here: no application users, tenants, roles or permissions.
+// Only relay state lives here: no application users, roles or permissions. A tenant is a consumer's namespace and an
+// organisation beneath it, the first segment of the consumer's MoQ roots; gatekeeper knows nothing else about either.
 
 const instant = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
+
+/**
+ * The environment's consumers: each holds a token to exchange grants, and its MoQ roots are placed beneath its
+ * namespace. Only the token's SHA-256 digest is kept. A suspended consumer's token is refused, and nothing it issued
+ * before is revoked by that alone.
+ */
+export const consumers = pgTable('consumers', {
+  namespace: text('namespace').primaryKey(),
+  tokenDigest: text('token_digest').notNull().unique(),
+  createdAt: instant('created_at').notNull(),
+  updatedAt: instant('updated_at').notNull(),
+  /** Who last changed it: an administrator's Access identity. */
+  updatedBy: text('updated_by').notNull(),
+  suspendedAt: instant('suspended_at')
+});
+
+/** What a MoQ session is expected to carry, which decides its weight against a relay's budget. */
+export const moqSessionKind = pgEnum('moq_session_kind', ['publisher', 'viewer', 'monitor', 'stats', 'peer']);
 
 /** One audit record per successful exchange. `grant_id` links the MoQ token and Iroh lease it produced. */
 export const grants = pgTable(
@@ -12,16 +43,34 @@ export const grants = pgTable(
     /** The consumer that exchanged it. `subject` is that consumer's own label, unique only within its namespace. */
     namespace: text('namespace').notNull(),
     subject: text('subject').notNull(),
+    /** The tenant within the namespace: the MoQ root's first segment. Absent for an Iroh-only grant. */
+    organisation: text('organisation'),
     /** The root the MoQ token was signed for, beneath the namespace. */
     moqRoot: text('moq_root'),
     moqPublish: text('moq_publish').array(),
     moqSubscribe: text('moq_subscribe').array(),
+    moqKind: moqSessionKind('moq_kind'),
+    /** The load each session of this grant is expected to put on its relay, in kbit/s. */
+    moqWeightKbps: integer('moq_weight_kbps'),
+    /** The relay the credential names, as its node reports itself on callbacks. */
+    moqNode: text('moq_node'),
+    /** Until then, the grant's weight counts against its relay before any session of it connects. */
+    moqReservedUntil: instant('moq_reserved_until'),
     irohEndpointId: text('iroh_endpoint_id'),
     issuedAt: instant('issued_at').notNull(),
     expiresAt: instant('expires_at').notNull(),
-    revokedAt: instant('revoked_at')
+    revokedAt: instant('revoked_at'),
+    /** Who revoked it: an administrator's Access identity. */
+    revokedBy: text('revoked_by')
   },
-  table => [index().on(table.namespace, table.subject), index().on(table.issuedAt)]
+  table => [
+    index().on(table.namespace, table.subject),
+    index().on(table.namespace, table.organisation),
+    index().on(table.issuedAt),
+    index('grants_moq_reservations_idx')
+      .on(table.moqNode, table.moqReservedUntil)
+      .where(sql`${table.moqReservedUntil} is not null`)
+  ]
 );
 
 export const irohLeaseStatus = pgEnum('iroh_lease_status', ['active', 'revoked']);
@@ -41,4 +90,96 @@ export const irohLeases = pgTable(
     createdAt: instant('created_at').notNull()
   },
   table => [index().on(table.endpointId, table.expiresAt), index().on(table.grantId)]
+);
+
+/**
+ * The session ledger: one row per MoQ session a relay admitted, from its `connect` callback, kept fresh by its
+ * revalidations and closed by its `end`. A session is identified by the relay's node and the relay's own session ID.
+ * Peer sessions (other relays) are recorded too, without a tenant: their revalidations are each relay's heartbeat.
+ */
+export const moqSessions = pgTable(
+  'moq_sessions',
+  {
+    node: text('node').notNull(),
+    id: text('id').notNull(),
+    /** Absent for a cluster peer, which presents the cluster token rather than a grant. */
+    grantId: text('grant_id').references(() => grants.id),
+    namespace: text('namespace'),
+    organisation: text('organisation'),
+    subject: text('subject'),
+    /** The path the session dialed, as the relay reported it. */
+    path: text('path').notNull(),
+    transport: text('transport').notNull(),
+    kind: moqSessionKind('kind').notNull(),
+    weightKbps: integer('weight_kbps').notNull(),
+    connectedAt: instant('connected_at').notNull(),
+    lastSeenAt: instant('last_seen_at').notNull(),
+    endedAt: instant('ended_at'),
+    /** The relay's reason, or `lost` when it stopped revalidating and never reported an end. */
+    endReason: text('end_reason'),
+    durationSeconds: doublePrecision('duration_seconds'),
+    bytesSent: bigint('bytes_sent', { mode: 'number' }),
+    bytesReceived: bigint('bytes_received', { mode: 'number' })
+  },
+  table => [
+    primaryKey({ columns: [table.node, table.id] }),
+    index('moq_sessions_open_node_idx')
+      .on(table.node, table.lastSeenAt)
+      .where(sql`${table.endedAt} is null`),
+    index('moq_sessions_open_tenant_idx')
+      .on(table.namespace, table.organisation, table.connectedAt)
+      .where(sql`${table.endedAt} is null`),
+    index().on(table.grantId),
+    index().on(table.endedAt)
+  ]
+);
+
+/**
+ * Each relay node gatekeeper has heard from. `silent_since` is set when its sessions stop revalidating, which keeps
+ * it out of placement, and cleared by its next callback.
+ */
+export const relayNodes = pgTable('relay_nodes', {
+  node: text('node').primaryKey(),
+  firstSeenAt: instant('first_seen_at').notNull(),
+  lastSeenAt: instant('last_seen_at').notNull(),
+  silentSince: instant('silent_since')
+});
+
+/**
+ * Usage per tenant per calendar month (UTC), from each session's `end`: what the relays report it moved and how long
+ * it was admitted. Bytes are only reported at the end, and only where the transport counts them.
+ */
+export const usage = pgTable(
+  'usage',
+  {
+    namespace: text('namespace').notNull(),
+    organisation: text('organisation').notNull(),
+    /** The first day of the month, `YYYY-MM-01`. */
+    period: date('period', { mode: 'string' }).notNull(),
+    bytesSent: bigint('bytes_sent', { mode: 'number' }).notNull().default(0),
+    bytesReceived: bigint('bytes_received', { mode: 'number' }).notNull().default(0),
+    sessionSeconds: doublePrecision('session_seconds').notNull().default(0),
+    sessions: integer('sessions').notNull().default(0)
+  },
+  table => [primaryKey({ columns: [table.namespace, table.organisation, table.period] })]
+);
+
+/**
+ * A tenant's limits, which gatekeeper enforces at exchange, connect and revalidation. An absent row, or an absent
+ * limit, is unlimited.
+ */
+export const quotas = pgTable(
+  'quotas',
+  {
+    namespace: text('namespace').notNull(),
+    organisation: text('organisation').notNull(),
+    /** Publisher and viewer sessions open at once; monitors and stats readers are not counted. */
+    maxSessions: integer('max_sessions'),
+    /** Bytes sent and received in a calendar month (UTC), reported and estimated. */
+    maxMonthlyBytes: bigint('max_monthly_bytes', { mode: 'number' }),
+    updatedAt: instant('updated_at').notNull(),
+    /** The consumer (`consumer:<namespace>`) or administrator (its Access identity) that set it. */
+    updatedBy: text('updated_by').notNull()
+  },
+  table => [primaryKey({ columns: [table.namespace, table.organisation] })]
 );

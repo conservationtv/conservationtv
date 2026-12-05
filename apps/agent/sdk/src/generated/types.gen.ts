@@ -116,6 +116,7 @@ export type System = {
             lastError: string | null;
             sources: number;
             nodes: number;
+            pages: number;
             lastSampledAt: string | null;
         };
         apply: {
@@ -447,6 +448,12 @@ export type GetSystemSpecResponses = {
                 connect: string;
                 broadcast: string;
             }>;
+            forwards: Array<{
+                exposureId: string;
+                path: string;
+                dest: string;
+                whipBearerToken?: string;
+            }>;
             gatewayId?: string;
             auth?: {
                 issuer: string;
@@ -481,6 +488,10 @@ export type GetSystemSpecResponses = {
                 exposureId: string;
                 connect: string;
                 broadcast: string;
+            }>;
+            pages: Array<{
+                exposureId: string;
+                url: string;
             }>;
         };
         probes?: {
@@ -535,8 +546,9 @@ export type GetSystemSpecResponses = {
                     connect: string;
                     broadcast: string;
                 } | {
-                    protocol: 'rtmp' | 'rtmps';
+                    protocol: 'rtmp' | 'rtmps' | 'srt';
                     url: string;
+                    whipBearerToken?: string;
                 };
             }>;
             program: {
@@ -569,6 +581,13 @@ export type GetSystemSpecResponses = {
                 name: string;
                 audience: 'broadcaster' | 'everyone' | 'subscriber' | 'vip' | 'moderator';
                 cooldownSeconds: number;
+            }>;
+            standard: Array<{
+                name: string;
+                words: Array<string>;
+                audience: 'broadcaster' | 'everyone' | 'subscriber' | 'vip' | 'moderator';
+                cooldownSeconds: number;
+                target: 'camera' | 'show';
             }>;
         };
         peers?: {

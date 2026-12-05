@@ -386,56 +386,29 @@ export function useDeleteRecorder(organisationId: string) {
   });
 }
 
-/** One of a new stream's first deliveries, named by its gateway; what feeds it is another of them, by its gateway. */
-export interface NewStreamDelivery {
-  gatewayId: string;
-  /** The gateway's name, for saying which delivery was refused. */
-  name: string;
-  upstreamGatewayId: string | null;
-  publisherDeviceId: string | null;
-}
-
-/** A stream to create, its short code, and its deliveries in the order they are to be made: each after whatever feeds it. */
-export interface NewStreamWithDeliveries {
+/** A stream to create with its deliveries: its short code, its source, and the gateways it goes to from the start. */
+export interface NewStreamDelivered {
   name: string;
   /** Its short code, or null for none. */
   code: string | null;
   sourceDeviceId: string | null;
-  deliveries: NewStreamDelivery[];
+  gatewayIds: string[];
+  /** The device a stream that is published to is published by: null for whoever is given what to send to. */
+  publisherDeviceId: string | null;
 }
 
 /**
- * Create a stream, then its deliveries one after another, each fed by the exposure made for its upstream. A refused
- * stream throws; once the stream exists, a refused delivery stops the rest and comes back as `failure`, so the stream
- * is never lost and the page can say what wasn't made. Administrators only.
+ * Create a stream with a delivery to each gateway chosen, in one write: what feeds each and who is pinned to it are
+ * the API's to say, as it proposed them (`streamProposalQueryOptions`), and a delivery it refuses refuses the stream
+ * with it. Administrators only.
  */
-export function useCreateStreamWithDeliveries(organisationId: string) {
+export function useCreateStreamDelivered(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async ({ name, code, sourceDeviceId, deliveries }: NewStreamWithDeliveries) => {
-      const stream = await api.organisations.streams.create.v2({ id: organisationId, name, code, sourceDeviceId });
-      if (stream instanceof Error) throw stream;
-      const made = new Map<string, string>();
-      // Each delivery needs the ID of the exposure made for its upstream, so they are made in turn. Once the stream
-      // exists, a delivery that fails for any reason, refused or never sent, is reported with the stream rather than
-      // thrown: pressing Create again would make a second stream.
-      for (const delivery of deliveries) {
-        const upstreamExposureId = delivery.upstreamGatewayId ? (made.get(delivery.upstreamGatewayId) ?? null) : null;
-        const exposure = await api.organisations.streams.exposures.create
-          .v2({
-            id: organisationId,
-            streamId: stream.id,
-            gatewayId: delivery.gatewayId,
-            publisherDeviceId: delivery.publisherDeviceId,
-            upstreamExposureId
-          })
-          .catch((error: Error) => error);
-        if (exposure instanceof Error) {
-          return { stream, failure: `The delivery to ${delivery.name} wasn’t made: ${exposure.message}` };
-        }
-        made.set(delivery.gatewayId, exposure.id);
-      }
-      return { stream, failure: null };
+    mutationFn: async (stream: NewStreamDelivered) => {
+      const result = await api.organisations.streams.create.v2({ id: organisationId, ...stream });
+      if (result instanceof Error) throw result;
+      return result;
     },
     onSuccess: () => client.invalidateQueries({ queryKey: ['streams', organisationId, 'list'] })
   });

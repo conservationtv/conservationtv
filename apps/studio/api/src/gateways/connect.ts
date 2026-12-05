@@ -4,7 +4,8 @@ import { and, eq } from 'drizzle-orm';
 import { devices, exposures, gateways, outputDevices, outputPreviews, outputs } from '../db/schema.ts';
 import { ApiFailure } from '../errors.ts';
 import { transaction, trustedTransaction, useDB } from '../db/transaction.ts';
-import { selectLocalGateway, selectRelayCoverage } from '../configuration/plan/helpers.ts';
+import { loadFacts } from '../plan/load.ts';
+import { carries, legInto, plan, watches } from '../plan/plan.ts';
 import { isFailing } from '../health/status.ts';
 import { useDevice, type AuthenticatedDevice } from '../middleware/device.ts';
 import { usePrincipal } from '../middleware/principal.ts';
@@ -14,6 +15,7 @@ import { resolveShow } from '../shows/resolve.ts';
 import { BUILTIN_GATEWAY_IDS, BUILTIN_GATEWAYS, gatewayProvider, isBuiltinGateway } from './index.ts';
 import { chooseDelivery, reachable, type DeliveryCandidate, type DeliveryReader } from './delivery.ts';
 import { askGateway } from './live.ts';
+import type { Protocol } from '@conservationtv/protocols';
 import {
   servedProtocols,
   type ConnectionAction,
@@ -31,7 +33,7 @@ import { listSubjectStates } from '../services/subjects.ts';
 // details: the same gateway providers for all, each a delivery at its gateway. Members read, signed in. Devices
 // connect for what they publish: a device publishes the exposures it is the pinned publisher of (a browser publishing
 // directly is one), and reads the upstreams of those. An agent also reads each exposure it covers on a relay that
-// publishes stats (`selectRelayCoverage`), to watch whether the relay has it. An exposure with no pinned publisher is published by the agent
+// publishes stats (the plan's `observer` (src/plan/plan.ts)), to watch whether the relay has it. An exposure with no pinned publisher is published by the agent
 // the configuration builders choose (src/configuration/plan/helpers.ts): the active agent whose gateway its upstream is
 // on, as a MoQ copy of a camera's exposure there follows it. Nothing else is published. An output's agent
 // (src/db/schemas/outputs.ts) also reads, to play in OBS, what the show it follows places (`placedStreams`, resolved
@@ -61,8 +63,11 @@ export interface PreviewLocation {
   previewId: string;
 }
 
-/** What a caller asks for: an action, by a protocol; unchecked against the gateway and delivery. */
-export type ConnectionAsk = Pick<RequestedConnection, 'action' | 'protocol'>;
+/**
+ * What a caller asks for: an action, by the protocols it can send or play, in its order of preference; unchecked
+ * against the gateway and delivery. Versions that name one protocol ask by it alone.
+ */
+export type ConnectionAsk = Pick<RequestedConnection, 'action' | 'protocols'>;
 
 /** The exposure, if it is visible to the transaction. */
 async function selectExposure(location: ExposureLocation) {
@@ -116,46 +121,35 @@ export async function selectGateway(organisationId: string, gatewayId: string) {
   return gateway!;
 }
 
+/** The organisation's plan, with the facts it was made from (src/plan): who carries and who watches each delivery. */
+async function organisationPlan(organisationId: string) {
+  const { facts } = await loadFacts(organisationId);
+  return { facts, planned: plan(facts) };
+}
+
 /**
- * Whether the device publishes the exposure: as its pinned publisher, or, with none pinned, as the active agent whose
- * gateway its upstream is on while it delivers that upstream too (unpinned, or pinned to it), which is when the
- * configuration builders have it publish (src/configuration/plan/helpers.ts).
+ * Whether the device publishes the exposure: as the plan says it carries it (`carries`, src/plan/plan.ts), which is
+ * what its configuration has it publish. Its pinned publisher, or, with none pinned, the agent the plan chose.
  */
-async function publishes(device: AuthenticatedDevice, exposure: VisibleExposure) {
-  if (exposure.publisherDeviceId !== null) return exposure.publisherDeviceId === device.id;
-  if (exposure.upstreamExposureId === null) return false;
-  const gatewayId = await selectLocalGateway(device);
-  if (gatewayId === undefined) return false;
-  const db = useDB({ trusted: true });
-  const [upstream] = await db
-    .select({ gatewayId: exposures.gatewayId, publisherDeviceId: exposures.publisherDeviceId })
-    .from(exposures)
-    .where(eq(exposures.id, exposure.upstreamExposureId));
-  if (upstream?.gatewayId !== gatewayId) return false;
-  return upstream.publisherDeviceId === null || upstream.publisherDeviceId === device.id;
+async function publishes(device: AuthenticatedDevice, location: ExposureLocation, exposure: VisibleExposure) {
+  const { planned } = await organisationPlan(location.organisationId);
+  const leg = legInto(planned, exposure.id);
+  return leg !== undefined && carries(leg, device.id, exposure.publisherDeviceId !== null);
 }
 
-/** Whether the device publishes an exposure of the stream from this one. */
+/** Whether the device is pinned to publish an exposure of the stream that is fed by this one. */
 async function publishesFrom(deviceId: string, location: ExposureLocation) {
-  const db = useDB({ trusted: true });
-  const [downstream] = await db
-    .select({ id: exposures.id })
-    .from(exposures)
-    .where(
-      and(
-        eq(exposures.streamId, location.streamId),
-        eq(exposures.upstreamExposureId, location.exposureId),
-        eq(exposures.publisherDeviceId, deviceId)
-      )
-    )
-    .limit(1);
-  return downstream !== undefined;
+  const { facts } = await organisationPlan(location.organisationId);
+  const stream = facts.streams.find(candidate => candidate.id === location.streamId);
+  const fed = stream?.deliveries.filter(delivery => delivery.feedDeliveryId === location.exposureId) ?? [];
+  return fed.some(delivery => delivery.pinnedDeviceId === deviceId);
 }
 
-/** Whether the device covers the exposure on its relay, so watches it there (src/configuration/plan/helpers.ts). */
+/** Whether the plan has the device watch the exposure on its relay (`watches`, src/plan/plan.ts). */
 async function covers(deviceId: string, location: ExposureLocation) {
-  const coverage = await selectRelayCoverage(location.organisationId);
-  return coverage.some(exposure => exposure.id === location.exposureId && exposure.coveredBy === deviceId);
+  const { planned } = await organisationPlan(location.organisationId);
+  const leg = legInto(planned, location.exposureId);
+  return leg !== undefined && watches(leg, deviceId);
 }
 
 /** The network of a delivery's gateway: null for a built-in one, on the internet. Trusted code. */
@@ -205,8 +199,16 @@ async function connection(
   if (!exposure) throw new ApiFailure('not_found');
   if (!(await allowed(exposure))) throw new ApiFailure('forbidden');
   const gateway = await selectGateway(location.organisationId, exposure.gatewayId);
+  const registered = await selectGatewayProtocols(location.organisationId, gateway.id);
   const delivery = { id: exposure.id };
-  return { organisationId: location.organisationId, subject, delivery, gateway };
+  return { organisationId: location.organisationId, subject, delivery, gateway, registered };
+}
+
+/** The protocols the gateway has a server registered for now, as the transaction sees them (`selectRegisteredProtocols`). */
+async function selectGatewayProtocols(organisationId: string, gatewayId: string): Promise<ReadonlySet<string>> {
+  if (isBuiltinGateway(gatewayId)) return new Set();
+  const registered = await selectRegisteredProtocols(organisationId);
+  return registered.get(gatewayId) ?? new Set();
 }
 
 /** What the caller may connect to, decided in the transaction: `not_found` if it cannot see the preview, `forbidden` if `allowed` refuses. */
@@ -219,8 +221,9 @@ async function previewConnection(
   if (!preview) throw new ApiFailure('not_found');
   if (!allowed(preview)) throw new ApiFailure('forbidden');
   const gateway = await selectGateway(location.organisationId, preview.gatewayId);
+  const registered = await selectGatewayProtocols(location.organisationId, gateway.id);
   const delivery = { id: preview.id };
-  return { organisationId: location.organisationId, subject, delivery, gateway };
+  return { organisationId: location.organisationId, subject, delivery, gateway, registered };
 }
 
 /**
@@ -236,7 +239,7 @@ async function callerConnection(location: ExposureLocation, action: ConnectionAc
     if (device.organisationId !== location.organisationId) throw new ApiFailure('not_found');
     return trustedTransaction(() =>
       connection(location, subject, exposure =>
-        action === 'publish' ? publishes(device, exposure) : reads(device, location, exposure)
+        action === 'publish' ? publishes(device, location, exposure) : reads(device, location, exposure)
       )
     );
   }
@@ -260,19 +263,22 @@ async function callerPreviewConnection(location: PreviewLocation, action: Connec
   return transaction(() => previewConnection(location, subject, () => action === 'read'));
 }
 
-/** What a caller connects to: a delivery at its gateway, for the caller. */
+/** What a caller connects to: a delivery at its gateway, for the caller, and the protocols it has servers for now. */
 interface ConnectionTarget extends Pick<RequestedConnection, 'organisationId' | 'subject' | 'delivery'> {
   gateway: Awaited<ReturnType<typeof selectGateway>>;
+  registered: ReadonlySet<string>;
 }
 
 /**
- * The connection details from the delivery's gateway's provider, for what the caller asked: `unsupported_gateway` for
- * a kind without one, and the provider's refusal of a protocol it cannot connect by.
+ * The connection details from the delivery's gateway's provider, by the first protocol the caller asked that the
+ * gateway speaks for the action, preferring one it serves now (`negotiate`, src/gateways/provider.ts):
+ * `unsupported_gateway` for a kind without a provider, `unsupported_protocol` when it speaks none of them, and the
+ * provider's own refusals.
  */
 function connectTarget(target: ConnectionTarget, ask: ConnectionAsk): Promise<ConnectionDetails> {
-  const { gateway, ...delivered } = target;
+  const { gateway, registered, ...delivered } = target;
   const provider = gatewayProvider(gateway.id, gateway.kind);
-  return provider.connect({ ...delivered, gatewayId: gateway.id, ...ask }, gateway.settings);
+  return provider.connect({ ...delivered, gatewayId: gateway.id, ...ask }, gateway.settings, registered);
 }
 
 /** Connect the caller to an exposure, as `connectTarget` does. */
@@ -288,6 +294,11 @@ export interface StreamAsk {
 
 /** A gateway as a delivery candidate's connection is made at it: what `selectGateway` reads. */
 type CandidateGateway = Awaited<ReturnType<typeof selectGateway>>;
+
+/** A candidate's gateway, with the protocols it has a server registered for now. */
+interface RegisteredGateway extends CandidateGateway {
+  registered: ReadonlySet<string>;
+}
 
 /**
  * The stream's exposures as delivery candidates (src/gateways/delivery.ts), as the transaction sees them, with the
@@ -308,15 +319,16 @@ async function streamCandidates(location: StreamLocation, pushed: boolean) {
   const subjectIds = rows.map(row => exposureSubject(row.id));
   const states = new Map((await listSubjectStates(organisationId, { subjectIds })).map(row => [row.subjectId, row]));
   const registered = await selectRegisteredProtocols(organisationId);
-  const at = new Map<string, CandidateGateway>();
+  const at = new Map<string, RegisteredGateway>();
   const candidates = rows.flatMap((row): DeliveryCandidate[] => {
     const gateway = isBuiltinGateway(row.gatewayId)
       ? { id: row.gatewayId, kind: BUILTIN_GATEWAYS[row.gatewayId].kind, networkId: null, settings: {} }
       : own.find(candidate => candidate.id === row.gatewayId);
     // An exposure's gateway is checked whenever either changes, so it is there; a kind with no provider is unread.
     if (gateway === undefined) return [];
-    at.set(gateway.id, { id: gateway.id, kind: gateway.kind, settings: gateway.settings });
-    const egress = egressOf(gateway, registered.get(gateway.id) ?? new Set());
+    const served = registered.get(gateway.id) ?? new Set<string>();
+    at.set(gateway.id, { id: gateway.id, kind: gateway.kind, settings: gateway.settings, registered: served });
+    const egress = egressOf(gateway, served);
     const failing = isFailing(states.get(exposureSubject(row.id)));
     const { networkId } = gateway;
     return [{ exposureId: row.id, gatewayId: row.gatewayId, networkId, egress, failing }];
@@ -330,7 +342,7 @@ type StreamCandidates = Awaited<ReturnType<typeof streamCandidates>>;
  * its agent registered, or its settings override, so a reader is never handed one to be refused `gateway_unavailable`.
  * None for a kind with no provider.
  */
-function egressOf(gateway: CandidateGateway, registered: ReadonlySet<string>): string[] {
+function egressOf(gateway: CandidateGateway, registered: ReadonlySet<string>): Protocol[] {
   try {
     const provider = gatewayProvider(gateway.id, gateway.kind);
     return servedProtocols(provider, 'egress', registered, gateway.settings);
@@ -379,6 +391,49 @@ export async function selectGatewayNetworks(organisationId: string): Promise<Map
   const builtin = BUILTIN_GATEWAY_IDS.map((id): [string, string | null] => [id, null]);
   const owned = own.map((gateway): [string, string | null] => [gateway.id, gateway.networkId]);
   return new Map([...builtin, ...owned]);
+}
+
+/**
+ * The candidates, each read only by the protocols its gateway says it can be read by now (`playable`), for a gateway
+ * whose readable protocols depend on how the delivery is published. Asked outside any transaction, as liveness is: a
+ * gateway that cannot say leaves its candidates as they were.
+ */
+async function withPlayable(read: StreamCandidates, organisationId: string): Promise<StreamCandidates> {
+  const answers = await Promise.all(
+    [...read.gateways.values()].map(async gateway => {
+      const playable = playableOf(gateway.id, gateway.kind);
+      if (playable === undefined) return [];
+      const deliveryIds = read.candidates.filter(c => c.gatewayId === gateway.id).map(c => c.exposureId);
+      try {
+        const answer = await playable({
+          organisationId,
+          gatewayId: gateway.id,
+          settings: gateway.settings,
+          deliveryIds
+        });
+        return Object.entries(answer);
+      } catch (error) {
+        console.warn(JSON.stringify({ event: 'playable_unanswered', gatewayId: gateway.id, cause: String(error) }));
+        return [];
+      }
+    })
+  );
+  const playable = new Map(answers.flat());
+  const candidates = read.candidates.map(candidate => {
+    const now = playable.get(candidate.exposureId);
+    if (now === undefined) return candidate;
+    return { ...candidate, egress: candidate.egress.filter(protocol => now.some(playable => playable === protocol)) };
+  });
+  return { ...read, candidates };
+}
+
+/** How a gateway says what each delivery can be read by: none for one whose deliveries are read by all it serves. */
+function playableOf(gatewayId: string, kind: string) {
+  try {
+    return gatewayProvider(gatewayId, kind).playable;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -438,15 +493,16 @@ async function callerStreamCandidates(location: StreamLocation, ask: StreamAsk) 
  * gateway it is at, and how to connect to it there by the first protocol the caller named that it is read by.
  */
 export async function connectStream(location: StreamLocation, ask: StreamAsk) {
-  const read = await callerStreamCandidates(location, ask);
+  const asked = await callerStreamCandidates(location, ask);
+  const read = { ...asked, ...(await withPlayable(asked, location.organisationId)) };
   const candidates = await withLiveness(read, location.organisationId, read.subject);
   const chosen = chooseDelivery(candidates, read.reader);
   if (chosen === undefined) throw new ApiFailure('no_delivery');
   const { candidate, protocol } = chosen;
-  const gateway = read.gateways.get(candidate.gatewayId)!;
+  const { registered, ...gateway } = read.gateways.get(candidate.gatewayId)!;
   const delivery = { id: candidate.exposureId };
-  const target = { organisationId: location.organisationId, subject: read.subject, delivery, gateway };
-  const connection = await connectTarget(target, { action: 'read', protocol });
+  const target = { organisationId: location.organisationId, subject: read.subject, delivery, gateway, registered };
+  const connection = await connectTarget(target, { action: 'read', protocols: [protocol] });
   return { exposureId: candidate.exposureId, gatewayId: gateway.id, connection };
 }
 
@@ -456,12 +512,17 @@ export async function connectStream(location: StreamLocation, ask: StreamAsk) {
  */
 const MEDIAMTX_PREVIEW_READ_PROTOCOLS: ReadonlySet<string> = new Set(['hls']);
 
-/** Where the caller reads or publishes an output's preview: `unsupported_protocol` to read a MediaMTX one but by HLS. */
+/**
+ * Where the caller reads or publishes an output's preview, by the first protocol it asked that the gateway speaks:
+ * `unsupported_protocol` to read a MediaMTX one but by HLS.
+ */
 export async function connectPreview(location: PreviewLocation, ask: ConnectionAsk): Promise<ConnectionDetails> {
   const target = await callerPreviewConnection(location, ask.action);
   const mediamtx = target.gateway.kind === 'mediamtx';
-  if (mediamtx && ask.action === 'read' && !MEDIAMTX_PREVIEW_READ_PROTOCOLS.has(ask.protocol)) {
-    throw new ApiFailure('unsupported_protocol');
+  if (mediamtx && ask.action === 'read') {
+    const protocols = ask.protocols.filter(protocol => MEDIAMTX_PREVIEW_READ_PROTOCOLS.has(protocol));
+    if (protocols.length === 0) throw new ApiFailure('unsupported_protocol');
+    return connectTarget(target, { ...ask, protocols });
   }
   return connectTarget(target, ask);
 }

@@ -23,7 +23,7 @@ function mostTroubled(ids: string[], statuses: Map<string, string>): string | un
 }
 
 /** The lists a detail page can show one of: `pushed` is the streams people publish to, one live now first. */
-type Detailed = 'streams' | 'pushed' | 'shows' | 'outputs' | 'agents' | 'cameras';
+type Detailed = 'streams' | 'pushed' | 'relayed' | 'shows' | 'outputs' | 'agents' | 'cameras';
 
 /** A page of an organisation; a detail page shows one of a list, beneath the list's path. */
 interface OrganisationPage {
@@ -31,6 +31,8 @@ interface OrganisationPage {
   title: string;
   path: string;
   detail?: Detailed;
+  /** What follows the detail's ID: the tab it opens on, say. */
+  query?: string;
 }
 
 /** An organisation's pages, in the order they are captured. */
@@ -39,8 +41,37 @@ const ORGANISATION_PAGES: OrganisationPage[] = [
   { id: 'controls', title: 'Controls', path: '/controls' },
   { id: 'live', title: 'Go live', path: '/live' },
   { id: 'streams', title: 'Streams', path: '/streams' },
+  { id: 'streams/new', title: 'New stream', path: '/streams/new' },
   { id: 'streams/detail', title: 'Stream', path: '/streams', detail: 'streams' },
   { id: 'streams/pushed', title: 'Pushed stream', path: '/streams', detail: 'pushed' },
+  {
+    id: 'streams/connect-camera',
+    title: 'Stream: Connect',
+    path: '/streams',
+    detail: 'streams',
+    query: '?tab=connect'
+  },
+  {
+    id: 'streams/connect-pushed',
+    title: 'Pushed stream: Connect',
+    path: '/streams',
+    detail: 'pushed',
+    query: '?tab=connect'
+  },
+  {
+    id: 'streams/connect-relayed',
+    title: 'Relayed stream: Connect',
+    path: '/streams',
+    detail: 'relayed',
+    query: '?tab=connect'
+  },
+  {
+    id: 'streams/outputs-relayed',
+    title: 'Relayed stream: Outputs',
+    path: '/streams',
+    detail: 'relayed',
+    query: '?tab=outputs'
+  },
   { id: 'shows', title: 'Shows', path: '/shows' },
   { id: 'shows/detail', title: 'Show', path: '/shows', detail: 'shows' },
   { id: 'outputs', title: 'Outputs', path: '/outputs' },
@@ -81,11 +112,20 @@ function detailSources(world: World) {
   return {
     streams: { ids: idsOf(world.streams), statuses: groups },
     pushed: { ids: [...pushed.filter(id => live.has(id)), ...pushed.filter(id => !live.has(id))], statuses: new Map() },
+    relayed: { ids: relayedStreams(world), statuses: new Map() },
     shows: { ids: idsOf(world.shows), statuses: groups },
     outputs: { ids: idsOf(world.outputs), statuses: groups },
     agents: { ids: idsOf(world.agents), statuses: subjects },
     cameras: { ids: idsOf(world.cameras), statuses: subjects }
   } satisfies Record<Detailed, DetailSource>;
+}
+
+/** The streams delivered to a hosted relay, which holds one stream. */
+function relayedStreams(world: World): string[] {
+  const relays = new Set(world.gateways.filter(gateway => gateway.kind === 'irlrelays').map(gateway => gateway.id));
+  return world.streams
+    .filter(stream => stream.exposures.some(exposure => relays.has(exposure.gatewayId)))
+    .map(stream => stream.id);
 }
 
 /** Anything with an ID. */
@@ -114,7 +154,7 @@ export function pagesOf(world: World): Page[] {
     const source = page.detail ? sources[page.detail] : undefined;
     const id = source ? mostTroubled(source.ids, source.statuses) : undefined;
     if (source && !id) continue;
-    pages.push({ id: page.id, title: page.title, path: `${base}${page.path}${id ? `/${id}` : ''}` });
+    pages.push({ id: page.id, title: page.title, path: `${base}${page.path}${id ? `/${id}` : ''}${page.query ?? ''}` });
   }
   return pages;
 }

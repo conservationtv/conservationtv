@@ -27,10 +27,6 @@ export interface GetDatabasesArgs {
  */
 export interface GetDatabasesResult {
     readonly datas: outputs.GetDatabasesData[];
-    /**
-     * The provider-assigned unique ID for this managed resource.
-     */
-    readonly id: string;
     readonly organization: string;
     readonly q?: string;
     readonly type: string;

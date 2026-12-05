@@ -1,0 +1,20 @@
+{
+  "name": "@conservationtv/duties",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "What an agent does for a stream's deliveries, in the plan's words (a duty: hold or send, from a camera, a publisher or another delivery), and the one rule that says what a gateway serves to do them. Shared by the studio API, which plans the duties and says them the released way to agents in the field, and the agent, which is given the duties and works out the rest itself.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@conservationtv/rules": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:"
+  }
+}

@@ -2,6 +2,7 @@ import { createStore } from '@conservationtv/store';
 import type { AccessChange } from '@conservationtv/umbrella';
 import type { CommonFailureCode, SelectedOperation } from '@conservationtv/versioned-api/server';
 import { createMiddleware } from 'hono/factory';
+import { z } from 'zod';
 import type { ApiFailureCode } from '../errors.ts';
 import type { RequestPrincipal } from '../middleware/principal.ts';
 import type { DeviceKind } from '../topology/device-kinds.ts';
@@ -37,6 +38,12 @@ export interface RecordedOperation {
 /** A failure's code, as the error handler rendered it: the API's own, or a common one (routing, validation, 500s). */
 export type RequestFailureCode = ApiFailureCode | CommonFailureCode;
 
+/** Where the caller is, roughly: the position Cloudflare's edge gives for their address, in degrees. */
+export interface CallerLocation {
+  latitude: number;
+  longitude: number;
+}
+
 export interface RequestRecord {
   /** Absent for requests no operation serves: CORS preflights, Better Auth's routes, static files, unknown paths. */
   operation?: RecordedOperation;
@@ -54,7 +61,16 @@ export interface RequestRecord {
   status?: number;
   /** The failure the request ended in, as the error handler rendered it. */
   failure?: RequestFailureCode;
+  /** Absent where the edge gives no position (local development, or an address it cannot place). */
+  location?: CallerLocation;
 }
+
+/** Cloudflare's `request.cf` position: decimal degrees as strings. */
+const EdgeLocationSchema = z.object({
+  latitude: z.coerce.number().min(-90).max(90),
+  longitude: z.coerce.number().min(-180).max(180)
+});
+type EdgeLocation = z.output<typeof EdgeLocationSchema>;
 
 const [withRequestRecord, useRequestRecord] = createStore<RequestRecord>('requestRecord');
 export { useRequestRecord };
@@ -99,6 +115,18 @@ export function recordOrganisation(organisationId: string) {
   record.organisationId = organisationId;
 }
 
+/** Where the request's caller is, for placing their relay credentials near them; undefined if unknown. */
+export function callerLocation(): CallerLocation | undefined {
+  return currentRecord()?.location;
+}
+
+/** The edge's position for the request (`request.cf`, as strings), if it has a usable one. */
+function edgeLocation(request: Request): EdgeLocation | undefined {
+  // Workers adds `cf` to incoming requests; the Request type here is the standard one, without it.
+  const parsed = EdgeLocationSchema.safeParse('cf' in request ? request.cf : undefined);
+  return parsed.success ? parsed.data : undefined;
+}
+
 /** The organisation a signing device belongs to, when the path named none. */
 export function recordDeviceOrganisation(organisationId: string) {
   const record = currentRecord();
@@ -126,6 +154,8 @@ export function recordAccessChanges(changes: readonly AccessChange[]) {
  */
 export const recordRequest = createMiddleware(async (c, next) => {
   const record: RequestRecord = { accessChanges: [] };
+  const location = edgeLocation(c.req.raw);
+  if (location !== undefined) record.location = location;
   await withRequestRecord(record, next);
   record.status = c.res.status;
 });

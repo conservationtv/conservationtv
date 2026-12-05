@@ -1,7 +1,7 @@
 import { Suspense, use, useState, type FC } from 'react';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import type { CtvStream } from '@conservationtv/shows/ctv-stream';
-import { useSourceMedia, type ReactSourceViewProps } from '@strangecyan/vignette/react';
+import { useSourceMedia, useSourceReady, type ReactSourceViewProps } from '@strangecyan/vignette/react';
 
 import { MonitorSoundContext } from '@/components/shows/monitor-sound';
 import { MoqPlayer } from '@/components/streams/moq-player';
@@ -17,6 +17,10 @@ import { streamMoqReadQueryOptions } from '@/queries/streams';
 // Its sound goes to the stream's mixer, which applies the show's channel for it and plays it only while a stage shows
 // it; the player itself stays silent. A source with no channel (`source.audio`) fetches no audio, and one placed for
 // its sound alone (`video: false`) fetches no video and draws nothing.
+//
+// It reports itself ready to the stage once its picture shows, so a slot's `<Pending hold>` (packages/shows) keeps the
+// picture it replaces until then; and at once when it will draw nothing, so nothing waits on it. While its connection
+// is asked for it has not reported, so it is not ready.
 
 type CtvStreamSourceProps = ReactSourceViewProps<typeof CtvStream>;
 
@@ -41,8 +45,12 @@ const CtvStreamPlayer: FC<CtvStreamPlayerProps> = ({ source }) => {
   const read = readQuery.data;
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
   const [audio, setAudio] = useState<MediaStream | undefined>(undefined);
+  const [picture, setPicture] = useState(false);
   // Its sound reaches the mixer only once someone watching asked to hear the show; its picture always does.
   useSourceMedia(source.id, { audio: listening ? audio : null, video: canvas });
+  // Ready once its picture shows; at once when it will draw no picture, so no boundary waits on it.
+  const drawsNothing = 'failure' in read || !video;
+  useSourceReady(source.id, drawsNothing || picture);
   // Nothing a browser can play delivers it, or there is nothing of it to play: its card shows instead.
   if ('failure' in read || (!video && !heard)) return null;
   return (
@@ -52,6 +60,7 @@ const CtvStreamPlayer: FC<CtvStreamPlayerProps> = ({ source }) => {
       broadcast={read.broadcast}
       video={video}
       onAudio={heard ? setAudio : undefined}
+      onPicture={setPicture}
       className="block size-full opacity-0 data-picture:opacity-100"
     />
   );

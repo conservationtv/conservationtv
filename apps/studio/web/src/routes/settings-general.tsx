@@ -46,6 +46,18 @@ import { formatDate } from '@/lib/format';
 import { accountQueryOptions } from '@/queries/account';
 import { memberListQueryOptions, useRemoveMember, useUpdateOwnMembership } from '@/queries/members';
 import { organisationQueryOptions, useDeleteOrganisation, useRenameOrganisation } from '@/queries/organisations';
+import type { RouteHandle } from '@/lib/page-prefetch';
+import type { Route } from './+types/settings-general';
+
+/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
+export const handle = {
+  prefetch: ({ queryClient, params }) => {
+    const { organisationId } = params;
+    void queryClient.prefetchQuery(organisationQueryOptions(organisationId));
+    void queryClient.prefetchQuery(memberListQueryOptions(organisationId));
+    void queryClient.prefetchQuery(accountQueryOptions());
+  }
+} satisfies RouteHandle<Route.ComponentProps['params']>;
 
 /**
  * The organisation's general settings: its name, the name the signed-in account goes by in it, the facts about it, and

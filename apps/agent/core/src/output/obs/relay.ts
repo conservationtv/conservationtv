@@ -1,3 +1,4 @@
+import { AGENT_PLAYS, AGENT_PULLS, mediamtxUrlOf, withoutSecured } from '@conservationtv/protocols';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -8,6 +9,7 @@ import { createStore, type EnqueueObject, type ExtractEvents, type Store } from 
 import { expiryOf, withToken } from '../../studio.ts';
 import { Alarms, realTime, type Time } from '../../time.ts';
 import type { ProgramMediamtx } from './program.ts';
+import { Redactor } from '../../gateway/streams/redact.ts';
 import { PULL_SOURCE_VARIABLE, pullYaml } from './pull.ts';
 
 // One stream relayed into its input path of the program MediaMTX (`inputs/<stream>`, program.ts), by whatever
@@ -21,6 +23,8 @@ import { PULL_SOURCE_VARIABLE, pullYaml } from './pull.ts';
 //   rtsp  rtmp   gateway, on the agent's network or the internet. Secure first; a gateway without TLS has no
 //                secure servers, which the API cannot tell before choosing, so `gateway_unavailable` asks again
 //                for the plain ones.
+//   srt          the same pull, of a hosted relay's playback URL (an IRLrelays relay), which carries what admits it
+//                and never expires.
 //
 // Every read is renewed `RENEW_BEFORE_MS` before it expires, and how the relay takes the new one depends on what it
 // reads by:
@@ -80,13 +84,16 @@ const VACATE_MS = 2_000;
  */
 const MAX_AGE = '100ms';
 
-/** The protocols a MediaMTX of the relay's own pulls. */
-const PULLED_PROTOCOLS = ['rtsps', 'rtmps', 'rtsp', 'rtmp'] as const;
+/** The protocols a MediaMTX of the relay's own pulls, in the order every agent's is (`@conservationtv/protocols`). */
+const PULLED_PROTOCOLS = AGENT_PULLS;
 type PulledProtocol = (typeof PULLED_PROTOCOLS)[number];
 
-/** Every protocol the relay plays, in its order of preference; and the same without the secure ones, to fall back on. */
-const PROTOCOLS = ['moq', ...PULLED_PROTOCOLS];
-const PLAIN_PROTOCOLS = ['moq', 'rtsp', 'rtmp'];
+/**
+ * Every protocol the relay plays, in its order of preference; and the same without those that need the gateway's
+ * certificate (RTSPS, RTMPS), to fall back on.
+ */
+const PROTOCOLS = AGENT_PLAYS;
+const PLAIN_PROTOCOLS = withoutSecured(PROTOCOLS);
 
 /** A read of the stream by MoQ: the relay URL, carrying its token as `?jwt=`, and the broadcast. */
 interface MoqRead {
@@ -609,13 +616,17 @@ export class Relay {
    */
   private processRun(seq: number, delivery: Delivery): Run {
     const key = String(seq);
+    // Whatever the process says of the URL it reads, its log says nothing of what admits it.
+    const redactor = new Redactor();
+    redactor.set([delivery.url]);
+    const { redact } = redactor;
     if (delivery.protocol !== 'moq') {
-      const env = { [PULL_SOURCE_VARIABLE]: delivery.url };
-      return { key, binary: this.options.mediamtx, args: [this.config], env };
+      const env = { [PULL_SOURCE_VARIABLE]: mediamtxUrlOf(delivery.protocol, delivery.url, 'source') };
+      return { key, binary: this.options.mediamtx, args: [this.config], env, redact };
     }
     const target = this.options.program.pathUrl(this.path);
     const args = ['--broadcast', delivery.broadcast, 'export', 'rtmp', '--connect', target, '--max-age', MAX_AGE];
-    return { key, binary: this.options.moq, args, env: { NO_COLOR: '1', MOQ_CONNECT: delivery.url } };
+    return { key, binary: this.options.moq, args, env: { NO_COLOR: '1', MOQ_CONNECT: delivery.url }, redact };
   }
 }
 
@@ -646,8 +657,12 @@ async function readDelivery(studio: Client, stream: RelayedStream): Promise<Deli
   return deliveryOf(stream, answer);
 }
 
-function connectStream(studio: Client, stream: RelayedStream, protocols: string[]) {
-  return studio.organisations.streams.connect.v1({ id: stream.organisationId, streamId: stream.streamId, protocols });
+function connectStream(studio: Client, stream: RelayedStream, protocols: readonly string[]) {
+  return studio.organisations.streams.connect.v1({
+    id: stream.organisationId,
+    streamId: stream.streamId,
+    protocols: [...protocols]
+  });
 }
 
 type Answer = Awaited<ReturnType<typeof connectStream>>;

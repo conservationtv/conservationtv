@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { cameraOrigin } from '@conservationtv/cameras';
 import type { Client } from '@conservationtv/studio-sdk';
 import { getLogger } from '@logtape/logtape';
+import { servedGateway, type DutiesConfiguration } from '../gateway/duties.ts';
 import { gatewaySpecs, relayTrafficSpec, type GatewayLeases, type GatewaySpecs } from '../gateway/index.ts';
 import type { CamerasSpec, ProbesSpec } from '../cameras/index.ts';
 import type { RelayTrafficSpec } from '../gateway/relay-traffic/runtime.ts';
@@ -9,8 +10,12 @@ import type { PeersSpec } from '../iroh/peers.ts';
 import { outputSpecs, type ChatSpec, type OutputLeases, type OutputSpecs } from '../output/index.ts';
 import { REPORT_INTERVAL_MS } from '../reporting/sampler.ts';
 import {
+  type AgentPublisher,
   type DeliveringConfiguration,
   type DeviceConfiguration,
+  type NegotiatingConfiguration,
+  type ObsSection,
+  type PublisherAsk,
   type PulledPath,
   type RelaysSection,
   type UrlProbe,
@@ -72,7 +77,7 @@ interface Leases {
 export async function watchStudioConfiguration(signal: AbortSignal, apply: ApplyStudioSpecs): Promise<void> {
   const studio = useStudio();
   const leases: Leases = {
-    gateway: { publish: new Map(), watch: new Map(), stats: new Map() },
+    gateway: { publish: new Map(), retries: new Map(), watch: new Map(), stats: new Map() },
     output: { previews: new Map() }
   };
   while (!signal.aborted) {
@@ -88,16 +93,21 @@ export async function watchStudioConfiguration(signal: AbortSignal, apply: Apply
 }
 
 /**
- * One answer from the studio API, signed as the agent's device: at version 4, which serves each exposure at one path,
- * where the API serves it; otherwise at version 3, which gives the agent its cameras and who signs each preview's
+ * One answer from the studio API, signed as the agent's device: at version 6, which says what the plan has it do and
+ * names nothing it runs, where the API serves it; otherwise at version 5, which says what to publish and where but not
+ * by which protocol; otherwise at version 4, which serves each exposure at one path and
+ * names MoQ for each publisher; otherwise at version 3, which gives the agent its cameras and who signs each preview's
  * tokens; otherwise at version 2, which says what to probe by URL, each preview signed by no one, so its token is kept
  * until it expires; and otherwise at version 1, as an API from before cameras were probed gives it, with nothing to
- * probe. Before version 4 each path and publisher names its rendition (`onePathEach`).
+ * probe. Before version 4 each path and publisher names its rendition (`onePathEach`); before version 5 each publisher
+ * and preview the protocol it is published by, which it keeps (`upgraded`).
  */
 async function askConfiguration(studio: Client): Promise<DeviceConfiguration> {
   await studio.handshake();
   const { get } = studio.deviceConfiguration;
-  if (get.version === 4) return withCameraUrls(answered(await get.v4()));
+  if (get.version === 6) return withCameraUrls(fromVersion6(answered(await get.v6())));
+  if (get.version === 5) return withCameraUrls(answered(await get.v5()));
+  if (get.version === 4) return withCameraUrls(fromVersion4(answered(await get.v4())));
   if (get.version === 3) return fromVersion3(answered(await get.v3()));
   if (get.version === 2) return fromVersion2(answered(await get.v2()));
   return fromVersion1(answered(await get.v1()));
@@ -109,26 +119,71 @@ function answered<Answer>(answer: Answer | Error): Answer {
   return answer;
 }
 
+/** A publisher as versions before 5 give it, once it reads one path: by the protocol it is published by. */
+interface ToldPublisher {
+  exposureId: string;
+  connect: PublisherAsk;
+  path: string;
+}
+
+/**
+ * Publishers from before version 5 as the agent works from them: each keeping the protocol it was told, at a gateway
+ * those versions don't name, with credentials they say nothing of, so nothing but expiry renews them, as before.
+ */
+function upgraded(publishers: readonly ToldPublisher[]): AgentPublisher[] {
+  return publishers.map(({ exposureId, connect, path }) => ({
+    exposureId,
+    gatewayId: '',
+    connect,
+    path,
+    credentials: 'none'
+  }));
+}
+
+/**
+ * The configuration as version 6 gives it, as what the agent runs: its gateway's duties as paths and publishers
+ * (gateway/duties.ts), and its `output` section as the `obs` section it was.
+ */
+function fromVersion6(configuration: DutiesConfiguration): UpgradedConfiguration {
+  const { gateway, output, ...rest } = configuration;
+  const told: UpgradedConfiguration = { ...rest };
+  if (output !== undefined) told.obs = output;
+  if (gateway !== undefined) told.mediamtx = servedGateway(gateway);
+  return told;
+}
+
+/** The configuration as version 4 gives it, brought up to version 5's. */
+function fromVersion4(configuration: DeliveringConfiguration): UpgradedConfiguration {
+  const { mediamtx, ...rest } = configuration;
+  if (mediamtx === undefined) return rest;
+  return { ...rest, mediamtx: { ...mediamtx, publishers: upgraded(mediamtx.publishers) } };
+}
+
 /** The configuration as version 3 gives it, as the agent works from it. */
 function fromVersion3(configuration: VersionAnswer<'v3'>): DeviceConfiguration {
-  const { mediamtx, ...rest } = configuration;
+  const { mediamtx, chat, ...others } = configuration;
+  // Version 3 listens for the organisation's own commands only: it has no standard ones.
+  const rest = { ...others, chat: chat === undefined ? undefined : { ...chat, standard: [] } };
   if (mediamtx === undefined) return withCameraUrls(rest);
-  const { stats, ...section } = onePathEach(mediamtx);
-  return withCameraUrls({ ...rest, mediamtx: section, relays: publishedRelays(stats) });
+  const { stats, publishers, ...section } = onePathEach(mediamtx);
+  const upgradedSection = { ...section, publishers: upgraded(publishers) };
+  return withCameraUrls({ ...rest, mediamtx: upgradedSection, relays: publishedRelays(stats) });
 }
 
 /** The configuration as version 2 gives it, as the agent works from it. */
 function fromVersion2({ mediamtx, obs, show }: VersionAnswer<'v2'>): DeviceConfiguration {
   if (mediamtx === undefined) return { obs: obs && unsigned(obs), show };
-  const { stats, ...section } = onePathEach(mediamtx);
-  return { mediamtx: section, relays: publishedRelays(stats), obs: obs && unsigned(obs), show };
+  const { stats, publishers, ...section } = onePathEach(mediamtx);
+  const told = { ...section, publishers: upgraded(publishers) };
+  return { mediamtx: told, relays: publishedRelays(stats), obs: obs && unsigned(obs), show };
 }
 
 /** The configuration as version 1 gives it, as the agent works from it: with nothing to probe. */
 function fromVersion1({ mediamtx, obs, show }: VersionAnswer<'v1'>): DeviceConfiguration {
   if (mediamtx === undefined) return { obs: obs && unsigned(obs), show };
-  const { stats, ...section } = onePathEach(mediamtx);
-  return { mediamtx: { ...section, probes: [] }, relays: publishedRelays(stats), obs: obs && unsigned(obs), show };
+  const { stats, publishers, ...section } = onePathEach(mediamtx);
+  const told = { ...section, publishers: upgraded(publishers), probes: [] };
+  return { mediamtx: told, relays: publishedRelays(stats), obs: obs && unsigned(obs), show };
 }
 
 /**
@@ -151,7 +206,7 @@ type UnsignedObsSection = NonNullable<
 >;
 
 /** An `obs` section from before previews said who signs their tokens: each signed by no one. */
-function unsigned(obs: UnsignedObsSection): NonNullable<DeviceConfiguration['obs']> {
+function unsigned(obs: UnsignedObsSection): ObsSection {
   return { ...obs, previews: obs.previews.map(preview => ({ ...preview, signer: null })) };
 }
 
@@ -206,7 +261,7 @@ function onePathEach<Path extends RenditionPath, Connect, Section extends object
  * or probe naming a camera the configuration doesn't have is left out. A pushed path has no source, and the digest of
  * the key an encoder may push to it with, if its stream has one.
  */
-function withCameraUrls(configuration: DeliveringConfiguration): DeviceConfiguration {
+function withCameraUrls(configuration: UpgradedConfiguration): DeviceConfiguration {
   const { mediamtx, ...rest } = configuration;
   if (mediamtx === undefined) return rest;
   const cameras = new Map((configuration.cameras?.cameras ?? []).map(camera => [camera.id, camera]));
@@ -223,8 +278,25 @@ function withCameraUrls(configuration: DeliveringConfiguration): DeviceConfigura
   return { ...rest, mediamtx: { ...mediamtx, paths, probes } };
 }
 
-/** A path as version 4 gives it. */
-type DeliveringPath = NonNullable<DeliveringConfiguration['mediamtx']>['paths'][number];
+/** A path as versions 4 and 5 give it. */
+type DeliveringPath = NonNullable<NegotiatingConfiguration['mediamtx']>['paths'][number];
+
+/** The `mediamtx` section as version 5 gives it. */
+type NegotiatingMediamtx = NonNullable<NegotiatingConfiguration['mediamtx']>;
+
+/**
+ * The configuration as version 5 gives it, or an earlier one brought up to it: each publisher and preview keeping the
+ * protocol those versions told it.
+ */
+interface UpgradedConfiguration extends Omit<NegotiatingConfiguration, 'mediamtx' | 'obs'> {
+  mediamtx?: UpgradedMediamtx;
+  obs?: ObsSection;
+}
+
+/** The `mediamtx` section as version 5 gives it, or an earlier one's brought up to it. */
+interface UpgradedMediamtx extends Omit<NegotiatingMediamtx, 'publishers'> {
+  publishers: AgentPublisher[];
+}
 
 /**
  * A path as the gateway works from it: pulled from its camera's URL (none for a camera the configuration doesn't

@@ -27,12 +27,12 @@ import {
   ItemMedia,
   ItemTitle
 } from '@conservationtv/ui/components/item';
-import { Skeleton } from '@conservationtv/ui/components/skeleton';
 import { Tabs, TabsContent } from '@conservationtv/ui/components/tabs';
 import { Link } from 'react-router';
 import { parseAsBoolean, useQueryState } from 'nuqs';
 
 import type { Route } from './+types/output';
+import { PlannedLeg } from '@/components/plan/planned-leg';
 import { PinButton } from '@/components/app/pins';
 import { ChannelPlatformState } from '@/components/channels/platform-state';
 import {
@@ -52,6 +52,8 @@ import {
   SectionHeading,
   SectionTitle
 } from '@/components/common/page';
+import { PageLoading } from '@/components/common/page-loading';
+import { PendingNote } from '@/components/common/pending-note';
 import { StatusLabel } from '@/components/common/status';
 import { CONSERVATIONTV_GATEWAY, gatewayNameOf, type ListedGateway } from '@/components/gateways/gateways';
 import { ControlDialog, OutputControlDetails, ShowSelect } from '@/components/outputs/output-control';
@@ -72,14 +74,16 @@ import {
 } from '@/components/outputs/output-dialogs';
 import { OutputLive } from '@/components/outputs/output-live';
 import {
+  AddControlChannelMenu,
   AddForwardMenu,
   AddPreviewMenu,
   ForwardSwitch,
   RecorderSwitch,
+  RemoveControlChannelDialog,
   RemoveForwardDialog,
   RemovePreviewDialog
 } from '@/components/outputs/output-parts';
-import { OutputTraffic } from '@/components/outputs/output-traffic';
+import { OutputTraffic, OutputTrafficPlaceholder } from '@/components/outputs/output-traffic';
 import {
   PageTabsActionLabel,
   PageTabsActions,
@@ -108,16 +112,17 @@ export const meta: Route.MetaFunction = () => [{ title: 'Output · conservation.
 
 /**
  * One output, laid out as a stream's page is: what drives its scenes, how it goes out (its agent, its programme, the
- * channels it is forwarded to and the gateways it is previewed at), how to read its previews, its recording, and its
- * traffic, with the show it follows a button away. Everyone reads it; administrators change it.
+ * channels it is forwarded to, the channels whose chat controls it and the gateways it is previewed at), how to read
+ * its previews, its recording, and its traffic, with the show it follows a button away. Everyone reads it;
+ * administrators change it.
  */
 const OutputRoute: FC<Route.ComponentProps> = ({ params }) => {
   return (
-    <Page className="max-w-5xl gap-6">
+    <Page className="gap-6">
       <BackLink to=".." relative="path">
         Outputs
       </BackLink>
-      <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+      <Suspense fallback={<PageLoading />}>
         <OutputView key={params.outputId} outputId={params.outputId} />
       </Suspense>
     </Page>
@@ -270,7 +275,7 @@ const OutputTabs: FC<OutputTabsProps> = ({ detail, choices }) => {
         <RecordingPanel detail={detail} />
       </TabsContent>
       <TabsContent value="traffic">
-        <Suspense fallback={<Skeleton className="h-52 w-full" />}>
+        <Suspense fallback={<OutputTrafficPlaceholder />}>
           <OutputTraffic detail={detail} />
         </Suspense>
       </TabsContent>
@@ -315,6 +320,7 @@ const ConfigurationPanel: FC<OutputTabsProps> = ({ detail, choices }) => {
       </Section>
       {administrator && output.control === 'external' && <ControlSection detail={detail} />}
       <ChannelsSection detail={detail} channels={choices.channels} />
+      <ChatControlSection detail={detail} channels={choices.channels} />
       <PreviewsSection detail={detail} gateways={choices.gateways} />
       {administrator && (
         <Section className="border-t border-border pt-8">
@@ -375,7 +381,7 @@ const RightNow: FC<RowProps> = ({ detail }) => {
           <SectionDescription>Asked of {agent.name} itself, from this browser, every few seconds.</SectionDescription>
         </SectionHeading>
       </SectionHeader>
-      <Suspense fallback={<Skeleton className="h-12 w-full" />}>
+      <Suspense fallback={<PendingNote>Asking {agent.name}…</PendingNote>}>
         <OutputLive
           publicId={publicId}
           agentName={agent.name}
@@ -412,7 +418,7 @@ const ControlSection: FC<RowProps> = ({ detail }) => {
         </SectionHeading>
       </SectionHeader>
       {agent ? (
-        <Suspense fallback={<Skeleton className="h-24 w-full" />}>
+        <Suspense fallback={<PendingNote>Reading what its agent reported…</PendingNote>}>
           <OutputControlDetails output={output} deviceId={agent.deviceId} />
         </Suspense>
       ) : (
@@ -455,6 +461,87 @@ const ChannelsSection: FC<ChannelsSectionProps> = ({ detail, channels }) => {
             <EmptyTitle>Not sent to any channel</EmptyTitle>
             <EmptyDescription>
               Add one of the organisation’s channels for the programme to go out to it.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      )}
+    </Section>
+  );
+};
+
+/**
+ * The Twitch channels whose chat controls the output's broadcast: those added for it, and those it is forwarded to,
+ * which control it without being added. For administrators, adding another and removing one added.
+ */
+const ChatControlSection: FC<ChannelsSectionProps> = ({ detail, channels }) => {
+  const administrator = useIsAdministrator();
+  const { output } = detail;
+  const forwarded = detail.forwards.filter(part => {
+    // The Twitch channels it is sent to control it already, if they have a login to be listened to by: those not also
+    // added are listed after the added ones.
+    const added = output.controlChannels.some(control => control.channelId === part.forward.channelId);
+    return part.forward.enabled && part.channel?.kind === 'twitch' && part.channel.externalLogin !== null && !added;
+  });
+  return (
+    <Section>
+      <SectionHeader>
+        <SectionHeading>
+          <SectionTitle>Chat control</SectionTitle>
+          <SectionDescription>
+            Twitch channels whose chat can use{' '}
+            <Link to="../../chat-commands" relative="path" className="underline underline-offset-2">
+              chat commands
+            </Link>{' '}
+            on this output. The Twitch channels it is sent to control it too; add another to take commands from a
+            channel it doesn’t stream to.
+          </SectionDescription>
+        </SectionHeading>
+        {administrator && <AddControlChannelMenu output={output} channels={channels} />}
+      </SectionHeader>
+      {output.controlChannels.length > 0 || forwarded.length > 0 ? (
+        <ItemGroup className="gap-2">
+          {output.controlChannels.map(control => {
+            const channel = channels.find(candidate => candidate.id === control.channelId);
+            const name = channel?.name ?? 'Removed channel';
+            return (
+              <Item key={control.channelId} variant="outline">
+                <ItemMedia variant="icon">
+                  <TwitchLogoIcon />
+                </ItemMedia>
+                <ItemContent className="min-w-0">
+                  <ItemTitle className="flex-wrap">{name}</ItemTitle>
+                  <ItemDescription>
+                    {channelDescriptionOf(channel)} · added {formatDate(control.createdAt)}
+                  </ItemDescription>
+                </ItemContent>
+                {administrator && (
+                  <ItemActions>
+                    <RemoveControlChannelDialog outputId={output.id} channelId={control.channelId} name={name} />
+                  </ItemActions>
+                )}
+              </Item>
+            );
+          })}
+          {forwarded.map(part => (
+            <Item key={part.forward.id} variant="outline">
+              <ItemMedia variant="icon">
+                <TwitchLogoIcon />
+              </ItemMedia>
+              <ItemContent className="min-w-0">
+                <ItemTitle className="flex-wrap">{part.name}</ItemTitle>
+                <ItemDescription>
+                  {channelDescriptionOf(part.channel)} · controls it while the output is sent there
+                </ItemDescription>
+              </ItemContent>
+            </Item>
+          ))}
+        </ItemGroup>
+      ) : (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyTitle>No chat controls it</EmptyTitle>
+            <EmptyDescription>
+              Send it to a Twitch channel, or add one here, for that channel’s chat to control it.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -723,6 +810,7 @@ const ForwardRow: FC<ForwardRowProps> = ({ outputId, part }) => {
         <ItemDescription>
           {channelDescriptionOf(channel)} · added {formatDate(forward.createdAt)}
         </ItemDescription>
+        {forward.enabled && <PlannedLeg deliveryId={forward.id} />}
       </ItemContent>
       <ItemActions>
         {administrator ? (
@@ -768,6 +856,7 @@ const PreviewSummary: FC<PreviewSummaryProps> = ({ part, agent, children }) => {
           {internet ? 'Read from anywhere' : `Read on ${part.network}`} ·{' '}
           {agent ? `published by ${agent}` : 'nothing publishes it without an agent'}
         </ItemDescription>
+        <PlannedLeg deliveryId={part.preview.id} />
         {children}
       </ItemContent>
     </>

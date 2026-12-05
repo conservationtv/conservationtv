@@ -147,19 +147,23 @@
       1
     ],
     "organisations.gateways.list": [
-      1
+      1,
+      2
     ],
     "organisations.gateways.create": [
-      1
+      1,
+      2
     ],
     "organisations.gateways.get": [
-      1
+      1,
+      2
     ],
     "organisations.gateways.listEndpoints": [
       1
     ],
     "organisations.gateways.update": [
-      1
+      1,
+      2
     ],
     "organisations.gateways.delete": [
       1
@@ -192,7 +196,7 @@
     "organisations.streams.connect": [
       1
     ],
-    "organisations.streams.encoder.ensure": [
+    "organisations.streams.exposures.publishing.get": [
       1
     ],
     "organisations.streams.key.replace": [
@@ -217,7 +221,8 @@
     ],
     "organisations.streams.exposures.connect": [
       1,
-      2
+      2,
+      3
     ],
     "organisations.streams.recorders.create": [
       1,
@@ -259,6 +264,18 @@
     "organisations.topology.get": [
       1,
       2
+    ],
+    "organisations.plan.propose": [
+      1
+    ],
+    "organisations.plan.deliveries.propose": [
+      1
+    ],
+    "organisations.plan.get": [
+      1
+    ],
+    "plan.rules.list": [
+      1
     ],
     "organisations.status.get": [
       1
@@ -333,9 +350,16 @@
       1
     ],
     "organisations.outputs.forwards.update": [
-      1
+      1,
+      2
     ],
     "organisations.outputs.forwards.delete": [
+      1
+    ],
+    "organisations.outputs.controlChannels.create": [
+      1
+    ],
+    "organisations.outputs.controlChannels.delete": [
       1
     ],
     "organisations.outputs.previews.create": [
@@ -346,7 +370,8 @@
     ],
     "organisations.outputs.previews.connect": [
       1,
-      2
+      2,
+      3
     ],
     "organisations.outputs.createRecorder": [
       1
@@ -386,7 +411,6 @@
       2
     ],
     "organisations.chatCommands.create": [
-      1,
       2
     ],
     "organisations.chatCommands.get": [
@@ -394,7 +418,6 @@
       2
     ],
     "organisations.chatCommands.update": [
-      1,
       2
     ],
     "organisations.chatCommands.delete": [
@@ -404,6 +427,21 @@
       1
     ],
     "organisations.chatCommands.settle": [
+      1
+    ],
+    "organisations.chatCommands.standard.list": [
+      1
+    ],
+    "organisations.chatCommands.standard.update": [
+      1
+    ],
+    "organisations.chatCommands.standard.reset": [
+      1
+    ],
+    "organisations.chatCommands.uses.create": [
+      1
+    ],
+    "organisations.chatCommands.uses.settle": [
       1
     ],
     "invitations.listMine": [
@@ -428,7 +466,9 @@
       1,
       2,
       3,
-      4
+      4,
+      5,
+      6
     ],
     "deviceAddresses.replace": [
       1

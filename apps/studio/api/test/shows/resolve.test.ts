@@ -1,6 +1,7 @@
 import { exposureSubject } from '@conservationtv/reports';
 import { placedStreams } from '@conservationtv/shows';
 import { describe, expect, it } from 'vitest';
+import { StreamUseRule } from '../../src/shows/rules.ts';
 import {
   addableStreams,
   added,
@@ -11,6 +12,7 @@ import {
   normalised,
   removed,
   resolveShow,
+  mayBe,
   swapped,
   withRanks,
   type MemberFact,
@@ -128,6 +130,41 @@ describe('swapping', () => {
     expect(swapped(normal, { position: 1 }, { position: 4 })).toBeUndefined();
     expect(swapped(normal, { streamId: 'nowhere' }, { position: 1 })).toBeUndefined();
     expect(swapped(normal, { streamId: 'a' }, { position: 1 })).toEqual([]);
+  });
+
+  it('refuses to swap a locked camera, whoever asks', () => {
+    const base = normalised(facts());
+    const locked = { ...base, cameras: base.cameras.map(c => (c.id === 'a-camera' ? { ...c, state: 'locked' } : c)) };
+    expect(swapped(locked, { streamId: 'a' }, { streamId: 'b' })).toBeUndefined();
+    expect(swapped(locked, { streamId: 'b' }, { streamId: 'a' })).toBeUndefined();
+    expect(swapped(locked, { streamId: 'b' }, { streamId: 'c' })).toBeDefined();
+  });
+});
+
+describe('show.use', () => {
+  it('refuses a locked camera every use', () => {
+    for (const use of ['add', 'swap', 'takeover'] as const) {
+      expect(StreamUseRule({ use, state: 'locked' })).toEqual({ allowed: false, refusal: 'locked' });
+    }
+  });
+
+  it('refuses a takeover by a camera that is switched off, and adding a stream with nothing to show', () => {
+    expect(StreamUseRule({ use: 'takeover', state: 'disabled' })).toEqual({ allowed: false, refusal: 'switched_off' });
+    expect(StreamUseRule({ use: 'add', state: null })).toEqual({ allowed: false, refusal: 'nothing_to_show' });
+    expect(StreamUseRule({ use: 'takeover', state: null }).allowed).toBe(true);
+    expect(StreamUseRule({ use: 'swap', state: 'disabled' }).allowed).toBe(true);
+  });
+
+  it('says the same of a takeover as the lineup does: locked or switched off may not', () => {
+    const base = normalised(facts());
+    const [a] = base.streams;
+    const withState = (state: string) => ({
+      ...base,
+      cameras: base.cameras.map(c => (c.id === 'a-camera' ? { ...c, state } : c))
+    });
+    expect(mayBe('takeover', a!, base)).toBe(true);
+    expect(mayBe('takeover', a!, withState('locked'))).toBe(false);
+    expect(mayBe('takeover', a!, withState('disabled'))).toBe(false);
   });
 });
 

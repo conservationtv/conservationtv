@@ -3,10 +3,12 @@ import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration }
 import { MotionConfig } from 'motion/react';
 import { NuqsAdapter } from 'nuqs/adapters/react-router/v8';
 import { QueryClientProvider } from '@tanstack/react-query';
+import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { Spinner } from '@conservationtv/ui/components/spinner';
 import { TooltipProvider } from '@conservationtv/ui/components/tooltip';
 
 import '@conservationtv/ui/globals.css';
+import './theme.css';
 import type { Route } from './+types/root';
 import { Panel } from '@/components/common/panel';
 import { ThemeProvider } from '@/components/app/theme-provider';
@@ -85,7 +87,8 @@ const App: FC = () => {
           </MotionConfig>
         </TooltipProvider>
       </ThemeProvider>
-      {/*<ReactQueryDevtools buttonPosition="bottom-right" />*/}
+      {/* The query cache, to inspect: only in development, as the package renders nothing in a production build. */}
+      <ReactQueryDevtools buttonPosition="bottom-right" />
     </QueryClientProvider>
   );
 };

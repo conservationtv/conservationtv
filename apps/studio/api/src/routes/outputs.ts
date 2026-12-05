@@ -1,3 +1,4 @@
+import { PROTOCOL_IDS, ProtocolSchema } from '@conservationtv/protocols';
 import { Hono } from 'hono';
 import { describeRoute } from 'hono-openapi';
 import { z } from 'zod';
@@ -10,11 +11,13 @@ import { requirePrincipal } from '../middleware/principal.ts';
 import { audited } from '../audit/audit.ts';
 import {
   createOutput,
+  createOutputControlChannel,
   createOutputForward,
   createOutputPreview,
   createOutputRecorder,
   deleteOutput,
   deleteOutputDevice,
+  deleteOutputControlChannel,
   deleteOutputForward,
   deleteOutputPreview,
   deleteOutputRecorder,
@@ -37,6 +40,7 @@ import { checkOffered, RenditionSchema, withRenditions } from '../topology/rendi
 import { SettingsSchema } from '../topology/settings.ts';
 import { GatewayIdSchema } from './gateways.ts';
 import {
+  channelForwarded,
   conflict,
   forbidden,
   gatewayUnavailable,
@@ -63,6 +67,8 @@ const OutputParamsSchema = OrganisationParamsSchema.extend({ outputId: z.uuid().
 export type OutputParams = z.output<typeof OutputParamsSchema>;
 const ForwardParamsSchema = OutputParamsSchema.extend({ forwardId: z.uuid().describe('The forward.') });
 export type ForwardParams = z.output<typeof ForwardParamsSchema>;
+const ControlChannelParamsSchema = OutputParamsSchema.extend({ channelId: z.uuid().describe('The channel.') });
+export type ControlChannelParams = z.output<typeof ControlChannelParamsSchema>;
 const PreviewParamsSchema = OutputParamsSchema.extend({ previewId: z.uuid().describe('The preview.') });
 export type PreviewParams = z.output<typeof PreviewParamsSchema>;
 const RecorderParamsSchema = OutputParamsSchema.extend({ recorderId: z.uuid().describe('The recorder.') });
@@ -112,6 +118,14 @@ const PreviewProtocolSchema = z
   .max(60)
   .describe('One of the protocols the gateway is read by (to read), or published to (to publish), such as `webrtc`.');
 export type PreviewProtocol = z.output<typeof PreviewProtocolSchema>;
+const PreviewProtocolsSchema = z
+  .array(ProtocolSchema)
+  .min(1)
+  .max(PROTOCOL_IDS.length)
+  .describe(
+    'The protocols the caller can publish the preview by (to publish) or play it by (to read), in its order of preference, such as `moq` or `srt`.'
+  );
+export type PreviewProtocols = z.output<typeof PreviewProtocolsSchema>;
 const PreviewRenditionSchema = RenditionSchema.optional().describe(
   'The rendition to connect to: `default`, the one a preview offers, or left out.'
 );
@@ -208,7 +222,7 @@ export default new Hono()
       ...operationVersion(2),
       summary: "List an organisation's outputs",
       description:
-        'Each with its input gateway, device (null for none), forwards, previews and recorders, as `organisations.outputs.get` reads one. Empty for organisations you are not a member of.',
+        'Each with its input gateway, device (null for none), forwards, control channels, previews and recorders, as `organisations.outputs.get` reads one. Empty for organisations you are not a member of.',
       responses: {
         200: { description: 'The outputs, oldest first, each with its forwards, previews and recorders, oldest first' },
         400: invalidRequest,
@@ -340,7 +354,7 @@ export default new Hono()
       ...operationVersion(2),
       summary: 'Read an output',
       description:
-        'With its input gateway (`inputGatewayId`, null for none), its device (null for none), forwards, previews and recorders.',
+        'With its input gateway (`inputGatewayId`, null for none), its device (null for none), forwards, previews and recorders, and its `controlChannels`: the channels whose chat controls it besides those it goes out to (`organisations.outputs.controlChannels.create`).',
       responses: {
         200: { description: 'The output' },
         400: invalidRequest,
@@ -701,6 +715,37 @@ export default new Hono()
       return c.json(row, 200);
     }
   )
+  .patch(
+    '/:outputId/forwards/:forwardId',
+    describeRoute({
+      operationId: 'organisations.outputs.forwards.update',
+      ...operationVersion(2),
+      summary: 'Turn a forward on or off',
+      description:
+        "Administrators only. A forward that is off is not sent the programme. A channel is on for one output at a time, since a platform takes one encoder's stream for a channel: turning one on while another output's forward to the same channel is on is refused (`conflict`); turn that one off first.",
+      responses: {
+        200: { description: 'The updated forward' },
+        400: invalidRequest,
+        401: unauthenticated,
+        403: forbidden,
+        404: notFound,
+        409: channelForwarded,
+        412: versionMismatch,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    audited('configuration'),
+    validator('param', ForwardParamsSchema),
+    validator('json', z.strictObject({ enabled: ForwardEnabledSchema })),
+    async c => {
+      const { id, outputId, forwardId } = c.req.valid('param');
+      const { enabled } = c.req.valid('json');
+      const row = await transaction(() => updateOutputForward(id, outputId, forwardId, enabled));
+      c.header('Cache-Control', 'no-store');
+      return c.json(row, 200);
+    }
+  )
   .delete(
     '/:outputId/forwards/:forwardId',
     describeRoute({
@@ -724,6 +769,71 @@ export default new Hono()
     async c => {
       const { id, outputId, forwardId } = c.req.valid('param');
       await transaction(() => deleteOutputForward(id, outputId, forwardId));
+      return c.body(null, 204);
+    }
+  )
+  .post(
+    '/:outputId/control-channels',
+    describeRoute({
+      operationId: 'organisations.outputs.controlChannels.create',
+      ...operationVersion(1),
+      summary: "Let a channel's chat control an output",
+      description:
+        "Administrators only. The output's agent listens to the channel's chat for chat commands, and they act on its broadcast (its show and the organisation's cameras), whether or not the output goes out to the channel: as the Twitch channels it has an enabled forward to already do. A Twitch channel alone, connected with a login (`invalid_reference` otherwise). Replies are said there only when its connection may chat. Once per channel (`conflict`).",
+      responses: {
+        201: { description: 'The channel, controlling the output' },
+        400: invalidRequest,
+        401: unauthenticated,
+        403: forbidden,
+        404: notFound,
+        409: conflict,
+        412: versionMismatch,
+        422: invalidReference,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    audited('configuration'),
+    validator('param', OutputParamsSchema),
+    validator(
+      'json',
+      z.strictObject({ channelId: z.uuid().describe("The channel: one of the organisation's Twitch channels.") })
+    ),
+    async c => {
+      const { id, outputId } = c.req.valid('param');
+      const { channelId } = c.req.valid('json');
+      const row = await transaction(async () => {
+        if (!(await outputVisible(id, outputId))) throw new ApiFailure('not_found');
+        return createOutputControlChannel(id, outputId, channelId);
+      });
+      c.header('Cache-Control', 'no-store');
+      return c.json(row, 201);
+    }
+  )
+  .delete(
+    '/:outputId/control-channels/:channelId',
+    describeRoute({
+      operationId: 'organisations.outputs.controlChannels.delete',
+      ...operationVersion(1),
+      summary: "Stop a channel's chat controlling an output",
+      description:
+        'Administrators only. A channel the output goes out to still controls it while its forward is enabled.',
+      responses: {
+        204: { description: 'Removed' },
+        400: invalidRequest,
+        401: unauthenticated,
+        403: forbidden,
+        404: notFound,
+        412: versionMismatch,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    audited('configuration'),
+    validator('param', ControlChannelParamsSchema),
+    async c => {
+      const { id, outputId, channelId } = c.req.valid('param');
+      await transaction(() => deleteOutputControlChannel(id, outputId, channelId));
       return c.body(null, 204);
     }
   )
@@ -818,8 +928,11 @@ export default new Hono()
     ),
     async c => {
       const { id, outputId, previewId } = c.req.valid('param');
-      const { rendition, ...ask } = c.req.valid('json');
-      const connection = await connectPreview({ organisationId: id, outputId, previewId }, ask);
+      const { rendition, action, protocol } = c.req.valid('json');
+      const connection = await connectPreview(
+        { organisationId: id, outputId, previewId },
+        { action, protocols: [protocol] }
+      );
       // After whatever refuses the connection otherwise, as when a preview listed what it offered.
       checkOffered(rendition);
       c.header('Cache-Control', 'no-store');
@@ -847,6 +960,38 @@ export default new Hono()
     requirePrincipal,
     validator('param', PreviewParamsSchema),
     validator('json', z.strictObject({ action: PreviewActionSchema, protocol: PreviewProtocolSchema })),
+    async c => {
+      const { id, outputId, previewId } = c.req.valid('param');
+      const { action, protocol } = c.req.valid('json');
+      const connection = await connectPreview(
+        { organisationId: id, outputId, previewId },
+        { action, protocols: [protocol] }
+      );
+      c.header('Cache-Control', 'no-store');
+      return c.json(connection, 200);
+    }
+  )
+  .post(
+    '/:outputId/previews/:previewId/connections',
+    describeRoute({
+      operationId: 'organisations.outputs.previews.connect',
+      ...operationVersion(3),
+      summary: 'Connect to a preview',
+      description: `${PREVIEW_CONNECT_DESCRIPTION} From this version the caller names every protocol it can send or play, in its order of preference (\`protocols\`), and the connection is by the first the gateway speaks for the action, preferring one it has a server for now; \`protocol\` in the answer says which. \`unsupported_protocol\` when it speaks none of them.`,
+      responses: {
+        200: { description: 'The connection details' },
+        400: invalidRequest,
+        401: noCaller,
+        403: previewConnectionRefused,
+        404: notFound,
+        412: versionMismatch,
+        422: unsupportedPreviewConnection,
+        503: gatewayUnavailable
+      }
+    }),
+    requirePrincipal,
+    validator('param', PreviewParamsSchema),
+    validator('json', z.strictObject({ action: PreviewActionSchema, protocols: PreviewProtocolsSchema })),
     async c => {
       const { id, outputId, previewId } = c.req.valid('param');
       const ask = c.req.valid('json');

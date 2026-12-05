@@ -8,6 +8,14 @@ export const ErrorSchema = z.object({
 });
 
 export const StreamSchema = z.object({
+    exposures: z.array(z.object({
+        id: z.string(),
+        gatewayId: z.string(),
+        publisherDeviceId: z.string().nullable(),
+        upstreamExposureId: z.string().nullable(),
+        params: z.record(z.string(), z.unknown()),
+        createdAt: z.string()
+    })),
     id: z.string(),
     name: z.string(),
     code: z.string().nullable(),
@@ -20,7 +28,11 @@ export const PostOrganisationsByIdStreamsBodySchema = z.object({
         description: 'The stream name.'
     }),
     code: z.string().regex(/^[A-Z0-9]{1,4}$/).nullish().default(null),
-    sourceDeviceId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish().default(null)
+    sourceDeviceId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish().default(null),
+    gatewayIds: z.array(z.union([z.enum(['conservationtv']), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)])).max(20).register(z.globalRegistry, {
+        description: 'The gateway.'
+    }).optional().default([]),
+    publisherDeviceId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish().default(null)
 });
 
 export const PostOrganisationsByIdStreamsPathSchema = z.object({
