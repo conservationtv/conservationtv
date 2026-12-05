@@ -31,11 +31,14 @@ export async function activeIrohRelay(db: Database): Promise<IrohRelay | undefin
   return relays.find(relay => relay.node === row?.node) ?? relays[0];
 }
 
-/** Whether `relay` answers at all: any HTTP answer says its listener is up. */
+/**
+ * Whether `relay` answers: its own listener, with anything short of a server error. A Worker's `fetch` of an address
+ * nothing listens on does not throw: Cloudflare answers for it with a 52x, which is the relay not answering.
+ */
 async function answers(relay: IrohRelay): Promise<boolean> {
   try {
-    await fetch(relay.url, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
-    return true;
+    const response = await fetch(relay.url, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
+    return response.status < 500;
   } catch {
     return false;
   }
