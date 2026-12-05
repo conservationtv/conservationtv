@@ -69,6 +69,8 @@ export interface DeliveryFact {
   feedDeliveryId: string | null;
   /** The device pinned to carry it: null for one the plan chooses. */
   pinnedDeviceId: string | null;
+  /** Set on a delivery that is only proposed, not made: it is newer than every delivery there is. */
+  proposed?: true;
 }
 
 /** A stream, with its deliveries oldest first. */

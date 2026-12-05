@@ -77,7 +77,8 @@ export function proposedStream(origin: Origin, deliveries: readonly ProposedDeli
       id: delivery.gatewayId,
       gatewayId: delivery.gatewayId,
       feedDeliveryId: delivery.feedGatewayId,
-      pinnedDeviceId: delivery.pinnedDeviceId
+      pinnedDeviceId: delivery.pinnedDeviceId,
+      proposed: true
     }))
   };
 }
@@ -116,7 +117,7 @@ function withDelivery(stream: StreamFact, ask: DeliveryAsk): DeliveryFact[] {
   if (ask.deliveryId === null) {
     return [
       ...stream.deliveries,
-      { id: PROPOSED_DELIVERY_ID, gatewayId: ask.gatewayId, feedDeliveryId, pinnedDeviceId }
+      { id: PROPOSED_DELIVERY_ID, gatewayId: ask.gatewayId, feedDeliveryId, pinnedDeviceId, proposed: true }
     ];
   }
   return stream.deliveries.map(delivery =>

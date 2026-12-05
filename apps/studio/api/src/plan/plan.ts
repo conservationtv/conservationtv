@@ -64,18 +64,30 @@ interface Lookups {
   cameraIds: Set<string>;
   /** The organisation's oldest active agent: who watches what nobody else is placed to. */
   fallback: string | null;
-  /** The delivery that has the place at each gateway that holds one at a time: the first there, in the facts' order. */
+  /** The delivery that has the place at each gateway that holds one at a time: the oldest there, of any stream. */
   holders: Map<string, string>;
 }
 
+/**
+ * Every delivery, oldest first, whichever stream it belongs to. IDs are made in time order, so a delivery's ID is its
+ * age; the facts' own order is by stream, which would let an old stream's new delivery pass a newer stream's old one.
+ * A proposed delivery has no ID of its own yet and is newer than all that are made.
+ */
+function oldestFirst(facts: Facts): DeliveryFact[] {
+  const deliveries = facts.streams.flatMap(stream => stream.deliveries);
+  const made = deliveries.filter(delivery => delivery.proposed !== true);
+  const proposed = deliveries.filter(delivery => delivery.proposed === true);
+  return [...made.toSorted((a, b) => a.id.localeCompare(b.id)), ...proposed];
+}
+
 function lookups(facts: Facts): Lookups {
-  // Beside the plain lookups: who has the place at each gateway that holds one delivery at a time, the first there.
+  // Beside the plain lookups: who has the place at each gateway that holds one delivery at a time, the oldest there.
   const hosted = hostedGateways(facts);
   const single = new Set(
     facts.gateways.filter(gateway => gateway.record.capacity === 'one').map(gateway => gateway.id)
   );
   const holders = new Map<string, string>();
-  for (const delivery of facts.streams.flatMap(stream => stream.deliveries)) {
+  for (const delivery of oldestFirst(facts)) {
     if (single.has(delivery.gatewayId) && !holders.has(delivery.gatewayId))
       holders.set(delivery.gatewayId, delivery.id);
   }

@@ -94,6 +94,22 @@ describe('proposeStream', () => {
     // The one already there keeps its place.
     expect(plan(taken).legs[0]).toMatchObject({ id: 'there', runs: true, reasons: [] });
   });
+
+  it('refuses a delivery on an older stream at a gateway a newer stream already holds', () => {
+    const taken = facts({
+      streams: [publisherStream('a-older', []), publisherStream('b-newer', [delivery('held', relay.id)])]
+    });
+    const ask = {
+      streamId: 'a-older',
+      deliveryId: null,
+      gatewayId: relay.id,
+      feedDeliveryId: null,
+      pinnedDeviceId: null
+    };
+    const proposal = proposeDelivery(taken, ask);
+    expect(proposal?.refusal).toBe('in_use');
+    expect(proposal?.leg?.reasons).toEqual([forbids('gateway_holds_another', relay.id)]);
+  });
 });
 
 describe('proposeDelivery', () => {

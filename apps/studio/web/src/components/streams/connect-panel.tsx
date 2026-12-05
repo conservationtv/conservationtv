@@ -80,7 +80,9 @@ export const ConnectPanel: FC<ConnectPanelProps> = ({ deliveries, choices, names
           <EmptyHeader>
             <EmptyTitle>Nowhere to publish it yet</EmptyTitle>
             <EmptyDescription>
-              Add a delivery to a gateway first: on one of your networks, on conservation.tv, or to a relay.
+              {administrator
+                ? 'Add a delivery to a gateway first: on one of your networks, on conservation.tv, or to a relay.'
+                : 'An administrator adds a delivery to a gateway first: on a network, on conservation.tv, or to a relay.'}
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -183,7 +185,8 @@ const PublishServers: FC<PublishDetailsProps> = ({ streamId, exposureId }) => {
   const keyed = publishing.admission === 'streamKey';
   const rekey = async () => {
     await replace.mutateAsync();
-    await client.invalidateQueries({ queryKey: options.queryKey });
+    // The key is the stream's, so every delivery of it shows the new one.
+    await client.invalidateQueries({ queryKey: ['publishing', organisationId, streamId] });
   };
   return (
     <>
