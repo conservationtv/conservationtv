@@ -3285,6 +3285,9 @@
                     "hosted"
                   ]
                 },
+                "onSite": {
+                  "type": "boolean"
+                },
                 "hostAgentId": {
                   "anyOf": [
                     {
@@ -3313,6 +3316,7 @@
                 "offers",
                 "capacity",
                 "host",
+                "onSite",
                 "hostAgentId",
                 "observed"
               ]
@@ -53917,6 +53921,9 @@
                         "hosted"
                       ]
                     },
+                    "onSite": {
+                      "type": "boolean"
+                    },
                     "hostAgentId": {
                       "anyOf": [
                         {
@@ -53945,6 +53952,7 @@
                     "offers",
                     "capacity",
                     "host",
+                    "onSite",
                     "hostAgentId",
                     "observed"
                   ]

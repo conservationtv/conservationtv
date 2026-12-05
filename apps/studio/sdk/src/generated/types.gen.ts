@@ -694,6 +694,7 @@ export type Plan = {
         offers: Array<'moq' | 'rtsp' | 'rtmp' | 'webrtc' | 'rtsps' | 'rtmps' | 'srt' | 'srtla' | 'rist' | 'hls'>;
         capacity: 'many' | 'one';
         host: 'agent' | 'platform' | 'hosted';
+        onSite: boolean;
         hostAgentId: string | null;
         observed: 'stats' | 'hostAgent' | 'statsPage' | 'none';
     }>;

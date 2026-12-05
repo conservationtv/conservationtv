@@ -14,8 +14,6 @@ import type { Settings } from '../topology/settings.ts';
 //
 //   agent        whether the network's active agent runs it, as it runs MediaMTX (false): serving its protocols,
 //                registering where (src/services/gateway-endpoints.ts), signing its tokens and reporting its health;
-//   onward       whether a pushed ingest here gets a hop to conservation.tv, republished by MoQ by the agent running
-//                it (as `agent`): false where no agent runs it, which could not republish it;
 //   admission    how an encoder is admitted: by the stream's key (`streamKey`, the default), which the agent running it
 //                checks; or `own`, by secrets the provider makes, which `credentialsChanged` replaces;
 //   credentialsChanged  what the provider does when what admits a stream changes (a key replaced or removed): none;
@@ -175,8 +173,6 @@ interface ProviderDefinition<Ingest extends Protocol, Egress extends Protocol, G
   connect: (request: ProviderRequest<Ingest, Egress, GatewaySettings>) => Promise<ConnectionFor<Ingest | Egress>>;
   /** Whether the network's active agent runs the gateway. False when left out. */
   agent?: boolean;
-  /** Whether a pushed ingest here gets the MoQ hop to conservation.tv. As `agent` when left out. */
-  onward?: boolean;
   /** How an encoder is admitted. `streamKey` when left out; `own` needs `credentialsChanged`. */
   admission?: Admission;
   /** Replaces the provider's own secrets for streams whose credentials changed. */
@@ -335,7 +331,6 @@ export interface GatewayProvider {
     registered: ReadonlySet<string>
   ) => Promise<ConnectionDetails>;
   agent: boolean;
-  onward: boolean;
   admission: Admission;
   credentialsChanged?: (request: CredentialsRequest) => Promise<void>;
   playable?: (request: PlayableRequest) => Promise<Record<string, readonly Protocol[]>>;
@@ -448,7 +443,6 @@ function capabilities<Ingest extends Protocol, Egress extends Protocol, GatewayS
   }
   return {
     agent,
-    onward: definition.onward ?? agent,
     admission,
     health: definition.health ?? (agent ? 'agent' : 'unknown')
   } as const;

@@ -826,6 +826,7 @@ export const PlanSchema = z.object({
             'platform',
             'hosted'
         ]),
+        onSite: z.boolean(),
         hostAgentId: z.string().nullable(),
         observed: z.enum([
             'stats',

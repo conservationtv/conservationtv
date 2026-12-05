@@ -95,7 +95,7 @@ export const irlrelays = provider.organisation({
   credentials: IrlrelaysCredentialsSchema,
   singular: true,
   hosted: true,
-  // No agent of the organisation's runs it, so none republishes it onward (`onward`), and its health is what the
+  // No agent of the organisation's runs it, so none republishes it onward, and its health is what the
   // agent covering its stats page reports, the same as a relay's: a relay registered with none is unknown.
   agent: false,
   health: 'agent',

@@ -142,6 +142,11 @@ export const PlanGatewaySchema = z
     host: z
       .enum(['platform', 'agent', 'hosted'])
       .describe('Who runs it: the deployment, the active agent of its network, or someone else on the internet.'),
+    onSite: z
+      .boolean()
+      .describe(
+        'Whether it is on site: an agent of the organisation runs it, on one of its networks. Where a publisher on that network sends, and what sends a stream on to the internet.'
+      ),
     hostAgentId: z
       .string()
       .nullable()

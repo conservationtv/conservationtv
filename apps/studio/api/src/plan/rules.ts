@@ -354,7 +354,7 @@ export type DeliveryDefaultsInput = rule.input<typeof DeliveryDefaultsRule>;
 export type DeliveryDefaultsOutput = rule.output<typeof DeliveryDefaultsRule>;
 
 /** The gateway on the internet a reader or a publisher is sent to before any other. */
-const PREFERRED_INTERNET_GATEWAY = 'conservationtv';
+export const PREFERRED_INTERNET_GATEWAY = 'conservationtv';
 
 export const OnwardDeliveryRule = rule({
   id: 'delivery.onward',

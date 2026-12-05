@@ -114,3 +114,10 @@ export interface Facts {
   streams: StreamFact[];
   outputs: OutputFact[];
 }
+
+/**
+ * Whether a gateway is on site: an agent of the organisation runs it, on one of its networks. Where a camera is pulled
+ * to first, where a publisher on that network sends, and what sends a stream on to the internet. The one definition:
+ * the plan, going live and the studio's forms all read this.
+ */
+export const isOnSite = (host: GatewayHost, networkId: string | null) => host === 'agent' && networkId !== null;

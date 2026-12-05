@@ -6,12 +6,13 @@ import { useDevice } from '../middleware/device.ts';
 import { usePrincipal, useUser } from '../middleware/principal.ts';
 import { selectRegisteredProtocols } from '../services/gateway-endpoints.ts';
 import { getStreamKey, requireOwnStream, requirePublisher, selectBrowserUser } from '../services/publishing.ts';
-import { OnwardDeliveryRule } from '../plan/rules.ts';
+import { isOnSite } from '../plan/facts.ts';
+import { OnwardDeliveryRule, PREFERRED_INTERNET_GATEWAY } from '../plan/rules.ts';
 import { checkExposureGateway } from '../topology/exposures.ts';
 import type { Settings } from '../topology/settings.ts';
 import { chooseIngest, type IngestCandidate } from './delivery.ts';
 import { selectGateway } from './connect.ts';
-import { BUILTIN_GATEWAYS, BUILTIN_GATEWAY_IDS, gatewayProvider, isSingularGateway } from './index.ts';
+import { BUILTIN_GATEWAYS, BUILTIN_GATEWAY_IDS, gatewayProvider, isSingularGateway, recordOf } from './index.ts';
 import { servedProtocols, type Admission, type ConnectionDetails, type EncoderServer } from './provider.ts';
 
 // Going live (docs/shows.md): publishing a pushed stream, one with no source device of its own (a phone, a PC, OBS).
@@ -21,7 +22,7 @@ import { servedProtocols, type Admission, type ConnectionDetails, type EncoderSe
 // exists, in one trusted transaction, once `requirePublisher` has decided what row-level security would:
 //
 //   ingest  an exposure of the stream at that gateway, with no upstream and no pinned publisher: what is published to;
-//   onward  at a gateway whose provider says so (`onward`: one an agent runs) on a network, an exposure at
+//   onward  at a gateway on site (`isOnSite`, src/plan/facts.ts: one an agent runs, on a network), an exposure at
 //           conservation.tv whose upstream is the ingest, which the agent running the ingest's gateway republishes by
 //           MoQ, as it does a camera's (src/configuration/plan). A gateway no agent runs, such as an IRLrelays relay,
 //           or one on the internet, which no network's agent runs, has none: nothing could republish it, and its
@@ -39,8 +40,8 @@ import { servedProtocols, type Admission, type ConnectionDetails, type EncoderSe
 // browser's own device, signing as it, on their behalf. No other device publishes a pushed stream. A member's personal
 // stream (src/db/schemas/publishing.ts) is published by that member alone; any publisher publishes a shared one.
 
-/** The gateway conservation.tv readers watch from, which an ingest elsewhere is republished to. */
-const ONWARD_GATEWAY = 'conservationtv';
+/** The gateway conservation.tv readers watch from, which an ingest on site is sent on to. */
+const ONWARD_GATEWAY = PREFERRED_INTERNET_GATEWAY;
 
 /**
  * What a publisher asks: the protocols it can send, in its order of preference, the network it is on, if any, and the
@@ -167,8 +168,8 @@ async function hasOnward(streamId: string, gatewayId: string, upstreamExposureId
 }
 
 /**
- * The stream's ingest at the gateway, made if it has none, and its onward hop to conservation.tv for a gateway whose
- * provider says so (`onward`) on a network, whose agent republishes it, with whether either was made now (a change of
+ * The stream's ingest at the gateway, made if it has none, and its onward hop to conservation.tv for a gateway on
+ * site (`isOnSite`), whose agent sends it on, with whether either was made now (a change of
  * configuration, audited as one), and the gateway as it is read. One chain change of the stream at a time: the same
  * lock `checkChain` takes. `in_use` for a singular gateway that holds another stream's exposure.
  */
@@ -182,9 +183,8 @@ async function ensureChain(organisationId: string, streamId: string, gateway: In
   await checkExposureGateway(organisationId, gatewayId, ingest);
   const ingestId = existing ?? (await insertExposure(organisationId, streamId, gatewayId, null));
   const read = await selectGateway(organisationId, gatewayId);
-  const provider = gatewayProvider(gatewayId, read.kind);
   // Whether it also gets a delivery onward is a rule (`delivery.onward`, src/plan/rules.ts).
-  const onSite = provider.onward && gateway.networkId !== null;
+  const onSite = isOnSite(recordOf(gatewayId, read.kind, false).host, gateway.networkId);
   const fedAlready = await hasOnward(streamId, ONWARD_GATEWAY, ingestId);
   const onward = OnwardDeliveryRule({ gatewayId, onSite, fedAlready });
   if (onward !== null) await insertExposure(organisationId, streamId, onward.gatewayId, ingestId);

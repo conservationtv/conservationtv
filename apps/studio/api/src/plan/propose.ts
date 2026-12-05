@@ -1,4 +1,4 @@
-import type { DeliveryFact, Facts, GatewayFact, Origin, StreamFact } from './facts.ts';
+import { isOnSite, type DeliveryFact, type Facts, type GatewayFact, type Origin, type StreamFact } from './facts.ts';
 import { legsOf, plan } from './plan.ts';
 import { DeliveryDefaultsRule } from './rules.ts';
 import type { ProposedDelivery, StreamProposal } from './schemas.ts';
@@ -34,8 +34,7 @@ export interface StreamProposalAsk {
 /** The ID a stream that is not made yet is planned under. */
 export const PROPOSED_STREAM_ID = 'proposed';
 
-/** Whether an agent of the organisation runs the gateway, where it is on a network: where a camera is pulled to first. */
-const onSite = (gateway: GatewayFact) => gateway.record.host === 'agent' && gateway.networkId !== null;
+const onSite = (gateway: GatewayFact) => isOnSite(gateway.record.host, gateway.networkId);
 
 /** The active agent of a network: the one device placed to pull a camera on it. */
 function activeAgent(facts: Facts, networkId: string | null): string | null {

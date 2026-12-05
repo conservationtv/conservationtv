@@ -1,5 +1,5 @@
 import { AGENT_PLAYS, BROWSER_PLAYS } from '@conservationtv/protocols';
-import type { Facts } from './facts.ts';
+import { isOnSite, type Facts } from './facts.ts';
 import { hostedGateways } from './plan.ts';
 import { ReaderRouteRule, type ReaderRouteInput, type RouteCandidate } from './rules.ts';
 import type { PlanGateway, Reader, Route } from './schemas.ts';
@@ -60,6 +60,7 @@ export function planGateways(facts: Facts): PlanGateway[] {
     offers: [...record.offers],
     capacity: record.capacity,
     host: record.host,
+    onSite: isOnSite(record.host, networkId),
     hostAgentId: hosts.get(id) ?? null,
     observed: record.observed
   }));
