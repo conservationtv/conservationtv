@@ -21,5 +21,4 @@ config:
     staging: 1
     local: 1
     preview: 1
-  controlplane:gatekeeperVersion: 67f8da359507bcd1b2e4e22e221cd9a56f251492
 encryptionsalt: v1:xC7wH9P7Ehk=:v1:/AIN3meykMQDt5XD:62pcPhXwnXLjnrQ/WU7k4Pji04HsFA==
