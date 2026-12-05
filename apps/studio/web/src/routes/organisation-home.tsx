@@ -113,7 +113,11 @@ const OverviewSetup: FC = () => {
       channelListQueryOptions(organisationId)
     ]
   });
-  const steps = setupOf({ agents: agentsQuery.data, cameras: camerasQuery.data, channels: channelsQuery.data });
+  const steps = setupOf({
+    agents: agentsQuery.data,
+    cameras: camerasQuery.data,
+    channels: channelsQuery.data.channels
+  });
   if (steps.every(step => step.done)) return null;
   return <Setup steps={steps} />;
 };
