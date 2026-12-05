@@ -2,6 +2,7 @@
 // the API's own planner makes of the same topology: the planner, its reader routes and each kind's gateway record are
 // imported, never copied, as the status rule and a show's lineup are.
 import { recordOf } from '../../../api/src/gateways/index.ts';
+import { plannedStatus } from '../../../api/src/health/status.ts';
 import type { Facts, GatewayFact, Origin } from '../../../api/src/plan/facts.ts';
 import { agentPlans } from '../../../api/src/plan/duties.ts';
 import { plan } from '../../../api/src/plan/plan.ts';
@@ -84,6 +85,13 @@ export function planOf(world: World, organisationId: string) {
   const facts = factsOf(world, organisationId);
   const planned = plan(facts);
   return { ...planned, routes: routes(facts), gateways: planGateways(facts), agents: agentPlans(planned, facts) };
+}
+
+/** What the organisation's status reads of its plan, as the API's status route gives it. */
+export function plannedStatusOf(world: World, organisationId: string) {
+  const facts = factsOf(world, organisationId);
+  const planned = plan(facts);
+  return plannedStatus(planned, agentPlans(planned, facts));
 }
 
 /** A value that is plainly not a real secret, the same each time for the same delivery. */

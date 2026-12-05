@@ -55,7 +55,7 @@ import { withStreamRenditions } from '../../../api/src/topology/renditions.ts';
 import { BUILTIN_GATEWAY_ID } from '../world/generate.ts';
 import { queryMetrics } from '../world/metrics.ts';
 import { focusOrganisation, type World } from '../world/model.ts';
-import { planOf, planRules, proposalOf, publishingOf } from '../world/plan.ts';
+import { plannedStatusOf, planOf, planRules, proposalOf, publishingOf } from '../world/plan.ts';
 import { placedStreamsOf, showFactsOf, unreachableOf, type ShowSources } from '../world/shows.ts';
 
 // Each operation the mock API answers, as a selection from the world: `<operation ID>@<version>` to what the API's
@@ -183,15 +183,14 @@ export function statusOf(world: World): StatusGetV1Output {
   return organisationStatus({
     devices: world.devices,
     cameras: world.cameras,
-    agents: world.agents,
     gateways: [BUILTIN_GATEWAY, ...world.gateways],
     streams: world.streams,
     shows: world.shows.map(show => ({ id: show.id, name: show.name, streams: placedStreamsOf(sources, show) })),
     outputs: world.outputs,
     channels: world.channels,
     states: world.states.map(state => ({ ...state, observedAt: new Date(state.observedAt) })),
-    // The built-in relay publishes stats, so an agent covers every exposure there, as the API has it.
-    statsGatewayIds: [BUILTIN_GATEWAY_ID]
+    // Which delivery runs and who watches it, by the API's own planner.
+    ...plannedStatusOf(world, sources.organisationId)
   });
 }
 

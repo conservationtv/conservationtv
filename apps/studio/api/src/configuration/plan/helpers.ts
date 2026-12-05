@@ -2,13 +2,7 @@ import { and, eq, inArray, ne } from 'drizzle-orm';
 import { agents, cameras, deviceAddresses, devices, gateways, organisations } from '../../db/schema.ts';
 import { useDB } from '../../db/transaction.ts';
 import { useEnvironment } from '../../env/env.ts';
-import {
-  AGENT_GATEWAY_KINDS,
-  BUILTIN_GATEWAY_IDS,
-  BUILTIN_GATEWAYS,
-  gatewayStatsPage,
-  PAGED_GATEWAY_KINDS
-} from '../../gateways/index.ts';
+import { AGENT_GATEWAY_KINDS, gatewayStatsPage, PAGED_GATEWAY_KINDS } from '../../gateways/index.ts';
 import type { StatsPage } from '../../gateways/provider.ts';
 import type { AuthenticatedDevice } from '../../middleware/device.ts';
 import type { MediamtxAuth, PlannedCamera, PlannedPeer } from './types.ts';
@@ -171,16 +165,6 @@ export async function selectStatsPages(organisationId: string): Promise<Map<stri
     if (page !== null) pages.set(id, page);
   }
   return pages;
-}
-
-/**
- * The gateways whose relays publish stats, for the organisation: the built-in ones that do, by MoQ, and its own with a
- * stats page. Every exposure at one is covered by an agent of the organisation's, while it has an active one.
- */
-export async function selectStatsGatewayIds(organisationId: string): Promise<string[]> {
-  const builtin = BUILTIN_GATEWAY_IDS.filter(id => BUILTIN_GATEWAYS[id].stats !== undefined);
-  const pages = await selectStatsPages(organisationId);
-  return [...builtin, ...pages.keys()];
 }
 
 /** The kind of each of the organisation's own gateways, by ID: a built-in gateway's slug says what it is. */

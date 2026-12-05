@@ -52,7 +52,10 @@ async function exchange(grant: GrantRequest, unavailable: ApiFailureCode): Promi
     const v1Capabilities =
       moq === undefined
         ? v1Request.requested_capabilities
-        : { ...v1Request.requested_capabilities, moq: { root: moq.root, publish: moq.publish, subscribe: moq.subscribe } };
+        : {
+            ...v1Request.requested_capabilities,
+            moq: { root: moq.root, publish: moq.publish, subscribe: moq.subscribe }
+          };
     const result = await client.grants.exchange.v1({ ...v1Request, requested_capabilities: v1Capabilities });
     if (!(result instanceof Error)) {
       // v1 names no relay node; this API doesn't read it, so the relay stands in.

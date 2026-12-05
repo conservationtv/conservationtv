@@ -179,6 +179,38 @@ export const ObserverRule = rule({
 export type ObserverInput = rule.input<typeof ObserverRule>;
 export type ObserverOutput = rule.output<typeof ObserverRule>;
 
+export const HeardSchema = z.object({
+  says: z
+    .enum(['reported', 'off', 'unknown'])
+    .describe(
+      '`reported`: someone is set to say how it is, so silence is a failure. `off`: it is not planned to run, so silence is not. `unknown`: it runs, but nothing is placed to say how.'
+    ),
+  why: z.string().nullable().describe('Why nothing is set to say how it is, in words: null while something is.')
+});
+/** Whether anything is set to say how a delivery is. */
+export type Heard = z.output<typeof HeardSchema>;
+
+export const HeardRule = rule({
+  id: 'delivery.heard',
+  title: 'Whether anything is set to say how a delivery is',
+  description:
+    'A delivery the plan does not run is off: nobody is set to deliver it, so its silence is no failure. One that runs with someone watching it (`observer`) is reported, and going quiet is a failure. One that runs with nobody placed to watch it, as when a publisher pushes to a relay that publishes no stats or the organisation has no active agent, is unknown: it may well be live, and nothing can say.',
+  input: z.object({
+    runs: z.boolean(),
+    watchedBy: AgentIdSchema.describe('The agent the plan has watching it: null for none.')
+  }),
+  output: HeardSchema,
+  run: ({ runs, watchedBy }) => {
+    const off: Heard = { says: 'off', why: 'No agent is set to deliver it' };
+    const unknown: Heard = { says: 'unknown', why: 'Nothing is set to report about it' };
+    const reported: Heard = { says: 'reported', why: null };
+    if (!runs) return off;
+    return watchedBy === null ? unknown : reported;
+  }
+});
+export type HeardInput = rule.input<typeof HeardRule>;
+export type HeardOutput = rule.output<typeof HeardRule>;
+
 const GatewayStandingSchema = z.object({
   gatewayId: z.string(),
   gatewayThere: z.boolean().describe('Whether the gateway is there at all.'),
@@ -556,6 +588,7 @@ export const PLAN_RULES = [
   OriginCarrierRule,
   HeldRule,
   ObserverRule,
+  HeardRule,
   PlaceReasonsRule,
   FeedReasonsRule,
   OriginReasonsRule,
