@@ -346,7 +346,7 @@ const ConfigurationPanel: FC<StreamTabsProps> = ({ detail, choices, cameras, pla
           <SectionHeading>
             <SectionTitle>Delivery</SectionTitle>
             <SectionDescription>
-              The gateways it is sent to, on its networks and the internet, and what feeds each.
+              The gateways it is sent to, on its networks and the internet, and how the stream gets to each.
             </SectionDescription>
           </SectionHeading>
           {administrator && <AddExposureDialog choices={choices} />}
