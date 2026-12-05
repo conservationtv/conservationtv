@@ -295,6 +295,25 @@ The rules today (`src/plan/rules.ts`, and `agent.serve` in `@conservationtv/duti
 `agent.serve`, `delivery.onward`. Still to become a rule: on the agent, which
 mechanism carries a leg.
 
+### Writes share the plan's rules
+
+Done (2026-12-05). A write that makes or changes a delivery (an exposure, an output's preview, the ingest made by
+going live) no longer checks by hand what a gateway takes. After the write, in the same transaction, the plan is made
+of the topology as the write leaves it (`loadTopology`, read as the caller, with no credentials), and the write is
+refused when the leg it made has a `permanent` reason (`delivery.refusal`; `checkPlanned` in
+`src/topology/exposures.ts`). So a proposal and the write it precedes are decided by the same rules.
+
+- Each reason is `permanent` or not, said once (`PERMANENT_REASONS`). Permanent: only changing the delivery lifts it,
+  and a write that would make it is refused. The rest (a camera off, no active agent) are shown and pass.
+- New reasons for what only the write checks knew: `gateway_takes_publishers_only`, `feed_sends_nothing_on`,
+  `pinned_cannot_send` (`reasons.fit`, `reasons.feed`, `reasons.programme`). `Facts` gained `cameraIds` for the last.
+- Error codes are unchanged (`invalid_reference`, `unsupported_delivery`, `in_use`): the rule maps reasons to them.
+- `organisations.plan.deliveries.propose` answers for one delivery to make or change; the add and edit dialogs show it
+  and cannot be sent while it is refused. `organisations.plan.propose` gained `refusal`.
+- Left to the database: the locks, the gateway's existence, a chain that loops (`exposure_cycle`), a gateway still in
+  use on delete. The studio still hides previews at a gateway that takes publishers only, and Edit on a delivery
+  there, by the gateway's `capacity`: there is no proposal for a preview yet.
+
 ### What else could be a rule
 
 A pass over the rest of the project (2026-12-05). Strongest first; the first three are decisions made in more than

@@ -23,9 +23,12 @@ export const LegNote: FC<LegNoteProps> = ({ leg, names }) => {
       </p>
     );
   }
+  // A reason that stands until the delivery is changed makes the rest moot: fixing them would not let it run.
+  const permanent = leg.reasons.filter(reason => reason.permanent);
+  const reasons = permanent.length > 0 ? permanent : leg.reasons;
   return (
     <ul className="flex flex-col gap-0.5 text-custom-12 text-destructive">
-      {leg.reasons.map(reason => (
+      {reasons.map(reason => (
         <li key={`${reason.code}:${reason.about}`} className="flex items-start gap-1.5">
           <WarningIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
           <span>Cannot run: {reasonText(reason, names)}</span>
