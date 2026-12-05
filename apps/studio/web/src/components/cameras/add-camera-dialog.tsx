@@ -76,7 +76,8 @@ export const AddCameraDialog: FC<AddCameraDialogProps> = ({ onAdded }) => {
           <DialogHeader>
             <DialogTitle>Add a camera</DialogTitle>
             <DialogDescription>
-              The active agent on its network pulls from it, by the address you give here.
+              The active agent on its network pulls from it, by the address you give here. Its stream is made with it,
+              delivered on its network and to conservation.tv.
             </DialogDescription>
           </DialogHeader>
           <FieldGroup className="py-4">
