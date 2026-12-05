@@ -16,7 +16,7 @@
 # Debian, glibc, in every stage: the binaries the agent runs for linux-x64 and linux-arm64 are glibc builds (moq has no
 # musl one), so the build installs iroh's glibc addon to match. pnpm at the version the repository's package.json
 # names, so it is said once.
-FROM node:24-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS base
+FROM node:26-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS base
 RUN apt-get update \
  && apt-get install --yes --no-install-recommends binutils ca-certificates \
  && rm -rf /var/lib/apt/lists/*
