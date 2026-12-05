@@ -17,6 +17,7 @@ export function reasonText({ code, about }: LegReason, names: PlanNames): string
     camera_off: `${nameOf(names, about, 'Its camera')} is switched off.`,
     gateway_missing: 'Its gateway is no longer there.',
     gateway_accepts_nothing: `${nameOf(names, about, 'Its gateway')} is not published to.`,
+    gateway_holds_another: `${nameOf(names, about, 'Its gateway')} holds one stream at a time, and already has another.`,
     feed_missing: 'The delivery that feeds it is no longer there.',
     feed_not_running: `What feeds it (${nameOf(names, about, 'another delivery')}) does not run.`,
     feed_carried_elsewhere: `What feeds it (${nameOf(names, about, 'another delivery')}) is carried by another device, which this agent cannot read from.`,

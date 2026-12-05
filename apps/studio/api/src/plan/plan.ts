@@ -62,11 +62,23 @@ interface Lookups {
   agentIds: Set<string>;
   /** The organisation's oldest active agent: who watches what nobody else is placed to. */
   fallback: string | null;
+  /** The delivery that has the place at each gateway that holds one at a time: the first there, in the facts' order. */
+  holders: Map<string, string>;
 }
 
 function lookups(facts: Facts): Lookups {
+  // Beside the plain lookups: who has the place at each gateway that holds one delivery at a time, the first there.
   const hosted = hostedGateways(facts);
+  const single = new Set(
+    facts.gateways.filter(gateway => gateway.record.capacity === 'one').map(gateway => gateway.id)
+  );
+  const holders = new Map<string, string>();
+  for (const delivery of facts.streams.flatMap(stream => stream.deliveries)) {
+    if (single.has(delivery.gatewayId) && !holders.has(delivery.gatewayId))
+      holders.set(delivery.gatewayId, delivery.id);
+  }
   return {
+    holders,
     gateways: new Map(facts.gateways.map(gateway => [gateway.id, gateway])),
     hosted,
     hosts: new Map([...hosted].map(([agentId, gatewayId]) => [gatewayId, agentId])),
@@ -166,6 +178,7 @@ function finish(leg: Leg, planning: Planning): void {
       gatewayId,
       gatewayThere: gateway !== undefined,
       gatewayAccepts: (gateway?.record.accepts.length ?? 0) > 0,
+      heldByAnother: (found.holders.get(gatewayId) ?? leg.id) !== leg.id,
       carrier,
       carrierRunsGateway,
       held: leg.held

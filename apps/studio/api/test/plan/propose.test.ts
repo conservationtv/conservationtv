@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Origin } from '../../src/plan/facts.ts';
 import { proposeDeliveries, proposeStream } from '../../src/plan/propose.ts';
-import { conservationtv, facts, hideAgent, hideGateway, relay } from './fixtures.ts';
+import { plan } from '../../src/plan/plan.ts';
+import { conservationtv, delivery, facts, hideAgent, hideGateway, publisherStream, relay } from './fixtures.ts';
 
 const camera: Origin = { kind: 'camera', deviceId: 'camera', networkId: 'hide', enabled: true };
 const publisher: Origin = { kind: 'publisher' };
@@ -72,5 +73,15 @@ describe('proposeStream', () => {
     const { legs } = proposeStream(facts(), ask);
     expect(legs).toHaveLength(1);
     expect(legs[0]).toMatchObject({ id: relay.id, runs: true, carrier: { kind: 'external', id: null } });
+  });
+
+  it('refuses a gateway that holds one stream at a time and already has another', () => {
+    const taken = facts({ streams: [publisherStream('backpack', [delivery('there', relay.id)])] });
+    const ask = { origin: publisher, gatewayIds: [relay.id], publisherDeviceId: null };
+    const { legs } = proposeStream(taken, ask);
+    expect(legs[0]?.runs).toBe(false);
+    expect(legs[0]?.reasons).toEqual([{ code: 'gateway_holds_another', about: relay.id }]);
+    // The one already there keeps its place.
+    expect(plan(taken).legs[0]).toMatchObject({ id: 'there', runs: true, reasons: [] });
   });
 });

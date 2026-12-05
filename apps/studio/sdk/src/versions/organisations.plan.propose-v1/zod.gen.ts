@@ -59,6 +59,7 @@ export const PlanSchema = z.object({
                 'camera_off',
                 'gateway_missing',
                 'gateway_accepts_nothing',
+                'gateway_holds_another',
                 'feed_missing',
                 'feed_not_running',
                 'feed_carried_elsewhere',

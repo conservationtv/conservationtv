@@ -51,6 +51,7 @@ export const REASON_CODES = [
   'camera_off',
   'gateway_missing',
   'gateway_accepts_nothing',
+  'gateway_holds_another',
   'feed_missing',
   'feed_not_running',
   'feed_carried_elsewhere',
@@ -63,7 +64,7 @@ export const ReasonSchema = z
     code: z
       .enum(REASON_CODES)
       .describe(
-        "Why the leg cannot run. `no_carrier`: nobody is placed to move it. `carrier_runs_no_gateway`: the agent pinned to it runs no gateway. `camera_off`: its camera is switched off. `gateway_missing`: its gateway is not there. `gateway_accepts_nothing`: its gateway is not published to. `feed_missing`: what feeds it is not there. `feed_not_running`: what feeds it does not run. `feed_carried_elsewhere`: what feeds it is another device's to carry. `publisher_needs_own_gateway`: an agent takes what a publisher pushes only at the gateway it runs. `no_agent`: its output has no agent."
+        "Why the leg cannot run. `no_carrier`: nobody is placed to move it. `carrier_runs_no_gateway`: the agent pinned to it runs no gateway. `camera_off`: its camera is switched off. `gateway_missing`: its gateway is not there. `gateway_accepts_nothing`: its gateway is not published to. `gateway_holds_another`: its gateway holds one delivery at a time, and already holds another. `feed_missing`: what feeds it is not there. `feed_not_running`: what feeds it does not run. `feed_carried_elsewhere`: what feeds it is another device's to carry. `publisher_needs_own_gateway`: an agent takes what a publisher pushes only at the gateway it runs. `no_agent`: its output has no agent."
       ),
     about: z
       .string()

@@ -190,21 +190,25 @@ export const PlaceReasonsRule = rule({
   id: 'reasons.place',
   title: 'What about its carrier or its gateway stops a delivery',
   description:
-    'Its gateway is not there (`gateway_missing`). Nobody is placed to carry it (`no_carrier`). The agent carrying it runs no gateway, so has nothing to send from (`carrier_runs_no_gateway`). Its gateway is not published to, unless the delivery is held there (`gateway_accepts_nothing`).',
+    'Its gateway is not there (`gateway_missing`). Nobody is placed to carry it (`no_carrier`). The agent carrying it runs no gateway, so has nothing to send from (`carrier_runs_no_gateway`). Its gateway is not published to, unless the delivery is held there (`gateway_accepts_nothing`). Its gateway holds one delivery at a time and an older one is already there (`gateway_holds_another`): the oldest keeps the place.',
   input: GatewayStandingSchema.extend({
+    heldByAnother: z
+      .boolean()
+      .describe('Whether its gateway holds one delivery at a time, and an older delivery is already there.'),
     carrier: CarrierSchema.nullable(),
     carrierRunsGateway: z.boolean().describe('Whether the agent carrying it runs a gateway of its own.'),
     held: z.boolean()
   }),
   output: z.array(ReasonSchema),
   // Each reason is its own check, so the count is the count of reasons.
-  run: ({ gatewayId, gatewayThere, gatewayAccepts, carrier, carrierRunsGateway, held }) => {
+  run: ({ gatewayId, gatewayThere, gatewayAccepts, heldByAnother, carrier, carrierRunsGateway, held }) => {
     const reasons: Reason[] = [];
     const agentId = carryingAgent(carrier);
     if (!gatewayThere) reasons.push(reason('gateway_missing', gatewayId));
     if (carrier === null) reasons.push(reason('no_carrier'));
     if (agentId !== null && !carrierRunsGateway) reasons.push(reason('carrier_runs_no_gateway', agentId));
     if (gatewayThere && !gatewayAccepts && !held) reasons.push(reason('gateway_accepts_nothing', gatewayId));
+    if (heldByAnother) reasons.push(reason('gateway_holds_another', gatewayId));
     return reasons;
   }
 });
