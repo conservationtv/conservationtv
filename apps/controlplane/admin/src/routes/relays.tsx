@@ -39,8 +39,9 @@ const RelaysRoute: FC = () => {
         <PageHeading>
           <PageTitle>Relays</PageTitle>
           <PageDescription>
-            Each relay gatekeeper places sessions on: its capacity and budgets, the load its open sessions are expected
-            to put on it, and whether it still revalidates them. A silent relay is left out of placement.
+            Each relay gatekeeper places sessions on: its capacity and budgets, the load it was last measured carrying
+            (or, without a recent measure, what its open sessions are expected to), and whether it still revalidates
+            them. A silent relay is left out of placement.
           </PageDescription>
         </PageHeading>
       </PageHeader>

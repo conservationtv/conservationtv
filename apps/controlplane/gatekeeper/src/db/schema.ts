@@ -142,8 +142,33 @@ export const relayNodes = pgTable('relay_nodes', {
   node: text('node').primaryKey(),
   firstSeenAt: instant('first_seen_at').notNull(),
   lastSeenAt: instant('last_seen_at').notNull(),
-  silentSince: instant('silent_since')
+  silentSince: instant('silent_since'),
+  /** What the node carried, received and sent together, when its traffic was last sampled; absent until two samples. */
+  measuredKbps: integer('measured_kbps'),
+  measuredAt: instant('measured_at')
 });
+
+/**
+ * What each relay node has carried of each broadcast, as the node's own stats count it: cumulative bytes it received
+ * (from the broadcast's publisher) and sent (to its viewers), and the rates between the last two samples. Sampled by
+ * the scheduled run (src/relays/traffic.ts); a broadcast no longer sampled keeps its row for a while, so the next
+ * session on its path is weighed by it.
+ */
+export const relayTraffic = pgTable(
+  'relay_traffic',
+  {
+    node: text('node').notNull(),
+    /** The broadcast's path on the relay, without a leading slash. */
+    path: text('path').notNull(),
+    bytesReceived: bigint('bytes_received', { mode: 'number' }).notNull(),
+    bytesSent: bigint('bytes_sent', { mode: 'number' }).notNull(),
+    /** Absent until a second sample, and unchanged by a sample whose counters went backwards (a relay restarted). */
+    receivedKbps: integer('received_kbps'),
+    sentKbps: integer('sent_kbps'),
+    sampledAt: instant('sampled_at').notNull()
+  },
+  table => [primaryKey({ columns: [table.node, table.path] }), index().on(table.path)]
+);
 
 /**
  * Usage per tenant per calendar month (UTC), from each session's `end`: what the relays report it moved and how long

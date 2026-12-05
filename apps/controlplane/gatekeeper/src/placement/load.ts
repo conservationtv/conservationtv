@@ -16,17 +16,43 @@ export function moment(): Moment {
   return { now: new Date(now), freshSince: new Date(now - environment.variables.MOQ_SILENCE_SECONDS * 1000) };
 }
 
+/** How old a relay's traffic sample may be and still be its load: a few scheduled runs, each a minute apart. */
+const MEASURED_FRESH_MS = 3 * 60 * 1000;
+
+/** How far behind a sample its rates look: sessions connected since are not in them yet, so their weights are added. */
+const MEASURED_LAG_MS = 2 * 60 * 1000;
+
+/** What a node was measured carrying, in kbit/s, and when. */
+interface Measure {
+  kbps: number;
+  at: Date;
+}
+
+/** Each node's measured traffic, where a fresh sample has a rate. */
+async function measuredLoads(db: Database, at: Moment): Promise<Map<string, Measure>> {
+  const rows = await db
+    .select({ node: relayNodes.node, kbps: relayNodes.measuredKbps, at: relayNodes.measuredAt })
+    .from(relayNodes)
+    .where(gte(relayNodes.measuredAt, new Date(at.now.getTime() - MEASURED_FRESH_MS)));
+  const measured = new Map<string, Measure>();
+  for (const row of rows)
+    if (row.kbps !== null && row.at !== null) measured.set(row.node, { kbps: row.kbps, at: row.at });
+  return measured;
+}
+
 /**
- * Each relay node's expected load, in kbit/s: the weights of its live sessions (open and still revalidating) and of
- * the credentials placed on it whose sessions have not connected yet. `excludeGrant` leaves one grant's reservation
- * out, for a session of that grant being admitted, which replaces it.
+ * Each relay node's load, in kbit/s. A node whose traffic was sampled lately (src/relays/traffic.ts) carries what it
+ * measured, plus the weights of the sessions that connected too recently to be in that measure. Any other node carries
+ * the weights of its live sessions (open and still revalidating). Either way, the credentials placed on it whose
+ * sessions have not connected yet are added. `excludeGrant` leaves one grant's reservation out, for a session of that
+ * grant being admitted, which replaces it.
  */
 export async function relayLoads(db: Database, at: Moment, excludeGrant?: string): Promise<Map<string, number>> {
+  const measured = await measuredLoads(db, at);
   const sessions = await db
-    .select({ node: moqSessions.node, load: sum(moqSessions.weightKbps).mapWith(Number) })
+    .select({ node: moqSessions.node, connectedAt: moqSessions.connectedAt, weightKbps: moqSessions.weightKbps })
     .from(moqSessions)
-    .where(and(isNull(moqSessions.endedAt), gte(moqSessions.lastSeenAt, at.freshSince)))
-    .groupBy(moqSessions.node);
+    .where(and(isNull(moqSessions.endedAt), gte(moqSessions.lastSeenAt, at.freshSince), gt(moqSessions.weightKbps, 0)));
   const reserved = await db
     .select({ node: grants.moqNode, load: sum(grants.moqWeightKbps).mapWith(Number) })
     .from(grants)
@@ -40,9 +66,14 @@ export async function relayLoads(db: Database, at: Moment, excludeGrant?: string
     )
     .groupBy(grants.moqNode);
   const loads = new Map<string, number>();
-  for (const { node, load } of [...sessions, ...reserved]) {
-    if (node !== null) loads.set(node, (loads.get(node) ?? 0) + (load ?? 0));
+  const add = (node: string, load: number) => loads.set(node, (loads.get(node) ?? 0) + load);
+  for (const [node, sample] of measured) add(node, sample.kbps);
+  for (const session of sessions) {
+    const sample = measured.get(session.node);
+    const counted = sample !== undefined && session.connectedAt.getTime() < sample.at.getTime() - MEASURED_LAG_MS;
+    if (!counted) add(session.node, session.weightKbps);
   }
+  for (const { node, load } of reserved) if (node !== null) add(node, load ?? 0);
   return loads;
 }
 

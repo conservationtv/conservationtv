@@ -76,7 +76,7 @@ const SessionTable: FC<SessionTableProps> = ({ filter }) => {
             <TableHead>Tenant</TableHead>
             <TableHead>Path</TableHead>
             <TableHead>Kind</TableHead>
-            <TableHead className="text-right">Weight</TableHead>
+            <TableHead className="text-right">Expected</TableHead>
             <TableHead>Node</TableHead>
             <TableHead>Live</TableHead>
             <TableHead>Connected</TableHead>

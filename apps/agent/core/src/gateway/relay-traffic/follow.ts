@@ -23,8 +23,11 @@ export type TrafficEntry = z.output<typeof TrafficEntrySchema>;
 const TrafficSchema = z.record(z.string(), TrafficEntrySchema);
 export type Traffic = z.output<typeof TrafficSchema>;
 
-/** Which way traffic went, by the track a node publishes it on: what it received, and what it sent. */
-const ROLE_TRACKS = { received: 'consumer/subscriber.json', sent: 'consumer/publisher.json' } as const;
+/**
+ * Which way traffic went, by the track a node publishes it on: what it received, and what it sent. These are the
+ * relay's default tier's, which gatekeeper admits publishers and viewers to.
+ */
+const ROLE_TRACKS = { received: 'subscriber.json', sent: 'publisher.json' } as const;
 export type Role = keyof typeof ROLE_TRACKS;
 const ROLES: Role[] = ['received', 'sent'];
 

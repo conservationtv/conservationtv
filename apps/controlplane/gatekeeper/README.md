@@ -92,11 +92,26 @@ exchange; its sessions are still checked at connect. Every response is `Cache-Co
 ## Placement
 
 Each MoQ relay (`MOQ_RELAYS`) has a capacity, the load it has been measured to carry safely, in kbit/s, and two
-budgets as fractions of it (`MOQ_BUDGET`, 0.7 and 0.9 by default). Each session is weighed by what it carries
-(`MOQ_SESSION_WEIGHTS`: a publisher 4000 kbit/s, a viewer 1500, a monitor or stats reader 50; sessions over the relays'
-one-shot HTTP routes weigh nothing). A relay's load is the weight of its live sessions in the ledger (still
-revalidating) plus the credentials placed on it whose sessions have not connected yet (each holds its weight there for
-`MOQ_RESERVATION_SECONDS`, and its first session's connect replaces it). Placements are serialised by an advisory
+budgets as fractions of it (`MOQ_BUDGET`, 0.7 and 0.9 by default).
+
+The relays say what they carry. Each node publishes its traffic stats as broadcasts beneath `.stats`, and every minute
+the scheduled run reads them over the relay's HTTP routes (`/announced`, then `/fetch` of each track's latest group)
+with a token gatekeeper signs for itself (`src/relays/traffic.ts`). It keeps each broadcast's cumulative bytes received
+and sent on each node, and the rates between samples. The HTTP `/fetch` route cannot name a track with a slash in it,
+which a tier's tracks have, so sessions are admitted without a stats tier and counted in the relay's default one.
+
+Each session is weighed by what it is expected to carry. A publisher or viewer is weighed by what the relays measured
+receiving of the broadcasts at or beneath its path (`src/placement/measured.ts`), a viewer carrying a copy of what its
+publisher sends. A path the relays have not carried in the last six hours, and every other kind, is weighed by its
+kind's default (`MOQ_SESSION_WEIGHTS`: a publisher 4000 kbit/s, a viewer 1500, a monitor or stats reader 50; sessions
+over the relays' one-shot HTTP routes weigh nothing).
+
+A relay's load is what it was last measured receiving and sending, plus the weights of the sessions that connected in
+the two minutes before that sample or since, which are not in it yet. A relay with no sample in the last three minutes
+(it could not be read, or has only just started carrying anything) carries the weights of its live sessions in the
+ledger (still revalidating) instead. Either way the credentials placed on it whose sessions have not connected yet are
+added (each holds its weight there for `MOQ_RESERVATION_SECONDS`, and its first session's connect replaces it).
+Placements are serialised by an advisory
 lock, so two exchanges never take the same headroom. For each MoQ credential (`src/placement/place.ts`):
 
 1. **Silent relays are passed over**: one whose sessions stopped revalidating (none heard for `MOQ_SILENCE_SECONDS`)
@@ -134,8 +149,8 @@ live session, not narrow it: a narrower grant ends it in moq-relay 0.17.
 
 `sessions.list`, `usage.get`, `quotas.get` and `quotas.set` give a consumer these records for its own namespace; the
 `admin.*` operations give them for any. Usage suits billing totals rather than live meters, which are the relays'
-`.stats` broadcasts, read with a stats capability. The grant's stats tier stays `consumer`: a tier prefixes the
-`.stats` track names the agents read, and fleet's `stats.depth = 2` already gives each organisation its own broadcast.
+`.stats` broadcasts, read with a stats capability. Sessions carry no stats tier: fleet's `stats.depth = 2` already
+gives each organisation its own broadcast, and the relays' own peering is a tier of its own (`cluster`).
 
 ## Admin API and UI
 
@@ -279,7 +294,8 @@ through the admin API, and the admin service token (`gatekeeperAdminServiceToken
 `STACK_OUTPUT_JSON`. CI releases it on pushes to `main`, as described in the
 [controlplane README](../infrastructure/README.md#release-gatekeeper), which also covers key rotation.
 
-A cron trigger (every minute) closes sessions that stopped revalidating as lost, marks their relays silent, and purges
+A cron trigger (every minute) closes sessions that stopped revalidating as lost, marks their relays silent, samples
+each relay's traffic, and purges
 leases that expired over a day ago. Grant audit records, sessions and usage are kept.
 
 ## Develop
