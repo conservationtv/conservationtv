@@ -349,7 +349,8 @@ function relayUrl(schemes: readonly string[], example: string, required = false)
 
 /**
  * An IRLrelays relay: its name, and everything its dashboard gives, which are its credentials: where each protocol
- * publishes (at least one), the OBS playback URL, and the private stats URL NOALBS reads.
+ * publishes (at least one), the OBS playback URL (SRT, or RTMP for a relay published by RTMP), and the private stats
+ * URL NOALBS reads.
  */
 export const RelayGatewaySchema = z
   .object({
@@ -359,7 +360,7 @@ export const RelayGatewaySchema = z
     rist: relayUrl(['rist:'], 'rist://relay.example.com:5000'),
     rtmpServer: relayUrl(['rtmp:', 'rtmps:'], 'rtmp://relay.example.com/live'),
     rtmpStreamKey: z.string().trim(),
-    playback: relayUrl(['srt:'], 'srt://relay.example.com:4000?streamid=…', true),
+    playback: relayUrl(['srt:', 'rtmp:', 'rtmps:'], 'srt://relay.example.com:4000?streamid=…', true),
     stats: relayUrl(['https:'], 'https://relay.example.com/stats/…')
   })
   .refine(relay => (relay.rtmpServer === '') === (relay.rtmpStreamKey === ''), {

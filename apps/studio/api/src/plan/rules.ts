@@ -273,20 +273,24 @@ export const FitReasonsRule = rule({
   id: 'reasons.fit',
   title: 'Whether a delivery is one its gateway and its pinned device can take',
   description:
-    'A gateway that takes one stream at a time takes only what a publisher sends straight to it: not a camera’s stream, a copy of another delivery, or anything a device is pinned to send (`gateway_takes_publishers_only`). A camera pinned to send a delivery sends nothing (`pinned_cannot_send`). Neither lifts until the delivery is changed, so a write that would make one is refused (`delivery.refusal`).',
+    'A gateway that takes one stream at a time takes only what a publisher sends straight to it, or a copy of another delivery, which the agent holding that one sends on: not a camera’s stream from its source, or anything a device is pinned to send (`gateway_takes_publishers_only`). A camera pinned to send a delivery sends nothing (`pinned_cannot_send`). Neither lifts until the delivery is changed, so a write that would make one is refused (`delivery.refusal`).',
   input: z.object({
     gatewayId: z.string(),
     publishersOnly: z
       .boolean()
-      .describe('Whether the gateway takes one stream at a time, which only a publisher sending straight to it fills.'),
-    straightFromPublisher: z
+      .describe(
+        'Whether the gateway takes one stream at a time, which a publisher sending straight to it, or a copy, fills.'
+      ),
+    publishedOrCopied: z
       .boolean()
-      .describe('Whether a publisher sends it straight to its gateway: no camera, no copy, and no device pinned.'),
+      .describe(
+        'Whether a publisher sends it straight to its gateway, or it copies another delivery: no camera’s stream from its source, and no device pinned.'
+      ),
     pinnedCameraId: z.string().nullable().describe('The camera pinned to send it: null when what is pinned is none.')
   }),
   output: z.array(ReasonSchema),
-  run: ({ gatewayId, publishersOnly, straightFromPublisher, pinnedCameraId }) => {
-    const unfit = publishersOnly && !straightFromPublisher;
+  run: ({ gatewayId, publishersOnly, publishedOrCopied, pinnedCameraId }) => {
+    const unfit = publishersOnly && !publishedOrCopied;
     const place = unfit ? [reason('gateway_takes_publishers_only', gatewayId)] : [];
     return pinnedCameraId === null ? place : [...place, reason('pinned_cannot_send', pinnedCameraId)];
   }
@@ -342,14 +346,14 @@ export const ProgrammeReasonsRule = rule({
   id: 'reasons.programme',
   title: 'What stops an output’s programme going somewhere',
   description:
-    'Its output has no agent to make the programme (`no_agent`). To a gateway, for a preview: the gateway is not there (`gateway_missing`), is not published to (`gateway_accepts_nothing`), or takes one stream at a time, which only a publisher fills (`gateway_takes_publishers_only`). A channel it forwards to is the output’s own to reach, so nothing about the channel is known to stop it.',
+    'Its output has no agent to make the programme (`no_agent`). To a gateway, for a preview: the gateway is not there (`gateway_missing`), is not published to (`gateway_accepts_nothing`), or takes one stream at a time, which no programme fills (`gateway_takes_publishers_only`). A channel it forwards to is the output’s own to reach, so nothing about the channel is known to stop it.',
   input: GatewayStandingSchema.extend({
     outputId: z.string(),
     agentId: AgentIdSchema.describe('The agent the output runs on: null for none.'),
     to: z.enum(['gateway', 'channel']).describe('A preview at a gateway, or a forward to a channel.'),
     publishersOnly: z
       .boolean()
-      .describe('Whether the gateway takes one stream at a time, which only a publisher sending straight to it fills.')
+      .describe('Whether the gateway takes one stream at a time, which an output’s programme never fills.')
   }),
   output: z.array(ReasonSchema),
   // No agent stops it wherever it goes; a gateway adds what stops a delivery to one.

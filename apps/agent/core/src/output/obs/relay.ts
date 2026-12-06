@@ -25,7 +25,8 @@ import { PULL_SOURCE_VARIABLE, pullYaml } from './pull.ts';
 //                secure servers, which the API cannot tell before choosing, so `gateway_unavailable` asks again
 //                for the plain ones.
 //   srt          the same pull, of a hosted relay's playback URL (an IRLrelays relay), which carries what admits it
-//                and never expires.
+//                and never expires. A relay published by RTMP is read by RTMP, the same way: `rtmp` above, with no
+//                token.
 //
 // Every read is renewed `RENEW_BEFORE_MS` before it expires, and how the relay takes the new one depends on what it
 // reads by:

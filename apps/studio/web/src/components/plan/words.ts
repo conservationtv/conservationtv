@@ -18,7 +18,7 @@ export function reasonText({ code, about }: LegReason, names: PlanNames): string
     gateway_missing: 'Its gateway is no longer there.',
     gateway_accepts_nothing: `${nameOf(names, about, 'Its gateway')} is not published to.`,
     gateway_holds_another: `${nameOf(names, about, 'Its gateway')} holds one stream at a time, and already has another.`,
-    gateway_takes_publishers_only: `${nameOf(names, about, 'Its gateway')} takes only what a publisher sends straight to it: not a camera’s stream, a copy from another gateway, or anything a device is pinned to send.`,
+    gateway_takes_publishers_only: `${nameOf(names, about, 'Its gateway')} takes only what a publisher sends straight to it, or a copy from another gateway: not a camera’s stream from its source, or anything a device is pinned to send.`,
     pinned_cannot_send: `${nameOf(names, about, 'The device pinned to send it')} is a camera, which sends nothing: pin an agent or a browser.`,
     feed_sends_nothing_on: `Nothing is sent on from ${nameOf(names, about, 'the gateway it takes the stream from')}: it holds one stream, for readers there.`,
     feed_missing: 'The delivery it takes the stream from is no longer there.',

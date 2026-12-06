@@ -76,7 +76,8 @@ export const RelayFields: FC<RelayFieldsProps> = ({ children }) => {
       <FieldLegend variant="label">From the relay’s dashboard</FieldLegend>
       <FieldDescription>
         Where a phone or encoder publishes to it, by each protocol you use (at least one), the OBS playback URL your
-        outputs read it from, and, for whether it is live, the private stats URL NOALBS reads.
+        outputs read it from (for a relay published by RTMP, its RTMP one), and, for whether it is live, the private
+        stats URL NOALBS reads.
       </FieldDescription>
       <div className="flex flex-col gap-4">{children}</div>
     </FieldSet>
