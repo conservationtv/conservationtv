@@ -24,6 +24,12 @@
     ],
     "cameras.events": [
       1
+    ],
+    "logs.list": [
+      1
+    ],
+    "logs.events": [
+      1
     ]
   }
 }

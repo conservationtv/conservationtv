@@ -12,6 +12,7 @@ import type { SystemStatus } from '@conservationtv/converge';
 import { BehaviorSubject, catchError, map, of, switchMap, type Observable, type Subscription } from 'rxjs';
 import { journalSystem } from './reporting/events.ts';
 import { Journal, withJournal } from './reporting/journal.ts';
+import { LogTail } from './reporting/log-tail.ts';
 import { RelayReach, withRelayReach } from './relays.ts';
 import { MetricReporter, withMetricReporter } from './reporting/reporter.ts';
 import { withStudio } from './studio.ts';
@@ -80,11 +81,18 @@ export class Agent {
     this.lifecycle$.next({ state, system: this.system });
   }
 
+  /** The latest lines the host logged through `logSink`, kept while the agent stops and starts again. */
+  readonly logs = new LogTail();
+
   /**
-   * A logtape sink for the host to log through: the agent's warnings and errors go to the studio API with its events,
-   * once it has started. Before that, and after it has stopped, records are dropped.
+   * A logtape sink for the host to log through: every line is kept for peers to read and follow over the agent API,
+   * and the agent's warnings and errors go to the studio API with its events, once it has started. Before that, and
+   * after it has stopped, those are dropped.
    */
-  readonly logSink: Sink = record => this.journal?.sink(record);
+  readonly logSink: Sink = record => {
+    this.logs.sink(record);
+    this.journal?.sink(record);
+  };
 
   /** Start the runtimes and an iroh session, and serve on its endpoint. Resolves once requests are being accepted. */
   async start() {
@@ -146,7 +154,14 @@ export class Agent {
     this.moveTo('starting');
     if (journal !== undefined) this.journalled = journalSystem(this.system.status$, journal);
     // A failure from here is stopped by `start`, which undoes all of this.
-    this.server = await serveOverIroh(config, { system: this.system, identity, cameras, peers, dialler });
+    this.server = await serveOverIroh(config, {
+      system: this.system,
+      identity,
+      cameras,
+      logs: this.logs,
+      peers,
+      dialler
+    });
   }
 
   /**

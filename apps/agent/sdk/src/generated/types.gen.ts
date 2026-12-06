@@ -357,6 +357,17 @@ export type State = {
     observedAt: string;
 };
 
+export type Log = {
+    run: string;
+    lines: Array<{
+        sequence: number;
+        timestamp: number;
+        level: 'error' | 'trace' | 'warning' | 'fatal' | 'debug' | 'info';
+        category: string;
+        message: string;
+    }>;
+};
+
 export type GetStatusData = {
     body?: never;
     path?: never;
@@ -796,6 +807,80 @@ export type GetCamerasByCameraIdEventsErrors = {
 export type GetCamerasByCameraIdEventsError = GetCamerasByCameraIdEventsErrors[keyof GetCamerasByCameraIdEventsErrors];
 
 export type GetCamerasByCameraIdEventsResponses = {
+    /**
+     * The events
+     */
+    200: unknown;
+};
+
+export type GetLogsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The run `after` is a sequence number of, as the last answer named it.
+         */
+        run?: string;
+        /**
+         * Only the lines after this sequence number: the last one heard, to carry on from it. Ignored unless `run` is the agent’s current run.
+         */
+        after?: number;
+    };
+    url: '/logs';
+};
+
+export type GetLogsErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+};
+
+export type GetLogsError = GetLogsErrors[keyof GetLogsErrors];
+
+export type GetLogsResponses = {
+    /**
+     * The lines
+     */
+    200: Log;
+};
+
+export type GetLogsResponse = GetLogsResponses[keyof GetLogsResponses];
+
+export type GetLogsEventsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The run `after` is a sequence number of, as the last answer named it.
+         */
+        run?: string;
+        /**
+         * Only the lines after this sequence number: the last one heard, to carry on from it. Ignored unless `run` is the agent’s current run.
+         */
+        after?: number;
+    };
+    url: '/logs/events';
+};
+
+export type GetLogsEventsErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+};
+
+export type GetLogsEventsError = GetLogsEventsErrors[keyof GetLogsEventsErrors];
+
+export type GetLogsEventsResponses = {
     /**
      * The events
      */
