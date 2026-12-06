@@ -69,54 +69,81 @@ interface RailRoute {
   origin: DOMRect;
   /** The side (or both) whose links leave the rail a little above their nodes, each at its own point, curving. */
   gather: Gather;
+  /** How many steps lower than usual those points are on this rail: staggered across rails side by side. */
+  step: number;
+  /** Every rail on the map, this one among them: a link bound for one runs level across any it passes on the way. */
+  rails: DOMRect[];
 }
+
+/** How much lower each rail's gathered points are than the last's: enough for a link to pass between them. */
+const STAGGER = 20;
 
 /**
  * Along a rail: a curve from one node into its group's join (a point on the rail), or straight across to the rail if
  * it has none; along the rail; and straight off to the other node. A group's links share its join, so it meets the
- * rail once.
+ * rail once. With rails side by side, a link curves only between a node and the rail nearest it, and runs level from
+ * there to its own.
  */
-export function routeAlongRail({ link, from, to, waypoints, origin, gather }: RailRoute): RoutedLink {
+export function routeAlongRail({ link, from, to, waypoints, origin, gather, step, rails }: RailRoute): RoutedLink {
   const centreX = (box: DOMRect) => box.left + box.width / 2 - origin.left;
   const centreY = (box: DOMRect) => box.top + box.height / 2 - origin.top;
   const facing = (node: DOMRect, x: number) => (centreX(node) > x ? node.left - 8 : node.right + 8) - origin.left;
   const rail = waypoints[waypoints.length - 1].box;
+  // Whose point on a rail a link's is, is by the rail too: something on two rails has a point on each.
+  const railId = waypoints[waypoints.length - 1].id;
   const railX = centreX(rail);
   const start = { x: facing(from, centreX(waypoints[0].box)), y: centreY(from) };
   const end = { x: facing(to, railX), y: centreY(to) };
-  // A little above a node, but never above the rail's head.
-  const above = (node: Point) => ({ x: railX, y: Math.max(rail.top - origin.top, node.y - 48) });
+  // A little above a node, but never above the rail's head; and lower by the rail's step, so the points of rails side
+  // by side, which would otherwise be level, are apart.
+  const above = (node: Point) => ({ x: railX, y: Math.max(rail.top - origin.top, node.y - 48) + step * STAGGER });
   const gathers = (node: DOMRect) => {
     const side = centreX(node) < railX ? 'left' : 'right';
     return gather === 'both' || side === gather;
+  };
+  // Where a link from a node at `x` stops curving: the rail nearest the node of those it meets on its way to its own.
+  // From there it runs level, so it crosses each rail between at its own rail's height, clear of that rail's points,
+  // rather than slanting through them.
+  const railXs = rails.map(centreX);
+  const nearest = (x: number) => {
+    const passed = railXs.filter(each => (x > railX ? each > railX && each < x : each < railX && each > x));
+    return x > railX ? Math.max(railX, ...passed) : Math.min(railX, ...passed);
+  };
+  /** From a node's end to its point on the rail: a curve as far as the nearest rail, then level to its own. */
+  const onto = (node: Point, meet: Point) => {
+    const turn = nearest(node.x);
+    return curve(node, { x: turn, y: meet.y }) + (turn === railX ? '' : `H${String(railX)}`);
   };
   const joins: OwnedPoint[] = [];
   let point: Point = start;
   let own = `M${String(start.x)},${String(start.y)}`;
   if (gathers(from)) {
     point = above(start);
-    own += curve(start, point);
-    joins.push({ ...point, owner: `rail:${link.from}` });
+    own += onto(start, point);
+    joins.push({ ...point, owner: `rail:${railId}:${link.from}` });
   }
   for (const join of waypoints.slice(0, -1)) {
     // A join sits on the rail, level with whatever marks it (a group's label), or a little above when lifted. The
     // map's usual S-curve runs into it, so a group's links fan out from its one point.
     const level = { x: railX, y: centreY(join.box) };
     const next = join.lifted ? above(level) : level;
-    own += curve(point, next);
-    joins.push({ ...next, owner: `join:${join.id}` });
+    own += point === start ? onto(start, next) : curve(point, next);
+    joins.push({ ...next, owner: `join:${railId}:${join.id}` });
     point = next;
   }
   // Straight to the rail, unless a join already put it there.
   if (point === start) {
     own += `H${String(railX)}`;
     point = { x: railX, y: start.y };
-    joins.push({ ...point, owner: `rail:${link.from}` });
+    joins.push({ ...point, owner: `rail:${railId}:${link.from}` });
   }
   const leave = gathers(to) ? above(end) : { x: railX, y: end.y };
-  joins.push({ ...leave, owner: `rail:${link.to}` });
+  joins.push({ ...leave, owner: `rail:${railId}:${link.to}` });
+  // Off the rail the same way: level across any rail between, then the curve down to the node.
+  const turn = nearest(end.x);
+  const level = turn === railX ? '' : `H${String(turn)}`;
   const off = gathers(to)
-    ? `M${String(leave.x)},${String(leave.y)}${curve(leave, end)}`
+    ? `M${String(leave.x)},${String(leave.y)}${level}${curve({ x: turn, y: leave.y }, end)}`
     : `M${String(railX)},${String(end.y)}H${String(end.x)}`;
   const along = `M${String(railX)},${String(point.y)}V${String(leave.y)}`;
   return {

@@ -248,6 +248,11 @@ export interface SignalRailProps extends HTMLMotionProps<'section'> {
   id: string;
   /** A side whose links leave the rail a little above their nodes, curving down to them, instead of straight across. */
   gather?: 'left' | 'right';
+  /**
+   * How many steps lower than the first rail's its gathered links meet it: one more for each rail side by side, so
+   * links bound for one rail pass clear of the points on the next instead of through them.
+   */
+  step?: number;
   /** Always there: it only fades up with the page, where any other makes room for itself as it arrives. */
   permanent?: boolean;
   children?: ReactNode;
@@ -257,7 +262,15 @@ export interface SignalRailProps extends HTMLMotionProps<'section'> {
  * A gateway as a rail between two columns: a line the length of the map that links run along, instead of each
  * crossing to every node it meets. One per gateway, side by side, inside SignalRails; put a SignalRailHead in it.
  */
-export const SignalRail: FC<SignalRailProps> = ({ id, gather, permanent = false, className, children, ...props }) => {
+export const SignalRail: FC<SignalRailProps> = ({
+  id,
+  gather,
+  step = 0,
+  permanent = false,
+  className,
+  children,
+  ...props
+}) => {
   const anchor = useSignalAnchor(id);
   // Not positioned, so the links (drawn over the map) run over its line.
   return (
@@ -270,7 +283,12 @@ export const SignalRail: FC<SignalRailProps> = ({ id, gather, permanent = false,
       {...props}
     >
       {children}
-      <div ref={anchor} data-gather={gather} className="w-0 flex-1 border-l border-dashed border-border" />
+      <div
+        ref={anchor}
+        data-gather={gather}
+        data-step={step}
+        className="w-0 flex-1 border-l border-dashed border-border"
+      />
     </motion.section>
   );
 };
