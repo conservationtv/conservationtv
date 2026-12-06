@@ -147,11 +147,14 @@ function sourceReasons({ stream, delivery, feed, found }: Planning, carrierAgent
 /** Why the delivery is not one its gateway or its pinned device can take (`reasons.fit`). */
 function fitReasons({ stream, delivery, found }: Planning): Reason[] {
   const pinned = delivery.pinnedDeviceId;
+  // What a gateway that takes one stream at a time has a place for: what a publisher sends straight to it, or a copy
+  // of another delivery, which the agent holding that one pushes there as it would to any gateway.
   const fromPublisher = stream.origin.kind === 'publisher' && delivery.feedDeliveryId === null;
+  const copied = delivery.feedDeliveryId !== null;
   return FitReasonsRule({
     gatewayId: delivery.gatewayId,
     publishersOnly: found.gateways.get(delivery.gatewayId)?.record.capacity === 'one',
-    straightFromPublisher: fromPublisher && pinned === null,
+    publishedOrCopied: (fromPublisher || copied) && pinned === null,
     pinnedCameraId: pinned !== null && found.cameraIds.has(pinned) ? pinned : null
   });
 }

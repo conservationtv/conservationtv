@@ -6,8 +6,14 @@ import { provider, type EncoderServer } from './provider.ts';
 import { reportedDeliveries } from './reported.ts';
 
 // An IRLrelays relay (https://irlrelays.com): a hosted relay a camera or bonded encoder publishes to (SRT, SRTLA, RTMP
-// or RIST), and that OBS, here an output's agent, reads by SRT. One relay carries one stream, so the gateway is
-// singular: it holds one exposure at a time, takes no previews, and is published to only when it is named.
+// or RIST), and that OBS, here an output's agent, reads. One relay carries one stream, so the gateway is singular: it
+// holds one exposure at a time, takes no previews, and is published to only when it is named.
+//
+// A relay does not carry a stream from one protocol to another: published by RTMP, it is read by RTMP, and its SRT
+// server has nothing to play (checked against a relay published by RTMP: its SRT playback address accepted the
+// handshake and closed at once, as it does for a stream that isn't there, while its RTMP address played). So a relay
+// is read by whichever protocol its playback URL is, and by no other (`playable`): SRT for one published by SRT or
+// SRTLA, RTMP for one published by RTMP. RIST is not read: nothing here plays it.
 //
 // IRLrelays has no API: everything about a relay is copied from its dashboard, and is secret, so it is the gateway's
 // credentials, never its settings: the address each protocol publishes to, the OBS playback URL readers read, and the
@@ -24,7 +30,8 @@ import { reportedDeliveries } from './reported.ts';
 // unknown, here and to the status (src/health/status.ts).
 
 const INGEST = ['srt', 'srtla', 'rtmp', 'rist'] as const;
-const EGRESS = ['srt'] as const;
+const EGRESS = ['srt', 'rtmp', 'rtmps'] as const;
+type Egress = (typeof EGRESS)[number];
 
 /** A URL with one of the schemes given. */
 const urlWith = (...schemes: string[]) =>
@@ -44,8 +51,8 @@ type Publish = z.output<typeof PublishSchema>;
 /** A relay's secrets, as its dashboard gives them. */
 const IrlrelaysCredentialsSchema = z.strictObject({
   publish: PublishSchema,
-  /** The OBS playback URL: where readers read the relay by SRT. */
-  playback: urlWith('srt:'),
+  /** The OBS playback URL: where readers read the relay, by the protocol it is published by (SRT, or RTMP). */
+  playback: urlWith('srt:', 'rtmp:', 'rtmps:'),
   /** The private stats URL NOALBS reads, which says whether anything publishes to the relay: none to have none read. */
   stats: urlWith('https:').optional()
 });
@@ -63,6 +70,14 @@ async function credentialsOf(request: GatewayAt): Promise<IrlrelaysCredentials> 
   const parsed = IrlrelaysCredentialsSchema.safeParse(stored);
   if (!parsed.success) throw new ApiFailure('gateway_unavailable', { cause: parsed.error });
   return parsed.data;
+}
+
+/** The protocol the relay is read by: its playback URL's. */
+function playbackProtocol(credentials: IrlrelaysCredentials): Egress {
+  const { protocol } = new URL(credentials.playback);
+  if (protocol === 'rtmp:') return 'rtmp';
+  if (protocol === 'rtmps:') return 'rtmps';
+  return 'srt';
 }
 
 /**
@@ -119,12 +134,26 @@ export const irlrelays = provider.organisation({
     return { format: 'srt-live-server', url: parsed.data.stats };
   },
   live: request => reportedDeliveries(request.organisationId, request.deliveryIds, relayMetrics.announced),
+  // Read by its playback URL's protocol alone, whichever delivery asks: a reader that plays only another has none.
+  playable: async request => {
+    const credentials = await credentialsOf(request);
+    const protocol = playbackProtocol(credentials);
+    return Object.fromEntries(request.deliveryIds.map(deliveryId => [deliveryId, [protocol]]));
+  },
   // The one place there is, whichever delivery asks: the relay holds only one.
   connect: async request => {
     const credentials = await credentialsOf(request);
-    if (request.action === 'read') return { protocol: request.protocol, url: credentials.playback };
-    const server = encoderServers(credentials.publish).find(candidate => candidate.protocol === request.protocol);
+    if (request.action === 'read') {
+      const protocol = playbackProtocol(credentials);
+      if (request.protocol !== protocol) throw new ApiFailure('unsupported_protocol');
+      return { protocol, url: credentials.playback };
+    }
+    // A relay read by RTMP plays only what is published by RTMP, so whatever protocol was settled on, it is published
+    // to by RTMP: an agent pushing a copy there asks SRT first, which nothing would read. Its answer says so.
+    const read = playbackProtocol(credentials);
+    const protocol = read === 'srt' || request.protocol === 'rtmp' ? request.protocol : 'rtmp';
+    const server = encoderServers(credentials.publish).find(candidate => candidate.protocol === protocol);
     if (server === undefined) throw new ApiFailure('unsupported_protocol');
-    return { protocol: request.protocol, url: server.url };
+    return { protocol, url: server.url };
   }
 });

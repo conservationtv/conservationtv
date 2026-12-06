@@ -164,7 +164,7 @@ export const SignalLinks: FC = () => {
       <AnimatePresence>
         {ordered.map(route => (
           <SignalWire
-            key={`${route.link.from}-${route.link.to}`}
+            key={[route.link.from, route.link.to, ...route.link.via].join('-')}
             route={route}
             dimmed={dimmed(route)}
             followed={picking && !dimmed(route)}

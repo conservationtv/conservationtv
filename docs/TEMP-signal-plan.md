@@ -50,7 +50,7 @@ camera ──pull──▶ site gateway (agent's MediaMTX) ──moq──▶ co
                         └────────── rtsp(s)/rtmp(s) ─────────────┴──▶ output agent ──▶ OBS input
 phone/PC ──moq──────────────────────────────────────────▶ conservation.tv
 encoder ──rtmp(s)/whip──▶ site gateway ──moq (onward)───▶ conservation.tv
-backpack ──srt/srtla/rist/rtmp──▶ IRLrelays relay ──srt──▶ output agent ──▶ OBS input
+backpack ──srt/srtla/rist/rtmp──▶ IRLrelays relay ──srt/rtmp──▶ output agent ──▶ OBS input
 OBS ──▶ programme ──▶ preview at a gateway (moq, or pushed by URL) ──▶ browsers
                   └─▶ channel (rtmp) ──▶ Twitch
 ```
@@ -379,5 +379,6 @@ Checked by hand or decided, and still true. Full text at `2f3f195a`.
   source. (`shows.md`, Made as, and one at a time.)
 - External control of an output is an explicit mode, never what a missing show means, so leaving a show cannot widen
   what an agent may read. (`outputs.md`, Who drives an output.)
-- Observed tonight, not yet explained: the IRLrelays SRT playback URL accepts a connection and closes it after 5 s
-  with no data while an RTMP feed is arriving.
+- An IRLrelays relay does not carry a stream from one protocol to another: published by RTMP, its SRT playback URL
+  accepts a connection and closes it with no data, as for a stream that isn't there, while its RTMP URL plays. So a
+  relay is read by its playback URL's protocol, and published to by the same (`apps/studio/api/src/gateways/irlrelays.ts`).

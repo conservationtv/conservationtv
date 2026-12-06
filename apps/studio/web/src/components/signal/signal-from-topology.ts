@@ -142,41 +142,36 @@ type Placement = ReturnType<typeof placementsOf>[number];
 
 interface Rails {
   gateways: SignalGateway[];
-  routes: Record<string, string>;
-}
-
-/** The network a stream's source is on: none for a stream with no source, or from a device on no network. */
-function networkOf(stream: Placement['stream'], devices: Map<string, TopologyDevice>): string | null {
-  if (stream.sourceDeviceId === null) return null;
-  return devices.get(stream.sourceDeviceId)?.networkId ?? null;
+  /** The gateway each source is read at, by the source's device, when it isn't the first. */
+  read: Map<string, string>;
 }
 
 /**
  * The internet-facing gateways the shows read their streams at, as rails: a gateway on a network (an agent's
  * MediaMTX, say) is how a stream leaves its site, not where a show reads it, so it is never one. The built-in
- * gateway comes first, and everything runs along it unless a route says otherwise; then any other gateway on the
- * internet that a placed stream is read at, as the route of the network that stream's camera is on. A network's first
- * such stream decides its route.
+ * gateway comes first, and every source runs along it unless it is read elsewhere; then any other gateway on the
+ * internet that a placed stream is read at, which is the rail of that stream's source alone: two cameras on one
+ * network may be read at different gateways. A source's first such stream decides its rail.
  */
-function railsOf(topology: Topology, devices: Map<string, TopologyDevice>, placements: Placement[]): Rails {
+function railsOf(topology: Topology, placements: Placement[]): Rails {
   const builtin = topology.gateways.find(gateway => gateway.id === BROADCAST_GATEWAY);
   const first: SignalGateway = { id: BROADCAST_GATEWAY, name: builtin?.name ?? 'conservation.tv', hosted: true };
   const internet = new Map(
     topology.gateways.filter(gateway => gateway.networkId === null).map(gateway => [gateway.id, gateway])
   );
-  const routes: Record<string, string> = {};
+  const read = new Map<string, string>();
   const others: SignalGateway[] = [];
   for (const { stream, gatewayId } of placements) {
     // Read at the first rail, or somewhere not on the internet: nothing to add. Otherwise it is a rail of its own the
-    // first time any stream is read there, and the route of its camera's network unless that has one already.
+    // first time any stream is read there, and the rail of the stream's source unless that has one already.
     const gateway = internet.get(gatewayId);
     if (!gateway || gateway.id === first.id) continue;
     if (!others.some(each => each.id === gateway.id))
       others.push({ id: gateway.id, name: gateway.name, hosted: gateway.builtin });
-    const network = networkOf(stream, devices);
-    if (network && routes[network] === undefined) routes[network] = gateway.id;
+    const source = stream.sourceDeviceId;
+    if (source !== null && !read.has(source)) read.set(source, gateway.id);
   }
-  return { gateways: [first, ...others], routes };
+  return { gateways: [first, ...others], read };
 }
 
 /** The kind of source a device that streams come from is, as the view draws it. */
@@ -202,6 +197,7 @@ export function signalSystemOf(topology: Topology, statuses: SubjectStatuses): S
       placements.filter(({ stream }) => stream.sourceDeviceId === deviceId).flatMap(({ showId }) => following(showId))
     )
   ];
+  const rails = railsOf(topology, placements);
   const sourceOf = (device: TopologyDevice, network: string | undefined): SignalSource => ({
     id: device.id,
     name: device.name,
@@ -209,7 +205,8 @@ export function signalSystemOf(topology: Topology, statuses: SubjectStatuses): S
     kind: sourceKindOf(device),
     status: sourceStatusOf(topology, device.id, statusOf),
     feeds: feedsOf(device.id),
-    network
+    network,
+    gateway: rails.read.get(device.id)
   });
 
   // A camera on one of the networks sits in it; any other device a stream comes from pushes from anywhere.
@@ -221,7 +218,6 @@ export function signalSystemOf(topology: Topology, statuses: SubjectStatuses): S
     .filter(device => streamed.has(device.id) && !onNetwork(device))
     .map(device => sourceOf(device, undefined));
 
-  const rails = railsOf(topology, devices, placements);
   return {
     channels: channelsOf(topology, broadcasts, statusOf),
     broadcasts,
@@ -229,7 +225,6 @@ export function signalSystemOf(topology: Topology, statuses: SubjectStatuses): S
     networks,
     cameras,
     subgroups: [],
-    ingests,
-    routes: rails.routes
+    ingests
   };
 }

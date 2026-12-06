@@ -129,7 +129,7 @@ export const RELAY_FIELDS = [
   { name: 'rist', label: 'RIST', placeholder: 'rist://…' },
   { name: 'rtmpServer', label: 'RTMP server', placeholder: 'rtmp://…' },
   { name: 'rtmpStreamKey', label: 'RTMP stream key', placeholder: '' },
-  { name: 'playback', label: 'OBS playback URL', placeholder: 'srt://…:4000?streamid=…' },
+  { name: 'playback', label: 'OBS playback URL', placeholder: 'srt://…:4000?streamid=… or rtmp://…' },
   { name: 'stats', label: 'NOALBS stats URL', placeholder: 'https://…' }
 ] as const satisfies readonly RelayField[];
 
