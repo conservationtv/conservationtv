@@ -19,6 +19,7 @@
     "@conservationtv/broadcast": "workspace:*",
     "@conservationtv/cameras": "workspace:*",
     "@conservationtv/chat": "workspace:*",
+    "@conservationtv/content": "workspace:*",
     "@conservationtv/protocols": "workspace:*",
     "@conservationtv/reports": "workspace:*",
     "@conservationtv/shows": "workspace:*",

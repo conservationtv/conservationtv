@@ -1,0 +1,37 @@
+{
+  "name": "@conservationtv/content",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Markdown documents compiled at build time into a closed set of parts, which an app renders with its own React components. Started from the content-vault Vite plugin.",
+  "exports": {
+    "./vite": "./src/vite.ts",
+    "./runtime": "./src/runtime.tsx",
+    "./parts": "./src/parts.ts",
+    "./virtual": "./src/virtual.d.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "remark-directive": "4.0.0",
+    "remark-gfm": "4.0.1",
+    "remark-parse": "11.0.0",
+    "unified": "11.0.5",
+    "yaml": "2.9.0",
+    "zod": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "^19.3.0",
+    "vite": "^8"
+  },
+  "devDependencies": {
+    "@types/mdast": "4.0.4",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "mdast-util-directive": "3.1.0",
+    "react": "^19.3.0",
+    "typescript": "catalog:",
+    "vite": "^8"
+  }
+}

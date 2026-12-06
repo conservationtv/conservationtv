@@ -3,6 +3,8 @@ import { reactRouter } from '@react-router/dev/vite';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
+import { content } from '@conservationtv/content/vite';
+import { docsContent } from './docs.config.ts';
 
 /**
  * React Compiler, through the native (Rust, `oxc-transform-react`) compiler in `@vitejs/plugin-react`. Only its
@@ -32,7 +34,7 @@ const devConfig: Plugin = {
 };
 
 export default defineConfig({
-  plugins: [tailwindcss(), reactCompiler, reactRouter(), devConfig],
+  plugins: [content(docsContent), tailwindcss(), reactCompiler, reactRouter(), devConfig],
   // The dev servers sit on 6420 up, not Vite's defaults from 5173, which every other Vite project on the machine
   // takes by turn: a route to a port (devnet's, for the tailnet) must always reach this app and not whichever
   // project started first. The API is 6421, the gatekeeper 6422 and the review tool 6423.
