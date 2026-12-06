@@ -27,6 +27,9 @@ import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from '@conservati
 import { FormError } from '@/components/common/form-error';
 import { NetworkOptions } from '@/components/devices/network-options';
 import {
+  CLOUDFLARE_RELAY_REGISTERED,
+  CLOUDFLARE_TOKEN_FIELDS,
+  EMPTY_CLOUDFLARE_RELAY,
   EMPTY_RELAY,
   GATEWAY_PROTOCOLS,
   gatewayInputOf,
@@ -34,7 +37,7 @@ import {
   RELAY_REGISTERED,
   type ListedGateway
 } from '@/components/gateways/gateways';
-import { GatewaySchema, RelayGatewaySchema } from '@/forms/schemas';
+import { CloudflareMoqGatewaySchema, GatewaySchema, RelayGatewaySchema } from '@/forms/schemas';
 import { SelectField } from '@/forms/select-field';
 import { TextField } from '@/forms/text-field';
 import { useDialog } from '@/hooks/use-dialog';
@@ -42,8 +45,9 @@ import { conflictAs } from '@/lib/conflict';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { useDeleteGateway, useUpdateGateway } from '@/queries/gateways';
 
-// Changing and removing the organisation's own gateways (adding one is its own route, gateway-new and
-// gateway-new-relay): MediaMTX servers its agents run, and IRLrelays relays. The built-in gateway is never changed.
+// Changing and removing the organisation's own gateways (adding one is its own route: gateway-new, gateway-new-relay
+// and gateway-new-cloudflare-moq): MediaMTX servers its agents run, IRLrelays relays, and Cloudflare MoQ relays. The
+// built-in gateway is never changed.
 
 export interface GatewayUrlFieldsProps {
   /** A field for each protocol. */
@@ -77,6 +81,25 @@ export const RelayFields: FC<RelayFieldsProps> = ({ children }) => {
       <FieldDescription>
         Where a phone or encoder publishes to it, by each protocol you use (at least one), the OBS playback URL your
         outputs read it from, and, for whether it is live, the private stats URL NOALBS reads.
+      </FieldDescription>
+      <div className="flex flex-col gap-4">{children}</div>
+    </FieldSet>
+  );
+};
+
+export interface CloudflareTokenFieldsProps {
+  /** A field for each of the relay's connection tokens. */
+  children: ReactNode;
+}
+
+/** A Cloudflare relay's connection tokens, under where they come from and what holding one allows. */
+export const CloudflareTokenFields: FC<CloudflareTokenFieldsProps> = ({ children }) => {
+  return (
+    <FieldSet>
+      <FieldLegend variant="label">From the relay’s page in Cloudflare</FieldLegend>
+      <FieldDescription>
+        Its two connection tokens, under Media, Realtime, MoQ Relay. A token covers the whole relay: whoever is given
+        one can watch every stream delivered there until it expires, a year at most after Cloudflare issued it.
       </FieldDescription>
       <div className="flex flex-col gap-4">{children}</div>
     </FieldSet>
@@ -198,6 +221,66 @@ export const EditRelayDialog: FC<GatewayDialogProps> = ({ gateway }) => {
               ))}
             </RelayFields>
             <FormError error={conflictAs(update.error, RELAY_REGISTERED)} />
+          </FieldGroup>
+          <DialogFooter>
+            <Button type="submit" loading={update.isPending}>
+              Save
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+/**
+ * Renames a Cloudflare MoQ relay and replaces its connection tokens, both: neither is ever read back, so the form
+ * starts empty but for its name. Another relay's tokens are refused while that relay is one of the organisation's
+ * gateways too, and it says so.
+ */
+export const EditCloudflareMoqDialog: FC<GatewayDialogProps> = ({ gateway }) => {
+  const organisationId = useOrganisationId();
+  const update = useUpdateGateway(organisationId);
+  const form = useForm({
+    defaultValues: { ...EMPTY_CLOUDFLARE_RELAY, name: gateway.name },
+    validators: { onSubmit: CloudflareMoqGatewaySchema },
+    onSubmit: ({ value }) => dialog.mutate({ gatewayId: gateway.id, ...CloudflareMoqGatewaySchema.parse(value) })
+  });
+  const dialog = useDialog(update, { onOpen: () => form.reset() });
+  return (
+    <Dialog {...dialog.props}>
+      <DialogTrigger render={<Button variant="ghost" size="sm" />}>Edit</DialogTrigger>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
+        <form
+          onSubmit={event => {
+            event.preventDefault();
+            form.handleSubmit();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle className="truncate">Edit {gateway.name}</DialogTitle>
+            <DialogDescription>
+              Its tokens are kept secret and never shown, so enter both again from the relay’s page in Cloudflare.
+            </DialogDescription>
+          </DialogHeader>
+          <FieldGroup className="py-4">
+            <form.Field name="name">{field => <TextField field={field} label="Name" autoComplete="off" />}</form.Field>
+            <CloudflareTokenFields>
+              {CLOUDFLARE_TOKEN_FIELDS.map(({ name, label, description }) => (
+                <form.Field key={name} name={name}>
+                  {field => (
+                    <TextField
+                      field={field}
+                      label={label}
+                      description={description}
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                  )}
+                </form.Field>
+              ))}
+            </CloudflareTokenFields>
+            <FormError error={conflictAs(update.error, CLOUDFLARE_RELAY_REGISTERED)} />
           </FieldGroup>
           <DialogFooter>
             <Button type="submit" loading={update.isPending}>

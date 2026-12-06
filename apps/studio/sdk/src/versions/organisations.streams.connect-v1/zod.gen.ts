@@ -17,6 +17,7 @@ export const StreamSchema = z.object({
             path: z.string(),
             broadcast: z.string(),
             token: z.string().optional(),
+            tokenIn: z.enum(['path']).optional(),
             expiresAt: z.string().optional(),
             fallbacks: z.array(z.string()).optional()
         }),

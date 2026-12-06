@@ -58,7 +58,7 @@ import {
   EditExposureDialog,
   type ExposureChoices
 } from '@/components/streams/exposure-dialogs';
-import { CONSERVATIONTV_GATEWAY, gatewayNameOf } from '@/components/gateways/gateways';
+import { gatewayNameOf, isReadByMoq } from '@/components/gateways/gateways';
 import { LegDecisions } from '@/components/plan/leg-decisions';
 import { LegNote } from '@/components/plan/leg-note';
 import { RouteList } from '@/components/plan/route-list';
@@ -594,12 +594,12 @@ interface OutputProps {
 }
 
 /**
- * An internet delivery: its gateway and health, then for conservation.tv how to read it, laid out as a network
- * delivery's card is.
+ * An internet delivery: its gateway and health, then for one read over MoQ (conservation.tv, or a Cloudflare MoQ
+ * relay) how to read it, laid out as a network delivery's card is.
  */
 const Output: FC<OutputProps> = ({ streamId, output }) => {
   const organisationId = useOrganisationId();
-  if (output.exposure.gatewayId !== CONSERVATIONTV_GATEWAY) {
+  if (!isReadByMoq(output.gateway)) {
     return (
       <DeliveryRow>
         <DeliverySummary delivery={output} />
