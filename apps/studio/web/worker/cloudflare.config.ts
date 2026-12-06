@@ -24,8 +24,11 @@ export default defineConfig({
     entrypoint,
     // The app's build. index.html is the pre-rendered homepage, so the Worker answers every other page with the plain
     // shell, __spa-fallback.html, instead of the assets' own single-page fallback, and any other missing file with a 404;
-    // it serves /config.js too.
+    // it serves /config.js too. Pre-rendered documents are folders with an index.html (docs/first-camera/index.html):
+    // dropping trailing slashes serves them at the app's own addresses (/docs/first-camera), as it serves
+    // __spa-fallback.html at /__spa-fallback.
     assets: {
+      htmlHandling: 'drop-trailing-slash',
       notFoundHandling: 'none',
       runWorkerFirst: ['/config.js']
     },
