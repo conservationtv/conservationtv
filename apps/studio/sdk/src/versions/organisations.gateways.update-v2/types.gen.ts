@@ -43,7 +43,7 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdData = {
             [key: string]: Schema0;
         };
         /**
-         * Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's `publish` addresses by protocol (`srt`, `srtla`, `rist` URLs; `rtmp` as `server` and `streamKey`), its OBS `playback` URL (SRT, or RTMP for a relay published by RTMP, which is read by the protocol it is published by), and its private NOALBS `stats` URL. Null for none, as a `mediamtx` gateway has.
+         * Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's addresses in a pair by protocol, as a relay is read by the protocol it is published by: `srt` (`publish` as `srt` and `srtla` URLs, at least one, and the OBS playback URL it is `read` at) and `rtmp` (`publish` as `server` and `streamKey`, and the OBS playback URL it is `read` at), at least one pair, and its private NOALBS `stats` URL; which pair it is used by is its settings' `protocol`. Null for none, as a `mediamtx` gateway has.
          */
         credentials?: {
             [key: string]: Schema0;

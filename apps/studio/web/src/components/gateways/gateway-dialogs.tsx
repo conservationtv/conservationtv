@@ -23,6 +23,7 @@ import {
   DialogTrigger
 } from '@conservationtv/ui/components/dialog';
 import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from '@conservationtv/ui/components/field';
+import { NativeSelectOption } from '@conservationtv/ui/components/native-select';
 
 import { FormError } from '@/components/common/form-error';
 import { NetworkOptions } from '@/components/devices/network-options';
@@ -31,7 +32,9 @@ import {
   GATEWAY_PROTOCOLS,
   gatewayInputOf,
   RELAY_FIELDS,
+  RELAY_PROTOCOLS,
   RELAY_REGISTERED,
+  relayProtocolOf,
   type ListedGateway
 } from '@/components/gateways/gateways';
 import { GatewaySchema, RelayGatewaySchema } from '@/forms/schemas';
@@ -75,12 +78,25 @@ export const RelayFields: FC<RelayFieldsProps> = ({ children }) => {
     <FieldSet>
       <FieldLegend variant="label">From the relay’s dashboard</FieldLegend>
       <FieldDescription>
-        Where a phone or encoder publishes to it, by each protocol you use (at least one), the OBS playback URL your
-        outputs read it from (for a relay published by RTMP, its RTMP one), and, for whether it is live, the private
-        stats URL NOALBS reads.
+        A relay plays back only by the protocol it is published by, so its addresses come in pairs: where SRTLA or SRT
+        publishes and its SRT playback URL, and its RTMP server and stream key and its RTMP playback URL. Give the pair
+        it is used by, and the other too if you like. Then, for whether it is live, the private stats URL NOALBS reads.
       </FieldDescription>
       <div className="flex flex-col gap-4">{children}</div>
     </FieldSet>
+  );
+};
+
+/** The pairs a relay can be used by, as choices for a SelectField. */
+export const RelayProtocolOptions: FC = () => {
+  return (
+    <>
+      {RELAY_PROTOCOLS.map(({ protocol, label }) => (
+        <NativeSelectOption key={protocol} value={protocol}>
+          {label}
+        </NativeSelectOption>
+      ))}
+    </>
   );
 };
 
@@ -160,7 +176,7 @@ export const EditRelayDialog: FC<GatewayDialogProps> = ({ gateway }) => {
   const organisationId = useOrganisationId();
   const update = useUpdateGateway(organisationId);
   const form = useForm({
-    defaultValues: { ...EMPTY_RELAY, name: gateway.name },
+    defaultValues: { ...EMPTY_RELAY, name: gateway.name, protocol: relayProtocolOf(gateway) },
     validators: { onSubmit: RelayGatewaySchema },
     onSubmit: ({ value }) => dialog.mutate({ gatewayId: gateway.id, ...RelayGatewaySchema.parse(value) })
   });
@@ -183,6 +199,13 @@ export const EditRelayDialog: FC<GatewayDialogProps> = ({ gateway }) => {
           </DialogHeader>
           <FieldGroup className="py-4">
             <form.Field name="name">{field => <TextField field={field} label="Name" autoComplete="off" />}</form.Field>
+            <form.Field name="protocol">
+              {field => (
+                <SelectField field={field} label="Used by">
+                  <RelayProtocolOptions />
+                </SelectField>
+              )}
+            </form.Field>
             <RelayFields>
               {RELAY_FIELDS.map(({ name, label, placeholder }) => (
                 <form.Field key={name} name={name}>

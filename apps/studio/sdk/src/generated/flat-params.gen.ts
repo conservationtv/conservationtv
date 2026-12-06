@@ -745,7 +745,7 @@ export const GatewayCreateParamsSchema = z.object({
     kind: PostOrganisationsByIdGatewaysBodySchema.shape.kind.nonoptional().describe('The gateway implementation, such as `mediamtx`, or `irlrelays` for an IRLrelays relay: one made from settings.'),
     networkId: PostOrganisationsByIdGatewaysBodySchema.shape.networkId.optional().describe('A network of the organisation, or null for the internet.'),
     settings: PostOrganisationsByIdGatewaysBodySchema.shape.settings.optional().describe('Settings validated by the implementation that reads them.'),
-    credentials: PostOrganisationsByIdGatewaysBodySchema.shape.credentials.optional().describe('Secrets validated by the gateway\'s kind, never returned: an `irlrelays` relay\'s `publish` addresses by protocol (`srt`, `srtla`, `rist` URLs; `rtmp` as `server` and `streamKey`), its OBS `playback` URL (SRT, or RTMP for a relay published by RTMP, which is read by the protocol it is published by), and its private NOALBS `stats` URL. Null for none, as a `mediamtx` gateway has.')
+    credentials: PostOrganisationsByIdGatewaysBodySchema.shape.credentials.optional().describe('Secrets validated by the gateway\'s kind, never returned: an `irlrelays` relay\'s addresses in a pair by protocol, as a relay is read by the protocol it is published by: `srt` (`publish` as `srt` and `srtla` URLs, at least one, and the OBS playback URL it is `read` at) and `rtmp` (`publish` as `server` and `streamKey`, and the OBS playback URL it is `read` at), at least one pair, and its private NOALBS `stats` URL; which pair it is used by is its settings\' `protocol`. Null for none, as a `mediamtx` gateway has.')
 });
 
 export type GatewayCreateParams = z.infer<typeof GatewayCreateParamsSchema>;
@@ -799,7 +799,7 @@ export const GatewayUpdateParamsSchema = z.object({
     name: PatchOrganisationsByIdGatewaysByGatewayIdBodySchema.shape.name.optional().describe('The gateway name.'),
     networkId: PatchOrganisationsByIdGatewaysByGatewayIdBodySchema.shape.networkId.optional().describe('A network of the organisation, or null for the internet.'),
     settings: PatchOrganisationsByIdGatewaysByGatewayIdBodySchema.shape.settings.optional().describe('Settings validated by the implementation that reads them.'),
-    credentials: PatchOrganisationsByIdGatewaysByGatewayIdBodySchema.shape.credentials.optional().describe('Secrets validated by the gateway\'s kind, never returned: an `irlrelays` relay\'s `publish` addresses by protocol (`srt`, `srtla`, `rist` URLs; `rtmp` as `server` and `streamKey`), its OBS `playback` URL (SRT, or RTMP for a relay published by RTMP, which is read by the protocol it is published by), and its private NOALBS `stats` URL. Null for none, as a `mediamtx` gateway has.')
+    credentials: PatchOrganisationsByIdGatewaysByGatewayIdBodySchema.shape.credentials.optional().describe('Secrets validated by the gateway\'s kind, never returned: an `irlrelays` relay\'s addresses in a pair by protocol, as a relay is read by the protocol it is published by: `srt` (`publish` as `srt` and `srtla` URLs, at least one, and the OBS playback URL it is `read` at) and `rtmp` (`publish` as `server` and `streamKey`, and the OBS playback URL it is `read` at), at least one pair, and its private NOALBS `stats` URL; which pair it is used by is its settings\' `protocol`. Null for none, as a `mediamtx` gateway has.')
 });
 
 export type GatewayUpdateParams = z.infer<typeof GatewayUpdateParamsSchema>;

@@ -66,7 +66,7 @@ const GatewayKindV1Schema = z.enum(['mediamtx']).describe('The gateway implement
 export type GatewayKindV1 = z.output<typeof GatewayKindV1Schema>;
 export type GatewayKind = z.output<typeof GatewayKindSchema>;
 const GatewayCredentialsSchema = SettingsSchema.nullable().describe(
-  "Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's `publish` addresses by protocol (`srt`, `srtla`, `rist` URLs; `rtmp` as `server` and `streamKey`), its OBS `playback` URL (SRT, or RTMP for a relay published by RTMP, which is read by the protocol it is published by), and its private NOALBS `stats` URL. Null for none, as a `mediamtx` gateway has."
+  "Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's addresses in a pair by protocol, as a relay is read by the protocol it is published by: `srt` (`publish` as `srt` and `srtla` URLs, at least one, and the OBS playback URL it is `read` at) and `rtmp` (`publish` as `server` and `streamKey`, and the OBS playback URL it is `read` at), at least one pair, and its private NOALBS `stats` URL; which pair it is used by is its settings' `protocol`. Null for none, as a `mediamtx` gateway has."
 );
 
 // An organisation's gateways, in the principal's request session: members read them, administrators manage them. A

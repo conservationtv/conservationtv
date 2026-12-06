@@ -118,9 +118,10 @@ export function publishingOf(world: World, streamId: string, exposureId: string)
   if (gateway === undefined) return { ...publishing, encoders: false, admission: 'streamKey', key: null, servers: [] };
   const host = gateway.tls?.hostname ?? 'relay.example';
   if (gateway.kind === 'irlrelays') {
+    // Only the pair it is used by, SRT's: published by SRTLA or SRT.
     const servers: PublishingGetV1Output['servers'] = [
-      { protocol: 'srt', url: `srt://${host}:4000?streamid=${sample('publish', gatewayId)}`, fields: [] },
-      { protocol: 'rtmp', url: `rtmp://${host}/live/${sample('publish', gatewayId)}`, fields: [] }
+      { protocol: 'srtla', url: `srtla://${host}:4002?streamid=${sample('publish', gatewayId)}`, fields: [] },
+      { protocol: 'srt', url: `srt://${host}:4001?streamid=${sample('publish', gatewayId)}`, fields: [] }
     ];
     return { ...publishing, encoders: true, admission: 'own', key: null, servers };
   }
