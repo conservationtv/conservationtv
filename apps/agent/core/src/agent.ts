@@ -16,6 +16,7 @@ import { RelayReach, withRelayReach } from './relays.ts';
 import { MetricReporter, withMetricReporter } from './reporting/reporter.ts';
 import { withStudio } from './studio.ts';
 import { startSystem, type AgentControllers, type AgentSystem } from './system/system.ts';
+import { installWebTransport } from './web-transport.ts';
 
 // The agent, as the runner starts and stops it:
 //
@@ -117,6 +118,8 @@ export class Agent {
     const journal = new Journal(reporter);
     this.journal = journal;
     const reach = new RelayReach();
+    // Before anything dials a relay: what does looks for it as it connects.
+    await installWebTransport();
     try {
       await withStudio(studio, () =>
         withMediamtxClient(gateway.mediamtx, () =>

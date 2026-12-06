@@ -50,6 +50,9 @@ export type ConnectionAction = z.output<typeof ConnectionActionSchema>;
 /** The protocols one side of a gateway speaks. */
 type Protocols<P extends Protocol> = readonly P[];
 
+/** The broadcast a delivery is on a MoQ relay, in hang's format: its catalog lists the pictures it carries. */
+export const HANG_BROADCAST = 'live.hang';
+
 /** Connecting to a MoQ relay: dial `relay` at `path`, presenting `token`. */
 export interface MoqConnection {
   protocol: 'moq';
@@ -63,6 +66,11 @@ export interface MoqConnection {
   broadcast: string;
   /** Absent when the relay admits every connection. */
   token?: string;
+  /**
+   * Where `token` goes in the URL dialled. Left out, it is the URL's `jwt` query parameter, as moq-relay reads it;
+   * `path`, it is the last segment of the URL's path, after `path`, as Cloudflare's relays read it.
+   */
+  tokenIn?: 'path';
   /** When the token stops admitting connections; ask again before then. */
   expiresAt?: string;
   /**
@@ -72,14 +80,21 @@ export interface MoqConnection {
   fallbacks?: string[];
 }
 
-/** A MoQ connection as the versions from before it named `fallbacks` answer it. */
-export type SingleRelayMoqConnection = Omit<MoqConnection, 'fallbacks'>;
+/** A MoQ connection as the versions from before it named `fallbacks`, or where its token goes, answer it. */
+export type SingleRelayMoqConnection = Omit<MoqConnection, 'fallbacks' | 'tokenIn'>;
 
-/** The connection as the versions from before a MoQ connection named `fallbacks` answer it: without them. */
+/**
+ * The connection as the versions from before a MoQ connection named `fallbacks` answer it: without them. Those
+ * versions know a token only as the `jwt` query parameter, so one that goes in the path is answered as the end of
+ * `path`, with no token beside it: the URL their callers dial is then the one the relay reads.
+ */
 export function withoutFallbacks(connection: ConnectionDetails): SingleRelayMoqConnection | UrlConnection {
   if (!('relay' in connection)) return connection;
-  const { fallbacks: _fallbacks, ...single } = connection;
-  return single;
+  const { fallbacks: _fallbacks, tokenIn, ...single } = connection;
+  if (tokenIn !== 'path' || single.token === undefined) return single;
+  const { token, ...dialled } = single;
+  const segments = [single.path, token].filter(segment => segment !== '');
+  return { ...dialled, path: segments.join('/') };
 }
 
 /**

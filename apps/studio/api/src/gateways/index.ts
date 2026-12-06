@@ -3,6 +3,7 @@ import { signingKey } from '../db/encrypted.ts';
 import { ApiFailure } from '../errors.ts';
 import type { GatewayRecord } from '../plan/facts.ts';
 import type { Settings } from '../topology/settings.ts';
+import { cloudflareMoq } from './cloudflare-moq.ts';
 import { conservationtv } from './conservationtv.ts';
 import { irlrelays } from './irlrelays.ts';
 import { mediamtx } from './mediamtx.ts';
@@ -17,7 +18,10 @@ import type { Credentials, GatewayOrigin, GatewayProvider, OrganisationProvider,
 export const BUILTIN_GATEWAYS = { conservationtv };
 
 /** The kinds of gateway organisations register, by kind: the only kinds there are. */
-export const GATEWAY_KINDS = { mediamtx, irlrelays } satisfies Record<string, OrganisationProvider>;
+export const GATEWAY_KINDS = { mediamtx, irlrelays, 'cloudflare/moq': cloudflareMoq } satisfies Record<
+  string,
+  OrganisationProvider
+>;
 
 /** An object's keys, as the non-empty tuple `z.enum` takes. */
 function keysOf<Registry extends Record<string, GatewayProvider>>(registry: Registry) {
