@@ -31,6 +31,7 @@ import { FieldGroup } from '@conservationtv/ui/components/field';
 import type { Route } from './+types/agent';
 import { AgentDuties } from '@/components/plan/agent-duties';
 import { AgentLive } from '@/components/agents/agent-live';
+import { AgentLogs, AgentLogsLines, AgentLogsLink, AgentLogsFilter } from '@/components/agents/agent-logs';
 import { AgentSetup } from '@/components/agents/agent-setup';
 import { PinButton } from '@/components/app/pins';
 import { CopyButton } from '@/components/common/copy-button';
@@ -142,6 +143,25 @@ const AgentView: FC<AgentViewProps> = ({ agentId }) => {
         <Suspense fallback={<PendingNote>Asking the agent…</PendingNote>}>
           <AgentLive publicId={agent.device.publicId} />
         </Suspense>
+      </Section>
+
+      <Section>
+        <AgentLogs publicId={agent.device.publicId}>
+          <SectionHeader>
+            <SectionHeading>
+              <SectionTitle>Logs</SectionTitle>
+              <SectionDescription>
+                What the agent writes as it runs, followed from this browser as it writes it. It keeps its last thousand
+                lines.
+              </SectionDescription>
+            </SectionHeading>
+          </SectionHeader>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <AgentLogsLink />
+            <AgentLogsFilter />
+          </div>
+          <AgentLogsLines />
+        </AgentLogs>
       </Section>
 
       <Section>

@@ -4,6 +4,7 @@ import { serve, type Admission, type IncomingPeer, type IrohHttpServer } from '@
 import app from '../api/app.ts';
 import { type CameraControl, withCameraControl } from '../cameras/index.ts';
 import type { AgentConfiguration } from '../config.ts';
+import { type LogTail, withLogTail } from '../reporting/log-tail.ts';
 import { withSystem, type AgentSystem } from '../system/system.ts';
 import { decide } from './admission.ts';
 import type { AgentDialler } from './dial.ts';
@@ -17,6 +18,8 @@ export interface Served {
   system: AgentSystem;
   identity: DeviceIdentity;
   cameras: CameraControl;
+  /** The agent's latest log lines. */
+  logs: LogTail;
   /** Who the agent serves: a peer not among them is refused, over the relay before the handshake and anywhere after. */
   peers: PeerList;
   /** Given the endpoint once it is up, to dial other agents from. */
@@ -24,12 +27,12 @@ export interface Served {
 }
 
 /**
- * Serve the agent API as HTTP over iroh, on an endpoint whose identity is the configured secret key, with the system
- * and the camera control in scope for every request. Resolves once the endpoint is online and requests are being
+ * Serve the agent API as HTTP over iroh, on an endpoint whose identity is the configured secret key, with the system,
+ * the camera control and the log tail in scope for every request. Resolves once the endpoint is online and requests are being
  * accepted.
  */
 export async function serveOverIroh(config: AgentConfiguration, served: Served): Promise<IrohHttpServer> {
-  const { system, identity, cameras, peers, dialler } = served;
+  const { system, identity, cameras, logs, peers, dialler } = served;
   const { endpoint, relayUrl } = await createEndpoint(config);
   await connectWithEndpoint(endpoint);
   dialler.attach(endpoint, relayUrl);
@@ -40,7 +43,9 @@ export async function serveOverIroh(config: AgentConfiguration, served: Served):
       // A peer that dialled the agent's address directly was admitted unseen (admission.ts): it is checked here.
       if (!(await peers.admits(peer.endpointId))) return new Response(null, { status: 403 });
       const bindings = { peer: peer.endpointId, identity };
-      return withSystem(system, () => withCameraControl(cameras, () => app.fetch(request, bindings)));
+      return withSystem(system, () =>
+        withCameraControl(cameras, () => withLogTail(logs, () => app.fetch(request, bindings)))
+      );
     },
     {
       admit: async (peer: IncomingPeer): Promise<Admission> => {

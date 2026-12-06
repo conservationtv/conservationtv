@@ -2142,6 +2142,56 @@
           "holder",
           "observedAt"
         ]
+      },
+      "Log": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "sequence": {
+                  "type": "number"
+                },
+                "timestamp": {
+                  "type": "number"
+                },
+                "level": {
+                  "type": "string",
+                  "enum": [
+                    "error",
+                    "trace",
+                    "warning",
+                    "fatal",
+                    "debug",
+                    "info"
+                  ]
+                },
+                "category": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "sequence",
+                "timestamp",
+                "level",
+                "category",
+                "message"
+              ]
+            }
+          }
+        },
+        "required": [
+          "run",
+          "lines"
+        ]
       }
     }
   },
@@ -3525,6 +3575,125 @@
             },
             "required": true,
             "description": "The camera."
+          }
+        ],
+        "x-operation-versions": [
+          1
+        ]
+      }
+    },
+    "/logs": {
+      "get": {
+        "operationId": "logs.list",
+        "x-operation-version": 1,
+        "summary": "Read the agent's latest log lines",
+        "description": "The lines the agent has logged, oldest first, up to the last thousand, each with its `sequence` number: one more than the line before. With `run` and `after`, only the lines after that one. Sequence numbers start again when the agent does: `run` names the ones these are, and a `run` that is not the current one is ignored, with every line kept given instead.",
+        "responses": {
+          "200": {
+            "description": "The lines",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Log"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The selected operation version is not served",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "run",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The run `after` is a sequence number of, as the last answer named it."
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "description": "Only the lines after this sequence number: the last one heard, to carry on from it. Ignored unless `run` is the agent’s current run."
+          }
+        ],
+        "x-operation-versions": [
+          1
+        ]
+      }
+    },
+    "/logs/events": {
+      "get": {
+        "operationId": "logs.events",
+        "x-operation-version": 1,
+        "summary": "Follow the agent's log lines",
+        "description": "A `text/event-stream` of the agent’s log lines, each a `lines` event with the data `logs.list` answers (`{\"run\": …, \"lines\": […]}`): first one with every line kept, as `logs.list` would give them (perhaps none), then one for each line as it is logged, with a `ping` when nothing has been for a while. The stream ends after ten minutes: ask again with the `run` and the last `sequence` heard as `after` to carry on without hearing a line twice. A `run` other than the one asked about means the agent started again: its lines start over.",
+        "responses": {
+          "200": {
+            "description": "The events"
+          },
+          "400": {
+            "description": "The request is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The selected operation version is not served",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "run",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The run `after` is a sequence number of, as the last answer named it."
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "description": "Only the lines after this sequence number: the last one heard, to carry on from it. Ignored unless `run` is the agent’s current run."
           }
         ],
         "x-operation-versions": [
@@ -11906,6 +12075,271 @@
                 },
                 "required": true,
                 "description": "The camera."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "1"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Agent API",
+        "description": "The conservation.tv agent API, served by the agent itself.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "Log": {
+            "type": "object",
+            "properties": {
+              "run": {
+                "type": "string"
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "sequence": {
+                      "type": "number"
+                    },
+                    "timestamp": {
+                      "type": "number"
+                    },
+                    "level": {
+                      "type": "string",
+                      "enum": [
+                        "error",
+                        "trace",
+                        "warning",
+                        "fatal",
+                        "debug",
+                        "info"
+                      ]
+                    },
+                    "category": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "sequence",
+                    "timestamp",
+                    "level",
+                    "category",
+                    "message"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "run",
+              "lines"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/logs": {
+          "get": {
+            "operationId": "logs.list",
+            "x-operation-version": 1,
+            "summary": "Read the agent's latest log lines",
+            "description": "The lines the agent has logged, oldest first, up to the last thousand, each with its `sequence` number: one more than the line before. With `run` and `after`, only the lines after that one. Sequence numbers start again when the agent does: `run` names the ones these are, and a `run` that is not the current one is ignored, with every line kept given instead.",
+            "responses": {
+              "200": {
+                "description": "The lines",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Log"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "query",
+                "name": "run",
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The run `after` is a sequence number of, as the last answer named it."
+              },
+              {
+                "in": "query",
+                "name": "after",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "description": "Only the lines after this sequence number: the last one heard, to carry on from it. Ignored unless `run` is the agent’s current run."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "1"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Agent API",
+        "description": "The conservation.tv agent API, served by the agent itself.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/logs/events": {
+          "get": {
+            "operationId": "logs.events",
+            "x-operation-version": 1,
+            "summary": "Follow the agent's log lines",
+            "description": "A `text/event-stream` of the agent’s log lines, each a `lines` event with the data `logs.list` answers (`{\"run\": …, \"lines\": […]}`): first one with every line kept, as `logs.list` would give them (perhaps none), then one for each line as it is logged, with a `ping` when nothing has been for a while. The stream ends after ten minutes: ask again with the `run` and the last `sequence` heard as `after` to carry on without hearing a line twice. A `run` other than the one asked about means the agent started again: its lines start over.",
+            "responses": {
+              "200": {
+                "description": "The events"
+              },
+              "400": {
+                "description": "The request is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "query",
+                "name": "run",
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The run `after` is a sequence number of, as the last answer named it."
+              },
+              {
+                "in": "query",
+                "name": "after",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "description": "Only the lines after this sequence number: the last one heard, to carry on from it. Ignored unless `run` is the agent’s current run."
               },
               {
                 "in": "header",
