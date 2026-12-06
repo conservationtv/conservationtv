@@ -9,6 +9,7 @@ import { plan } from '../../../api/src/plan/plan.ts';
 import { proposeDelivery, proposeStream } from '../../../api/src/plan/propose.ts';
 import { planGateways, routes } from '../../../api/src/plan/routes.ts';
 import { STUDIO_RULES } from '../../../api/src/rules.ts';
+import { SettingsSchema } from '../../../api/src/topology/settings.ts';
 import { catalogue } from '../../../../../packages/rules/src/index.ts';
 import { BUILTIN_GATEWAY_ID } from './generate.ts';
 import type {
@@ -42,14 +43,14 @@ export function factsOf(world: World, organisationId: string): Facts {
     id: BUILTIN_GATEWAY_ID,
     name: 'conservation.tv',
     networkId: null,
-    record: recordOf(BUILTIN_GATEWAY_ID, 'conservationtv', false)
+    record: recordOf(BUILTIN_GATEWAY_ID, 'conservationtv', {}, false)
   };
-  const own = [...world.gateways].sort(byId).map(({ id, name, kind, networkId }): GatewayFact => ({
+  const own = [...world.gateways].sort(byId).map(({ id, name, kind, networkId, settings }): GatewayFact => ({
     id,
     name,
     networkId,
     // A world's hosted relays are registered with their stats page, as one set up in the studio is.
-    record: recordOf(id, kind, kind === 'irlrelays')
+    record: recordOf(id, kind, SettingsSchema.parse(settings), kind === 'irlrelays')
   }));
   const enabled = new Set(world.cameras.filter(camera => camera.state === 'enabled').map(camera => camera.id));
   const networks = new Map(world.devices.map(device => [device.id, device.networkId]));

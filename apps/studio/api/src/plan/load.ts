@@ -30,16 +30,17 @@ export async function loadFacts(organisationId: string): Promise<LoadedFacts> {
       name: gateways.name,
       kind: gateways.kind,
       networkId: gateways.networkId,
+      settings: gateways.settings,
       credentials: gateways.credentials
     })
     .from(gateways)
     .where(eq(gateways.organisationId, organisationId))
     .orderBy(gateways.id);
   const pages = new Map<string, StatsPage>();
-  const own = gatewayRows.map(({ credentials, kind, ...gateway }): GatewayFact => {
+  const own = gatewayRows.map(({ credentials, kind, settings, ...gateway }): GatewayFact => {
     const page = gatewayStatsPage(kind, credentials);
     if (page !== null) pages.set(gateway.id, page);
-    return { ...gateway, record: recordOf(gateway.id, kind, page !== null) };
+    return { ...gateway, record: recordOf(gateway.id, kind, settings, page !== null) };
   });
   return { facts: await readFacts(db, organisationId, own), pages };
 }
@@ -52,13 +53,19 @@ export async function loadFacts(organisationId: string): Promise<LoadedFacts> {
 export async function loadTopology(organisationId: string): Promise<Facts> {
   const db = useDB();
   const gatewayRows = await db
-    .select({ id: gateways.id, name: gateways.name, kind: gateways.kind, networkId: gateways.networkId })
+    .select({
+      id: gateways.id,
+      name: gateways.name,
+      kind: gateways.kind,
+      networkId: gateways.networkId,
+      settings: gateways.settings
+    })
     .from(gateways)
     .where(eq(gateways.organisationId, organisationId))
     .orderBy(gateways.id);
-  const own = gatewayRows.map(({ kind, ...gateway }): GatewayFact => ({
+  const own = gatewayRows.map(({ kind, settings, ...gateway }): GatewayFact => ({
     ...gateway,
-    record: recordOf(gateway.id, kind, false)
+    record: recordOf(gateway.id, kind, settings, false)
   }));
   return readFacts(db, organisationId, own);
 }
@@ -78,7 +85,7 @@ async function readFacts(db: Reader, organisationId: string, own: GatewayFact[])
     .orderBy(cameras.id);
   const builtin = BUILTIN_GATEWAY_IDS.map((id): GatewayFact => {
     const { name, kind } = BUILTIN_GATEWAYS[id];
-    return { id, name, networkId: null, record: recordOf(id, kind, false) };
+    return { id, name, networkId: null, record: recordOf(id, kind, {}, false) };
   });
 
   const streamRows = await db.query.streams.findMany({

@@ -399,7 +399,7 @@ export const RelayGatewaySchema = z
     srtRead: relayUrl(['srt:'], 'srt://relay.example.com:4000?streamid=…'),
     rtmpServer: relayUrl(['rtmp:', 'rtmps:'], 'rtmp://relay.example.com/live'),
     rtmpStreamKey: z.string().trim(),
-    rtmpRead: relayUrl(['rtmp:', 'rtmps:'], 'rtmp://relay.example.com/play/…'),
+    rtmpRead: relayUrl(['rtmp:'], 'rtmp://relay.example.com/play/…'),
     stats: relayUrl(['https:'], 'https://relay.example.com/stats/…')
   })
   .superRefine((relay, context) => {

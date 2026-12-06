@@ -17,6 +17,8 @@ import type { Settings } from '../topology/settings.ts';
 //   admission    how an encoder is admitted: by the stream's key (`streamKey`, the default), which the agent running it
 //                checks; or `own`, by secrets the provider makes, which `credentialsChanged` replaces;
 //   credentialsChanged  what the provider does when what admits a stream changes (a key replaced or removed): none;
+//   offers       which of its egress protocols a gateway of the kind is read by, given its settings: all of them, by
+//                default. What the plan routes readers by and what a read negotiates among, so the two agree;
 //   playable     which egress protocols each delivery can be read by now: all it serves, by default;
 //   live         which deliveries are live now, from the gateway's own source of truth: none says;
 //   health       where a delivery's health comes from: `agent`, what the agent delivering it reports (the default for
@@ -192,6 +194,8 @@ interface ProviderDefinition<Ingest extends Protocol, Egress extends Protocol, G
   admission?: Admission;
   /** Replaces the provider's own secrets for streams whose credentials changed. */
   credentialsChanged?: (request: CredentialsRequest<GatewaySettings>) => Promise<void>;
+  /** Which of its egress protocols a gateway of the kind is read by, given its settings; all of them when left out. */
+  offers?: (settings: GatewaySettings) => readonly Egress[];
   /** Which egress protocols each delivery can be read by now; every one it serves when left out. */
   playable?: (request: PlayableRequest<GatewaySettings>) => Promise<Record<string, readonly Egress[]>>;
   /** Where a delivery's health comes from. `agent` when an agent runs it, otherwise `unknown`, when left out. */
@@ -347,6 +351,8 @@ export interface GatewayProvider {
   name: string;
   ingest: Protocols<Protocol>;
   egress: Protocols<Protocol>;
+  /** The protocols a gateway is read by, given its settings: of `egress`, and none for settings that no longer parse. */
+  offers: (settings: Settings) => Protocols<Protocol>;
   /** Connect by the first protocol asked for the action that the gateway speaks, preferring one it serves now. */
   connect: (
     request: RequestedConnection,
@@ -383,7 +389,7 @@ export function servedProtocols(
   registered: ReadonlySet<string>,
   settings: Settings
 ): Protocol[] {
-  const protocols = gatewayProvider[side];
+  const protocols = side === 'egress' ? gatewayProvider.offers(settings) : gatewayProvider.ingest;
   if (gatewayProvider.served === undefined) return [...protocols];
   try {
     const served = gatewayProvider.served(registered, settings);
@@ -440,7 +446,8 @@ function connector<Ingest extends Protocol, Egress extends Protocol, GatewaySett
 ): GatewayProvider['connect'] {
   return async (request, settings, registered) => {
     const parsed = parseSettings(settings);
-    const spoken: Protocols<Protocol> = request.action === 'read' ? definition.egress : definition.ingest;
+    const spoken: Protocols<Protocol> =
+      request.action === 'read' ? (definition.offers?.(parsed) ?? definition.egress) : definition.ingest;
     const served = servedOf(registered, settings);
     const protocol = negotiate(
       request.protocols,
@@ -487,6 +494,11 @@ export const provider = {
     };
     const servedOf = (registered: ReadonlySet<string>, settings: Settings) =>
       served && served(registered, parse(settings));
+    const offers = (settings: Settings) => {
+      const parsed = schema.safeParse(settings);
+      if (!parsed.success) return [];
+      return definition.offers?.(parsed.data) ?? egress;
+    };
     const withSettings = <Request extends RegisteredSettings<Settings>>(request: Request) => ({
       ...request,
       settings: parse(request.settings)
@@ -495,6 +507,7 @@ export const provider = {
       name,
       ingest,
       egress,
+      offers,
       ...capabilities(definition),
       origin: definition.origin ?? 'manual',
       live,
@@ -535,6 +548,7 @@ export const provider = {
       kind,
       ingest,
       egress,
+      offers: settings => definition.offers?.(settings) ?? egress,
       ...capabilities(definition),
       origin: 'manual',
       stats,

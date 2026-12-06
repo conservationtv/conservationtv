@@ -172,10 +172,11 @@ export const builtinGateways = BUILTIN_GATEWAY_IDS.map((id): BuiltinGatewayListi
 
 /**
  * What a gateway is, as the plan reads it (src/plan/facts.ts): from its kind's provider alone, so the plan never asks
- * what kind it is. `paged` is whether it is registered with a stats page. A kind with no provider is somewhere nothing
+ * what kind it is. `settings` are what it is registered with, which decide what it is read by; `paged` is whether it is
+ * registered with a stats page. A kind with no provider is somewhere nothing
  * is published to or read from.
  */
-export function recordOf(gatewayId: string, kind: string, paged: boolean): GatewayRecord {
+export function recordOf(gatewayId: string, kind: string, settings: Settings, paged: boolean): GatewayRecord {
   if (!isBuiltinGateway(gatewayId) && !Object.hasOwn(GATEWAY_KINDS, kind)) {
     return { accepts: [], offers: [], capacity: 'many', host: 'hosted', observed: 'none' };
   }
@@ -184,7 +185,7 @@ export function recordOf(gatewayId: string, kind: string, paged: boolean): Gatew
   const watched = paged ? 'statsPage' : provider.agent ? 'hostAgent' : 'none';
   return {
     accepts: provider.ingest,
-    offers: provider.egress,
+    offers: provider.offers(settings),
     capacity: provider.singular === true ? 'one' : 'many',
     host,
     observed: provider.stats === undefined ? watched : 'stats'

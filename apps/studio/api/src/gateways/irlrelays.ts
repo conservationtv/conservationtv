@@ -33,7 +33,7 @@ import { reportedDeliveries } from './reported.ts';
 // unknown, here and to the status (src/health/status.ts).
 
 const INGEST = ['srt', 'srtla', 'rtmp'] as const;
-const EGRESS = ['srt', 'rtmp', 'rtmps'] as const;
+const EGRESS = ['srt', 'rtmp'] as const;
 type Ingest = (typeof INGEST)[number];
 type Egress = (typeof EGRESS)[number];
 
@@ -51,11 +51,11 @@ const SrtPairSchema = z.strictObject({
 });
 type SrtPair = z.output<typeof SrtPairSchema>;
 
-/** RTMP's pair: published by RTMP, as a server and stream key apart, as OBS takes them, and read by RTMP. */
+/** RTMP's pair: published by RTMP, as a server and stream key apart, as OBS takes them, and read by plain RTMP. */
 const RtmpPairSchema = z.strictObject({
   publish: z.strictObject({ server: urlWith('rtmp:', 'rtmps:'), streamKey: z.string().min(1) }),
   /** The OBS playback URL by RTMP. */
-  read: urlWith('rtmp:', 'rtmps:')
+  read: urlWith('rtmp:')
 });
 type RtmpPair = z.output<typeof RtmpPairSchema>;
 
@@ -121,10 +121,9 @@ function rtmpPair({ publish, read }: RtmpPair): Pair {
     { name: 'server', label: 'Server', value: root, secret: false },
     { name: 'streamKey', label: 'Stream key', value: publish.streamKey, secret: true }
   ];
-  const protocol = new URL(read).protocol === 'rtmps:' ? 'rtmps' : 'rtmp';
   return {
     publish: [{ protocol: 'rtmp', url: `${root}/${publish.streamKey}`, fields }],
-    read: { protocol, url: read }
+    read: { protocol: 'rtmp', url: read }
   };
 }
 
@@ -150,8 +149,9 @@ export const irlrelays = provider.organisation({
   name: 'IRLrelays',
   ingest: INGEST,
   egress: EGRESS,
-  // Which pair it is used by, the one thing about a relay that is not secret.
+  // Which pair it is used by, the one thing about a relay that is not secret: the protocol it is read by.
   settings: IrlrelaysSettingsSchema,
+  offers: settings => [settings.protocol],
   credentials: IrlrelaysCredentialsSchema,
   singular: true,
   hosted: true,
@@ -181,7 +181,7 @@ export const irlrelays = provider.organisation({
     return { format: 'srt-live-server', url: parsed.data.stats };
   },
   live: request => reportedDeliveries(request.organisationId, request.deliveryIds, relayMetrics.announced),
-  // Read by the pair it is used by alone, whichever delivery asks: a reader that plays only another has none.
+  // Read by the pair it is used by alone (`offers`), and by none while its credentials don't give that pair.
   playable: async request => {
     const pair = pairOf(await credentialsOf(request), request.settings);
     const protocols = pair === undefined ? [] : [pair.read.protocol];
