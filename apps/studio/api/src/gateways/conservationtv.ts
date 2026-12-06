@@ -1,5 +1,5 @@
 import { moqStatsToken, moqToken } from '../gatekeeper/grants.ts';
-import { CONNECTION_LIFETIME_SECONDS, provider } from './provider.ts';
+import { CONNECTION_LIFETIME_SECONDS, HANG_BROADCAST, provider } from './provider.ts';
 
 // The built-in conservation.tv gateway: the MoQ relay gatekeeper names, which admits a connection by a token from
 // gatekeeper (src/gatekeeper/grants.ts) scoped to the delivery's path.
@@ -10,9 +10,6 @@ import { CONNECTION_LIFETIME_SECONDS, provider } from './provider.ts';
 // one path per line, each relative to that root (moq-relay 0.17's `serve_announced`, rs/moq-relay/src/web.rs). A
 // delivery is live while the broadcast readers watch, `<delivery>/live.hang`, is announced. Agents from before one
 // broadcast carried a delivery announce what it was joined from beside it, which is not what is played.
-
-/** The delivery's one broadcast under its path, in hang's format: its catalog lists the pictures it carries. */
-const MOQ_BROADCAST = 'live.hang';
 
 /** How long the token that asks the relay what it has announced lasts: it is used at once, and only once. */
 const ANNOUNCED_TOKEN_SECONDS = 60;
@@ -76,7 +73,7 @@ export const conservationtv = provider.builtin({
       protocol: 'moq',
       relay: credential.relay,
       path: credential.root,
-      broadcast: MOQ_BROADCAST,
+      broadcast: HANG_BROADCAST,
       token: credential.token,
       expiresAt: credential.expires_at,
       ...fallbacksOf(credential)
@@ -86,7 +83,7 @@ export const conservationtv = provider.builtin({
   live: async request => {
     const credential = await moqToken(request.subject, request.organisationId, 'monitor', ANNOUNCED_TOKEN_SECONDS);
     const announced = await announcedAnywhere(credential);
-    const live = (deliveryId: string) => announced.has(`${deliveryId}/${MOQ_BROADCAST}`) || announced.has(deliveryId);
+    const live = (deliveryId: string) => announced.has(`${deliveryId}/${HANG_BROADCAST}`) || announced.has(deliveryId);
     return Object.fromEntries(request.deliveryIds.map(deliveryId => [deliveryId, live(deliveryId)]));
   },
   // The relays' stats for everything the organisation's exposures broadcast, beneath its path.

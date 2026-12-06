@@ -49,7 +49,8 @@ export default [
           route('agents', './routes/agents.tsx', [route('new', './routes/agent-new.tsx')]),
           route('gateways', './routes/gateways.tsx', [
             route('new', './routes/gateway-new.tsx'),
-            route('new/irlrelays', './routes/gateway-new-relay.tsx')
+            route('new/irlrelays', './routes/gateway-new-relay.tsx'),
+            route('new/cloudflare-moq', './routes/gateway-new-cloudflare-moq.tsx')
           ]),
           route('publishers', './routes/publishers.tsx'),
           route('devices', './routes/devices.tsx'),

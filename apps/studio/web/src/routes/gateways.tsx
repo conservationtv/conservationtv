@@ -36,12 +36,18 @@ import { PageLoading } from '@/components/common/page-loading';
 import { networkNameOf } from '@/components/devices/devices';
 import { SubjectHealth } from '@/components/devices/subject-health';
 import { deviceSubjectId } from '@/components/devices/subjects';
-import { DeleteGatewayDialog, EditGatewayDialog, EditRelayDialog } from '@/components/gateways/gateway-dialogs';
+import {
+  DeleteGatewayDialog,
+  EditCloudflareMoqDialog,
+  EditGatewayDialog,
+  EditRelayDialog
+} from '@/components/gateways/gateway-dialogs';
 import { GatewayEndpoints } from '@/components/gateways/gateway-endpoints';
 import { GatewayHostname } from '@/components/gateways/gateway-hostname';
 import {
   gatewayKindLabelOf,
   gatewayOverridesOf,
+  isCloudflareMoqGateway,
   isRelayGateway,
   type ListedGateway
 } from '@/components/gateways/gateways';
@@ -70,8 +76,8 @@ export const handle = {
 
 /**
  * Where an organisation's streams are delivered: conservation.tv itself, built in and the same for everyone, then the
- * organisation's own MediaMTX servers, each run by the active agent on its network, and its IRLrelays relays. Everyone
- * reads them; administrators add, change and remove the organisation's own.
+ * organisation's own MediaMTX servers, each run by the active agent on its network, its IRLrelays relays, and its
+ * Cloudflare MoQ relays. Everyone reads them; administrators add, change and remove the organisation's own.
  */
 const GatewaysRoute: FC = () => {
   return (
@@ -82,12 +88,17 @@ const GatewaysRoute: FC = () => {
           <PageDescription>
             Where your streams are delivered. conservation.tv carries them to viewers anywhere; a MediaMTX gateway on
             one of your networks serves them there, run by that network’s active agent; an IRLrelays relay carries one
-            phone or bonded encoder’s stream to your outputs.
+            phone or bonded encoder’s stream to your outputs; a Cloudflare MoQ relay carries them from your own
+            Cloudflare account.
           </PageDescription>
         </PageHeading>
         <Suspense fallback={null}>
           <AdministratorsOnly>
             <PageActions>
+              <Button variant="outline" nativeButton={false} render={<Link to="new/cloudflare-moq" />}>
+                <PlusIcon />
+                Add Cloudflare MoQ relay
+              </Button>
               <Button variant="outline" nativeButton={false} render={<Link to="new/irlrelays" />}>
                 <PlusIcon />
                 Add IRLrelays relay
@@ -140,7 +151,9 @@ const GatewayList: FC = () => {
         <SectionHeader>
           <SectionHeading>
             <SectionTitle>Your gateways</SectionTitle>
-            <SectionDescription>MediaMTX servers on your networks, and IRLrelays relays.</SectionDescription>
+            <SectionDescription>
+              MediaMTX servers on your networks, IRLrelays relays, and Cloudflare MoQ relays.
+            </SectionDescription>
           </SectionHeading>
         </SectionHeader>
         {own.length > 0 ? (
@@ -149,6 +162,15 @@ const GatewayList: FC = () => {
               if (isRelayGateway(gateway)) {
                 return (
                   <RelayGatewayRow
+                    key={gateway.id}
+                    gateway={gateway}
+                    streamCount={streamCountOf(streamsQuery.data, gateway.id)}
+                  />
+                );
+              }
+              if (isCloudflareMoqGateway(gateway)) {
+                return (
+                  <CloudflareMoqGatewayRow
                     key={gateway.id}
                     gateway={gateway}
                     streamCount={streamCountOf(streamsQuery.data, gateway.id)}
@@ -253,6 +275,40 @@ const RelayGatewayRow: FC<RelayGatewayRowProps> = ({ gateway, streamCount }) => 
       {administrator && (
         <ItemActions>
           <EditRelayDialog gateway={gateway} />
+          <DeleteGatewayDialog gateway={gateway} />
+        </ItemActions>
+      )}
+    </Item>
+  );
+};
+
+interface CloudflareMoqGatewayRowProps {
+  gateway: ListedGateway;
+  streamCount: number;
+}
+
+/**
+ * A Cloudflare MoQ relay: in the organisation's own Cloudflare account, so on the internet and run by nobody of the
+ * organisation's, and carrying every stream delivered to it.
+ */
+const CloudflareMoqGatewayRow: FC<CloudflareMoqGatewayRowProps> = ({ gateway, streamCount }) => {
+  const administrator = useIsAdministrator();
+  return (
+    <Item variant="outline">
+      <ItemMedia variant="icon">
+        <CloudIcon />
+      </ItemMedia>
+      <ItemContent className="min-w-0">
+        <ItemTitle className="max-w-full">
+          <span className="truncate">{gateway.name}</span>
+        </ItemTitle>
+        <ItemDescription>
+          {gatewayKindLabelOf(gateway.kind)} · Internet · {counted(streamCount, 'stream')}
+        </ItemDescription>
+      </ItemContent>
+      {administrator && (
+        <ItemActions>
+          <EditCloudflareMoqDialog gateway={gateway} />
           <DeleteGatewayDialog gateway={gateway} />
         </ItemActions>
       )}

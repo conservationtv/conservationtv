@@ -18,6 +18,7 @@ export type Stream = {
         path: string;
         broadcast: string;
         token?: string;
+        tokenIn?: 'path';
         expiresAt?: string;
         fallbacks?: Array<string>;
     } | {

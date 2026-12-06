@@ -55,7 +55,7 @@ import {
 import { PageLoading } from '@/components/common/page-loading';
 import { PendingNote } from '@/components/common/pending-note';
 import { StatusLabel } from '@/components/common/status';
-import { CONSERVATIONTV_GATEWAY, gatewayNameOf, type ListedGateway } from '@/components/gateways/gateways';
+import { gatewayNameOf, isReadByMoq, type ListedGateway } from '@/components/gateways/gateways';
 import { ControlDialog, OutputControlDetails, ShowSelect } from '@/components/outputs/output-control';
 import {
   inputGatewayHintOf,
@@ -941,14 +941,14 @@ interface PreviewOutputProps {
 
 /**
  * A preview's card: its gateway and health, then how to read it, as a stream's delivery to that gateway is read: over
- * MoQ at conservation.tv, by HLS at a MediaMTX gateway; for anything else, just what it is.
+ * MoQ at conservation.tv or a Cloudflare MoQ relay, by HLS at a MediaMTX gateway; for anything else, just what it is.
  */
 const PreviewOutput: FC<PreviewOutputProps> = ({ detail, part }) => {
   const organisationId = useOrganisationId();
   const outputId = detail.output.id;
   const previewId = part.preview.id;
-  const conservationtv = part.preview.gatewayId === CONSERVATIONTV_GATEWAY;
-  if (!conservationtv && part.gateway?.kind !== 'mediamtx') {
+  const moq = isReadByMoq(part.gateway);
+  if (!moq && part.gateway?.kind !== 'mediamtx') {
     return (
       <DeliveryRow>
         <PreviewSummary part={part} agent={detail.agent?.name} />
@@ -961,7 +961,7 @@ const PreviewOutput: FC<PreviewOutputProps> = ({ detail, part }) => {
       <div className="flex items-start gap-2.5 border-b border-border px-5 pt-3.5 pb-2">
         <PreviewSummary part={part} agent={detail.agent?.name} />
       </div>
-      {conservationtv ? (
+      {moq ? (
         <MoqRead read={previewMoqReadQueryOptions(organisationId, outputId, previewId)} />
       ) : (
         <LocalRead

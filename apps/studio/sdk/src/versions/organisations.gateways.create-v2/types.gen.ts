@@ -33,9 +33,9 @@ export type PostOrganisationsByIdGatewaysData = {
          */
         name: string;
         /**
-         * The gateway implementation, such as `mediamtx`, or `irlrelays` for an IRLrelays relay: one made from settings.
+         * The gateway implementation, such as `mediamtx`, `irlrelays` for an IRLrelays relay, or `cloudflare/moq` for a Cloudflare MoQ relay: one made from settings.
          */
-        kind: 'mediamtx' | 'irlrelays';
+        kind: 'mediamtx' | 'irlrelays' | 'cloudflare/moq';
         /**
          * A network of the organisation, or null for the internet.
          */
@@ -47,7 +47,7 @@ export type PostOrganisationsByIdGatewaysData = {
             [key: string]: Schema0;
         };
         /**
-         * Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's addresses in a pair by protocol, as a relay is read by the protocol it is published by: `srt` (`publish` as `srt` and `srtla` URLs, at least one, and the OBS playback URL it is `read` at) and `rtmp` (`publish` as `server` and `streamKey`, and the OBS playback URL it is `read` at), at least one pair, and its private NOALBS `stats` URL; which pair it is used by is its settings' `protocol`. Null for none, as a `mediamtx` gateway has.
+         * Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's addresses in a pair by protocol, as a relay is read by the protocol it is published by: `srt` (`publish` as `srt` and `srtla` URLs, at least one, and the OBS playback URL it is `read` at) and `rtmp` (`publish` as `server` and `streamKey`, and the OBS playback URL it is `read` at), at least one pair, and its private NOALBS `stats` URL; which pair it is used by is its settings' `protocol`; a `cloudflare/moq` relay's two connection tokens, as Cloudflare issues them: `publish`, which publishes and subscribes, and `subscribe`, which only subscribes. Null for none, as a `mediamtx` gateway has.
          */
         credentials?: {
             [key: string]: Schema0;

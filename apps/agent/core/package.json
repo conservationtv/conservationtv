@@ -33,6 +33,7 @@
     "@hono/standard-validator": "0.4.0",
     "@logtape/logtape": "2.4.2",
     "@moq/net": "0.4.4",
+    "@moq/web-transport": "0.1.6",
     "@number0/iroh": "catalog:",
     "@strangecyan/iroh-http-node": "catalog:",
     "@strangecyan/vignette": "3.2.0",

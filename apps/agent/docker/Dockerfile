@@ -50,11 +50,13 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm install --frozen-lockfile --store-dir /pnpm/store --filter '@conservationtv/agent-runner...'
 COPY --from=context /source/ ./
 RUN pnpm --filter @conservationtv/agent-runner build
-# The app: the bundle, and iroh, the one dependency left external for its native addon, with only its loader and the
-# addon itself. The bundle imports the loader as @number0/iroh, which may be an alias; the loader requires its addon by
+# The app: the bundle, WebTransport's native addon for this platform, which the bundle requires from beside it (the
+# build copies one there for each platform), and iroh, the one dependency left external for its native addon, with
+# only its loader and the addon itself. The bundle imports the loader as @number0/iroh, which may be an alias; the loader requires its addon by
 # the addon package's own name. Node ships with debug symbols; stripping them saves a tenth of the image.
 RUN mkdir -p /out/app/node_modules/@number0/iroh /out/usr/local/bin \
  && cp apps/agent/runner/dist/index.js /out/app/ \
+ && cp apps/agent/runner/dist/web-transport.linux-"$(node -p "process.arch")"-gnu.node /out/app/ \
  && echo '{"type":"module"}' > /out/app/package.json \
  && iroh=$(cd apps/agent/core && node -p "require('node:path').dirname(require.resolve('@number0/iroh/package.json'))") \
  && addon=$(echo "$iroh"-linux-*-gnu) \

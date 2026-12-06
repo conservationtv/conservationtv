@@ -59,14 +59,14 @@ export type GatewayName = z.output<typeof GatewayNameSchema>;
 const GatewayKindSchema = z
   .enum(MANUAL_GATEWAY_KIND_IDS)
   .describe(
-    'The gateway implementation, such as `mediamtx`, or `irlrelays` for an IRLrelays relay: one made from settings.'
+    'The gateway implementation, such as `mediamtx`, `irlrelays` for an IRLrelays relay, or `cloudflare/moq` for a Cloudflare MoQ relay: one made from settings.'
   );
 /** The kinds version 1 takes: MediaMTX alone, as it was released. */
 const GatewayKindV1Schema = z.enum(['mediamtx']).describe('The gateway implementation, such as `mediamtx`.');
 export type GatewayKindV1 = z.output<typeof GatewayKindV1Schema>;
 export type GatewayKind = z.output<typeof GatewayKindSchema>;
 const GatewayCredentialsSchema = SettingsSchema.nullable().describe(
-  "Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's addresses in a pair by protocol, as a relay is read by the protocol it is published by: `srt` (`publish` as `srt` and `srtla` URLs, at least one, and the OBS playback URL it is `read` at) and `rtmp` (`publish` as `server` and `streamKey`, and the OBS playback URL it is `read` at), at least one pair, and its private NOALBS `stats` URL; which pair it is used by is its settings' `protocol`. Null for none, as a `mediamtx` gateway has."
+  "Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's addresses in a pair by protocol, as a relay is read by the protocol it is published by: `srt` (`publish` as `srt` and `srtla` URLs, at least one, and the OBS playback URL it is `read` at) and `rtmp` (`publish` as `server` and `streamKey`, and the OBS playback URL it is `read` at), at least one pair, and its private NOALBS `stats` URL; which pair it is used by is its settings' `protocol`; a `cloudflare/moq` relay's two connection tokens, as Cloudflare issues them: `publish`, which publishes and subscribes, and `subscribe`, which only subscribes. Null for none, as a `mediamtx` gateway has."
 );
 
 // An organisation's gateways, in the principal's request session: members read them, administrators manage them. A
