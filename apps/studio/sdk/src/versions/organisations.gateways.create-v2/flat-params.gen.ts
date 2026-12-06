@@ -11,7 +11,7 @@ export const GatewayCreateV2ParamsSchema = z.object({
     kind: PostOrganisationsByIdGatewaysBodySchema.shape.kind.nonoptional().describe('The gateway implementation, such as `mediamtx`, or `irlrelays` for an IRLrelays relay: one made from settings.'),
     networkId: PostOrganisationsByIdGatewaysBodySchema.shape.networkId.optional().describe('A network of the organisation, or null for the internet.'),
     settings: PostOrganisationsByIdGatewaysBodySchema.shape.settings.optional().describe('Settings validated by the implementation that reads them.'),
-    credentials: PostOrganisationsByIdGatewaysBodySchema.shape.credentials.optional().describe('Secrets validated by the gateway\'s kind, never returned: an `irlrelays` relay\'s `publish` addresses by protocol (`srt`, `srtla`, `rist` URLs; `rtmp` as `server` and `streamKey`), its OBS `playback` SRT URL, and its private NOALBS `stats` URL. Null for none, as a `mediamtx` gateway has.')
+    credentials: PostOrganisationsByIdGatewaysBodySchema.shape.credentials.optional().describe('Secrets validated by the gateway\'s kind, never returned: an `irlrelays` relay\'s `publish` addresses by protocol (`srt`, `srtla`, `rist` URLs; `rtmp` as `server` and `streamKey`), its OBS `playback` URL (SRT, or RTMP for a relay published by RTMP, which is read by the protocol it is published by), and its private NOALBS `stats` URL. Null for none, as a `mediamtx` gateway has.')
 });
 
 export type GatewayCreateV2Params = z.infer<typeof GatewayCreateV2ParamsSchema>;
