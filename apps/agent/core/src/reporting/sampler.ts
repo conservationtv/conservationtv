@@ -1,6 +1,8 @@
 import type { MetricDefinition } from '@conservationtv/reports';
 import { BehaviorSubject } from 'rxjs';
-import { type Metric, type MetricQueue, summary, useMetricReporter } from './reporter.ts';
+import { type Metric, type MetricQueue, type Submission, summary, useMetricReporter } from './reporter.ts';
+
+export { REPORT_INTERVAL_MS } from './cadence.ts';
 
 // The timing the agent's summarising monitors share: what the program, the gateway's paths, the relays' traffic and
 // the channels' platforms report is each sampled on a timer, and summarised per interval. A monitor gives only how to
@@ -11,8 +13,8 @@ import { type Metric, type MetricQueue, summary, useMetricReporter } from './rep
 //   2. the sample that ends an interval, within half a sample of `reportMs` so timer jitter never stretches it by a
 //      whole sample, starts the next interval and queues each series' summary (least, greatest, mean and last) of
 //      every metric it has samples of, about the subject its key says;
-//   3. then submits the monitor's queue (reporter.ts), unless a submission is under way: a slow one must not hold up
-//      the samples, and the next report sends what it could not.
+//   3. the agent's reporter sends the monitor's queue with everything else the agent reports (reporter.ts), and tells
+//      the sampler what was accepted, for its status.
 //
 // A sample that fails says so in the status, and adds nothing: a gap, not zeroes.
 
@@ -37,13 +39,6 @@ export interface SeriesTarget {
   subjectId: string | undefined;
   dimensions: Record<string, string>;
 }
-
-/**
- * How often the agent reports what it measures: the machine's samples, and each monitor's summaries, other than the
- * channels' platforms, which learn nothing new more often than once a minute (output/channels/runtime.ts). The studio
- * API judges each subject's health as its reports arrive, so this is also how soon a change in it can be seen.
- */
-export const REPORT_INTERVAL_MS = 15_000;
 
 /** How often a sampler samples, and how often it reports what it sampled. */
 export interface SamplerTiming {
@@ -107,15 +102,17 @@ export class Sampler<Extra> {
   /** When the interval being sampled began, in milliseconds since the epoch. */
   private intervalStartedAt = 0;
   private interval = new IntervalSamples();
-  /** Whether a tick's sample, or a submission, is under way: a slow one skips the ticks it overlaps. */
+  /** Whether a tick's sample is under way: a slow one skips the ticks it overlaps. */
   private ticking = false;
-  private reporting = false;
 
   constructor(private readonly options: SamplerOptions<Extra>) {
     this.extra = options.stopped;
     this.status$ = new BehaviorSubject({ ...options.stopped, ...STOPPED });
     const reporter = useMetricReporter();
-    this.queue = reporter.queue();
+    this.queue = reporter.queue({
+      accepted: submission => this.accepted(submission),
+      failed: reason => this.failed(reason)
+    });
   }
 
   /** Whether it is sampling. */
@@ -155,14 +152,14 @@ export class Sampler<Extra> {
     this.set({ lastError: message });
   }
 
-  /** Sample, then report if the interval has ended. The report is not waited for. */
+  /** Sample, then report if the interval has ended. */
   private async tick(timing: SamplerTiming): Promise<void> {
     if (this.ticking) return;
     this.ticking = true;
     try {
       await this.sample();
       const elapsed = Date.now() - this.intervalStartedAt;
-      if (elapsed + timing.sampleMs / 2 >= timing.reportMs) void this.report();
+      if (elapsed + timing.sampleMs / 2 >= timing.reportMs) this.report();
     } finally {
       this.ticking = false;
     }
@@ -176,9 +173,8 @@ export class Sampler<Extra> {
     }
   }
 
-  /** Queue each series' summary of the interval, start the next, and submit. */
-  private async report(): Promise<void> {
-    // The interval's summaries are queued even while a submission is under way, which sends them with the next.
+  /** Queue each series' summary of the interval for the reporter to send, and start the next. */
+  private report(): void {
     const interval = this.interval;
     this.interval = new IntervalSamples();
     const now = new Date();
@@ -191,17 +187,12 @@ export class Sampler<Extra> {
       if (metrics.length > 0) this.queue.queue(observedAt, metrics, target.subjectId);
     }
     this.set({});
-    if (this.reporting || this.queue.queued === 0) return;
-    this.reporting = true;
-    try {
-      const { accepted, submittedAt } = await this.queue.submit();
-      const submitted = this.own.submitted + accepted;
-      this.set({ submitted, lastSubmittedAt: submittedAt, lastError: null });
-    } catch (error) {
-      this.failed(error instanceof Error ? error.message : String(error));
-    } finally {
-      this.reporting = false;
-    }
+  }
+
+  /** Some of the queue's metrics were accepted. */
+  private accepted({ accepted, submittedAt }: Submission): void {
+    const submitted = this.own.submitted + accepted;
+    this.set({ submitted, lastSubmittedAt: submittedAt, lastError: null });
   }
 
   /** What the series `key` is about: the monitor's say, or the key as the subject. */

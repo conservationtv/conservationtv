@@ -52,6 +52,7 @@ export class Agent {
   private system: AgentSystem | undefined = undefined;
   private gateway: GatewaySetup | undefined = undefined;
   private journal: Journal | undefined = undefined;
+  private reporter: MetricReporter | undefined = undefined;
   private journalled: Subscription | undefined = undefined;
   private dialler: AgentDialler | undefined = undefined;
 
@@ -114,7 +115,9 @@ export class Agent {
     this.gateway = gateway;
     // One reporter for every monitor, so the studio API is asked who the device is once.
     const reporter = new MetricReporter(config);
-    const journal = new Journal(reporter);
+    this.reporter = reporter;
+    const journal = new Journal();
+    reporter.add(journal);
     this.journal = journal;
     const reach = new RelayReach();
     try {
@@ -136,7 +139,7 @@ export class Agent {
    */
   private async serve(config: ConservationTvConfiguration, identity: DeviceIdentity, gateway: GatewaySetup) {
     const journal = this.journal;
-    journal?.start();
+    this.reporter?.start();
     journal?.event('agent.started', { name: config.name });
     const cameras = new CameraControl();
     const peers = new PeerList();
@@ -181,6 +184,8 @@ export class Agent {
     const journal = this.journal;
     this.journal = undefined;
     journal?.event('agent.stopped', { name: this.config.name });
-    await journal?.stop();
+    const reporter = this.reporter;
+    this.reporter = undefined;
+    await reporter?.stop();
   }
 }

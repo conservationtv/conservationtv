@@ -128,7 +128,7 @@ function metricsOf(sample: MachineSample): Metric[] {
   return metrics;
 }
 
-/** Samples the machine on an interval, and submits each sample to the studio API as metrics about the agent's device. */
+/** Samples the machine on an interval, and queues each sample for the studio API as metrics about the agent's device. */
 export class MachineRuntime {
   readonly status$ = new BehaviorSubject<MachineStatus>(STOPPED);
   private readonly reporter: MetricReporter;
@@ -141,7 +141,13 @@ export class MachineRuntime {
 
   constructor(private readonly config: AgentConfiguration) {
     this.reporter = useMetricReporter();
-    this.queue = this.reporter.queue();
+    this.queue = this.reporter.queue({
+      accepted: ({ accepted, submittedAt }) => {
+        const current = this.status$.getValue();
+        this.update({ submitted: current.submitted + accepted, lastSubmittedAt: submittedAt, lastError: null });
+      },
+      failed: reason => this.update({ lastError: reason })
+    });
     this.addresses = new AddressReporter();
   }
 
@@ -208,15 +214,9 @@ export class MachineRuntime {
     };
   }
 
-  /**
-   * Submit every pending report, keeping them for the next tick if that fails, and the addresses if they changed,
-   * tried again next tick likewise.
-   */
+  /** Submit the addresses if they changed, tried again next tick if that fails. */
   private async submit(addresses: LanAddress[]) {
     try {
-      const { accepted, submittedAt } = await this.queue.submit();
-      const current = this.status$.getValue();
-      this.update({ submitted: current.submitted + accepted, lastSubmittedAt: submittedAt, lastError: null });
       await this.addresses.submit(addresses);
     } catch (error) {
       const failure = error instanceof Error ? error : new Error(String(error));
