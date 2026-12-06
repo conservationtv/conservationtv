@@ -1,23 +1,12 @@
 import { formatMetric, formatShare, pathMetrics, relayMetrics } from '@conservationtv/reports';
-import { and, eq } from 'drizzle-orm';
-import { cameras, exposures, streams } from '../db/schema.ts';
-import { useDB } from '../db/transaction.ts';
 import { evidenceOf, period } from './checks.ts';
-import {
-  type EvaluationInput,
-  inactive,
-  type Subject,
-  unknownFinding,
-  type Verdict,
-  verdictOf,
-  windowOf
-} from './evaluator.ts';
+import { type EvaluationInput, inactive, unknownFinding, type Verdict, verdictOf, windowOf } from './evaluator.ts';
 import { FINDINGS_LOCALE, type Finding, type Health, isWorse } from './health.ts';
 import type { Reading } from './metrics.ts';
 
 // An exposure's opinion: one of a stream's deliveries, from the agent whose MediaMTX serves its path, or the agent that
 // covers it on a relay: the one that publishes it there, or, for one no agent publishes (a browser publishing straight
-// to the relay), the one the configuration picks to cover it (the plan's `observer` (src/plan/plan.ts), src/configuration/plan/
+// to the relay), the one the configuration picks to cover it (the studio API's plan's `observer`, its src/plan/plan.ts and src/configuration/plan/
 // helpers.ts), which watches it there. Neither is judged by what flows, since both only carry what is asked for:
 // MediaMTX pulls a path from its camera only while it is read, and a relay asks a publisher only for what viewers take,
 // so a relay that received little of an exposure says only that little was watched. So each is judged by what says
@@ -34,7 +23,7 @@ import type { Reading } from './metrics.ts';
 //               how many, is charted, not judged: it is how much is watched.
 //
 // An agent from before an exposure was one path names each path's series by a `rendition` dimension, always `default`
-// now (src/topology/renditions.ts), and its relay's by the same: each series is judged on its own, by the worst of
+// now (the studio API's src/topology/renditions.ts), and its relay's by the same: each series is judged on its own, by the worst of
 // each check, so those agents' reports are judged as anyone's.
 //
 // A pushed stream's exposures (a stream with no source: a phone, a PC, OBS) stand whether or not anyone publishes
@@ -44,7 +33,7 @@ import type { Reading } from './metrics.ts';
 // A path nothing asked for isn't judged. An exposure of only such paths is `idle`; one whose camera is switched off is
 // `off`.
 
-/** Seconds of reports judged: as the other evaluators' (src/health/evaluators.ts). */
+/** Seconds of reports judged: as the other evaluators' (evaluators.ts). */
 const WINDOW = 120;
 
 /** The least share of the window something must be asked for to be judged: a reader that only just arrived isn't. */
@@ -60,34 +49,6 @@ export interface ExposureContext {
   sourceOff: boolean;
   /** Whether its stream is pushed: it has no source device, so it is there only while someone publishes it. */
   pushed: boolean;
-}
-
-/** What the topology expects of the exposure; undefined once it is gone. */
-export async function exposureContext({ organisationId, entityId }: Subject): Promise<ExposureContext | undefined> {
-  const db = useDB({ trusted: true });
-  const [exposure] = await db
-    .select({
-      streamId: exposures.streamId,
-      upstreamExposureId: exposures.upstreamExposureId,
-      sourceDeviceId: streams.sourceDeviceId,
-      cameraState: cameras.state
-    })
-    .from(exposures)
-    .innerJoin(streams, eq(streams.id, exposures.streamId))
-    .leftJoin(cameras, eq(cameras.id, streams.sourceDeviceId))
-    .where(and(eq(exposures.organisationId, organisationId), eq(exposures.id, entityId)));
-  if (exposure === undefined) return undefined;
-  const [downstream] = await db
-    .select({ id: exposures.id })
-    .from(exposures)
-    .where(and(eq(exposures.organisationId, organisationId), eq(exposures.upstreamExposureId, entityId)))
-    .limit(1);
-  return {
-    published: downstream !== undefined,
-    upstreamExposureId: exposure.upstreamExposureId,
-    sourceOff: exposure.cameraState !== null && exposure.cameraState !== 'enabled',
-    pushed: exposure.sourceDeviceId === null
-  };
 }
 
 /** One hop's findings, and whether anything asked for it: undefined when nothing was reported of it. */

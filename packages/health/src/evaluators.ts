@@ -11,9 +11,6 @@ import {
   type MetricDefinition,
   SUBJECT_KINDS
 } from '@conservationtv/reports';
-import { and, eq } from 'drizzle-orm';
-import { cameras, devices, outputForwards, outputPreviews, outputs } from '../db/schema.ts';
-import { useDB } from '../db/transaction.ts';
 import { ceiling, evidenceOf, floor, nothingIn, period, share, worstOf } from './checks.ts';
 import {
   allOf,
@@ -22,27 +19,27 @@ import {
   type Evaluator,
   hysteresis,
   inactive,
-  type Subject,
   verdictOf,
   windowOf
 } from './evaluator.ts';
-import { evaluateExposure, exposureContext } from './exposure.ts';
+import { evaluateExposure, type ExposureContext } from './exposure.ts';
 import { FINDINGS_LOCALE, type Finding, type Health } from './health.ts';
 
-// The state consumer's opinion of each kind of subject (src/health/consumer.ts): one evaluator per kind that is
-// reported about, or `null` for one that isn't judged from its own reports. A stream, an agent or a network is judged
-// by its parts, as the organisation's status rolls their health up (src/health/status.ts). Adding a kind to
-// `SUBJECT_KINDS` doesn't compile until it is given one or the other.
+// A reporter's opinion of each kind of subject: one evaluator per kind that is reported about, or `null` for one that
+// isn't judged from its own reports. A stream, an agent or a network is judged by its parts, as the studio API rolls
+// their health up into the organisation's status. Adding a kind to `SUBJECT_KINDS` doesn't compile until it is given
+// one or the other.
 //
-// A subject is judged against what the topology expects of it, which its evaluator's `context` loads: what is switched
+// A subject is judged against what the topology expects of it, its kind's context (`SubjectContexts`): what is switched
 // off is `off`, and what nothing is asking for is `idle`, neither of them judged. A hop that only passes on what it is
 // given is judged by how much of that it passed on, read from the hop before it, rather than by whether anything at
 // all flowed.
 //
-// Agents submit each subject's summaries every 15 seconds, and each channel's every minute; agents of earlier builds,
-// every minute. An opinion holds for three minutes before going stale, three of the slowest intervals, and checks judge
-// the last two minutes: eight summaries, or two of a channel's. A subject that was unwell is judged over the last 45
-// seconds first, and taken as recovered at once when it is better over them (`formOpinion`, src/health/evaluator.ts):
+// Agents submit each subject's summaries every 15 seconds while something about what they report is changing, and
+// every minute while nothing is; each channel's every minute, as agents of earlier builds submit everything. An opinion
+// holds for three minutes before going stale, three of the slowest intervals, and checks judge the last two minutes:
+// eight summaries, or two of a minute each. A subject that was unwell is judged over the last 45
+// seconds first, and taken as recovered at once when it is better over them (`formOpinion`, evaluator.ts):
 // otherwise it would stay down for two minutes more however soon it came back. The thresholds are a first opinion, to
 // be tuned against what the fleet reports.
 
@@ -52,8 +49,8 @@ export type SubjectKind = (typeof SUBJECT_KINDS)[number];
 const WINDOW = 120;
 
 /**
- * Seconds an opinion holds without a report: three of the slowest report intervals, a channel's or an earlier agent's.
- * Down to a minute or less once every agent reports every 15 seconds, so a subject goes stale sooner.
+ * Seconds an opinion holds without a report: three of the slowest report intervals, a minute each, which is a
+ * channel's, an earlier agent's, and any agent's while it has nothing new to say.
  */
 const TTL = 180;
 
@@ -91,19 +88,8 @@ function freeShare(
   };
 }
 
-/** What a device is, and whether it is switched off, as a camera can be. */
-async function deviceContext({ organisationId, entityId }: Subject) {
-  const db = useDB({ trusted: true });
-  const [device] = await db
-    .select({ kind: devices.kind, cameraState: cameras.state })
-    .from(devices)
-    .leftJoin(cameras, eq(cameras.id, devices.id))
-    .where(and(eq(devices.organisationId, organisationId), eq(devices.id, entityId)));
-  return device;
-}
-
 /** What a device is. */
-interface DeviceContext {
+export interface DeviceContext {
   kind: string;
   /** A camera's state; null for any other device. */
   cameraState: string | null;
@@ -128,7 +114,6 @@ const cameraChecks = allOf(share(cameraMetrics.reachable, { over: WINDOW, unheal
  */
 const device = defineEvaluator<DeviceContext>({
   ttl: TTL,
-  context: deviceContext,
   async evaluate(input) {
     if (input.context.kind !== 'camera') return machineChecks(input);
     if (input.context.cameraState !== null && input.context.cameraState !== 'enabled')
@@ -139,22 +124,12 @@ const device = defineEvaluator<DeviceContext>({
 
 /**
  * One of a stream's deliveries, from the agent whose MediaMTX serves its paths or publishes it to a relay, judged
- * against what is asked of it (src/health/exposure.ts).
+ * against what is asked of it (exposure.ts).
  */
-const exposure = defineEvaluator({ ttl: TTL, context: exposureContext, evaluate: evaluateExposure });
-
-/** What an output's programme is meant to be: its frame rate, as the output encodes it. */
-async function programContext({ organisationId, entityId }: Subject): Promise<ProgramContext | undefined> {
-  const db = useDB({ trusted: true });
-  const [output] = await db
-    .select({ fps: outputs.fps })
-    .from(outputs)
-    .where(and(eq(outputs.organisationId, organisationId), eq(outputs.id, entityId)));
-  return output;
-}
+const exposure = defineEvaluator<ExposureContext>({ ttl: TTL, evaluate: evaluateExposure });
 
 /** What an output's programme is meant to be. */
-interface ProgramContext {
+export interface ProgramContext {
   /** The frames a second the output encodes at. */
   fps: number;
 }
@@ -182,9 +157,8 @@ const obsChecks = allOf<ProgramContext>(
  * frame rate, without dropping frames or struggling to send them. On the offline segment, the programme still
  * goes out, so it is degraded rather than unhealthy, and OBS isn't judged.
  */
-const program = defineEvaluator({
+const program = defineEvaluator<ProgramContext>({
   ttl: TTL,
-  context: programContext,
   // Whether the programme is ready; then whether it was on the offline segment, which is degraded, and if it was
   // throughout, all there is to say; otherwise, OBS's own checks too.
   async evaluate(input) {
@@ -209,18 +183,8 @@ const program = defineEvaluator({
   }
 });
 
-/** Whether an output's forward is switched on, and the output it forwards. */
-async function forwardContext({ organisationId, entityId }: Subject) {
-  const db = useDB({ trusted: true });
-  const [forward] = await db
-    .select({ enabled: outputForwards.enabled, outputId: outputForwards.outputId })
-    .from(outputForwards)
-    .where(and(eq(outputForwards.organisationId, organisationId), eq(outputForwards.id, entityId)));
-  return forward;
-}
-
 /** The output a part of it sends the programme of. */
-interface OutputPart {
+export interface OutputPart {
   outputId: string;
 }
 
@@ -261,30 +225,23 @@ const forwardChecks = allOf<OutputPart>(
   sendsProgramme(forwardMetrics.egressBitrate, 'The forward')
 );
 
+/** An output's forward: the output it forwards, and whether it is switched on. */
+export interface ForwardContext extends OutputPart {
+  enabled: boolean;
+}
+
 /** An output's forward to a channel, while it is switched on: whether it is connected to the channel's ingest, sending. */
-const forward = defineEvaluator({
+const forward = defineEvaluator<ForwardContext>({
   ttl: TTL,
-  context: forwardContext,
   async evaluate(input) {
     if (!input.context.enabled) return inactive('off', 'enabled', 'Switched off');
     return forwardChecks(input);
   }
 });
 
-/** The output a preview is of. */
-async function previewContext({ organisationId, entityId }: Subject) {
-  const db = useDB({ trusted: true });
-  const [preview] = await db
-    .select({ outputId: outputPreviews.outputId })
-    .from(outputPreviews)
-    .where(and(eq(outputPreviews.organisationId, organisationId), eq(outputPreviews.id, entityId)));
-  return preview;
-}
-
 /** An output's preview: whether its publisher is reading the programme, and sent what it read. */
-const preview = defineEvaluator({
+const preview = defineEvaluator<OutputPart>({
   ttl: TTL,
-  context: previewContext,
   evaluate: allOf<OutputPart>(
     share(previewMetrics.connected, { over: WINDOW, unhealthyBelow: 0.5, degradedBelow: 0.99 }),
     sendsProgramme(previewMetrics.egressBitrate, 'The preview')
@@ -297,21 +254,10 @@ const recorder = defineEvaluator({
   evaluate: allOf(share(recorderMetrics.active, { over: WINDOW, unhealthyBelow: 0.5, degradedBelow: 0.99 }))
 });
 
-/** Whether any output's forward to a channel is switched on, so the channel should be live. */
-async function channelContext({ organisationId, entityId }: Subject) {
-  const db = useDB({ trusted: true });
-  const [forwarded] = await db
-    .select({ id: outputForwards.id })
-    .from(outputForwards)
-    .where(
-      and(
-        eq(outputForwards.organisationId, organisationId),
-        eq(outputForwards.channelId, entityId),
-        eq(outputForwards.enabled, true)
-      )
-    )
-    .limit(1);
-  return { forwarded: forwarded !== undefined };
+/** Whether a channel should be live. */
+export interface ChannelContext {
+  /** Whether any output's forward to it is switched on. */
+  forwarded: boolean;
 }
 
 const channelChecks = allOf(share(channelMetrics.live, { over: WINDOW, unhealthyBelow: 0.5, degradedBelow: 0.99 }));
@@ -320,9 +266,8 @@ const channelChecks = allOf(share(channelMetrics.live, { over: WINDOW, unhealthy
  * A channel an output goes out to, as its platform says: live while a forward sends to it. The platform takes a while to
  * notice a stream starting, so the opinion waits two minutes before taking a worse verdict.
  */
-const channel = defineEvaluator({
+const channel = defineEvaluator<ChannelContext>({
   ttl: TTL,
-  context: channelContext,
   async evaluate(input) {
     if (!input.context.forwarded) return inactive('off', 'forwarded', 'Nothing forwards to it');
     return channelChecks(input);
@@ -342,12 +287,41 @@ export const evaluators = {
   preview,
   recorder,
   channel
-} as const satisfies Record<SubjectKind, Evaluator | null>;
+} as const satisfies Record<SubjectKind, Evaluator | null> & {
+  [Kind in JudgedKind]: Evaluator<SubjectContexts[Kind]>;
+};
+
+/** What each kind of subject judged by its own reports is judged against: its evaluator's context. */
+export interface SubjectContexts {
+  device: DeviceContext;
+  exposure: ExposureContext;
+  program: ProgramContext;
+  forward: ForwardContext;
+  preview: OutputPart;
+  recorder: null;
+  channel: ChannelContext;
+}
+
+/** A kind of subject judged by its own reports. */
+export type JudgedKind = keyof SubjectContexts;
+
+/** The subject's kind, the part of its ID before the colon, if it is one that is reported about. */
+export function kindOf(subjectId: string): SubjectKind | undefined {
+  const prefix = subjectId.slice(0, subjectId.indexOf(':'));
+  return SUBJECT_KINDS.find(known => known === prefix);
+}
+
+/** The subject's kind, if it is one judged by its own reports. */
+export function judgedKindOf(subjectId: string): JudgedKind | undefined {
+  const kind = kindOf(subjectId);
+  if (kind === undefined || evaluators[kind] === null) return undefined;
+  // SAFETY: the kinds with an evaluator are the kinds with a context, as `evaluators` is checked against below.
+  return kind as JudgedKind;
+}
 
 /** The evaluator of the subject's kind, if it is judged by its own reports. */
 export function evaluatorOf(subjectId: string): Evaluator | null {
-  const prefix = subjectId.slice(0, subjectId.indexOf(':'));
-  const kind = SUBJECT_KINDS.find(known => known === prefix);
+  const kind = kindOf(subjectId);
   if (kind === undefined) return null;
   return evaluators[kind];
 }

@@ -9,7 +9,7 @@ import {
   type OpinionState,
   type ReportedFinding,
   type SubjectHealthState
-} from '../../health/health.ts';
+} from '@conservationtv/health';
 import type { Settings } from '../../topology/settings.ts';
 import { organisations } from './organisations.ts';
 import { observationAccess } from './report-access.ts';

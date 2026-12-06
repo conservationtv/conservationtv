@@ -154,13 +154,27 @@ async function storeSeries(device: AuthenticatedDevice, batch: Batch) {
   );
 }
 
+/**
+ * Store the batch. A reporter names the same series batch after batch, so the batch is stored at once when they all
+ * exist, as they nearly always do; only when one doesn't are they made first (`storeSeries`), and the batch stored
+ * then.
+ */
 async function storeBatch(device: AuthenticatedDevice, batch: Batch) {
   // Refuse the whole batch if any report is from the future, before anything of it is stored.
   const environment = useEnvironment();
   const now = environment.clock();
   if (batch.reports.some(report => Date.parse(report.observedAt) > now + MAX_CLOCK_SKEW_MS))
     throw new ApiFailure('invalid_report');
+  const stored = await storeReports(device, batch);
+  if (stored !== undefined) return stored;
   await storeSeries(device, batch);
+  const storedWithSeries = await storeReports(device, batch);
+  if (storedWithSeries === undefined) throw new Error('A series the batch names was not made');
+  return storedWithSeries;
+}
+
+/** Store every report in the batch in one transaction, or nothing, and undefined, if a series it names doesn't exist. */
+function storeReports(device: AuthenticatedDevice, batch: Batch) {
   return trustedTransaction(
     async () => {
       const db = useDB({ trusted: true });
@@ -175,14 +189,9 @@ async function storeBatch(device: AuthenticatedDevice, batch: Batch) {
       const events = batch.reports.filter(report => report.kind === 'event');
       const metrics = batch.reports.filter(report => report.kind === 'metric');
       const logs = batch.reports.filter(report => report.kind === 'log');
-      if (events.length > 0)
-        await db
-          .insert(observations)
-          .values(
-            events.map(report => ({ ...reported(report), type: report.payload.type, data: report.payload.data }))
-          );
+      // The points first, since they are what may not be storable yet.
       if (metrics.length > 0) {
-        // Look up every series the batch names: each exists by now (`storeSeries`), made by this batch or another.
+        // Look up every series the batch names.
         const organisationId = device.organisationId;
         const reporterId = deviceSubject(device.id);
         const series = seriesOf(device, batch);
@@ -206,13 +215,20 @@ async function storeBatch(device: AuthenticatedDevice, batch: Batch) {
             )
           );
         const ids = new Map(known.map(row => [seriesKey(row.subjectId, row), row.id]));
-        const points = metrics.map(({ subjectId, observedAt, payload }) => {
+        const points = [];
+        for (const { subjectId, observedAt, payload } of metrics) {
           const seriesId = ids.get(seriesKey(subjectId, payload));
-          if (seriesId === undefined) throw new Error(`No series for ${payload.name} about ${subjectId}`);
-          return { seriesId, organisationId, observedAt: new Date(observedAt), ...summaryOf(payload) };
-        });
+          if (seriesId === undefined) return undefined;
+          points.push({ seriesId, organisationId, observedAt: new Date(observedAt), ...summaryOf(payload) });
+        }
         await db.insert(metricPoints).values(points).onConflictDoNothing();
       }
+      if (events.length > 0)
+        await db
+          .insert(observations)
+          .values(
+            events.map(report => ({ ...reported(report), type: report.payload.type, data: report.payload.data }))
+          );
       if (logs.length > 0)
         await db.insert(logRecords).values(logs.map(report => ({ ...reported(report), ...report.payload })));
       return { accepted: batch.reports.length };
