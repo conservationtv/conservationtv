@@ -10,6 +10,7 @@ export interface ReporterHealth {
 
 export interface OrganisationHealth {
   opinions(reporterId: string, updates: OpinionUpdate[]): Promise<void>;
+  checkAlerts(): Promise<void>;
 }
 
 export interface HealthObjects {

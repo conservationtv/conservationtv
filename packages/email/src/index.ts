@@ -5,3 +5,4 @@ export {
   type OrganisationInvitationEmailProps
 } from './emails/organisation-invitation.tsx';
 export { CliSignedInEmail, type CliSignedInEmailProps } from './emails/cli-signed-in.tsx';
+export { IncidentAlertEmail, type IncidentAlertEmailProps } from './emails/incident-alert.tsx';

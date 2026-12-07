@@ -1,5 +1,5 @@
-import { and, eq } from 'drizzle-orm';
-import { agents, networks } from '../db/schema.ts';
+import { and, eq, sql } from 'drizzle-orm';
+import { agents, alertDestinations, networks } from '../db/schema.ts';
 import { useDB } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
 import { unchanged } from '../topology/transaction.ts';
@@ -64,6 +64,17 @@ export async function deleteNetwork(organisationId: string, networkId: string) {
     .where(and(eq(networks.organisationId, organisationId), eq(networks.id, networkId)))
     .returning({ id: networks.id });
   if (deleted.length === 0) throw await unchanged(networks.id, networkId);
+  // Alert destinations narrowed to it are narrowed to the rest: one narrowed to it alone then reaches nothing, and says
+  // so, until it is given another network or every network.
+  await db
+    .update(alertDestinations)
+    .set({ networkIds: sql`array_remove(${alertDestinations.networkIds}, ${networkId}::uuid)` })
+    .where(
+      and(
+        eq(alertDestinations.organisationId, organisationId),
+        sql`${networkId}::uuid = any(${alertDestinations.networkIds})`
+      )
+    );
 }
 
 /**

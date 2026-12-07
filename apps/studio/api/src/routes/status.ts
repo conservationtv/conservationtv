@@ -1,13 +1,9 @@
 import { Hono } from 'hono';
 import { describeRoute } from 'hono-openapi';
 import { z } from 'zod';
-import { organisationStatus, plannedStatus } from '../health/status.ts';
-import { agentPlans } from '../plan/duties.ts';
-import { loadFacts } from '../plan/load.ts';
-import { plan } from '../plan/plan.ts';
-import { transaction, trustedTransaction } from '../db/transaction.ts';
+import { readOrganisationStatus } from '../health/read-status.ts';
+import { transaction } from '../db/transaction.ts';
 import { requirePrincipal } from '../middleware/principal.ts';
-import { listCameras } from '../services/cameras.ts';
 import {
   invalidRequest,
   notFound,
@@ -17,7 +13,6 @@ import {
   validator,
   versionMismatch
 } from './openapi.ts';
-import { readTopology } from './topology.ts';
 
 const OrganisationParamsSchema = z.object({ id: z.uuid().describe('The organisation.') });
 export type OrganisationParams = z.output<typeof OrganisationParamsSchema>;
@@ -46,26 +41,7 @@ export default new Hono().get(
   validator('param', OrganisationParamsSchema),
   async c => {
     const { id } = c.req.valid('param');
-    const topology = await readTopology(id);
-    // Which cameras are switched off: one that is feeds nothing, and nothing probes it.
-    const cameras = await transaction(() => listCameras(id));
-    // Each show is the streams its state places, as its object composes it.
-    const shows = topology.shows.map(({ id: showId, name }) => {
-      const streams = topology.placedStreams.get(showId) ?? [];
-      return { id: showId, name, streams };
-    });
-    // Which delivery runs, who watches it and which cameras are probed is the organisation's plan (src/plan), read
-    // whole by trusted code, as an agent's is.
-    const { deliveries, probedCameraIds } = await trustedTransaction(
-      async () => {
-        const { facts } = await loadFacts(id);
-        const planned = plan(facts);
-        return plannedStatus(planned, agentPlans(planned, facts));
-      },
-      { name: 'status.plan' }
-    );
-    const inputs = { ...topology, shows, cameras, deliveries, probedCameraIds };
-    const status = organisationStatus(inputs);
+    const { status } = await readOrganisationStatus(id, transaction);
     c.header('Cache-Control', 'no-store');
     return c.json(status, 200);
   }

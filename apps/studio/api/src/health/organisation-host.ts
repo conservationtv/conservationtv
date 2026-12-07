@@ -1,4 +1,5 @@
 import { DurableObject, tracing } from 'cloudflare:workers';
+import { checkAlerts } from '../alerts/watch.ts';
 import { workerEnvironment } from '../env/bindings.ts';
 import { useEnvironment, withEnvironment } from '../env/env.ts';
 import { syncOrganisationShows } from '../shows/pokes.ts';
@@ -11,16 +12,24 @@ import { type Changed, expire, nextExpiry, takeOpinions } from './states.ts';
 // all there is of health: the object keeps only when it next has something to do.
 //
 // Its alarm wakes when the next opinion lapses, so a reporter that stops reporting (an agent that died, and
-// everything it reported about) is noticed when it does, not when someone next reads. Whenever a state's health or
-// activity changes, or a subject goes quiet or comes back, the organisation's shows are poked (src/shows/pokes.ts),
-// since a show's cards are chosen by its streams' states.
+// everything it reported about) is noticed when it does, not when someone next reads; and when the organisation's
+// alerts are next due a check (src/alerts/watch.ts). Whenever a state's health or activity changes, or a subject goes
+// quiet or comes back, the organisation's shows are poked (src/shows/pokes.ts), since a show's cards are chosen by
+// its streams' states, and its alerts are checked a moment later, so a burst of changes is one check.
 //
 // Writing opinions and noticing lapses are taken in turn, one at a time, so states are combined in the order opinions
-// came. Poking shows, which waits on other objects, is not: it runs beside the turns, so it never holds up the
-// organisation's reports. Each runs in an environment of its own, on a connection of its own.
+// came. Poking shows and checking alerts, which wait on other objects and on destinations, are not: an alert check
+// runs from the alarm beside the turns, so a slow webhook never holds up the organisation's reports. Each runs in an
+// environment of its own, on a connection of its own.
 
+/** How soon after a change the alerts are checked: long enough for the rest of a burst to arrive. */
+const CHECK_DELAY_MS = 2_000;
 /** How soon to look for lapses again after failing to. */
 const EXPIRY_RETRY_MS = 15_000;
+/** How soon to check the alerts again after a check failed. */
+const ALERTS_RETRY_MS = 30_000;
+/** How long a running check holds the alerts' due time: a check cut off is run again after it. */
+const CHECK_LEASE_MS = 5 * 60_000;
 
 /** What the object keeps, by key. */
 const KEYS = {
@@ -29,7 +38,9 @@ const KEYS = {
   /** Up to when lapsed opinions have been noticed. */
   lookedUntil: 'lookedUntil',
   /** When the next opinion lapses, or a little after a failure to look. */
-  nextExpiry: 'nextExpiry'
+  nextExpiry: 'nextExpiry',
+  /** When the alerts are next due a check. */
+  alertsDue: 'alertsDue'
 } as const;
 
 export class OrganisationHealthHost extends DurableObject<Env> {
@@ -44,14 +55,47 @@ export class OrganisationHealthHost extends DurableObject<Env> {
     await this.inTurn(async organisationId => {
       const now = this.now();
       const changed = await takeOpinions(organisationId, reporterId, updates, now);
-      this.react(organisationId, changed);
+      await this.react(organisationId, changed, now);
       await this.dueBy(KEYS.nextExpiry, Math.min(...updates.map(update => update.opinion.expiresAt.getTime())));
     });
   }
 
-  /** The alarm: notice what has lapsed, in turn. */
+  /** Check the organisation's alerts soon: a destination changed (src/alerts/pokes.ts). */
+  async checkAlerts(): Promise<void> {
+    await this.inTurn(async () => {
+      await this.dueBy(KEYS.alertsDue, this.now().getTime() + CHECK_DELAY_MS);
+    });
+  }
+
+  /** The alarm: notice what has lapsed, in turn, then check the alerts if they are due, beside the turns. */
   async alarm(): Promise<void> {
-    await this.inTurn(organisationId => this.lookForLapses(organisationId, this.now()));
+    const lease = await this.inTurn(async organisationId => {
+      const now = this.now();
+      await this.lookForLapses(organisationId, now);
+      const due = await this.ctx.storage.get<number>(KEYS.alertsDue);
+      if (due === undefined || due > now.getTime()) return undefined;
+      const held = now.getTime() + CHECK_LEASE_MS;
+      await this.ctx.storage.put(KEYS.alertsDue, held);
+      return { organisationId, held };
+    });
+    if (lease === undefined) return;
+    const { organisationId, held } = lease;
+    const again = await this.inOwnEnvironment(async () => {
+      try {
+        return (await checkAlerts(organisationId)).again;
+      } catch (error) {
+        console.warn(JSON.stringify({ event: 'alerts_check_failed', organisationId, cause: String(error) }));
+        return useEnvironment().clock() + ALERTS_RETRY_MS;
+      }
+    });
+    await this.inTurn(async () => {
+      // Something asked for a check while this one ran: that stands, unless this one wants the next sooner.
+      const current = await this.ctx.storage.get<number>(KEYS.alertsDue);
+      const asked = current !== undefined && current !== held ? current : undefined;
+      const next = [asked, again].filter(time => time !== undefined);
+      if (next.length === 0) await this.ctx.storage.delete(KEYS.alertsDue);
+      else await this.ctx.storage.put(KEYS.alertsDue, Math.min(...next));
+    });
   }
 
   /** Notice the opinions that lapsed since last looked, act on what that changed, and find when the next one does. */
@@ -60,7 +104,7 @@ export class OrganisationHealthHost extends DurableObject<Env> {
     try {
       const changed = await expire(organisationId, new Date(since), now);
       await this.ctx.storage.put(KEYS.lookedUntil, now.getTime());
-      this.react(organisationId, changed);
+      await this.react(organisationId, changed, now);
       const next = await nextExpiry(organisationId, now);
       if (next === undefined) await this.ctx.storage.delete(KEYS.nextExpiry);
       else await this.ctx.storage.put(KEYS.nextExpiry, next);
@@ -71,10 +115,11 @@ export class OrganisationHealthHost extends DurableObject<Env> {
     }
   }
 
-  /** What follows a change: the shows poked. */
-  private react(organisationId: string, changed: Changed) {
+  /** What follows a change: the shows poked, and the alerts checked soon. */
+  private async react(organisationId: string, changed: Changed, now: Date) {
     if (!changed.transitioned && !changed.freshness) return;
     this.pokeShows(organisationId);
+    await this.dueBy(KEYS.alertsDue, now.getTime() + CHECK_DELAY_MS);
   }
 
   /** Sync the organisation's shows beside the turns; while they are being synced, once more after. */
@@ -107,11 +152,12 @@ export class OrganisationHealthHost extends DurableObject<Env> {
     if (current === undefined || current > due) await this.ctx.storage.put(key, due);
   }
 
-  /** Set the alarm for the next lapse; none when nothing is due to lapse. */
+  /** Set the alarm for the next lapse or alerts check, whichever is sooner; none when neither is due. */
   private async schedule() {
-    const next = await this.ctx.storage.get<number>(KEYS.nextExpiry);
-    if (next === undefined) await this.ctx.storage.deleteAlarm();
-    else await this.ctx.storage.setAlarm(next);
+    const times = await this.ctx.storage.get<number>([KEYS.nextExpiry, KEYS.alertsDue]);
+    const next = [...times.values()].filter(time => time !== undefined);
+    if (next.length === 0) await this.ctx.storage.deleteAlarm();
+    else await this.ctx.storage.setAlarm(Math.min(...next));
   }
 
   /** An environment of the object's own, with its own connection, for one piece of work. */
