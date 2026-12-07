@@ -248,7 +248,7 @@ describe('what stops a leg', () => {
     ]);
   });
 
-  it('a copy, or a pinned device, at a gateway that takes publishers only', () => {
+  it('a pinned device at a gateway that takes publishers only, where a copy has a place', () => {
     const topology = facts({
       streams: [
         publisherStream('phone', [
@@ -259,7 +259,8 @@ describe('what stops a leg', () => {
       ]
     });
     const refused = forbids('gateway_takes_publishers_only', relay.id);
-    expect(legOf(topology, 'copy').reasons).toEqual([refused]);
+    // A copy is sent on by the agent holding what it copies, as to any gateway.
+    expect(legOf(topology, 'copy').runs).toBe(true);
     // The second there is also refused the place the first has.
     expect(legOf(topology, 'pinned').reasons).toEqual([forbids('gateway_holds_another', relay.id), refused]);
   });

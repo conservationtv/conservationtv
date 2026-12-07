@@ -117,30 +117,50 @@ export function gatewayInputOf(gateway: ListedGateway): GatewayInput {
 
 /** One of what a relay's dashboard gives, as its form asks for it. */
 interface RelayField {
-  name: Exclude<keyof RelayGatewayInput, 'name'>;
+  name: Exclude<keyof RelayGatewayInput, 'name' | 'protocol'>;
   label: string;
   placeholder: string;
 }
 
-/** What a relay's dashboard gives, in the order its form asks for them: where it is published to, then read from. */
+/**
+ * What a relay's dashboard gives, in the order its form asks for them: a pair by protocol, each where it is published
+ * to and then where that is read, as a relay is read by the protocol it is published by; then its stats URL.
+ */
 export const RELAY_FIELDS = [
   { name: 'srtla', label: 'SRTLA', placeholder: 'srtla://…:4002?streamid=…' },
   { name: 'srt', label: 'SRT', placeholder: 'srt://…' },
-  { name: 'rist', label: 'RIST', placeholder: 'rist://…' },
+  { name: 'srtRead', label: 'SRT playback URL', placeholder: 'srt://…:4000?streamid=…' },
   { name: 'rtmpServer', label: 'RTMP server', placeholder: 'rtmp://…' },
   { name: 'rtmpStreamKey', label: 'RTMP stream key', placeholder: '' },
-  { name: 'playback', label: 'OBS playback URL', placeholder: 'srt://…:4000?streamid=…' },
+  { name: 'rtmpRead', label: 'RTMP playback URL', placeholder: 'rtmp://…' },
   { name: 'stats', label: 'NOALBS stats URL', placeholder: 'https://…' }
 ] as const satisfies readonly RelayField[];
+
+/** The pairs a relay can be used by, as its form offers them. */
+export const RELAY_PROTOCOLS = [
+  { protocol: 'srt', label: 'SRT (published by SRT or SRTLA)' },
+  { protocol: 'rtmp', label: 'RTMP' }
+] as const;
 
 /** A relay's form, before anything is copied into it: its credentials are never read back, so editing starts here too. */
 export const EMPTY_RELAY: RelayGatewayInput = {
   name: '',
+  protocol: 'srt',
   srtla: '',
   srt: '',
-  rist: '',
+  srtRead: '',
   rtmpServer: '',
   rtmpStreamKey: '',
-  playback: '',
+  rtmpRead: '',
   stats: ''
 };
+
+/** What a relay's settings say: the pair it is used by. */
+const RelaySettingsSchema = z.object({ protocol: z.enum(['srt', 'rtmp']) });
+type RelaySettings = z.output<typeof RelaySettingsSchema>;
+
+/** The pair a relay is used by, as its settings say: SRT's for one registered before it said. */
+export function relayProtocolOf(gateway: ListedGateway): RelaySettings['protocol'] {
+  const parsed = RelaySettingsSchema.safeParse(gateway.settings);
+  return parsed.success ? parsed.data.protocol : 'srt';
+}

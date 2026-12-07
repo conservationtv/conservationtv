@@ -173,12 +173,14 @@ const RailPins: FC<RailPinsProps> = ({ editing, onEditingChange }) => {
   const doneButton = useRef<HTMLButtonElement>(null);
   const opened = useRef(editing);
   // The button pressed goes as the rail opens or closes: focus moves to the one that takes its place, for a keyboard
-  // to stay in the rail. Not on first showing, when nothing has been pressed.
+  // to stay in the rail. Not on first showing, when nothing has been pressed. Without scrolling to it: the cross is
+  // past the narrow rail's edge until it has opened, and the rail, though it hides what runs over, would be scrolled
+  // sideways to show it, taking the pin off its left edge for as long as it took to widen.
   useEffect(() => {
     if (opened.current === editing) return;
     opened.current = editing;
     const next = editing ? doneButton.current : openButton.current;
-    next?.focus();
+    next?.focus({ preventScroll: true });
   }, [editing]);
   if (pinsQuery.data.length === 0 && !editing) return null;
   return (

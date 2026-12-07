@@ -466,7 +466,8 @@ export const SignalMapGateways: FC = () => {
     <SignalRails>
       {system.gateways.map((gateway, index) => (
         // The first is always there, and only fades up with the page; any other makes room for itself.
-        <SignalRail key={gateway.id} id={gateway.id} gather="left" permanent={index === 0}>
+        // Each meets its links a step lower than the one before, so those of two rails aren't drawn through each other.
+        <SignalRail key={gateway.id} id={gateway.id} gather="left" step={index} permanent={index === 0}>
           <MapGatewayHead gateway={gateway} />
         </SignalRail>
       ))}

@@ -29,7 +29,7 @@ function portOf(element: HTMLElement): DOMRect {
 }
 
 /** One link's route, from where its ends (and anything it runs through) are on the page; none, if an end isn't. */
-function routeOf(link: SignalLink, anchors: Map<string, HTMLElement>, origin: DOMRect): RoutedLink[] {
+function routeOf(link: SignalLink, anchors: Map<string, HTMLElement>, origin: DOMRect, rails: DOMRect[]): RoutedLink[] {
   const from = anchors.get(link.from);
   const to = anchors.get(link.to);
   if (!from || !to) return [];
@@ -47,7 +47,8 @@ function routeOf(link: SignalLink, anchors: Map<string, HTMLElement>, origin: DO
     lifted: element.dataset.lifted !== undefined
   }));
   const gather = link.curved ? 'both' : gatherOf(rail.element);
-  return [routeAlongRail({ link, from: fromBox, to: toBox, waypoints, origin, gather })];
+  const step = Number(rail.element.dataset.step ?? 0);
+  return [routeAlongRail({ link, from: fromBox, to: toBox, waypoints, origin, gather, step, rails })];
 }
 
 /**
@@ -65,7 +66,11 @@ export function useLinkRoutes(links: SignalLink[]): RoutedLink[] {
     let drawn: string | null = null;
     const measure = () => {
       const origin = element.getBoundingClientRect();
-      const next = links.flatMap(link => routeOf(link, anchors, origin));
+      // The rails are the anchors that say which step they are (SignalRail).
+      const rails = [...anchors.values()]
+        .filter(anchor => anchor.dataset.step !== undefined)
+        .map(anchor => anchor.getBoundingClientRect());
+      const next = links.flatMap(link => routeOf(link, anchors, origin, rails));
       // Measured every frame while following, so nothing is set unless something moved.
       const signature = `${String(origin.width)}x${String(origin.height)} ${next.map(route => route.path).join(' ')}`;
       if (signature === drawn) return;

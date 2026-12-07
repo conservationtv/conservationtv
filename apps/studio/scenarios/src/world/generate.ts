@@ -613,7 +613,8 @@ function addRelay(build: Build, index: number): GatewayRow {
     name: index === 0 ? 'Backpack relay' : `Backpack relay ${index + 1}`,
     kind: 'irlrelays',
     networkId: null,
-    settings: {},
+    // Used by its SRT pair, as a backpack's bonded encoder publishes by SRTLA.
+    settings: { protocol: 'srt' },
     createdAt: created.toISOString(),
     tls: null
   };
