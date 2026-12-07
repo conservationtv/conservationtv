@@ -32,8 +32,8 @@ import { syncedShow } from './lineup.ts';
 //
 // What syncs it: pokes, once whatever changed has committed (src/shows/pokes.ts); the first time it is followed since
 // it started, which is after every deployment, so a composition from older code is brought up to date before anyone
-// is sent it; and its own alarm, a minute on while anyone follows it, which is the backstop for a missed poke and the
-// only way a subject that stopped reporting is noticed, since going stale writes nothing. The object builds its own
+// is sent it; and its own alarm, a minute on while anyone follows it, which is the backstop for a missed poke,
+// including the one the organisation's health object sends when a subject goes quiet. The object builds its own
 // environment from the Worker's bindings for each sync (src/env/bindings.ts), and closes it after. A sync that finds
 // the show gone closes every socket and forgets the show, so its object answers 404 from then on.
 //
