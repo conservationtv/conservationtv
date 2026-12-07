@@ -9,8 +9,8 @@ import { SettingsTab, SettingsTabs } from '@/components/settings/settings-tabs';
 export const meta: Route.MetaFunction = () => [{ title: 'Organisation settings · conservation.tv studio' }];
 
 /**
- * The organisation's own settings, under one title and a line of tabs: General, Members and Roles. Each tab is a page
- * of its own, rendered below the tabs; the title and tabs stay while a tab's data loads.
+ * The organisation's own settings, under one title and a line of tabs: General, Members, Roles and Alerts. Each tab is
+ * a page of its own, rendered below the tabs; the title and tabs stay while a tab's data loads.
  */
 const SettingsLayoutRoute: FC = () => {
   return (
@@ -19,13 +19,16 @@ const SettingsLayoutRoute: FC = () => {
       <PageHeader>
         <PageHeading>
           <PageTitle>Organisation settings</PageTitle>
-          <PageDescription>The organisation itself, the people in it, and what each of them may do.</PageDescription>
+          <PageDescription>
+            The organisation itself, the people in it, what each of them may do, and who hears when something fails.
+          </PageDescription>
         </PageHeading>
       </PageHeader>
       <SettingsTabs>
         <SettingsTab to="">General</SettingsTab>
         <SettingsTab to="members">Members</SettingsTab>
         <SettingsTab to="roles">Roles</SettingsTab>
+        <SettingsTab to="alerts">Alerts</SettingsTab>
       </SettingsTabs>
       <Suspense fallback={<PageLoading />}>
         <Outlet />

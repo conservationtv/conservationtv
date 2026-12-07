@@ -876,6 +876,47 @@ export type Status = {
     }>;
 };
 
+export type Destination = {
+    target: {
+        kind: 'webhook';
+        url: string;
+        signingSecret: string;
+    } | {
+        kind: 'discord';
+        url: string;
+    } | {
+        kind: 'email';
+        recipients: Array<string>;
+    } | null;
+    id: string;
+    kind: 'email' | 'webhook' | 'discord';
+    name: string;
+    enabled: boolean;
+    networkIds: Array<string> | null;
+    lastDeliveredAt: string | null;
+    lastError: string | null;
+    createdAt: string;
+};
+
+export type Incident = {
+    incidents: Array<{
+        id: string;
+        subjectId: string;
+        kind: string;
+        name: string;
+        networkId: string | null;
+        state: 'pending' | 'open' | 'resolved';
+        reasons: Array<string>;
+        affects: Array<{
+            kind: 'output' | 'stream' | 'show' | 'channel';
+            id: string;
+            name: string;
+        }>;
+        openedAt: string | null;
+        resolvedAt: string | null;
+    }>;
+};
+
 export type Show = {
     lineup: Array<{
         streamId: string;
@@ -6417,6 +6458,440 @@ export type GetOrganisationsByIdStatusResponses = {
 };
 
 export type GetOrganisationsByIdStatusResponse = GetOrganisationsByIdStatusResponses[keyof GetOrganisationsByIdStatusResponses];
+
+export type GetOrganisationsByIdAlertsDestinationsData = {
+    body?: never;
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/alerts/destinations';
+};
+
+export type GetOrganisationsByIdAlertsDestinationsErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type GetOrganisationsByIdAlertsDestinationsError = GetOrganisationsByIdAlertsDestinationsErrors[keyof GetOrganisationsByIdAlertsDestinationsErrors];
+
+export type GetOrganisationsByIdAlertsDestinationsResponses = {
+    /**
+     * The destinations, oldest first
+     */
+    200: {
+        destinations: Array<{
+            id: string;
+            kind: 'email' | 'webhook' | 'discord';
+            name: string;
+            enabled: boolean;
+            networkIds: Array<string> | null;
+            lastDeliveredAt: string | null;
+            lastError: string | null;
+            createdAt: string;
+        }>;
+    };
+};
+
+export type GetOrganisationsByIdAlertsDestinationsResponse = GetOrganisationsByIdAlertsDestinationsResponses[keyof GetOrganisationsByIdAlertsDestinationsResponses];
+
+export type PostOrganisationsByIdAlertsDestinationsData = {
+    body: {
+        /**
+         * What the destination is called in the studio.
+         */
+        name: string;
+        /**
+         * Whether alerts are sent to it. On by default.
+         */
+        enabled?: boolean;
+        /**
+         * Only incidents about something on one of these networks: a device on it, a delivery from it, an output whose agent is on it. Null for every incident, wherever it is; an incident about something on no network (a channel, a camera on the internet) reaches only destinations with null.
+         */
+        networkIds?: Array<string> | null;
+        /**
+         * Where it reaches, by its kind: a `webhook`'s https `url` (its signing secret is made by the API, and returned), a `discord` channel's webhook `url`, or `email` `recipients`.
+         */
+        target: {
+            kind: 'webhook';
+            /**
+             * An https URL on a public domain name.
+             */
+            url: string;
+        } | {
+            kind: 'discord';
+            /**
+             * The channel's webhook URL, from its Integrations settings in Discord.
+             */
+            url: string;
+        } | {
+            kind: 'email';
+            /**
+             * The addresses alerts are sent to: at most 10.
+             */
+            recipients: Array<string>;
+        };
+    };
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/alerts/destinations';
+};
+
+export type PostOrganisationsByIdAlertsDestinationsErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource is visible, but this account may not do this to it
+     */
+    403: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * A referenced resource does not exist, is not visible to this account, or belongs to another organisation
+     */
+    422: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type PostOrganisationsByIdAlertsDestinationsError = PostOrganisationsByIdAlertsDestinationsErrors[keyof PostOrganisationsByIdAlertsDestinationsErrors];
+
+export type PostOrganisationsByIdAlertsDestinationsResponses = {
+    /**
+     * The new destination
+     */
+    201: Destination;
+};
+
+export type PostOrganisationsByIdAlertsDestinationsResponse = PostOrganisationsByIdAlertsDestinationsResponses[keyof PostOrganisationsByIdAlertsDestinationsResponses];
+
+export type DeleteOrganisationsByIdAlertsDestinationsByDestinationIdData = {
+    body?: never;
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+        /**
+         * The alert destination.
+         */
+        destinationId: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/alerts/destinations/{destinationId}';
+};
+
+export type DeleteOrganisationsByIdAlertsDestinationsByDestinationIdErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource is visible, but this account may not do this to it
+     */
+    403: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type DeleteOrganisationsByIdAlertsDestinationsByDestinationIdError = DeleteOrganisationsByIdAlertsDestinationsByDestinationIdErrors[keyof DeleteOrganisationsByIdAlertsDestinationsByDestinationIdErrors];
+
+export type DeleteOrganisationsByIdAlertsDestinationsByDestinationIdResponses = {
+    /**
+     * Removed
+     */
+    204: void;
+};
+
+export type DeleteOrganisationsByIdAlertsDestinationsByDestinationIdResponse = DeleteOrganisationsByIdAlertsDestinationsByDestinationIdResponses[keyof DeleteOrganisationsByIdAlertsDestinationsByDestinationIdResponses];
+
+export type GetOrganisationsByIdAlertsDestinationsByDestinationIdData = {
+    body?: never;
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+        /**
+         * The alert destination.
+         */
+        destinationId: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/alerts/destinations/{destinationId}';
+};
+
+export type GetOrganisationsByIdAlertsDestinationsByDestinationIdErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type GetOrganisationsByIdAlertsDestinationsByDestinationIdError = GetOrganisationsByIdAlertsDestinationsByDestinationIdErrors[keyof GetOrganisationsByIdAlertsDestinationsByDestinationIdErrors];
+
+export type GetOrganisationsByIdAlertsDestinationsByDestinationIdResponses = {
+    /**
+     * The destination
+     */
+    200: Destination;
+};
+
+export type GetOrganisationsByIdAlertsDestinationsByDestinationIdResponse = GetOrganisationsByIdAlertsDestinationsByDestinationIdResponses[keyof GetOrganisationsByIdAlertsDestinationsByDestinationIdResponses];
+
+export type PatchOrganisationsByIdAlertsDestinationsByDestinationIdData = {
+    body: {
+        /**
+         * What the destination is called in the studio.
+         */
+        name?: string;
+        enabled?: boolean;
+        /**
+         * Only incidents about something on one of these networks: a device on it, a delivery from it, an output whose agent is on it. Null for every incident, wherever it is; an incident about something on no network (a channel, a camera on the internet) reaches only destinations with null.
+         */
+        networkIds?: Array<string> | null;
+        /**
+         * Where it reaches now: of the kind it was made as. A webhook keeps its signing secret.
+         */
+        target?: {
+            kind: 'webhook';
+            /**
+             * An https URL on a public domain name.
+             */
+            url: string;
+        } | {
+            kind: 'discord';
+            /**
+             * The channel's webhook URL, from its Integrations settings in Discord.
+             */
+            url: string;
+        } | {
+            kind: 'email';
+            /**
+             * The addresses alerts are sent to: at most 10.
+             */
+            recipients: Array<string>;
+        };
+    };
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+        /**
+         * The alert destination.
+         */
+        destinationId: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/alerts/destinations/{destinationId}';
+};
+
+export type PatchOrganisationsByIdAlertsDestinationsByDestinationIdErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource is visible, but this account may not do this to it
+     */
+    403: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * A referenced resource does not exist, is not visible to this account, or belongs to another organisation
+     */
+    422: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type PatchOrganisationsByIdAlertsDestinationsByDestinationIdError = PatchOrganisationsByIdAlertsDestinationsByDestinationIdErrors[keyof PatchOrganisationsByIdAlertsDestinationsByDestinationIdErrors];
+
+export type PatchOrganisationsByIdAlertsDestinationsByDestinationIdResponses = {
+    /**
+     * The updated destination
+     */
+    200: Destination;
+};
+
+export type PatchOrganisationsByIdAlertsDestinationsByDestinationIdResponse = PatchOrganisationsByIdAlertsDestinationsByDestinationIdResponses[keyof PatchOrganisationsByIdAlertsDestinationsByDestinationIdResponses];
+
+export type PostOrganisationsByIdAlertsDestinationsByDestinationIdTestData = {
+    body?: never;
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+        /**
+         * The alert destination.
+         */
+        destinationId: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/alerts/destinations/{destinationId}/test';
+};
+
+export type PostOrganisationsByIdAlertsDestinationsByDestinationIdTestErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource is visible, but this account may not do this to it
+     */
+    403: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type PostOrganisationsByIdAlertsDestinationsByDestinationIdTestError = PostOrganisationsByIdAlertsDestinationsByDestinationIdTestErrors[keyof PostOrganisationsByIdAlertsDestinationsByDestinationIdTestErrors];
+
+export type PostOrganisationsByIdAlertsDestinationsByDestinationIdTestResponses = {
+    /**
+     * Whether it was delivered
+     */
+    200: {
+        delivered: true;
+        error: null;
+    } | {
+        delivered: false;
+        error: string;
+    };
+};
+
+export type PostOrganisationsByIdAlertsDestinationsByDestinationIdTestResponse = PostOrganisationsByIdAlertsDestinationsByDestinationIdTestResponses[keyof PostOrganisationsByIdAlertsDestinationsByDestinationIdTestResponses];
+
+export type GetOrganisationsByIdAlertsIncidentsData = {
+    body?: never;
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/alerts/incidents';
+};
+
+export type GetOrganisationsByIdAlertsIncidentsErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type GetOrganisationsByIdAlertsIncidentsError = GetOrganisationsByIdAlertsIncidentsErrors[keyof GetOrganisationsByIdAlertsIncidentsErrors];
+
+export type GetOrganisationsByIdAlertsIncidentsResponses = {
+    /**
+     * The incidents
+     */
+    200: Incident;
+};
+
+export type GetOrganisationsByIdAlertsIncidentsResponse = GetOrganisationsByIdAlertsIncidentsResponses[keyof GetOrganisationsByIdAlertsIncidentsResponses];
 
 export type GetOrganisationsByIdShowsData = {
     body?: never;

@@ -1179,6 +1179,64 @@ export const StatusSchema = z.object({
     }))
 });
 
+export const DestinationSchema = z.object({
+    target: z.union([
+        z.object({
+            kind: z.literal('webhook'),
+            url: z.string(),
+            signingSecret: z.string()
+        }),
+        z.object({
+            kind: z.literal('discord'),
+            url: z.string()
+        }),
+        z.object({
+            kind: z.literal('email'),
+            recipients: z.array(z.string())
+        })
+    ]).nullable(),
+    id: z.string(),
+    kind: z.enum([
+        'email',
+        'webhook',
+        'discord'
+    ]),
+    name: z.string(),
+    enabled: z.boolean(),
+    networkIds: z.array(z.string()).nullable(),
+    lastDeliveredAt: z.string().nullable(),
+    lastError: z.string().nullable(),
+    createdAt: z.string()
+});
+
+export const IncidentSchema = z.object({
+    incidents: z.array(z.object({
+        id: z.string(),
+        subjectId: z.string(),
+        kind: z.string(),
+        name: z.string(),
+        networkId: z.string().nullable(),
+        state: z.enum([
+            'pending',
+            'open',
+            'resolved'
+        ]),
+        reasons: z.array(z.string()),
+        affects: z.array(z.object({
+            kind: z.enum([
+                'output',
+                'stream',
+                'show',
+                'channel'
+            ]),
+            id: z.string(),
+            name: z.string()
+        })),
+        openedAt: z.string().nullable(),
+        resolvedAt: z.string().nullable()
+    }))
+});
+
 export const ShowSchema = z.object({
     lineup: z.array(z.object({
         streamId: z.string(),
@@ -3615,6 +3673,181 @@ export const GetOrganisationsByIdStatusPathSchema = z.object({
  * The status
  */
 export const GetOrganisationsByIdStatusResponseSchema = StatusSchema;
+
+export const GetOrganisationsByIdAlertsDestinationsPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    })
+});
+
+/**
+ * The destinations, oldest first
+ */
+export const GetOrganisationsByIdAlertsDestinationsResponseSchema = z.object({
+    destinations: z.array(z.object({
+        id: z.string(),
+        kind: z.enum([
+            'email',
+            'webhook',
+            'discord'
+        ]),
+        name: z.string(),
+        enabled: z.boolean(),
+        networkIds: z.array(z.string()).nullable(),
+        lastDeliveredAt: z.string().nullable(),
+        lastError: z.string().nullable(),
+        createdAt: z.string()
+    }))
+}).register(z.globalRegistry, {
+    description: 'The destinations, oldest first'
+});
+
+export const PostOrganisationsByIdAlertsDestinationsBodySchema = z.object({
+    name: z.string().min(1).max(120).register(z.globalRegistry, {
+        description: 'What the destination is called in the studio.'
+    }),
+    enabled: z.boolean().register(z.globalRegistry, {
+        description: 'Whether alerts are sent to it. On by default.'
+    }).optional().default(true),
+    networkIds: z.array(z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)).max(50).nullish().default(null),
+    target: z.union([
+        z.object({
+            kind: z.literal('webhook'),
+            url: z.url().max(2048).register(z.globalRegistry, {
+                description: 'An https URL on a public domain name.'
+            })
+        }),
+        z.object({
+            kind: z.literal('discord'),
+            url: z.string().regex(/^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/).register(z.globalRegistry, {
+                description: 'The channel\'s webhook URL, from its Integrations settings in Discord.'
+            })
+        }),
+        z.object({
+            kind: z.literal('email'),
+            recipients: z.array(z.email().max(254).regex(/^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/)).min(1).max(10).register(z.globalRegistry, {
+                description: 'The addresses alerts are sent to: at most 10.'
+            })
+        })
+    ])
+});
+
+export const PostOrganisationsByIdAlertsDestinationsPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    })
+});
+
+/**
+ * The new destination
+ */
+export const PostOrganisationsByIdAlertsDestinationsResponseSchema = DestinationSchema;
+
+export const DeleteOrganisationsByIdAlertsDestinationsByDestinationIdPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    }),
+    destinationId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The alert destination.'
+    })
+});
+
+/**
+ * Removed
+ */
+export const DeleteOrganisationsByIdAlertsDestinationsByDestinationIdResponseSchema = z.void().register(z.globalRegistry, {
+    description: 'Removed'
+});
+
+export const GetOrganisationsByIdAlertsDestinationsByDestinationIdPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    }),
+    destinationId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The alert destination.'
+    })
+});
+
+/**
+ * The destination
+ */
+export const GetOrganisationsByIdAlertsDestinationsByDestinationIdResponseSchema = DestinationSchema;
+
+export const PatchOrganisationsByIdAlertsDestinationsByDestinationIdBodySchema = z.object({
+    name: z.string().min(1).max(120).register(z.globalRegistry, {
+        description: 'What the destination is called in the studio.'
+    }).optional(),
+    enabled: z.boolean().optional(),
+    networkIds: z.array(z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)).max(50).nullish(),
+    target: z.union([
+        z.object({
+            kind: z.literal('webhook'),
+            url: z.url().max(2048).register(z.globalRegistry, {
+                description: 'An https URL on a public domain name.'
+            })
+        }),
+        z.object({
+            kind: z.literal('discord'),
+            url: z.string().regex(/^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/).register(z.globalRegistry, {
+                description: 'The channel\'s webhook URL, from its Integrations settings in Discord.'
+            })
+        }),
+        z.object({
+            kind: z.literal('email'),
+            recipients: z.array(z.email().max(254).regex(/^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/)).min(1).max(10).register(z.globalRegistry, {
+                description: 'The addresses alerts are sent to: at most 10.'
+            })
+        })
+    ]).optional()
+});
+
+export const PatchOrganisationsByIdAlertsDestinationsByDestinationIdPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    }),
+    destinationId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The alert destination.'
+    })
+});
+
+/**
+ * The updated destination
+ */
+export const PatchOrganisationsByIdAlertsDestinationsByDestinationIdResponseSchema = DestinationSchema;
+
+export const PostOrganisationsByIdAlertsDestinationsByDestinationIdTestPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    }),
+    destinationId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The alert destination.'
+    })
+});
+
+/**
+ * Whether it was delivered
+ */
+export const PostOrganisationsByIdAlertsDestinationsByDestinationIdTestResponseSchema = z.union([
+    z.object({
+        delivered: z.literal(true),
+        error: z.null()
+    }),
+    z.object({
+        delivered: z.literal(false),
+        error: z.string()
+    })
+]);
+
+export const GetOrganisationsByIdAlertsIncidentsPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    })
+});
+
+/**
+ * The incidents
+ */
+export const GetOrganisationsByIdAlertsIncidentsResponseSchema = IncidentSchema;
 
 export const GetOrganisationsByIdShowsPathSchema = z.object({
     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {

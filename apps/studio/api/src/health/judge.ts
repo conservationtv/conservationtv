@@ -46,7 +46,7 @@ export interface JudgedBatch {
 
 /**
  * How long what the topology expects of a subject is taken as read: a change to it (a camera switched off) is judged
- * by within this.
+ * by within this, well inside the minute an incident waits before it opens (src/alerts/incidents.ts).
  */
 const CONTEXTS_HELD_MS = 30_000;
 

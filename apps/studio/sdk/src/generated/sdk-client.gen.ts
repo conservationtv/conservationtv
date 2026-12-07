@@ -20,6 +20,13 @@ import type { AgentDeleteV1Input, AgentDeleteV1Output } from '../versions/organi
 import type { AgentGetV1Input, AgentGetV1Output } from '../versions/organisations.agents.get-v1/flat-params.gen.js';
 import type { AgentListV1Input, AgentListV1Output } from '../versions/organisations.agents.list-v1/flat-params.gen.js';
 import type { AgentUpdateV1Input, AgentUpdateV1Output } from '../versions/organisations.agents.update-v1/flat-params.gen.js';
+import type { DestinationCreateV1Input, DestinationCreateV1Output } from '../versions/organisations.alerts.destinations.create-v1/flat-params.gen.js';
+import type { DestinationDeleteV1Input, DestinationDeleteV1Output } from '../versions/organisations.alerts.destinations.delete-v1/flat-params.gen.js';
+import type { DestinationGetV1Input, DestinationGetV1Output } from '../versions/organisations.alerts.destinations.get-v1/flat-params.gen.js';
+import type { DestinationListV1Input, DestinationListV1Output } from '../versions/organisations.alerts.destinations.list-v1/flat-params.gen.js';
+import type { DestinationTestV1Input, DestinationTestV1Output } from '../versions/organisations.alerts.destinations.test-v1/flat-params.gen.js';
+import type { DestinationUpdateV1Input, DestinationUpdateV1Output } from '../versions/organisations.alerts.destinations.update-v1/flat-params.gen.js';
+import type { IncidentListV1Input, IncidentListV1Output } from '../versions/organisations.alerts.incidents.list-v1/flat-params.gen.js';
 import type { BrowserEnsureV1Input, BrowserEnsureV1Output } from '../versions/organisations.browser.ensure-v1/flat-params.gen.js';
 import type { ControlConnectV1Input, ControlConnectV1Output } from '../versions/organisations.cameras.control.connect-v1/flat-params.gen.js';
 import type { CameraCreateV1Input, CameraCreateV1Output } from '../versions/organisations.cameras.create-v1/flat-params.gen.js';
@@ -1152,6 +1159,60 @@ export class Client extends ClientCore {
                     url: '/organisations/{id}/status',
                     fields: [{ in: 'path', key: 'id' }]
                 }) })
+        },
+        alerts: {
+            destinations: {
+                list: this.versioned('organisations.alerts.destinations.list', { v1: operation<DestinationListV1Output, DestinationListV1Input>({
+                        method: 'GET',
+                        url: '/organisations/{id}/alerts/destinations',
+                        fields: [{ in: 'path', key: 'id' }]
+                    }) }),
+                create: this.versioned('organisations.alerts.destinations.create', { v1: operation<DestinationCreateV1Output, DestinationCreateV1Input>({
+                        method: 'POST',
+                        url: '/organisations/{id}/alerts/destinations',
+                        fields: [
+                            { in: 'path', key: 'id' },
+                            { in: 'body', key: 'name' },
+                            { in: 'body', key: 'enabled' },
+                            { in: 'body', key: 'networkIds' },
+                            { in: 'body', key: 'target' }
+                        ]
+                    }) }),
+                get: this.versioned('organisations.alerts.destinations.get', { v1: operation<DestinationGetV1Output, DestinationGetV1Input>({
+                        method: 'GET',
+                        url: '/organisations/{id}/alerts/destinations/{destinationId}',
+                        fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'destinationId' }]
+                    }) }),
+                update: this.versioned('organisations.alerts.destinations.update', { v1: operation<DestinationUpdateV1Output, DestinationUpdateV1Input>({
+                        method: 'PATCH',
+                        url: '/organisations/{id}/alerts/destinations/{destinationId}',
+                        fields: [
+                            { in: 'path', key: 'id' },
+                            { in: 'path', key: 'destinationId' },
+                            { in: 'body', key: 'name' },
+                            { in: 'body', key: 'enabled' },
+                            { in: 'body', key: 'networkIds' },
+                            { in: 'body', key: 'target' }
+                        ]
+                    }) }),
+                delete: this.versioned('organisations.alerts.destinations.delete', { v1: operation<DestinationDeleteV1Output, DestinationDeleteV1Input>({
+                        method: 'DELETE',
+                        url: '/organisations/{id}/alerts/destinations/{destinationId}',
+                        fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'destinationId' }]
+                    }) }),
+                test: this.versioned('organisations.alerts.destinations.test', { v1: operation<DestinationTestV1Output, DestinationTestV1Input>({
+                        method: 'POST',
+                        url: '/organisations/{id}/alerts/destinations/{destinationId}/test',
+                        fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'destinationId' }]
+                    }) })
+            },
+            incidents: {
+                list: this.versioned('organisations.alerts.incidents.list', { v1: operation<IncidentListV1Output, IncidentListV1Input>({
+                        method: 'GET',
+                        url: '/organisations/{id}/alerts/incidents',
+                        fields: [{ in: 'path', key: 'id' }]
+                    }) })
+            }
         },
         outputs: {
             list: this.versioned('organisations.outputs.list', { v1: operation<OutputListV1Output, OutputListV1Input>({

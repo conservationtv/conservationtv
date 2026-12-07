@@ -64,7 +64,8 @@ export default [
         route('settings', './routes/settings-layout.tsx', [
           index('./routes/settings-general.tsx'),
           route('members', './routes/settings-members.tsx', [route('invite', './routes/settings-members-invite.tsx')]),
-          route('roles', './routes/settings-roles.tsx')
+          route('roles', './routes/settings-roles.tsx'),
+          route('alerts', './routes/settings-alerts.tsx', [route('new', './routes/settings-alerts-new.tsx')])
         ])
       ])
     ]),

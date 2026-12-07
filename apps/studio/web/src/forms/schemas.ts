@@ -627,3 +627,85 @@ export const StandardChatCommandSettingsSchema = z.object({
 });
 export type StandardChatCommandSettings = z.output<typeof StandardChatCommandSettingsSchema>;
 export type StandardChatCommandSettingsInput = z.input<typeof StandardChatCommandSettingsSchema>;
+
+/** The kinds of place an organisation's alerts can go. */
+export const ALERT_DESTINATION_KINDS = ['webhook', 'discord', 'email'] as const;
+
+/** How many addresses an email destination may send to, as the API allows. */
+const MAX_ALERT_RECIPIENTS = 10;
+
+/** A Discord channel's webhook URL, as Discord copies it. */
+const DISCORD_WEBHOOK_URL = /^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/u;
+
+/** Email addresses typed in one field, separated by commas, semicolons or spaces. */
+function recipientsOf(text: string): string[] {
+  return text.split(/[\s,;]+/u).filter(address => address.length > 0);
+}
+
+/** A field's problem, by the field. */
+interface FieldProblem {
+  path: [string];
+  message: string;
+}
+
+/** What is wrong with where a destination reaches, if anything, by its kind: a URL for a webhook or Discord, else addresses. */
+function targetProblemOf(
+  kind: (typeof ALERT_DESTINATION_KINDS)[number],
+  url: string,
+  recipientsText: string
+): FieldProblem | undefined {
+  if (kind === 'webhook')
+    return /^https:\/\/[^\s/]+\.[^\s/]+(?:\/\S*)?$/u.test(url)
+      ? undefined
+      : { path: ['url'], message: 'Enter an https:// URL on a public domain name.' };
+  if (kind === 'discord')
+    return DISCORD_WEBHOOK_URL.test(url)
+      ? undefined
+      : { path: ['url'], message: 'Enter the channel’s webhook URL: https://discord.com/api/webhooks/…' };
+  return recipientsProblemOf(recipientsOf(recipientsText));
+}
+
+/** What is wrong with an email destination's addresses, if anything: none, too many, or one that isn't one. */
+function recipientsProblemOf(recipients: readonly string[]): FieldProblem | undefined {
+  if (recipients.length === 0) return { path: ['recipients'], message: 'Enter an email address.' };
+  if (recipients.length > MAX_ALERT_RECIPIENTS)
+    return { path: ['recipients'], message: `Use ${MAX_ALERT_RECIPIENTS} addresses or fewer.` };
+  if (recipients.some(address => !z.email().safeParse(address).success))
+    return { path: ['recipients'], message: 'Check each is an email address.' };
+  return undefined;
+}
+
+/**
+ * An alert destination: its name; where it reaches, by its kind (a webhook's or Discord channel's URL, or email
+ * addresses); and every network, or only some. Sent as the API takes it: the target by its kind, and `networkIds`
+ * null for every network.
+ */
+export const AlertDestinationSettingsSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Enter a name.').max(120, 'Use 120 characters or fewer.'),
+    kind: z.enum(ALERT_DESTINATION_KINDS),
+    url: z.string().trim(),
+    recipients: z.string(),
+    everyNetwork: z.boolean(),
+    networkIds: z.array(z.string())
+  })
+  .superRefine((value, context) => {
+    const problem = targetProblemOf(value.kind, value.url, value.recipients);
+    if (problem !== undefined) context.addIssue({ code: 'custom', ...problem });
+    if (!value.everyNetwork && value.networkIds.length === 0)
+      context.addIssue({
+        code: 'custom',
+        path: ['networkIds'],
+        message: 'Choose at least one network, or every network.'
+      });
+  })
+  .transform(value => ({
+    name: value.name,
+    networkIds: value.everyNetwork ? null : value.networkIds,
+    target:
+      value.kind === 'email'
+        ? { kind: 'email' as const, recipients: recipientsOf(value.recipients) }
+        : { kind: value.kind, url: value.url }
+  }));
+export type AlertDestinationSettings = z.output<typeof AlertDestinationSettingsSchema>;
+export type AlertDestinationSettingsInput = z.input<typeof AlertDestinationSettingsSchema>;

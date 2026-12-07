@@ -281,6 +281,27 @@
     "organisations.status.get": [
       1
     ],
+    "organisations.alerts.destinations.list": [
+      1
+    ],
+    "organisations.alerts.destinations.create": [
+      1
+    ],
+    "organisations.alerts.destinations.get": [
+      1
+    ],
+    "organisations.alerts.destinations.update": [
+      1
+    ],
+    "organisations.alerts.destinations.delete": [
+      1
+    ],
+    "organisations.alerts.destinations.test": [
+      1
+    ],
+    "organisations.alerts.incidents.list": [
+      1
+    ],
     "organisations.shows.list": [
       1,
       2

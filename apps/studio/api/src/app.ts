@@ -12,6 +12,7 @@ import { handleError, handleNotFound } from './middleware/errors.ts';
 import { recordOperation, recordRequest } from './requests/record.ts';
 import { traceOperation, traceRequest } from './tracing/trace.ts';
 import account from './routes/account.ts';
+import alerts from './routes/alerts.ts';
 import agents from './routes/agents.ts';
 import browsers from './routes/browsers.ts';
 import cameras from './routes/cameras.ts';
@@ -109,6 +110,8 @@ const app = new Hono({ router: operationRouter })
   .route('/organisations/:id/plan', plan)
   .route('/plan/rules', planRules)
   .route('/organisations/:id/status', status)
+  // Where the organisation is told when something it asks for fails, and what has.
+  .route('/organisations/:id/alerts', alerts)
   // What is on screen, each show followed over a WebSocket rather than called, and the outputs that send it out.
   .route('/organisations/:id/shows', shows)
   .route('/organisations/:id/outputs', outputs)

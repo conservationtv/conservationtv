@@ -2,7 +2,7 @@ import { placedStreams } from '@conservationtv/shows';
 import { Hono } from 'hono';
 import { describeRoute } from 'hono-openapi';
 import { z } from 'zod';
-import { transaction } from '../db/transaction.ts';
+import { transaction, type TransactionOptions } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
 import { builtinGateways } from '../gateways/index.ts';
 import { requirePrincipal } from '../middleware/principal.ts';
@@ -40,12 +40,16 @@ export type OrganisationParams = z.output<typeof OrganisationParamsSchema>;
 // A show places streams, and each reader reads whichever delivery suits it (src/gateways/delivery.ts), so what a show
 // `placed` is, as these versions say it in exposures, is every exposure of each stream it places, in its order.
 
+/** How the topology is read: as the caller (`transaction`), or by trusted code (`trustedTransaction`). */
+export type Transact = <Result>(run: () => Promise<Result>, options?: TransactionOptions) => Promise<Result>;
+
 /**
- * The organisation's lists and states, read together as the caller, with what each show places: `placed`, the
- * exposures, for the topology, and `placedStreams`, by show ID, for the status (src/routes/status.ts).
+ * The organisation's lists and states, read together as the caller (or as trusted code, with `trustedTransaction`),
+ * with what each show places: `placed`, the exposures, for the topology, and `placedStreams`, by show ID, for the
+ * status (src/health/read-status.ts).
  */
-async function readTopology(id: string) {
-  const topology = await transaction(async () => {
+async function readTopology(id: string, transact: Transact = transaction) {
+  const topology = await transact(async () => {
     const organisation = await getOrganisation(id);
     if (!organisation) throw new ApiFailure('not_found');
     const networks = await listNetworks(id);
@@ -138,3 +142,6 @@ export default new Hono()
 
 /** The organisation's topology as its status is worked out from (src/routes/status.ts). */
 export { readTopology };
+
+/** An organisation's topology, as `readTopology` reads it. */
+export type Topology = Awaited<ReturnType<typeof readTopology>>;
