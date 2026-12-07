@@ -6,6 +6,7 @@ import type { AgentConfiguration, ConservationTvConfiguration } from './config.t
 import { AgentDialler } from './iroh/dial.ts';
 import { PeerList } from './iroh/peers.ts';
 import { gatewaySetup, withMediamtxClient, type GatewaySetup } from './gateway/index.ts';
+import type { IrohLeaseRenewal } from './iroh/lease.ts';
 import { serveOverIroh } from './iroh/serve.ts';
 import type { Sink } from '@logtape/logtape';
 import type { SystemStatus } from '@conservationtv/converge';
@@ -51,6 +52,7 @@ interface Lifecycle {
 /** The agent: the app, served as HTTP over iroh on an endpoint whose identity is the configured secret key. */
 export class Agent {
   private server: IrohHttpServer | undefined = undefined;
+  private lease: IrohLeaseRenewal | undefined = undefined;
   private system: AgentSystem | undefined = undefined;
   private gateway: GatewaySetup | undefined = undefined;
   private journal: Journal | undefined = undefined;
@@ -157,7 +159,7 @@ export class Agent {
     this.moveTo('starting');
     if (journal !== undefined) this.journalled = journalSystem(this.system.status$, journal);
     // A failure from here is stopped by `start`, which undoes all of this.
-    this.server = await serveOverIroh(config, {
+    const serving = await serveOverIroh(config, {
       system: this.system,
       identity,
       cameras,
@@ -165,6 +167,8 @@ export class Agent {
       peers,
       dialler
     });
+    this.server = serving.server;
+    this.lease = serving.lease;
   }
 
   /**
@@ -187,6 +191,8 @@ export class Agent {
     this.gateway = undefined;
     const server = this.server;
     this.server = undefined;
+    this.lease?.dispose();
+    this.lease = undefined;
     this.dialler?.detach();
     this.dialler = undefined;
     await Promise.all([registration?.close(), server?.[Symbol.asyncDispose]()]);
