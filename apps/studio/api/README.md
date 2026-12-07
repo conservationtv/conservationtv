@@ -312,8 +312,10 @@ organisation revokes every grant at it. Device routes run their queries with
 
 A `gateway` is somewhere streams are delivered to: on a network, or (`networkId` null) the internet. Its `kind` is one
 of the gateway providers (`src/gateways/`): `mediamtx`, on a network, which that network's active agent runs, so it
-fails over with the agent; or `irlrelays`, a hosted relay on the internet that holds one pushed stream at a time
-(`docs/shows.md`, Singular gateways). Its kind is what it was made as, and never changes (422 `immutable`: remove it
+fails over with the agent; `irlrelays`, a hosted relay on the internet that holds one pushed stream at a time
+(`docs/shows.md`, Singular gateways); or `cloudflare/moq`, a MoQ relay in the organisation's own Cloudflare account,
+published to and read by MoQ with the relay's two connection tokens, which admit whoever holds them to everything on
+it. Its kind is what it was made as, and never changes (422 `immutable`: remove it
 and make another). The provider decides how a publisher delivers to it (its ingest protocols) and how readers read it
 (its egress protocols), and the `settings` it is registered with, such as where its servers listen (422
 `invalid_settings` otherwise).

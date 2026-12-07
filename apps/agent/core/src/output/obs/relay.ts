@@ -7,7 +7,7 @@ import { type Client, HttpError, OperationVersionUnavailableError } from '@conse
 import { getLogger } from '@logtape/logtape';
 import { createStore, type EnqueueObject, type ExtractEvents, type Store } from '@xstate/store';
 import type { RelayReach } from '../../relays.ts';
-import { expiryOf, withToken } from '../../studio.ts';
+import { expiryOf, relayUrl, withToken } from '../../studio.ts';
 import { Alarms, realTime, type Time } from '../../time.ts';
 import type { ProgramMediamtx } from './program.ts';
 import { Redactor } from '../../gateway/streams/redact.ts';
@@ -746,7 +746,7 @@ function deliveryOf(stream: RelayedStream, reach: RelayReach, answer: Answer): D
     // From the relay that answers now, of those that admit the token; the rest to move to if it stops.
     const chosen = reach.choose(connection);
     const others = [connection.relay, ...(connection.fallbacks ?? [])].filter(relay => relay !== chosen);
-    const at = (relay: string) => withToken(new URL(connection.path, relay), connection.token);
+    const at = (relay: string) => relayUrl(relay, connection);
     const fallbacks = others.map(at);
     return { protocol: 'moq', url: at(chosen), broadcast: connection.broadcast, fallbacks, exposureId, expiresAt };
   }

@@ -336,6 +336,9 @@ importers:
       '@moq/net':
         specifier: 0.4.4
         version: 0.4.4(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.2))(react@19.3.0)(solid-js@1.9.17)(zod@4.6.2)
+      '@moq/web-transport':
+        specifier: 0.1.6
+        version: 0.1.6
       '@number0/iroh':
         specifier: 'catalog:'
         version: '@strangecyan/iroh@1.1.0-relayed.1'
@@ -2916,6 +2919,36 @@ packages:
 
   '@moq/web-socket-stream@0.1.1':
     resolution: {integrity: sha512-VKi/GE/CLqmbEZlgNbBLbAFk2pQTxT+KUD2DjCSoxqZxbS3KBe5BBZ0m3fila4fEGyll2JT5MmgEyVr4zkZEVA==}
+
+  '@moq/web-transport-darwin-arm64@0.1.6':
+    resolution: {integrity: sha512-OQ+mYCvlXYoTN5qPqd91B+L6AHZ0P6MZNGrA5Y47bk/seoPZ2zyUYkJd/6vyNX6XXmLmNTZfvnjLedRxl6zefA==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@moq/web-transport-darwin-x64@0.1.6':
+    resolution: {integrity: sha512-W1yu5D/21jivvWtwdxIeZVyta4uaMByBNVRYCACZKCUMudyy8J7wmAgJPdloeHyjSIl6om6hsQHxKYIpANKnmA==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@moq/web-transport-linux-arm64-gnu@0.1.6':
+    resolution: {integrity: sha512-tCUVQudEaU7en7ltQLbDTEsGt73v9SIt0cACHZS4Ba8EFahTLifBCms7D+rvI7PsYBIEuK+oEisH5hJ1j2yd7A==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@moq/web-transport-linux-x64-gnu@0.1.6':
+    resolution: {integrity: sha512-WfcaCW4WgymUPZ8MckKD2MLOI6Xdyswki4U8wnGTj8jvmM413ppb/Y2lkfolMoehfYr+F+sZELfdy/nBzZAmaQ==}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@moq/web-transport-win32-x64-msvc@0.1.6':
+    resolution: {integrity: sha512-V/4Euf+J+qcbedX5OfJlYzshvD+WedZVfLsQ3Hu3sXhLXDvbKjipC+MJAGWayKvK+n57fugVEr9SIJZj6BpAxQ==}
+    cpu: [x64]
+    os: [win32]
+
+  '@moq/web-transport@0.1.6':
+    resolution: {integrity: sha512-ojNDQEO9EnTyaPgiqng9cll/JNh6eDAe6LS6zeEEx9ZVwKRikeb2wSFJA/hErrMmCmuE2YYmcXHPf0BIqcOASg==}
 
   '@mrleebo/prisma-ast@0.16.0':
     resolution: {integrity: sha512-a9ELYNIflEQP38tSu6gnUgSAWgXjuhMvC52868K5sWgyRmYsjiJMWTUmm8iy7hZT5EN2ZKVydMTFP2q3/+6ccg==}
@@ -10713,6 +10746,29 @@ snapshots:
       - zod
 
   '@moq/web-socket-stream@0.1.1': {}
+
+  '@moq/web-transport-darwin-arm64@0.1.6':
+    optional: true
+
+  '@moq/web-transport-darwin-x64@0.1.6':
+    optional: true
+
+  '@moq/web-transport-linux-arm64-gnu@0.1.6':
+    optional: true
+
+  '@moq/web-transport-linux-x64-gnu@0.1.6':
+    optional: true
+
+  '@moq/web-transport-win32-x64-msvc@0.1.6':
+    optional: true
+
+  '@moq/web-transport@0.1.6':
+    optionalDependencies:
+      '@moq/web-transport-darwin-arm64': 0.1.6
+      '@moq/web-transport-darwin-x64': 0.1.6
+      '@moq/web-transport-linux-arm64-gnu': 0.1.6
+      '@moq/web-transport-linux-x64-gnu': 0.1.6
+      '@moq/web-transport-win32-x64-msvc': 0.1.6
 
   '@mrleebo/prisma-ast@0.16.0':
     dependencies:

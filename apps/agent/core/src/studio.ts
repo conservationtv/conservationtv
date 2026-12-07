@@ -164,3 +164,22 @@ export function withToken(url: URL, token: string | undefined): string {
   if (token !== undefined) url.searchParams.set('jwt', token);
   return url.href;
 }
+
+/** Where a MoQ connection is dialled, as the studio API hands one out: the path on its relay, and what admits it. */
+export interface MoqDial {
+  path: string;
+  token?: string;
+  /** `path` for a relay that reads its token as the end of the URL's path; left out for one that reads `?jwt=`. */
+  tokenIn?: 'path';
+}
+
+/**
+ * The URL to dial `relay` at for a MoQ connection, carrying its token as the relay reads it: as `?jwt=`, or, for a
+ * relay that says so (`tokenIn`), as the last segment of the path, after the connection's own.
+ */
+export function relayUrl(relay: string, connection: MoqDial): string {
+  const url = new URL(connection.path, relay);
+  if (connection.tokenIn !== 'path') return withToken(url, connection.token);
+  if (connection.token !== undefined) url.pathname = `${url.pathname.replace(/\/+$/u, '')}/${connection.token}`;
+  return url.href;
+}

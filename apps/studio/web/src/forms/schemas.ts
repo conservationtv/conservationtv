@@ -430,6 +430,32 @@ export const RelayGatewaySchema = z
 export type RelayGateway = z.output<typeof RelayGatewaySchema>;
 export type RelayGatewayInput = z.input<typeof RelayGatewaySchema>;
 
+/** A Cloudflare relay's connection token: a signed token in three parts, pasted whole. */
+function relayToken() {
+  return z
+    .string()
+    .trim()
+    .refine(token => token.split('.').length === 3, 'Paste the whole token from the relay’s page in Cloudflare.');
+}
+
+/**
+ * A Cloudflare MoQ relay: its name, and its two connection tokens, which are its credentials: the one that publishes
+ * and subscribes, and the one that only subscribes.
+ */
+export const CloudflareMoqGatewaySchema = z
+  .object({
+    name: z.string().trim().min(1, 'Enter a name.').max(120, 'Use 120 characters or fewer.'),
+    publish: relayToken(),
+    subscribe: relayToken()
+  })
+  .refine(relay => relay.publish !== relay.subscribe, {
+    message: 'Enter the relay’s subscribe-only token here, not the same token again.',
+    path: ['subscribe']
+  })
+  .transform(relay => ({ name: relay.name, credentials: { publish: relay.publish, subscribe: relay.subscribe } }));
+export type CloudflareMoqGateway = z.output<typeof CloudflareMoqGatewaySchema>;
+export type CloudflareMoqGatewayInput = z.input<typeof CloudflareMoqGatewaySchema>;
+
 /**
  * What can change about a delivery once it is made: what feeds it (another of the stream's exposures, or the empty
  * string for its source), and the device pinned to publish it (the empty string to let the system choose).

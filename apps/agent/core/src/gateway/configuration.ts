@@ -5,7 +5,7 @@ import { PUBLISH_PROTOCOLS } from '../binaries/mediamtx.ts';
 import { pushDestination, type PushDestination } from '../mediamtx/push.ts';
 import { REPORT_INTERVAL_MS } from '../reporting/sampler.ts';
 import { relayOf } from '../relays.ts';
-import { type AgentPublisher, type DeviceConfiguration, keepLeases, leased, withToken } from '../studio.ts';
+import { type AgentPublisher, type DeviceConfiguration, keepLeases, leased, relayUrl, withToken } from '../studio.ts';
 import type { MetricsSpec } from './metrics/runtime.ts';
 import type { RelayStatsSource, RelayTrafficSpec, WatchedBroadcast } from './relay-traffic/runtime.ts';
 import { forwardPath } from './streams/builders/forwards.ts';
@@ -233,7 +233,10 @@ function keepRelayLeases(relays: RelaysSection | undefined, leases: GatewayLease
   );
 }
 
-/** The path a URL is dialed at, without its slashes: where a publisher's broadcast is on the relay. */
+/**
+ * The path a URL is dialed at, without its slashes: where a publisher's broadcast is on the relay. For a relay that
+ * reads its token as the path, that is the token: such a relay publishes no stats, so nothing is matched against it.
+ */
 function pathOf(url: string): string {
   const { pathname } = new URL(url);
   return pathname.replace(/^\/+/, '').replace(/\/+$/, '');
@@ -244,15 +247,14 @@ type WatchConnect = RelaysSection['watched'][number]['connect'];
 
 /**
  * Where to read the exposure's catalog back through the relay: the relay URL to dial at its path, carrying its read
- * token as `?jwt=`, and the broadcast under it, from the lease `connect` gives; throws if it refuses, or the exposure is
+ * token as the relay reads it, and the broadcast under it, from the lease `connect` gives; throws if it refuses, or the exposure is
  * not read by MoQ.
  */
 async function watchTarget(studio: Client, connections: GatewayLeases['watch'], ask: WatchConnect) {
   const connect = studio.organisations.streams.exposures.connect;
   const connection = await leased(connections, ask.exposureId, () => connect.v2(ask));
   if (!('relay' in connection)) throw new Error(`Exposure ${ask.exposureId} is not read by MoQ`);
-  const url = new URL(connection.path, relayOf(connection));
-  return { connect: withToken(url, connection.token), broadcast: connection.broadcast };
+  return { connect: relayUrl(relayOf(connection), connection), broadcast: connection.broadcast };
 }
 
 /**
@@ -288,7 +290,7 @@ interface Relayed {
   relay: string;
 }
 
-/** A MoQ connection: the relay URL to dial at its path, carrying its token as `?jwt=`, which the relay reads. */
+/** A MoQ connection: the relay URL to dial at its path, carrying its token as the relay reads it (`relayUrl`). */
 type MoqConnection = Extract<Connection, Relayed>;
 
 /** A connection by URL. */
@@ -296,8 +298,7 @@ type UrlConnection = Exclude<Connection, Relayed>;
 
 /** Where the moq CLI publishes: the relay URL at the exposure's path, carrying its token, and the broadcast under it. */
 function moqTarget(connection: MoqConnection) {
-  const url = new URL(connection.path, relayOf(connection));
-  return { connect: withToken(url, connection.token), broadcast: connection.broadcast };
+  return { connect: relayUrl(relayOf(connection), connection), broadcast: connection.broadcast };
 }
 
 /**

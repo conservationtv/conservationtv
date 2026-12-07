@@ -9,6 +9,8 @@ import {
 } from '@conservationtv/broadcast';
 import type { Net, Signals } from '@moq/publish';
 
+import { relayUrl } from '@/lib/relay-url';
+
 // Publishing from this browser (docs/shows.md, Going live): what it captures, whether it can send it, and sending it.
 // Plain I/O, like src/lib/agent-connection.ts; the page decides when (src/components/go-live).
 //
@@ -111,6 +113,8 @@ export interface MoqTarget {
   path: string;
   broadcast: string;
   token?: string;
+  /** `path` for a relay that reads its token as the end of the URL's path; left out for one that reads `?jwt=`. */
+  tokenIn?: 'path';
 }
 
 /** Where to publish by URL (a WHIP endpoint, and its bearer token): what the API may answer, never asked for here. */
@@ -122,13 +126,6 @@ export interface UrlTarget {
 
 /** A publishing connection as the API gives one. */
 export type PublishConnection = MoqTarget | UrlTarget;
-
-/** The relay URL to dial at the path, carrying the token as `?jwt=`, as readers dial it too. */
-function relayUrl(connection: MoqTarget): URL {
-  const url = new URL(connection.path, connection.relay);
-  if (connection.token !== undefined) url.searchParams.set('jwt', connection.token);
-  return url;
-}
 
 /**
  * Publish a pipeline over MoQ as the broadcast readers watch: its renditions (the capture's picture, and a smaller one
