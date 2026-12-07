@@ -427,6 +427,24 @@ export const StateSchema = z.object({
     observedAt: z.string()
 });
 
+export const LogSchema = z.object({
+    run: z.string(),
+    lines: z.array(z.object({
+        sequence: z.number(),
+        timestamp: z.number(),
+        level: z.enum([
+            'error',
+            'trace',
+            'warning',
+            'fatal',
+            'debug',
+            'info'
+        ]),
+        category: z.string(),
+        message: z.string()
+    }))
+});
+
 /**
  * The agent is serving requests
  */
@@ -727,4 +745,27 @@ export const GetCamerasByCameraIdEventsPathSchema = z.object({
     cameraId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
         description: 'The camera.'
     })
+});
+
+export const GetLogsQuerySchema = z.object({
+    run: z.string().register(z.globalRegistry, {
+        description: 'The run `after` is a sequence number of, as the last answer named it.'
+    }).optional(),
+    after: z.int().gte(0).lte(9007199254740991).register(z.globalRegistry, {
+        description: 'Only the lines after this sequence number: the last one heard, to carry on from it. Ignored unless `run` is the agent’s current run.'
+    }).optional()
+});
+
+/**
+ * The lines
+ */
+export const GetLogsResponseSchema = LogSchema;
+
+export const GetLogsEventsQuerySchema = z.object({
+    run: z.string().register(z.globalRegistry, {
+        description: 'The run `after` is a sequence number of, as the last answer named it.'
+    }).optional(),
+    after: z.int().gte(0).lte(9007199254740991).register(z.globalRegistry, {
+        description: 'Only the lines after this sequence number: the last one heard, to carry on from it. Ignored unless `run` is the agent’s current run.'
+    }).optional()
 });

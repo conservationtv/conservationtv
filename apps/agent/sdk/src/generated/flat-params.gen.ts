@@ -2,8 +2,8 @@
 
 import * as z from 'zod';
 
-import type { GetCamerasByCameraIdStateResponse, GetCamerasResponse, GetStatusResponse, GetSystemResponse, GetSystemSpecResponse, PostCamerasByCameraIdCommandsResponse } from './types.gen.js';
-import { GetCamerasByCameraIdEventsPathSchema, GetCamerasByCameraIdStatePathSchema, PostCamerasByCameraIdCommandsBodySchema, PostCamerasByCameraIdCommandsPathSchema } from './zod.gen.js';
+import type { GetCamerasByCameraIdStateResponse, GetCamerasResponse, GetLogsResponse, GetStatusResponse, GetSystemResponse, GetSystemSpecResponse, PostCamerasByCameraIdCommandsResponse } from './types.gen.js';
+import { GetCamerasByCameraIdEventsPathSchema, GetCamerasByCameraIdStatePathSchema, GetLogsEventsQuerySchema, GetLogsQuerySchema, PostCamerasByCameraIdCommandsBodySchema, PostCamerasByCameraIdCommandsPathSchema } from './zod.gen.js';
 
 export const StatusGetParamsSchema = z.object({});
 
@@ -102,3 +102,31 @@ export type CameraEventsInput = {
 };
 
 export type CameraEventsOutput = unknown;
+
+export const LogListParamsSchema = z.object({
+    run: GetLogsQuerySchema.shape.run.optional().describe('The run `after` is a sequence number of, as the last answer named it.'),
+    after: GetLogsQuerySchema.shape.after.optional().describe('Only the lines after this sequence number: the last one heard, to carry on from it. Ignored unless `run` is the agent’s current run.')
+});
+
+export type LogListParams = z.infer<typeof LogListParamsSchema>;
+
+export type LogListInput = {
+    run?: string;
+    after?: number;
+};
+
+export type LogListOutput = GetLogsResponse;
+
+export const LogEventsParamsSchema = z.object({
+    run: GetLogsEventsQuerySchema.shape.run.optional().describe('The run `after` is a sequence number of, as the last answer named it.'),
+    after: GetLogsEventsQuerySchema.shape.after.optional().describe('Only the lines after this sequence number: the last one heard, to carry on from it. Ignored unless `run` is the agent’s current run.')
+});
+
+export type LogEventsParams = z.infer<typeof LogEventsParamsSchema>;
+
+export type LogEventsInput = {
+    run?: string;
+    after?: number;
+};
+
+export type LogEventsOutput = unknown;
