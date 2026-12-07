@@ -8,28 +8,21 @@ import { type CaddyStatus, CaddySpecSchema, STOPPED } from './caddy.ts';
 /** Caddy's releases: a tarball or zip per platform, and `caddy version` reports the version. */
 export const caddyBinary = defineBinary({ name: 'caddy', checks: [reportsVersion(['version'])] });
 
-/** What Caddy should serve, and which Caddy should serve it. */
 export const ManagedCaddySpecSchema = CaddySpecSchema.extend({ caddy: caddyBinary.schema });
 export type ManagedCaddySpec = z.output<typeof ManagedCaddySpecSchema>;
 
-/** Where the runtime keeps Caddy, its vendored binaries, and the room to run them in. */
 export interface ManagedCaddyOptions {
-  /** Where Caddy's admin API listens, such as `localhost:2999`. */
   admin: string;
-  /** A directory of its own: vendored binaries under `binaries/`, and Caddy's boot config, pidfile and log. */
   directory: string;
 }
 
 export interface ManagedCaddyStatus extends CaddyStatus {
-  /** The version of Caddy running, or being started. */
   version: string | null;
-  /** Whether a binary is being downloaded and checked. */
   installing: boolean;
 }
 
 const STOPPED_MANAGED: ManagedCaddyStatus = { ...STOPPED, version: null, installing: false };
 
-/** The attached runtime for the binary in use, the install it runs, and the forwarding of its status. */
 interface Current {
   runtime: AttachedCaddyRuntime;
   installed: Installed;
@@ -76,14 +69,12 @@ export class ManagedCaddyRuntime {
     this.status$.next(STOPPED_MANAGED);
   }
 
-  /** The agent is stopping, and Caddy goes with it, as with the attached runtime. */
   dispose(): void {
     this.current?.watching.unsubscribe();
     this.current?.runtime.dispose();
     this.status$.complete();
   }
 
-  /** Downloads and checks the binary the spec names, which the status reports while it lasts. */
   private install(spec: ManagedCaddySpec, signal: AbortSignal): Promise<Installed> {
     this.update({ installing: true });
     return this.binaries.install(caddyBinary, spec.caddy, signal).finally(() => this.update({ installing: false }));

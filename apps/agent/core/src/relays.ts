@@ -11,29 +11,23 @@ import { getLogger } from '@logtape/logtape';
 
 const logger = getLogger(['agent', 'relays']);
 
-/** How often each relay is asked whether it answers, and how long it has to. */
 const PROBE_EVERY_MS = 5_000;
 const PROBE_TIMEOUT_MS = 3_000;
 
-/** How many asks running a relay leaves unanswered before it is taken to be down. */
 const DOWN_AFTER = 2;
 
-/** How long after a relay was last chosen from it is still asked, unless it is held. */
 const FORGET_AFTER_MS = 5 * 60_000;
 
-/** A connection to a MoQ relay, as the studio API hands one out: the relay, and the others to try. */
 export interface Relayed {
   relay: string;
   fallbacks?: string[];
 }
 
-/** A relay being asked: how many asks running it has left unanswered, and when it was last chosen from. */
 interface Probed {
   failures: number;
   wantedAt: number;
 }
 
-/** Whether `relay` answers at all: any HTTP answer says its listener is up. */
 async function answers(relay: string): Promise<boolean> {
   try {
     await fetch(new URL('health', relay), { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
@@ -43,13 +37,10 @@ async function answers(relay: string): Promise<boolean> {
   }
 }
 
-/** Which of the relays the agent was named answer, and so which each connection dials. */
 export class RelayReach {
   private readonly relays = new Map<string, Probed>();
   private readonly listeners = new Set<() => void>();
-  /** The relay each connection dials, once it has moved off the one it was placed on: by the connection itself. */
   private readonly moved = new WeakMap<Relayed, string>();
-  /** The holds there are, each the relays it keeps asked whether or not they are chosen from. */
   private readonly holds = new Set<string[]>();
   private timer: NodeJS.Timeout | undefined = undefined;
 
@@ -89,14 +80,12 @@ export class RelayReach {
     return () => this.holds.delete(relays);
   }
 
-  /** Stop asking, for good: when the agent stops. */
   dispose(): void {
     clearInterval(this.timer);
     this.timer = undefined;
     this.relays.clear();
   }
 
-  /** Ask `relay` from now on, for as long as it keeps being chosen from. */
   private want(relay: string): void {
     const probed = this.relays.get(relay);
     if (probed === undefined) this.relays.set(relay, { failures: 0, wantedAt: Date.now() });
@@ -106,7 +95,6 @@ export class RelayReach {
     this.timer.unref();
   }
 
-  /** Stop asking the relays neither chosen from lately nor held. */
   private forget(): void {
     const held = new Set([...this.holds].flat());
     const now = Date.now();
@@ -115,14 +103,12 @@ export class RelayReach {
     }
   }
 
-  /** Ask every relay still wanted, and tell the listeners if any went down or came back. */
   private async probe(): Promise<void> {
     this.forget();
     const asked = [...this.relays.keys()];
     const results = await Promise.all(asked.map(async relay => ({ relay, up: await answers(relay) })));
     let changed = false;
     for (const { relay, up } of results) {
-      // Each relay's count, and whether it crossed into or out of being down with this answer.
       const probed = this.relays.get(relay);
       if (probed === undefined) continue;
       const was = this.down(relay);
@@ -139,7 +125,6 @@ export class RelayReach {
 /** The agent's one view of which relays answer: supplied on start, read with `useRelayReach()`. */
 export const [withRelayReach, useRelayReach] = createStore<RelayReach>('relayReach');
 
-/** The relay to dial for `connection` now (`RelayReach.choose`). */
 export function relayOf(connection: Relayed): string {
   const reach = useRelayReach();
   return reach.choose(connection);

@@ -30,7 +30,6 @@ import { usageQueryOptions, type OrganisationUsage } from '@/queries/usage';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Usage · Gatekeeper admin' }];
 
-/** What every organisation's usage adds up to. */
 function totalOf(organisations: OrganisationUsage[]) {
   return organisations.reduce(
     (total, entry) => ({
@@ -43,7 +42,6 @@ function totalOf(organisations: OrganisationUsage[]) {
   );
 }
 
-/** Each organisation's usage for a calendar month (UTC), by `?month=` (this month by default) and `?namespace=`. */
 const UsageRoute: FC = () => {
   const month = useFilter('month');
   const namespace = useFilter('namespace');

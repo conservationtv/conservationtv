@@ -2,8 +2,6 @@ import { chatName, MAX_ALIAS_LENGTH, MAX_ALIASES } from '@conservationtv/cameras
 import { STANDARD_WORDS } from '@conservationtv/chat';
 import { z } from 'zod';
 
-// Form inputs, validated in the browser before anything is sent. Limits mirror the studio API's own validation.
-
 export const EmailSchema = z.object({
   email: z.email('Enter an email address.')
 });
@@ -52,14 +50,12 @@ export const RtmpChannelSchema = z.object({
 export type RtmpChannel = z.output<typeof RtmpChannelSchema>;
 export type RtmpChannelInput = z.input<typeof RtmpChannelSchema>;
 
-/** A name for anything an organisation names: a network, an agent, a camera, a gateway, a stream. */
 export const NameSchema = z.object({
   name: z.string().trim().min(1, 'Enter a name.').max(120, 'Use 120 characters or fewer.')
 });
 export type Name = z.output<typeof NameSchema>;
 export type NameInput = z.input<typeof NameSchema>;
 
-/** The choice that has an output driven from outside the studio, among the shows it can follow. */
 export const EXTERNAL_DRIVER = 'external';
 
 /**
@@ -79,7 +75,6 @@ export const NewOutputSchema = z
 export type NewOutput = z.output<typeof NewOutputSchema>;
 export type NewOutputInput = z.input<typeof NewOutputSchema>;
 
-/** An agent: its name, the network it is on, and its priority among that network's agents, typed as text. */
 export const NewAgentSchema = z.object({
   name: z.string().trim().min(1, 'Enter a name.').max(120, 'Use 120 characters or fewer.'),
   networkId: z.uuid('Choose a network.'),
@@ -100,7 +95,6 @@ export const DisplayNameSchema = z.object({
 export type DisplayName = z.output<typeof DisplayNameSchema>;
 export type DisplayNameInput = z.input<typeof DisplayNameSchema>;
 
-/** A new organisation: its name, and the name its creator goes by there. */
 export const NewOrganisationSchema = z.object({
   name: z.string().trim().min(1, 'Enter a name.').max(120, 'Use 120 characters or fewer.'),
   displayName: z.string().trim().min(1, 'Enter a name.').max(120, 'Use 120 characters or fewer.')
@@ -124,7 +118,6 @@ export type AgentSettingsInput = z.input<typeof AgentSettingsSchema>;
 const NetworkChoiceSchema = z.string().transform(networkId => networkId || null);
 export type NetworkChoice = z.output<typeof NetworkChoiceSchema>;
 
-/** A device's name and network, as administrators change them whatever its kind. */
 export const DeviceDetailsSchema = z.object({
   name: z.string().trim().min(1, 'Enter a name.').max(120, 'Use 120 characters or fewer.'),
   networkId: NetworkChoiceSchema
@@ -149,10 +142,6 @@ const CameraRtspPortSchema = z
   .pipe(z.int().min(1, 'Use a port from 1 to 65535.').max(65_535, 'Use a port from 1 to 65535.').optional());
 export type CameraRtspPort = z.output<typeof CameraRtspPortSchema>;
 
-// A camera's settings are a choice of driver, each reading its own fields. The form keeps every driver's fields as
-// typed, so switching back and forth keeps them; the chosen driver then checks only its own and ignores the rest.
-
-/** Every driver's fields, as the form holds them. */
 const CameraFormFieldsSchema = z.object({
   driver: z.enum(['axis', 'rtsp']),
   host: z.string(),
@@ -162,7 +151,6 @@ const CameraFormFieldsSchema = z.object({
 });
 export type CameraFormFields = z.output<typeof CameraFormFieldsSchema>;
 
-/** An Axis camera: its web server's address, its RTSP port, and the resolutions it streams. */
 const AxisCameraFieldsSchema = z.object({
   driver: z.literal('axis'),
   host: z
@@ -175,7 +163,6 @@ const AxisCameraFieldsSchema = z.object({
 });
 type AxisCameraFields = z.output<typeof AxisCameraFieldsSchema>;
 
-/** Any camera with one RTSP stream: its URL, without the credentials, which are kept apart and never shown. */
 const RtspCameraFieldsSchema = z.object({
   driver: z.literal('rtsp'),
   host: z.string(),
@@ -192,7 +179,6 @@ const RtspCameraFieldsSchema = z.object({
 });
 type RtspCameraFields = z.output<typeof RtspCameraFieldsSchema>;
 
-/** The settings the API keeps for a camera, from its driver's fields. */
 function cameraSettingsOf(fields: AxisCameraFields | RtspCameraFields) {
   if (fields.driver === 'rtsp') return { driver: fields.driver, url: fields.url };
   return { driver: fields.driver, host: fields.host, rtspPort: fields.rtspPort, resolutions: fields.resolutions };
@@ -238,23 +224,19 @@ const CameraAliasListSchema = z
   );
 export type CameraAliasList = z.output<typeof CameraAliasListSchema>;
 
-/** A camera's aliases, as its page edits them: replaced whole. */
 export const CameraAliasesSchema = z.object({ aliases: CameraAliasListSchema });
 export type CameraAliases = z.output<typeof CameraAliasesSchema>;
 export type CameraAliasesInput = z.input<typeof CameraAliasesSchema>;
 
-/** What a saved position of a camera is called, such as "home": what chat names it by. */
 export const PresetNameSchema = z.object({
   name: z.string().trim().min(1, 'Enter a name.').max(60, 'Use 60 characters or fewer.')
 });
 export type PresetName = z.output<typeof PresetNameSchema>;
 export type PresetNameInput = z.input<typeof PresetNameSchema>;
 
-/** Whether a camera feeds its streams: only an enabled one does. */
 const CameraStateSchema = z.enum(['enabled', 'locked', 'disabled']);
 export type CameraState = z.output<typeof CameraStateSchema>;
 
-/** What a new camera has beside its driver's fields: its name, network, optional credentials and state. */
 const NEW_CAMERA_DETAILS = {
   name: z.string().trim().min(1, 'Enter a name.').max(120, 'Use 120 characters or fewer.'),
   networkId: NetworkChoiceSchema,
@@ -263,7 +245,6 @@ const NEW_CAMERA_DETAILS = {
   state: CameraStateSchema
 };
 
-/** A new camera's fields, as the form holds them. */
 const NewCameraFormFieldsSchema = CameraFormFieldsSchema.extend({
   name: z.string(),
   networkId: z.string(),
@@ -273,7 +254,6 @@ const NewCameraFormFieldsSchema = CameraFormFieldsSchema.extend({
 });
 export type NewCameraFormFields = z.output<typeof NewCameraFormFieldsSchema>;
 
-/** The credentials a new camera is made with: none when no username is given. */
 function newCameraCredentialsOf(username: string, password: string) {
   return username === '' ? undefined : { username, password };
 }
@@ -299,7 +279,6 @@ export const NewCameraSchema = NewCameraFormFieldsSchema.pipe(
 export type NewCamera = z.output<typeof NewCameraSchema>;
 export type NewCameraInput = z.input<typeof NewCameraSchema>;
 
-/** A URL in place of the one a MediaMTX gateway's agent registers for a protocol, with that protocol's schemes. */
 function gatewayUrlOverride(schemes: readonly string[], example: string) {
   return z
     .string()
@@ -310,7 +289,6 @@ function gatewayUrlOverride(schemes: readonly string[], example: string) {
     );
 }
 
-/** A MediaMTX gateway's URL overrides by protocol, each empty to use what its agent registers. */
 const GatewayUrlsSchema = z.object({
   webrtc: gatewayUrlOverride(['http:', 'https:'], 'https://hide.example.org:8889'),
   rtsp: gatewayUrlOverride(['rtsp:'], 'rtsp://hide.example.org:8554'),
@@ -336,7 +314,6 @@ export const GatewaySchema = z
 export type Gateway = z.output<typeof GatewaySchema>;
 export type GatewayInput = z.input<typeof GatewaySchema>;
 
-/** A relay's address for one protocol, as its dashboard gives it: with one of the schemes given, or empty for none. */
 function relayUrl(schemes: readonly string[], example: string, required = false) {
   return z
     .string()
@@ -347,10 +324,8 @@ function relayUrl(schemes: readonly string[], example: string, required = false)
     );
 }
 
-/** Whether any of a relay's fields for one pair is filled in: then the pair is given, and all of it is asked for. */
 const anyOf = (...values: string[]) => values.some(value => value !== '');
 
-/** A relay's form's fields, as typed, for the checks of each pair. */
 interface RelayFieldsInput {
   protocol: 'srt' | 'rtmp';
   srtla: string;
@@ -361,10 +336,8 @@ interface RelayFieldsInput {
   rtmpRead: string;
 }
 
-/** What is missing from a pair, by the field it is asked at. */
 type Missing = [field: keyof RelayFieldsInput, message: string][];
 
-/** What SRT's pair lacks, when it is given (any of it is filled in) or is the one the relay is used by. */
 function srtMissing(relay: RelayFieldsInput): Missing {
   if (!anyOf(relay.srtla, relay.srt, relay.srtRead) && relay.protocol !== 'srt') return [];
   const missing: Missing = [];
@@ -373,7 +346,6 @@ function srtMissing(relay: RelayFieldsInput): Missing {
   return missing;
 }
 
-/** What RTMP's pair lacks, when it is given (any of it is filled in) or is the one the relay is used by. */
 function rtmpMissing(relay: RelayFieldsInput): Missing {
   if (!anyOf(relay.rtmpServer, relay.rtmpStreamKey, relay.rtmpRead) && relay.protocol !== 'rtmp') return [];
   const fields: Missing = [
@@ -438,10 +410,6 @@ function relayToken() {
     .refine(token => token.split('.').length === 3, 'Paste the whole token from the relay’s page in Cloudflare.');
 }
 
-/**
- * A Cloudflare MoQ relay: its name, and its two connection tokens, which are its credentials: the one that publishes
- * and subscribes, and the one that only subscribes.
- */
 export const CloudflareMoqGatewaySchema = z
   .object({
     name: z.string().trim().min(1, 'Enter a name.').max(120, 'Use 120 characters or fewer.'),
@@ -467,24 +435,20 @@ export const ExposureFeedSchema = z.object({
 export type ExposureFeed = z.output<typeof ExposureFeedSchema>;
 export type ExposureFeedInput = z.input<typeof ExposureFeedSchema>;
 
-/** Delivering a stream to a gateway, which the delivery stays at, with what feeds it and who publishes it. */
 export const ExposureSchema = ExposureFeedSchema.extend({ gatewayId: z.string().min(1, 'Choose a gateway.') });
 export type Exposure = z.output<typeof ExposureSchema>;
 export type ExposureInput = z.input<typeof ExposureSchema>;
 
-/** What can change about a recorder once it is made: which of its stream's exposures it records. */
 export const RecorderDeliverySchema = z.object({ exposureId: z.string().min(1, 'Choose a delivery to record.') });
 export type RecorderDelivery = z.output<typeof RecorderDeliverySchema>;
 export type RecorderDeliveryInput = z.input<typeof RecorderDeliverySchema>;
 
-/** Recording one of a stream's exposures, the largest picture it carries, by a kind of recorder, which it stays. */
 export const RecorderSchema = RecorderDeliverySchema.extend({
   kind: z.string().trim().min(1, 'Enter the kind of recorder.').max(60, 'Use 60 characters or fewer.')
 });
 export type Recorder = z.output<typeof RecorderSchema>;
 export type RecorderInput = z.input<typeof RecorderSchema>;
 
-/** Where a new stream comes from: a camera, or whatever publishes to it. */
 export const StreamSourceSchema = z.enum(['camera', 'publisher']);
 export type StreamSource = z.output<typeof StreamSourceSchema>;
 
@@ -500,7 +464,6 @@ export const StreamCodeSchema = z
   .transform(code => code || null);
 export type StreamCode = z.output<typeof StreamCodeSchema>;
 
-/** A stream's name and short code, as the form that renames it holds them. */
 export const StreamNameSchema = NameSchema.extend({ code: StreamCodeSchema });
 export type StreamName = z.output<typeof StreamNameSchema>;
 export type StreamNameInput = z.input<typeof StreamNameSchema>;
@@ -522,7 +485,6 @@ export const NewStreamSchema = NameSchema.extend({
 export type NewStream = z.output<typeof NewStreamSchema>;
 export type NewStreamInput = z.input<typeof NewStreamSchema>;
 
-/** A resolution chosen as `<width>x<height>`, both even, within what a show's programme may be. */
 const ResolutionSchema = z
   .string()
   .regex(/^\d{2,4}x\d{2,4}$/u, 'Choose a resolution.')
@@ -538,10 +500,6 @@ const ResolutionSchema = z
   );
 export type Resolution = z.output<typeof ResolutionSchema>;
 
-/**
- * How a show's programme is encoded, chosen as text: its resolution, frame rate, constant bitrate in kbps and keyframe
- * interval in seconds, within the API's limits.
- */
 export const EncodingSchema = z
   .object({
     resolution: ResolutionSchema,
@@ -574,11 +532,9 @@ export const InputGatewaySchema = z.object({ inputGatewayId: z.string().transfor
 export type InputGateway = z.output<typeof InputGatewaySchema>;
 export type InputGatewayInput = z.input<typeof InputGatewaySchema>;
 
-/** Who may use a chat command: everyone, or only those who are at least this in the channel. */
 const ChatAudienceSchema = z.enum(['everyone', 'subscriber', 'vip', 'moderator', 'broadcaster']);
 export type ChatAudience = z.output<typeof ChatAudienceSchema>;
 
-/** How long a chat command rests after it runs, typed in seconds. */
 const ChatCooldownSchema = z
   .string()
   .trim()
@@ -620,7 +576,6 @@ export const ChatCommandSettingsSchema = z
 export type ChatCommandSettings = z.output<typeof ChatCommandSettingsSchema>;
 export type ChatCommandSettingsInput = z.input<typeof ChatCommandSettingsSchema>;
 
-/** What the organisation changes about a standard command: who may use it and how long it rests. */
 export const StandardChatCommandSettingsSchema = z.object({
   audience: ChatAudienceSchema,
   cooldownSeconds: ChatCooldownSchema

@@ -12,19 +12,10 @@ import { useOrganisationId } from '@/hooks/use-organisation';
 import { showQueryOptions, useMixShowStream, useUpdateShowControls, type OperatedShow } from '@/queries/shows';
 import { streamListQueryOptions, streamMoqReadQueryOptions } from '@/queries/streams';
 
-// A show's takeover (docs/shows.md): a mode of the show, not a slot. Arming a stream places it off air, so its picture
-// is already playing when it is cut to; taking over puts it on air in place of the grid, whose state is untouched and
-// comes back when the takeover ends. Any stream can take over: those with no camera (a phone, a PC, OBS) are what it is
-// for, so they are offered first, but a camera may go solo too.
-
 export interface ShowTakeoverProps {
   showId: string;
 }
 
-/**
- * Chooses what is armed, and takes over or ends it, with the armed stream's own preview: nothing armed; armed, not on
- * air (**Take over**); on air (**End takeover**). Any member.
- */
 export const ShowTakeover: FC<ShowTakeoverProps> = ({ showId }) => {
   const organisationId = useOrganisationId();
   const update = useUpdateShowControls(organisationId, showId);
@@ -33,11 +24,9 @@ export const ShowTakeover: FC<ShowTakeoverProps> = ({ showId }) => {
   });
   const { takeoverStreamId, takeoverLive, lineup } = showQuery.data;
   const streams = streamsQuery.data;
-  // The lineup lists every camera stream of the organisation, in it or not: any other stream has no camera.
   const cameraIds = new Set(lineup.map(stream => stream.streamId));
   const others = streams.filter(stream => !cameraIds.has(stream.id));
   const cameras = streams.filter(stream => cameraIds.has(stream.id));
-  // Locked is locked for everyone: the show refuses a locked camera a takeover, so it is not offered one.
   const locked = new Set(lineup.filter(stream => stream.absence === 'locked').map(stream => stream.streamId));
   return (
     <div className="flex flex-col gap-2">
@@ -123,10 +112,6 @@ interface TakeoverSoundProps {
   mix: NonNullable<OperatedShow['takeoverMix']>;
 }
 
-/**
- * How the show mixes the armed stream's sound, which is heard only while the takeover is on air. A stream with no
- * camera is in no lineup, so this is the only place its level and mute are set.
- */
 const TakeoverSound: FC<TakeoverSoundProps> = ({ showId, mix }) => {
   const organisationId = useOrganisationId();
   const update = useMixShowStream(organisationId, showId);
@@ -141,13 +126,11 @@ const TakeoverSound: FC<TakeoverSoundProps> = ({ showId, mix }) => {
   );
 };
 
-/** What a stream is called among the choices. */
 interface NamedStream {
   code: string | null;
   name: string;
 }
 
-/** A stream as a choice: its code and name, or its name. */
 function optionLabel(stream: NamedStream): string {
   return stream.code ? `${stream.code} · ${stream.name}` : stream.name;
 }
@@ -157,7 +140,6 @@ interface TakeoverStateProps {
   live: boolean;
 }
 
-/** Where the takeover is: on air in place of the grid, armed and ready to cut to, or nothing armed. */
 const TakeoverState: FC<TakeoverStateProps> = ({ armed, live }) => {
   if (live) {
     return (
@@ -180,10 +162,6 @@ interface TakeoverPreviewProps {
   streamId: string;
 }
 
-/**
- * The armed stream as it plays, by whatever delivers it to a browser, silent: what taking over would put on air. A
- * note shows through wherever it has no picture.
- */
 const TakeoverPreview: FC<TakeoverPreviewProps> = ({ streamId }) => {
   const organisationId = useOrganisationId();
   const readQuery = useSuspenseQuery(streamMoqReadQueryOptions(organisationId, streamId));
@@ -209,11 +187,9 @@ const TakeoverPreview: FC<TakeoverPreviewProps> = ({ streamId }) => {
 };
 
 interface TakeoverFrameProps {
-  /** A note, then the player over it once it has a picture. */
   children: ReactNode;
 }
 
-/** The preview's black frame at 16:9: also its place while it is asked for. */
 const TakeoverFrame: FC<TakeoverFrameProps> = ({ children }) => {
   return <div className="relative aspect-video w-full overflow-hidden rounded-md bg-black">{children}</div>;
 };
@@ -222,7 +198,6 @@ interface TakeoverNoteProps {
   children: ReactNode;
 }
 
-/** A note in the frame's middle, showing wherever there is no picture over it. */
 const TakeoverNote: FC<TakeoverNoteProps> = ({ children }) => {
   return (
     <p className="absolute inset-0 flex items-center justify-center px-4 text-center text-custom-12 text-white/60">

@@ -5,14 +5,11 @@ import { EmailMessage, EmailFooter, EmailHeader, EmailLayout } from '../componen
 import { formatMoment } from '../format.ts';
 
 export interface CliSignedInEmailProps {
-  /** The browser and system that approved the CLI's code. */
   approvedFrom: string;
   approvedAt: Date;
-  /** The account page, where sessions are signed out. */
   accountUrl: string;
 }
 
-/** A security notice: the CLI signed in after someone approved its device code. */
 export const CliSignedInEmail: FC<CliSignedInEmailProps> = ({ approvedFrom, approvedAt, accountUrl }) => {
   return (
     <EmailLayout preview="The conservation.tv CLI signed in to your account">

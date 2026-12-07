@@ -9,7 +9,6 @@ import { startLanguageServer, type DocumentSymbol, type LanguageServer, type Loc
 // needed, their symbols, and where a reference or definition sits among them. The report reads the head this way, and
 // the merge base in a worktree of its own.
 
-/** The language server's symbol kinds, by name; only the ones a unit or caller can be. */
 export const kinds = new Map([
   [1, 'file'],
   [2, 'module'],
@@ -49,7 +48,6 @@ export function worktreeAt(root: string, commit: string): string {
   git(root, ['worktree', 'add', '--detach', '--quiet', dir, commit]);
   const packages = git(root, ['ls-files', '--', 'package.json', '*/package.json']).split('\n').filter(Boolean);
   for (const manifest of packages) {
-    // Each package's node_modules, where both checkouts have the package.
     const folder = path.dirname(manifest);
     const installed = path.join(root, folder, 'node_modules');
     const into = path.join(dir, folder);
@@ -72,7 +70,6 @@ export function idOf(file: string, name: string, line: number): string {
   return `${file}#${name}@${line}`;
 }
 
-/** The symbols a file is read as units from: its top-level ones, and the members of its classes. */
 export function candidates(symbols: readonly DocumentSymbol[]): DocumentSymbol[] {
   return symbols.flatMap(symbol => (symbol.kind === CLASS ? (symbol.children ?? []) : [symbol]));
 }
@@ -91,7 +88,6 @@ export interface OpenFile {
 export interface Workspace {
   root: string;
   server: LanguageServer;
-  /** A file by its path in the repository, opened with the server the first time it is asked for. */
   open(file: string): OpenFile;
   /** The innermost unit candidate around a line of a file, if any. */
   around(file: string, line: number): Promise<DocumentSymbol | null>;
@@ -100,7 +96,6 @@ export interface Workspace {
   close(): void;
 }
 
-/** Starts a language server on the checkout at `root`. */
 export async function openWorkspace(root: string): Promise<Workspace> {
   const server = await startLanguageServer(root);
   const files = new Map<string, OpenFile>();

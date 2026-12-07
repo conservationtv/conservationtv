@@ -35,7 +35,6 @@ export function hostListeners(endpoints: Readonly<Record<string, ServiceEndpoint
   return [...new Set(keys)];
 }
 
-/** Inbound rules for public host listeners, unioning sources of endpoints that share one. */
 export function endpointIngress(endpoints: Readonly<Record<string, ServiceEndpoint>>): FirewallRule[] {
   return mergeFirewallRules(
     Object.values(endpoints)
@@ -67,7 +66,6 @@ function resolveEndpoint(id: string, definition: ServiceEndpointDefinition, app:
   const what = `Service endpoint "${id}" in app "${app.name}"`;
   assertEndpointDefinition(what, id, definition, app);
   const binding = definition.binding ?? 'host';
-  // Public host listeners always carry explicit sources because they become firewall rules.
   const sourceCidrs =
     definition.visibility === 'public' && binding === 'host'
       ? readCidrs(definition.sourceCidrs ?? ANYWHERE, `${what} sourceCidrs`)
@@ -82,7 +80,6 @@ function resolveEndpoint(id: string, definition: ServiceEndpointDefinition, app:
   };
 }
 
-// Each check rejects one malformed field; together they make every resolved endpoint safe to render and expose.
 function assertEndpointDefinition(
   what: string,
   id: string,

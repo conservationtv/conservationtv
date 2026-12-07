@@ -25,7 +25,6 @@ export const organisations = withAccess(
     scope: resourceScope({ name: 'organisation', key: t.id }),
     immutable: [t.createdAt, t.deletedAt],
     actions: { read: ['select'], edit: ['update'], remove: ['delete'] },
-    // Deleting an organisation revokes every grant at it too, so only trusted code does (deleteOrganisation).
     trusted: ['remove'],
     roles: {
       member: {
@@ -84,7 +83,6 @@ export const organisationMemberships = withAccess(
     },
     immutable: [t.createdAt],
     actions: { read: ['select'], remove: ['delete'] },
-    // Leaving changes grants too, so only trusted code does (endMembership).
     trusted: ['remove'],
     roles: {
       own: {

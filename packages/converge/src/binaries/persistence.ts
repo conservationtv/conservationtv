@@ -4,16 +4,11 @@ import { dirname } from 'node:path';
 import { z } from 'zod';
 import { ManifestSchema } from './manifest.ts';
 
-/** What a store knows about one install. Its files live in the store's directory; this is everything else. */
 export const InstallRecordSchema = z.object({
   name: z.string(),
-  /** The install's folder: its version and the start of its checksum. */
   id: z.string(),
-  /** The manifest it was installed from. */
   manifest: ManifestSchema,
-  /** The executable, relative to the install's folder. */
   path: z.string(),
-  /** When it was installed, as an ISO 8601 timestamp. */
   installedAt: z.string()
 });
 export type InstallRecord = z.output<typeof InstallRecordSchema>;

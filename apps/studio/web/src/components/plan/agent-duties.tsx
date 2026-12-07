@@ -18,15 +18,10 @@ import { deviceListQueryOptions } from '@/queries/devices';
 import { planQueryOptions, type AgentDuty, type Plan } from '@/queries/plan';
 import { streamListQueryOptions } from '@/queries/streams';
 
-// What an agent is doing, as the plan says (`organisations.plan.get`, `agents`): for each delivery that is its
-// business, whether it serves it at the gateway it runs or sends it on, and what it takes it from. The plan's own
-// words: nothing here names the software the agent runs to do it.
-
 export interface AgentDutiesProps {
   agentId: string;
 }
 
-/** What an ID in a duty is called: a gateway, a camera, or the gateway of a delivery it reads. */
 type DutyNames = ReadonlyMap<string, string>;
 
 function dutyNamesOf(plan: Plan, streams: Stream[], devices: ReadonlyMap<string, string>): DutyNames {
@@ -37,7 +32,6 @@ function dutyNamesOf(plan: Plan, streams: Stream[], devices: ReadonlyMap<string,
   return new Map([...devices, ...gateways, ...deliveries, ...streams.map(stream => [stream.id, stream.name] as const)]);
 }
 
-/** What a duty is, as a sentence that names each end: what the stream is taken from, and the gateway it goes to. */
 function dutyText(duty: AgentDuty, names: DutyNames): string {
   const gateway = names.get(duty.gatewayId) ?? 'a gateway';
   const held = duty.does === 'hold';
@@ -52,7 +46,6 @@ function dutyText(duty: AgentDuty, names: DutyNames): string {
     : `Takes it from ${source} and serves it at ${gateway}`;
 }
 
-/** The agent's duties, each as a row that leads to its stream. */
 export const AgentDuties: FC<AgentDutiesProps> = ({ agentId }) => {
   const organisationId = useOrganisationId();
   const [planQuery, streamsQuery, devicesQuery] = useSuspenseQueries({
@@ -93,7 +86,6 @@ interface DutyRowProps {
   names: DutyNames;
 }
 
-/** One duty: its stream, and what the agent does with it, each end named. It leads to the stream. */
 const DutyRow: FC<DutyRowProps> = ({ duty, names }) => {
   const held = duty.does === 'hold';
   return (

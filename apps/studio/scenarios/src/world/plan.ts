@@ -1,6 +1,3 @@
-// A world as the plan's facts (apps/studio/api/src/plan/facts.ts), so the plan the mock API answers with is the one
-// the API's own planner makes of the same topology: the planner, its reader routes and each kind's gateway record are
-// imported, never copied, as the status rule and a show's lineup are.
 import { recordOf } from '../../../api/src/gateways/index.ts';
 import { plannedStatus } from '../../../api/src/health/status.ts';
 import type { Facts, GatewayFact, Origin } from '../../../api/src/plan/facts.ts';
@@ -31,7 +28,6 @@ const byId = (a: Identified, b: Identified) => (a.id < b.id ? -1 : a.id > b.id ?
 const oldestFirst = (a: Dated, b: Dated) =>
   a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : byId(a, b);
 
-/** The world's topology as `loadFacts` reads an organisation's: each list in the order the plan keeps. */
 export function factsOf(world: World, organisationId: string): Facts {
   const agents = [...world.agents].sort(byId).map(agent => ({
     id: agent.id,
@@ -49,7 +45,6 @@ export function factsOf(world: World, organisationId: string): Facts {
     id,
     name,
     networkId,
-    // A world's hosted relays are registered with their stats page, as one set up in the studio is.
     record: recordOf(id, kind, SettingsSchema.parse(settings), kind === 'irlrelays')
   }));
   const enabled = new Set(world.cameras.filter(camera => camera.state === 'enabled').map(camera => camera.id));
@@ -100,7 +95,6 @@ export function plannedStatusOf(world: World, organisationId: string) {
   return plannedStatus(planned, agentPlans(planned, facts));
 }
 
-/** A value that is plainly not a real secret, the same each time for the same delivery. */
 const sample = (what: string, id: string) => `scenario-${what}-${id.slice(0, 8)}`;
 
 /**
@@ -115,11 +109,9 @@ export function publishingOf(world: World, streamId: string, exposureId: string)
   const { gatewayId } = exposure;
   const gateway = world.gateways.find(candidate => candidate.id === gatewayId);
   const publishing = { exposureId, gatewayId, keyCreatedAt: stream.createdAt };
-  // The built-in gateway is published to only from the studio.
   if (gateway === undefined) return { ...publishing, encoders: false, admission: 'streamKey', key: null, servers: [] };
   const host = gateway.tls?.hostname ?? 'relay.example';
   if (gateway.kind === 'irlrelays') {
-    // Only the pair it is used by, SRT's: published by SRTLA or SRT.
     const servers: PublishingGetV1Output['servers'] = [
       { protocol: 'srtla', url: `srtla://${host}:4002?streamid=${sample('publish', gatewayId)}`, fields: [] },
       { protocol: 'srt', url: `srt://${host}:4001?streamid=${sample('publish', gatewayId)}`, fields: [] }
@@ -140,7 +132,6 @@ export function publishingOf(world: World, streamId: string, exposureId: string)
   return { ...publishing, encoders: true, admission: 'streamKey', key, servers };
 }
 
-/** A stream that is not made yet, as `organisations.plan.propose` is asked of it. */
 type StreamAsk = Omit<PlanProposeV1Input, 'id'>;
 
 /** What the stream asked for would be made with, as `organisations.plan.propose` answers it: the API's own proposal. */
@@ -165,10 +156,8 @@ export function proposalOf(world: World, organisationId: string, ask: StreamAsk)
   });
 }
 
-/** One delivery to make or change, as `organisations.plan.deliveries.propose` is asked of it. */
 type DeliveryAsk = Omit<DeliveryProposeV1Input, 'id'>;
 
-/** How the plan would move the delivery asked for, as the API answers it: undefined for a stream not there. */
 export function deliveryProposalOf(world: World, organisationId: string, ask: DeliveryAsk) {
   return proposeDelivery(factsOf(world, organisationId), {
     streamId: ask.streamId,
@@ -179,7 +168,6 @@ export function deliveryProposalOf(world: World, organisationId: string, ask: De
   });
 }
 
-/** The rules plans are made by, as `plan.rules.list` answers: the API's own. */
 export function planRules() {
   return catalogue(STUDIO_RULES);
 }

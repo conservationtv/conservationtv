@@ -15,11 +15,6 @@ const reactCompiler = react({ compiler: true }).filter(
   plugin => plugin && 'name' in plugin && plugin.name === 'vite:react-compiler'
 );
 
-/**
- * Serves /config.js, the app's runtime configuration (src/lib/config.ts), in development, as the studio web Worker
- * (worker/src/index.ts) does deployed. API_URL in the environment overrides the local API, e.g. to serve dev over
- * Tailscale for testing on a phone.
- */
 const devConfig: Plugin = {
   name: 'studio-dev-config',
   apply: 'serve',
@@ -39,9 +34,6 @@ export default defineConfig({
   // takes by turn: a route to a port (devnet's, for the tailnet) must always reach this app and not whichever
   // project started first. The API is 6421, the gatekeeper 6422 and the review tool 6423.
   server: { port: 6420 },
-  // Pre-bundle every route's dependencies at startup, including those the shared UI package's components bring in.
-  // Discovered lazily instead, the first visit to a route re-bundles mid-session and reloads, and a page holding the
-  // old bundle can end up with two copies of React.
   optimizeDeps: {
     entries: ['src/**/*.tsx', '../../../packages/ui/src/**/*.tsx'],
     // Served as it is published: it finds its WebAssembly module and its SharedWorker beside itself

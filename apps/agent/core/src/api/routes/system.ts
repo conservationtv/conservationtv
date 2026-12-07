@@ -13,34 +13,22 @@ import type {
 import type { ObsSpec } from '../../output/obs/runtime.ts';
 import { useSystem } from '../../system/system.ts';
 
-// The versions of `system.spec` released before an exposure was one path name the rendition each path and publisher
-// delivers. A path may name one, and so a path's metrics; a publisher lists each it publishes, with the path it reads:
-// only ever the one, `default`, which is what they say now.
-
-/** The renditions those versions name. */
 type Rendition = 'default' | 'data_saver' | 'balanced' | 'quality';
 
-/** What a path may name, in those versions. */
 interface NamedRendition {
   rendition?: string;
 }
 
-/** A path, as those versions say it: perhaps naming its rendition. */
 type RenditionPath<Path> = Path & NamedRendition;
 
-/** A rendition a publisher publishes, as those versions say it: read from a path. */
 interface PublishedRendition {
   rendition: Rendition;
   path: string;
 }
 
-// No version says a pushed path's key digest (`keySha256`, gateway/streams/paths.ts): it admits nothing, but nothing
-// reading the spec needs it either, and the versions released before it never named it.
-
 /** A path as every version says it: without its key's digest. */
 type SpokenPath = Omit<StreamsSpec['paths'][number], 'keySha256'>;
 
-/** The `streams` spec without any path's key digest. */
 function withoutKeyDigests({ paths, ...streams }: StreamsSpec) {
   const spoken = paths.map(({ keySha256: _keySha256, ...path }): SpokenPath => path);
   return { ...streams, paths: spoken };
@@ -122,7 +110,6 @@ export default new Hono()
     }),
     async c => {
       const system = useSystem();
-      // As it was before cameras were probed: each key named, in the order it always was.
       const { machine, streams, metrics, relayTraffic, obs, channels, show } = await system.status();
       c.header('Cache-Control', 'no-store');
       return c.json({ machine, streams, metrics, relayTraffic, obs, channels, show }, 200);
@@ -144,7 +131,6 @@ export default new Hono()
     }),
     async c => {
       const system = useSystem();
-      // As it was before the agent controlled cameras, listened to chat, or was told its peers.
       const { cameras: _cameras, chat: _chat, peers: _peers, ...status } = await system.status();
       c.header('Cache-Control', 'no-store');
       return c.json(status, 200);

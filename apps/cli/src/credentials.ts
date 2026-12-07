@@ -7,15 +7,8 @@ import { apiUrlOf, ENVIRONMENTS, type Environment } from './api.js';
 import { LoginError } from './errors.js';
 import { useScope } from './scope.js';
 
-// Logins from `ctv login`, in the user's config directory. A login is a session: one account signed in to one
-// environment's studio API. A profile is a session's browser device in one organisation, whose private key is the
-// CLI's iroh identity there, and is named so it can be chosen. Profiles of different sessions live side by side; one
-// is current, and commands act as it unless `--profile` names another. A plain file with owner-only permissions, like
-// most CLIs' credentials; a keychain can replace it later without changing the commands.
-
 const SessionSchema = z.object({
   env: z.enum(ENVIRONMENTS),
-  /** A `local` login's own API, from `ctv login --url`, in place of `pnpm dev`'s. */
   url: z.url().optional(),
   token: z.string().min(1),
   email: z.string()
@@ -38,7 +31,6 @@ const DeviceSchema = z.object({
 export type Device = z.output<typeof DeviceSchema>;
 
 const ProfileSchema = z.object({
-  /** The id of the session it belongs to. */
   session: z.string(),
   organisationId: z.string(),
   organisationName: z.string(),
@@ -48,11 +40,8 @@ export type Profile = z.output<typeof ProfileSchema>;
 
 const CredentialsSchema = z
   .object({
-    /** By a random id, which only this file uses. */
     sessions: z.record(z.string(), SessionSchema),
-    /** By name. */
     profiles: z.record(z.string(), ProfileSchema),
-    /** The name of the current profile, if there is one. */
     current: z.string().optional()
   })
   .refine(
@@ -74,7 +63,6 @@ export function readCredentials(): Credentials {
   try {
     return CredentialsSchema.parse(JSON.parse(readFileSync(credentialsPath(), 'utf8')));
   } catch {
-    // Missing or unreadable means signed out everywhere; an invalid file is replaced on the next login.
     return { sessions: {}, profiles: {} };
   }
 }
@@ -139,7 +127,6 @@ export function activeProfile(credentials: Credentials): Active | undefined {
   return { name, profile, session, apiUrl };
 }
 
-/** `activeProfile`; being signed out is a failure the person can fix. */
 export function requireProfile(credentials: Credentials): Active {
   const active = activeProfile(credentials);
   if (active !== undefined) return active;

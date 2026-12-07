@@ -11,7 +11,6 @@ export interface PageEnterProps {
   children: ReactNode;
 }
 
-/** A page easing into its place: fading in as it rises the last few pixels. */
 export const PageEnter: FC<PageEnterProps> = ({ children }) => {
   return (
     <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={ENTER}>

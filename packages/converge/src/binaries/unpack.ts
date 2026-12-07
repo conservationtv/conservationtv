@@ -12,14 +12,12 @@ const run = promisify(execFile);
 export interface Unpacking {
   /** The download, already checked against its checksum. */
   download: string;
-  /** An empty folder for the unpacked files. */
   into: string;
   /** Where in `into` the executable is expected, for formats that hold only the binary. */
   path: string;
   signal: AbortSignal;
 }
 
-/** Unpacks a download into a folder. */
 export type Unpack = (unpacking: Unpacking) => Promise<void>;
 
 /** The download is the binary itself. */
@@ -28,7 +26,6 @@ export const file: Unpack = async ({ download, into, path }) => {
   await rename(download, join(into, path));
 };
 
-/** The download is the binary, gzipped. */
 export const gzip: Unpack = async ({ download, into, path, signal }) => {
   await mkdir(dirname(join(into, path)), { recursive: true });
   await pipeline(createReadStream(download), createGunzip(), createWriteStream(join(into, path)), { signal });
@@ -59,5 +56,4 @@ export const zip: Unpack = async ({ download, into, signal }) => {
   else await run('tar', ['-xf', download, '-C', into], { signal });
 };
 
-/** The unpacker for each format a binary can unpack, unless its definition adds others. */
 export const unpackers = { file, gzip, bzip2, tar, zip } satisfies Record<string, Unpack>;

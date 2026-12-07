@@ -2,7 +2,6 @@ import { base64url, type JWTPayload } from 'jose';
 
 export const randomEndpointId = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex');
 
-/** A grant asking for both capabilities, with a fresh endpoint. */
 export function exampleGrant(endpointId = randomEndpointId()) {
   const subscribe: string[] = [];
   return {

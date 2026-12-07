@@ -1,4 +1,3 @@
-// `api-contracts <command>`, run from an API's directory (the one holding contracts.config.ts).
 import { parseArgs } from 'node:util';
 import { loadProject } from './config.js';
 import { changes, checkRelease, checkSnapshot, ci, snapshot } from './commands.js';
@@ -31,7 +30,6 @@ const [command, argument] = positionals;
 
 try {
   const project = await loadProject(values.config);
-  // One case per command; anything else prints the usage and fails.
   switch (command) {
     case 'generate':
       await generateBundle(project);
@@ -61,6 +59,5 @@ try {
   }
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
-  // check-snapshot distinguishes a failed predicate (1) from an error (2); every other command fails with 1.
   process.exitCode = command === 'check-snapshot' ? 2 : 1;
 }

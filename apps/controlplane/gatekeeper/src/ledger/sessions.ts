@@ -5,7 +5,6 @@ import { useEnvironment } from '../env/env.ts';
 import type { SessionKind } from '../placement/weights.ts';
 import { periodOf, type Tenant } from '../tenants/tenant.ts';
 
-/** A session as a relay reported it: its node and its own ID, the path it dialed and how it arrived. */
 export interface ReportedSession {
   node: string;
   id: string;
@@ -22,7 +21,6 @@ export interface AdmittedSession {
   weightKbps: number;
 }
 
-/** How a session ended, as its relay reported it. */
 export interface EndedSession {
   reason: string;
   durationSeconds: number;
@@ -30,7 +28,6 @@ export interface EndedSession {
   bytesReceived: number;
 }
 
-/** The relay has called back: it is alive, so it is no longer silent. */
 async function touchNode(db: Database, node: string, at: Date): Promise<void> {
   await db
     .insert(relayNodes)
@@ -123,7 +120,6 @@ export async function recordEnd(session: ReportedSession, ended: EndedSession): 
   });
 }
 
-/** How long after a session stops revalidating it is closed as `lost`, if its relay never reports its end. */
 const LOST_AFTER_SILENCES = 4;
 
 /**

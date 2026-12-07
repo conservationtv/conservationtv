@@ -153,7 +153,6 @@ describe('delivery.heard', () => {
   });
 
   it('does not count a delivery nobody is placed to carry, even on a network with an active agent', () => {
-    // A camera's stream sent straight to conservation.tv with no agent pinned: nothing delivers it.
     const topology = facts({ agents: [], streams: [cameraStream('hide', [delivery('away', conservationtv.id)])] });
     const [away] = plannedStatus(plan(topology), []).deliveries;
     expect(away).toMatchObject({ runs: false });

@@ -14,11 +14,8 @@ import {
   versionMismatch
 } from './openapi.ts';
 
-/** The largest batch accepted. */
 const MAX_BATCH_BYTES = 1024 * 1024;
 
-// Report ingestion. Devices call it with no session: each request is signed by the device's own identity
-// (src/middleware/device.ts), and stored by trusted code (src/reports/ingest.ts).
 export default new Hono().post(
   '/',
   describeRoute({

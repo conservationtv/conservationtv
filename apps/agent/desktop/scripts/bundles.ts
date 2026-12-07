@@ -1,8 +1,5 @@
 import type { BuildOptions } from 'esbuild';
 
-// The main process and the preload, as esbuild builds them for both `build` and `dev`. The renderer is Vite's
-// (vite.config.ts).
-
 const shared: BuildOptions = {
   bundle: true,
   platform: 'node',

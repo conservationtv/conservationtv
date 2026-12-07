@@ -4,12 +4,6 @@ import { useSuspenseQuery } from '@tanstack/react-query';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { CHART_STEP_SECONDS, CHART_WINDOW_MS, metricQueryQueryOptions, type MetricRange } from '@/queries/streams';
 
-// What a stream card charts over the window: the bitrate coming in from the camera (its first exposure's ingest), what
-// its exposures send out to the network (LAN egress), what reaches the internet (what the MoQ relays received, as they
-// count it). One read across the stream's exposures returns every series with its points, so the chart arrives whole.
-
-// The agent's metrics, as @conservationtv/reports names them: its MediaMTX paths' (pathMetrics), and what the relays
-// carry of what it publishes (relayMetrics).
 const INGEST_BITRATE = 'path.ingest.bitrate';
 const LAN_EGRESS_BITRATE = 'path.egress.lan.bitrate';
 const INTERNET_EGRESS_BITRATE = 'relay.ingest.bitrate';
@@ -19,10 +13,8 @@ export interface BitrateRow extends Partial<Record<string, number>> {
   at: number;
 }
 
-/** How a line is drawn: filled beneath (what comes in), dotted, or dashed on top. */
 export type BitrateLineStyle = 'area' | 'dotted' | 'dashed';
 
-/** One of a chart's lines: its key in the rows (a CSS identifier: it names a colour variable), name, colour and look. */
 export interface BitrateLine {
   key: string;
   label: string;
@@ -30,24 +22,17 @@ export interface BitrateLine {
   style: BitrateLineStyle;
 }
 
-/**
- * A stream's lines: in from the camera as a filled area behind, out to the network dotted, and out to the internet
- * dashed on top. What goes to the internet usually matches what comes in, so it is drawn as a darker line riding the
- * area's edge rather than a second line of the same kind over the first.
- */
 export const STREAM_LINES: BitrateLine[] = [
   { key: 'ingress', label: 'From camera', colour: 'var(--chart-1)', style: 'area' },
   { key: 'lanEgress', label: 'To network', colour: 'var(--chart-2)', style: 'dotted' },
   { key: 'internetEgress', label: 'To internet', colour: 'var(--chart-3)', style: 'dashed' }
 ];
 
-/** The time the charts cover, in milliseconds. */
 export interface ChartWindow {
   from: number;
   to: number;
 }
 
-/** One stream's chart. */
 interface StreamChartData {
   rows: BitrateRow[];
 }
@@ -57,13 +42,11 @@ interface ExposureLink {
   upstreamExposureId: string | null;
 }
 
-/** A stream as its chart needs it: which exposures deliver it. */
 export interface ChartedStream {
   id: string;
   exposures: ExposureLink[];
 }
 
-/** A stream's chart, over a window that moves on as time passes. */
 export function useStreamChart(stream: ChartedStream) {
   const organisationId = useOrganisationId();
   const chartWindow = useChartWindow();
@@ -94,7 +77,6 @@ function latestBucket(): number {
 
 const METRICS = [INGEST_BITRATE, LAN_EGRESS_BITRATE, INTERNET_EGRESS_BITRATE];
 
-/** A series as a chart reads it: what it measures, about which subject, who reported it, and its points. */
 export interface ReportedSeries {
   subjectId: string;
   name: string;
@@ -102,10 +84,6 @@ export interface ReportedSeries {
   points: Point[];
 }
 
-/**
- * The stream's chart, from its series: the ingest of its first exposure, the one the camera feeds, and of every
- * exposure what it sends to the network and the internet.
- */
 function chartOf(stream: ChartedStream, series: ReportedSeries[], chartWindow: ChartWindow): StreamChartData {
   const root = stream.exposures.find(exposure => !exposure.upstreamExposureId);
   const ingest = series.filter(
@@ -124,7 +102,6 @@ interface Point {
   avg: number;
 }
 
-/** A series' points, with who reported them. */
 interface ReportedPoints {
   reporterId: string;
   points: Point[];

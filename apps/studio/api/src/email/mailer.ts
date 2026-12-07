@@ -6,10 +6,8 @@ export interface Mailbox {
   email: string;
 }
 
-/** The name the studio's emails are from, beside `MAIL_FROM`, the address the `MAIL` binding may send as. */
 const SENDER_NAME = 'conservation.tv';
 
-/** Where the emails' images are served from, under the API's own URL (`pnpm bundle:email`, src/app.ts). */
 export const EMAIL_ASSETS_PATH = '/email/';
 
 /** A composed message, as Cloudflare Email Sending's `send` takes one. */
@@ -25,12 +23,10 @@ export interface SentMail {
   messageId: string;
 }
 
-/** The `MAIL` binding as the mailer uses it. */
 export interface MailBinding {
   send(message: OutgoingMail): Promise<SentMail>;
 }
 
-/** What local development logs in a letter's place: its event, and what someone needs to act on it, such as a code. */
 export interface LetterLog extends Record<string, string> {
   event: string;
 }
@@ -67,7 +63,6 @@ export function mailer(variables: Variables, binding: MailBinding): Mailer {
         const [{ renderEmail }, element] = await Promise.all([import('@conservationtv/email'), body()]);
         const { html, text } = await renderEmail(element, assetsUrl);
         const { messageId } = await binding.send({ from, to, subject, html, text });
-        // Which email went, never its contents: the log would otherwise carry codes and links.
         console.info(JSON.stringify({ event: 'email_sent', email: log.event, messageId }));
       };
     }

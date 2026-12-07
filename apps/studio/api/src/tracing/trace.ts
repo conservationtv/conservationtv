@@ -21,13 +21,11 @@ export interface SpanStatus {
   message?: string;
 }
 
-/** Where a span is: the IDs the runtime's trace views and exports know it by. */
 export interface SpanIds {
   traceId: string;
   spanId: string;
 }
 
-/** A span, as the runtime's tracing gives it: only what this API uses. */
 export interface TraceSpan {
   setAttributes(attributes: Record<string, AttributeValue>): void;
   setStatus(status: SpanStatus): void;
@@ -41,12 +39,10 @@ export interface TraceSpan {
   spanContext(): SpanIds;
 }
 
-/** A span its starter ends, as `startSpan` gives it. */
 export interface OpenSpan extends TraceSpan {
   end(): void;
 }
 
-/** The runtime's tracing (`ctx.tracing`), as this API uses it. */
 export interface Tracer {
   /** Run `run` in a new child span of the active one, which ends when `run` returns or its promise settles. */
   enterSpan<T>(name: string, run: (span: TraceSpan) => T): T;
@@ -77,7 +73,6 @@ export function traced<T>(name: string, attributes: Record<string, AttributeValu
   });
 }
 
-/** What the request record says about the operation, in the API's own namespace beside the runtime's HTTP attributes. */
 function operationAttributes(record: RequestRecord) {
   const { operation, actor, organisationId, failure, accessChanges } = record;
   const targets = Object.entries(operation?.targets ?? {}).map(([name, id]) => [`studio.target.${name}`, id]);
@@ -98,7 +93,6 @@ function operationAttributes(record: RequestRecord) {
   };
 }
 
-/** An error status for a server failure: a client's own failure is not the server's error. */
 function describeOutcome(span: TraceSpan, status: number, failure: string | undefined) {
   if (status >= 500) span.setStatus({ code: 'error', message: failure });
 }

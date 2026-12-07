@@ -5,17 +5,11 @@ import {
 } from '@conservationtv/versioned-api/contracts/compare';
 import { z } from 'zod';
 
-// One operation version as API documentation: every reference resolved, descriptions kept. Built from an API document
-// wherever one can be read (the guide report reads it from the checkout, the review tool's Worker from GitHub), drawn
-// by the review tool, which compares the two sides of a changed operation field by field. Pure and browser-safe.
-
 type Json = z.output<ReturnType<typeof z.json>>;
 const JsonObjectSchema = z.record(z.string(), z.json());
 type JsonObject = z.output<typeof JsonObjectSchema>;
 
-/** A JSON Schema, as far as documenting one goes. */
 export const SchemaNodeSchema = z.object({
-  /** The component it was referenced as, such as `Camera`. */
   'x-ref': z.string().optional(),
   /** Set where a schema refers back to itself, which is not expanded again. */
   'x-recursive': z.boolean().optional(),
@@ -56,7 +50,6 @@ export type SchemaNode = z.output<typeof SchemaNodeSchema>;
 
 export const ParameterDocSchema = z.object({
   name: z.string(),
-  /** `path`, `query`, `header` or `cookie`. */
   in: z.string(),
   required: z.boolean(),
   description: z.string().nullable(),
@@ -89,10 +82,8 @@ export const OperationDocSchema = z.object({
 });
 export type OperationDoc = z.output<typeof OperationDocSchema>;
 
-/** One side of an operation: its documentation, and its contract as the checks compare it. */
 export const OperationSideSchema = z.object({
   doc: OperationDocSchema,
-  /** References resolved, prose left out, laid out as JSON. */
   contract: z.string()
 });
 export type OperationSide = z.output<typeof OperationSideSchema>;
@@ -104,8 +95,6 @@ export const OperationDocsSchema = z.object({
 });
 export type OperationDocs = z.output<typeof OperationDocsSchema>;
 
-// An API document as far as finding an operation in it goes: the current operations under `paths`, and every
-// version still served, each in its own document, under `x-operation-contracts`.
 const OperationSchema = z.object({
   operationId: z.string(),
   'x-operation-version': z.int(),
@@ -123,7 +112,6 @@ export interface Located {
   method: string;
   path: string;
   operation: Operation;
-  /** The operation and its path item as written, and the document their references point into. */
   raw: Json;
   item: Record<string, Json>;
   document: ReleaseDocument;
@@ -140,13 +128,11 @@ function* operationsIn(document: ReleaseDocument): Generator<Located> {
   }
 }
 
-/** `organisations.cameras.create@1` as its id and version. */
 export function operationParts(operation: string): [string, number] {
   const at = operation.lastIndexOf('@');
   return [operation.slice(0, at), Number(operation.slice(at + 1))];
 }
 
-/** Where `operationId@version` is served, and what it says of itself, from whichever document still has it. */
 export function locate(documents: readonly ReleaseDocument[], key: string): Located | undefined {
   const [id, version] = operationParts(key);
   const all = documents.flatMap(document => [document, ...PathsSchema.parse(document)['x-operation-contracts']]);
@@ -158,7 +144,6 @@ export function locate(documents: readonly ReleaseDocument[], key: string): Loca
   return undefined;
 }
 
-/** A canonical contract, as the checks compare it, laid out to be read and diffed. */
 export function pretty(contract: string): string {
   return `${JSON.stringify(JSON.parse(contract), null, 2)}\n`;
 }
@@ -173,10 +158,6 @@ function lookup(document: ReleaseDocument, pointer: string): Json | undefined {
   return node;
 }
 
-/**
- * Every local reference replaced by what it refers to, named by it in `x-ref`, keeping descriptions. A reference to
- * a schema already being expanded is left as a named marker, so recursive schemas end.
- */
 function resolve(value: Json, document: ReleaseDocument, trail: readonly string[]): Json {
   if (Array.isArray(value)) return value.map(item => resolve(item, document, trail));
   const object = JsonObjectSchema.safeParse(value);
@@ -222,19 +203,16 @@ const RawOperationSchema = RawParametersSchema.extend({
 });
 export type RawOperation = z.output<typeof RawOperationSchema>;
 
-/** A body's JSON schema, or its first media type's. Schemas this view cannot read are left out rather than failing. */
 function schemaOf(value: Json | undefined): SchemaNode | null {
   if (value === undefined) return null;
   return SchemaNodeSchema.safeParse(value).data ?? null;
 }
 
-/** A body's schema: its JSON one, else its first media type's, else none. */
 function contentSchema(content: Content): SchemaNode | null {
   const media = content?.['application/json'] ?? Object.values(content ?? {})[0];
   return schemaOf(media?.schema);
 }
 
-/** A request body as documentation, when the operation takes one. */
 function bodyOf(body: RawRequestBody | undefined): RequestBodyDoc | null {
   if (!body) return null;
   return {

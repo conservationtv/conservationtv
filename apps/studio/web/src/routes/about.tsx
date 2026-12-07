@@ -14,18 +14,14 @@ import '@/components/about/about-hero.css';
 
 declare module 'react' {
   interface CSSProperties {
-    /** The cloud image, painted on the clouds' own layer so dark mode can filter it alone; see about-hero.css. */
     '--about-hero-clouds-image'?: string;
-    /** The landscape by day, and by night for the dark theme; see about-hero.css. */
     '--about-hero-landscape-day'?: string;
     '--about-hero-landscape-night'?: string;
   }
 }
 
-/** The heading and the paragraph rise in with the same quick ease-out the sign-in screens use. */
 const textEntrance: Transition = { duration: 0.6, ease: [0.22, 1, 0.36, 1] };
 
-/** Seconds between the heading rising in and the paragraph after it. */
 const TEXT_STAGGER_SECONDS = 0.12;
 
 export const meta: Route.MetaFunction = () => [
@@ -37,25 +33,11 @@ export const meta: Route.MetaFunction = () => [
   }
 ];
 
-/**
- * The illustration's layers start loading with the page, so the scene comes in whole. The landscape and the reflection
- * aren't among them: each has a day and a night version, and which one shows depends on the theme.
- */
 export const links: Route.LinksFunction = () => [{ rel: 'preload', as: 'image', href: cloudsImage }];
 
-/**
- * The about page: a dawn landscape watched through camera viewfinders, with clouds drifting over the sky, the sky
- * rippling in the lake and butterflies in one of the frames. In the dark theme it turns to night: a night sky with
- * stars and faint clouds, night versions of the landscape and reflection, and fireflies around the animals. The text
- * is in the theme's foreground colour.
- */
 const AboutRoute: FC = () => {
   return (
     <div className="relative mx-auto max-w-400 text-foreground min-[100rem]:pt-(--site-header-height)">
-      {/* The site's header (site-layout.tsx) floats over the clouds while the illustration fills the window: a blurred
-          wash behind it, fading out by its bottom edge, above the heading, lifts its menus off the sky as the haze does
-          the main text. Once the illustration is framed, the header sits above the frame instead, and the wash isn't
-          needed. */}
       <div
         aria-hidden
         className="pointer-events-none absolute inset-x-0 top-0 z-20 h-(--site-header-height) bg-linear-to-b from-white/60 to-transparent mask-b-from-50% backdrop-blur-md min-[100rem]:hidden dark:from-[#151412]/60"
@@ -71,7 +53,6 @@ const AboutRoute: FC = () => {
             className="about-hero-clouds z-0 flex w-full flex-col pt-24 pb-15 min-[100rem]:pt-16"
           >
             <div className="relative z-10 mb-[min(10vw,160px)] flex flex-col items-center gap-4 px-6">
-              {/* A haze behind the words, lifting them off the sky: light by day, and the night sky's colour at night. */}
               <div className="pointer-events-none absolute top-1/2 left-1/2 h-44 w-[min(92vw,700px)] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/60 blur-3xl dark:bg-[#151412]/60" />
               <motion.h1
                 initial={{ opacity: 0, y: 12 }}
@@ -93,7 +74,6 @@ const AboutRoute: FC = () => {
             </div>
           </div>
 
-          {/* The landscape rises over the bottom of the sky; the reflection shows through the lake, behind it. */}
           <div className="pointer-events-none relative z-10 -mt-[min(10vw,160px)] select-none">
             {/* A background rather than an img, so the browser only fetches the version for the theme that's showing. */}
             <div
@@ -116,7 +96,6 @@ const AboutRoute: FC = () => {
               </Frame>
             </div>
 
-            {/* At night, fireflies around the animals; their light is baked into the night landscape at the same spots. */}
             <Fireflies className="absolute inset-0 z-30 hidden dark:block" />
           </div>
         </div>

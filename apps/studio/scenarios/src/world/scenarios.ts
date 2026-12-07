@@ -3,13 +3,9 @@ import type { World } from './model.ts';
 import { Rng, type Range } from './rng.ts';
 import { BASE_SPEC, HEALTHY, specOf, type SpecOverrides, type WorldSpec } from './spec.ts';
 
-// The worlds there are: named scenarios, written for a case someone cares about, and `random-<n>`, sampled from the
-// knobs for the cases nobody thought to write. Both are only specs; the generator makes the world.
-
 export interface Scenario {
   id: string;
   title: string;
-  /** What it is for, and so what to look for in its screenshots. */
   description: string;
   spec: WorldSpec;
 }
@@ -354,21 +350,15 @@ export const NAMED_SCENARIOS: Scenario[] = [
 
 type Scale = 'tiny' | 'small' | 'medium' | 'large';
 
-/** How many networks a random world of each scale has. */
 const NETWORKS_BY_SCALE = { tiny: [0, 1], small: [1, 2], medium: [2, 4], large: [5, 9] } as const satisfies Record<
   Scale,
   Range
 >;
-/** How many cameras each of its networks has. */
 const CAMERAS_BY_SCALE = { tiny: [0, 1], small: [1, 3], medium: [2, 6], large: [6, 14] } as const satisfies Record<
   Scale,
   Range
 >;
 
-/**
- * How a random world's shows are operated and who goes live in it, each knob from a stream of its own so drawing them
- * moves none of the world's other draws: by one level for all of it, which for most worlds is none yet.
- */
 function randomOperating(rng: Rng, scale: Scale): Pick<SpecOverrides, 'slotsPerShow' | 'pushedStreams' | 'operating'> {
   const level = rng.child('operating').pick([0, 0, 0.3, 0.7]);
   const operate = (name: string) => rng.child('operating', name).float() * level;
@@ -388,7 +378,6 @@ function randomOperating(rng: Rng, scale: Scale): Pick<SpecOverrides, 'slotsPerS
   };
 }
 
-/** Who a random world is seen by: mostly an administrator; else a member, some of them let publish. */
 function randomViewer(rng: Rng): WorldSpec['viewer'] {
   if (rng.chance(0.75)) return 'admin';
   return rng.child('viewer').chance(0.3) ? 'publisher' : 'member';
@@ -418,7 +407,6 @@ export function randomScenario(n: number): Scenario {
     presetsPerCamera: [0, rng.int(0, 8)],
     shows: rng.int(0, scale === 'large' ? 8 : 3),
     outputs: rng.int(0, scale === 'large' ? 8 : 3),
-    // Its own stream, so drawing it moves none of the others: most worlds drive none from outside, some some, a few all.
     externalOutputs: rng.child('externalOutputs').pick([0, 0, 0, 0.3, 0.5, 1]),
     ...randomOperating(rng, scale),
     channels: rng.int(0, scale === 'large' ? 6 : 3),

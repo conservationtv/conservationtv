@@ -7,15 +7,12 @@ import { z } from 'zod';
 // (src/queries/this-device.ts), so the app always sees the record through TanStack Query.
 
 const STORAGE_KEY = 'studio.pins';
-/** As many as the rail shows without scrolling on a small laptop. */
 export const MAX_PINS = 12;
 
-/** What a pinned page is about, which decides its icon. */
 export const PIN_KINDS = ['stream', 'show', 'output', 'camera', 'agent', 'network', 'page'] as const;
 
 const PinsSchema = z.array(
   z.object({
-    /** The page's path in the app. */
     to: z.string().startsWith('/'),
     label: z.string().min(1),
     kind: z.enum(PIN_KINDS)
@@ -46,7 +43,6 @@ export function withPinToggled(pins: Pins, pin: Pin): Pins {
   return [...pins, pin].slice(-MAX_PINS);
 }
 
-/** The pins without the one for a page, which is gone. */
 export function withoutPin(pins: Pins, to: string): Pins {
   return pins.filter(pin => pin.to !== to);
 }

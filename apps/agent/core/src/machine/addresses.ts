@@ -14,19 +14,15 @@ import { useStudio } from '../studio.ts';
 /** An address the agent found on one of its interfaces. */
 export interface LanAddress {
   address: string;
-  /** The interface, as the machine names it: `eth0`, `en0`, `Ethernet`. */
   interface: string;
-  /** Whether the default route leaves by it. */
   preferred: boolean;
 }
 
-/** An address on the internet, for the kernel to route to. Nothing is sent to it. */
 const ROUTE_PROBE = { address: '1.1.1.1', port: 53 };
 
 /** IPv6 link-local, `fe80::/10`, which Node reports with its scope ID too (`fe80::1%en0`). */
 const LINK_LOCAL_V6 = /^fe[89ab]/iu;
 
-/** Whether an address of one of this machine's interfaces could reach it from another machine on the same network. */
 function reachable(entry: os.NetworkInterfaceInfo): boolean {
   if (entry.internal) return false;
   if (entry.family === 'IPv4') return !entry.address.startsWith('169.254.');
@@ -78,7 +74,6 @@ export class AddressReporter {
     this.accepted = serialised;
   }
 
-  /** Forget what was accepted, so the next submission reports whatever it finds. */
   clear(): void {
     this.accepted = undefined;
   }

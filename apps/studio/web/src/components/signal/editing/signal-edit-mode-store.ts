@@ -2,8 +2,6 @@ import { createContext, use } from 'react';
 import type { StoreFromStoreConfig } from '@xstate/store';
 import { useSelector } from '@xstate/store-react';
 
-// Whether the page is being edited: the edit mode's store, for its parts in signal-edit-mode.tsx.
-
 interface SignalEditModeState {
   editing: boolean;
 }
@@ -13,7 +11,6 @@ const initial: SignalEditModeState = { editing: false };
 export const signalEditModeStoreConfig = {
   context: initial,
   on: {
-    /** Into editing, or out of it. */
     toggle: (state: SignalEditModeState): SignalEditModeState => ({ editing: !state.editing })
   }
 };

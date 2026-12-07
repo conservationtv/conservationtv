@@ -14,11 +14,6 @@ export interface OutputTrafficProps {
   detail: OutputDetail;
 }
 
-/**
- * An output's traffic over the last three hours: the programme and what goes out of it, then each channel and preview
- * on its own line. Says so where nothing was reported, as a flat line alone reads like an output sending nothing.
- * Suspends until the series are read.
- */
 export const OutputTraffic: FC<OutputTrafficProps> = ({ detail }) => {
   const { chartWindow, rows, parts } = useOutputChart(detail.output);
   return (
@@ -44,7 +39,6 @@ export const OutputTraffic: FC<OutputTrafficProps> = ({ detail }) => {
           <ItemGroup className="gap-2">
             {detail.forwards.map(part => (
               <PartTraffic key={part.forward.id} rows={parts.get(part.forward.id) ?? []} chartWindow={chartWindow}>
-                {/* A forward that is off says so in place of its health: nothing is sent to it to report on. */}
                 <ItemMedia variant="icon">
                   {part.channel?.kind === 'twitch' ? <TwitchLogoIcon /> : <BroadcastIcon />}
                 </ItemMedia>
@@ -78,10 +72,6 @@ export const OutputTraffic: FC<OutputTrafficProps> = ({ detail }) => {
   );
 };
 
-/**
- * The traffic's place while its series are read, as a Suspense fallback: the programme's section with its chart's
- * empty frame. Each way out's cards follow once read.
- */
 export const OutputTrafficPlaceholder: FC = () => {
   return (
     <ProgrammeSection>
@@ -91,11 +81,9 @@ export const OutputTrafficPlaceholder: FC = () => {
 };
 
 interface ProgrammeSectionProps {
-  /** Its chart. */
   children: ReactNode;
 }
 
-/** The programme's section: its heading and legend over its chart. */
 const ProgrammeSection: FC<ProgrammeSectionProps> = ({ children }) => {
   return (
     <Section>
@@ -116,11 +104,9 @@ const ProgrammeSection: FC<ProgrammeSectionProps> = ({ children }) => {
 interface PartTrafficProps {
   rows: BitrateRow[];
   chartWindow: ChartWindow;
-  /** What it is: its ItemMedia and ItemContent. */
   children: ReactNode;
 }
 
-/** A forward's or preview's card: what it is, then a sparkline of what it was sent, or that nothing was reported. */
 const PartTraffic: FC<PartTrafficProps> = ({ rows, chartWindow, children }) => {
   const reported = anyReported(rows);
   return (

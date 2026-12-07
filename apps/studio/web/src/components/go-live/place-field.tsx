@@ -9,7 +9,6 @@ import { planQueryOptions } from '@/queries/plan';
 
 export interface PlaceFieldProps extends Omit<ComponentProps<typeof NativeSelect>, 'children'> {
   id: string;
-  /** The field's label: what is being placed, a browser or an encoder. */
   children: ReactNode;
 }
 
@@ -21,7 +20,6 @@ export interface PlaceFieldProps extends Omit<ComponentProps<typeof NativeSelect
  */
 export const PlaceField: FC<PlaceFieldProps> = ({ id, children, ...props }) => {
   const organisationId = useOrganisationId();
-  // Which gateways are on site is the plan's to say: an agent runs them, on a network.
   const [networksQuery, planQuery] = useSuspenseQueries({
     queries: [networkListQueryOptions(organisationId), planQueryOptions(organisationId)]
   });

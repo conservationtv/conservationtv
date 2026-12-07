@@ -9,30 +9,23 @@ import { CommentAgent } from './AgentButton.tsx';
 import { Avatar, MarkdownBody } from './common.tsx';
 import type { Viewer } from './DiffList.tsx';
 
-// A review bot's threads on a topic, at its very top: what Pullfrog said about this part of the change, open threads
-// first, each with a way down to the code it is on, where the thread sits inline in the diff.
-
 interface BotThreadProps {
   thread: Thread;
   viewer: Viewer;
-  /** The pull request, while an agent can still fix what a thread says: null once it is closed or merged. */
   agent: number | null;
 }
 
-/** The place a thread is on: its file and line, or that the code has since changed. */
 function placeOf(thread: Thread): string {
   const file = thread.path.split('/').at(-1) ?? thread.path;
   return thread.line === null ? `${file}, since changed` : `${file}:${thread.line}`;
 }
 
-/** One thread: who, where, its first comment (clipped until asked for), and a jump to its line in the diff below. */
 const BotThread: FC<BotThreadProps> = ({ thread, viewer, agent }) => {
   const [whole, setWhole] = useState(false);
   const [first] = thread.comments;
   if (!first) return null;
   const replies = thread.comments.length - 1;
   const jump = () => {
-    // To the line, centred, where the thread is shown inline; a thread on code that has since changed, to its file.
     const target =
       thread.line === null
         ? ({ type: 'item', id: thread.path, align: 'start' } as const)
@@ -74,7 +67,6 @@ interface ThreadActionsProps {
   onJump(): void;
 }
 
-/** An agent to fix what the thread says, while it can and the thread is open; and the jump to its code. */
 const ThreadActions: FC<ThreadActionsProps> = ({ thread, agent, onJump }) => {
   const [first] = thread.comments;
   const fixable = agent !== null && !thread.resolved && first !== undefined;

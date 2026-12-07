@@ -28,7 +28,6 @@ export const Steps: FC<StepsProps> = ({ active, children }) => {
       {index !== -1 && (
         <motion.div
           key={index}
-          // Lays a step out as a card does, should it hold a header as well as content.
           className="flex flex-col gap-(--card-spacing)"
           custom={shown.direction}
           variants={slide}
@@ -37,7 +36,6 @@ export const Steps: FC<StepsProps> = ({ active, children }) => {
           exit="exit"
           transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
         >
-          {/* The element from this render: a leaving step keeps showing what it showed. */}
           {steps[index]}
         </motion.div>
       )}
@@ -45,7 +43,6 @@ export const Steps: FC<StepsProps> = ({ active, children }) => {
   );
 };
 
-/** The motion `custom` value is the direction: 1 forward, -1 back, 0 for the first step, which doesn't move. */
 const slide: Variants = {
   enter: (direction: number) => ({ opacity: direction ? 0 : 1, x: direction * 24 }),
   center: { opacity: 1, x: 0 },
@@ -58,7 +55,6 @@ export interface StepProps {
   children: ReactNode;
 }
 
-/** One of Steps' children. */
 export const Step: FC<StepProps> = ({ children }) => {
   return children;
 };

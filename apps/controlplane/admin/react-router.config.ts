@@ -2,7 +2,6 @@ import { cp, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import type { Config } from '@react-router/dev/config';
 
-/** Where the gatekeeper Worker serves its static assets from (its vite.config.ts `publicDir`), beneath /admin/. */
 const GATEKEEPER_ASSETS = resolve(import.meta.dirname, '../gatekeeper/.admin/admin');
 
 // Framework mode as a single-page app beneath /admin/: the admin API is the gatekeeper Worker's own, so there is no

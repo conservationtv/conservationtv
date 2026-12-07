@@ -1,15 +1,10 @@
 import type { Leg, LegReason } from '@/queries/plan';
 
-// The plan in words (queries/plan.ts): who moves a leg, from what and to which gateway, who reports its health, and why one that cannot run cannot. One
-// sentence for each reason the API names, so every page says the same thing of the same leg.
-
-/** What the plan's IDs are called: devices, gateways and deliveries (named for their gateways), by ID. */
 export type PlanNames = ReadonlyMap<string, string>;
 
 const nameOf = (names: PlanNames, id: string | null, fallback: string) =>
   id === null ? fallback : (names.get(id) ?? fallback);
 
-/** Why a leg cannot run, as a sentence. */
 export function reasonText({ code, about }: LegReason, names: PlanNames): string {
   const sentences = {
     no_carrier: 'Nothing is placed to send it to this gateway: pin an agent that can reach both ends.',
@@ -31,7 +26,6 @@ export function reasonText({ code, about }: LegReason, names: PlanNames): string
   return sentences[code];
 }
 
-/** What a leg starts from, by name: a camera, another delivery's gateway, or an output. */
 const sourceName = (leg: Leg, names: PlanNames) => {
   const fallbacks = {
     camera: 'its camera',
@@ -42,7 +36,6 @@ const sourceName = (leg: Leg, names: PlanNames) => {
   return nameOf(names, leg.from.id, fallbacks[leg.from.kind]);
 };
 
-/** What an agent does to serve a leg at the gateway it runs, each end named. */
 function servedText(leg: Leg, agent: string, gateway: string, names: PlanNames): string {
   const source = sourceName(leg, names);
   const sentences = {
@@ -54,7 +47,6 @@ function servedText(leg: Leg, agent: string, gateway: string, names: PlanNames):
   return sentences[leg.from.kind];
 }
 
-/** What a device does to send a leg on to a gateway someone else runs, each end named. */
 function sentText(leg: Leg, sender: string, gateway: string, names: PlanNames): string {
   const source = sourceName(leg, names);
   const sentences = {

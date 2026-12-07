@@ -26,10 +26,6 @@ import { accountQueryOptions } from '@/queries/account';
 import { ownInvitationListQueryOptions } from '@/queries/invitations';
 import { organisationListQueryOptions } from '@/queries/organisations';
 
-/**
- * Until the app keeps a current organisation, home opens the first one the account belongs to. An account in none
- * stays here, to start one or accept an invitation waiting for it.
- */
 const HomeRoute: FC = () => {
   const organisationsQuery = useSuspenseQuery(organisationListQueryOptions());
   const [first] = organisationsQuery.data;
@@ -39,7 +35,6 @@ const HomeRoute: FC = () => {
 
 export default HomeRoute;
 
-/** Home for an account in no organisation: starting one, and the invitations waiting for it, if there are any. */
 const NoOrganisation: FC = () => {
   const [accountQuery, invitationsQuery] = useSuspenseQueries({
     queries: [accountQueryOptions(), ownInvitationListQueryOptions()]

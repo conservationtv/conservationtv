@@ -18,11 +18,6 @@ import { invitationQueryOptions, useAcceptInvitation, useDeclineInvitation } fro
 
 export const meta: Route.MetaFunction = () => [{ title: 'Invitation · conservation.tv studio' }];
 
-/**
- * What an emailed invitation's link opens (`/invitations/{id}?code=…`): one card, to join the organisation under a name
- * of your choosing or turn it down. Signed in only, so someone signed out signs in first and comes back. The API's
- * refusals, for an expired invitation, a wrong code or an account already in, each read as a state of their own.
- */
 const InvitationRoute: FC<Route.ComponentProps> = ({ params }) => {
   const [searchParams] = useSearchParams();
   const code = searchParams.get('code') ?? undefined;
@@ -66,10 +61,8 @@ export const ErrorBoundary: FC<Route.ErrorBoundaryProps> = ({ error }) => {
   return <Panel title="Something went wrong" description={error instanceof Error ? error.message : undefined} />;
 };
 
-/** What the card shows once the invitee has answered and the API has refused, or the invitation is declined. */
 type Outcome = 'answer' | 'declined' | 'already-member' | 'expired' | 'invalid-code' | 'gone';
 
-/** The API's refusals that are answers in themselves, by their error code; any other failure stays on the form. */
 const REFUSALS = new Map<string, Outcome>([
   ['already_member', 'already-member'],
   ['invitation_expired', 'expired'],
@@ -77,7 +70,6 @@ const REFUSALS = new Map<string, Outcome>([
   ['not_found', 'gone']
 ]);
 
-/** The outcome a failed answer leads to, if it is one of the refusals with a card of its own. */
 function refusalOf(error: Error | null): Outcome | undefined {
   if (!(error instanceof HttpError) || error.code === undefined) return undefined;
   return REFUSALS.get(error.code);
@@ -85,12 +77,10 @@ function refusalOf(error: Error | null): Outcome | undefined {
 
 interface InvitationAnswerProps {
   invitation: Invitation;
-  /** The one-time code from the link, if it has one. */
   code: string | undefined;
   account: Account;
 }
 
-/** Accepting or declining, sliding on to the outcome when the API refuses or the invitation is declined. */
 const InvitationAnswer: FC<InvitationAnswerProps> = ({ invitation, code, account }) => {
   const accept = useAcceptInvitation();
   const decline = useDeclineInvitation();
@@ -152,10 +142,6 @@ interface AnswerFormProps extends InvitationAnswerProps {
   decline: ReturnType<typeof useDeclineInvitation>;
 }
 
-/**
- * The name to go by in the organisation, starting from the account's own, with Accept and Decline. Accepting opens the
- * organisation; declining needs no name.
- */
 const AnswerForm: FC<AnswerFormProps> = ({ invitation, code, account, accept, decline }) => {
   const navigate = useNavigate();
   const defaultValues: DisplayNameInput = { displayName: account.name };
@@ -212,7 +198,6 @@ const AnswerForm: FC<AnswerFormProps> = ({ invitation, code, account, accept, de
   );
 };
 
-/** On to the studio's home, for when there is nothing more to do here. */
 const StudioLink: FC = () => {
   return (
     <Field orientation="horizontal">

@@ -15,7 +15,6 @@ import { authorize, signOut } from '../device-flow.js';
 import { LoginError } from '../errors.js';
 import { choose, listOrganisations, registerDevice, summarise } from '../organisations.js';
 
-/** A new session's first organisation, the one `requested` names or one the person picks, and its device there. */
 async function firstDevice(apiUrl: string, token: string, requested: string | undefined) {
   const studio = studioClient(apiUrl, token);
   await studio.handshake();
@@ -27,31 +26,22 @@ async function firstDevice(apiUrl: string, token: string, requested: string | un
   return { organisation, device };
 }
 
-/** Where a login signs in: an environment, and for `local`, optionally an API other than `pnpm dev`'s. */
 interface Target {
   env?: Environment | undefined;
   url?: string | undefined;
 }
 
-/** `--url` alone means `local`, and neither means prod; `--url` with any other environment is a mistake. */
 function resolveTarget({ env, url }: Target) {
   const resolved = env ?? (url === undefined ? 'prod' : 'local');
   if (url !== undefined && resolved !== 'local') throw new LoginError('--url is only for --env local.');
-  // Without a trailing slash, so the same API always reads the same and a later login to it replaces this one.
   const custom = url?.replace(/\/+$/, '');
   const apiUrl = custom ?? apiUrlOf(resolved);
   return { env: resolved, url: custom, apiUrl };
 }
 
-/**
- * The device flow against the target's API, then the session's browser device in an organisation: a new profile,
- * which becomes current. Other logins stay; one to the same account and API is replaced, and signed out with its
- * devices.
- */
 async function login(target: Target, requested: string | undefined) {
   const { env, url, apiUrl } = resolveTarget(target);
   const session = await authorize(apiUrl);
-  // A session that can't get a profile is signed out again rather than left open.
   await using unfinished = new AsyncDisposableStack();
   unfinished.defer(() => signOut(apiUrl, session.token));
   const { organisation, device } = await firstDevice(apiUrl, session.token, requested);
@@ -74,10 +64,6 @@ async function login(target: Target, requested: string | undefined) {
   return summarise(name, credentials);
 }
 
-/**
- * Revoke the session of the profile commands act as, which removes its browser devices, then forget it and all its
- * profiles locally either way. Other logins stay, and none of them becomes current.
- */
 async function logout() {
   const credentials = readCredentials();
   const active = activeProfile(credentials);

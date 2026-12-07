@@ -2,12 +2,10 @@ import type { FC } from 'react';
 import type { Device } from '@conservationtv/studio-sdk';
 import { NativeSelectOptGroup, NativeSelectOption } from '@conservationtv/ui/components/native-select';
 
-/** The kinds of device that can send a delivery. A camera is a stream's source, never what sends it on. */
 type PublisherKind = Exclude<Device['kind'], 'camera'>;
 
 const kindLabels = { agent: 'Agents', browser: 'Browsers' } satisfies Record<PublisherKind, string>;
 
-/** The order the kinds are offered in: what usually sends a delivery first. */
 const KINDS: PublisherKind[] = ['agent', 'browser'];
 
 export interface PublisherOptionsProps {

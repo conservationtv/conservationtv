@@ -1,9 +1,5 @@
 import type { PullSummary, StackEntry } from '../shared/review.ts';
 
-// A stack is pull requests based on one another's branches: each one's base is the head of the one below it, and the
-// bottom one is based on the default branch, which no pull request is the head of.
-
-/** The pull request each branch is the head of: an open one before a closed one, then the latest. */
 function byHead(pulls: readonly PullSummary[]): Map<string, PullSummary> {
   const heads = new Map<string, PullSummary>();
   for (const pull of pulls) {
@@ -17,7 +13,6 @@ function isOpen(pull: PullSummary): boolean {
   return pull.state === 'open' || pull.state === 'draft';
 }
 
-/** Open pull requests based on each branch, oldest first. */
 function byBase(pulls: readonly PullSummary[]): Map<string, PullSummary[]> {
   const bases = new Map<string, PullSummary[]>();
   for (const pull of pulls.filter(isOpen).toSorted((a, b) => a.number - b.number)) {
@@ -26,7 +21,6 @@ function byBase(pulls: readonly PullSummary[]): Map<string, PullSummary[]> {
   return bases;
 }
 
-/** The pull requests stacked on `pull`'s branch, depth first, with their depths. */
 function descendants(pull: PullSummary, depth: number, bases: Map<string, PullSummary[]>): StackEntry[] {
   return (bases.get(pull.headRef) ?? [])
     .filter(child => child.number !== pull.number)
@@ -56,7 +50,6 @@ export function stackOf(pull: PullSummary, pulls: readonly PullSummary[]): Stack
 export function openStacks(pulls: readonly PullSummary[]): StackEntry[] {
   const heads = byHead(pulls);
   const bases = byBase(pulls);
-  // A stack's bottom is an open pull request not based on another open one's branch.
   const bottoms = pulls.filter(pull => {
     const parent = heads.get(pull.baseRef);
     return isOpen(pull) && !(parent && isOpen(parent));

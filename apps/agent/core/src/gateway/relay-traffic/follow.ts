@@ -4,14 +4,8 @@ import { z } from 'zod';
 
 const logger = getLogger(['agent', 'relay-traffic']);
 
-// Following the relays' traffic stats over MoQ: each relay node publishes its counters as a broadcast, `node/<node>`,
-// beneath the stats path, with a track per role. Every node's are followed into one set of counters, kept by the relay
-// and node they are from, which the runtime samples (runtime.ts). Nothing here knows about exposures or rates.
-
-/** How long to wait before following a node's stats again, after its subscription failed or ended. */
 const RESUBSCRIBE_MS = 1_000;
 
-/** One broadcast's counters, as a relay node publishes them: a missing counter is zero, and legacy spellings count. */
 const TrafficEntrySchema = z.object({
   bytes: z.number().default(0),
   broadcasts_started: z.number().optional(),
@@ -23,10 +17,6 @@ export type TrafficEntry = z.output<typeof TrafficEntrySchema>;
 const TrafficSchema = z.record(z.string(), TrafficEntrySchema);
 export type Traffic = z.output<typeof TrafficSchema>;
 
-/**
- * Which way traffic went, by the track a node publishes it on: what it received, and what it sent. These are the
- * relay's default tier's, which gatekeeper admits publishers and viewers to.
- */
 const ROLE_TRACKS = { received: 'subscriber.json', sent: 'publisher.json' } as const;
 export type Role = keyof typeof ROLE_TRACKS;
 const ROLES: Role[] = ['received', 'sent'];
@@ -49,7 +39,6 @@ export function followStats(url: string, counters: Counters): () => void {
     consumed.close();
   });
   effect.spawn(async () => {
-    // Follow each node's broadcast while it is announced, stopping every one when this source is stopped.
     const announced = consumed.announced();
     effect.cleanup(() => announced.close());
     const followed = new Map<string, () => void>();
@@ -57,7 +46,6 @@ export function followStats(url: string, counters: Counters): () => void {
       for (const stop of followed.values()) stop();
     });
     for (let update = await effect.race(announced.next()); update; update = await effect.race(announced.next())) {
-      // Each node's broadcast, followed while it is announced; anything else beneath the path is not stats.
       if (!/^node(\/|$)/.test(update.prefix)) continue;
       const node = `${relay}/${update.prefix}`;
       followed.get(node)?.();
@@ -68,10 +56,6 @@ export function followStats(url: string, counters: Counters): () => void {
   return () => effect.close();
 }
 
-/**
- * Follow one node's broadcast: each role's track into `counters`, for as long as the broadcast is there. Stopped, it
- * takes the node's counters with it, unless another follower of the node (a renewed token's) has written them since.
- */
 function followNode(consumed: Moq.Origin.Producer, path: Moq.Path.Valid, node: string, counters: Counters): () => void {
   const effect = new Moq.Signals.Effect();
   const request = consumed.request(path, { announced: true });
@@ -88,7 +72,6 @@ function followNode(consumed: Moq.Origin.Producer, path: Moq.Path.Valid, node: s
   return () => effect.close();
 }
 
-/** Follow one track of a node's stats, subscribing again after a subscription fails or ends, until torn down. */
 async function followRole(
   following: Moq.Signals.Effect,
   broadcast: Moq.Broadcast.Consumer,
@@ -107,7 +90,6 @@ async function followRole(
   }
 }
 
-/** Reads one subscription to a node's traffic track: each group is a frame of the counters, newest last. */
 async function readTraffic(
   following: Moq.Signals.Effect,
   broadcast: Moq.Broadcast.Consumer,

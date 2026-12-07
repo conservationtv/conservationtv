@@ -18,7 +18,6 @@ import type { AgentPublisher, NegotiatingConfiguration } from '../studio.ts';
 /** The configuration as version 6 of `deviceConfiguration.get` returns it: what the plan has the agent do. */
 export type DutiesConfiguration = Exclude<Awaited<ReturnType<Client['deviceConfiguration']['get']['v6']>>, Error>;
 
-/** The `gateway` section as version 6 gives it. */
 type GatewayDuties = NonNullable<DutiesConfiguration['gateway']>;
 
 /** The `mediamtx` section as version 5 gives it. */
@@ -29,14 +28,12 @@ export interface ServedGateway extends Omit<NegotiatingMediamtx, 'publishers'> {
   publishers: AgentPublisher[];
 }
 
-/** What the gateway runs to do its duties: a path for each place, and a publisher for each sending. */
 export function servedGateway(gateway: GatewayDuties): ServedGateway {
   const { gatewayId, organisationId, auth, tls, duties, cameraIds, previewIds } = gateway;
   const admissions = new Map(duties.map(duty => [duty.deliveryId, duty.admission]));
   const { places, sendings } = ServeDutiesRule({ duties });
 
   const paths = places.map(({ name, deliveryId, source }): NegotiatingMediamtx['paths'][number] => {
-    // A place is a path: pulled from a camera, read from another path, or pushed to, admitted by its stream's key.
     if (source.kind === 'camera') return { name, exposureId: deliveryId, source: { cameraId: source.cameraId } };
     if (source.kind === 'place') return { name, exposureId: deliveryId, source: { path: source.name } };
     const keySha256 = admissions.get(deliveryId)?.keySha256 ?? null;

@@ -1,10 +1,5 @@
 import { type PrometheusSample, parseMetrics } from '@conservationtv/mediamtx';
 
-// Reading a MediaMTX's metrics page, whichever MediaMTX it is: the gateway's, for the `metrics` key
-// (gateway/metrics/runtime.ts), and the program MediaMTX's, for the program's reports (output/obs/program-metrics.ts).
-// A read is each path's counters, each of the agent's MoQ publishers' connections, each forward destination, and the
-// paths something publishes to over RTMP; the rates between two reads are worked out here too.
-
 const SCRAPE_TIMEOUT_MS = 5_000;
 
 /** What one read of the metrics page says of a path. Byte and error counts are MediaMTX's running totals. */
@@ -45,7 +40,6 @@ export interface Read {
   rtmpPublished: Set<string>;
 }
 
-/** The per-path samples a reading is made from, by the field each adds to. */
 const PATH_FIELDS = new Map<string, keyof PathReading>([
   ['paths', 'ready'],
   ['paths_readers', 'readers'],
@@ -54,7 +48,6 @@ const PATH_FIELDS = new Map<string, keyof PathReading>([
   ['paths_inbound_frames_in_error', 'framesInError']
 ]);
 
-/** Each path's reading, adding up the samples MediaMTX gives it per label, such as one per reader type. */
 export function readingsOf(samples: PrometheusSample[]): Map<string, PathReading> {
   const paths = new Map<string, PathReading>();
   for (const sample of samples) {
@@ -70,22 +63,13 @@ export function readingsOf(samples: PrometheusSample[]): Map<string, PathReading
   return paths;
 }
 
-/**
- * Whether a reading RTMP connection is one of the agent's MoQ publishers rather than a reader on the network. The
- * publishers are the only RTMP readers on MediaMTX's own machine (gateway/streams/builders/publishers.ts), so for now that is told by
- * the connection coming from loopback. This is the one place that says so: telling them apart some other way only
- * changes this.
- */
 function isAgentPublisher(remoteAddr: string | undefined): boolean {
   return remoteAddr !== undefined && (remoteAddr.startsWith('127.') || remoteAddr.startsWith('[::1]'));
 }
 
-/** Each of the agent's MoQ publishers' connections (`isAgentPublisher`), by connection ID. */
 function publishersOf(samples: PrometheusSample[]): Map<string, PublisherReading> {
   const publishers = new Map<string, PublisherReading>();
   for (const sample of samples) {
-    // A reading RTMP connection that is one of the agent's publishers counts as publisher egress; every other
-    // connection is a reader on the network, counted with the path's total.
     const { id, path, remoteAddr, state } = sample.labels;
     if (sample.deprecated || sample.name !== 'rtmp_conns_outbound_bytes' || state !== 'read') continue;
     if (id === undefined || path === undefined || !isAgentPublisher(remoteAddr)) continue;
@@ -98,8 +82,6 @@ function publishersOf(samples: PrometheusSample[]): Map<string, PublisherReading
 function forwardsOf(samples: PrometheusSample[]): Map<string, ForwardReading> {
   const forwards = new Map<string, ForwardReading>();
   for (const sample of samples) {
-    // Each destination's byte count, labelled with its path, its place in the path's list, and its state; anything
-    // else, or one missing a label, is skipped.
     const { id, path, pos, state } = sample.labels;
     if (sample.deprecated || sample.name !== 'forward_dests_outbound_bytes') continue;
     if (id === undefined || path === undefined || pos === undefined) continue;
@@ -108,11 +90,9 @@ function forwardsOf(samples: PrometheusSample[]): Map<string, ForwardReading> {
   return forwards;
 }
 
-/** The paths an RTMP connection publishes to: OBS's stream to the program, say. */
 function rtmpPublishedOf(samples: PrometheusSample[]): Set<string> {
   const published = new Set<string>();
   for (const sample of samples) {
-    // Each RTMP connection publishing to a path; reading ones, and deprecated duplicates, are skipped.
     const { path, state } = sample.labels;
     if (sample.deprecated || sample.name !== 'rtmp_conns' || state !== 'publish' || path === undefined) continue;
     published.add(path);
@@ -120,7 +100,6 @@ function rtmpPublishedOf(samples: PrometheusSample[]): Set<string> {
   return published;
 }
 
-/** A read of the metrics page, and how many samples it had. */
 export interface MetricsPage {
   read: Read;
   samples: number;
@@ -163,7 +142,6 @@ export function forwardRates(read: Read, previous: Read, seconds: number): Map<s
 export function publisherRates(read: Read, previous: Read, seconds: number): Map<string, number> {
   const rates = new Map<string, number>();
   for (const [id, reading] of read.publishers) {
-    // Each connection adds what it moved to its path's rate: from zero if it is new, nothing if its count went back.
     const before = previous.publishers.get(id)?.outboundBytes ?? 0;
     const moved = reading.outboundBytes - before;
     if (moved < 0) continue;

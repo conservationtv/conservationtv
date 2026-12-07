@@ -7,7 +7,6 @@ export function useSession(): Session | undefined {
   return useQuery(sessionQuery).data;
 }
 
-/** Signing in leaves for GitHub and comes back to this page. */
 export function signInHref(): string {
   return `/api/auth/login?to=${encodeURIComponent(window.location.pathname)}`;
 }

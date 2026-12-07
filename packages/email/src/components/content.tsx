@@ -5,7 +5,6 @@ export interface EmailHeadingProps {
   children: ReactNode;
 }
 
-/** The email's one heading, at the top of the message. */
 export const EmailHeading: FC<EmailHeadingProps> = ({ children }) => {
   return (
     <Heading
@@ -21,14 +20,12 @@ export interface EmailTextProps {
   children: ReactNode;
 }
 
-/** A paragraph of the message. */
 export const EmailText: FC<EmailTextProps> = ({ children }) => {
   return (
     <Text className="m-0 mb-4 text-custom-15 leading-[24px] text-foreground dark:text-dark-foreground">{children}</Text>
   );
 };
 
-/** A quieter paragraph: what to do if the email wasn't expected, how long something lasts. */
 export const EmailNote: FC<EmailTextProps> = ({ children }) => {
   return (
     <Text className="m-0 mt-4 text-custom-13 leading-[20px] text-muted-foreground dark:text-dark-muted-foreground">
@@ -42,7 +39,6 @@ export interface EmailButtonProps {
   children: ReactNode;
 }
 
-/** The email's main action. */
 export const EmailButton: FC<EmailButtonProps> = ({ href, children }) => {
   return (
     <Section className="mt-6 mb-4">
@@ -61,7 +57,6 @@ export interface EmailLinkProps {
   children: ReactNode;
 }
 
-/** An inline link in the message's text. */
 export const EmailLink: FC<EmailLinkProps> = ({ href, children }) => {
   return (
     <Link href={href} className="text-foreground dark:text-dark-foreground underline">
@@ -87,15 +82,12 @@ export const EmailFallbackLink: FC<EmailFallbackLinkProps> = ({ href }) => {
 };
 
 export interface EmailCodeProps {
-  /** The code, as the person types it. */
   children: string;
 }
 
-/** A one-time code, large and spaced out so it reads at a glance. */
 export const EmailCode: FC<EmailCodeProps> = ({ children }) => {
   return (
     <Section className="my-6 rounded-xl border border-solid border-border dark:border-dark-border bg-muted dark:bg-dark-muted py-5 text-center">
-      {/* Letter spacing also follows the last digit, so the same space before the first keeps the code centred. */}
       <Text className="m-0 pl-[10px] text-[34px] leading-[40px] font-semibold tracking-[10px] text-foreground dark:text-dark-foreground">
         {children}
       </Text>
@@ -104,11 +96,9 @@ export const EmailCode: FC<EmailCodeProps> = ({ children }) => {
 };
 
 export interface EmailDetailsProps {
-  /** EmailDetail rows. */
   children: ReactNode;
 }
 
-/** Facts about what happened, as label and value rows: the device, the place, the time. */
 export const EmailDetails: FC<EmailDetailsProps> = ({ children }) => {
   return (
     <Section className="my-6 rounded-xl border border-solid border-border dark:border-dark-border px-5 py-2">

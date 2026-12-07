@@ -4,18 +4,10 @@ import { relayTraffic } from '../db/schema.ts';
 import { useEnvironment } from '../env/env.ts';
 import type { SessionKind } from './weights.ts';
 
-// What a session is expected to carry, from what the relays measured of the broadcasts on its path. Each relay counts
-// what it receives and sends of every broadcast, and the scheduled run samples those counters (src/relays/traffic.ts):
-// a publisher on a path carries what the relays received of its broadcasts, and a viewer a copy of the same. A path
-// the relays have carried nothing on lately is weighed by its kind's default (weights.ts).
-
-/** Kinds that carry media, whose rate follows the broadcasts they carry: the others are small and fixed. */
 const MEASURED_KINDS: readonly SessionKind[] = ['publisher', 'viewer'];
 
-/** How long a broadcast's last sample still says what the next session on its path carries. */
 const MEASURED_WITHIN_MS = 6 * 60 * 60 * 1000;
 
-/** The least a measured session is weighed as, in kbit/s: one that carried next to nothing may carry more next time. */
 const MEASURED_FLOOR_KBPS = 50;
 
 /** `like` reads `%`, `_` and `\` in a path as themselves. */
@@ -37,7 +29,6 @@ export async function measuredKbps(db: Database, path: string, kind: SessionKind
       and(
         or(eq(relayTraffic.path, root), like(relayTraffic.path, `${literal(root)}/%`)),
         gt(relayTraffic.sampledAt, since),
-        // A broadcast the relays last sampled receiving nothing of has stopped: what it carries next is not known.
         gt(relayTraffic.receivedKbps, 0)
       )
     )

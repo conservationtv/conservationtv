@@ -15,8 +15,6 @@ import {
   versionMismatch
 } from './openapi.ts';
 
-// The signed-in account's own row, read and edited through its request session: row-level security, not the query,
-// decides which row that is. Versions belong to individual operations; keep their declarations together.
 export default new Hono()
   .get(
     '/',
@@ -73,7 +71,6 @@ export default new Hono()
       const principal = useUser();
       const changes = c.req.valid('json');
       const row = await transaction(() => updateAccount(principal.id, changes));
-      // An update that reaches no row means the account is not visible to this session.
       if (!row) throw new ApiFailure('not_found');
       c.header('Cache-Control', 'no-store');
       return c.json(row, 200);

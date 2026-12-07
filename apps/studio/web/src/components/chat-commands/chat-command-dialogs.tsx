@@ -42,13 +42,8 @@ import {
   type StandardChatCommand
 } from '@/queries/chat-commands';
 
-/** What a failed save says when the organisation already has a command used by the word. */
 const COMMAND_NAME_TAKEN = 'Another command is already used by that word.';
 
-/**
- * Adds a chat command. It is a route's dialog: open from the start, and closing back to the page beneath it, once the
- * command is made or the dialog is dismissed.
- */
 export const AddChatCommandDialog: FC = () => {
   const organisationId = useOrganisationId();
   const create = useCreateChatCommand(organisationId);
@@ -95,7 +90,6 @@ export const EditChatCommandDialog: FC<ChatCommandDialogProps> = ({ command }) =
             Chat picks the change up the next time the outputs’ agents are configured.
           </DialogDescription>
         </DialogHeader>
-        {/* The dialog's contents are only there while it is open, so the form starts again from the command each time. */}
         <ChatCommandForm
           defaultValues={chatCommandInputOf(command)}
           onSubmit={changes => dialog.mutate({ commandId: command.id, ...changes })}
@@ -130,7 +124,6 @@ export const ChatCommandSwitch: FC<ChatCommandDialogProps> = ({ command }) => {
   );
 };
 
-/** Removes a command, once confirmed. */
 export const DeleteChatCommandDialog: FC<ChatCommandDialogProps> = ({ command }) => {
   const organisationId = useOrganisationId();
   const remove = useDeleteChatCommand(organisationId);
@@ -179,7 +172,6 @@ export const StandardChatCommandSwitch: FC<StandardChatCommandDialogProps> = ({ 
   );
 };
 
-/** Changes who may use a standard command and how long it rests. The form starts from what it is each time it opens. */
 export const EditStandardChatCommandDialog: FC<StandardChatCommandDialogProps> = ({ command }) => {
   const organisationId = useOrganisationId();
   const update = useUpdateStandardChatCommand(organisationId);
@@ -195,7 +187,6 @@ export const EditStandardChatCommandDialog: FC<StandardChatCommandDialogProps> =
             configured.
           </DialogDescription>
         </DialogHeader>
-        {/* The dialog's contents are only there while it is open, so the form starts again from the command each time. */}
         <StandardChatCommandForm
           defaultValues={standardChatCommandInputOf(command)}
           onSubmit={changes => dialog.mutate({ name: command.name, ...changes })}
@@ -212,7 +203,6 @@ export const EditStandardChatCommandDialog: FC<StandardChatCommandDialogProps> =
   );
 };
 
-/** Puts a changed standard command back as it comes, once confirmed. */
 export const ResetStandardChatCommandDialog: FC<StandardChatCommandDialogProps> = ({ command }) => {
   const organisationId = useOrganisationId();
   const reset = useResetStandardChatCommand(organisationId);

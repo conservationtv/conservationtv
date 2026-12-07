@@ -14,10 +14,8 @@ import { useEnvironment } from '../env/env.ts';
 // elsewhere would put new endpoints apart from them. For the same reason only the relay in use admits endpoints
 // (src/relays/iroh.ts): one that reaches another relay by an old address is refused there, and retries.
 
-/** The one row's key. */
 const ROW = 'active';
 
-/** How long a relay has to answer, and how long before it is asked again after not answering. */
 const PROBE_TIMEOUT_MS = 5_000;
 const PROBE_AGAIN_MS = 5_000;
 
@@ -51,11 +49,9 @@ const RecordsSchema = z.object({
 });
 type Records = z.output<typeof RecordsSchema>;
 
-/** What Cloudflare answers a change with, as far as it is read. */
 const ChangedSchema = z.object({ success: z.literal(true) });
 type Changed = z.output<typeof ChangedSchema>;
 
-/** Asks Cloudflare's API, and reads its answer as `schema`: throws for a refusal, or an answer that isn't one. */
 async function cloudflare<Schema extends z.ZodType>(token: string, path: string, schema: Schema, init?: RequestInit) {
   const response = await fetch(`https://api.cloudflare.com/client/v4/${path}`, {
     ...init,
@@ -66,10 +62,6 @@ async function cloudflare<Schema extends z.ZodType>(token: string, path: string,
   return schema.parse(await response.json());
 }
 
-/**
- * Points the relays' shared name at `relay`, and says whether that changed it. Throws when it cannot, or the stack
- * gave no record or token to.
- */
 async function pointNameAt(relay: IrohRelay): Promise<boolean> {
   const { IROH_DNS_ZONE_ID: zone, IROH_DNS_NAME: name, CLOUDFLARE_DNS_TOKEN: token } = useEnvironment().variables;
   if (zone === undefined || name === undefined || token === undefined) {
@@ -117,7 +109,6 @@ export async function keepIrohRelayAnswering(): Promise<void> {
   await new Promise(resolve => setTimeout(resolve, PROBE_AGAIN_MS));
   if (await answers(active)) return;
   for (const relay of relays) {
-    // The first other relay that answers takes over: the name first, so nothing is admitted where it does not point.
     if (relay.node === active.node || !(await answers(relay))) continue;
     try {
       await pointNameAt(relay);

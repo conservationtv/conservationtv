@@ -18,25 +18,21 @@ afterAll(async () => {
   await database.close();
 });
 
-/** An organisation's limits, as `quotas.set` takes them. */
 interface Limits {
   max_sessions: number | null;
   max_monthly_bytes: number | null;
 }
 
-/** What counts against a quota now. */
 interface Usage {
   sessions: number;
   monthly_bytes: number;
 }
 
-/** A quota as `quotas.get` lists it. */
 interface Quota extends Limits {
   organisation: string;
   used: Usage;
 }
 
-/** What `quotas.get` answers. */
 interface QuotaList {
   quotas: Quota[];
 }
@@ -55,7 +51,6 @@ const quotas = async (token = CONSUMER_TOKEN) => {
   return (await readJson<QuotaList>(response)).quotas;
 };
 
-/** A credential for the organisation's path, then a session of it on `local`. */
 async function credential(path: string, options: GrantOptions = { publish: true }) {
   const exchange = await exchanged(await worker.exchange(moqGrant(path, options)));
   const moq = exchange.body.credentials?.moq;
@@ -94,7 +89,6 @@ describe('quotas', () => {
     expect(await relays.connect(first.session!)).toBe(200);
     const second = await credential('org-a/two');
     expect(second).toMatchObject({ status: 403, body: { error: 'quota_exceeded' } });
-    // A credential issued before the limit, or by version 1, is still refused when its session connects.
     const v1 = await exchanged(await worker.exchangeAt(1, moqGrant('org-a/three', { publish: true })));
     expect(v1.status).toBe(200);
     const late = {
@@ -104,7 +98,6 @@ describe('quotas', () => {
       token: v1.body.credentials!.moq!.token
     };
     expect(await relays.connect(late)).toBe(403);
-    // Other organisations and kinds that carry no media are unaffected.
     expect((await credential('org-b/one')).status).toBe(200);
     expect((await credential('org-a', { kind: 'monitor' })).status).toBe(200);
     expect((await quotas())[0].used.sessions).toBe(1);
@@ -147,7 +140,6 @@ describe('quotas', () => {
   });
 
   it("counts a live session's estimated bytes, and closes it once they pass the quota", async () => {
-    // 4000 kbit/s is 500 kB a second: a session a second old has moved about half of this.
     await setQuota('org-a', { max_sessions: null, max_monthly_bytes: 1_000_000 });
     const { session } = await credential('org-a/camera');
     expect(await relays.connect(session!)).toBe(200);

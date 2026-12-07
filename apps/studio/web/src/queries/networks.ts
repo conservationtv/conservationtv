@@ -3,8 +3,6 @@ import type { NetworkCreateParams, NetworkSetActiveAgentParams, NetworkUpdatePar
 
 import { api } from '@/lib/api';
 
-// An organisation's networks: the sites its cameras and agents are on (apps/studio/api/src/routes/networks.ts).
-
 /** The organisation's networks, each with the agent active on it, if one is. */
 export const networkListQueryOptions = (organisationId: string) =>
   queryOptions({
@@ -16,7 +14,6 @@ export const networkListQueryOptions = (organisationId: string) =>
     }
   });
 
-/** Add a network. Administrators only. */
 export function useCreateNetwork(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -29,7 +26,6 @@ export function useCreateNetwork(organisationId: string) {
   });
 }
 
-/** Rename a network. */
 export function useUpdateNetwork(organisationId: string) {
   const client = useQueryClient();
   return useMutation({

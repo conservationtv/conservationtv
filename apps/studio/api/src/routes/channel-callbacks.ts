@@ -20,7 +20,6 @@ export type TwitchCallbackQuery = z.output<typeof TwitchCallbackQuerySchema>;
 // connects the channel as the signed-in account, then returns to the studio's channels page, with `?connected=twitch`
 // or `?error=<reason>`.
 
-/** The studio's channels page for the organisation, with `outcome` in its query. */
 function channelsPage(organisationId: string | undefined, outcome: Record<string, string>) {
   const environment = useEnvironment();
   const [webOrigin] = environment.variables.WEB_ORIGINS;
@@ -30,7 +29,6 @@ function channelsPage(organisationId: string | undefined, outcome: Record<string
   return url.href;
 }
 
-/** The connection `state` names, used up so a second visit finds nothing: if it is the signed-in account's. */
 async function takeConnectState(state: string | undefined) {
   if (!state) return undefined;
   const environment = useEnvironment();
@@ -43,11 +41,6 @@ async function takeConnectState(state: string | undefined) {
   return parsed.success && parsed.data.userId === user.id ? parsed.data : undefined;
 }
 
-/**
- * Twitch's return. An unknown or someone else's state goes back to the studio as expired, a refusal on Twitch as
- * refused, and a failure to read the tokens or the broadcaster, or to keep them, as failed; only then is the channel
- * connected.
- */
 async function twitchCallback(c: Context) {
   const query = TwitchCallbackQuerySchema.parse(c.req.query());
   const remembered = await takeConnectState(query.state);

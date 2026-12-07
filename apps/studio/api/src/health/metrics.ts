@@ -5,14 +5,6 @@ import { metricPoints, metricSeries } from '../db/schema.ts';
 import { useDB } from '../db/transaction.ts';
 import type { Consulted } from './health.ts';
 
-// The metrics an evaluator may read (src/health/evaluator.ts): one reporter's series about one subject, as of the
-// evaluation's time and no later, so judging the same reports twice gives the same opinion, and a late batch is judged
-// as of its own time. An evaluator asks for what its opinion rests on, as it goes: nothing is read that it does not
-// ask for, the same question is read once per evaluation, and every read is recorded, so the opinion says what it was
-// formed from. Evaluators may ask several questions at once, but a transaction is one connection, so the reads take
-// turns.
-
-/** The furthest back an evaluation may read. */
 export const MAX_LOOKBACK_SECONDS = 60 * 60;
 
 /** One series of a metric, as read: a summary of its points, and when the newest was observed. */
@@ -38,21 +30,15 @@ export interface SubjectMetrics {
    * by samples, the last value and how many samples. A series with no points then is absent.
    */
   over(metric: MetricDefinition, seconds: number, dimensions?: MetricDimensions): Promise<Reading[]>;
-  /**
-   * The same reporter's metrics about another subject, as of the same time: the hop before this one, such as the
-   * exposure a publisher reads, or the programme a forward sends. Its reads are recorded with this subject's.
-   */
   about(subjectId: string): SubjectMetrics;
 }
 
-/** A `SubjectMetrics` over the database, in the trusted transaction the caller is in, and what it was asked. */
 export function subjectMetrics(scope: MetricScope) {
   const asked = new Map<string, Promise<Reading[]>>();
   const consulted: Consulted[] = [];
   /** One read at a time: a transaction is one connection. A failed read fails only the question it answers. */
   const inTurn = pLimit(1);
 
-  /** Read once per evaluation, and record what was read. */
   const remember = (
     about: string,
     metric: MetricDefinition,
@@ -85,7 +71,6 @@ export function subjectMetrics(scope: MetricScope) {
   return { metrics: metricsAbout(scope.subjectId), consulted };
 }
 
-/** The series of `metric` in scope with all of `dimensions`, whose points were observed after `from`. */
 function pointsOf(scope: MetricScope, metric: MetricDefinition, dimensions: MetricDimensions, from: Date) {
   return and(
     eq(metricSeries.organisationId, scope.organisationId),

@@ -8,11 +8,6 @@ import type {
 
 import { api } from '@/lib/api';
 
-// An organisation's plan (apps/studio/api/src/plan): every movement of every signal, who carries and who watches each,
-// and why each that cannot run cannot; how each reader reads each stream; and each gateway as the plan reads it. The
-// API derives it from the topology alone, so what is shown here is what the agents are told. What reads it selects its
-// part: a stream's legs, an output's, a gateway's record.
-
 export type Plan = PlanGetV1Output;
 export type Leg = Plan['legs'][number];
 export type LegReason = Leg['reasons'][number];
@@ -21,10 +16,6 @@ export type PlanRoute = Plan['routes'][number];
 export type AgentPlan = Plan['agents'][number];
 export type AgentDuty = AgentPlan['duties'][number];
 
-/**
- * The organisation's plan, asked for again after anything is changed (src/lib/query-client.ts), and now and then for
- * what others change.
- */
 export const planQueryOptions = (organisationId: string) =>
   queryOptions({
     queryKey: ['plan', organisationId] as const,
@@ -36,13 +27,11 @@ export const planQueryOptions = (organisationId: string) =>
     refetchInterval: 30_000
   });
 
-/** A signal's legs, by the delivery each arrives as. */
 export function legsOf(plan: Plan, kind: Leg['signal']['kind'], id: string): Map<string, Leg> {
   const legs = plan.legs.filter(leg => leg.signal.kind === kind && leg.signal.id === id);
   return new Map(legs.map(leg => [leg.id, leg]));
 }
 
-/** How each reader reads a stream, or why it cannot: a member's browser first, then each output with an agent. */
 export function routesOf(plan: Plan, streamId: string): PlanRoute[] {
   return plan.routes.filter(route => route.streamId === streamId);
 }
@@ -59,7 +48,6 @@ export function holdsOne(records: GatewayRecords, gatewayId: string): boolean {
   return records.get(gatewayId)?.capacity === 'one';
 }
 
-/** A stream that is not made yet: where it would come from, the gateways it would go to, and who would publish it. */
 export interface StreamAsk {
   sourceDeviceId: string | null;
   gatewayIds: string[];
@@ -83,7 +71,6 @@ export const streamProposalQueryOptions = (organisationId: string, ask: StreamAs
     }
   });
 
-/** One delivery of a stream that is there, to be made (`exposureId` null) or changed in what it takes and who sends it. */
 export interface DeliveryAsk {
   streamId: string;
   exposureId: string | null;
@@ -109,7 +96,6 @@ export const deliveryProposalQueryOptions = (organisationId: string, ask: Delive
     }
   });
 
-/** A rule plans are made by: what it decides, and how. */
 export type PlanRule = RuleListV1Output['rules'][number];
 
 /**

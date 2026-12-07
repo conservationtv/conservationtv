@@ -8,16 +8,12 @@ import { theme } from '../../highlighting.ts';
 import { MarkdownBody } from '../common.tsx';
 import { Link } from '../Link.tsx';
 
-// The small parts a guide page is drawn from: how a change is marked, code as it would be written, a place the
-// workspace uses something, and what an agent said of something.
-
 const changeLabels = { added: 'New', changed: 'Changed', removed: 'Removed' } satisfies Record<Change, string>;
 
 interface ChangeBadgeProps extends ComponentProps<'span'> {
   change: Change;
 }
 
-/** New, changed or removed, in the colour each has everywhere; its children say it another way where one fits better. */
 export const ChangeBadge: FC<ChangeBadgeProps> = ({ change, children, className, ...props }) => (
   <span className={cn('guide-badge', `guide-badge-${change}`, className)} {...props}>
     {children ?? changeLabels[change]}
@@ -43,7 +39,6 @@ interface SnippetDiffProps extends SnippetProps {
   before: string;
 }
 
-/** Code as it was and as it is now, in one column, every line of it shown. */
 export const SnippetDiff: FC<SnippetDiffProps> = ({ name, before, code }) => {
   if (before === code) return <Snippet name={name} code={code} />;
   const diff = parseDiffFromFile({ name, contents: before }, { name, contents: code });
@@ -69,7 +64,6 @@ interface PanelProps {
   className?: string;
 }
 
-/** A labelled box of code or of whatever else is being shown as written. */
 export const Panel: FC<PanelProps> = ({ label, children, className }) => (
   <figure className={cn('guide-panel', className)}>
     <figcaption>{label}</figcaption>
@@ -81,7 +75,6 @@ interface UsageRowProps {
   usage: Usage;
 }
 
-/** One place the workspace uses something: which project, where, in what, and the lines themselves. */
 const UsageRow: FC<UsageRowProps> = ({ usage }) => {
   const { review, guide, page } = useGuide();
   const where = guide.pages.find(each => each.id === usage.page);
@@ -113,7 +106,6 @@ const UsageRow: FC<UsageRowProps> = ({ usage }) => {
 
 interface UsageListProps {
   uses: readonly Usage[];
-  /** What to say when nothing uses it. */
   children: ReactNode;
 }
 
@@ -133,7 +125,6 @@ interface AgentNoteProps {
   note: Note | null;
 }
 
-/** What an agent said of something, as Markdown: its note, then what it suggests checking as a list. */
 export const AgentNote: FC<AgentNoteProps> = ({ note }) => {
   if (!note || !(note.says || note.checks.length)) return null;
   const checks = note.checks.map(check => `- ${check}`).join('\n');
@@ -148,7 +139,6 @@ interface AgentProseProps {
   text: string | undefined;
 }
 
-/** A paragraph an agent wrote about a page or a stage. */
 export const AgentProse: FC<AgentProseProps> = ({ text }) => (
   <AgentNote note={text ? { says: text, checks: [] } : null} />
 );

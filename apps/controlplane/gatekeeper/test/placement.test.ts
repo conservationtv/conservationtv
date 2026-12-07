@@ -14,8 +14,6 @@ import {
   type Session
 } from './support/relay.ts';
 
-// Three relays with small capacities, so their budgets are a handful of sessions: a publisher weighs 4000 kbit/s and
-// a viewer 1500. London and Amsterdam's soft budgets are 7000 and hard ones 9000; New York's are twice that.
 const RELAYS = [
   { node: 'ldn', url: 'https://ldn.example/', latitude: 51.51, longitude: -0.13, capacity_kbps: 10_000 },
   { node: 'ams', url: 'https://ams.example/', latitude: 52.37, longitude: 4.9, capacity_kbps: 10_000 },
@@ -42,19 +40,16 @@ afterAll(async () => {
   await database.close();
 });
 
-/** Exchange a credential at version 2. */
 async function place(path: string, options: GrantOptions = {}) {
   return exchanged(await worker.exchange(moqGrant(path, options)));
 }
 
-/** The node a credential is placed on. */
 async function nodeFor(path: string, options: GrantOptions = {}) {
   const { status, body } = await place(path, options);
   expect(status).toBe(200);
   return body.credentials!.moq!.node;
 }
 
-/** A publisher placed near `location`, connected to the relay it was placed on. */
 async function publish(path: string, location: Location, node?: string): Promise<Session> {
   const { body } = await place(path, { publish: true, location });
   const moq = body.credentials!.moq!;
@@ -63,14 +58,12 @@ async function publish(path: string, location: Location, node?: string): Promise
   return session;
 }
 
-/** A relay as `admin.relays.list` lists it. */
 interface RelayState {
   node: string;
   load_kbps: number;
   state: string;
 }
 
-/** What `admin.relays.list` answers. */
 interface RelayList {
   relays: RelayState[];
 }
@@ -91,7 +84,6 @@ describe('placement', () => {
     expect(await nodeFor('org-a/b', { publish: true, location: AMSTERDAM })).toBe('ams');
     expect(await nodeFor('org-a/c', { publish: true, location: NEW_YORK })).toBe('nyc');
     const { body } = await place('org-a/d', { publish: true });
-    // Each placed 4000; New York's fraction stays lowest.
     expect(body.credentials?.moq).toMatchObject({ node: 'nyc', relay: 'https://nyc.example/' });
   });
 
@@ -103,7 +95,6 @@ describe('placement', () => {
   });
 
   it('takes the least loaded relay anywhere when every one is over its soft budget', async () => {
-    // Placed loads: London 8000 (over its soft 7000), Amsterdam 8000, New York 16000 (over its soft 14000).
     for (const [node, count] of [
       ['ldn', 2],
       ['ams', 2],
@@ -113,7 +104,6 @@ describe('placement', () => {
         await publish(`org-a/${node}-${index}`, LONDON, node);
       }
     }
-    // A viewer (1500): London and Amsterdam would reach 0.95 of capacity, beyond their hard budgets; New York 0.875.
     expect(await nodeFor('org-a/view', { location: LONDON })).toBe('nyc');
   });
 
@@ -154,7 +144,6 @@ describe('placement', () => {
         receivedKbps: 900,
         sampledAt
       },
-      // Another relay carried less of it, and a broadcast with no rate yet says nothing.
       {
         node: 'ams',
         path: 'test/org-a/camera/live.hang',
@@ -167,7 +156,6 @@ describe('placement', () => {
     ]);
     await publish('org-a/camera', LONDON);
     expect((await stateOf('ldn')).load_kbps).toBe(900);
-    // A viewer of the path carries a copy of the same; paths the relays have not measured keep their defaults.
     await place('org-a/camera', { location: LONDON });
     expect((await stateOf('ldn')).load_kbps).toBe(900 + 900);
     await publish('org-a/new', LONDON);
@@ -178,16 +166,13 @@ describe('placement', () => {
     const session = await publish('org-a/camera', LONDON);
     const measure = (measuredAt: Date) =>
       database.database.update(relayNodes).set({ measuredKbps: 1200, measuredAt }).where(eq(relayNodes.node, 'ldn'));
-    // A session that has just connected is not in the measure yet.
     await measure(new Date());
     expect((await stateOf('ldn')).load_kbps).toBe(1200 + 4000);
-    // One that connected well before it is.
     await database.database
       .update(moqSessions)
       .set({ connectedAt: new Date(Date.now() - 10 * 60_000) })
       .where(eq(moqSessions.id, session.id));
     expect((await stateOf('ldn')).load_kbps).toBe(1200);
-    // A measure gone stale is not trusted: the sessions' weights again.
     await measure(new Date(Date.now() - 10 * 60_000));
     expect((await stateOf('ldn')).load_kbps).toBe(4000);
   });
@@ -202,11 +187,9 @@ describe('placement', () => {
 
   it("puts a viewer on its publisher's relay until that relay reaches its soft budget", async () => {
     await publish('org-a/camera', AMSTERDAM);
-    // Viewers in London follow the camera to Amsterdam: 4000 + 2 × 1500 = 7000, its soft budget.
     expect(await nodeFor('org-a/camera', { location: LONDON })).toBe('ams');
     expect(await nodeFor('org-a/camera', { location: LONDON })).toBe('ams');
     expect(await nodeFor('org-a/camera', { location: LONDON })).toBe('ldn');
-    // A viewer of something else, or of another organisation's path, goes to its nearest.
     expect(await nodeFor('org-a/other', { location: LONDON })).toBe('ldn');
     expect(await nodeFor('org-b/camera', { location: LONDON })).toBe('ldn');
     // A viewer of the whole organisation covers the camera's path too.
@@ -218,7 +201,6 @@ describe('placement', () => {
     await new Promise(resolve => setTimeout(resolve, 2_500));
     expect((await stateOf('ldn')).state).toBe('silent');
     expect(await nodeFor('org-a/next', { publish: true, location: LONDON })).toBe('ams');
-    // The silent relay's session no longer counts against it.
     expect((await stateOf('ldn')).load_kbps).toBe(0);
     expect(await relays.revalidate(camera)).toBe(200);
     expect((await stateOf('ldn')).state).toBe('ok');
@@ -233,7 +215,6 @@ describe('placement', () => {
       { node: 'ams', relay: 'https://ams.example/' },
       { node: 'nyc', relay: 'https://nyc.example/' }
     ]);
-    // A relay the scheduled run could not read is down at once, sessions or none: passed over, and tried last.
     const at = new Date();
     await database.database
       .insert(relayNodes)
@@ -242,7 +223,6 @@ describe('placement', () => {
     const next = await place('org-a/next', { publish: true, location: LONDON });
     expect(next.body.credentials!.moq!.node).toBe('ams');
     expect(next.body.credentials!.moq!.fallbacks?.map(fallback => fallback.node)).toEqual(['nyc', 'ldn']);
-    // Read again, it is placed on as before.
     await database.database.update(relayNodes).set({ unreadSince: null }).where(eq(relayNodes.node, 'ldn'));
     expect(await nodeFor('org-a/last', { location: LONDON })).toBe('ldn');
   });
@@ -257,7 +237,6 @@ describe('placement', () => {
     await publish('org-a/one', LONDON, 'ldn');
     await publish('org-a/two', LONDON, 'ams');
     await publish('org-a/three', LONDON, 'ldn');
-    // Placed on New York, but dialing London, which carries 8000: another 4000 would exceed its hard 9000.
     const { body } = await place('org-a/four', { publish: true, location: NEW_YORK });
     const moq = body.credentials!.moq!;
     expect(moq.node).toBe('nyc');

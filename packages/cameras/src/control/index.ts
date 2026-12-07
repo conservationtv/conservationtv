@@ -7,7 +7,6 @@ import { type CameraDriver, UnsupportedCommand } from './driver.ts';
 // the agent on its network reaches.
 export { CameraFailure, UnsupportedCommand, type CameraDriver } from './driver.ts';
 
-/** A camera whose driver only reads its stream: it reports nothing, and takes no command. */
 const uncontrolled: CameraDriver = {
   capabilities: async () => NO_CAPABILITIES,
   position: async () => ({}),
@@ -26,7 +25,6 @@ function refuse(): never {
   throw new UnsupportedCommand('be controlled');
 }
 
-/** The driver that controls a camera registered with these settings. */
 export function cameraDriver(settings: CameraSettings, credentials: CameraCredentials | undefined): CameraDriver {
   switch (settings.driver) {
     case 'axis':

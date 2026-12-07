@@ -26,11 +26,6 @@ import { showListQueryOptions } from '@/queries/shows';
 
 export const meta: Route.MetaFunction = () => [{ title: 'New output · conservation.tv studio' }];
 
-/**
- * Making an output by name, with what drives its scenes (one of the organisation's shows, none yet, or something
- * outside the studio), its programme at the default encoding, as a dialog over the outputs page at `outputs/new`. Once
- * it is made, its page opens in the dialog's place.
- */
 const OutputNewRoute: FC = () => {
   const organisationId = useOrganisationId();
   const { data: shows } = useSuspenseQuery(showListQueryOptions(organisationId));
@@ -41,8 +36,6 @@ const OutputNewRoute: FC = () => {
     defaultValues,
     validators: { onSubmit: NewOutputSchema },
     onSubmit: ({ value }) =>
-      // Not dialog.mutate: closing first would step back once the animation ends, which can overtake the navigation
-      // to the output while its page's module loads. The dialog stays open until that page replaces it.
       create.mutate(NewOutputSchema.parse(value), {
         onSuccess: output => navigate(`../${output.id}`, { relative: 'path', replace: true })
       })

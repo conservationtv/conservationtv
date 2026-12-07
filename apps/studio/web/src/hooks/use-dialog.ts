@@ -54,7 +54,6 @@ export function useDialog<Data, Failure, Variables, Context>(
     },
     onOpenChangeComplete: next => {
       if (next || closeTo === undefined) return;
-      // The first page the app opened has the key 'default': there is nothing in the app to go back to.
       if (location.key === 'default') navigate(closeTo, { relative: 'path', replace: true });
       else navigate(-1);
     }

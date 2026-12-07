@@ -1,8 +1,5 @@
 import { z } from 'zod';
 
-// The contract comparison the release and PR checks share. Pure, so it also runs where there is no filesystem or Git:
-// the PR review tool compares a pull request's contracts with it in a Worker.
-
 type Json = z.output<ReturnType<typeof z.json>>;
 export const ReleaseDocumentSchema = z.record(z.string(), z.json());
 export type ReleaseDocument = z.output<typeof ReleaseDocumentSchema>;
@@ -40,16 +37,11 @@ const literals = new Set(['const', 'enum', 'default']);
  */
 const sets = new Set(['enum', 'required']);
 
-/** A set's members in one order, whatever order they were written in. */
 function ordered(members: Json[]): Json[] {
   const keyed = members.map(member => [JSON.stringify(member), member] as const);
   return keyed.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, member]) => member);
 }
 
-/**
- * `value` with its members in one order when it is the list of a set keyword of a schema, rather than a property or
- * literal data of that name; otherwise as it is.
- */
 function unordered(key: string, value: Json, state: CanonicalState): Json {
   const set = !state.mapKeys && !state.literal && sets.has(key) && Array.isArray(value);
   return set ? ordered(value) : value;
@@ -66,7 +58,6 @@ interface Resolved {
   terminal: boolean;
 }
 
-/** Resolve schema references without confusing property names or literal data with OpenAPI keywords. */
 class ContractCanonicalizer {
   // A plain field, not a parameter property: the runner imports this file as Node runs it, with its types stripped.
   private readonly document: ReleaseDocument;
@@ -76,7 +67,6 @@ class ContractCanonicalizer {
   }
 
   private resolve(value: ReleaseDocument, state: CanonicalState): Resolved {
-    // References inside maps or literal data are ordinary property values. Cycles retain a stable reference marker.
     const parsed = z.string().safeParse(value.$ref);
     if (!parsed.success || state.mapKeys || state.literal) return { value, state, terminal: false };
     const ref = parsed.data;
@@ -99,7 +89,6 @@ class ContractCanonicalizer {
   }
 
   canonical(value: Json, state: CanonicalState): Json {
-    // Walk validated JSON, resolving references and sorting object keys; retain names inside schema maps and literals.
     if (Array.isArray(value)) return value.map(item => this.canonical(item, state));
     const parsed = ReleaseDocumentSchema.safeParse(value);
     if (!parsed.success) return value;
@@ -125,7 +114,6 @@ function pathParameters(item: Json): Json {
   return object(item).parameters ?? [];
 }
 
-/** Extract frozen operations from one standalone document. */
 function documentContracts(document: ReleaseDocument): Map<string, string> {
   const canonicalizer = new ContractCanonicalizer(document);
   const contracts = new Map<string, string>();
@@ -133,9 +121,7 @@ function documentContracts(document: ReleaseDocument): Map<string, string> {
   const servers = document.servers ?? [];
   const securitySchemes = object(document.components).securitySchemes ?? {};
   for (const [path, item] of Object.entries(object(document.paths))) {
-    // Only HTTP operations with an explicit version are frozen; path-level settings remain part of each contract.
     for (const [method, entry] of Object.entries(object(item))) {
-      // Freeze only versioned methods, including inherited settings and referenced schemas.
       if (!methods.has(method)) continue;
       const operation = object(entry);
       if (!z.number().int().positive().safeParse(operation['x-operation-version']).success) continue;
@@ -195,7 +181,6 @@ export interface ContractChanges {
   removed: string[];
 }
 
-/** Every operation version added, changed or removed from one bundle to the next, for release notes and versioning. */
 export function contractChanges(previous: ReleaseDocument | undefined, current: ReleaseDocument): ContractChanges {
   const before = previous ? contractsOf(previous) : new Map<string, string>();
   const after = contractsOf(current);

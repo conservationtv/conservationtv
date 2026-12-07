@@ -4,7 +4,6 @@ import type { MoqRequest } from '../grants/grant.ts';
 /** What a session is expected to carry: a publisher's media, a viewer's copy of it, a short check, or stats. */
 export type SessionKind = 'publisher' | 'viewer' | 'monitor' | 'stats' | 'peer';
 
-/** Kinds a tenant's concurrent-session quota counts: those that carry media. */
 export const COUNTED_KINDS = ['publisher', 'viewer'] as const satisfies readonly SessionKind[];
 
 /** The kind a MoQ capability's sessions are: as the consumer said, or by what it may do. */

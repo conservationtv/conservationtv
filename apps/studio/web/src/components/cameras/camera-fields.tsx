@@ -16,14 +16,10 @@ import { CAMERA_DRIVERS, CAMERA_STATES, CameraDriverChoiceSchema } from '@/compo
 import { SelectField } from '@/forms/select-field';
 import { TextField } from '@/forms/text-field';
 
-// A camera form's fields, each for one TanStack Form field, composed by the add and settings dialogs: the driver
-// choice, then the chosen driver's own fields.
-
 export interface CameraFieldProps {
   field: AnyFieldApi;
 }
 
-/** The driver, as a card for each: choosing one swaps the fields below it. */
 export const CameraDriverField: FC<CameraFieldProps> = ({ field }) => {
   return (
     <FieldSet>
@@ -52,7 +48,6 @@ export const CameraDriverField: FC<CameraFieldProps> = ({ field }) => {
   );
 };
 
-/** An Axis camera's web address, which its RTSP server sits beside. */
 export const AxisHostField: FC<CameraFieldProps> = ({ field }) => {
   return (
     <TextField
@@ -85,7 +80,6 @@ export const AxisResolutionsField: FC<CameraFieldProps> = ({ field }) => {
   );
 };
 
-/** An RTSP camera's stream. */
 export const RtspUrlField: FC<CameraFieldProps> = ({ field }) => {
   return (
     <TextField
@@ -99,7 +93,6 @@ export const RtspUrlField: FC<CameraFieldProps> = ({ field }) => {
   );
 };
 
-/** Whether the camera feeds its streams. */
 export const CameraStateField: FC<CameraFieldProps> = ({ field }) => {
   return (
     <SelectField field={field} label="State">

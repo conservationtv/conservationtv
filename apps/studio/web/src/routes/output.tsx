@@ -110,12 +110,6 @@ import { organisationStatusQueryOptions } from '@/queries/organisations';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Output · conservation.tv studio' }];
 
-/**
- * One output, laid out as a stream's page is: what drives its scenes, how it goes out (its agent, its programme, the
- * channels it is forwarded to, the channels whose chat controls it and the gateways it is previewed at), how to read
- * its previews, its recording, and its traffic, with the show it follows a button away. Everyone reads it;
- * administrators change it.
- */
 const OutputRoute: FC<Route.ComponentProps> = ({ params }) => {
   return (
     <Page className="gap-6">
@@ -135,7 +129,6 @@ interface OutputViewProps {
   outputId: string;
 }
 
-/** The output and everything it names, read at once from the organisation's lists, then laid out in render. */
 const OutputView: FC<OutputViewProps> = ({ outputId }) => {
   const organisationId = useOrganisationId();
   const [outputsQuery, showsQuery, agentsQuery, channelsQuery, gatewaysQuery, networksQuery, statusQuery] =
@@ -190,7 +183,6 @@ const OutputView: FC<OutputViewProps> = ({ outputId }) => {
   );
 };
 
-/** An ID that names no output of this organisation: deleted, or never one. */
 const OutputNotFound: FC = () => {
   return (
     <Empty className="border">
@@ -205,7 +197,6 @@ const OutputNotFound: FC = () => {
   );
 };
 
-/** What the output's controls choose among: the organisation's outputs, shows, agents, channels and gateways. */
 interface OutputChoices {
   outputs: Output[];
   shows: ListedShow[];
@@ -219,13 +210,8 @@ interface OutputTabsProps {
   choices: OutputChoices;
 }
 
-/** Whether the show is open, as `?watch=true` in its address, so a link can open the output playing. */
 const watchParser = parseAsBoolean.withDefault(false);
 
-/**
- * Configuration, previews, recording and traffic, under line tabs, with the show it follows a button away at the row's
- * end.
- */
 const OutputTabs: FC<OutputTabsProps> = ({ detail, choices }) => {
   const { show } = detail;
   const tabs = useTabsQuery('tab', ['configuration', 'previews', 'recording', 'traffic']);
@@ -258,7 +244,6 @@ const OutputTabs: FC<OutputTabsProps> = ({ detail, choices }) => {
           ref={element => element?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })}
           className="flex w-full max-w-3xl flex-col gap-2 self-center"
         >
-          {/* Another show is another stream, so the stage starts over. */}
           <BroadcastStage key={show.id} showId={show.id} />
           <p className="text-custom-12 text-muted-foreground">
             {show.name}, which this output follows: what it sends out, as its channels see it.
@@ -283,7 +268,6 @@ const OutputTabs: FC<OutputTabsProps> = ({ detail, choices }) => {
   );
 };
 
-/** What OBS is doing on the agent now, its way out drawn and as rows to change, and deleting it. */
 const ConfigurationPanel: FC<OutputTabsProps> = ({ detail, choices }) => {
   const administrator = useIsAdministrator();
   const { output } = detail;
@@ -343,7 +327,6 @@ interface OutputFactsProps {
   output: Output;
 }
 
-/** The output's name, with renaming it for administrators, and when it was made. */
 const OutputFacts: FC<OutputFactsProps> = ({ output }) => {
   const administrator = useIsAdministrator();
   return (
@@ -365,10 +348,6 @@ const OutputFacts: FC<OutputFactsProps> = ({ output }) => {
   );
 };
 
-/**
- * What OBS on the agent says it is doing, asked of the agent, in its own boundary so an agent that is off doesn't hold
- * the page. Nothing while the output has no agent the organisation still lists.
- */
 const RightNow: FC<RowProps> = ({ detail }) => {
   const { agent, output } = detail;
   const publicId = agent?.agent?.device?.publicId;
@@ -435,7 +414,6 @@ interface ChannelsSectionProps {
   channels: Channel[];
 }
 
-/** The channels the output is forwarded to, each on or off, and for administrators, adding another. */
 const ChannelsSection: FC<ChannelsSectionProps> = ({ detail, channels }) => {
   const administrator = useIsAdministrator();
   return (
@@ -469,16 +447,10 @@ const ChannelsSection: FC<ChannelsSectionProps> = ({ detail, channels }) => {
   );
 };
 
-/**
- * The Twitch channels whose chat controls the output's broadcast: those added for it, and those it is forwarded to,
- * which control it without being added. For administrators, adding another and removing one added.
- */
 const ChatControlSection: FC<ChannelsSectionProps> = ({ detail, channels }) => {
   const administrator = useIsAdministrator();
   const { output } = detail;
   const forwarded = detail.forwards.filter(part => {
-    // The Twitch channels it is sent to control it already, if they have a login to be listened to by: those not also
-    // added are listed after the added ones.
     const added = output.controlChannels.some(control => control.channelId === part.forward.channelId);
     return part.forward.enabled && part.channel?.kind === 'twitch' && part.channel.externalLogin !== null && !added;
   });
@@ -555,7 +527,6 @@ interface PreviewsSectionProps {
   gateways: ListedGateway[];
 }
 
-/** The gateways the output is previewed at, and for administrators, adding or removing one. */
 const PreviewsSection: FC<PreviewsSectionProps> = ({ detail, gateways }) => {
   const administrator = useIsAdministrator();
   return (
@@ -605,10 +576,6 @@ interface DriverRowProps extends RowProps {
   shows: ListedShow[];
 }
 
-/**
- * What drives the output's scenes: the show it follows, opening its page, or none; or something outside the studio.
- * For administrators, choosing the show, and switching between the two.
- */
 const DriverRow: FC<DriverRowProps> = ({ detail, shows }) => {
   const administrator = useIsAdministrator();
   const { output, show } = detail;
@@ -650,7 +617,6 @@ interface AgentRowProps extends RowProps {
   choices: OutputChoices;
 }
 
-/** The agent that runs the output's OBS, how it is doing, and for administrators, choosing or clearing it. */
 const AgentRow: FC<AgentRowProps> = ({ detail, choices }) => {
   const administrator = useIsAdministrator();
   const { agent, output } = detail;
@@ -680,10 +646,6 @@ const AgentRow: FC<AgentRowProps> = ({ detail, choices }) => {
   );
 };
 
-/**
- * Where the output's agent reads the show's streams from, Automatic or one gateway, with what that means, and for
- * administrators, changing it.
- */
 const InputGatewayRow: FC<RowProps> = ({ detail }) => {
   const administrator = useIsAdministrator();
   const organisationId = useOrganisationId();
@@ -716,7 +678,6 @@ const InputGatewayRow: FC<RowProps> = ({ detail }) => {
   );
 };
 
-/** The programme OBS encodes, how it is doing, and for administrators, changing its encoding. */
 const ProgrammeRow: FC<RowProps> = ({ detail }) => {
   const administrator = useIsAdministrator();
   const { output } = detail;
@@ -745,7 +706,6 @@ const ProgrammeRow: FC<RowProps> = ({ detail }) => {
   );
 };
 
-/** Whether OBS records the programme, and for administrators, turning it on or off. */
 const RecorderRow: FC<RowProps> = ({ detail }) => {
   const administrator = useIsAdministrator();
   const { recorder, agent } = detail;
@@ -783,10 +743,6 @@ interface ForwardRowProps {
   part: ForwardPart;
 }
 
-/**
- * A channel the output goes to: what it is, how it is doing, what its platform last said of it, and for
- * administrators, switching or removing it.
- */
 const ForwardRow: FC<ForwardRowProps> = ({ outputId, part }) => {
   const administrator = useIsAdministrator();
   const { forward, channel } = part;
@@ -826,7 +782,6 @@ const ForwardRow: FC<ForwardRowProps> = ({ outputId, part }) => {
   );
 };
 
-/** What a channel is, in a few words: its Twitch login, or that it is an RTMP destination. */
 function channelDescriptionOf(channel: Channel | undefined): string {
   if (!channel) return 'Its channel was removed';
   if (channel.kind === 'twitch' && channel.externalLogin) return `twitch.tv/${channel.externalLogin}`;
@@ -835,13 +790,10 @@ function channelDescriptionOf(channel: Channel | undefined): string {
 
 interface PreviewSummaryProps {
   part: PreviewPart;
-  /** The agent's name, which publishes it; undefined while the output has none. */
   agent: string | undefined;
-  /** Anything more about it, under where it is read from. */
   children?: ReactNode;
 }
 
-/** A preview's gateway and status, where it can be read from, and who publishes it, as a delivery's summary is laid out. */
 const PreviewSummary: FC<PreviewSummaryProps> = ({ part, agent, children }) => {
   const internet = part.network === null;
   return (
@@ -863,13 +815,8 @@ const PreviewSummary: FC<PreviewSummaryProps> = ({ part, agent, children }) => {
   );
 };
 
-/**
- * Where the output's previews can be read: first from anywhere, those at gateways on the internet; then each
- * network's, which only readers on that network reach. Each is read as a stream's delivery to the same gateway is.
- */
 const PreviewsPanel: FC<RowProps> = ({ detail }) => {
   const internet = detail.previews.filter(part => part.network === null);
-  // Each network's previews together, under its name, in the order the output's previews first reach it.
   const networks = [...new Set(detail.previews.flatMap(part => (part.network === null ? [] : [part.network])))];
   const local = networks.map(network => ({
     network,
@@ -939,10 +886,6 @@ interface PreviewOutputProps {
   part: PreviewPart;
 }
 
-/**
- * A preview's card: its gateway and health, then how to read it, as a stream's delivery to that gateway is read: over
- * MoQ at conservation.tv or a Cloudflare MoQ relay, by HLS at a MediaMTX gateway; for anything else, just what it is.
- */
 const PreviewOutput: FC<PreviewOutputProps> = ({ detail, part }) => {
   const organisationId = useOrganisationId();
   const outputId = detail.output.id;
@@ -956,7 +899,6 @@ const PreviewOutput: FC<PreviewOutputProps> = ({ detail, part }) => {
     );
   }
   return (
-    // As a stream's outputs: the rule and rows run to the card's edges, so the card's own padding is the summary's alone.
     <DeliveryRow className="flex-col flex-nowrap items-stretch gap-0 p-0">
       <div className="flex items-start gap-2.5 border-b border-border px-5 pt-3.5 pb-2">
         <PreviewSummary part={part} agent={detail.agent?.name} />

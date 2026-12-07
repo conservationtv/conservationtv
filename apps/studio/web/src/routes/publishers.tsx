@@ -23,7 +23,6 @@ import type { RouteHandle } from '@/lib/page-prefetch';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Publishers · conservation.tv studio' }];
 
-/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
 export const handle = {
   prefetch: ({ queryClient, params }) => {
     const { organisationId } = params;
@@ -35,11 +34,6 @@ export const handle = {
   }
 } satisfies RouteHandle<Route.ComponentProps['params']>;
 
-/**
- * What is publishing what, to where: every device that publishes a stream to a gateway (an agent pushing it up to
- * conservation.tv, a member's browser), each with the streams it publishes, where to, and how each delivery is
- * doing. Read-only: a delivery's publisher is chosen on its stream's page.
- */
 const PublishersRoute: FC = () => {
   return (
     <>
@@ -59,7 +53,6 @@ const PublishersRoute: FC = () => {
   );
 };
 
-/** The devices publishing, each with what it publishes; or that nothing is. */
 const PublisherList: FC = () => {
   const organisationId = useOrganisationId();
   const [streamsQuery, devicesQuery, gatewaysQuery, networksQuery] = useSuspenseQueries({
@@ -110,7 +103,6 @@ interface PublisherCardProps {
   networks: Network[];
 }
 
-/** A publishing device, then each stream it publishes. */
 const PublisherCard: FC<PublisherCardProps> = ({ publisher, networks }) => {
   const organisationId = useOrganisationId();
   const device = publisher.device;
@@ -158,7 +150,6 @@ interface PublicationRowProps {
   publication: Publication;
 }
 
-/** One stream the device publishes: where to, and how that delivery is doing. */
 const PublicationRow: FC<PublicationRowProps> = ({ publication }) => {
   const organisationId = useOrganisationId();
   const { stream, gateway, subjectId } = publication;

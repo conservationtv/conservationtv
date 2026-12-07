@@ -7,7 +7,6 @@ import {
   type DeliveryReader
 } from '../../src/gateways/delivery.ts';
 
-/** A healthy exposure on an internet gateway read by MoQ and WebRTC. */
 function candidate(exposureId: string, overrides: Partial<DeliveryCandidate> = {}): DeliveryCandidate {
   return {
     exposureId,
@@ -19,7 +18,6 @@ function candidate(exposureId: string, overrides: Partial<DeliveryCandidate> = {
   };
 }
 
-/** A reader on the internet, with no input gateway, playing MoQ before WebRTC. */
 function reader(overrides: Partial<DeliveryReader> = {}): DeliveryReader {
   return { networkId: null, inputGatewayId: null, protocols: ['moq', 'webrtc'], ...overrides };
 }
@@ -66,7 +64,6 @@ describe('choosing a delivery', () => {
     const notLive = candidate('not-live', { gatewayId: 'conservationtv', live: false });
     const failingLive = candidate('failing-live', { failing: true, live: true });
     expect(chosenId([notLive, failingLive], reader())).toBe('failing-live');
-    // A gateway that cannot say is not taken for one that is not live.
     const unknown = candidate('unknown', { live: null });
     expect(chosenId([notLive, unknown], reader())).toBe('unknown');
   });

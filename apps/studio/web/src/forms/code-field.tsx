@@ -5,10 +5,6 @@ import { cn } from '@conservationtv/ui/lib/utils';
 
 import type { TextFieldProps } from '@/forms/text-field';
 
-/**
- * A TextField for a short code kept in capitals, such as a stream's: what is typed is put in capitals as it is typed,
- * so the field shows the code as it will be kept.
- */
 export const CodeField: FC<TextFieldProps> = ({ field, label, description, className, ...input }) => {
   const invalid = field.state.meta.isTouched && !field.state.meta.isValid;
   return (

@@ -17,11 +17,6 @@ import { STILL } from '@/components/cameras/control/drive/camera-steering';
 import { FormError } from '@/components/common/form-error';
 import { PendingNote } from '@/components/common/pending-note';
 
-// What a camera's control session has beyond driving it and its presets: what stands in the way of controlling it,
-// said where the controls are (`CameraNotices`), and what the camera has to set, to run and to say of itself
-// (`CameraSettings`). Both are built from what the camera's agent says the camera can do.
-
-/** How fast a held focus button drives. */
 const FOCUS_SPEED = 0.5;
 
 export interface CameraNoticesProps {
@@ -48,10 +43,6 @@ export const CameraNotices: FC<CameraNoticesProps> = ({ cameraId }) => {
   );
 };
 
-/**
- * That the camera's agent couldn't be asked what the camera can do, or that the camera hasn't told it yet: nothing
- * once it has. Suspends until the agent has answered once.
- */
 const AgentNotice: FC = () => {
   const ability = useCameraAbility();
   if (ability.status === 'answered') return null;
@@ -85,16 +76,10 @@ export const CameraSettings: FC = () => {
   );
 };
 
-/** Whether there is anything of the camera's to control: a way to move it, something to set, or something to run. */
 function controllable(capabilities: CameraCapabilities): boolean {
   return capabilities.moves.length > 0 || capabilities.options.length > 0 || capabilities.actions.length > 0;
 }
 
-/**
- * The settings for each thing the camera can do: its options, what it runs and what stops it, and where it points.
- * Until the camera has said what it can do there is only where it points; a camera with nothing to control says so,
- * rather than showing controls that do nothing.
- */
 const CapableSettings: FC = () => {
   const capabilities = useCameraCapabilities();
   if (capabilities === null) return <CameraPosition />;
@@ -140,7 +125,6 @@ const CapableSettings: FC = () => {
   );
 };
 
-/** The camera's focus, driven nearer or further while a button is held. Driving it takes the camera off autofocus. */
 const CameraFocusButtons: FC = () => {
   return (
     <div className="flex touch-none items-center gap-1 select-none">
@@ -165,7 +149,6 @@ const CameraFocusButtons: FC = () => {
   );
 };
 
-/** Stops the camera, whoever started it moving and however. */
 const CameraStopButton: FC = () => {
   const stop = useCameraCommand();
   return (

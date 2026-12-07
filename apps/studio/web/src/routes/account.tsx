@@ -48,14 +48,8 @@ import { passkeyListQueryOptions, useAddPasskey, useDeletePasskey, type ListedPa
 
 export const meta: Route.MetaFunction = () => [{ title: 'Your account · conservation.tv studio' }];
 
-/** An organisation the account is in, with the roles it holds there. */
 type OwnOrganisation = GetOrganisationsResponse['organisations'][number];
 
-/**
- * The signed-in account: its profile, read and edited through the studio API; its passkeys, managed through Better
- * Auth; the organisations it is in and the invitations waiting for it; and signing out. The passkeys load in their own
- * boundary, so the rest shows without waiting for them.
- */
 const AccountRoute: FC = () => {
   const [accountQuery, organisationsQuery, invitationsQuery] = useSuspenseQueries({
     queries: [accountQueryOptions(), organisationListQueryOptions(), ownInvitationListQueryOptions()]
@@ -79,7 +73,6 @@ const AccountRoute: FC = () => {
             </SectionDescription>
           </SectionHeading>
         </SectionHeader>
-        {/* Keyed so the form starts from the stored name again after a save elsewhere. */}
         <ProfileForm key={account.name} account={account} />
       </Section>
       <Section>
@@ -106,7 +99,6 @@ interface ProfileFormProps {
   account: Account;
 }
 
-/** The account's name, saved once changed, beside the email address it signs in with, which can't be. */
 const ProfileForm: FC<ProfileFormProps> = ({ account }) => {
   const update = useUpdateAccount();
   const defaultValues: AccountNameInput = { name: account.name };
@@ -150,7 +142,6 @@ interface PasskeysProps {
   email: string;
 }
 
-/** Register this device as a passkey for signing in later, and remove passkeys that are no longer wanted. */
 const Passkeys: FC<PasskeysProps> = ({ email }) => {
   const passkeys = useSuspenseQuery(passkeyListQueryOptions());
   const remove = useDeletePasskey();
@@ -185,7 +176,6 @@ interface AddPasskeyFormProps {
   email: string;
 }
 
-/** Registers this device as a passkey, under an optional name. */
 const AddPasskeyForm: FC<AddPasskeyFormProps> = ({ email }) => {
   const add = useAddPasskey();
   const defaultValues: PasskeyNameInput = { name: '' };
@@ -227,12 +217,10 @@ const AddPasskeyForm: FC<AddPasskeyFormProps> = ({ email }) => {
 
 interface PasskeyRowProps {
   passkey: ListedPasskey;
-  /** The passkey being removed, if any: that row's button spins; the others wait until it's done. */
   removing: string | undefined;
   onRemove: () => void;
 }
 
-/** A passkey: its name, whether it syncs, and removing it. */
 const PasskeyRow: FC<PasskeyRowProps> = ({ passkey, removing, onRemove }) => {
   return (
     <Item variant="outline" size="sm">
@@ -261,7 +249,6 @@ interface OrganisationsSectionProps {
   organisations: OwnOrganisation[];
 }
 
-/** The organisations the account is in, each opening it, with the roles the account holds there; and starting one. */
 const OrganisationsSection: FC<OrganisationsSectionProps> = ({ organisations }) => {
   return (
     <Section>
@@ -313,11 +300,9 @@ const OrganisationsSection: FC<OrganisationsSectionProps> = ({ organisations }) 
 
 interface InvitationsSectionProps {
   invitations: OwnInvitation[];
-  /** The account's own name, which the name it will go by in an organisation starts from. */
   accountName: string;
 }
 
-/** The invitations waiting for the account, to accept or decline. */
 const InvitationsSection: FC<InvitationsSectionProps> = ({ invitations, accountName }) => {
   return (
     <Section>
@@ -342,7 +327,6 @@ const InvitationsSection: FC<InvitationsSectionProps> = ({ invitations, accountN
   );
 };
 
-/** Signs out, then leaves for the sign-in page. */
 const SignOutSection: FC = () => {
   const signOut = useSignOutOfStudio();
   return (

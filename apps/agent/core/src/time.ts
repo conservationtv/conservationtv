@@ -1,9 +1,3 @@
-// The time the agent's stores keep, and the timers they are woken by. A store never reads the clock or sets a timer
-// itself: each event says when it happened, and what the store should be woken for, and when, is read off its state.
-// `Alarms` keeps the timers that say so, and `within` the deadlines of what an effect waits on. Both run on a `Time`,
-// the real one unless told otherwise, so a store can be run with a clock that moves only when it is told to.
-
-/** The clock, and timers on it. The real ones, unless told otherwise. */
 export interface Time {
   /** Epoch milliseconds. */
   now: () => number;
@@ -38,7 +32,6 @@ export async function within<T>(
 }
 
 interface Armed {
-  /** Epoch milliseconds. */
   at: number;
   cancel: () => void;
 }
@@ -58,18 +51,14 @@ export class Alarms<Name extends string = string> {
     private readonly ring: (name: Name, at: number) => void
   ) {}
 
-  /** How many are set. */
   get armed(): number {
     return this.timers.size;
   }
 
-  /** Set the alarms to what the state wants now. */
   sync(): void {
     const wanted = this.wanted();
     const names = new Set<Name>([...wanted.keys(), ...this.timers.keys()]);
     for (const name of names) {
-      // An alarm the state wants at a time other than the one it is set for is set again; one it no longer wants is
-      // only cancelled.
       const at = wanted.get(name);
       const armed = this.timers.get(name);
       if (armed?.at === at) continue;

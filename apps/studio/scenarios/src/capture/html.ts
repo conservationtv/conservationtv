@@ -1,9 +1,5 @@
 import type { ReportData } from './report.ts';
 
-// The report as one HTML file beside its images: the data inline, rendered by a little script, so it opens from disk
-// with nothing to serve it. Filters narrow it to issues or changes, a scenario, a theme; a shot opens larger, with its
-// baseline and diff and everything recorded about it.
-
 /** The report's data as JSON that can sit inside a script element: nothing in it can close the element. */
 function escapeJson(data: ReportData): string {
   return JSON.stringify(data).replace(/</gu, '\\u003c');
@@ -303,7 +299,6 @@ openLinked();
 window.addEventListener('hashchange', openLinked);
 `;
 
-/** The report page: its summary figures, a toolbar and the shots, which the inline script renders from the data. */
 export function renderReport(data: ReportData): string {
   const issues = data.shots.filter(shot => shot.issues.length).length;
   const changed = data.shots.filter(shot => shot.difference && shot.difference.pixels > 0).length;

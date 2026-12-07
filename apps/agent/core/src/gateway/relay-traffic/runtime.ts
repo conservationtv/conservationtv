@@ -34,61 +34,39 @@ import { PolledPageSchema, RelayPages } from './pages.ts';
 // each exposure there is named with its page (`pages`), which is polled for whether the relay has it and what it
 // receives (pages.ts). Those are reported about on their own, whether or not any MoQ relay is followed.
 
-/** Where to read a relay's traffic stats: the URL to dial, carrying its token as `?jwt=`. */
 const RelayStatsSourceSchema = z.object({ connect: z.url() });
 export type RelayStatsSource = z.output<typeof RelayStatsSourceSchema>;
 
-/** An exposure the agent publishes, by the path its broadcasts are beneath on the relay, with its trailing slash. */
 const ExposurePathSchema = z.object({ exposureId: z.string(), prefix: z.string() });
 type ExposurePath = z.output<typeof ExposurePathSchema>;
 
-/**
- * An exposure the agent covers but does not publish, to watch on the relay: the URL to dial, carrying its read token
- * as `?jwt=`, and its broadcast there.
- */
 const WatchedBroadcastSchema = z.object({ exposureId: z.string(), connect: z.url(), broadcast: z.string().min(1) });
 export type WatchedBroadcast = z.output<typeof WatchedBroadcastSchema>;
 
-/** The relays' stats to read, the exposures to report what they carry of, and those to watch there. */
 export const RelayTrafficSpecSchema = z.object({
-  /** Each relay's stats, followed while it is named. */
   sources: z.array(RelayStatsSourceSchema),
-  /** The exposures to report about, each by the path its broadcasts are beneath on the relay. */
   exposures: z.array(ExposurePathSchema),
-  /** The exposures it covers but does not publish, each watched on the relay while it is named. */
   watched: z.array(WatchedBroadcastSchema).default([]),
-  /** The exposures it covers on a relay that answers with a stats page, each polled while it is named. */
   pages: z.array(PolledPageSchema).default([])
 });
 export type RelayTrafficSpec = z.output<typeof RelayTrafficSpecSchema>;
 
-/** How often the counters are sampled; each exposure's summary is submitted every `REPORT_INTERVAL_MS`. */
 const SAMPLE_MS = 5_000;
 
-/** What following the relays adds to their sampler's status. */
 interface RelayReads {
-  /** How many stats sources are followed. */
   sources: number;
-  /** How many relay nodes' counters there are. */
   nodes: number;
-  /** How many relays' stats pages are polled. */
   pages: number;
-  /** ISO 8601: when the counters were last sampled. */
   lastSampledAt: string | null;
 }
 
 export type RelayTrafficStatus = SamplerStatus & RelayReads;
 
-/**
- * Reports what the relays carry of the exposures the agent covers, from the stats each relay node publishes, and
- * whether the relay has each it watches, or, on a relay with a stats page, each its page says of.
- */
 export class RelayTrafficRuntime {
   readonly status$: BehaviorSubject<RelayTrafficStatus>;
   private readonly sampler: Sampler<RelayReads>;
   private readonly relayCheck = new RelayCheck();
   private readonly relayPages = new RelayPages();
-  /** Each stats source being followed, by its URL, with how to stop following it. */
   private readonly sources = new Map<string, () => void>();
   private readonly counters: Counters = new Map();
   private paths: ExposurePath[] = [];
@@ -158,7 +136,6 @@ export class RelayTrafficRuntime {
     for (const url of urls) if (!this.sources.has(url)) this.sources.set(url, followStats(url, this.counters));
   }
 
-  /** Sample each exposure's rates since the last sample. */
   private sample(samples: IntervalSamples): void {
     const now = Date.now();
     const snapshot = copyCounters(this.counters);
@@ -174,7 +151,6 @@ export class RelayTrafficRuntime {
   }
 }
 
-/** Add an exposure's rates to its interval, each only when some node had its stats at both samples. */
 function addSamples(
   samples: IntervalSamples,
   path: ExposurePath,
@@ -190,16 +166,10 @@ function addSamples(
   if (sent !== undefined) samples.add(subject, relayMetrics.viewers, viewers(snapshot, path));
 }
 
-/** The counters as they are now: each node's tracks are replaced whole as frames arrive, so a shallow copy holds. */
 function copyCounters(counters: Counters): Counters {
   return new Map([...counters].map(([node, roles]) => [node, new Map(roles)]));
 }
 
-/**
- * Bits a second the exposure's broadcasts moved in `role` between two samples, summed over the nodes that had stats
- * at both: undefined when none did. A broadcast new since the previous sample counts from zero; one whose count went
- * back was reset, as by a relay restart, and gives nothing.
- */
 function rate(
   snapshot: Counters,
   previous: Counters,
@@ -209,7 +179,6 @@ function rate(
 ): number | undefined {
   let bits: number | undefined = undefined;
   for (const [node, roles] of snapshot) {
-    // Only a node with stats in both samples has moved since one: a node's first frame gives no rate.
     const now = roles.get(role);
     const before = previous.get(node)?.get(role);
     if (now === undefined || before === undefined) continue;
@@ -218,11 +187,9 @@ function rate(
   return bits === undefined ? undefined : bits / seconds;
 }
 
-/** The bits the exposure's broadcasts moved between two of a node's frames. */
 function movedBits(now: Traffic, before: Traffic, path: ExposurePath): number {
   let bytes = 0;
   for (const [broadcast, entry] of Object.entries(now)) {
-    // Only the exposure's broadcasts, and only what they moved: a broadcast new since counts from zero, a reset nothing.
     if (!broadcast.startsWith(path.prefix)) continue;
     const moved = entry.bytes - (before[broadcast]?.bytes ?? 0);
     if (moved > 0) bytes += moved;
@@ -230,7 +197,6 @@ function movedBits(now: Traffic, before: Traffic, path: ExposurePath): number {
   return bytes * 8;
 }
 
-/** How many sessions watch the exposure: of its broadcasts on each node, the most watched, summed over nodes. */
 function viewers(snapshot: Counters, path: ExposurePath): number {
   let total = 0;
   for (const roles of snapshot.values()) {
@@ -243,7 +209,6 @@ function viewers(snapshot: Counters, path: ExposurePath): number {
   return total;
 }
 
-/** The sessions watching one broadcast: started less ended, the canonical counters first, then the legacy ones. */
 function watchingOf(entry: TrafficEntry): number {
   const started = entry.broadcasts_started ?? entry.broadcasts ?? 0;
   const ended = entry.broadcasts_ended ?? entry.broadcasts_closed ?? 0;

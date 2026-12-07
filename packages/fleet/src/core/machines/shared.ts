@@ -5,7 +5,6 @@ import { resourceName, truncateWithHash } from '../naming';
 import { assertDnsLabel, readHostname } from '../validate';
 import { renderCloudInit, type MachineCloudInit } from './cloudInit';
 
-/** Arguments common to every machine component. */
 export interface MachineArgsBase {
   fleet: FleetContext;
   region: string;

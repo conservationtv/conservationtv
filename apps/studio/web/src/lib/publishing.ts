@@ -23,10 +23,8 @@ import { relayUrl } from '@/lib/relay-url';
 
 export type { CaptureDevices } from '@conservationtv/broadcast';
 
-/** What is captured: a camera (and its microphone), or a screen, window or tab. */
 export type CaptureSource = 'camera' | 'screen';
 
-/** The profile a source is sent by: a camera's or a screen's. */
 export function profileFor(source: CaptureSource): BroadcastProfile {
   return source === 'screen' ? screenProfile() : cameraProfile();
 }
@@ -91,17 +89,13 @@ async function moqSupport(): Promise<'full' | 'partial' | 'none'> {
   }
 }
 
-/** Where a session is: dialling, sending, or cut off and trying again. */
 export type SessionState = 'connecting' | 'live' | 'lost';
 
-/** What a session reports as it goes. */
 export interface SessionEvents {
   onState: (state: SessionState, detail?: string) => void;
 }
 
-/** A session sending a capture: told of a renewed credential, and closed when it is done. */
 export interface PublishSession {
-  /** Hand over a renewed credential, for the connection's next dial. */
   renew: (connection: PublishConnection) => void;
   close: () => void;
 }
@@ -117,14 +111,12 @@ export interface MoqTarget {
   tokenIn?: 'path';
 }
 
-/** Where to publish by URL (a WHIP endpoint, and its bearer token): what the API may answer, never asked for here. */
 export interface UrlTarget {
   protocol: string;
   url: string;
   token?: string;
 }
 
-/** A publishing connection as the API gives one. */
 export type PublishConnection = MoqTarget | UrlTarget;
 
 /**
@@ -139,7 +131,6 @@ export async function publishMoq(
   events: SessionEvents
 ): Promise<PublishSession> {
   const [Publish, { moqSink }] = await Promise.all([import('@moq/publish'), import('@conservationtv/broadcast/moq')]);
-  // Retry for as long as the session lasts: a phone between networks comes back.
   const delay: Net.Connection.Backoff = { timeout: Publish.Net.Time.Milli(0) };
   const connection = new Publish.Net.Connection({ url: relayUrl(target), enabled: true, delay });
   const broadcast = new Publish.Broadcast({
@@ -174,7 +165,6 @@ export async function publishMoq(
   };
 }
 
-/** The connection's status as the session's state: connected is live, since the broadcast is announced while it is. */
 function reportStatus(effect: Signals.Effect, connection: Net.Connection, events: SessionEvents) {
   const status = effect.get(connection.status);
   const error = effect.get(connection.error);

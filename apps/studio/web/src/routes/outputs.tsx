@@ -41,7 +41,6 @@ import type { RouteHandle } from '@/lib/page-prefetch';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Outputs · conservation.tv studio' }];
 
-/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
 export const handle = {
   prefetch: ({ queryClient, params }) => {
     const { organisationId } = params;
@@ -55,10 +54,6 @@ export const handle = {
   }
 } satisfies RouteHandle<Route.ComponentProps['params']>;
 
-/**
- * The organisation's outputs: each one OBS on one agent, with what drives its scenes, how its programme is encoded, how
- * many channels and previews it goes to, whether it is recorded, and how it is doing. Administrators make new ones.
- */
 const OutputsRoute: FC = () => {
   return (
     <Page>
@@ -72,7 +67,6 @@ const OutputsRoute: FC = () => {
           </PageDescription>
         </PageHeading>
         <PageActions>
-          {/* The shows outputs follow, including those none follows yet, which the overview's map doesn't draw. */}
           <Button variant="outline" nativeButton={false} render={<Link to="../shows" />}>
             <MonitorPlayIcon />
             Shows
@@ -90,7 +84,6 @@ const OutputsRoute: FC = () => {
       <Suspense fallback={<PageLoading />}>
         <OutputList />
       </Suspense>
-      {/* A dialog routed over the page: a new output, at `new`. */}
       <Outlet />
     </Page>
   );
@@ -98,7 +91,6 @@ const OutputsRoute: FC = () => {
 
 export default OutputsRoute;
 
-/** Every output, laid out from the organisation's lists, read once and together. */
 const OutputList: FC = () => {
   const organisationId = useOrganisationId();
   const [outputsQuery, showsQuery, agentsQuery, channelsQuery, gatewaysQuery, networksQuery, statusQuery] =
@@ -152,7 +144,6 @@ interface OutputRowProps {
   detail: OutputDetail;
 }
 
-/** An output, opening its page: its name and status, what drives it, then where it goes out from and to. */
 const OutputRow: FC<OutputRowProps> = ({ detail }) => {
   const { output } = detail;
   return (
@@ -176,13 +167,11 @@ const OutputRow: FC<OutputRowProps> = ({ detail }) => {
   );
 };
 
-/** What drives the output's scenes, in a few words. */
 function drivenByOf(detail: OutputDetail): string {
   if (detail.output.control === 'external') return 'Driven from outside';
   return detail.show ? `Follows ${detail.show.name}` : 'No show';
 }
 
-/** How many channels the output goes to, and how many of those are switched off. */
 function channelsOf(detail: OutputDetail): string {
   const total = detail.forwards.length;
   const off = total - detail.liveForwardCount;
@@ -191,7 +180,6 @@ function channelsOf(detail: OutputDetail): string {
   return off === total ? `${counted(total, 'channel')}, off` : `${counted(total, 'channel')}, ${off} off`;
 }
 
-/** How many gateways the output is previewed at. */
 function previewsOf(detail: OutputDetail): string {
   return detail.previews.length === 0 ? 'No previews' : counted(detail.previews.length, 'preview');
 }

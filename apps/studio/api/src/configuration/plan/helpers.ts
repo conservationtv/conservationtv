@@ -7,14 +7,6 @@ import type { StatsPage } from '../../gateways/provider.ts';
 import type { AuthenticatedDevice } from '../../middleware/device.ts';
 import type { MediamtxAuth, PlannedCamera, PlannedPeer } from './types.ts';
 
-// The steps of planning a device's configuration (src/configuration/plan/index.ts).
-
-// Reading what an agent is told beside its part of the plan (src/plan).
-
-/**
- * The gateway on the agent's network that an agent runs (a kind whose provider says so, `agent`: MediaMTX), which the
- * agent runs while it is the network's active agent.
- */
 export async function selectLocalGateway(device: AuthenticatedDevice) {
   const db = useDB({ trusted: true });
   const [agent] = await db
@@ -64,7 +56,6 @@ export async function selectCameras(organisationId: string, cameraIds: readonly 
   });
 }
 
-/** The cameras on a network, as they are registered, with their credentials: for the agent that reaches them. */
 export async function selectNetworkCameras(organisationId: string, networkId: string): Promise<PlannedCamera[]> {
   const db = useDB({ trusted: true });
   const rows = await db
@@ -120,7 +111,6 @@ export async function selectGatewaySigners(organisationId: string) {
   return new Map(rows.map(row => [row.gatewayId, row.signer]));
 }
 
-/** The gateway and the names its hostname is made from (src/gateways/certificates.ts). */
 export async function selectGatewayIdentity(gatewayId: string) {
   const db = useDB({ trusted: true });
   const [row] = await db
@@ -136,7 +126,6 @@ export async function selectGatewayIdentity(gatewayId: string) {
   return row!;
 }
 
-/** The address the agent last reported its default route leaves by, where its gateway's hostname should point. */
 export async function selectPreferredAddress(deviceId: string) {
   const db = useDB({ trusted: true });
   const [row] = await db

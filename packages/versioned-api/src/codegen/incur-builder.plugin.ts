@@ -5,7 +5,6 @@ import type { Operations } from './operation-versions.js';
 
 interface IncurBuilderUserOptions {
   name: 'incur-builder';
-  /** The SDK package whose Client and `*ParamsSchema` exports the commands use; its contracts' are at `/versions`. */
   clientPackage: string;
   operations?: Operations;
 }
@@ -55,7 +54,6 @@ export const incurBuilder = definePluginConfig<IncurBuilderPlugin['Types']>({
     const root: Branch = { children: new Map() };
     const branch = (id: string) => {
       const parts = id.split('.');
-      // Keep CLI paths and generated SDK property names unambiguous.
       if (parts.some(part => !/^[a-z][a-zA-Z0-9]*$/.test(part))) {
         throw new Error(`Use dot-separated lowerCamelCase operationId segments: ${id}`);
       }
@@ -73,7 +71,6 @@ export const incurBuilder = definePluginConfig<IncurBuilderPlugin['Types']>({
       node.definition = definition;
     };
 
-    /** A command calling `client.<id>` (then `.<member>`, for a version) with the named Params schema as its options. */
     const command = (
       id: string,
       member: string | undefined,
@@ -108,9 +105,7 @@ export const incurBuilder = definePluginConfig<IncurBuilderPlugin['Types']>({
     plugin.forEach('operation', ({ operation }) => {
       const id = operation.operationId;
       if (!id) throw new Error(`Missing operationId: ${operation.id}`);
-      // A WebSocket is connected to, not called, so it is no command.
       if (operation['x-websocket'] === true) return;
-      // Versioned groups are created here, so they keep their place among the commands, and filled below.
       if (versioned.has(id)) {
         branch(id);
         return;
@@ -126,7 +121,6 @@ export const incurBuilder = definePluginConfig<IncurBuilderPlugin['Types']>({
       const sorted = versions.toSorted((a, b) => a.version - b.version);
       group.description = sorted.at(-1)!.description;
       for (const { version, hasParams, description } of sorted) {
-        // Each frozen operation contract has version-suffixed Params, exported apart from the current spec's plain ones.
         const params = `${paramsBase(id)}V${version}ParamsSchema`;
         const module = `${plugin.config.clientPackage}/versions`;
         define(

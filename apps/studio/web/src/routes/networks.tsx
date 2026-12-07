@@ -56,7 +56,6 @@ import type { RouteHandle } from '@/lib/page-prefetch';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Networks · conservation.tv studio' }];
 
-/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
 export const handle = {
   prefetch: ({ queryClient, params }) => {
     const { organisationId } = params;
@@ -67,11 +66,6 @@ export const handle = {
   }
 } satisfies RouteHandle<Route.ComponentProps['params']>;
 
-/**
- * An organisation's networks: the sites its cameras and agents are on. Each lists what is on it, and which of its
- * agents is active, the one delivering its streams. Everyone reads them; administrators add, rename and remove them and
- * choose the active agent.
- */
 const NetworksRoute: FC = () => {
   return (
     <>
@@ -97,13 +91,11 @@ const NetworksRoute: FC = () => {
       <Suspense fallback={<PageLoading />}>
         <NetworkList />
       </Suspense>
-      {/* A dialog routed over the page, such as adding one: `new`. */}
       <Outlet />
     </>
   );
 };
 
-/** The networks, each with its agents and what is on it; or that there are none yet. */
 const NetworkList: FC = () => {
   const organisationId = useOrganisationId();
   const [networksQuery, agentsQuery, camerasQuery, gatewaysQuery] = useSuspenseQueries({
@@ -148,13 +140,11 @@ export default NetworksRoute;
 
 interface NetworkRowProps {
   network: Network;
-  /** The agents on this network. */
   agents: Agent[];
   cameraCount: number;
   gatewayCount: number;
 }
 
-/** A network: what is on it, its active agent, and for administrators, renaming and removing it. */
 const NetworkRow: FC<NetworkRowProps> = ({ network, agents, cameraCount, gatewayCount }) => {
   const administrator = useIsAdministrator();
   const active = agents.find(agent => agent.id === network.activeAgent?.id);
@@ -189,7 +179,6 @@ const NetworkRow: FC<NetworkRowProps> = ({ network, agents, cameraCount, gateway
   );
 };
 
-/** One of a network's counts, opening the organisation's list of that kind of thing: the way to those lists. */
 const CountLink: FC<ComponentProps<typeof Link>> = props => {
   return <Link className="underline-offset-2 hover:text-foreground hover:underline" {...props} />;
 };
@@ -199,7 +188,6 @@ interface ActiveAgentSelectProps {
   agents: Agent[];
 }
 
-/** Chooses the network's active agent from the agents on it, or none. Shows the choice being saved until it is. */
 const ActiveAgentSelect: FC<ActiveAgentSelectProps> = ({ network, agents }) => {
   const organisationId = useOrganisationId();
   const setActive = useSetActiveAgent(organisationId);
@@ -230,7 +218,6 @@ interface NetworkDialogProps {
   network: Network;
 }
 
-/** Renames the network; the form starts from its stored name each time the dialog opens. */
 const RenameNetworkDialog: FC<NetworkDialogProps> = ({ network }) => {
   const organisationId = useOrganisationId();
   const update = useUpdateNetwork(organisationId);

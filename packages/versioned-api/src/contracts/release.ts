@@ -33,7 +33,6 @@ export function checkContractHistory(releases: Iterable<Release>): void {
   }
 }
 
-/** Read the current bundle as released JSON. */
 export function readCurrent(project: ReleaseProject): ReleaseDocument {
   return ReleaseDocumentSchema.parse(JSON.parse(readFileSync(project.document, 'utf8')));
 }
@@ -47,7 +46,6 @@ export function readSnapshot(project: Pick<ReleaseProject, 'snapshots'>, name: s
   return ReleaseDocumentSchema.parse(JSON.parse(readFileSync(join(project.snapshots, `${name}.json`), 'utf8')));
 }
 
-/** Compare all releases, including versions removed from the current server and later reintroduced. */
 export function checkReleasedContracts(project: ReleaseProject, current: ReleaseDocument): void {
   checkContractHistory([...readReleases(project), { name: 'current', document: current }]);
 }
@@ -74,7 +72,6 @@ export function checkSnapshotFiles(project: ReleaseProject, base = 'HEAD'): void
   }
 }
 
-/** The bundle as committed at `base`, for PR compatibility warnings. */
 export function readBundleAt(project: ReleaseProject, base: string): ReleaseDocument {
   return ReleaseDocumentSchema.parse(
     JSON.parse(

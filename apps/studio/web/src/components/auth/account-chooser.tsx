@@ -14,13 +14,10 @@ export interface AccountChooserProps {
   accounts: KnownAccounts;
 }
 
-/** The accounts this browser has signed in, most recent first; one is in progress at a time. */
 export const AccountChooser: FC<AccountChooserProps> = ({ accounts }) => {
   const store = useSignInStore();
   const passkey = useSignInWithPasskey();
   const send = useSendSignInCode();
-  // Only a passkey sign-in shows as pending: it waits on the person, and its row spins. Sending a code is quick and
-  // moves straight on to the code step, so it shows nothing (a spinner would only flash); clicks meanwhile are ignored.
   const pending = passkey.isPending ? passkey.variables.email : undefined;
   const busy = passkey.isPending || send.isPending;
   return (
@@ -28,7 +25,6 @@ export const AccountChooser: FC<AccountChooserProps> = ({ accounts }) => {
       <FieldGroup>
         <div className="flex flex-col gap-2">
           {accounts.map((account, index) => (
-            // Each row follows the card in, a beat after the one above it. A column, so the button still fills the row.
             <motion.div
               key={account.email}
               className="flex flex-col"
@@ -65,13 +61,11 @@ export const AccountChooser: FC<AccountChooserProps> = ({ accounts }) => {
 
 interface KnownAccountRowProps {
   account: KnownAccount;
-  /** The account whose passkey sign-in is in progress, if any: its row spins, the others wait. */
   pending: string | undefined;
   onPasskey: () => void;
   onCode: () => void;
 }
 
-/** A passkey account signs in with its passkey; an email-only one is sent a code. */
 const KnownAccountRow: FC<KnownAccountRowProps> = ({ account, pending, onPasskey, onCode }) => {
   const hasPasskey = account.credentialIds.length > 0;
   return (

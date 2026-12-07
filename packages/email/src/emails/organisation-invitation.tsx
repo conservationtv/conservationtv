@@ -8,12 +8,10 @@ export interface OrganisationInvitationEmailProps {
   organisationName: string;
   /** The name of the administrator who sent it, when they're still known. */
   invitedBy?: string;
-  /** The web app's page for the invitation, carrying its one-time code. */
   link: string;
   expiresAt: Date;
 }
 
-/** An invitation to join an organisation, sent to an email address (src/organisations/delivery.ts in the studio API). */
 export const OrganisationInvitationEmail: FC<OrganisationInvitationEmailProps> = ({
   organisationName,
   invitedBy,

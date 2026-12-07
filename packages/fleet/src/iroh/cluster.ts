@@ -21,13 +21,8 @@ export interface IrohRelayDirectoryEntry extends RelayDirectoryEntry {
   relayUrl: string;
 }
 
-/**
- * Independent Iroh relays sharing one configuration, but for the name each gives itself on its admission callouts,
- * deployed as one Compose workload.
- */
 export class IrohRelayCluster extends pulumi.ComponentResource {
   public readonly directory: pulumi.Output<IrohRelayDirectoryEntry[]>;
-  /** In rollout order. */
   public readonly relayUrls: string[];
   public readonly summary: pulumi.Output<DeploymentSummary[]>;
 
@@ -59,7 +54,6 @@ export class IrohRelayCluster extends pulumi.ComponentResource {
   }
 }
 
-/** The admission URL a relay on machine `node` calls: the cluster's, naming the relay as its `node` parameter. */
 function admissionUrlFor(admissionUrl: string, node: string): string {
   const url = new URL(admissionUrl);
   url.searchParams.set('node', node);

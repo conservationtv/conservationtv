@@ -23,7 +23,6 @@ export const gatewayEndpoints = withAccess(
       gatewayId: uuid('gateway_id').notNull(),
       /** The agent that registered it. */
       deviceId: uuid('device_id').notNull(),
-      /** One of the gateway's protocols, such as `rtsps`. */
       protocol: text('protocol').notNull(),
       /** The protocol's server, as a reader on the gateway's network reaches it. */
       url: text('url').notNull(),

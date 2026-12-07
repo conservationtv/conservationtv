@@ -33,11 +33,9 @@ import type { ListedShow } from '@/queries/shows';
 
 export interface ShowSelectProps {
   output: Output;
-  /** The organisation's shows, to choose among. */
   shows: ListedShow[];
 }
 
-/** Chooses the show the output follows, or none, under `show` control. Shows the choice being saved until it is. */
 export const ShowSelect: FC<ShowSelectProps> = ({ output, shows }) => {
   const organisationId = useOrganisationId();
   const update = useUpdateOutput(organisationId);
@@ -117,15 +115,9 @@ export const ControlDialog: FC<ControlDialogProps> = ({ output }) => {
 
 export interface OutputControlDetailsProps {
   output: Output;
-  /** The agent it runs on: where obs-websocket listens. */
   deviceId: string;
 }
 
-/**
- * How to reach the output's OBS from outside, as its agent last reported it, with the agent's address on its own
- * network: obs-websocket's port and password, the scene collection, and where OBS reads a stream. Administrators only;
- * says so in place until the agent has reported. Suspends once.
- */
 export const OutputControlDetails: FC<OutputControlDetailsProps> = ({ output, deviceId }) => {
   const organisationId = useOrganisationId();
   const [controlQuery, addressesQuery] = useSuspenseQueries({

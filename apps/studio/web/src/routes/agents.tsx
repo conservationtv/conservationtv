@@ -45,7 +45,6 @@ import type { RouteHandle } from '@/lib/page-prefetch';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Agents · conservation.tv studio' }];
 
-/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
 export const handle = {
   prefetch: ({ queryClient, params }) => {
     const { organisationId } = params;
@@ -55,10 +54,6 @@ export const handle = {
   }
 } satisfies RouteHandle<Route.ComponentProps['params']>;
 
-/**
- * An organisation's agents, by the network each is on: the programs that pull from the cameras there and deliver
- * their streams. Each opens its own page, which asks the agent itself how it is doing. Administrators add them here.
- */
 const AgentsRoute: FC = () => {
   return (
     <>
@@ -77,13 +72,11 @@ const AgentsRoute: FC = () => {
       <Suspense fallback={<PageLoading />}>
         <AgentList />
       </Suspense>
-      {/* A dialog routed over the page, such as adding one: `new`. */}
       <Outlet />
     </>
   );
 };
 
-/** Adding an agent: for administrators, once there is a network to add it to. */
 const AddAgentAction: FC = () => {
   const organisationId = useOrganisationId();
   const administrator = useIsAdministrator();
@@ -99,14 +92,12 @@ const AddAgentAction: FC = () => {
   );
 };
 
-/** The agents by network; or that there are none yet, and what to add first. */
 const AgentList: FC = () => {
   const organisationId = useOrganisationId();
   const [agentsQuery, networksQuery] = useSuspenseQueries({
     queries: [
       agentListQueryOptions(organisationId),
       networkListQueryOptions(organisationId),
-      // What each agent's health reads (SubjectHealth), loaded with the page.
       organisationStatusQueryOptions(organisationId)
     ]
   });
@@ -151,11 +142,9 @@ export default AgentsRoute;
 
 interface NetworkAgentsProps {
   network: Network;
-  /** The agents on this network. */
   agents: Agent[];
 }
 
-/** One network's agents, the active one first; nothing at all for a network without any. */
 const NetworkAgents: FC<NetworkAgentsProps> = ({ network, agents }) => {
   if (agents.length === 0) return null;
   const ordered = agents.toSorted((a, b) => Number(b.active) - Number(a.active) || b.priority - a.priority);

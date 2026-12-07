@@ -1,8 +1,5 @@
 import { z } from 'zod';
 
-// Formats the control plane accepts are deliberately narrow. Ambiguous forms are rejected rather than normalised, so a
-// value that passes validation has exactly one interpretation when a relay scopes a session by it.
-
 const SEGMENT = /^(?!\.{1,2}$)[A-Za-z0-9._~-]{1,64}$/;
 const MAX_PATH_LENGTH = 256;
 const MAX_PATH_DEPTH = 16;
@@ -33,7 +30,6 @@ export type ConsumerNamespace = z.output<typeof ConsumerNamespaceSchema>;
 /** The root a consumer asks for, a canonical path with room left for the namespace segment gatekeeper prefixes. */
 export const MoqRootSchema = canonicalPath(MAX_PATH_LENGTH - MAX_NAMESPACE_LENGTH - 1, MAX_PATH_DEPTH - 1);
 
-/** Where the relays publish their traffic stats: a segment of its own before the namespace. */
 export const STATS_PREFIX = '.stats';
 
 /** Whether a root leaves room for the stats prefix too, so the stats root gatekeeper builds from it is still canonical. */

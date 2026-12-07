@@ -16,19 +16,15 @@ export function moment(): Moment {
   return { now: new Date(now), freshSince: new Date(now - environment.variables.MOQ_SILENCE_SECONDS * 1000) };
 }
 
-/** How old a relay's traffic sample may be and still be its load: a few scheduled runs, each a minute apart. */
 const MEASURED_FRESH_MS = 3 * 60 * 1000;
 
-/** How far behind a sample its rates look: sessions connected since are not in them yet, so their weights are added. */
 const MEASURED_LAG_MS = 2 * 60 * 1000;
 
-/** What a node was measured carrying, in kbit/s, and when. */
 interface Measure {
   kbps: number;
   at: Date;
 }
 
-/** Each node's measured traffic, where a fresh sample has a rate. */
 async function measuredLoads(db: Database, at: Moment): Promise<Map<string, Measure>> {
   const rows = await db
     .select({ node: relayNodes.node, kbps: relayNodes.measuredKbps, at: relayNodes.measuredAt })

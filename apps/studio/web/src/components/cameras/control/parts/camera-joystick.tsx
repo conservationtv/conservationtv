@@ -25,29 +25,16 @@ import { eased, NUDGE_SPEED, STILL, uneased, type Steering } from '@/components/
 import { useCamera, zoomOf } from '@/components/cameras/control/store/camera-store';
 import { StatusDot } from '@/components/common/status';
 
-// The controls that drive a camera from beside its presets: a joystick for the axes it pans and tilts on, a slider
-// for its zoom, and whether a gamepad drives it too. The joystick is sprung: how far its knob is from the middle is
-// how fast the camera goes, and it goes back to the middle, and the camera stops, when it is let go. It only says
-// what it asks for (the loop that drives the camera is the drive store's, camera-drive-context.ts), and draws its knob from the steering the
-// loop is listening to, so a gamepad's stick, the keys and a drag on the picture all move it too. The slider is not
-// sprung: its knob is where the camera's zoom is in its range, and dragging it sends the zoom there. It too only says
-// where it is dragged and when it is let go: what is sent, and how often, is the drive store's.
-
-/** How wide the knobs are, in pixels: what is taken off a pad's or a track's half-width for how far a knob travels. */
 const KNOB_PX = 20;
-/** How fast a held zoom or focus button drives. */
 const HOLD_SPEED = 0.5;
 
-/** How far out the joystick's knob is before the pad starts to glow under it, 0 to 1. */
 const GLOW_FROM = 0.4;
 
-/** A place on the joystick's pad from its middle, as fractions of how far the knob travels: -1 to 1 each way. */
 interface Deflection {
   x: number;
   y: number;
 }
 
-/** Where a pointer is on the pad from its middle, on the axes the camera has, held to the circle the knob travels in. */
 function deflectionOf(event: PointerEvent<HTMLElement>, pans: boolean, tilts: boolean): Deflection {
   const bounds = event.currentTarget.getBoundingClientRect();
   const reach = bounds.width / 2 - KNOB_PX / 2;
@@ -57,7 +44,6 @@ function deflectionOf(event: PointerEvent<HTMLElement>, pans: boolean, tilts: bo
   return { x: x * scale, y: y * scale };
 }
 
-/** Where a pointer is along the slider's track as a zoom: 1 with the knob at the top, 0 at the bottom. */
 function zoomAt(event: PointerEvent<HTMLElement>): number {
   const bounds = event.currentTarget.getBoundingClientRect();
   const along = (event.clientY - bounds.top - KNOB_PX / 2) / (bounds.height - KNOB_PX);
@@ -65,14 +51,9 @@ function zoomAt(event: PointerEvent<HTMLElement>): number {
 }
 
 export interface CameraHoldButtonProps extends ButtonProps {
-  /** What the button asks of the camera for as long as it is held. */
   steering: Steering;
 }
 
-/**
- * A button that drives the camera while it is held, by pointer or with Space or Enter, and lets go however the hold
- * ends: released, cancelled, the pointer leaving, or the button losing the focus.
- */
 export const CameraHoldButton: FC<CameraHoldButtonProps> = ({ steering, ...props }) => {
   const steer = useSteer('hold');
   const release = () => steer(STILL);
@@ -114,13 +95,11 @@ export const CameraJoystick: FC = () => {
   );
 };
 
-/** The controls, once the camera's agent has said what the camera can do. */
 const CapableJoystick: FC = () => {
   const capabilities = useCameraCapabilities();
   const locked = useCameraLock() !== null;
   if (capabilities === null || !capabilities.moves.includes('continuous')) return null;
   return (
-    // While someone else is controlling the camera these still show where it is, faded, and take no presses.
     <div
       inert={locked}
       className={cn(
@@ -135,17 +114,9 @@ const CapableJoystick: FC = () => {
 };
 
 interface CameraZoomSliderProps {
-  /** Whether the camera goes to a zoom it is sent: one that doesn't only shows where its zoom is. */
   absolute: boolean;
 }
 
-/**
- * The camera's zoom as a slider over its range, in at the top: the knob is where the zoom is, as the session's store
- * has it, so it moves however the camera is zoomed, from here or anywhere, and under the pointer while it is dragged.
- * Dragging it sends the camera's zoom to where it is dragged, as it goes and once more where it is let go (the drive
- * store's `zoomDragged` and `zoomReleased`); the session's store claims the zoom as each is sent, so the knob stays
- * where it was let go. A button at each end zooms while it is held.
- */
 const CameraZoomSlider: FC<CameraZoomSliderProps> = ({ absolute }) => {
   const zoom = useCamera(zoomOf);
   const { dragged, drag, release } = useZoomDrag();
@@ -217,12 +188,7 @@ interface CameraPadAreaProps {
   capabilities: CameraCapabilities;
 }
 
-/**
- * The joystick with a nudge button on each side the camera moves to, and the gamepad's switch at its corner. A
- * camera that only zooms has the switch alone.
- */
 const CameraPadArea: FC<CameraPadAreaProps> = ({ capabilities }) => {
-  // Each side is offered only if the camera has that axis: a camera that tilts but doesn't pan has no left or right.
   const pans = capabilities.pan !== undefined;
   const tilts = capabilities.tilt !== undefined;
   return (
@@ -254,11 +220,9 @@ const CameraPadArea: FC<CameraPadAreaProps> = ({ capabilities }) => {
 };
 
 interface CameraNudgeButtonProps extends CameraHoldButtonProps {
-  /** Which way it moves the camera, in a word. */
   label: string;
 }
 
-/** One of the small triangles around the joystick: moves the camera that way, gently, while it is held. */
 const CameraNudgeButton: FC<CameraNudgeButtonProps> = ({ label, className, ...props }) => {
   return (
     <CameraHoldButton
@@ -272,24 +236,16 @@ const CameraNudgeButton: FC<CameraNudgeButtonProps> = ({ label, className, ...pr
 };
 
 interface CameraPadProps {
-  /** Whether the knob moves sideways, and up and down: each only if the camera has that axis. */
   pans: boolean;
   tilts: boolean;
 }
 
-/**
- * The joystick: a round pad that steers by how far the pointer is pulled from its middle. Its knob is drawn from the
- * steering the loop is listening to, which is the pull while the pad is held, and otherwise whatever else steers: a
- * gamepad's stick, the keys, a drag on the picture.
- */
 const CameraPad: FC<CameraPadProps> = ({ pans, tilts }) => {
   const steer = useSteer('pad');
   const steering = useSteering();
   const [held, setHeld] = useState(false);
-  // Which way the knob was last pulled, kept after it is let go so the glow fades where it was rather than jumping.
   const [towards, setTowards] = useState<Deflection>({ x: 0, y: 0 });
   const follow = (event: PointerEvent<HTMLDivElement>) => {
-    // Up on the pad is up for the camera.
     const pull = deflectionOf(event, pans, tilts);
     steer({ ...STILL, pan: eased(pull.x), tilt: eased(-pull.y) });
   };
@@ -297,7 +253,6 @@ const CameraPad: FC<CameraPadProps> = ({ pans, tilts }) => {
     setHeld(false);
     steer(STILL);
   };
-  // Where the knob sits: the steering with its easing undone, so under the pointer it is exactly where it was pulled.
   const knob: Deflection = { x: uneased(steering.pan), y: -uneased(steering.tilt) };
   const reached = Math.min(1, Math.hypot(knob.x, knob.y));
   if (reached > 0 && (knob.x / reached !== towards.x || knob.y / reached !== towards.y)) {
@@ -328,8 +283,6 @@ const CameraPad: FC<CameraPadProps> = ({ pans, tilts }) => {
       <span
         className={cn(
           'pointer-events-none absolute top-1/2 left-1/2 -mt-[10px] -ml-[10px] size-[20px] rounded-full bg-foreground/65 shadow-md',
-          // Under the pointer the knob keeps up with it; otherwise it eases between what the loop reads ten times a
-          // second, and back to the middle when let go.
           !held && 'transition-transform duration-100 ease-out'
         )}
         style={{
@@ -341,17 +294,10 @@ const CameraPad: FC<CameraPadProps> = ({ pans, tilts }) => {
 };
 
 interface CameraPadGlowProps {
-  /** Which way the knob is pulled, as a unit vector from the pad's middle. */
   towards: Deflection;
-  /** How far towards the edge the knob is: 0 in the middle, 1 at the limit. */
   reached: number;
 }
 
-/**
- * The warm glow on the pad's rim on the side the knob is pulled to: nothing while the knob is around the middle, and
- * at its strongest at the limit, where the camera is going as fast as it goes. It sits on the circumference and only
- * goes round it with the knob; what falls outside the pad is cut off.
- */
 const CameraPadGlow: FC<CameraPadGlowProps> = ({ towards, reached }) => {
   const strength = Math.max(0, (reached - GLOW_FROM) / (1 - GLOW_FROM));
   return (
@@ -364,7 +310,6 @@ const CameraPadGlow: FC<CameraPadGlowProps> = ({ towards, reached }) => {
   );
 };
 
-/** What the gamepad's switch says of itself, by whether one is connected and whether it is on. */
 function gamepadNoteOf(connected: boolean, enabled: boolean): string {
   if (!enabled) return 'Gamepad off: it does nothing until it is switched back on.';
   if (!connected) return 'No gamepad connected. Press a button on one for the browser to see it.';
@@ -375,7 +320,6 @@ interface CameraGamepadSwitchProps {
   className?: string;
 }
 
-/** Whether a gamepad drives the camera: on unless switched off, with a green dot while one is connected and on. */
 const CameraGamepadSwitch: FC<CameraGamepadSwitchProps> = ({ className }) => {
   const { connected, enabled, setEnabled } = useGamepad();
   return (
@@ -393,7 +337,6 @@ const CameraGamepadSwitch: FC<CameraGamepadSwitchProps> = ({ className }) => {
         }
       >
         <GameControllerIcon className="size-3.5" />
-        {/* The dot keeps its place beside the icon when it is not shown, so the icon does not move as it comes and goes. */}
         <StatusDot status="ok" className={cn('shrink-0', !(connected && enabled) && 'invisible')} />
       </TooltipTrigger>
       <TooltipContent>{gamepadNoteOf(connected, enabled)}</TooltipContent>

@@ -10,9 +10,6 @@ import { CheckMark, RelativeTime } from '../components/common.tsx';
 import { Link } from '../components/Link.tsx';
 import { cn } from '@conservationtv/ui/lib/utils';
 
-// /results/<commit> and /results/<commit>/<signoff>: the signoff runs uploaded from developers' machines for a commit,
-// and one run's log. A signoff's commit status links here.
-
 interface ResultsPageProps {
   sha: string;
   signoff: string | undefined;
@@ -22,7 +19,6 @@ function seconds(run: RunResult): string {
   return `${Math.round(run.durationMs / 1000)}s`;
 }
 
-/** The commit's runs as they load, failing to, or loaded: each signoff's, then the chosen one's log, else the first. */
 export const ResultsPage: FC<ResultsPageProps> = ({ sha, signoff }) => {
   const { data: runs, error, isPending } = useQuery(resultsQuery(sha));
   const selected = runs?.find(run => run.signoff === signoff) ?? runs?.[0];
@@ -58,10 +54,8 @@ interface RunTabsProps {
   selected: RunResult | undefined;
 }
 
-/** Everything run at the commit, reports then signoffs, with how it went and how long it took. */
 const runnable = [...reports, ...signoffs];
 
-/** Each run at the commit, in the runner's order, with how it went and how long it took. */
 const RunTabs: FC<RunTabsProps> = ({ sha, runs, selected }) => {
   if (!runs.length) return <p className="text-muted-foreground">Nothing has been run at this commit.</p>;
   return (
@@ -92,7 +86,6 @@ interface RunLogProps {
   run: RunResult;
 }
 
-/** One run: who ran it and when, why it failed, and everything it printed. */
 const RunLog: FC<RunLogProps> = ({ run }) => {
   const label = runnable.find(each => each.name === run.signoff)?.label ?? run.signoff;
   const { data: log, error } = useQuery(logQuery(run.sha, run.signoff));

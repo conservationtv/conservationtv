@@ -3,8 +3,6 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   plugins: [cloudflare()],
-  // The Worker's static assets: the admin UI, which apps/controlplane/admin builds into .admin/admin/.
   publicDir: '.admin',
-  // Clear of the studio's web app (6420) and API (6421), which registers this exchange URL as its audience.
   server: { port: 6422 }
 });

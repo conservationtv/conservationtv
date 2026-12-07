@@ -48,27 +48,21 @@ import { syncedShow } from './lineup.ts';
 // of followers), and no open request keeps it awake. The sockets are the runtime's, found again by tag whenever there
 // is something to send.
 
-/** What the object keeps: what the broadcast last composed to. */
 interface Composed {
   bootstrap: Bootstrap;
 }
 
 const COMPOSED_KEY = 'composed';
 
-/** The show's ID, kept beside it for whenever the runtime does not say which object this is. */
 const SHOW_ID_KEY = 'showId';
 
-/** How long the alarm waits to sync again, while anyone follows. */
 const RESYNC_MS = 60_000;
 
-/** The tags of the two kinds of socket: a member following the broadcast, and a frame page following its source. */
 const MEMBER = 'member';
 const FRAME = 'frame';
 
-/** What a show that is gone closes its followers' sockets with: an application code, as 404 is for a request. */
 const GONE_CODE = 4404;
 
-/** What a frame page's socket carries through hibernation: the source it follows. */
 interface FrameAttachment {
   source: string;
 }
@@ -81,7 +75,6 @@ function layoutEngine() {
   return layout;
 }
 
-/** The broadcast composed from `presentation`, its first snapshot at `revision`. */
 async function composeBroadcast(presentation: Presentation, revision: number): Promise<Bootstrap> {
   const engine = await layoutEngine();
   const element = <Broadcast state={presentation.state} />;
@@ -94,35 +87,20 @@ async function composeBroadcast(presentation: Presentation, revision: number): P
   }
 }
 
-/** Whether two plain values are the same data. */
 function same<Value>(left: Value, right: Value) {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
-/**
- * Whether two compositions show the same: the same setup, and the same snapshot but for its revision, which every
- * composition counts on. vignette's composer is deterministic (its IDs are the show's own), so this holds exactly
- * when nothing a target would see has changed.
- */
 function sameComposition([leftSetup, leftUpdate]: Bootstrap, [rightSetup, rightUpdate]: Bootstrap) {
   if (!same(leftSetup, rightSetup)) return false;
   return same({ ...leftUpdate.snapshot, revision: 0 }, { ...rightUpdate.snapshot, revision: 0 });
 }
 
-/**
- * What a socket already following `previous` is sent for `next`: the update, after the setup if that changed. A setup
- * is the show's identity and where things are served, so in practice it is sent once.
- */
 function changes(previous: Bootstrap | undefined, next: Bootstrap): StreamMessage[] {
   const [setup, update] = next;
   return previous && same(previous[0], setup) ? [update] : [setup, update];
 }
 
-/**
- * Compose the broadcast from `presentation` and keep it, unless it composes to what is kept already. Returns what each
- * follower is sent: the update, and the setup before it when that changed; nothing when nothing did. Revisions follow
- * on from the kept composition's.
- */
 async function recompose(ctx: DurableObjectState, presentation: Presentation): Promise<StreamMessage[]> {
   const previous = await ctx.storage.get<Composed>(COMPOSED_KEY);
   const revision = (previous?.bootstrap[1].snapshot.revision ?? 0) + 1;
@@ -132,7 +110,6 @@ async function recompose(ctx: DurableObjectState, presentation: Presentation): P
   return changes(previous?.bootstrap, bootstrap);
 }
 
-/** `messages` narrowed to one source, as a frame page follows it: the setup, and the update holding only that source. */
 async function narrowed(messages: readonly StreamMessage[], source: string): Promise<string[]> {
   async function* batch() {
     yield* messages;
@@ -142,7 +119,6 @@ async function narrowed(messages: readonly StreamMessage[], source: string): Pro
   return result;
 }
 
-/** Whether the composition places a frame source with this ID: the only sources a frame page may follow. */
 function placesFrame(composed: Composed, sourceId: string): boolean {
   return composed.bootstrap[1].snapshot.sources.some(source => source.id === sourceId && source.kind === 'frame');
 }
@@ -151,21 +127,18 @@ function sendAll(socket: WebSocket, messages: readonly string[]): void {
   for (const message of messages) socket.send(message);
 }
 
-/** The source a frame page's socket follows, as it was accepted with. */
 function frameSource(socket: WebSocket): string {
   // SAFETY: every socket tagged FRAME is accepted by `followFrame`, which attaches a FrameAttachment.
   return (socket.deserializeAttachment() as FrameAttachment).source;
 }
 
 export class ShowHost extends DurableObject<Env> {
-  /** The sync running now, and the one queued behind it, which every sync asked for meanwhile shares. */
   private running: Promise<void> | undefined = undefined;
   private queued: Promise<void> | undefined = undefined;
 
   /** Whether a sync has succeeded since this instance started: until one has, what is kept may be older code's. */
   private current = false;
 
-  /** The last step to take its turn (`inTurn`). */
   private turn: Promise<unknown> = Promise.resolve();
 
   /**
@@ -226,7 +199,6 @@ export class ShowHost extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  /** A frame page's socket, sent its source's bootstrap: setup, then the update narrowed to it. */
   private async followFrame(sourceId: string | null): Promise<Response> {
     const composed = await this.ctx.storage.get<Composed>(COMPOSED_KEY);
     if (!composed || sourceId === null || !placesFrame(composed, sourceId)) {
@@ -251,7 +223,6 @@ export class ShowHost extends DurableObject<Env> {
     socket.close(1000, 'Closed');
   }
 
-  /** Run a sync now, as the one running. */
   private start(): Promise<void> {
     const run = this.syncOnce().finally(() => {
       if (this.running === run) this.running = undefined;
@@ -313,7 +284,6 @@ export class ShowHost extends DurableObject<Env> {
     }
   }
 
-  /** Send what changed: members the whole of it, each frame page its own source's part, narrowed once per source. */
   private async send(messages: readonly StreamMessage[]): Promise<void> {
     if (messages.length === 0) return;
     const whole = messages.map(encodeStreamMessage);

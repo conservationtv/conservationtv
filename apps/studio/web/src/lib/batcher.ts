@@ -1,8 +1,3 @@
-// Requests made close together that differ only by the IDs they ask about, such as every stream card's chart reading
-// its own exposures' metrics, are sent as one request with every caller's IDs combined, and each caller gets back only
-// its own IDs' results. Requests share a batch when their shared parts serialise the same, so callers should build the
-// shared part in one place, with its keys, and any arrays in it (a list of metric names, say), in the same order.
-
 export interface BatcherOptions<Shared, Result> {
   /** One request for a batch: the shared part every caller in it asked with, and their IDs combined. */
   request: (shared: Shared, ids: string[]) => Promise<Result[]>;
@@ -10,11 +5,9 @@ export interface BatcherOptions<Shared, Result> {
   getId: (result: Result) => string;
   /** The most IDs one request may carry; a batch with more is sent as several requests at once. */
   maxIds?: number;
-  /** How long a batch waits after its first request for others to join it. */
   windowMs?: number;
 }
 
-/** A caller waiting on a batch: the IDs it asked about, and how to answer it. */
 interface Caller<Result> {
   ids: string[];
   resolve: (results: Result[]) => void;
@@ -54,7 +47,6 @@ export class Batcher<Shared, Result> {
     const batch: Batch<Shared, Result> = { shared, callers: [] };
     this.batches.set(key, batch);
     setTimeout(() => {
-      // Requests from now on open the next batch.
       this.batches.delete(key);
       void this.send(batch);
     }, this.options.windowMs ?? DEFAULT_WINDOW_MS);
@@ -63,8 +55,6 @@ export class Batcher<Shared, Result> {
 
   private async send(batch: Batch<Shared, Result>): Promise<void> {
     const { request, getId, maxIds = Infinity } = this.options;
-    // Every caller's IDs once, sent in chunks of at most maxIds at once; the results are then split by the ID each is
-    // about, and every caller answered with its own IDs' results, or every caller failed with the first error.
     const ids = [...new Set(batch.callers.flatMap(caller => caller.ids))];
     try {
       const answers = await Promise.all(chunksOf(ids, maxIds).map(chunk => request(batch.shared, chunk)));

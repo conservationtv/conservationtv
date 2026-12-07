@@ -41,9 +41,7 @@ import { Alarms, realTime, type Time } from '../../time.ts';
 const logger = getLogger(['agent', 'chat']);
 
 const TWITCH_CHAT_URL = 'wss://irc-ws.chat.twitch.tv:443';
-/** How long to wait before connecting again after a connection that had opened drops. */
 export const RECONNECT_MIN_MS = 1_000;
-/** The longest wait, however many tries in a row haven't opened. */
 export const RECONNECT_MAX_MS = 60_000;
 /** The most of a line kept waiting for the rest of it: far beyond any line Twitch sends. */
 const MAX_PARTIAL_LENGTH = 16_384;
@@ -51,7 +49,6 @@ const MAX_PARTIAL_LENGTH = 16_384;
 /** What someone is in a channel, as its badges say: the studio API's chat audiences, but `everyone`. */
 export type ChatRole = Exclude<ChatAudience, 'everyone'>;
 
-/** One message in a channel's chat. */
 export interface ChatMessage {
   /** The channel's login, without its `#`. */
   channel: string;
@@ -78,7 +75,6 @@ function tagsOf(raw: string): Map<string, string> {
   return tags;
 }
 
-/** The badges each role is told by. */
 const ROLE_BADGES: ReadonlyArray<readonly [ChatRole, readonly string[]]> = [
   ['broadcaster', ['broadcaster']],
   ['moderator', ['moderator']],
@@ -86,7 +82,6 @@ const ROLE_BADGES: ReadonlyArray<readonly [ChatRole, readonly string[]]> = [
   ['subscriber', ['subscriber', 'founder']]
 ];
 
-/** What the sender is in the channel, from their badges (`broadcaster/1,subscriber/12`). */
 function rolesOf(tags: Map<string, string>): ChatRole[] {
   const badges = new Set((tags.get('badges') ?? '').split(',').map(badge => badge.split('/')[0] ?? ''));
   return ROLE_BADGES.filter(([, named]) => named.some(badge => badges.has(badge))).map(([role]) => role);
@@ -110,7 +105,6 @@ export interface ChatSocketEvent {
   data?: unknown;
 }
 
-/** As much of a WebSocket as the connection uses. */
 export interface ChatSocket {
   send: (data: string) => void;
   close: () => void;
@@ -128,9 +122,7 @@ interface Idle {
 
 interface Dialling {
   status: 'dialling';
-  /** The socket being made. */
   seq: number;
-  /** How many connections in a row have failed to open before this one. */
   retries: number;
 }
 
@@ -145,7 +137,6 @@ interface Open {
   status: 'open';
   seq: number;
   socket: ChatSocket;
-  /** The channels this socket has joined, by login. */
   joined: string[];
   /** The end of the last frame, when it stopped mid-line. */
   partial: string;
@@ -154,7 +145,6 @@ interface Open {
 interface Waiting {
   status: 'waiting';
   retries: number;
-  /** Epoch milliseconds: when it connects again. */
   until: number;
 }
 
@@ -162,19 +152,16 @@ interface Closed {
   status: 'closed';
 }
 
-/** Where the connection to Twitch's chat is. */
 export type Connection = Idle | Dialling | Connecting | Open | Waiting | Closed;
 
 export interface TwitchContext {
   /** The channels to listen to, by login, lower case. */
   wanted: string[];
-  /** The last number given to a socket. */
   seq: number;
   connection: Connection;
 }
 
 interface AtEvent {
-  /** Epoch milliseconds. */
   at: number;
 }
 
@@ -201,23 +188,16 @@ interface ReceivedEvent extends SocketEvent {
 }
 
 export type TwitchEvents = {
-  /** Listen to these channels, by login, from now on: connecting first, if the connection is idle. */
   listened: ListenedEvent;
   /** Listen to nothing: the live socket is closed, any wait called off, and the connection is idle. */
   stopped: AtEvent;
   /** Listen to nothing, for good. */
   closed: AtEvent;
-  /** The socket being dialled was made. */
   dialled: DialledEvent;
-  /** A socket opened. */
   opened: OpenedEvent;
-  /** A socket brought a frame of what Twitch said. */
   received: ReceivedEvent;
-  /** A socket closed, or couldn't be made. */
   dropped: SocketEvent;
-  /** A socket failed: closed by the store, if it is the live one, and dropped. */
   failed: SocketEvent;
-  /** The wait before connecting again came to its end. */
   retryDue: AtEvent;
 };
 
@@ -226,7 +206,6 @@ export interface HeardEvent extends AtEvent {
 }
 
 export type TwitchEmitted = {
-  /** A chat message, heard on the live socket. */
   heard: HeardEvent;
 };
 
@@ -234,7 +213,6 @@ export type TwitchStore = Store<TwitchContext, TwitchEvents, ExtractEvents<Twitc
 
 type Enqueue = EnqueueObject<TwitchContext, ExtractEvents<TwitchEmitted>, TwitchEvents>;
 
-/** What the connection's effects reach: the clock, and how a socket is made. */
 export interface TwitchIO {
   time: Time;
   connect: Connect;
@@ -243,7 +221,6 @@ export interface TwitchIO {
 const IDLE: Connection = { status: 'idle' };
 const CLOSED: Connection = { status: 'closed' };
 
-/** How long to wait before connecting again, after this many connections in a row that didn't open. */
 export function backoffOf(retries: number): number {
   return Math.min(RECONNECT_MAX_MS, RECONNECT_MIN_MS * 2 ** retries);
 }
@@ -260,12 +237,10 @@ function channelLine(verb: 'JOIN' | 'PART', channels: string[]): string {
   return `${verb} ${named.join(',')}`;
 }
 
-/** The live socket, if there is one. */
 export function socketOf(connection: Connection): ChatSocket | undefined {
   return connection.status === 'connecting' || connection.status === 'open' ? connection.socket : undefined;
 }
 
-/** Whether this event's socket is the one the connection is on. */
 function current(connection: Connection, seq: number): boolean {
   if (connection.status === 'dialling' || connection.status === 'connecting' || connection.status === 'open')
     return connection.seq === seq;
@@ -280,7 +255,6 @@ export function alarmsOf(context: TwitchContext): Map<'retry', number> {
   return alarms;
 }
 
-/** The connection's store, its effects making sockets through `io`. */
 export function twitchStore(io: TwitchIO): TwitchStore {
   const { time, connect } = io;
 
@@ -307,7 +281,6 @@ export function twitchStore(io: TwitchIO): TwitchStore {
     });
   }
 
-  /** A socket to Twitch's chat, or what kept it from being made. */
   function made(): ChatSocket | Error {
     try {
       return connect(TWITCH_CHAT_URL);
@@ -316,7 +289,6 @@ export function twitchStore(io: TwitchIO): TwitchStore {
     }
   }
 
-  /** Make a new socket, the next by number, which reports back as `dialled`, or `dropped` if it can't be made. */
   function dial(context: TwitchContext, retries: number, enq: Enqueue): TwitchContext {
     const seq = context.seq + 1;
     enq.effect(({ trigger }) => {
@@ -337,7 +309,6 @@ export function twitchStore(io: TwitchIO): TwitchStore {
     return { ...context, seq, connection: { status: 'dialling', seq, retries } };
   }
 
-  /** The connection after its socket went: waiting to connect again, the wait growing while none opens. */
   function dropped(context: TwitchContext, at: number): TwitchContext {
     const { connection } = context;
     const retries = connection.status === 'dialling' || connection.status === 'connecting' ? connection.retries : 0;
@@ -355,7 +326,6 @@ export function twitchStore(io: TwitchIO): TwitchStore {
         const next = { ...context, wanted };
         if (connection.status === 'idle') return dial(next, 0, enq);
         if (connection.status !== 'open') return next;
-        // Open: join those that are new, and leave those dropped, so what is joined is what is wanted.
         const joined = new Set(connection.joined);
         const leaving = connection.joined.filter(channel => !wanted.includes(channel));
         const joining = wanted.filter(channel => !joined.has(channel));
@@ -379,7 +349,6 @@ export function twitchStore(io: TwitchIO): TwitchStore {
       dialled: (context, event, enq) => {
         const { connection } = context;
         const { seq, socket } = event;
-        // A socket that is no longer wanted, made after the connection moved on, is closed at once.
         if (connection.status !== 'dialling' || connection.seq !== seq) {
           close(socket, enq);
           return context;
@@ -442,16 +411,11 @@ export function twitchStore(io: TwitchIO): TwitchStore {
   });
 }
 
-/** What a Twitch chat connection is built with: the real clock, timers and WebSocket unless told otherwise. */
 export interface TwitchChatOptions {
   time?: Time;
   connect?: Connect;
 }
 
-/**
- * Listens to Twitch channels' chat, telling each message (`heard`, on its store), until closed. The shell around the
- * connection's store: it turns each call into an event, and keeps the store's one timer to what its state wants.
- */
 export class TwitchChat {
   readonly store: TwitchStore;
   private readonly time: Time;
@@ -478,7 +442,6 @@ export class TwitchChat {
     return snapshot.context.connection.status === 'open';
   }
 
-  /** Listen to these channels, by login, from now on: joining those that are new, and leaving those dropped. */
   listen(channels: string[]): void {
     const at = this.time.now();
     this.store.trigger.listened({ channels, at });

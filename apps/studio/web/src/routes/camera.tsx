@@ -59,13 +59,6 @@ import { streamListQueryOptions } from '@/queries/streams';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Camera · conservation.tv studio' }];
 
-/**
- * One camera: how it is doing, what it sees through the first stream it feeds with its presets beneath, where it is
- * and how it is reached. Its administrators move it, on its picture, by hand and to its presets, through the agent
- * that reaches it; rename and move it between networks, change how it is reached and what chat calls it, replace its
- * credentials, change its state, and remove it. The camera is read from the organisation's list, which the cameras
- * page has usually loaded already.
- */
 const CameraRoute: FC<Route.ComponentProps> = ({ params }) => {
   return (
     <Page>
@@ -83,7 +76,6 @@ interface CameraViewProps {
   cameraId: string;
 }
 
-/** The camera, under the page's way back: its picture and controls, what it is, and managing it; or that it is gone. */
 const CameraView: FC<CameraViewProps> = ({ cameraId }) => {
   const organisationId = useOrganisationId();
   const [cameraQuery, networksQuery, streamsQuery] = useSuspenseQueries({
@@ -97,7 +89,6 @@ const CameraView: FC<CameraViewProps> = ({ cameraId }) => {
         ...streamListQueryOptions(organisationId),
         select: (streams: Stream[]) => streams.filter(stream => stream.sourceDeviceId === cameraId)
       },
-      // What the camera's health reads (SubjectHealth), loaded with the page.
       organisationStatusQueryOptions(organisationId)
     ]
   });
@@ -132,7 +123,6 @@ const CameraView: FC<CameraViewProps> = ({ cameraId }) => {
           <PinButton label={name} kind="camera" />
         </PageActions>
       </PageHeader>
-      {/* Keyed by the camera: the page stays mounted from one camera to the next, and a session is one camera's. */}
       <CameraOperation key={camera.id} cameraId={camera.id}>
         <Section>
           <CameraDeck camera={camera} name={name} stream={first} />
@@ -160,7 +150,6 @@ const CameraView: FC<CameraViewProps> = ({ cameraId }) => {
 
 export default CameraRoute;
 
-/** In place of a camera that isn't in the organisation: deleted, or never there. */
 const CameraNotFound: FC = () => {
   return (
     <Empty className="border">
@@ -176,11 +165,9 @@ const CameraNotFound: FC = () => {
 };
 
 interface StreamLinksProps {
-  /** The streams the camera feeds; the preview plays the first. */
   streams: Stream[];
 }
 
-/** Under the preview: which stream it plays, and the camera's other streams. */
 const StreamLinks: FC<StreamLinksProps> = ({ streams }) => {
   const organisationId = useOrganisationId();
   return (
@@ -201,13 +188,11 @@ const StreamLinks: FC<StreamLinksProps> = ({ streams }) => {
 
 interface CameraFactsProps {
   camera: Camera;
-  /** What the camera is called: one of the names chat finds it by. */
   name: string;
   networks: Network[];
   streams: Stream[];
 }
 
-/** What the camera is, where it is, and how it is reached. Never its credentials, which are never read back. */
 const CameraFacts: FC<CameraFactsProps> = ({ camera, name, networks, streams }) => {
   const settings = camera.settings;
   return (
@@ -258,7 +243,6 @@ const CameraFacts: FC<CameraFactsProps> = ({ camera, name, networks, streams }) 
 
 interface TextFactProps {
   label: ReactNode;
-  /** The value, shown whole on hover where it is cut short. */
   value: string;
 }
 
@@ -277,7 +261,6 @@ interface CameraManagementProps {
   networks: Network[];
 }
 
-/** What administrators change about the camera, each beside what it does. Nothing for anyone else. */
 const CameraManagement: FC<CameraManagementProps> = ({ camera, name, networks }) => {
   const administrator = useIsAdministrator();
   if (!administrator) return null;

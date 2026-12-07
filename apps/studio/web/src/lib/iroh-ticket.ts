@@ -12,7 +12,6 @@ const BASE32_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
 const TICKET_VARIANT = 0;
 const RELAY_ADDRESS_VARIANT = 0;
 
-/** The bytes of a device's public ID: an Ed25519 public key in lowercase hex. */
 function publicIdBytes(publicId: string): number[] {
   if (!/^[0-9a-f]{64}$/.test(publicId)) throw new Error(`"${publicId}" is not a device's public ID`);
   const pairs = publicId.match(/../g) ?? [];

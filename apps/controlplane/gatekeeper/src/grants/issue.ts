@@ -18,7 +18,6 @@ import { tenantOf, type Tenant } from '../tenants/tenant.ts';
 export interface MoqCredential {
   /** The relay to dial: the nearest with room for it. Any relay in the cluster admits the token, since each asks gatekeeper. */
   relay: string;
-  /** The relay's node, as gatekeeper's records and the relays' stats name it. */
   node: string;
   /**
    * The other relays, in the order to try them when `relay` cannot be reached: each admits the token as `relay` does.
@@ -28,7 +27,6 @@ export interface MoqCredential {
   fallbacks?: FallbackRelay[];
   /** The root to dial: the requested root beneath the consumer's namespace. */
   root: string;
-  /** A control-plane-signed moq-relay token. Treat it as a secret. */
   token: string;
   expires_at: string;
 }
@@ -72,7 +70,6 @@ interface Issuance {
 
 const timestamp = (date: Date) => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
 
-/** The lowest of the requested, environment and protocol lifetimes. */
 const lifetimeSeconds = (grant: Grant) =>
   Math.min(grant.expires_in, useEnvironment().variables.MAX_CREDENTIAL_LIFETIME_SECONDS, PROTOCOL_MAX_LIFETIME_SECONDS);
 
@@ -90,7 +87,6 @@ async function leaseEndpoint(tx: Transaction, issuance: Issuance, iroh: IrohRequ
   return { relay, endpoint_id: iroh.endpoint_id, lease_id: leaseId, expires_at: timestamp(issuance.expiresAt) };
 }
 
-/** A token for `root`, the requested root beneath the consumer's namespace, on the relay it was placed on. */
 async function moqCredential(issuance: Issuance, placed: PlacedMoq): Promise<MoqCredential> {
   const { request: moq, root, relay } = placed;
   const token = await signMoqToken({
@@ -105,18 +101,15 @@ async function moqCredential(issuance: Issuance, placed: PlacedMoq): Promise<Moq
   return { relay: relay.url, node: relay.node, fallbacks, root, token, expires_at: timestamp(issuance.expiresAt) };
 }
 
-/** The relay root a MoQ capability is for: its root beneath the consumer's namespace, or the stats published for it. */
 function moqRootOf(namespace: string, moq: MoqRequest): string {
   const root = `${namespace}/${moq.root}`;
   return moq.stats ? `${STATS_PREFIX}/${root}` : root;
 }
 
-/** What the exchange checks of a MoQ capability before placing it: its tenant's quotas, from version 2. */
 export interface IssueOptions {
   enforceQuotas: boolean;
 }
 
-/** A MoQ capability placed on a relay: its root beneath the namespace, its tenant, and what its sessions weigh. */
 interface PlacedMoq {
   request: MoqRequest;
   root: string;
@@ -124,22 +117,15 @@ interface PlacedMoq {
   kind: SessionKind;
   weightKbps: number;
   relay: MoqRelay;
-  /** The other relays, in the order to try them if `relay` cannot be reached. */
   fallbacks: MoqRelay[];
 }
 
-/**
- * Check a MoQ capability's tenant against its quotas (from version 2), then place it on a relay. Consumers sharing the
- * relays may ask for the same root; each gets its own beneath its namespace. Stats for it are where the relays publish
- * them, grouped by the namespace and the root's first segment (packages/fleet's relayApp).
- */
 async function placeMoq(tx: Transaction, grant: Grant, options: IssueOptions): Promise<PlacedMoq | undefined> {
   const request = grant.requested_capabilities.moq;
   if (request === undefined) return undefined;
   const root = moqRootOf(useConsumer().namespace, request);
   const tenant = tenantOf(root);
   const kind = kindOf(request);
-  // What the relays measured of the broadcasts on its path, or its kind's default for a path they have not carried.
   const weightKbps = (await measuredKbps(tx, `/${root}`, kind)) ?? weightOf(kind);
   if (options.enforceQuotas && tenant !== undefined) {
     const breach = await quotaBreach(tx, tenant, kind, moment());
@@ -150,7 +136,6 @@ async function placeMoq(tx: Transaction, grant: Grant, options: IssueOptions): P
   return { request, root, tenant, kind, weightKbps, ...placement };
 }
 
-/** What the grant audit record keeps of a placed MoQ capability, reserving its weight on its relay until then. */
 function moqColumns(moq: PlacedMoq, reservedUntil: Date) {
   return {
     organisation: moq.tenant?.organisation,
@@ -180,7 +165,6 @@ export async function issueCredentials(grant: Grant, options: IssueOptions): Pro
   const db = await environment.database();
   return db.transaction(async tx => {
     const moq = await placeMoq(tx, grant, options);
-    // The audit record first, as the lease references it; each requested capability then adds its own credential.
     await tx.insert(grants).values({
       id: issuance.grantId,
       namespace: consumer.namespace,

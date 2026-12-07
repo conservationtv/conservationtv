@@ -23,22 +23,15 @@ import { z } from 'zod';
 // owns those it adds; vignette's target puts the show's `activeScene` on program once it has
 // (packages/shows/src/broadcast.show.tsx).
 
-/** How OBS is started for an install: the executable, its arguments, where it runs, and its environment. */
 export interface ObsLaunch {
   args: string[];
   cwd: string;
   env: Record<string, string>;
-  /** The `obs-studio` config folder this launch reads. */
   config: string;
 }
 
-/** The profile the agent writes, and launches OBS with. */
 export const OBS_PROFILE = 'vignette';
 
-/**
- * Arguments for every launch: no updater, no dialogs about missing files, no refusing to run beside another OBS, the
- * agent's profile, the scene collection, and streaming from the start, so a restarted OBS streams again by itself.
- */
 function launchArgs(collection: string): string[] {
   return [
     ['--disable-updater', '--disable-missing-files-check', '--multi'],
@@ -46,7 +39,6 @@ function launchArgs(collection: string): string[] {
   ].flat();
 }
 
-/** How to launch the OBS at `executable` on `collection`, keeping a macOS home under `directory`. */
 export function obsLaunch(executable: string, directory: string, collection: string): ObsLaunch {
   const args = launchArgs(collection);
   if (process.platform === 'win32') {
@@ -120,7 +112,6 @@ export interface ObsEncoding {
   keyframeSeconds: number;
 }
 
-/** Where OBS streams: a custom RTMP server and stream key. */
 export interface ObsStreamTarget {
   server: string;
   key: string;
@@ -129,7 +120,6 @@ export interface ObsStreamTarget {
 /** The audio bitrate, in kbps: AAC-LC stereo, as Twitch recommends. */
 const AUDIO_BITRATE_KBPS = 160;
 
-/** An INI file's text, section by section. */
 function ini(sections: Record<string, Record<string, string | number | boolean>>): string {
   return Object.entries(sections)
     .map(([section, values]) => {

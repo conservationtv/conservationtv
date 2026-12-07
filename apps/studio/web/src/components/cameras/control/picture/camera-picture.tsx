@@ -17,7 +17,6 @@ export const CameraPicture: FC<CameraPictureProps> = ({ children }) => {
     frameRef.current = element;
   };
   const capture = () => {
-    // No canvas is no video: the camera feeds no stream, or its stream can't be watched from here.
     const canvas = frameRef.current?.querySelector('canvas');
     return canvas ? thumbnailOf(canvas) : null;
   };

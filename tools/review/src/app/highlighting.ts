@@ -1,5 +1,4 @@
 import type { WorkerInitializationRenderOptions, WorkerPoolOptions } from '@pierre/diffs/react';
-// The portable worker bundles its own highlighter, so it never runs a second, unoptimized copy of Shiki's packages.
 import HighlightWorker from '@pierre/diffs/worker/worker-portable.js?worker';
 
 export const theme = { light: 'pierre-light', dark: 'pierre-dark' } as const;

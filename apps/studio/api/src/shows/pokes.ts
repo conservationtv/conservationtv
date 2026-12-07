@@ -16,19 +16,16 @@ import { selectShowIds } from '../services/shows.ts';
 // must start only once the request's own transactions are over: one begun on a connection already in a transaction is
 // a savepoint of it, and the two would commit or roll back together.
 
-/** Sync one show's object, in the background. */
 export function pokeShow(showId: string): void {
   const environment = useEnvironment();
   environment.background(syncShow(showId));
 }
 
-/** Sync each of the organisation's shows' objects, in the background: which they are is read there too. */
 export function pokeOrganisationShows(organisationId: string): void {
   const environment = useEnvironment();
   environment.background(syncOrganisationShows(organisationId));
 }
 
-/** Sync one show's object; a failure is logged. */
 async function syncShow(showId: string): Promise<void> {
   const environment = useEnvironment();
   const broadcast = environment.broadcasts.get(showId);
@@ -39,7 +36,6 @@ async function syncShow(showId: string): Promise<void> {
   }
 }
 
-/** Sync every one of the organisation's shows, each whatever the others come to; a failure to find them is logged. */
 async function syncOrganisationShows(organisationId: string): Promise<void> {
   try {
     const showIds = await trustedTransaction(() => selectShowIds(organisationId), { name: 'shows.poke' });

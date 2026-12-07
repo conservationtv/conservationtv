@@ -21,10 +21,6 @@ export interface DeviceDetailsDialogProps {
   networkName: string;
 }
 
-/**
- * A device's identity in full, and where it last said it can be reached. Its addresses are read only while the dialog
- * is open.
- */
 export const DeviceDetailsDialog: FC<DeviceDetailsDialogProps> = ({ device, networkName }) => {
   const kind = DEVICE_KINDS.find(candidate => candidate.kind === device.kind)?.label ?? device.kind;
   return (

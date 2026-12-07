@@ -2,11 +2,6 @@ import type { ComponentProps, FC } from 'react';
 import { GRID_UNITS, type SlotRect } from '@conservationtv/shows';
 import { cn } from '@conservationtv/ui/lib/utils';
 
-// A show's layout drawn from the one table the broadcast is composed from (packages/shows/src/layouts.ts): the canvas
-// as a 6×6 grid, each position a rectangle on it. The layout picker and the controls' map of what is on screen are both
-// drawn with these parts, so neither can disagree with what goes out.
-
-/** The canvas, 16:9, as the layout's grid: place a `LayoutCell` on it for each position. */
 export const LayoutGrid: FC<ComponentProps<'div'>> = ({ className, style, ...props }) => {
   return (
     <div
@@ -26,7 +21,6 @@ export interface LayoutCellProps extends ComponentProps<'div'> {
   rect: SlotRect;
 }
 
-/** One position of a layout, placed on its `LayoutGrid` where the table puts it. */
 export const LayoutCell: FC<LayoutCellProps> = ({ rect, style, ...props }) => {
   const [column, row, width, height] = rect;
   return (

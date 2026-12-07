@@ -22,26 +22,21 @@ export interface HistoryPage {
 }
 
 export interface MetricSeriesFilter {
-  /** Only series of this metric. */
   name?: string;
 }
 
-/** Which series to read across subjects: those of any of these metrics about any of these subjects. */
 export interface MetricQuery {
   subjectIds: string[];
   names: string[];
 }
 
-/** The newest of one metric across subjects: those of a metric, by its name and unit, observed in the last seconds. */
 export interface LatestQuery {
   subjectIds: string[];
   name: string;
   unit: string;
-  /** How far back a point may be and still say how the series is now. */
   seconds: number;
 }
 
-/** A time range, read in buckets of `step` seconds. */
 export interface BucketRange {
   from: Date;
   to: Date;
@@ -71,7 +66,6 @@ export async function getSubjectState(organisationId: string, subjectId: string)
 export interface SubjectStateFilter {
   /** Only subjects of this kind: the part of their ID before the colon, such as `exposure`. */
   kind?: string;
-  /** Only these subjects. */
   subjectIds?: string[];
 }
 
@@ -129,13 +123,11 @@ export interface TransitionFilter {
   subjectId?: string;
 }
 
-/** A page of transitions: with `beforeId`, after the one read last, since many transitions share their time. */
 export interface TransitionPage extends HistoryPage {
   /** With `before`, the ID of the last transition read. */
   beforeId?: string;
 }
 
-/** Those before the page's cursor: by time, then by ID among those at the cursor's time, as the list is ordered. */
 function beforeTransition({ before, beforeId }: TransitionPage) {
   if (before === undefined) return undefined;
   const at = new Date(before);
@@ -244,7 +236,6 @@ export function listMetricSeries(organisationId: string, subjectId: string, filt
     .orderBy(asc(metricSeries.name), asc(metricSeries.createdAt));
 }
 
-/** One of the subject's metric series, if it is visible. */
 export async function getMetricSeries(organisationId: string, subjectId: string, seriesId: string) {
   const db = useDB();
   const [row] = await db
@@ -338,14 +329,8 @@ export function latestPoints(organisationId: string, query: LatestQuery) {
     .orderBy(metricPoints.seriesId);
 }
 
-/**
- * The series' points in the range, by series, each oldest first in buckets of `step` seconds: each bucket's least and
- * greatest values, the mean weighted by samples, the last value and how many samples it summarises. A bucket with no
- * points is absent.
- */
 async function bucketedPoints(organisationId: string, seriesIds: string[], range: BucketRange) {
   const db = useDB();
-  // `step` is an integer, written into the query so GROUP BY can match the bucket expression.
   const step = sql.raw(String(Math.trunc(range.step)));
   const bucket = sql`time_bucket(make_interval(secs => ${step}), ${metricPoints.observedAt})`;
   const rows = await db

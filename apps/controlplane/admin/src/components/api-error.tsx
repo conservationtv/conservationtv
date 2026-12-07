@@ -5,7 +5,6 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from '@conservationt
 import { Button } from '@conservationtv/ui/components/button';
 import { FieldError } from '@conservationtv/ui/components/field';
 
-/** An API failure's headline: its status and stable code (`409 conflict`), or that the request failed at all. */
 function headline(error: Error): string {
   if (!(error instanceof HttpError)) return 'Request failed';
   return error.code === undefined ? `HTTP ${error.status}` : `${error.status} ${error.code}`;
@@ -13,11 +12,9 @@ function headline(error: Error): string {
 
 export interface ApiErrorProps {
   error: Error;
-  /** Read again, if offered. */
   onRetry?: () => void;
 }
 
-/** A failed read, where its data would have been: the API's code and description, and trying again. */
 export const ApiError: FC<ApiErrorProps> = ({ error, onRetry }) => {
   return (
     <Alert variant="destructive">
@@ -39,7 +36,6 @@ export interface MutationErrorProps {
   error: Error | null;
 }
 
-/** A failed change, under the form or button that made it: `409 conflict: The token is staging's`. */
 export const MutationError: FC<MutationErrorProps> = ({ error }) => {
   if (!error) return null;
   return (

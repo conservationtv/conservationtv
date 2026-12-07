@@ -17,7 +17,6 @@ import { api } from '@/lib/api';
 import { Batcher } from '@/lib/batcher';
 import { relayUrl } from '@/lib/relay-url';
 
-/** How far back a stream card's chart reads, and the bucket it reads it in. */
 export const CHART_WINDOW_MS = 3 * 60 * 60 * 1000;
 export const CHART_STEP_SECONDS = 120;
 
@@ -37,14 +36,12 @@ export const streamListQueryOptions = (organisationId: string) =>
     }
   });
 
-/** What a metric read shares across the subjects it asks about. */
 interface MetricFilter {
   organisationId: string;
   names: string[];
   range: MetricRange;
 }
 
-/** Metric reads made together, as a page's charts make them, sent as one request across their subjects. */
 const metricBatcher = new Batcher({
   request: async ({ organisationId, names, range }: MetricFilter, subjectIds: string[]) => {
     const result = await api.organisations.subjects.metrics.query.v1({
@@ -78,7 +75,6 @@ export const metricQueryQueryOptions = (
     queryFn: () => metricBatcher.load({ organisationId, names, range }, subjectIds)
   });
 
-/** How long before a read connection's credential expires to ask for a fresh one. */
 const RENEW_BEFORE_MS = 5 * 60 * 1000;
 
 /**
@@ -88,7 +84,6 @@ const RENEW_BEFORE_MS = 5 * 60 * 1000;
  * place. Asked again a little before the credential expires.
  */
 export const moqReadQueryOptions = (organisationId: string, streamId: string, exposureId: string) =>
-  // Typed by its key's kind rather than its literal shape, so a stream's read and a show's are one type to the parts.
   queryOptions<MoqRead, Error, MoqRead, QueryKey>({
     queryKey: ['streams', organisationId, 'moq-read', streamId, exposureId] as const,
     queryFn: async () =>
@@ -117,7 +112,6 @@ const REFUSED_RETRY_MS = 10_000;
  * going live elsewhere has it asked again too (src/components/shows/stream-read-refresh.tsx).
  */
 export const streamMoqReadQueryOptions = (organisationId: string, streamId: string) =>
-  // As moqReadQueryOptions: one type for every MoQ read.
   queryOptions<MoqRead, Error, MoqRead, QueryKey>({
     queryKey: ['streams', organisationId, 'stream-moq-read', streamId] as const,
     queryFn: async () => {
@@ -147,7 +141,6 @@ export const exposureReadQueryOptions = (
   exposureId: string,
   protocol: string
 ) =>
-  // As moqReadQueryOptions: one type for a stream's read and a show's.
   queryOptions<ProtocolRead, Error, ProtocolRead, QueryKey>({
     queryKey: ['streams', organisationId, 'read', streamId, exposureId, protocol] as const,
     queryFn: async () =>
@@ -164,13 +157,8 @@ export const exposureReadQueryOptions = (
     refetchInterval: query => readRefetchInterval(query.state.data)
   });
 
-/**
- * A read connection as the API gives one, for an exposure or a show's preview alike: a MoQ relay, the path on it and
- * the broadcast under it; or, for any other protocol, a URL. Either carries the token that admits, and when it expires.
- */
 type ReadConnection = MoqConnectionAnswer | UrlConnectionAnswer;
 
-/** A MoQ connection: the relay, the path on it and the broadcast under it. */
 interface MoqConnectionAnswer {
   protocol: 'moq';
   relay: string;
@@ -182,7 +170,6 @@ interface MoqConnectionAnswer {
   fallbacks?: string[];
 }
 
-/** Any other protocol's connection: a URL. */
 interface UrlConnectionAnswer {
   protocol: string;
   url: string;
@@ -198,11 +185,9 @@ export interface ReadRefused {
 /** How to read over MoQ: the relay URL with the token in it, the broadcast, and when to ask again. */
 export interface MoqReadable {
   url: string;
-  /** The same at each other relay that admits the token, in the order to try them when `url`'s cannot be reached. */
   fallbacks: string[];
   broadcast: string;
   renewIn: number;
-  /** The delivery it reads, where the API chose one (a stream's read, not an exposure's or a show's). */
   exposureId?: string;
 }
 export type MoqRead = MoqReadable | ReadRefused;
@@ -216,10 +201,8 @@ export interface ProtocolReadable {
 }
 export type ProtocolRead = ProtocolReadable | ReadRefused;
 
-/** A query for a MoQ read, of a stream's delivery or a show's preview: what the reading parts are given. */
 export type MoqReadQueryOptions = UseSuspenseQueryOptions<MoqRead, Error, MoqRead, QueryKey>;
 
-/** A query for one protocol's read, of a stream's delivery or a show's preview. */
 export type ProtocolReadQueryOptions = UseSuspenseQueryOptions<ProtocolRead, Error, ProtocolRead, QueryKey>;
 
 /** How long a read stays fresh: until a little before its credential expires. A refusal is asked again when next shown. */
@@ -227,12 +210,10 @@ export function readStaleTime(read: MoqRead | ProtocolRead | undefined): number 
   return read && 'renewIn' in read ? read.renewIn : 0;
 }
 
-/** When to ask for a read again while it is shown: a little before its credential expires; a refusal, not on a timer. */
 export function readRefetchInterval(read: MoqRead | ProtocolRead | undefined): number | false {
   return read && 'renewIn' in read ? read.renewIn : false;
 }
 
-/** A MoQ read from the API's answer, or why there isn't one. */
 export function moqReadOf(result: ReadConnection | Error): MoqRead {
   if (result instanceof Error) return { failure: result.message };
   // A MoQ connection names a relay; any other protocol's is a URL.
@@ -246,7 +227,6 @@ export function moqReadOf(result: ReadConnection | Error): MoqRead {
   };
 }
 
-/** A protocol's read from the API's answer, or why there isn't one. */
 export function protocolReadOf(result: ReadConnection | Error): ProtocolRead {
   if (result instanceof Error) return { failure: result.message };
   // A MoQ connection names a relay; every other protocol's is a URL.
@@ -254,13 +234,11 @@ export function protocolReadOf(result: ReadConnection | Error): ProtocolRead {
   return { url: result.url, token: result.token, expiresAt: result.expiresAt, renewIn: renewalDelay(result.expiresAt) };
 }
 
-/** How long until the credential should be renewed: shortly before it expires, and never sooner than a minute. */
 function renewalDelay(expiresAt: string | undefined): number {
   if (expiresAt === undefined) return Infinity;
   return Math.max(Date.parse(expiresAt) - Date.now() - RENEW_BEFORE_MS, 60_000);
 }
 
-/** Rename a stream, change its short code, or change the device it comes from. */
 export function useUpdateStream(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -269,7 +247,6 @@ export function useUpdateStream(organisationId: string) {
       if (result instanceof Error) throw result;
       return result;
     },
-    // A show's controls name its streams by name and code, so its read is asked again too.
     onSuccess: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: ['streams', organisationId, 'list'] }),
@@ -286,14 +263,12 @@ export function useDeleteStream(organisationId: string) {
       const result = await api.organisations.streams.delete.v1({ id: organisationId, streamId });
       if (result instanceof Error) throw result;
     },
-    // Not waited on: the page that deleted it leaves at once, instead of showing "not found" while its list is read.
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ['streams', organisationId, 'list'] });
     }
   });
 }
 
-/** Deliver a stream to a gateway: a new exposure, fed by the source or by another of the stream's exposures. */
 export function useCreateExposure(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -306,7 +281,6 @@ export function useCreateExposure(organisationId: string) {
   });
 }
 
-/** Change an exposure: its gateway, what feeds it, or who publishes it. */
 export function useUpdateExposure(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -319,7 +293,6 @@ export function useUpdateExposure(organisationId: string) {
   });
 }
 
-/** What names one of a stream's exposures or recorders, to remove it. */
 export interface StreamPartRemoval {
   streamId: string;
   partId: string;
@@ -354,7 +327,6 @@ export function useCreateRecorder(organisationId: string) {
   });
 }
 
-/** Change what a recorder records, or how. */
 export function useUpdateRecorder(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -367,7 +339,6 @@ export function useUpdateRecorder(organisationId: string) {
   });
 }
 
-/** Stop recording an exposure. */
 export function useDeleteRecorder(organisationId: string) {
   const client = useQueryClient();
   return useMutation({

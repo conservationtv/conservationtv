@@ -27,8 +27,6 @@ export const agents = withAccess(
     },
     t => [
       unique('agent_organisation_id').on(t.organisationId, t.id),
-      // The agent is its device, which is an agent and nothing else, on the device's network: the network cannot change
-      // while it is an agent.
       foreignKey({
         name: 'agent_device_fk',
         columns: [t.organisationId, t.id, t.kind, t.networkId],

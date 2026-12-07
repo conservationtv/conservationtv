@@ -23,7 +23,6 @@ export const gatewayCertificates = withAccess(
       gatewayId: uuid('gateway_id').primaryKey(),
       hostname: text('hostname').notNull(),
       privateKey: encrypted('gateway_certificate.private_key', Utf8Schema)('private_key').notNull(),
-      /** The PEM chain, the certificate first. */
       certificate: text('certificate'),
       notAfter: timestamp('not_after'),
       issuedAt: timestamp('issued_at'),
@@ -44,7 +43,6 @@ export const gatewayCertificates = withAccess(
   t => ({
     name: 'gatewayCertificates',
     scope: organisations.$access.scope.via(t.organisationId),
-    // Generated here, handed only to the agent that runs the gateway.
     hidden: [t.privateKey],
     ...observationAccess
   })

@@ -16,7 +16,6 @@ export const EmailAssets: FC<EmailAssetsProps> = ({ url, children }) => {
   return <AssetsContext value={url}>{children}</AssetsContext>;
 };
 
-/** The URL of a file in src/emails/static. */
 export function useAsset(file: string): string {
   const base = use(AssetsContext);
   return `${base}/${file}`;

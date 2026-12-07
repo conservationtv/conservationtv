@@ -28,35 +28,26 @@ import { Rng } from './rng.ts';
 import { showFactsOf, type ShowSources } from './shows.ts';
 import type { WorldSpec } from './spec.ts';
 
-// A world from its spec: an organisation built the way people build one (networks, then the agents and cameras on
-// them, then streams of those cameras delivered through gateways, shows lining them up, streams people publish to,
-// outputs going out to channels), with whatever gaps the spec asks for, then health over the top (src/world/health.ts).
-
 /** Where every world is in time. Fixed, so relative times ("3 minutes ago") and timestamps render the same each run. */
 export const WORLD_NOW = new Date('2026-06-01T10:30:00.000Z');
 
-/** The built-in gateway every organisation has (apps/studio/api/src/gateways/conservationtv.ts). */
 export const BUILTIN_GATEWAY_ID = 'conservationtv';
 
 const DAY_MS = 86_400_000;
 
 export const MEMBER_ROLE = { id: '@shared/organisationMember', label: 'Member' };
 export const ADMINISTRATOR_ROLE = { id: '@shared/organisationAdmin', label: 'Administrator' };
-/** Granted on its own to a member who may go live; administrators hold it as part of their role, unlisted. */
 export const PUBLISHER_ROLE = { id: '@shared/streamPublisher', label: 'Publisher' };
 
-/** A time `minDays`–`maxDays` before the world's now. */
 function daysAgo(rng: Rng, minDays: number, maxDays: number): Date {
   return new Date(WORLD_NOW.getTime() - Math.round((minDays + rng.float() * (maxDays - minDays)) * DAY_MS));
 }
 
-/** A time after `start`, before the world's now. */
 function after(rng: Rng, start: Date): Date {
   const span = WORLD_NOW.getTime() - start.getTime();
   return new Date(start.getTime() + Math.round(span * (0.05 + rng.float() * 0.9)));
 }
 
-/** Anything with an ID. */
 interface Identified {
   id: string;
 }
@@ -69,14 +60,12 @@ function lanAddress(rng: Rng, subnet: number): string {
   return `192.168.${subnet}.${rng.int(10, 250)}`;
 }
 
-/** A network's cameras and gateways, for the streams built on them. */
 interface Site {
   network: NetworkRow;
   cameras: CameraRow[];
   gateways: GatewayRow[];
 }
 
-/** An organisation as it is built up: what is generated from, and the lists made so far. */
 interface Build {
   spec: WorldSpec;
   root: Rng;
@@ -94,7 +83,6 @@ interface Build {
   sites: Site[];
 }
 
-/** A device, as the device list has it, added to the build. */
 function addDevice(
   build: Build,
   rng: Rng,
@@ -118,7 +106,6 @@ function addDevice(
   return row;
 }
 
-/** A device as an agent or camera embeds it: the device row without its ID or member. */
 function embedded(row: DeviceRow) {
   return {
     name: row.name,
@@ -142,13 +129,11 @@ function viewerOf(root: Rng, names: Namer): Viewer {
   };
 }
 
-/** The roles the account holds in its own organisation, as the spec says. */
 function viewerRoles(spec: WorldSpec): OrganisationListing['roles'] {
   if (spec.viewer === 'admin') return [MEMBER_ROLE, ADMINISTRATOR_ROLE];
   return spec.viewer === 'publisher' ? [MEMBER_ROLE, PUBLISHER_ROLE] : [MEMBER_ROLE];
 }
 
-/** The organisations the account is in: its roles in the first as the spec says, administering the others by chance. */
 function organisationsOf(spec: WorldSpec, root: Rng, names: Namer): OrganisationListing[] {
   const organisations: OrganisationListing[] = [];
   for (let index = 0; index < spec.organisations; index++) {
@@ -165,7 +150,6 @@ function organisationsOf(spec: WorldSpec, root: Rng, names: Namer): Organisation
   return organisations;
 }
 
-/** Invitations waiting for the account, to organisations it isn't in. */
 function myInvitationsOf(spec: WorldSpec, root: Rng, names: Namer): MyInvitationRow[] {
   const myInvitations: MyInvitationRow[] = [];
   for (let index = 0; index < spec.myInvitations; index++) {
@@ -180,10 +164,6 @@ function myInvitationsOf(spec: WorldSpec, root: Rng, names: Namer): MyInvitation
   return myInvitations;
 }
 
-/**
- * The account first, as a founding member, then the others; a few administer it, some of the rest may go live, and a
- * few have no display name.
- */
 function membersOf(build: Build, viewer: Viewer): MemberRow[] {
   const members: MemberRow[] = [
     {
@@ -228,7 +208,6 @@ function invitationsOf(build: Build, viewer: Viewer): InvitationRow[] {
   return invitations;
 }
 
-/** An agent's addresses: on the site's LAN, and sometimes on a tailnet too. */
 function agentAddresses(build: Build, agentRng: Rng, subnet: number): AddressRow[] {
   const lan: AddressRow = {
     address: lanAddress(agentRng, subnet),
@@ -241,7 +220,6 @@ function agentAddresses(build: Build, agentRng: Rng, subnet: number): AddressRow
   return [lan, { address: tailnet, interface: 'tailscale0', preferred: false, reportedAt: build.now }];
 }
 
-/** A network's agents: the first is its active one, unless the network has none. */
 function addAgents(build: Build, network: NetworkRow, rng: Rng, created: Date, subnet: number) {
   const agentCount = rng.child('agents').range(build.spec.agentsPerNetwork);
   const leaderless = rng.child('leaderless').chance(build.spec.gaps.networkWithoutActiveAgent);
@@ -262,7 +240,6 @@ function addAgents(build: Build, network: NetworkRow, rng: Rng, created: Date, s
   }
 }
 
-/** A camera's state: switched off, locked, or enabled, by the spec's gaps. */
 function cameraState(build: Build, cameraRng: Rng): CameraRow['state'] {
   if (cameraRng.child('disabled').chance(build.spec.gaps.cameraDisabled)) return 'disabled';
   if (cameraRng.child('locked').chance(build.spec.gaps.cameraLocked)) return 'locked';
@@ -287,7 +264,6 @@ function presetsOf(build: Build, cameraRng: Rng, row: DeviceRow, axis: boolean):
   return byId(presets);
 }
 
-/** A camera on a network: mostly Axis, some plain RTSP. */
 function addCamera(
   build: Build,
   network: NetworkRow,
@@ -323,13 +299,11 @@ function addCamera(
   return camera;
 }
 
-/** The URL a gateway's endpoint for a protocol registers, behind its certificate's hostname. */
 function endpointUrl(hostname: string, protocol: string): string {
   if (protocol === 'rtsp') return `rtsps://${hostname}:8322`;
   return `https://${hostname}:${protocol === 'hls' ? 8888 : 8889}`;
 }
 
-/** The TLS a gateway has: a certificate, or an error from trying to issue one. */
 function tlsOf(build: Build, gatewayRng: Rng, gatewayCreated: Date, hostname: string, host: string): GatewayRow['tls'] {
   const tlsError = gatewayRng.child('tls').chance(build.spec.gaps.gatewayTlsError);
   return {
@@ -342,7 +316,6 @@ function tlsOf(build: Build, gatewayRng: Rng, gatewayCreated: Date, hostname: st
   };
 }
 
-/** One of the organisation's own MediaMTX gateways on a network, with the endpoints its active agent registers. */
 function addGateway(build: Build, network: NetworkRow, gatewayRng: Rng, index: number, created: Date, subnet: number) {
   const gatewayCreated = after(gatewayRng, created);
   const host = lanAddress(gatewayRng, subnet);
@@ -372,7 +345,6 @@ function addGateway(build: Build, network: NetworkRow, gatewayRng: Rng, index: n
   return gateway;
 }
 
-/** A network, its agents, cameras and gateways. */
 function addSite(build: Build, n: number) {
   const rng = build.root.child('network', n);
   const created = after(rng, build.orgCreated);
@@ -396,10 +368,6 @@ function addSite(build: Build, n: number) {
   build.sites.push({ network, cameras, gateways });
 }
 
-/**
- * A stream's deliveries: first through a gateway on its network when it has one, then on to the built-in relay, unless
- * it is delivered only on its site (`siteOnly`, with a gateway there to deliver it).
- */
 function deliveriesOf(rng: Rng, created: Date, siteGateways: GatewayRow[], siteOnly: boolean): StreamRow['exposures'] {
   const exposures: StreamRow['exposures'] = [];
   const local = siteGateways.length ? rng.pick(siteGateways) : undefined;
@@ -416,8 +384,6 @@ function deliveriesOf(rng: Rng, created: Date, siteGateways: GatewayRow[], siteO
       upstreamExposureId: null
     });
   }
-  // Drawn and thrown away: this once chose whether the relay's delivery also offered a smaller rendition, and the
-  // stream's ID is drawn from this sequence after it, so keeping the draw keeps every stream's ID as it was.
   rng.float();
   if (local && siteOnly) return exposures;
   const relayCreated = after(rng.child('relay'), created);
@@ -432,7 +398,6 @@ function deliveriesOf(rng: Rng, created: Date, siteGateways: GatewayRow[], siteO
   return exposures;
 }
 
-/** A stream, its deliveries, and sometimes a recorder of its first delivery. */
 function streamOf(
   build: Build,
   rng: Rng,
@@ -455,7 +420,6 @@ function streamOf(
       exposureId: first.id
     });
   }
-  // Its code, if it has one, is given once every stream is made (`withCodes`).
   return {
     code: null,
     name,
@@ -467,17 +431,13 @@ function streamOf(
   };
 }
 
-/** Each camera's streams; some have no source at all, and a world that asks for those always has one. */
 function streamsOf(build: Build): StreamRow[] {
   const streams: StreamRow[] = [];
   for (const site of build.sites) {
-    // Through the site's own gateways, when it has any.
     for (const camera of site.cameras) {
-      // Keyed by camera, so a camera's streams stay the same whatever is generated around it.
       const rng = build.root.child('streams', camera.id);
       const count = rng.range(build.spec.streamsPerCamera);
       for (let s = 0; s < count; s++) {
-        // Named after its camera, even when the spec's gaps leave it without one.
         const streamRng = rng.child(s);
         const orphan = streamRng.child('orphan').chance(build.spec.gaps.streamWithoutSource);
         const siteOnly = !orphan && streamRng.child('site-only').chance(build.spec.operating.siteOnlyStreams);
@@ -492,32 +452,20 @@ function streamsOf(build: Build): StreamRow[] {
   return streams;
 }
 
-/** The organisation's shows, and each one's `show_stream` rows by show ID. */
 interface Shows {
   shows: ShowRow[];
   showStreams: Record<string, ShowStreamRow[]>;
 }
 
-/** How a stream is mixed in a show it has never been given settings in: standard volume, unmuted, its own sound. */
 const STANDARD_MIX = { volumeDb: 0, muted: false, syncOffsetMs: 0, audioStreamId: null } as const;
 
-/**
- * A show's slot count: none when left uncomposed, the spec's when it names a range, else as many as the cameras it was
- * set up with; a show made where nothing is delivered yet keeps the default layout (six), every slot empty.
- */
 function slotsOf(build: Build, rng: Rng, leftUncomposed: boolean, setUpWith: number): number {
   if (leftUncomposed) return 0;
   if (build.spec.slotsPerShow) return Math.min(6, Math.max(0, rng.child('slots').range(build.spec.slotsPerShow)));
   return setUpWith === 0 ? 6 : setUpWith;
 }
 
-/**
- * Each show's lineup, as the API keeps it in `show_stream`: the cameras it was set up with first, in that order, then
- * every other camera stream oldest first, as normalising leaves them (src/shows/resolve.ts). The cameras it was set up
- * with are drawn as shows once placed deliveries were, so a show places what it did (and its ID is as it was).
- */
 function showsOf(build: Build, streams: StreamRow[]): Shows {
-  // One draw per delivered stream: once each stream's delivery on the relay, which every stream then had.
   const delivered = streams.filter(stream => stream.exposures.length > 0);
   const shows: ShowRow[] = [];
   const showStreams: Record<string, ShowStreamRow[]> = {};
@@ -540,8 +488,6 @@ function showsOf(build: Build, streams: StreamRow[]): Shows {
       takeoverLive: false,
       outputs: []
     };
-    // Ranked in the order it was set up with, its cameras' streams (a locked one keeping its place); normalising ranks
-    // any new camera after them.
     const sources = { organisationId: build.organisation.id, streams, cameras: build.cameras, showStreams, states: [] };
     const inLineup = setUpWith.filter(stream => stateOf(stream, { cameras: build.cameras, states: [] }) !== undefined);
     showStreams[show.id] = inLineup.map((stream, index) => ({ ...STANDARD_MIX, streamId: stream.id, rank: index + 1 }));
@@ -551,15 +497,10 @@ function showsOf(build: Build, streams: StreamRow[]): Shows {
   return { shows, showStreams };
 }
 
-/** Whether a member may go live: given the right on its own, or as an administrator. */
 function mayPublish(member: MemberRow): boolean {
   return member.roles.some(role => role.id === PUBLISHER_ROLE.id || role.id === ADMINISTRATOR_ROLE.id);
 }
 
-/**
- * What a stream made for someone to go live on is called, as the API names it ("Ada’s phone"): `personalName` in
- * apps/studio/api/src/services/publishing.ts, which isn't exported, and sits among database code.
- */
 function personalName(displayName: string | null, device: PersonalStreamRow['device']): string {
   const whose = displayName === null || displayName.trim() === '' ? 'My' : `${displayName.trim()}’s`;
   return `${whose} ${device}`.slice(0, 120);
@@ -603,7 +544,6 @@ function pushedDeliveriesOf(build: Build, rng: Rng, created: Date, throughGatewa
   return byId(exposures);
 }
 
-/** A hosted relay on the internet, which holds one stream: no agent runs it, and it has no certificate of its own. */
 function addRelay(build: Build, index: number): GatewayRow {
   const rng = build.root.child('relay-gateway', index);
   const created = after(rng, build.orgCreated);
@@ -622,7 +562,6 @@ function addRelay(build: Build, index: number): GatewayRow {
   return relay;
 }
 
-/** A pushed stream's one delivery to a relay that holds it alone: what feeds nothing on, and nothing else feeds. */
 function relayedDeliveryOf(rng: Rng, created: Date, relay: GatewayRow): StreamRow['exposures'] {
   const deliveryCreated = after(rng.child('relayed'), created);
   return [
@@ -637,7 +576,6 @@ function relayedDeliveryOf(rng: Rng, created: Date, relay: GatewayRow): StreamRo
   ];
 }
 
-/** A stream no camera feeds, made at `created`, with the deliveries publishing it made. */
 function pushedStreamOf(build: Build, rng: Rng, name: string, created: Date, throughGateway: number): StreamRow {
   return {
     code: null,
@@ -650,24 +588,18 @@ function pushedStreamOf(build: Build, rng: Rng, name: string, created: Date, thr
   };
 }
 
-/** The organisation's pushed streams: those it shares, and those members made going live, and whose each is. */
 interface Pushed {
   streams: StreamRow[];
   sharedStreams: string[];
   personalStreams: PersonalStreamRow[];
 }
 
-/**
- * Pushed streams: the spec's shared ones (mostly an encoder's, into a gateway), and each one someone who may publish
- * made by going live from a phone or a computer (mostly by MoQ, straight to the relay), keyed by who and which device.
- */
 function pushedStreamsOf(build: Build, members: MemberRow[], relays: GatewayRow[]): Pushed {
   const streams: StreamRow[] = [];
   const sharedStreams: string[] = [];
   for (let p = 0; p < build.spec.pushedStreams; p++) {
     const rng = build.root.child('pushed-stream', p);
     const stream = pushedStreamOf(build, rng, build.names.pushed(p), after(rng, build.orgCreated), 0.7);
-    // Each relay holds one of the first shared streams, which goes nowhere else.
     const relay = relays[p];
     if (relay !== undefined) stream.exposures = relayedDeliveryOf(rng, new Date(stream.createdAt), relay);
     streams.push(stream);
@@ -690,10 +622,6 @@ function pushedStreamsOf(build: Build, members: MemberRow[], relays: GatewayRow[
   return { streams, sharedStreams, personalStreams };
 }
 
-/**
- * A short code from a stream's name, as someone would choose one for chat: its first word when that is short, else
- * the word's first three letters, numbered when another stream has it (1–4 of `A-Z0-9`, unique in the organisation).
- */
 function codeOf(name: string, taken: ReadonlySet<string>): string {
   const words = name
     .normalize('NFKD')
@@ -709,7 +637,6 @@ function codeOf(name: string, taken: ReadonlySet<string>): string {
   }
 }
 
-/** The streams, some given a code by the spec's chance, each keyed by its stream: the oldest has first pick. */
 function withCodes(build: Build, streams: StreamRow[]): StreamRow[] {
   const taken = new Set<string>();
   for (const stream of byId([...streams])) {
@@ -720,23 +647,16 @@ function withCodes(build: Build, streams: StreamRow[]): StreamRow[] {
   return streams;
 }
 
-/** The deliveries someone is publishing to now: each pushed stream's whole chain, by the spec's chance. */
 function publishingOf(build: Build, pushed: StreamRow[]): string[] {
   return pushed
     .filter(stream => build.root.child('pushed-live', stream.id).chance(build.spec.operating.pushedLive))
     .flatMap(stream => stream.exposures.map(exposure => exposure.id));
 }
 
-/** A level someone set, or standard volume. */
 function levelOf(rng: Rng, chance: number, levels: readonly number[]): number {
   return rng.chance(chance) ? rng.pick(levels) : 0;
 }
 
-/**
- * How a show is operated, keyed by the show: its own mix, each stream on screen's channel (its sound sometimes taken
- * from another on screen, so it places nothing more), and the stream armed to take over, if any: one live now, else
- * any pushed stream, else a camera on screen ("solo").
- */
 function operateShow(build: Build, s: number, show: ShowRow, sources: ShowSources, pushed: Pushed, live: Set<string>) {
   const rng = build.root.child('show', s);
   show.volumeDb = levelOf(rng.child('show-mix'), 0.15, [-6, -3]);
@@ -770,7 +690,6 @@ function operateShow(build: Build, s: number, show: ShowRow, sources: ShowSource
   show.takeoverLive = takeover.child('live').chance(build.spec.operating.takeoverLive);
 }
 
-/** Channels: the first on Twitch, the rest mostly so, the others RTMP destinations. */
 function channelsOf(build: Build): ChannelRow[] {
   const channels: ChannelRow[] = [];
   for (let c = 0; c < build.spec.channels; c++) {
@@ -790,7 +709,6 @@ function channelsOf(build: Build): ChannelRow[] {
   return channels;
 }
 
-/** An output's forwards: to one or two channels, some switched off. */
 function forwardsOf(build: Build, rng: Rng, created: Date, channels: ChannelRow[]): OutputRow['forwards'] {
   const forwardCount = channels.length ? rng.child('forwards').int(1, Math.min(2, channels.length)) : 0;
   const forwards = rng
@@ -809,7 +727,6 @@ function forwardsOf(build: Build, rng: Rng, created: Date, channels: ChannelRow[
   return byId(forwards);
 }
 
-/** Twitch channels whose chat controls the output though it doesn't go out to them: now and then, one. */
 function controlChannelsOf(
   rng: Rng,
   created: Date,
@@ -826,13 +743,11 @@ function controlChannelsOf(
   return [{ channelId: channel.id, createdAt: after(draw.child('at'), created).toISOString() }];
 }
 
-/** What an output is attached to: the show it follows (none when driven from outside) and the agent running it. */
 interface OutputPlacement {
   show: ShowRow | undefined;
   deviceId: string | null;
 }
 
-/** Driven from outside when there's no show to follow or by the spec's chance; on no agent when there's none to run it. */
 function placementOf(build: Build, rng: Rng, o: number, shows: ShowRow[]): OutputPlacement {
   const external = shows.length === 0 || rng.child('external').chance(build.spec.externalOutputs);
   const agentDevices = build.agents.map(agent => agent.id);
@@ -843,7 +758,6 @@ function placementOf(build: Build, rng: Rng, o: number, shows: ShowRow[]): Outpu
   };
 }
 
-/** An output's OBS recorder, when it records. */
 function outputRecordersOf(rng: Rng, created: Date): OutputRow['recorders'] {
   const recorderCreated = after(rng.child('recorder'), created);
   if (!rng.child('recorder').chance(0.4)) return [];
@@ -857,7 +771,6 @@ function outputRecordersOf(rng: Rng, created: Date): OutputRow['recorders'] {
   ];
 }
 
-/** An output's preview on the relay, when it has one. */
 function previewsOf(rng: Rng, created: Date): OutputRow['previews'] {
   const previewCreated = after(rng.child('preview'), created);
   if (!rng.child('preview').chance(0.6)) return [];
@@ -870,7 +783,6 @@ function previewsOf(rng: Rng, created: Date): OutputRow['previews'] {
   ];
 }
 
-/** What OBS on an output's agent last reported of how to control it. */
 function controlOf(build: Build, rng: Rng, id: string, deviceId: string): OutputControl {
   return {
     deviceId,
@@ -882,10 +794,6 @@ function controlOf(build: Build, rng: Rng, id: string, deviceId: string): Output
   };
 }
 
-/**
- * The gateway an output reads every stream from, by the spec's chance: its agent's own site's, where it has one, else
- * conservation.tv. Null, choosing per stream, otherwise.
- */
 function inputGatewayOf(build: Build, rng: Rng, deviceId: string | null): string | null {
   if (!rng.chance(build.spec.operating.outputInputGateways)) return null;
   const networkId = build.agents.find(agent => agent.id === deviceId)?.networkId;
@@ -893,13 +801,10 @@ function inputGatewayOf(build: Build, rng: Rng, deviceId: string | null): string
   return own.length ? rng.pick(own).id : BUILTIN_GATEWAY_ID;
 }
 
-/** Outputs follow shows (or are driven from outside), run on an agent (or none yet), and go out to channels. */
 function outputsOf(build: Build, shows: ShowRow[], channels: ChannelRow[]) {
   const outputs: OutputRow[] = [];
   const outputControls: Record<string, OutputControl> = {};
   for (let o = 0; o < build.spec.outputs; o++) {
-    // Draws from its own stream in a fixed order (placement, ID, forwards, preview, recorder, settings, control), so
-    // its values don't move when anything else changes.
     const rng = build.root.child('output', o);
     const created = after(rng, build.orgCreated);
     const { show, deviceId } = placementOf(build, rng, o, shows);
@@ -950,10 +855,6 @@ function oneOutputAChannel(outputs: OutputRow[]): void {
   }
 }
 
-/**
- * Chat commands of the organisation's own: each replies. The cameras, the layout and the mix are the standard
- * commands'.
- */
 function chatCommandsOf(build: Build): ChatCommandRow[] {
   const chatCommands: ChatCommandRow[] = [];
   for (let c = 0; c < build.spec.chatCommands; c++) {
@@ -974,7 +875,6 @@ function chatCommandsOf(build: Build): ChatCommandRow[] {
   return chatCommands;
 }
 
-/** Browsers members have used the studio from, as the API registers them (organisations.browser.ensure). */
 function addBrowsers(build: Build, members: MemberRow[]) {
   for (const [index, member] of members.entries()) {
     const rng = build.root.child('browser', index);
@@ -986,7 +886,6 @@ function addBrowsers(build: Build, members: MemberRow[]) {
   }
 }
 
-/** A world with only the account in it: what an account in no organisation has. */
 function emptyWorld(
   spec: WorldSpec,
   viewer: Viewer,

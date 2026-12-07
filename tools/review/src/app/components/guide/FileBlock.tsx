@@ -17,18 +17,12 @@ import { NoteView } from '../LineNotes.tsx';
 import { Link } from '../Link.tsx';
 import { AgentNote } from './parts.tsx';
 
-// One changed file of a stage: its header, the functions the pull request changed in it (each with what uses it, the
-// tables it names and the operations it calls), then its diff, with its threads on their lines. A file is shown once
-// in the whole guide, so marking it viewed here is marking it viewed.
-
-/** How many of a file's changed units are listed before the rest are asked for. */
 const UNITS_SHOWN = 6;
 
 interface OperationLinkProps {
   call: OperationCall;
 }
 
-/** An operation a unit asks a client for, linking to it where the pull request changes it. */
 export const OperationLink: FC<OperationLinkProps> = ({ call }) => {
   const { review } = useGuide();
   const [id, version] = [call.operation.slice(0, call.operation.lastIndexOf('@')), call.operation.split('@').at(-1)];
@@ -53,7 +47,6 @@ interface UserLinkProps {
   user: User;
 }
 
-/** Something that uses a unit: a changed unit links to the file it is read in; unchanged code says where it is. */
 const UserLink: FC<UserLinkProps> = ({ user }) => {
   const label = unitTitle(user.label);
   if (user.unit === null) {
@@ -79,7 +72,6 @@ interface UnitRowProps {
   unit: GuideUnit;
 }
 
-/** A changed unit: new or changed, what uses it, the tables it names, and the operations it calls. */
 const UnitRow: FC<UnitRowProps> = ({ unit }) => {
   const users = unit.usedBy.slice(0, 4);
   const more = unit.usedBy.length - users.length;
@@ -125,16 +117,13 @@ const UnitRow: FC<UnitRowProps> = ({ unit }) => {
 
 interface UnitListProps {
   units: readonly GuideUnit[];
-  /** The file they are in. */
   path: string;
 }
 
-/** Whether a unit is one the rest of the code comes into the file by: used from outside it, or by nothing changed. */
 function isEntry(unit: GuideUnit, path: string): boolean {
   return !unit.usedBy.length || unit.usedBy.some(user => user.path !== path);
 }
 
-/** A file's changed units, those the file is entered by first; the first few, and the rest when asked for. */
 const UnitList: FC<UnitListProps> = ({ units, path }) => {
   const [all, setAll] = useState(false);
   if (!units.length) return null;
@@ -160,10 +149,6 @@ interface ChangedCallsProps {
   calls: readonly OperationCall[];
 }
 
-/**
- * The operations a file calls from code the pull request left alone, when their contracts changed under it: the file
- * may read the same, and still be asking for something different.
- */
 const ChangedCalls: FC<ChangedCallsProps> = ({ calls }) => {
   const changed = [...new Map(calls.filter(call => call.changed).map(call => [call.operation, call])).values()];
   if (!changed.length) return null;
@@ -180,7 +165,6 @@ const ChangedCalls: FC<ChangedCallsProps> = ({ calls }) => {
   );
 };
 
-/** What sits under the lines of a file: its threads, the comments waiting for a review, and one being written. */
 function notesOf(
   entry: Entry,
   reading: ReturnType<typeof useGuide>,
@@ -208,12 +192,10 @@ interface FileDiffBodyProps {
   diff: FileDiffMetadata;
 }
 
-/** A file's diff, with what is said on its lines and a way to say more. */
 const FileDiffBody: FC<FileDiffBodyProps> = ({ entry, diff }) => {
   const reading = useGuide();
   const { review, drafts, wrap } = reading;
   const signedIn = Boolean(useSession()?.viewer);
-  // The comment being written, and what is written of it: kept here, as its line can scroll out of view and back.
   const [target, setTarget] = useState<LineTarget | null>(null);
   const written = useRef('');
   const compose = (range: SelectedLineRange) => {
@@ -257,11 +239,9 @@ interface FileBlockProps {
 }
 
 interface KnownFileBlockProps extends FileBlockProps {
-  /** The file as GitHub has it: its hunks, and what marks it viewed. */
   source: ReviewFile;
 }
 
-/** A file GitHub lists: folded as the reviewer left it, else when viewed, else as its stage starts it. */
 const KnownFileBlock: FC<KnownFileBlockProps> = ({ file, source }) => {
   const reading = useGuide();
   const { review, viewed } = reading;
@@ -300,7 +280,6 @@ const KnownFileBlock: FC<KnownFileBlockProps> = ({ file, source }) => {
           url={`${review.pull.url}/files`}
           onToggle={toggle}
           onViewed={() => {
-            // Marking a file viewed folds it away; unmarking opens it again.
             update({ folded: !viewed.isViewed(source) });
             viewed.toggle(source);
           }}
@@ -336,7 +315,6 @@ interface FileGroupsProps {
   files: readonly GuideFile[];
 }
 
-/** A stage's files in order, each directory's under its name once there is more than one directory. */
 export const FileGroups: FC<FileGroupsProps> = ({ files }) => {
   const groups = Map.groupBy(files, file => file.group);
   return (

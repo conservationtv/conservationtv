@@ -15,19 +15,6 @@ import { useEnvironment } from '../env/env.ts';
 import { evaluateReported, type Reported } from '../health/consumer.ts';
 import { SettingsSchema } from '../topology/settings.ts';
 
-// Report ingestion: trusted code on the owning connection, because the device's signature, not a session,
-// authenticates the reporter (src/middleware/device.ts). Any device reports, in batches, about whichever subjects it
-// names (`@conservationtv/reports`): which subjects a device may report about is not restricted yet.
-//
-// A batch is accepted or refused whole, and only for trust or shape: an unsigned, tampered or expired request, a
-// malformed report or one observed in the future. Everything else is stored as given. Events and logs are cheap
-// operational signals, so nothing deduplicates them: a retried or replayed batch may be stored twice. A metric point is
-// keyed by its series and time, so a retried one is skipped. Ordering, late reports and their effect on state are the
-// state consumer's concern (src/health/consumer.ts), which judges the subjects a batch's metrics are about once the
-// batch is stored. It runs before the response rather than in the background, since the request's connections close
-// once the response is sent; a subject it fails to judge is logged, never refusing the stored batch.
-
-/** How far ahead of the control plane's clock a report's observation time may be. */
 const MAX_CLOCK_SKEW_MS = 5 * 60 * 1000;
 
 /** The most reports one batch may carry. */
@@ -47,7 +34,6 @@ export const EventReportSchema = reportOf(
 );
 export type EventReport = z.output<typeof EventReportSchema>;
 
-/** What names a metric's series about the subject, from the reporting device. */
 const MetricSeriesSchema = z.strictObject({
   name: z.string().min(1).max(200),
   unit: z.string().min(1).max(60).nullable().default(null),
@@ -99,7 +85,6 @@ export const BatchSchema = z.strictObject({
 });
 export type Batch = z.output<typeof BatchSchema>;
 
-/** Store every report in the batch, as the device that signed it, then judge the subjects its metrics are about. */
 export async function ingestBatch(device: AuthenticatedDevice, batch: Batch) {
   const accepted = await storeBatch(device, batch);
   const reported = reportedOf(device, batch);
@@ -107,7 +92,6 @@ export async function ingestBatch(device: AuthenticatedDevice, batch: Batch) {
   return accepted;
 }
 
-/** The subjects the batch reports metrics about, each as of its newest metric. */
 function reportedOf(device: AuthenticatedDevice, batch: Batch): Reported {
   const subjects = new Map<string, Date>();
   for (const report of batch.reports) {
@@ -119,7 +103,6 @@ function reportedOf(device: AuthenticatedDevice, batch: Batch): Reported {
   return { organisationId: device.organisationId, reporterId: deviceSubject(device.id), subjects };
 }
 
-/** The series a batch's metrics belong to, as it names them: one per metric, repeats and all. */
 function seriesOf(device: AuthenticatedDevice, batch: Batch) {
   const organisationId = device.organisationId;
   const reporterId = deviceSubject(device.id);
@@ -155,7 +138,6 @@ async function storeSeries(device: AuthenticatedDevice, batch: Batch) {
 }
 
 async function storeBatch(device: AuthenticatedDevice, batch: Batch) {
-  // Refuse the whole batch if any report is from the future, before anything of it is stored.
   const environment = useEnvironment();
   const now = environment.clock();
   if (batch.reports.some(report => Date.parse(report.observedAt) > now + MAX_CLOCK_SKEW_MS))
@@ -164,7 +146,6 @@ async function storeBatch(device: AuthenticatedDevice, batch: Batch) {
   return trustedTransaction(
     async () => {
       const db = useDB({ trusted: true });
-      // Each kind with one insert.
 
       const reported = (report: EventReport | MetricReport | LogReport) => ({
         organisationId: device.organisationId,
@@ -182,7 +163,6 @@ async function storeBatch(device: AuthenticatedDevice, batch: Batch) {
             events.map(report => ({ ...reported(report), type: report.payload.type, data: report.payload.data }))
           );
       if (metrics.length > 0) {
-        // Look up every series the batch names: each exists by now (`storeSeries`), made by this batch or another.
         const organisationId = device.organisationId;
         const reporterId = deviceSubject(device.id);
         const series = seriesOf(device, batch);

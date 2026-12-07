@@ -1,41 +1,31 @@
 import { liveOf, statusOf } from '../api/projections.ts';
 import { focusOrganisation, type World } from '../world/model.ts';
 
-// The pages to capture in a world: every page of the app that it has something for. A detail page shows the entity the
-// world has most to say about (one with a problem, if any), so failures reach the screenshots.
-
 export interface Page {
-  /** Stable across runs, for comparing with a baseline: `streams/detail`. */
   id: string;
   title: string;
   path: string;
 }
 
-/** How much trouble each status is, worst first. */
 const TROUBLE = new Map(
   Object.entries({ failing: 0, degraded: 1, affected: 2, unknown: 3, off: 4, idle: 5, healthy: 6 })
 );
 
-/** The first of `ids` whose status is worst, so a detail page shows trouble when there is any. */
 function mostTroubled(ids: string[], statuses: Map<string, string>): string | undefined {
   const rank = (id: string) => TROUBLE.get(statuses.get(id) ?? 'healthy') ?? 6;
   return [...ids].sort((a, b) => rank(a) - rank(b))[0];
 }
 
-/** The lists a detail page can show one of: `pushed` is the streams people publish to, one live now first. */
 type Detailed = 'streams' | 'pushed' | 'relayed' | 'shows' | 'outputs' | 'agents' | 'cameras';
 
-/** A page of an organisation; a detail page shows one of a list, beneath the list's path. */
 interface OrganisationPage {
   id: string;
   title: string;
   path: string;
   detail?: Detailed;
-  /** What follows the detail's ID: the tab it opens on, say. */
   query?: string;
 }
 
-/** An organisation's pages, in the order they are captured. */
 const ORGANISATION_PAGES: OrganisationPage[] = [
   { id: 'home', title: 'Overview', path: '' },
   { id: 'controls', title: 'Controls', path: '/controls' },
@@ -91,7 +81,6 @@ const ORGANISATION_PAGES: OrganisationPage[] = [
   { id: 'settings/roles', title: 'Roles', path: '/settings/roles' }
 ];
 
-/** Each list's IDs, and the statuses that say which is in most trouble: groups' for what the status sums up, subjects' for devices. */
 interface DetailSource {
   ids: string[];
   statuses: Map<string, string>;
@@ -106,7 +95,6 @@ function detailSources(world: World) {
     status.subjects.map(subject => [subject.subjectId.replace(/^device:/u, ''), subject.status])
   );
   const idsOf = (rows: readonly Identified[]) => rows.map(row => row.id);
-  // A pushed stream is never in trouble for nobody publishing it, so the one shown is one live now, shared first.
   const pushed = [...world.sharedStreams, ...world.personalStreams.map(personal => personal.streamId)];
   const live = new Set(liveOf(world).exposures.flatMap(exposure => (exposure.live ? [exposure.streamId] : [])));
   return {
@@ -120,7 +108,6 @@ function detailSources(world: World) {
   } satisfies Record<Detailed, DetailSource>;
 }
 
-/** The streams delivered to a hosted relay, which holds one stream. */
 function relayedStreams(world: World): string[] {
   const relays = new Set(world.gateways.filter(gateway => gateway.kind === 'irlrelays').map(gateway => gateway.id));
   return world.streams
@@ -150,7 +137,6 @@ export function pagesOf(world: World): Page[] {
   const base = `/organisations/${organisation.id}`;
   const sources = detailSources(world);
   for (const page of ORGANISATION_PAGES) {
-    // A detail page shows the list's most troubled entry, and is left out when the list is empty.
     const source = page.detail ? sources[page.detail] : undefined;
     const id = source ? mostTroubled(source.ids, source.statuses) : undefined;
     if (source && !id) continue;

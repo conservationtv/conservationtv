@@ -5,10 +5,6 @@ import type { Lines } from '../calls.ts';
 import { classify, type Category } from '../classify.ts';
 import { git } from '../workspace.ts';
 
-// The checkout the guide is made from: its files at the head (the working tree) and at the merge base (through Git),
-// and what the pull request changed between them.
-
-/** A changed file, as Git says it changed. */
 export interface ChangedFile {
   path: string;
   previousPath: string | null;
@@ -22,7 +18,6 @@ export interface ChangedFile {
 export interface Checkout {
   root: string;
   base: string;
-  /** Every file the head has, as Git lists them. */
   files: readonly string[];
   changed: readonly ChangedFile[];
   /** A file at the head, or null when it has none by that path. */
@@ -31,7 +26,6 @@ export interface Checkout {
   before(file: string): string | null;
   /** The lines of a file the pull request added or changed, at the head. */
   changedLines(file: string): readonly Lines[];
-  /** A file's diff, as a patch without its file header; null when nothing differs. */
   patch(file: string): string | null;
 }
 
@@ -70,14 +64,12 @@ function statusEntries(output: string): StatusEntry[] {
 function lineCounts(root: string, base: string): Map<string, [number, number]> {
   const counts = new Map<string, [number, number]>();
   for (const line of git(root, ['diff', '--numstat', '--no-renames', base, 'HEAD']).split('\n')) {
-    // `<added>\t<deleted>\t<path>`: a binary file's counts are written `-`, and count as none.
     const [added = '0', deleted = '0', file] = line.split('\t');
     if (file) counts.set(file, [Number(added) || 0, Number(deleted) || 0]);
   }
   return counts;
 }
 
-/** A hunk header's lines at the head, `+c,d` (d is 1 when left out); null for a hunk that only deletes. */
 function headLines(header: string): Lines | null {
   const match = header.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/);
   if (!match) return null;
@@ -85,12 +77,10 @@ function headLines(header: string): Lines | null {
   return count > 0 ? { start: Number(match[1]), end: Number(match[1]) + count - 1 } : null;
 }
 
-/** Each changed file's changed lines at the head, from a diff without context. */
 function changedLinesByFile(root: string, base: string): Map<string, Lines[]> {
   const byFile = new Map<string, Lines[]>();
   let current: Lines[] | null = null;
   for (const line of git(root, ['diff', '-U0', '--no-color', '--no-renames', base, 'HEAD']).split('\n')) {
-    // A `+++ b/<path>` header starts a file's list; each hunk under it adds its lines.
     const file = line.match(/^\+\+\+ b\/(.+)$/);
     if (file?.[1]) {
       current = [];
@@ -103,14 +93,12 @@ function changedLinesByFile(root: string, base: string): Map<string, Lines[]> {
   return byFile;
 }
 
-/** The first line of a file at the head, by which a generated file names its generator. */
 function firstLine(root: string, file: string): string | null {
   const absolute = path.join(root, file);
   if (!existsSync(absolute)) return null;
   return readFileSync(absolute, 'utf8').split('\n', 1)[0] ?? null;
 }
 
-/** A file at a commit, or null when the commit has none by that path. */
 function show(root: string, commit: string, file: string): string | null {
   const result = spawnSync('git', ['show', `${commit}:${file}`], {
     cwd: root,
@@ -120,7 +108,6 @@ function show(root: string, commit: string, file: string): string | null {
   return result.status === 0 ? result.stdout : null;
 }
 
-/** The checkout at `root`, whose HEAD is the pull request's head, against its merge base. */
 export function openCheckout(root: string, base: string): Checkout {
   const counts = lineCounts(root, base);
   const lines = changedLinesByFile(root, base);

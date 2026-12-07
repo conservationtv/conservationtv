@@ -10,11 +10,6 @@ import { useMayPublish } from '@/hooks/use-organisation';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Go live · conservation.tv studio' }];
 
-/**
- * Going live from this browser, a phone's or a computer's: a camera or a screen, sent to the organisation's shows as
- * your stream for this kind of device. Those with the right to publish (`streamPublisher`, which administrators hold);
- * anyone else is told who can let them, and the API refuses them regardless.
- */
 const GoLiveRoute: FC = () => {
   return (
     <Page className="gap-6">

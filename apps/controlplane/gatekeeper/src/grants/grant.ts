@@ -20,7 +20,6 @@ const MoqPathListSchema = z
 export type MoqPathList = z.output<typeof MoqPathListSchema>;
 
 const moqRequestMembers = {
-  /** Relative to the consumer's namespace, which gatekeeper prefixes. */
   root: MoqRootSchema,
   publish: MoqPathListSchema,
   subscribe: MoqPathListSchema,
@@ -39,7 +38,6 @@ const moqRules = <Schema extends z.ZodType<MoqCapabilityMembers>>(schema: Schema
     .refine(moq => !moq.stats || moq.publish.length === 0, 'Stats are read-only: a stats capability cannot publish')
     .refine(moq => !moq.stats || fitsStatsPrefix(moq.root), 'A stats root must leave room for the stats prefix');
 
-/** Version 1's MoQ capability, frozen in v1.0.0. */
 const MoqRequestV1Schema = moqRules(z.strictObject(moqRequestMembers));
 
 /** What the consumer expects a capability's sessions to carry, which weighs them against a relay's budget. */
@@ -80,7 +78,6 @@ export const GrantV1Schema = z.strictObject({
 });
 export type GrantV1 = z.output<typeof GrantV1Schema>;
 
-/** Where the credentials' holder is, so their relay can be the nearest with room. */
 export const LocationSchema = z
   .strictObject({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) })
   .describe("The holder's approximate position, in degrees, such as the Cloudflare edge's for their request.");

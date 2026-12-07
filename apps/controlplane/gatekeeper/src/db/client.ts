@@ -35,7 +35,6 @@ export function connectLazily(connectionString: string): DatabaseConnection {
   };
 }
 
-/** A transaction, as `Database['transaction']` hands its callback. */
 export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
 
 /** Anything queries run on: the request's connection, or a transaction on it. */

@@ -5,32 +5,16 @@ import { PageTitle } from '@/components/common/page';
 import '@/components/auth/brand-glow.css';
 import './overview-page.css';
 
-// The overview's page: a Page's column, with its header above a horizon (a line the width of the page, with the
-// brand's light rising off it behind the title, as it does off the sign-in card) and its body below. Composed by the
-// route:
-//
-//   <OverviewPage>
-//     <OverviewPageHeader>
-//       <PageHeader>…<OverviewPageTitle>…</OverviewPageTitle>…</PageHeader>
-//     </OverviewPageHeader>
-//     <OverviewHorizon />
-//     <OverviewPageBody>…</OverviewPageBody>
-//   </OverviewPage>
-
-/** The page's column: a Page's own margins, and the edges the header, the horizon's light and the body keep to. */
 const COLUMN = 'mx-auto w-full max-w-5xl px-4 @md/page:px-6 @2xl/page:px-10';
 
-/** The page, measured as a Page is (`@container/page`). */
 export const OverviewPage: FC<ComponentProps<'div'>> = ({ className, ...props }) => {
   return <div className={cn('@container/page isolate flex flex-col', className)} {...props} />;
 };
 
-/** The header's room above the horizon, over the light rising behind it. */
 export const OverviewPageHeader: FC<ComponentProps<'div'>> = ({ className, ...props }) => {
   return <div className={cn(COLUMN, 'relative z-10 pt-8 pb-7 @2xl/page:pt-14 @2xl/page:pb-8', className)} {...props} />;
 };
 
-/** The organisation's name, set as the wordmark is on the way in: larger and tighter than a page's title. */
 export const OverviewPageTitle: FC<ComponentProps<'h1'>> = ({ className, ...props }) => {
   return (
     <PageTitle
@@ -40,10 +24,6 @@ export const OverviewPageTitle: FC<ComponentProps<'h1'>> = ({ className, ...prop
   );
 };
 
-/**
- * The line between the header and the body, the width of the page and fading before its edges, with the brand's light
- * on it over the column: rising behind the header, and lighting the line where it meets it.
- */
 export const OverviewHorizon: FC = () => {
   return (
     <div aria-hidden className="pointer-events-none relative h-px shrink-0">
@@ -58,7 +38,6 @@ export const OverviewHorizon: FC = () => {
   );
 };
 
-/** What's below the horizon, in the column. */
 export const OverviewPageBody: FC<ComponentProps<'div'>> = ({ className, ...props }) => {
   return <div className={cn(COLUMN, 'flex flex-col gap-8 pt-8 pb-10 @2xl/page:pt-10', className)} {...props} />;
 };

@@ -7,11 +7,6 @@ export interface StreamTrafficChartProps {
   stream: ChartedStream;
 }
 
-/**
- * A stream's bitrates over the chart's window, drawn larger than a card's sparkline: in from the camera, out to the
- * network and out to the internet. Says so beneath when nothing was reported in that time, as a flat line alone
- * reads like a stream sending nothing.
- */
 export const StreamTrafficChart: FC<StreamTrafficChartProps> = ({ stream }) => {
   const { chart, chartWindow } = useStreamChart(stream);
   const reported = anyReported(chart.rows);

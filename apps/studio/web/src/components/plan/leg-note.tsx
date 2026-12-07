@@ -10,10 +10,6 @@ export interface LegNoteProps {
   names: PlanNames;
 }
 
-/**
- * What the plan says of one delivery, under its row: who moves it, from what and to which gateway, and who reports its health, or, for one the topology
- * stops, each reason why. Nothing here is observed: how it is doing is its status, beside its name.
- */
 export const LegNote: FC<LegNoteProps> = ({ leg, names }) => {
   if (leg === undefined) return null;
   if (leg.runs) {
@@ -23,7 +19,6 @@ export const LegNote: FC<LegNoteProps> = ({ leg, names }) => {
       </p>
     );
   }
-  // A reason that stands until the delivery is changed makes the rest moot: fixing them would not let it run.
   const permanent = leg.reasons.filter(reason => reason.permanent);
   const reasons = permanent.length > 0 ? permanent : leg.reasons;
   return (

@@ -18,16 +18,11 @@ import { useOrganisationId } from '@/hooks/use-organisation';
 import { formatBytes, formatDuration, formatRelative } from '@/lib/format';
 import { agentSystemQueryOptions } from '@/queries/agent-system';
 
-// What an agent says about itself right now, asked of the agent directly over iroh (src/lib/agent-connection.ts):
-// the machine it is on, and each of its runtimes. Nothing here comes from the studio API, so it is as fresh as the
-// last few seconds, and it is there even when the agent can't reach the studio to report.
-
 export interface AgentLiveProps {
   /** The agent's device's public ID: its iroh endpoint ID. */
   publicId: string;
 }
 
-/** The agent's machine and runtimes, asked again every few seconds; or why it couldn't be asked. Suspends once. */
 export const AgentLive: FC<AgentLiveProps> = ({ publicId }) => {
   const organisationId = useOrganisationId();
   const liveQuery = useSuspenseQuery(agentSystemQueryOptions(organisationId, publicId));
@@ -61,7 +56,6 @@ interface MachineProps {
   machine: MachineSample;
 }
 
-/** A percentage of a total that is in use, given what is free: "62%". */
 function usedShare(total: number, free: number): string {
   return `${Math.round(((total - free) / total) * 100)}%`;
 }
@@ -76,7 +70,6 @@ function availableMemory(memory: NonNullable<MachineSample>['memory']): number {
   return available ?? memory.free;
 }
 
-/** The machine the agent runs on, as it last sampled it. */
 const Machine: FC<MachineProps> = ({ machine }) => {
   if (!machine)
     return <p className="text-custom-13 text-muted-foreground">The agent hasn’t sampled its machine yet.</p>;
@@ -124,7 +117,6 @@ const Machine: FC<MachineProps> = ({ machine }) => {
   );
 };
 
-/** How a process the agent runs is doing, as its status. */
 const processStatuses = {
   running: 'ok',
   starting: 'unknown',
@@ -142,19 +134,15 @@ const processWords = {
 type Apply = System['streams']['apply'];
 
 interface RuntimeRowProps {
-  /** The runtime's name, then anything beside it. */
   title: ReactNode;
   /** What it is doing, in a line. */
   children: ReactNode;
   status: Status;
-  /** The status in a word. */
   word: string;
   apply: Apply;
-  /** The runtime's own last error, if it has one. */
   error: string | null;
 }
 
-/** One of the agent's runtimes: what it is, how it is, and whether it has taken its latest configuration. */
 const RuntimeRow: FC<RuntimeRowProps> = ({ title, children, status, word, apply, error }) => {
   const failure =
     apply.state === 'failed' ? `Couldn’t apply its configuration (attempt ${apply.attempt}): ${apply.error}` : error;
@@ -178,7 +166,6 @@ interface MediamtxRuntimeProps {
   streams: System['streams'];
 }
 
-/** MediaMTX, which the agent runs to pull from cameras and serve their streams on the network. */
 const MediamtxRuntime: FC<MediamtxRuntimeProps> = ({ streams }) => {
   const { runtime, apply } = streams;
   return (
@@ -200,7 +187,6 @@ interface ObsRuntimeProps {
   obs: System['obs'];
 }
 
-/** OBS, which an agent that runs an output runs; a line saying it isn't in use on one that doesn't. */
 const ObsRuntime: FC<ObsRuntimeProps> = ({ obs }) => {
   const { runtime, apply } = obs;
   const idle = runtime.output === null && runtime.state === 'stopped';
@@ -224,7 +210,6 @@ interface MetricsRuntimeProps {
   metrics: System['metrics'];
 }
 
-/** The agent's reporting to the studio: the measurements it takes of its streams and sends on. */
 const MetricsRuntime: FC<MetricsRuntimeProps> = ({ metrics }) => {
   const { runtime, apply } = metrics;
   return (

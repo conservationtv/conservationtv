@@ -8,9 +8,6 @@ import { relayStandings, type RelayStanding } from '../placement/place.ts';
 import { liveSessions, monthlyBytes } from './quotas.ts';
 import { periodFromMonth, periodOf, type Tenant } from './tenant.ts';
 
-// What the consumer-scoped and admin operations read and write. Consumer routes pass their own namespace; admin
-// routes pass the one asked for, or none for every namespace.
-
 const SEGMENT = /^(?!\.{1,2}$)[A-Za-z0-9._~-]{1,64}$/u;
 
 /** An organisation: one canonical path segment, the first of a consumer's roots. */
@@ -65,7 +62,6 @@ export async function listSessions(filter: SessionFilter) {
     weight_kbps: row.weightKbps,
     connected_at: timestamp(row.connectedAt),
     last_seen_at: timestamp(row.lastSeenAt),
-    /** False once it has stopped revalidating: it no longer counts against its relay or its quotas. */
     live: row.lastSeenAt >= at.freshSince
   }));
 }
@@ -125,7 +121,6 @@ export async function listQuotas(namespace?: string) {
         organisation: row.organisation,
         max_sessions: row.maxSessions,
         max_monthly_bytes: row.maxMonthlyBytes,
-        /** What the limits are checked against: live publisher and viewer sessions, and this month's bytes so far. */
         used: { sessions, monthly_bytes: Math.round(bytes) },
         updated_at: timestamp(row.updatedAt),
         updated_by: row.updatedBy
@@ -262,7 +257,6 @@ export async function revokeGrants(target: RevocationTarget, by: string): Promis
   const db = await useEnvironment().database();
   const now = new Date(useEnvironment().clock());
   const revoked = await db.transaction(async tx => {
-    // Each part of the target given narrows what is revoked; already revoked grants are left as they were.
     const rows = await tx
       .update(grants)
       .set({ revokedAt: now, revokedBy: by, moqReservedUntil: null })
@@ -285,7 +279,6 @@ export async function revokeGrants(target: RevocationTarget, by: string): Promis
   return revoked;
 }
 
-/** A relay's state: silent, over a budget (hard first), or within both. */
 function relayState(standing: RelayStanding) {
   if (standing.silent) return 'silent' as const;
   if (standing.load > standing.hard) return 'over_hard' as const;
@@ -315,7 +308,6 @@ export async function listRelays() {
     hard_budget_kbps: Math.round(standing.hard),
     load_kbps: standing.load,
     sessions: sessionsOf(standing.relay.node),
-    /** Silent relays have stopped revalidating their sessions and are passed over by placement. */
     silent: standing.silent,
     state: relayState(standing)
   }));

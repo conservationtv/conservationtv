@@ -42,7 +42,6 @@ export type HistoryQuery = z.output<typeof HistoryQuerySchema>;
 const SeriesParamsSchema = SubjectParamsSchema.extend({ seriesId: z.uuid().describe('The series.') });
 export type SeriesParams = z.output<typeof SeriesParamsSchema>;
 
-/** The most buckets one read of a series returns. */
 const MAX_BUCKETS = 1000;
 
 const rangeFields = {
@@ -56,7 +55,6 @@ const rangeFields = {
     .optional()
     .describe(`Seconds per bucket, at least; widened so the range has at most ${MAX_BUCKETS} buckets.`)
 };
-/** A requested range: from, and optionally until. */
 interface RequestedRange {
   from: string;
   to?: string;
@@ -65,7 +63,6 @@ const rangeInOrder = ({ from, to }: RequestedRange) => to === undefined || Date.
 const PointsQuerySchema = z.object(rangeFields).refine(rangeInOrder, '`from` is before `to`.');
 export type PointsQuery = z.output<typeof PointsQuerySchema>;
 
-/** The most subjects, and metrics, one query across subjects reads. */
 const MAX_QUERIED_SUBJECTS = 100;
 const MAX_QUERIED_METRICS = 20;
 
@@ -86,7 +83,6 @@ const MetricQuerySchema = z
   .refine(rangeInOrder, '`from` is before `to`.');
 export type MetricQuery = z.output<typeof MetricQuerySchema>;
 
-/** A read's range, its step widened so the range has at most MAX_BUCKETS buckets. */
 function bucketRangeOf(query: PointsQuery) {
   const environment = useEnvironment();
   const from = new Date(query.from);
@@ -96,9 +92,6 @@ function bucketRangeOf(query: PointsQuery) {
   return { from, to, step };
 }
 
-// What devices report about a subject, in the principal's request session: members read it all (src/services/subjects.ts).
-// A subject is a string, so there is nothing to create or delete. Reports themselves are only ever written by signed
-// ingestion (/reports), and opinions and subject state by the state consumer.
 const SubjectKindSchema = z
   .enum([...SUBJECT_KINDS, 'external'])
   .describe('Only subjects of this kind: the part of their ID before the colon.');
@@ -114,9 +107,6 @@ const TransitionsQuerySchema = HistoryQuerySchema.extend({
     )
 }).refine(query => query.beforeId === undefined || query.before !== undefined, '`beforeId` is given with `before`.');
 export type TransitionsQuery = z.output<typeof TransitionsQuerySchema>;
-
-// Version 1 of the reads of states and opinions returns them as they were before activity was kept: each field named,
-// in the order it always was, since a frozen contract is compared as it is written.
 
 type ListedState = Awaited<ReturnType<typeof listSubjectStates>>[number];
 type ReadState = NonNullable<Awaited<ReturnType<typeof getSubjectState>>>;
@@ -139,14 +129,12 @@ export function listedStateV1(row: ListedState) {
   };
 }
 
-/** A subject's state, as version 1 returns it. */
 function stateV1(row: ReadState) {
   const { health, state, freshness, observedAt, expiresAt, computedAt, contributingReporterIds, evidenceReportIds } =
     row;
   return { health, state, freshness, observedAt, expiresAt, computedAt, contributingReporterIds, evidenceReportIds };
 }
 
-/** A reporter's opinion, as version 1 returns it. */
 function opinionV1({ reporterId, health, state, freshness, observedAt, expiresAt, evidenceReportIds }: ReadOpinion) {
   return { reporterId, health, state, freshness, observedAt, expiresAt, evidenceReportIds };
 }

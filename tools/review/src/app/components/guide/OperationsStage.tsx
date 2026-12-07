@@ -11,17 +11,11 @@ import { OperationDocsView } from '../OperationDocs.tsx';
 import { FileBlock } from './FileBlock.tsx';
 import { AgentNote, ChangeBadge, Panel, SnippetDiff, UsageList } from './parts.tsx';
 
-// A page's operations stage: every operation version the pull request adds, changes or retires. Each is shown as a
-// client meets it: the SDK call and CLI command that ask for it, what comes back, whether a release has frozen it,
-// which route serves it, and every place the workspace's own code calls it. Its full reference and the generated SDK
-// and CLI are there to open, not to read through.
-
 const changeWords = { added: 'New', changed: 'Changed', removed: 'Retired' } satisfies Record<
   OperationGuide['change'],
   string
 >;
 
-/** What a change means to the clients of an operation version, given whether a release has frozen it. */
 function consequence(operation: OperationGuide): string {
   const { change, released, version } = operation;
   if (change === 'added') return `A new version: it can still change until a release freezes it.`;
@@ -35,7 +29,6 @@ function consequence(operation: OperationGuide): string {
     : `Not released yet, so it can change in place: nothing outside this repository depends on v${version}.`;
 }
 
-/** Whether a change reaches clients already out there: a released version changed or retired. */
 function breaks(operation: OperationGuide): boolean {
   return operation.released !== null && operation.change !== 'added';
 }
@@ -44,7 +37,6 @@ interface MethodProps {
   method: string;
 }
 
-/** An HTTP method, in the colour it has wherever a route or operation is named. */
 export const Method: FC<MethodProps> = ({ method }) => (
   <span className={cn('guide-method', `guide-method-${method.toLowerCase()}`)}>{method}</span>
 );
@@ -53,7 +45,6 @@ interface OperationProps {
   operation: OperationGuide;
 }
 
-/** Whether a release has frozen an operation version. */
 const Release: FC<OperationProps> = ({ operation }) =>
   operation.released ? (
     <span className={cn('guide-release', breaks(operation) && 'guide-release-broken')}>
@@ -67,7 +58,6 @@ interface FailuresProps {
   doc: OperationDoc;
 }
 
-/** The statuses a call can fail with, each with what it means. */
 const Failures: FC<FailuresProps> = ({ doc }) => {
   const failures = doc.responses.filter(response => !response.status.startsWith('2'));
   if (!failures.length) return null;
@@ -84,14 +74,9 @@ const Failures: FC<FailuresProps> = ({ doc }) => {
 };
 
 interface CallProps extends OperationProps {
-  /** The operation as it is, or as it was for one that is gone. */
   doc: OperationDoc;
 }
 
-/**
- * The operation as a client calls it: the SDK call and the CLI command beside each other, then what comes back. For a
- * changed operation each is compared with what it was, so what a caller must now send, and now gets, is what differs.
- */
 const Call: FC<CallProps> = ({ operation, doc }) => {
   const before = operation.change === 'changed' ? operation.before : null;
   const [status, body] = answer(doc) ?? ['', null];
@@ -134,7 +119,6 @@ const Call: FC<CallProps> = ({ operation, doc }) => {
   );
 };
 
-/** Where an operation is served: its route in this page's routes stage, or where its unchanged route is declared. */
 const ServedBy: FC<OperationProps> = ({ operation }) => {
   if (operation.route) {
     return (
@@ -152,7 +136,6 @@ const ServedBy: FC<OperationProps> = ({ operation }) => {
   );
 };
 
-/** What is there to open rather than read through: an operation's own documentation, and its every field. */
 const Reference: FC<OperationProps> = ({ operation }) => {
   const description = (operation.after ?? operation.before)?.description;
   return (
@@ -177,7 +160,6 @@ const Reference: FC<OperationProps> = ({ operation }) => {
   );
 };
 
-/** One operation version: what it is, what its change means, how it is called, and what calls it. */
 const OperationCard: FC<OperationProps> = ({ operation }) => {
   const reading = useGuide();
   const doc = operation.after ?? operation.before;
@@ -221,7 +203,6 @@ interface OperationIndexProps {
   operations: readonly OperationGuide[];
 }
 
-/** Every changed operation in a line each, to see the whole surface before reading any of it. */
 const OperationIndex: FC<OperationIndexProps> = ({ operations }) => (
   <table className="guide-index">
     <tbody>
@@ -253,7 +234,6 @@ const OperationIndex: FC<OperationIndexProps> = ({ operations }) => (
   </table>
 );
 
-/** Said first when a change reaches clients already released: which operations, and why it matters. */
 const Breaking: FC<OperationIndexProps> = ({ operations }) => {
   const broken = operations.filter(breaks);
   if (!broken.length) return null;
@@ -281,13 +261,10 @@ const Breaking: FC<OperationIndexProps> = ({ operations }) => {
 };
 
 interface GeneratedProps {
-  /** The API's own document and manifest. */
   contracts: readonly GuideFile[];
-  /** What was generated from them, in the SDK and CLI. */
   generated: readonly GuideFile[];
 }
 
-/** The document the operations were read from and the SDK and CLI generated from it: there to open, not to read. */
 const Generated: FC<GeneratedProps> = ({ contracts, generated }) => {
   const { review } = useGuide();
   const all = [...contracts, ...generated];

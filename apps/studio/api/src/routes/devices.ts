@@ -39,10 +39,6 @@ export type DeviceParams = z.output<typeof DeviceParamsSchema>;
 export const DeviceNameSchema = z.string().trim().min(1).max(120).describe('The device name.');
 export type DeviceName = z.output<typeof DeviceNameSchema>;
 
-// An organisation's devices, in the principal's request session: members read them, administrators rename and move
-// them. A device is created and removed as its kind: under /agents or /cameras, which share its ID, or as a session's
-// browser (/browser). Administrators alone read a device's private key. Devices themselves, signing their requests, read
-// only the organisation's public IDs.
 export default new Hono()
   .get(
     '/allowlist',
@@ -170,7 +166,6 @@ export default new Hono()
     async c => {
       const { id, deviceId } = c.req.valid('param');
       const principal = useUser();
-      // Trusted, since request sessions cannot read private keys: after the decision row-level security would make.
       const keyPair = await trustedTransaction(async () => {
         await requireDevicePermission(id, principal.id, 'edit');
         return getDeviceKeyPair(id, deviceId);

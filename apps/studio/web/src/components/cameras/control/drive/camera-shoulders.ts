@@ -21,15 +21,12 @@ import { namedTasks, realClock } from '@/components/cameras/control/store/camera
 //
 //   From polling: stopped ─▶ idle, the poll called off. A look that finds what the last one did changes nothing.
 
-/** How often a gamepad's shoulder buttons are looked at. */
 export const SHOULDER_POLL_MS = 50;
 
-/** Not looking at the buttons. */
 interface ShouldersIdle {
   status: 'idle';
 }
 
-/** Looking at the buttons, with what was held at the last look: -1 for L1, 1 for R1, 0 for neither or both. */
 interface ShouldersPolling {
   status: 'polling';
   held: number;
@@ -49,31 +46,26 @@ export interface ShoulderStoreOptions {
 }
 
 interface PolledEvent {
-  /** Which shoulder button was held: -1, 1, or 0. */
   shoulder: number;
   focused: boolean;
 }
 
 interface SteppedEvent {
-  /** Which way to step: -1 for the camera before, 1 for the one after. */
   by: number;
 }
 
 type NoPayload = Record<never, never>;
 
-/** Every event the store takes, by name. Each is described where it is handled, in `createShoulderStore`. */
 type ShoulderEvents = {
   started: NoPayload;
   stopped: NoPayload;
   polled: PolledEvent;
 };
 
-/** What the store says, for the page to act on. */
 type ShoulderEmitted = {
   stepped: SteppedEvent;
 };
 
-/** `stepped`, as it is emitted. */
 interface SteppedEmitted extends SteppedEvent {
   type: 'stepped';
 }
@@ -83,14 +75,12 @@ type ShoulderEnqueue = EnqueueObject<ShoulderState, SteppedEmitted, ShoulderEven
 const POLL = 'poll';
 const IDLE: ShoulderState = { shoulders: { status: 'idle' } };
 
-/** The store of a gamepad's shoulder buttons, for a page that steps between cameras with them. */
 export function createShoulderStore(options: ShoulderStoreOptions = {}) {
   const clock = options.clock ?? realClock;
   const shoulder = options.shoulder ?? gamepadShoulder;
   const focused = options.focused ?? (() => document.hasFocus());
   const tasks = namedTasks();
 
-  /** Look at the buttons again in SHOULDER_POLL_MS. */
   const armPoll = (enq: ShoulderEnqueue) => {
     enq.effect(({ trigger }) => {
       tasks.start(POLL, () =>
@@ -105,22 +95,16 @@ export function createShoulderStore(options: ShoulderStoreOptions = {}) {
   return createStore<ShoulderState, ShoulderEvents, ShoulderEmitted>({
     context: IDLE,
     on: {
-      /** The page starts listening to the buttons, with nothing taken for held. */
       started: (state, _event, enq) => {
         if (state.shoulders.status !== 'idle') return state;
         armPoll(enq);
         return { shoulders: { status: 'polling', held: 0 } };
       },
-      /** The page stops listening: the poll is called off. */
       stopped: (state, _event, enq) => {
         if (state.shoulders.status === 'idle') return state;
         enq.effect(() => tasks.stopAll());
         return IDLE;
       },
-      /**
-       * The buttons were looked at: a button held now that wasn't at the last look is a press, and steps its way.
-       * Without the focus, nothing counts as held. The next look is due in SHOULDER_POLL_MS.
-       */
       polled: (state, event, enq) => {
         if (state.shoulders.status !== 'polling') return state;
         armPoll(enq);

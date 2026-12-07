@@ -15,7 +15,6 @@ import { Input } from '@conservationtv/ui/components/input';
 import { MutationError } from '@/components/api-error';
 import { useSetQuota, type Quota } from '@/queries/quotas';
 
-/** The monthly data limit is entered in gigabytes (as formatBytes writes them, of 1024³ bytes) and kept in bytes. */
 const GIGABYTE = 1024 ** 3;
 
 /** A limit field's value as the API takes it: blank is unlimited (null). */
@@ -25,7 +24,6 @@ function limitOf(text: string, unit: number): number | null {
   return Math.round(Number(trimmed) * unit);
 }
 
-/** A limit as its field shows it: unlimited is blank. */
 function fieldOf(limit: number | null | undefined, unit: number): string {
   if (limit === null || limit === undefined) return '';
   return String(Math.round((limit / unit) * 1000) / 1000);
@@ -34,7 +32,6 @@ function fieldOf(limit: number | null | undefined, unit: number): string {
 export interface QuotaDialogProps {
   /** The quota being changed; absent to set a new one, whose namespace and organisation are asked for. */
   quota?: Quota;
-  /** The label of the button opening it. */
   children: ReactNode;
 }
 

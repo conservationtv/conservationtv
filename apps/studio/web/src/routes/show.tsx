@@ -41,11 +41,6 @@ import { showListQueryOptions, type ListedShow } from '@/queries/shows';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Show · conservation.tv studio' }];
 
-/**
- * One show: what is on screen, on its stage, with its controls beside it (its layout, its lineup and their sound, its
- * takeover); its name; and the outputs following it, each opening its own page, where how it goes out is. Everyone
- * reads and operates it; administrators rename and delete it.
- */
 const ShowRoute: FC<Route.ComponentProps> = ({ params }) => {
   return (
     <Page className="max-w-6xl gap-6">
@@ -65,7 +60,6 @@ interface ShowViewProps {
   showId: string;
 }
 
-/** The show, from the organisation's list, read from the cache that the shows page shares. */
 const ShowView: FC<ShowViewProps> = ({ showId }) => {
   const administrator = useIsAdministrator();
   const organisationId = useOrganisationId();
@@ -96,7 +90,6 @@ const ShowView: FC<ShowViewProps> = ({ showId }) => {
             <ShowLineup showId={show.id} />
           </ShowControlsSection>
           <ShowControlsSection>
-            {/* What the controls can go without: the live list failing to load leaves the rest running. */}
             <QuietBoundary>
               <Suspense fallback={null}>
                 <ShowLiveSources showId={show.id} />
@@ -144,7 +137,6 @@ interface ShowOutputsProps {
   show: ListedShow;
 }
 
-/** The outputs following the show, each opening its page; or, with none, where one is made to follow it. */
 const ShowOutputs: FC<ShowOutputsProps> = ({ show }) => {
   return (
     <Section>
@@ -188,7 +180,6 @@ const ShowOutputs: FC<ShowOutputsProps> = ({ show }) => {
   );
 };
 
-/** An ID that names no show of this organisation: deleted, or never one. */
 const ShowNotFound: FC = () => {
   return (
     <Empty className="border">

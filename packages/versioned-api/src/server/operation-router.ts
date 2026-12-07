@@ -92,7 +92,6 @@ export class OperationRouter implements Router<Entry> {
     this.router.add(method, path, entry);
   }
 
-  /** Validate identity and wire location once, when the operation is registered. */
   private register(description: OperationDescription, method: string, path: string, key: string): void {
     const identityData: Identity = IdentitySchema.parse(description);
     const { operationId, 'x-operation-version': version } = identityData;
@@ -122,7 +121,6 @@ export class OperationRouter implements Router<Entry> {
       if (!list.includes(owner)) list.push(owner);
       candidates.set(owner.operationId, list);
     }
-    // Fresh wrappers per match; concurrent requests never share selection state.
     const handlers = result[0].map(([entry, params]): [Entry, Params] => {
       const [handler, route] = entry;
       const owner = this.owners.get(route);
@@ -130,7 +128,6 @@ export class OperationRouter implements Router<Entry> {
       const versions = candidates.get(owner.operationId)!;
       const latest = versions.reduce((a, b) => ((a.version ?? 0) > (b.version ?? 0) ? a : b));
       const guarded: H = (c, next) => {
-        // CORS preflight middleware terminates before reaching operation guards.
         const requested = c.req.header(OPERATION_VERSION_HEADER);
         const selected =
           requested === undefined
@@ -146,13 +143,11 @@ export class OperationRouter implements Router<Entry> {
         if (selected !== owner) return next();
         const { aroundOperation } = this.options;
         if (route !== owner.routes[0] || !aroundOperation) return handler(c, next);
-        // The parameters as this route matched them, decoded, while it is the route being dispatched.
         const params = c.req.param();
         return aroundOperation(c, { operation: owner, params }, async () => handler(c, next));
       };
       return [[guarded, route], params];
     });
-    // Preserve TrieRouter parameter maps alongside the guarded handlers.
     return [handlers];
   }
 }

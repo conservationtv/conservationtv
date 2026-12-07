@@ -3,7 +3,6 @@ import { config, services, type Variables } from './config.ts';
 
 type Clients = ReturnType<typeof services>;
 
-/** The runner's variables and the clients built from them. */
 export interface Environment extends Clients {
   variables: Variables;
 }

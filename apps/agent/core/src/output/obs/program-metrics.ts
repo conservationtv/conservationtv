@@ -17,65 +17,36 @@ import {
 import { PROGRAM_PATH, type ProgramDestination } from './program.ts';
 import type { ObsReading } from './watchdog.ts';
 
-// The program's reports, from the output agent: every few seconds, a read of the program MediaMTX's metrics page
-// (as the gateway MediaMTX's is read, mediamtx/metrics-page.ts) and the watchdog's latest read of obs-websocket
-// (watchdog.ts); every interval, each subject's samples summarised (least, greatest, mean and last) and submitted
-// (reporting/sampler.ts):
-//
-//   program:<showId>       `show/program`: whether it is ready, what it receives, and whether it plays the offline
-//                          segment because OBS isn't publishing to it; and OBS's frame rate, skipped frames, and its
-//                          stream's congestion and reconnecting (`GetStats`, `GetStreamStatus`).
-//   forward:<forwardId>    what each forward destination of `show/program` is sent, and whether it is forwarding. The
-//                          destinations are told apart by their place in the path's `forward` list (`pos`), which the
-//                          program MediaMTX says the subject of (`destinations`, program.ts).
-//   preview:<previewId>    a preview pushed by RTMP is a forward destination too, reported as one. A preview published
-//                          by MoQ is its CLI's RTMP read of the preview's own path: what it reads, and whether it does.
-//   recorder:<recorderId>  whether OBS records, and how big the recording is so far (`GetRecordStatus`).
-//
-// A read that fails samples nothing: a gap, not zeroes. Rates need two reads, so the first after a start has none.
-
-/**
- * How often the program MediaMTX and OBS are read: a few times a report (`REPORT_INTERVAL_MS`). The watchdog reads OBS
- * every 5 seconds too.
- */
 const SAMPLE_INTERVAL_MS = 5_000;
 
-/** What the program's reports are about: the program's subject, and the recorder's while there is one. */
 export interface ProgramSubjects {
   program: string;
   recorder: string | undefined;
 }
 
-/** What the program metrics read: the program MediaMTX's metrics page, and what it publishes the program to. */
 export interface ProgramSource {
   readonly metricsUrl: string;
   /** Each of `show/program`'s forward destinations, by its place in the list (`pos` - 1). */
   destinations(): (ProgramDestination | undefined)[];
-  /** Each preview published by MoQ's subject, by the path its CLI reads. */
   moqPreviews(): Map<string, string>;
 }
 
-/** What reading the program adds to its sampler's status. */
 interface ProgramReads {
-  /** ISO 8601. */
   lastScrapedAt: string | null;
 }
 
 export type ProgramMetricsStatus = SamplerStatus & ProgramReads;
 
-/** The previous read of the program MediaMTX, and the seconds since it. */
 interface Since {
   previous: Read;
   seconds: number;
 }
 
-/** A forward destination in a read, and its ID there. */
 interface FoundForward {
   id: string;
   reading: ForwardReading;
 }
 
-/** The forward destination of `show/program` at `pos` (from 1) in a read, if it has one. */
 function forwardAt(read: Read, pos: number): FoundForward | undefined {
   // MediaMTX gives a destination a new ID whenever it starts afresh: its place in the list is what stays.
   for (const [id, reading] of read.forwards)
@@ -83,12 +54,10 @@ function forwardAt(read: Read, pos: number): FoundForward | undefined {
   return undefined;
 }
 
-/** Reads the program and OBS every few seconds, and submits each subject's summary to the studio API per interval. */
 export class ProgramMetrics {
   readonly status$: BehaviorSubject<ProgramMetricsStatus>;
   private readonly sampler: Sampler<ProgramReads>;
   private subjects: ProgramSubjects | undefined = undefined;
-  /** The last reads, for the rates the next ones move at. */
   private previous: Read | undefined = undefined;
   private previousObs: ObsReading | undefined = undefined;
 
@@ -111,7 +80,6 @@ export class ProgramMetrics {
     this.sampler.start({ sampleMs: SAMPLE_INTERVAL_MS, reportMs: REPORT_INTERVAL_MS });
   }
 
-  /** Stop reading, and drop what was not submitted. */
   stop(): void {
     this.subjects = undefined;
     this.previous = undefined;
@@ -129,7 +97,6 @@ export class ProgramMetrics {
     this.sampleObs(samples, subjects);
     const { read } = await readMetricsPage(this.source.metricsUrl);
     const previous = this.previous;
-    // Rates move between this read and the previous one, so there are none on the first.
     const seconds = previous === undefined ? 0 : (read.at - previous.at) / 1000;
     const since = previous === undefined || seconds <= 0 ? undefined : { previous, seconds };
     sampleProgram(samples, subjects.program, read, since);
@@ -164,7 +131,6 @@ export class ProgramMetrics {
     }
   }
 
-  /** OBS's latest reading, once: its frame rate, skipped frames, its stream's state, and its recording's. */
   private sampleObs(samples: IntervalSamples, subjects: ProgramSubjects): void {
     const reading = this.obs();
     if (reading === null || reading.at === this.previousObs?.at) return;
@@ -182,7 +148,6 @@ export class ProgramMetrics {
   }
 }
 
-/** `show/program`: ready, what it receives, and whether OBS publishes to it or the offline segment plays. */
 function sampleProgram(samples: IntervalSamples, subject: string, read: Read, since: Since | undefined): void {
   const reading = read.paths.get(PROGRAM_PATH);
   const ready = reading?.ready ?? 0;
@@ -194,7 +159,6 @@ function sampleProgram(samples: IntervalSamples, subject: string, read: Read, si
   addRate(values, reading.inboundBytes, before.inboundBytes, since.seconds, 8);
 }
 
-/** One forward destination, as `found` in the read, if it is, with what each destination was sent since the last. */
 function sampleDestination(
   samples: IntervalSamples,
   destination: ProgramDestination,
@@ -205,12 +169,10 @@ function sampleDestination(
   const metrics = kind === 'preview' ? previewMetrics : forwardMetrics;
   samples.add(subject, metrics.connected, found?.reading.state === 'forwarding' ? 1 : 0);
   if (rates === undefined) return;
-  // One missing from the read was sent nothing; one whose count went back gives no rate.
   const rate = found === undefined ? 0 : rates.get(found.id);
   if (rate !== undefined) samples.add(subject, metrics.egressBitrate, rate);
 }
 
-/** How many frames a second OBS skipped rendering and encoding between two readings. */
 function sampleSkipped(samples: IntervalSamples, subject: string, reading: ObsReading, previous: ObsReading): void {
   const seconds = (reading.at - previous.at) / 1000;
   if (seconds <= 0) return;

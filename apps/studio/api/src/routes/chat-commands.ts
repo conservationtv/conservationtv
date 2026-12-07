@@ -65,7 +65,6 @@ const CommandChangesSchema = z
   .refine(changes => Object.keys(changes).length > 0, 'Provide at least one field to change');
 export type CommandChanges = z.output<typeof CommandChangesSchema>;
 
-/** One use of a command, as the agent that heard it tells it. */
 export const TriggerSchema = z.strictObject({
   channelId: z.uuid().describe('The channel it was used in.'),
   messageId: z.string().min(1).max(120).describe("The chat message's ID on its platform, to answer it."),
@@ -80,46 +79,32 @@ export const TriggerSchema = z.strictObject({
 });
 export type Trigger = z.output<typeof TriggerSchema>;
 
-/** What came of carrying out a planned use, as the agent that carried it says. */
 export const SettlementSchema = z.strictObject({
   receipt: z.string().min(1).max(4096).describe('The `receipt` the use was planned with.'),
   result: CarryResultSchema
 });
 export type Settlement = z.output<typeof SettlementSchema>;
 
-/**
- * What a command did as the version 1 reads tell of it: a reply, or pointing a camera at a preset, which no command
- * does any more (the standard commands do it), so they tell only of replies.
- */
 type FirstAction = ReplyAction | FirstCameraPresetAction;
 
-/** Pointing a camera at one of its presets, as the version 1 reads describe it. */
 interface FirstCameraPresetAction {
   kind: 'cameraPreset';
   cameraId: string | null;
   preset: string | null;
 }
 
-/** A command, with what it does now. */
 interface Acting {
   action: ReplyAction;
 }
 
-/** A command, with what it does as the version 1 reads describe it. */
 interface FirstActing {
   action: FirstAction;
 }
 
-/** A command as the version 1 reads return it. */
 function asFirst<Command extends Acting>(command: Command): Omit<Command, 'action'> & FirstActing {
   return command;
 }
 
-// An organisation's own chat commands: members read them, administrators manage them. Each replies; the cameras, the
-// layout and the mix are the standard commands' (src/routes/standard-chat-commands.ts). Uses of either are told to
-// this API by the agent that heard them (src/routes/chat-uses.ts); `trigger` and `settle` here are how agents built
-// before the standard commands tell of an own command's, by its ID, and are decided the same way (src/chat/uses.ts).
-// Version 1 of `create` and `update`, which took camera commands, is retired.
 export default new Hono()
   .get(
     '/',

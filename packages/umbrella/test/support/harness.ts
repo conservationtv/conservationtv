@@ -5,10 +5,8 @@ import { afterAll, afterEach, beforeEach } from 'vitest';
 import { rlsMigration, withAuthorization } from '../../src/index.js';
 import { ddl, sharedRoles, tables } from './schema.js';
 
-/** The application's login role. The admin connection is the owner. */
 export const appRole = 'app';
 
-/** One migrated, seeded database per test file; each test runs against its own clone. */
 async function buildTemplate(): Promise<PGlite> {
   const pg = new PGlite();
   await pg.exec(await readFile(new URL('../../migrations/0000_authz.sql', import.meta.url), 'utf8'));

@@ -6,11 +6,6 @@ import { type Dial, type MoqClient, publisher, viewer } from './support/clients.
 import { type GatekeeperServer, type GrantV2, startGatekeeper } from './support/gatekeeper.ts';
 import { type StartedMoqCluster, startMoqCluster } from './support/relays.ts';
 
-// Three real relays, clustered as fleet deploys them, with real MoQ clients (the moq CLI) publishing and viewing
-// through them. Each relay is given a small capacity, so a handful of sessions reach its budgets deterministically:
-// with the default weights a publisher is 4000 kbit/s and a viewer 1500, and each relay's soft budget is 7000 and its
-// hard budget 9000. Relays revalidate every 2 seconds and are taken as silent after 6 without a word.
-
 const LONDON = { latitude: 51.5, longitude: -0.1 };
 const AMSTERDAM = { latitude: 52.4, longitude: 4.9 };
 const NEW_YORK = { latitude: 40.7, longitude: -74 };
@@ -54,7 +49,6 @@ interface Ask {
   location: typeof LONDON;
 }
 
-/** A credential for `path` in the organisation `org-a`, placed by gatekeeper. */
 async function credential(path: string, ask: Ask) {
   const grant: GrantV2 = {
     subject: 'app:cluster-test',
@@ -68,27 +62,23 @@ async function credential(path: string, ask: Ask) {
   return moq;
 }
 
-/** Dial `node` (the credential's own relay by default) with the credential. */
 const dial = (moq: Awaited<ReturnType<typeof credential>>, node = moq.node): Dial => ({
   node,
   root: moq.root,
   token: moq.token
 });
 
-/** Start a client, stopped after the test. */
 function started(each: MoqClient): MoqClient {
   clients.push(each);
   return each;
 }
 
-/** The ledger's live sessions, as the consumer reads them. */
 async function liveSessions() {
   const result = await client.sessions.list.v1({});
   if (result instanceof Error) throw result;
   return result.sessions.filter(session => session.live);
 }
 
-/** Wait until the ledger holds a live session of `kind` for the root on the node. */
 async function admitted(root: string, node: string, kind: string) {
   await expect
     .poll(
@@ -101,7 +91,6 @@ async function admitted(root: string, node: string, kind: string) {
     .toBe(true);
 }
 
-/** Each relay's state as the admin API reports it. */
 async function relayState(node: string) {
   const result = await client.admin.relays.list.v1();
   if (result instanceof Error) throw result;
@@ -110,7 +99,6 @@ async function relayState(node: string) {
 
 const docker = promisify(execFile);
 
-/** How many times gatekeeper refused a session of `root` at a relay's connect (or another event's) callout. */
 function refusals(root: string, event = 'connect'): number {
   return gatekeeper.callouts.filter(callout => {
     const request = JSON.parse(callout.body);
@@ -118,7 +106,6 @@ function refusals(root: string, event = 'connect'): number {
   }).length;
 }
 
-/** Whether a client is still running a few seconds on. */
 async function stillRunning(each: MoqClient): Promise<boolean> {
   const running = new Promise(resolve => setTimeout(() => resolve('running'), 3_000));
   return (await Promise.race([each.exited, running])) === 'running';
@@ -131,13 +118,11 @@ describe('placement across a real cluster', () => {
     started(publisher(cluster, dial(camera)));
     await admitted(camera.root, 'moq-a', 'publisher');
 
-    // A viewer in New York of the London camera joins it on moq-a: 4000 + 1500 is within its soft budget.
     const watching = await credential('org-a/camera', { location: NEW_YORK });
     expect(watching.node).toBe('moq-a');
     started(viewer(cluster, dial(watching)));
     await admitted(watching.root, 'moq-a', 'viewer');
 
-    // Another London camera would take moq-a to 9500: it goes to Amsterdam, and the next to New York.
     const second = await credential('org-a/second', { publish: true, location: LONDON });
     expect(second.node).toBe('moq-b');
     started(publisher(cluster, dial(second)));
@@ -155,10 +140,8 @@ describe('placement across a real cluster', () => {
     ];
     await admitted(first.root, 'moq-a', 'publisher');
     await admitted(second.root, 'moq-a', 'publisher');
-    // moq-a carries 8000: a third publisher dialing it, wherever it was placed, would take it to 12000.
     const third = await credential('org-a/three', { publish: true, location: LONDON });
     started(publisher(cluster, dial(third, 'moq-a')));
-    // The client keeps redialing; every attempt is refused at the relay's connect callout.
     await expect.poll(() => refusals(third.root), { timeout: 30_000, interval: 250 }).toBeGreaterThan(0);
     expect((await liveSessions()).filter(session => session.node === 'moq-a').map(session => session.path)).toEqual(
       expect.arrayContaining([`/${first.root}`, `/${second.root}`])
@@ -179,7 +162,6 @@ describe('placement across a real cluster', () => {
     } finally {
       await docker('docker', ['unpause', relayA.getId()]);
     }
-    // Its revalidations (its peers' sessions and its clients') resume, and it is placed on again.
     await expect.poll(() => relayState('moq-a'), { timeout: 30_000, interval: 500 }).toBe('ok');
     expect((await credential('org-a/last', { location: LONDON })).node).toBe('moq-a');
   });
@@ -219,14 +201,12 @@ describe('tenant records and quotas across a real cluster', () => {
     await admitted(newer.root, 'moq-b', 'publisher');
     const set = await client.quotas.set.v1({ organisation: 'org-a', max_sessions: 1, max_monthly_bytes: null });
     if (set instanceof Error) throw set;
-    // The relay asks again within 2 seconds and closes the session gatekeeper refuses; the client sees it end.
     await expect
       .poll(async () => (await liveSessions()).map(session => session.path), { timeout: 30_000, interval: 500 })
       .toEqual([`/${older.root}`]);
     // It was refused at a revalidation, which the relay answers by closing it; the older one is untouched.
     expect(refusals(newer.root, 'revalidate')).toBeGreaterThan(0);
     expect(await stillRunning(olderClient)).toBe(true);
-    // And no new credential carrying media is issued for it until the quota allows.
     await expect(credential('org-a/third', { publish: true, location: LONDON })).rejects.toMatchObject({
       code: 'quota_exceeded'
     });

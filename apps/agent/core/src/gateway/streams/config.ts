@@ -38,7 +38,6 @@ export const MoqPublisherSchema = z
     path: z.string(),
     /** The relay URL to dial, with the exposure's path and token, in place of the `connect` ask it came from. */
     connect: z.url(),
-    /** The broadcast under it, which readers watch. */
     broadcast: z.string().min(1)
   })
   .strict();
@@ -61,7 +60,6 @@ export const MediamtxForwardSchema = z
   .strict();
 export type MediamtxForward = z.output<typeof MediamtxForwardSchema>;
 
-/** The exposures MediaMTX publishes, and the moq CLI, installed, that they run. */
 export interface MoqPublishing {
   moq: string;
   publishers: MoqPublisher[];
@@ -77,10 +75,6 @@ export interface MediamtxServing {
   publishing?: MoqPublishing;
   /** The exposures it pushes to gateways by URL; none when it is left out. */
   forwards?: MediamtxForward[];
-  /**
-   * The hook every pushed path runs while it is published, telling the agent so (pushed.ts), the same for as long as
-   * the agent runs; absent, they run none.
-   */
   available?: string;
   /** The certificate it serves TLS with (tls.ts); absent, it serves everything in the clear. */
   tls?: TlsFiles;
@@ -88,7 +82,6 @@ export interface MediamtxServing {
 
 export const mediamtxConfig = pipeline(common, server, paths, publishers, forwards, auth, tls);
 
-/** The config file's text. Throws if the config is unfit to serve, naming what made it so. */
 export function renderConfig(params: MediamtxListening & MediamtxServing): Promise<string> {
   return renderYaml(mediamtxConfig, params);
 }

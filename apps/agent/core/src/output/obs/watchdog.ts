@@ -29,7 +29,6 @@ const INTERVAL_MS = 5000;
 /** Whether OBS is streaming, as last checked: null before it first answers. */
 export type StreamingState = 'streaming' | 'reconnecting' | 'starting' | null;
 
-/** Whether OBS is recording for the recorder, as last checked. */
 export type RecordingState = 'recording' | 'starting' | 'stopping';
 
 /** The OBS scene the show is on now, if the show has said: what the empty starting scene is replaced with. */
@@ -41,7 +40,6 @@ export interface RecordingTarget {
   directory: string;
 }
 
-/** What one check read of OBS, at a time: its stats, its stream's status, and its recording's with a recorder. */
 export interface ObsReading {
   at: number;
   stats: OBSResponseTypes['GetStats'];
@@ -49,7 +47,6 @@ export interface ObsReading {
   record: OBSResponseTypes['GetRecordStatus'] | undefined;
 }
 
-/** Checks OBS at `url` every few seconds, starting its stream whenever it is stopped and taking it off the empty scene. */
 export class StreamingWatchdog {
   readonly state$ = new BehaviorSubject<StreamingState>(null);
   /** Whether OBS records for the recorder, while there is one. */
@@ -61,7 +58,6 @@ export class StreamingWatchdog {
   private timer: ReturnType<typeof setInterval> | undefined = undefined;
   private checking = false;
   private recording: RecordingTarget | undefined = undefined;
-  /** Whether a recording the watchdog was keeping going is to be stopped, its recorder gone. */
   private stopRecording = false;
 
   constructor(
@@ -90,10 +86,6 @@ export class StreamingWatchdog {
     if (target === undefined) this.recording$.next(null);
   }
 
-  /**
-   * One check: connect if need be, start the stream if it is stopped, keep the recording as the recorder says, keep
-   * what was read, then put the show's scene on program.
-   */
   private async check(): Promise<void> {
     if (this.checking) return;
     this.checking = true;
@@ -103,20 +95,17 @@ export class StreamingWatchdog {
         this.connected = true;
       }
       const stream = await this.keepStreaming();
-      // A recording that can't be kept (a full disk, say) is no reason to stop reading OBS or restoring its scene.
       const record = await this.keepRecording().catch(logRecordingFailure);
       const stats = await this.obs.call('GetStats');
       this.reading$.next({ at: Date.now(), stats, stream, record });
       await this.restoreProgram();
     } catch (error) {
-      // OBS is starting, or gone, or the show's scene isn't made yet: the next check tries again.
       logger.debug('Could not check OBS: {error}', { error });
     } finally {
       this.checking = false;
     }
   }
 
-  /** Moves program from the empty starting scene to the show's, once the show has one. */
   private async restoreProgram(): Promise<void> {
     const scene = this.programScene();
     if (scene === undefined) return;
@@ -126,7 +115,6 @@ export class StreamingWatchdog {
     await this.obs.call('SetCurrentProgramScene', { sceneName: scene });
   }
 
-  /** Starts the stream if it is neither active nor reconnecting. The stream's status, as read before. */
   private async keepStreaming(): Promise<OBSResponseTypes['GetStreamStatus']> {
     const status = await this.obs.call('GetStreamStatus');
     if (status.outputActive) {
@@ -173,7 +161,6 @@ export class StreamingWatchdog {
     return status;
   }
 
-  /** Stops the recording the watchdog kept going, if OBS is still making it. */
   private async stopKept(): Promise<void> {
     const status = await this.obs.call('GetRecordStatus');
     if (status.outputActive) {
@@ -194,7 +181,6 @@ export class StreamingWatchdog {
   }
 }
 
-/** Logs the recording failing to be kept, for a promise's `catch`: the next check tries again. */
 function logRecordingFailure(error: Error): undefined {
   logger.error('Could not keep OBS recording: {error}', { error });
   return undefined;

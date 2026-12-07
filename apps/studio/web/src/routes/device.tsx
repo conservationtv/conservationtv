@@ -21,16 +21,8 @@ interface DecisionMeta {
   decision: DeviceDecision;
 }
 
-/**
- * The device-flow approval page the API points CLIs at (`/device?user_code=…`). Signing in here is the same sign-in
- * as everywhere else; approving binds the device's pending code to this account.
- */
 export const meta: Route.MetaFunction = () => [{ title: 'Connect a device · conservation.tv studio' }];
 
-/**
- * One card for the whole page: signing in slides on to the approval form, which slides on to the outcome. Signed out
- * is fine here: the page offers sign-in itself, then the approval form.
- */
 const DeviceRoute: FC = () => {
   const { data: session } = useSuspenseQuery(sessionQueryOptions());
   return (

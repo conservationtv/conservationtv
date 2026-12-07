@@ -19,7 +19,6 @@ import {
 
 export const operationRouter = new OperationRouter();
 
-/** The admin UI's page, which its client-side router takes from there. */
 const ADMIN_INDEX = '/admin/index.html';
 
 /**

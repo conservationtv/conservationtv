@@ -24,7 +24,6 @@ export class HttpError extends Error {
   readonly body: ResponseBody;
 
   constructor(response: Response, body: ResponseBody) {
-    // Prefer the server's description, then its code, then a plain-text body, then the bare status.
     const parsed = ErrorBodySchema.safeParse(body);
     const described: ErrorBody | undefined = parsed.data;
     super(described?.error_description ?? described?.error ?? message(body) ?? `HTTP ${response.status}`);

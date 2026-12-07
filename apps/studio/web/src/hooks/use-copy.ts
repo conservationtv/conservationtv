@@ -1,6 +1,5 @@
 import { useState } from 'react';
 
-/** How long a button says "Copied" after copying. */
 const COPIED_MS = 1_600;
 
 /** Copies text, and says so for a moment: `copied` is true until it has been shown long enough. */

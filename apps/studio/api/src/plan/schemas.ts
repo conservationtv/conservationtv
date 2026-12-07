@@ -3,10 +3,6 @@ import { ProtocolSchema } from '@conservationtv/protocols';
 import { DecisionSchema } from '@conservationtv/rules';
 import { z } from 'zod';
 
-// The plan as it is read (src/plan/plan.ts): the shapes `organisations.plan.get` answers with, and so the types the
-// planner makes. Flat on purpose: every part of a leg is a kind and the ID it is about, so a client draws any of them
-// the same way.
-
 export const SignalRefSchema = z
   .object({
     kind: z.enum(['stream', 'programme']).describe("A stream, or an output's programme."),
@@ -91,7 +87,6 @@ export const ObservationSchema = z
   .describe(
     'How a delivery at a gateway is watched: by the agent that runs it, from stats its relays publish, from a stats page an agent polls, or by nothing.'
   );
-/** How a delivery at a gateway is watched. */
 export type Observation = z.output<typeof ObservationSchema>;
 
 export const ObserverSchema = z
@@ -104,7 +99,6 @@ export const ObserverSchema = z
     agentId: z.string().nullable().describe('The agent that reports on it: null while none does.')
   })
   .meta({ id: 'PlanObserver' });
-/** Who reports whether a delivery is arriving, and by what means. */
 export type Observer = z.output<typeof ObserverSchema>;
 
 export const LegSchema = z
@@ -136,7 +130,6 @@ export const LegSchema = z
       )
   })
   .meta({ id: 'PlanLeg' });
-/** One movement of a signal into a delivery. */
 export type Leg = z.output<typeof LegSchema>;
 
 export const PlanGatewaySchema = z
@@ -166,7 +159,6 @@ export const PlanGatewaySchema = z
       )
   })
   .meta({ id: 'PlanGateway' });
-/** A gateway as the plan reads it: what it is, said once, whatever kind it is. */
 export type PlanGateway = z.output<typeof PlanGatewaySchema>;
 
 export const ReaderSchema = z
@@ -195,7 +187,6 @@ export const RouteSchema = z
       )
   })
   .meta({ id: 'PlanRoute' });
-/** How one reader reads one stream, or why it cannot. */
 export type Route = z.output<typeof RouteSchema>;
 
 export { DutySourceSchema, type DutySource };
@@ -204,7 +195,6 @@ export const DutySchema = CarriedDutySchema.extend({
   accepts: z.array(ProtocolSchema).describe('For a delivery it sends: the protocols that gateway is published to by.'),
   decisions: z.array(DecisionSchema).describe('The rules that decided the duty, each with what it gave.')
 }).meta({ id: 'PlanDuty' });
-/** One thing an agent does for a stream's delivery (`@conservationtv/duties`), with what decided it. */
 export type Duty = z.output<typeof DutySchema>;
 
 export const WatchSchema = z
@@ -214,7 +204,6 @@ export const WatchSchema = z
     means: z.enum(['hostAgent', 'stats', 'statsPage']).describe('How it watches the delivery.')
   })
   .meta({ id: 'PlanWatch' });
-/** A delivery an agent reports on. */
 export type Watch = z.output<typeof WatchSchema>;
 
 export const AgentPlanSchema = z
@@ -231,7 +220,6 @@ export const AgentPlanSchema = z
     watches: z.array(WatchSchema).describe('The deliveries it reports on.')
   })
   .meta({ id: 'PlanAgent' });
-/** An agent's part of the plan, in the plan's own words: nothing here names what the agent runs to do it. */
 export type AgentPlan = z.output<typeof AgentPlanSchema>;
 
 export const PlanSchema = z
@@ -259,7 +247,6 @@ export const ProposedDeliverySchema = z
     pinnedDeviceId: z.string().nullable().describe('The device pinned to carry it: null for one the plan chooses.')
   })
   .meta({ id: 'PlanProposedDelivery' });
-/** A delivery a stream would be made with. */
 export type ProposedDelivery = z.output<typeof ProposedDeliverySchema>;
 
 export const RefusalSchema = z

@@ -20,14 +20,6 @@ import type { Settings } from '../topology/settings.ts';
 import { unchanged } from '../topology/transaction.ts';
 import { organisationScope } from './organisations.ts';
 
-// An organisation's outputs (src/db/schemas/outputs.ts), each with its device, forwards, previews and recorders, in the
-// principal's request session: members read them, administrators manage them. The database's composite foreign keys
-// keep every reference inside one organisation; a preview's gateway, which may be built in, is checked after each
-// write (src/topology/exposures.ts), as an exposure's is. Which output a device runs, and what it plans, is read by
-// trusted code, as a device principal cannot read the topology. Each output's device is granted `channelBroadcaster`,
-// to read the stream keys of the channels it forwards to, for as long as it is one, and no longer (`syncBroadcasters`).
-
-/** An output's programme encoding: what OBS encodes it as. */
 export interface OutputEncoding {
   width: number;
   height: number;
@@ -65,7 +57,6 @@ export interface OutputRecorderChanges {
   params?: Settings;
 }
 
-/** An output, as its agent reports about it. */
 export interface ReportingOutput {
   outputId: string;
   organisationId: string;
@@ -79,7 +70,6 @@ export interface ReportedControl {
   inputUrl: string;
 }
 
-/** An output's own columns, as every read and write returns them. */
 const OUTPUT_COLUMNS = {
   id: true,
   name: true,
@@ -94,7 +84,6 @@ const OUTPUT_COLUMNS = {
   createdAt: true
 } as const;
 
-/** An output's hops, as its reads return them. */
 const OUTPUT_HOPS = {
   device: { columns: { deviceId: true, createdAt: true } },
   forwards: { columns: { id: true, channelId: true, enabled: true, createdAt: true }, orderBy: { id: 'asc' } },
@@ -103,7 +92,6 @@ const OUTPUT_HOPS = {
   recorders: { columns: { id: true, kind: true, params: true, createdAt: true }, orderBy: { id: 'asc' } }
 } as const;
 
-/** An output's own columns, as a write returns them. */
 const OUTPUT_RETURNING = {
   id: outputs.id,
   name: outputs.name,
@@ -118,12 +106,10 @@ const OUTPUT_RETURNING = {
   createdAt: outputs.createdAt
 };
 
-/** What an output is read with from the versions that set its input gateway, which earlier versions leave out. */
 interface InputGatewayed {
   inputGatewayId: string | null;
 }
 
-/** What an output is read with from the versions that list the channels whose chat controls it. */
 interface ControlChannelled {
   controlChannels?: unknown[];
 }
@@ -151,7 +137,6 @@ export function listOutputs(organisationId: string) {
   });
 }
 
-/** The output, with its device and its forwards, previews and recorders, if it is visible. */
 export function getOutputWithTopology(organisationId: string, outputId: string) {
   const db = useDB();
   return db.query.outputs.findFirst({
@@ -224,7 +209,6 @@ export async function deleteOutput(organisationId: string, outputId: string) {
   if (deleted.length === 0) throw await unchanged(outputs.id, outputId);
 }
 
-/** The output's device, if it has one and it is visible. */
 export async function getOutputDevice(organisationId: string, outputId: string) {
   const db = useDB();
   const [row] = await db
@@ -234,10 +218,6 @@ export async function getOutputDevice(organisationId: string, outputId: string) 
   return row;
 }
 
-/**
- * Run the output on the agent, in place of any other: the output and the agent must be the organisation's
- * (`invalid_reference`), and the agent the device of no other output (`conflict`).
- */
 export async function setOutputDevice(organisationId: string, outputId: string, deviceId: string) {
   const db = useDB();
   const [row] = await db
@@ -262,7 +242,6 @@ export async function deleteOutputDevice(organisationId: string, outputId: strin
   if (deleted.length === 0) throw await unchanged(outputDevices.outputId, outputId);
 }
 
-/** Forward the output to one of the organisation's channels (`invalid_reference` otherwise), once (`conflict`). */
 export async function createOutputForward(organisationId: string, outputId: string, payload: NewOutputForward) {
   const db = useDB();
   const [row] = await db
@@ -310,7 +289,6 @@ export async function deleteOutputControlChannel(organisationId: string, outputI
     )
     .returning({ channelId: outputControlChannels.channelId });
   if (deleted.length > 0) return;
-  // Visible but not deleted: the principal may not; otherwise it is not there for them.
   const [visible] = await db
     .select({ channelId: outputControlChannels.channelId })
     .from(outputControlChannels)
@@ -392,7 +370,6 @@ export async function deleteOutputPreview(organisationId: string, outputId: stri
   if (deleted.length === 0) throw await unchanged(outputPreviews.id, previewId);
 }
 
-/** Record the output, one recorder of each kind (`conflict`). */
 export async function createOutputRecorder(organisationId: string, outputId: string, payload: NewOutputRecorder) {
   const db = useDB();
   const [row] = await db
@@ -455,10 +432,6 @@ export async function deleteOutputRecorder(organisationId: string, outputId: str
   if (deleted.length === 0) throw await unchanged(outputRecorders.id, recorderId);
 }
 
-/**
- * How to drive the output's OBS from outside, as the agent it runs on now last reported it: none before that agent
- * has, or for anyone but an administrator.
- */
 export async function getOutputControl(organisationId: string, outputId: string) {
   const db = useDB();
   const [row] = await db

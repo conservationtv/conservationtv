@@ -7,7 +7,6 @@ import { ApiFailure } from '../errors.ts';
 
 const API = 'https://api.cloudflare.com/client/v4';
 
-/** How long a record is cached, in seconds: short, so a gateway that moves to another agent is found again soon. */
 const TTL_SECONDS = 60;
 
 export type RecordType = 'A' | 'AAAA' | 'TXT';
@@ -17,7 +16,6 @@ export interface DnsZone {
   token: string;
 }
 
-/** A record as it is written. */
 interface RecordInput {
   type: RecordType;
   name: string;
@@ -26,11 +24,9 @@ interface RecordInput {
   proxied: boolean;
 }
 
-/** A record as Cloudflare returns it. */
 const DnsRecordSchema = z.object({ id: z.string(), type: z.string(), name: z.string(), content: z.string() });
 type DnsRecord = z.output<typeof DnsRecordSchema>;
 
-/** What every response is wrapped in. */
 const EnvelopeSchema = z.object({
   success: z.boolean(),
   errors: z.array(z.object({ code: z.number(), message: z.string() })).default([]),
@@ -38,7 +34,6 @@ const EnvelopeSchema = z.object({
 });
 type Envelope = z.output<typeof EnvelopeSchema>;
 
-/** One call to the zone's records, its result as `schema`; `gateway_unavailable` with what Cloudflare said when it refuses. */
 async function call<Schema extends z.ZodType>(
   zone: DnsZone,
   method: string,
@@ -61,7 +56,6 @@ async function call<Schema extends z.ZodType>(
   throw new ApiFailure('gateway_unavailable', { cause: `Cloudflare DNS refused ${method} ${path}: ${reasons}` });
 }
 
-/** The zone's records of the type at the name. */
 function list(zone: DnsZone, type: RecordType, name: string): Promise<DnsRecord[]> {
   const query = new URLSearchParams({ type, name: name.toLowerCase() });
   return call(zone, 'GET', `?${query}`, z.array(DnsRecordSchema));
@@ -77,7 +71,6 @@ export async function upsertRecord(zone: DnsZone, type: RecordType, name: string
     return;
   }
   if (first.content !== content) await call(zone, 'PUT', `/${first.id}`, DnsRecordSchema, record);
-  // Only one record of the type should be at the name, so any others are leftovers.
   for (const extra of rest) await call(zone, 'DELETE', `/${extra.id}`, z.unknown());
 }
 

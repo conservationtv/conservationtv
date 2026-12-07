@@ -2,27 +2,16 @@ import type { BroadcastState } from '@conservationtv/shows';
 import { AssetManifestSchema, FramesJsonSchema, type AssetManifest, type Serve } from '@strangecyan/vignette';
 import type { StaticAssets } from '../env/config.ts';
 
-/**
- * What a broadcast is composed from: its state, the show's bundle as served (see `ShowBundle`), and where what targets
- * fetch for it is served. Not all it depends on: the composition's code does too, which is why its object composes
- * afresh on every sync rather than comparing these (src/shows/host.tsx).
- */
 export interface Presentation extends ShowBundle {
   state: BroadcastState;
   serve: Serve;
 }
 
-/**
- * The show's bundle, as this API serves it from its static assets: its assets (the fonts), and the build of its frame page's code,
- * which vignette stamps on every frame source so an open frame page reloads when it changes. No build for a show
- * without frames.
- */
 export interface ShowBundle {
   assets: AssetManifest;
   frameBuild?: string;
 }
 
-/** A show, as request handling reaches it: its object (src/shows/host.tsx), by RPC. */
 export interface Broadcast {
   /**
    * Look again: read the show and its streams from the database, compose it, and send what changed to everyone
@@ -37,7 +26,6 @@ export interface Broadcast {
   fetch(request: Request): Promise<Response>;
 }
 
-/** Every show's object, by the show's ID. */
 export interface Broadcasts {
   get(showId: string): Broadcast;
 }
@@ -78,7 +66,6 @@ export async function broadcastBundle(assets: StaticAssets, apiUrl: string): Pro
   return build === undefined ? { assets: manifest } : { assets: manifest, frameBuild: build };
 }
 
-/** One of the bundle's files from the static assets: `undefined` if there is none. Throws for any other failure. */
 async function bundleFile(assets: StaticAssets, apiUrl: string, name: string): Promise<Response | undefined> {
   const url = new URL(name, new URL(SHOW_BUNDLE_PATH, apiUrl));
   const response = await assets.fetch(new Request(url));

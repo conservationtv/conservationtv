@@ -8,9 +8,6 @@ import type { AgentEnv } from '../app.ts';
 import { eventStream } from '../event-stream.ts';
 import { invalidRequest } from '../openapi.ts';
 
-// The agent's own log lines, as it keeps them in memory (reporting/log-tail.ts): read at once, or followed as they are
-// logged. Any peer the agent serves may read them, as it may read the agent's runtimes.
-
 const LogsQuerySchema = z.object({
   run: z.string().optional().describe('The run `after` is a sequence number of, as the last answer named it.'),
   after: z.coerce
@@ -24,7 +21,6 @@ const LogsQuerySchema = z.object({
 });
 type LogsQuery = z.output<typeof LogsQuerySchema>;
 
-/** Where the query says its reader has got to, if it says both the run and the line. */
 function positionOf({ run, after }: LogsQuery): LogPosition | undefined {
   if (run === undefined || after === undefined) return undefined;
   return { run, sequence: after };

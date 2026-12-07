@@ -4,14 +4,9 @@ import { Tabs } from '@conservationtv/ui/components/tabs';
 
 import { PageTabsBar, PageTabsList, PageTabsTrigger } from '@/components/common/page-tabs';
 
-// Line tabs whose tabs are links: the route decides which one is current, and choosing one navigates. Each tab's
-// value is the path it links to, so the current tab is the one whose path is the settings page that's open: the route
-// matched just beneath the settings layout, which a dialog routed over that page (members' `invite`) doesn't change.
-
 export interface SettingsTabsProps {
   /** The layout route the tabs are rendered by, as its file is named: the page under it is the current tab. */
   layout?: string;
-  /** SettingsTab elements. */
   children: ReactNode;
 }
 
@@ -34,12 +29,10 @@ export const SettingsTabs: FC<SettingsTabsProps> = ({ layout: layoutId = 'routes
 };
 
 export interface SettingsTabProps {
-  /** Where the tab goes, relative to the route that renders it. */
   to: string;
   children: ReactNode;
 }
 
-/** One tab: a link to a settings page, current while that page is open. */
 export const SettingsTab: FC<SettingsTabProps> = ({ to, children }) => {
   const path = useResolvedPath(to);
   return (

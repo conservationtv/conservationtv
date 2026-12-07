@@ -54,7 +54,6 @@ function parseLines(body: string): Map<string, string> {
   return values;
 }
 
-/** The range between two of the camera's limits, when it has both and they are apart. */
 function rangeOf(limits: Map<string, string>, axis: string): Range | undefined {
   const min = Number(limits.get(`min${axis}`));
   const max = Number(limits.get(`max${axis}`));
@@ -62,7 +61,6 @@ function rangeOf(limits: Map<string, string>, axis: string): Range | undefined {
   return { min, max };
 }
 
-/** How far each axis the camera has travels: pan and tilt in degrees, zoom and focus in its own steps. */
 interface Limits {
   pan: Range | undefined;
   tilt: Range | undefined;
@@ -70,12 +68,10 @@ interface Limits {
   focus: Range | undefined;
 }
 
-/** A fraction of a range, as one of the camera's steps. */
 function toSteps(fraction: number, range: Range): number {
   return Math.round(range.min + fraction * (range.max - range.min));
 }
 
-/** One of the camera's steps, as a fraction of its range. */
 function toFraction(steps: number, range: Range): number {
   const fraction = (steps - range.min) / (range.max - range.min);
   return Math.min(1, Math.max(0, fraction));
@@ -86,12 +82,10 @@ function speed(velocity: number | undefined): number {
   return Math.round((velocity ?? 0) * FULL_SPEED);
 }
 
-/** The moves a camera with these limits takes. */
 function movesOf(limits: Limits): CameraMove[] {
   const turns = limits.pan !== undefined || limits.tilt !== undefined;
   if (!turns && limits.zoom === undefined) return [];
   const moves: CameraMove[] = ['absolute', 'relative', 'continuous'];
-  // Centring on a point of the picture needs both axes.
   if (limits.pan !== undefined && limits.tilt !== undefined) moves.push('point', 'region');
   return moves;
 }
@@ -143,7 +137,6 @@ export class AxisDriver implements CameraDriver {
 
   async moveTo(target: Omit<MoveTo, 'kind'>, signal: AbortSignal): Promise<void> {
     const limits = await this.readLimits(signal);
-    // Each axis the target names, in the camera's units: pan and tilt as they are, zoom and focus as its steps.
     const parameters = new URLSearchParams();
     if (target.pan !== undefined) parameters.set('pan', String(target.pan));
     if (target.tilt !== undefined) parameters.set('tilt', String(target.tilt));
@@ -174,7 +167,6 @@ export class AxisDriver implements CameraDriver {
   async moveToRegion(region: Omit<MoveToRegion, 'kind'>, signal: AbortSignal): Promise<void> {
     const x = Math.round((region.x + region.width / 2) * PICTURE.width);
     const y = Math.round((region.y + region.height / 2) * PICTURE.height);
-    // Zoom in by however much makes the region's longer side fill the picture, as a percentage.
     const zoom = Math.min(MAX_AREA_ZOOM, Math.round(100 / Math.max(region.width, region.height)));
     const parameters = pictureParameters();
     parameters.set('areazoom', `${x},${y},${zoom}`);
@@ -182,7 +174,6 @@ export class AxisDriver implements CameraDriver {
   }
 
   async drive(velocity: Omit<Drive, 'kind'>, signal: AbortSignal): Promise<void> {
-    // Only the axes named: one left out keeps doing what it was, such as zooming to where the slider sent it.
     const parameters = new URLSearchParams();
     if (velocity.pan !== undefined || velocity.tilt !== undefined)
       parameters.set('continuouspantiltmove', `${speed(velocity.pan)},${speed(velocity.tilt)}`);
@@ -193,8 +184,6 @@ export class AxisDriver implements CameraDriver {
 
   async stop(axes: readonly CameraAxis[], signal: AbortSignal): Promise<void> {
     const limits = await this.readLimits(signal);
-    // Only the axes asked for that the camera has: it refuses a request naming one it doesn't, without stopping the
-    // others.
     const has = (axis: CameraAxis) => axes.includes(axis) && limits[axis] !== undefined;
     const parameters = new URLSearchParams();
     if (has('pan') || has('tilt')) parameters.set('continuouspantiltmove', '0,0');
@@ -254,7 +243,6 @@ export class AxisDriver implements CameraDriver {
     return this.call(PARAM_PATH, new URLSearchParams({ action: 'list', group }), signal);
   }
 
-  /** One request to the camera's web server, under the path it is registered at, to the lines it answers with. */
   private async call(path: string, parameters: URLSearchParams, signal: AbortSignal): Promise<Map<string, string>> {
     const url = new URL(`${this.base.pathname.replace(/\/+$/u, '')}${path}`, this.base);
     url.search = parameters.toString();
@@ -269,7 +257,6 @@ export class AxisDriver implements CameraDriver {
   }
 }
 
-/** The camera answered, and refused what it was asked. */
 class Refused extends CameraFailure {
   constructor(status: number, detail: string) {
     super(`The camera refused: HTTP ${status} ${detail.trim().slice(0, 200)}`.trim());
@@ -277,18 +264,15 @@ class Refused extends CameraFailure {
   }
 }
 
-/** The axis's range, for a command that needs it. */
 function required(range: Range | undefined, axis: string): Range {
   if (range === undefined) throw new UnsupportedCommand(axis);
   return range;
 }
 
-/** The picture `center` and `areazoom` coordinates are in. */
 function pictureParameters(): URLSearchParams {
   return new URLSearchParams({ imagewidth: String(PICTURE.width), imageheight: String(PICTURE.height) });
 }
 
-/** What `query=position` reported, in the contract's units, on the axes the camera has. */
 function positionOf(reported: Map<string, string>, limits: Limits): CameraPosition {
   const position: CameraPosition = {};
   const pan = Number(reported.get('pan'));

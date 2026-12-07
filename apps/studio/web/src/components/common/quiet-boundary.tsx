@@ -1,7 +1,6 @@
 import { Component, type FC, type ReactNode } from 'react';
 import { useQueryErrorResetBoundary } from '@tanstack/react-query';
 
-/** How long a quiet part stays away after its first read fails, before it reads again. */
 const RETRY_MS = 10_000;
 
 export interface QuietBoundaryProps {
@@ -39,7 +38,6 @@ class QuietCatch extends Component<QuietCatchProps, QuietCatchState> {
   override componentDidCatch() {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
-      // The failed queries are cleared to read again as the part renders, rather than throwing their error at once.
       this.props.onRetry();
       this.setState({ failed: false });
     }, RETRY_MS);

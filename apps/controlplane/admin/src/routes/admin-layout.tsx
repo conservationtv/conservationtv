@@ -9,10 +9,6 @@ import { useSidebar } from '@conservationtv/ui/hooks/use-sidebar';
 
 import { AdminIdentity, AdminSidebar } from '@/components/admin-sidebar';
 
-/**
- * Every admin page: the sidebar beside it, in a pane framed on the canvas as the studio's are. On a phone the sidebar is
- * a sheet instead, slid out from a bar above the page that also says who is signed in.
- */
 const AdminLayout: FC = () => {
   return (
     <div className="flex h-dvh overflow-hidden bg-linear-to-b from-custom-canvas-top to-custom-canvas-bottom md:p-1.5">
@@ -24,7 +20,6 @@ const AdminLayout: FC = () => {
           <AdminBar />
           <AdminSidebar />
           <ScrollArea role="region" aria-label="Page content" className="min-h-0 min-w-0 flex-1 overflow-hidden">
-            {/* The sidebar stays while a page's queries load. */}
             <Suspense fallback={<Spinner className="m-10 size-5 text-muted-foreground" />}>
               <Outlet />
             </Suspense>
@@ -37,7 +32,6 @@ const AdminLayout: FC = () => {
 
 export default AdminLayout;
 
-/** The bar across the top of a phone's screen, where the sidebar doesn't fit: it slides the sidebar out. */
 const AdminBar: FC = () => {
   const sidebar = useSidebar();
   return (

@@ -70,8 +70,6 @@ export const relations = defineRelations(schema, r => ({
     user: r.one.users({ from: r.organisationInvitations.userId, to: r.users.id }),
     inviter: r.one.users({ from: r.organisationInvitations.invitedBy, to: r.users.id })
   },
-  // The stream topology. Every reference stays inside one organisation (composite foreign keys), and IDs are unique, so
-  // relations join on the ID alone. A device's kind is one of `camera`, `agent` or `browser`: the others are null.
   networks: {
     organisation: r.one.organisations({ from: r.networks.organisationId, to: r.organisations.id }),
     devices: r.many.devices({ from: r.networks.id, to: r.devices.networkId }),
@@ -156,7 +154,6 @@ export const relations = defineRelations(schema, r => ({
     stream: r.one.streams({ from: r.recorders.streamId, to: r.streams.id }),
     exposure: r.one.exposures({ from: r.recorders.exposureId, to: r.exposures.id })
   },
-  // A show, the outputs that follow it, and its streams.
   shows: {
     organisation: r.one.organisations({ from: r.shows.organisationId, to: r.organisations.id }),
     outputs: r.many.outputs({ from: r.shows.id, to: r.outputs.showId }),
@@ -194,8 +191,6 @@ export const relations = defineRelations(schema, r => ({
   outputRecorders: {
     output: r.one.outputs({ from: r.outputRecorders.outputId, to: r.outputs.id })
   },
-  // Reports name their reporter and subject by convention (`@conservationtv/reports`), recorded as given rather than
-  // referenced, so their only relation is their organisation.
   observations: {
     organisation: r.one.organisations({ from: r.observations.organisationId, to: r.organisations.id })
   },

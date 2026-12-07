@@ -44,26 +44,15 @@ import { useOrganisationId } from '@/hooks/use-organisation';
 import type { DeliveryAsk, GatewayRecords } from '@/queries/plan';
 import { useCreateExposure, useDeleteExposure, useUpdateExposure } from '@/queries/streams';
 
-// Adding, changing and removing a stream's deliveries: its exposures, each to one gateway, taking the stream from its
-// source or from another of its exposures. A delivery stays at the gateway it was made at: to go somewhere else, it is
-// removed and another added. Nothing here says what a gateway takes or what may be sent on from it: the form asks the
-// plan how the delivery chosen would run (delivery-proposal.tsx), shows what it says, and cannot be sent while the
-// plan says the write would be refused, which the API then decides by the same rules. The one thing left to the write
-// alone is a chain that loops, which is not offered (`upstreamChoices`).
-
-/** What a delivery's form chooses from: the stream, the gateways it can go to, and the devices that can send it. */
 export interface ExposureChoices {
   stream: Stream;
   gateways: ListedGateway[];
   networks: Network[];
   devices: Device[];
-  /** The source device's name, for "fed by". */
   sourceName: string | undefined;
-  /** Each gateway as the plan reads it (queries/plan.ts), by ID: what it takes, and whether it holds one signal. */
   records: GatewayRecords;
 }
 
-/** What the plan's IDs in a proposal are called: devices, gateways, and the stream's deliveries by their gateways. */
 function namesOf({ stream, gateways, devices }: ExposureChoices): PlanNames {
   const byGateway = new Map(gateways.map(gateway => [gateway.id, gateway.name]));
   return new Map([
@@ -78,7 +67,6 @@ interface ProposalProps {
   ask: DeliveryAsk;
 }
 
-/** What the plan says of the delivery the form holds, once it has a gateway. */
 const Proposal: FC<ProposalProps> = ({ choices, ask }) => {
   if (ask.gatewayId === '') return null;
   return (
@@ -88,10 +76,6 @@ const Proposal: FC<ProposalProps> = ({ choices, ask }) => {
   );
 };
 
-/**
- * The delivery a form holds, as the plan is asked about it. Each value is deferred on its own, so the plan is asked
- * again as the form changes while what it said last stays shown until the next answer arrives.
- */
 function useDeliveryAsk(
   streamId: string,
   exposureId: string | null,
@@ -116,7 +100,6 @@ interface SubmitProps {
   label: string;
 }
 
-/** The form's button, which waits on the plan once the form has a gateway to ask it about. */
 const Submit: FC<SubmitProps> = ({ ask, loading, label }) => {
   if (ask.gatewayId === '') {
     return (
@@ -143,7 +126,6 @@ export interface AddExposureDialogProps {
   choices: ExposureChoices;
 }
 
-/** Delivers the stream to another gateway; the dialog closes once the exposure is made. */
 export const AddExposureDialog: FC<AddExposureDialogProps> = ({ choices }) => {
   const organisationId = useOrganisationId();
   const create = useCreateExposure(organisationId);
@@ -155,7 +137,6 @@ export const AddExposureDialog: FC<AddExposureDialogProps> = ({ choices }) => {
   });
   const dialog = useDialog(create, { onOpen: () => form.reset() });
   const values = useStore(form.store, state => state.values);
-  // The plan is asked again as the form changes; what it said last stays shown until the next answer arrives.
   const ask = useDeliveryAsk(choices.stream.id, null, values.gatewayId, values);
   return (
     <Dialog {...dialog.props}>
@@ -241,7 +222,6 @@ export const EditExposureDialog: FC<ExposureDialogProps> = ({ choices, delivery 
   });
   const dialog = useDialog(update, { onOpen: () => form.reset() });
   const values = useStore(form.store, state => state.values);
-  // As adding one: the plan is asked again as the form changes.
   const ask = useDeliveryAsk(choices.stream.id, exposure.id, exposure.gatewayId, values);
   return (
     <Dialog {...dialog.props}>
@@ -315,11 +295,9 @@ export const DeleteExposureDialog: FC<ExposureDialogProps> = ({ choices, deliver
 interface FedByFieldProps {
   field: AnyFieldApi;
   choices: ExposureChoices;
-  /** The exposures it may take the stream from: those that would not loop (`upstreamChoices`). */
   feeders: StreamExposure[];
 }
 
-/** What feeds a delivery: the stream's source, or another of its deliveries. */
 const FedByField: FC<FedByFieldProps> = ({ field, choices, feeders }) => {
   return (
     <SelectField field={field} label="Takes the stream from">
@@ -338,7 +316,6 @@ interface PublishedByFieldProps {
   devices: Device[];
 }
 
-/** Who sends a delivery: the system's choice, or a device pinned to it. */
 const PublishedByField: FC<PublishedByFieldProps> = ({ field, devices }) => {
   return (
     <SelectField

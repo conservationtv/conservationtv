@@ -54,7 +54,6 @@ const serveStaticAsset = async (c: Context) => {
   return new Response(asset.body, asset);
 };
 
-/** Each operation the router selects: noted on the request's record, then run in a span of its own (src/tracing/). */
 function aroundOperation(c: Context, selected: SelectedOperation, run: OperationRun) {
   recordOperation(selected);
   return traceOperation(c, selected.operation.operationId, run);
@@ -63,11 +62,8 @@ function aroundOperation(c: Context, selected: SelectedOperation, run: Operation
 export const operationRouter = new OperationRouter({ aroundOperation });
 
 const app = new Hono({ router: operationRouter })
-  // What each request did (src/requests/record.ts), from before anything else runs, and its span named by its route
-  // once it has been handled (src/tracing/).
   .use(recordRequest)
   .use(traceRequest)
-  // The studio web app calls with its session cookie, so its origins are allowed explicitly, never `*`.
   .use(
     cors({
       origin: origin => {
@@ -96,7 +92,6 @@ const app = new Hono({ router: operationRouter })
   })
   .route('/account', account)
   .route('/organisations', organisations)
-  // The stream topology each organisation owns, and what its agents report about it.
   .route('/organisations/:id/networks', networks)
   .route('/organisations/:id/devices', devices)
   .route('/organisations/:id/cameras', cameras)
@@ -109,7 +104,6 @@ const app = new Hono({ router: operationRouter })
   .route('/organisations/:id/plan', plan)
   .route('/plan/rules', planRules)
   .route('/organisations/:id/status', status)
-  // What is on screen, each show followed over a WebSocket rather than called, and the outputs that send it out.
   .route('/organisations/:id/shows', shows)
   .route('/organisations/:id/outputs', outputs)
   // Where the shows go out to, and Twitch's return from connecting one (a browser navigation).
@@ -119,7 +113,6 @@ const app = new Hono({ router: operationRouter })
   .route('/organisations/:id/chat-uses', chatUses)
   .route('/channels', channelCallbacks)
   .route('/invitations', invitations)
-  // Signed by agents rather than signed in: no session.
   .route('/reports', reports)
   .route('/iroh-sessions', irohSessions)
   .route('/device-configuration', deviceConfiguration)

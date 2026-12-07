@@ -32,13 +32,11 @@ export const browsers = withAccess(
     },
     t => [
       unique('browser_session_organisation').on(t.sessionId, t.organisationId),
-      // The browser is its device, which is a browser and nothing else.
       foreignKey({
         name: 'browser_device_fk',
         columns: [t.organisationId, t.id, t.kind],
         foreignColumns: [devices.organisationId, devices.id, devices.kind]
       }),
-      // Only a member's browser, and only while they are one.
       foreignKey({
         name: 'browser_membership_fk',
         columns: [t.organisationId, t.userId],

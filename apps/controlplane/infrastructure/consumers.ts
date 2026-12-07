@@ -15,7 +15,6 @@ export interface GatekeeperConsumerInputs {
   accessClientSecret: string;
 }
 
-/** What is recorded of it: the inputs, and whether the gatekeeper serving them has taken them yet. */
 interface GatekeeperConsumerState extends GatekeeperConsumerInputs {
   /**
    * False while the deployed gatekeeper predates the admin API (the first release with it: infrastructure is applied
@@ -24,16 +23,12 @@ interface GatekeeperConsumerState extends GatekeeperConsumerInputs {
   applied: boolean;
 }
 
-/** gatekeeper's operation manifest: each versioned operation's served versions. */
 interface OperationManifest {
   operations: Record<string, number[]>;
 }
 
-/** The provider, with the helpers its methods share, which travel with it when it is serialised. */
 interface ConsumerProvider extends pulumi.dynamic.ResourceProvider<GatekeeperConsumerInputs, GatekeeperConsumerState> {
-  /** Set the consumer's token, or report that the deployed gatekeeper cannot yet. */
   apply(inputs: GatekeeperConsumerInputs): Promise<boolean>;
-  /** Remove the consumer, if gatekeeper has it. */
   remove(state: GatekeeperConsumerState): Promise<void>;
 }
 
@@ -44,7 +39,6 @@ const provider: ConsumerProvider = {
   },
 
   async diff(_id, olds, news) {
-    // Another namespace is another consumer; anything else changed, or a consumer not yet applied, is applied again.
     const replaces = olds.namespace === news.namespace ? [] : ['namespace'];
     const changed =
       !olds.applied ||
@@ -64,9 +58,6 @@ const provider: ConsumerProvider = {
     await this.remove(state);
   },
 
-  // Helpers, called through `this` so they travel with the provider when it is serialised.
-
-  /** Set the consumer's token, or report that the deployed gatekeeper cannot yet. */
   async apply(inputs: GatekeeperConsumerInputs): Promise<boolean> {
     const base = inputs.gatekeeperUrl.replace(/\/+$/u, '');
     const manifest = await fetch(`${base}/operations.json`);
@@ -121,7 +112,6 @@ export interface GatekeeperConsumerArgs {
   accessClientSecret: pulumi.Input<string>;
 }
 
-/** One of gatekeeper's consumers, applied through its admin API. Its token and the Access secret are kept secret. */
 export class GatekeeperConsumer extends pulumi.dynamic.Resource {
   public readonly applied!: pulumi.Output<boolean>;
 

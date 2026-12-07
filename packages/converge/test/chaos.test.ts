@@ -24,29 +24,19 @@ const SEEDS = Array.from({ length: Number(process.env.CHAOS_SEEDS ?? 60) }, (_, 
 const LIVES = 5;
 const OPERATIONS = 15;
 
-/** One process's lifetime: from starting converge until it stops, or is killed. */
 interface Life {
   id: number;
-  /** `stop()` has resolved (or the start failed): nothing may happen in this life's name any more. */
   stopped: boolean;
-  /** The process died: whatever it was doing simply never finishes. */
   killed: boolean;
-  /** How to end each call this life still has open, should the process die under it. */
   open: Set<() => void>;
-  /** Each runtime's status stream, so the test can break one. */
   statuses: Map<Key, BehaviorSubject<Running>>;
 }
 
-/** A change the test made, and whether it has settled yet. */
 interface Change {
   life: Life;
   settled: boolean;
 }
 
-/**
- * What is really out there, outliving any one process: what each key is running, how many calls are working on it
- * right now, and every promise the system broke along the way.
- */
 class World {
   readonly running = new Map<Key, AppSpec | undefined>();
   readonly violations: string[] = [];
@@ -68,22 +58,15 @@ class World {
   }
 }
 
-/** A promise that never settles: what a dead process's work turns into. */
 function never(): Promise<void> {
   return new Promise(() => undefined);
 }
 
-/**
- * A runtime that misbehaves at random: it throws before returning, rejects later, takes its time (sometimes seconds),
- * may ignore aborts and carry on regardless, may have its status stream break, and may throw when disposed.
- */
 function chaotic(world: World, key: Key, life: Life, next: () => number): Chaos[Key] {
   const ignoresAbort = next() < 0.3;
   const throwsOnDispose = next() < 0.1;
   const status = new BehaviorSubject<Running>({ spec: world.running.get(key) });
   life.statuses.set(key, status);
-  // Each call rolls for how it goes: a dead process never answers, some calls throw at once, some reject later, and
-  // the rest succeed after a delay, unless an abort cuts them short.
   const call = (spec: AppSpec | undefined, signal: AbortSignal): Promise<void> => {
     if (life.killed) return never();
     if (spec !== undefined && !AppSpecSchema.safeParse(spec).success)
@@ -138,7 +121,6 @@ function chaotic(world: World, key: Key, life: Life, next: () => number): Chaos[
   });
 }
 
-/** Waits for `promise`, letting time pass meanwhile. It must settle within a simulated hour. */
 async function withTime<T>(promise: Promise<T>): Promise<T> {
   let settled = false;
   const mark = (): void => {
@@ -150,7 +132,6 @@ async function withTime<T>(promise: Promise<T>): Promise<T> {
   return promise;
 }
 
-/** Stops a system. A cleanup that throws still stops it, so that rejection is expected here. */
 async function stop(system: Convergence<Chaos>): Promise<void> {
   try {
     await withTime(system.stop());
@@ -159,7 +140,6 @@ async function stop(system: Convergence<Chaos>): Promise<void> {
   }
 }
 
-/** One seeded run: the world it acts on, what storage holds, and every change made along the way. */
 class Run {
   readonly world = new World();
   readonly changes: Change[] = [];
@@ -171,7 +151,6 @@ class Run {
     return items[Math.floor(this.next() * items.length)];
   }
 
-  /** Keeps an eye on a change, to check later that it settled. */
   track(life: Life, promise: Promise<void>): void {
     const change: Change = { life, settled: false };
     this.changes.push(change);
@@ -182,7 +161,6 @@ class Run {
   }
 }
 
-/** A life that got going: its system, the API's hands on the spec, and how to stop the mutator's loop. */
 interface Started {
   system: Convergence<Chaos>;
   api: Changes<Chaos>;
@@ -190,19 +168,6 @@ interface Started {
 }
 
 describe('chaos', () => {
-  // Each seed is a run of several lives of the same system. Some lives end with a clean stop. Others are killed: the
-  // process dies, and whatever it was in the middle of simply never finishes. Some never get going, because storage
-  // can't be read or a mutator throws while starting.
-  //
-  // Every part misbehaves. Runtimes throw, reject, dawdle, ignore aborts, break their status streams and throw when
-  // disposed. The disk fails a fifth of its writes, and is sometimes slow. An API makes random changes through the
-  // mutator, some of them invalid. The mutator's run loops, flipping a key between two specs, and strikes like a
-  // rogue: a change the moment it starts, and more that ignore its signal, carrying on after the system stops.
-  // Between changes, time passes at random.
-  //
-  // Whatever happens: nothing runs twice at once, nothing touches the world or storage after its life has stopped,
-  // nothing goes unhandled, and every change in a life that wasn't killed settles one way or the other. When the last
-  // life is left alone, every runtime ends up running exactly what storage says, and reports it applied.
   it.each(SEEDS)('seed %i: survives kills, interruptions, failures and misbehaving mutators', async seed => {
     vi.useFakeTimers();
     const run = new Run(seeded(seed));
@@ -217,7 +182,6 @@ describe('chaos', () => {
   });
 });
 
-/** Starts a life, or fails to: storage may be unreadable, or a mutator may throw while starting. */
 async function start(run: Run, life: Life, last: boolean): Promise<Started | undefined> {
   const { world, next } = run;
   const controllers = {
@@ -282,7 +246,6 @@ async function start(run: Run, life: Life, last: boolean): Promise<Started | und
   return { system, api: changes(context), quiet };
 }
 
-/** Makes random changes through the API, letting time pass between some of them. */
 async function change(run: Run, life: Life, api: Changes<Chaos>, operations: number): Promise<void> {
   for (let operation = 0; operation < operations; operation++) {
     const key = run.pick(KEYS);
@@ -291,16 +254,13 @@ async function change(run: Run, life: Life, api: Changes<Chaos>, operations: num
   }
 }
 
-/** One interrupted life: it starts (or doesn't), takes changes, and then stops or is killed part-way through. */
 async function live(run: Run, id: number): Promise<void> {
   const life: Life = { id, stopped: false, killed: false, open: new Set(), statuses: new Map() };
   const started = await start(run, life, false);
   if (started === undefined) {
-    // It never got going, and must have left nothing running.
     life.stopped = true;
     return;
   }
-  // A runtime's status stream breaks part-way through the life.
   if (run.next() < 0.2) {
     const key = run.pick(KEYS);
     setTimeout(() => life.statuses.get(key)?.error(new Error('status broke')), Math.floor(run.next() * 100));
@@ -309,7 +269,6 @@ async function live(run: Run, id: number): Promise<void> {
   await vi.advanceTimersByTimeAsync(Math.floor(run.next() * 50));
   started.quiet();
   if (run.next() < 0.4) {
-    // Killed, part-way through whatever it was doing: nothing it had open ever finishes.
     life.killed = true;
     for (const leave of life.open) leave();
     return;
@@ -318,7 +277,6 @@ async function live(run: Run, id: number): Promise<void> {
   life.stopped = true;
 }
 
-/** The last life: it takes its changes, is left alone long enough for every retry to succeed, and is judged. */
 async function judge(run: Run, id: number): Promise<void> {
   const life: Life = { id, stopped: false, killed: false, open: new Set(), statuses: new Map() };
   const started = await start(run, life, true);
@@ -342,7 +300,6 @@ async function judge(run: Run, id: number): Promise<void> {
   life.stopped = true;
 }
 
-/** A change through the API: mostly sets and removes, now and then a whole replace, or something invalid. */
 function randomChange(api: Changes<Chaos>, key: Key, next: () => number): Promise<void> {
   const roll = next();
   const version = Math.floor(next() * 4);
@@ -353,7 +310,6 @@ function randomChange(api: Changes<Chaos>, key: Key, next: () => number): Promis
   return api.replace(withGhost());
 }
 
-/** A spec with a key no controller owns, as a careless caller might send. */
 function withGhost(): SystemSpec<Chaos> {
   const spec = { web: app(1), ghost: app(1) };
   return spec;

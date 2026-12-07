@@ -14,7 +14,6 @@ export interface CloudflareMeshConnectorArgs {
   machines: Machine[];
   accountId: pulumi.Input<string>;
   image?: string;
-  /** Join every machine with one existing token instead of creating a connector per machine. */
   sharedNodeToken?: pulumi.Input<string>;
   /** Hostname routes each machine should serve. Validated and warned about only: the provider cannot create them yet. */
   hostnameRoutes?: (machine: Machine) => string[];
@@ -30,12 +29,10 @@ export interface CloudflareMeshNode {
   hostnameRoutes: string[];
 }
 
-/** Joins each machine to Cloudflare Mesh (WARP connector) with source NAT for its private traffic. */
 export class CloudflareMeshConnector extends pulumi.ComponentResource {
   /** Keyed by machine id. */
   public readonly connectors: pulumi.Output<Record<string, CloudflareMeshNode>>;
 
-  /** Validates the machine list and routes, gets each machine a token, then deploys the mesh app everywhere. */
   public constructor(name: string, args: CloudflareMeshConnectorArgs, opts?: pulumi.ComponentResourceOptions) {
     super('fleet:core:CloudflareMeshConnector', name, {}, opts);
     if (args.machines.length === 0) throw new Error(`CloudflareMeshConnector "${name}" needs at least one machine.`);

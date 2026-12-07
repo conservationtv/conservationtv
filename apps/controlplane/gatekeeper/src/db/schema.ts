@@ -12,9 +12,6 @@ import {
   timestamp
 } from 'drizzle-orm/pg-core';
 
-// Only relay state lives here: no application users, roles or permissions. A tenant is a consumer's namespace and an
-// organisation beneath it, the first segment of the consumer's MoQ roots; gatekeeper knows nothing else about either.
-
 const instant = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 
 /**
@@ -27,40 +24,31 @@ export const consumers = pgTable('consumers', {
   tokenDigest: text('token_digest').notNull().unique(),
   createdAt: instant('created_at').notNull(),
   updatedAt: instant('updated_at').notNull(),
-  /** Who last changed it: an administrator's Access identity. */
   updatedBy: text('updated_by').notNull(),
   suspendedAt: instant('suspended_at')
 });
 
-/** What a MoQ session is expected to carry, which decides its weight against a relay's budget. */
 export const moqSessionKind = pgEnum('moq_session_kind', ['publisher', 'viewer', 'monitor', 'stats', 'peer']);
 
-/** One audit record per successful exchange. `grant_id` links the MoQ token and Iroh lease it produced. */
 export const grants = pgTable(
   'grants',
   {
     id: text('id').primaryKey(),
-    /** The consumer that exchanged it. `subject` is that consumer's own label, unique only within its namespace. */
     namespace: text('namespace').notNull(),
     subject: text('subject').notNull(),
-    /** The tenant within the namespace: the MoQ root's first segment. Absent for an Iroh-only grant. */
     organisation: text('organisation'),
-    /** The root the MoQ token was signed for, beneath the namespace. */
     moqRoot: text('moq_root'),
     moqPublish: text('moq_publish').array(),
     moqSubscribe: text('moq_subscribe').array(),
     moqKind: moqSessionKind('moq_kind'),
-    /** The load each session of this grant is expected to put on its relay, in kbit/s. */
     moqWeightKbps: integer('moq_weight_kbps'),
     /** The relay the credential names, as its node reports itself on callbacks. */
     moqNode: text('moq_node'),
-    /** Until then, the grant's weight counts against its relay before any session of it connects. */
     moqReservedUntil: instant('moq_reserved_until'),
     irohEndpointId: text('iroh_endpoint_id'),
     issuedAt: instant('issued_at').notNull(),
     expiresAt: instant('expires_at').notNull(),
     revokedAt: instant('revoked_at'),
-    /** Who revoked it: an administrator's Access identity. */
     revokedBy: text('revoked_by')
   },
   table => [
@@ -75,7 +63,6 @@ export const grants = pgTable(
 
 export const irohLeaseStatus = pgEnum('iroh_lease_status', ['active', 'revoked']);
 
-/** Short-lived admission state the Iroh relay's access callout checks. */
 export const irohLeases = pgTable(
   'iroh_leases',
   {
@@ -102,12 +89,10 @@ export const moqSessions = pgTable(
   {
     node: text('node').notNull(),
     id: text('id').notNull(),
-    /** Absent for a cluster peer, which presents the cluster token rather than a grant. */
     grantId: text('grant_id').references(() => grants.id),
     namespace: text('namespace'),
     organisation: text('organisation'),
     subject: text('subject'),
-    /** The path the session dialed, as the relay reported it. */
     path: text('path').notNull(),
     transport: text('transport').notNull(),
     kind: moqSessionKind('kind').notNull(),
@@ -115,7 +100,6 @@ export const moqSessions = pgTable(
     connectedAt: instant('connected_at').notNull(),
     lastSeenAt: instant('last_seen_at').notNull(),
     endedAt: instant('ended_at'),
-    /** The relay's reason, or `lost` when it stopped revalidating and never reported an end. */
     endReason: text('end_reason'),
     durationSeconds: doublePrecision('duration_seconds'),
     bytesSent: bigint('bytes_sent', { mode: 'number' }),
@@ -139,7 +123,6 @@ export const moqSessions = pgTable(
  * it is the first configured (src/relays/iroh-active.ts).
  */
 export const irohActiveRelay = pgTable('iroh_active_relay', {
-  /** Always `active`: what keeps the table to one row. */
   id: text('id').primaryKey(),
   node: text('node').notNull(),
   /** When it became the one in use. */
@@ -155,9 +138,7 @@ export const relayNodes = pgTable('relay_nodes', {
   firstSeenAt: instant('first_seen_at').notNull(),
   lastSeenAt: instant('last_seen_at').notNull(),
   silentSince: instant('silent_since'),
-  /** Since when the scheduled run has not been able to read the node's stats: it is taken to be down until it can. */
   unreadSince: instant('unread_since'),
-  /** What the node carried, received and sent together, when its traffic was last sampled; absent until two samples. */
   measuredKbps: integer('measured_kbps'),
   measuredAt: instant('measured_at')
 });
@@ -172,11 +153,9 @@ export const relayTraffic = pgTable(
   'relay_traffic',
   {
     node: text('node').notNull(),
-    /** The broadcast's path on the relay, without a leading slash. */
     path: text('path').notNull(),
     bytesReceived: bigint('bytes_received', { mode: 'number' }).notNull(),
     bytesSent: bigint('bytes_sent', { mode: 'number' }).notNull(),
-    /** Absent until a second sample, and unchanged by a sample whose counters went backwards (a relay restarted). */
     receivedKbps: integer('received_kbps'),
     sentKbps: integer('sent_kbps'),
     sampledAt: instant('sampled_at').notNull()
@@ -193,7 +172,6 @@ export const usage = pgTable(
   {
     namespace: text('namespace').notNull(),
     organisation: text('organisation').notNull(),
-    /** The first day of the month, `YYYY-MM-01`. */
     period: date('period', { mode: 'string' }).notNull(),
     bytesSent: bigint('bytes_sent', { mode: 'number' }).notNull().default(0),
     bytesReceived: bigint('bytes_received', { mode: 'number' }).notNull().default(0),
@@ -212,12 +190,9 @@ export const quotas = pgTable(
   {
     namespace: text('namespace').notNull(),
     organisation: text('organisation').notNull(),
-    /** Publisher and viewer sessions open at once; monitors and stats readers are not counted. */
     maxSessions: integer('max_sessions'),
-    /** Bytes sent and received in a calendar month (UTC), reported and estimated. */
     maxMonthlyBytes: bigint('max_monthly_bytes', { mode: 'number' }),
     updatedAt: instant('updated_at').notNull(),
-    /** The consumer (`consumer:<namespace>`) or administrator (its Access identity) that set it. */
     updatedBy: text('updated_by').notNull()
   },
   table => [primaryKey({ columns: [table.namespace, table.organisation] })]

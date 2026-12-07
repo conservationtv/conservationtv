@@ -1,11 +1,5 @@
 import type { QualityLevel } from 'mediabunny';
 
-// What a broadcast asks for, before anything is known of the device: the largest picture, what it shows, the ladder
-// of sizes sent beside it, and the sound. Nothing here is a choice for the person going live: the presets are the
-// whole of it, and `resolve` (src/resolve.ts) fits one to the device and its capture. Each rung is encoded only while
-// someone watches it, and readers choose a rung by the size they draw at (docs/shows.md, Sizes), so a ladder costs
-// nothing for the sizes nobody watches.
-
 /**
  * What the picture mostly is, as a track's `contentHint` names it: `motion` for a camera (keep the frame rate,
  * soften detail under pressure), `detail` for a screen or a still scene (keep the resolution, drop frames), `text`
@@ -32,7 +26,6 @@ export type AudioCodecName = 'opus' | 'aac';
  */
 export type Acceleration = 'prefer-hardware' | 'prefer-software' | 'no-preference';
 
-/** One picture of the ladder: a name for its sinks, and its size. */
 export interface RenditionSpec {
   /** What sinks call it: a MoQ track name. Readers choose by size, never by name. */
   name: string;
@@ -41,7 +34,6 @@ export interface RenditionSpec {
    * the other side follows the capture's shape.
    */
   height: number;
-  /** Its quality, where it differs from the profile's. */
   quality?: RungQuality;
 }
 
@@ -72,43 +64,29 @@ export interface VideoProfile {
   quality: QualityLevel;
   /** Seconds between keyframes: how long a viewer joining waits at most, against the bits a keyframe costs. */
   keyframeInterval: number;
-  /** The ladder, largest first. Rungs larger than the capture, or barely smaller than the rung above, are dropped. */
   renditions: RenditionSpec[];
 }
 
 export interface AudioProfile {
-  /** What sinks call it. */
   name: string;
   content: AudioContent;
   codecs: AudioCodecName[];
-  /** Bits per second for all channels together. */
   bitrate: number;
   channels: 1 | 2;
   sampleRate: number;
 }
 
-/** A broadcast's whole ask: its picture, and its sound if it has one. */
 export interface BroadcastProfile {
   video: VideoProfile;
   audio?: AudioProfile;
 }
 
-/**
- * A ladder of rungs by their shorter side, named for it. Mediabunny's bitrates grow almost in step with pixels (to the
- * power 0.95), which leaves the smallest rung short of what its text needs: 360 is lifted to 0.85 (about 1 Mb/s, as
- * against 0.76 at `high`): in the broadcast lab (2026-11-26) that put it level with 720 (about 36 dB on the text
- * pattern), where `high` left it 2 to 3 dB below.
- */
 function ladder(heights: number[]): RenditionSpec[] {
   return heights.map(height =>
     height <= 360 ? { name: `video/${height}p`, height, quality: 0.85 } : { name: `video/${height}p`, height }
   );
 }
 
-/**
- * The sizes slots draw at (1920, 1280, 960 and 640 wide: docs/shows.md, Sizes), each a rung, so every slot gets a
- * picture made for it; a screen adds 1440 and 2160 for full-screen viewers of a large display.
- */
 const CAMERA_LADDER = ladder([1080, 720, 540, 360]);
 const SCREEN_LADDER = ladder([2160, 1440, 1080, 720, 540, 360]);
 

@@ -8,11 +8,6 @@ import { usageAt } from './operations.ts';
 import type { Manifest, Project } from './projects.ts';
 import { descendants, excerpt, linesOf, syntaxOf } from './syntax.ts';
 
-// A library's public API stage: what its package.json's `exports` let other packages import, followed through each
-// entry's re-exports to where it is declared; which of those the pull request added, changed or took away; and every
-// place the rest of the workspace imports and uses one.
-
-/** Something a package exports: under what name, from which entry, and where it is declared. */
 interface Exported {
   name: string;
   kind: string;
@@ -21,13 +16,11 @@ interface Exported {
   lines: Lines;
 }
 
-/** One side of the checkout, read by path. */
 interface Side {
   key: 'head' | 'base';
   read(file: string): string | null;
 }
 
-/** A declaration found in a file, by the name it declares. */
 type Declared = Omit<Exported, 'entry'>;
 
 const declarationKinds = new Map([
@@ -38,7 +31,6 @@ const declarationKinds = new Map([
   ['TSEnumDeclaration', 'enum']
 ]);
 
-/** What a declaration declares: one thing, or each binding of a `const`. */
 function declaredBy(node: Node, path: string): Declared[] {
   if (node.type === 'VariableDeclaration') {
     return node.declarations.flatMap(each =>
@@ -50,7 +42,6 @@ function declaredBy(node: Node, path: string): Declared[] {
   return kind && name ? [{ name, kind, path, lines: linesOf(node) }] : [];
 }
 
-/** The file a relative import names, among those the side has: as written, as TypeScript, or as a folder's index. */
 function resolveModule(side: Side, from: string, specifier: string): string | null {
   const target = new URL(specifier, `file:///${from}`).pathname.slice(1);
   const bare = target.replace(/\.[cm]?jsx?$/, '');
@@ -58,14 +49,12 @@ function resolveModule(side: Side, from: string, specifier: string): string | nu
   return candidates.find(candidate => side.read(candidate) !== null) ?? null;
 }
 
-/** An export specifier's two names: what it is called here, and what it is exported as. */
 function specifierNames(specifier: Node): [string, string] | null {
   if (specifier.type !== 'ExportSpecifier') return null;
   const exported = specifier.exported.type === 'Identifier' ? specifier.exported.name : specifier.exported.value;
   return [specifier.local.name, exported];
 }
 
-/** The names an export statement picks out of some declarations, each under the name it exports it as. */
 function picked(specifiers: readonly Node[], declarations: ReadonlyMap<string, Declared>): [string, Declared][] {
   const pairs = specifiers.map(specifierNames).filter(names => names !== null);
   return pairs.flatMap(([from, as]): [string, Declared][] => {
@@ -74,23 +63,17 @@ function picked(specifiers: readonly Node[], declarations: ReadonlyMap<string, D
   });
 }
 
-/** A file being read for its exports: the side it is on, its path, and the files already followed on the way to it. */
 interface Followed {
   side: Side;
   file: string;
   seen: Set<string>;
 }
 
-/** Everything the file a statement exports from exports; nothing when the side has no such file. */
 function exportsFrom(followed: Followed, source: string): Map<string, Declared> {
   const target = resolveModule(followed.side, followed.file, source);
   return target ? fileExports(followed.side, target, followed.seen) : new Map<string, Declared>();
 }
 
-/**
- * What one statement of a file exports, by name: a declaration exported where it stands, names exported from here or
- * elsewhere, or everything of another file. `local` is what the file itself declares.
- */
 function statementExports(followed: Followed, node: Node, local: ReadonlyMap<string, Declared>): [string, Declared][] {
   if (node.type === 'ExportAllDeclaration') return [...exportsFrom(followed, node.source.value)];
   if (node.type !== 'ExportNamedDeclaration') return [];
@@ -99,7 +82,6 @@ function statementExports(followed: Followed, node: Node, local: ReadonlyMap<str
   return [...declared.map((each): [string, Declared] => [each.name, each]), ...picked(node.specifiers, local)];
 }
 
-/** Everything a file exports, by the name it is exported under, followed through re-exports to its declaration. */
 function fileExports(side: Side, file: string, seen: Set<string>): Map<string, Declared> {
   const found = new Map<string, Declared>();
   const text = side.read(file);
@@ -113,7 +95,6 @@ function fileExports(side: Side, file: string, seen: Set<string>): Map<string, D
   return found;
 }
 
-/** A path as a manifest's `exports` writes one. */
 const PathSchema = z.string();
 type Path = z.output<typeof PathSchema>;
 
@@ -121,26 +102,22 @@ type Path = z.output<typeof PathSchema>;
 const ConditionsSchema = z.union([z.array(z.json()), z.record(z.string(), z.json())]).catch([]);
 type Conditions = z.output<typeof ConditionsSchema>;
 
-/** The paths among a subpath's conditions, in the order they are written. */
 function conditionPaths(conditions: Conditions): Path[] {
   return Object.values(conditions).flatMap(each => PathSchema.safeParse(each).data ?? []);
 }
 
-/** A package's entries: each subpath its `exports` names, with the file it resolves to. */
 function entriesOf(manifest: Manifest): [string, string][] {
   const { exports } = manifest;
   if (exports === undefined) return [['.', manifest.main ?? './src/index.ts']];
   const whole = PathSchema.safeParse(exports);
   if (whole.success) return [['.', whole.data]];
   return Object.entries(exports).flatMap(([subpath, value]): [string, string][] => {
-    // A plain path, or conditions: the first of them that is a path.
     const plain = PathSchema.safeParse(value);
     const paths: Path[] = plain.success ? [plain.data] : conditionPaths(ConditionsSchema.parse(value));
     return paths[0] ? [[subpath, paths[0]]] : [];
   });
 }
 
-/** Everything a project exports on one side, entry by entry. */
 function exportsOf(side: Side, project: Project, manifest: Manifest): Exported[] {
   return entriesOf(manifest).flatMap(([entry, file]) => {
     const resolved = `${project.dir}/${file.replace(/^\.\//, '')}`;
@@ -148,11 +125,9 @@ function exportsOf(side: Side, project: Project, manifest: Manifest): Exported[]
   });
 }
 
-/** The names a file imports from a package, by what each is called in the file. */
 function importedFrom(tree: Node, name: string): Map<string, string> {
   const imported = new Map<string, string>();
   for (const node of descendants(tree)) {
-    // Named imports from the package or a subpath of it: a default or namespace import names no export of its own.
     if (node.type !== 'ImportDeclaration') continue;
     if (node.source.value !== name && !node.source.value.startsWith(`${name}/`)) continue;
     for (const specifier of node.specifiers) {
@@ -164,7 +139,6 @@ function importedFrom(tree: Node, name: string): Map<string, string> {
   return imported;
 }
 
-/** How many uses of one export are kept from one file. */
 const USES_PER_FILE = 3;
 
 interface Context {
@@ -173,7 +147,6 @@ interface Context {
   project: Project;
 }
 
-/** Where the rest of the workspace uses each of a package's exports, by the export's name. */
 function usesOf(context: Context, names: ReadonlySet<string>): Map<string, Usage[]> {
   const { checkout, project, projects } = context;
   const uses = new Map<string, Usage[]>();
@@ -197,7 +170,6 @@ function usesOf(context: Context, names: ReadonlySet<string>): Map<string, Usage
   return uses;
 }
 
-/** A library's exports the pull request added, changed or took away, each with where the workspace uses it. */
 export function exportGuides(context: Context, before: Manifest): ExportGuide[] {
   const { checkout, project } = context;
   const head: Side = { key: 'head', read: file => checkout.head(file) };

@@ -16,7 +16,6 @@ export type SignedIn = z.output<typeof SignedInSchema>;
 export const AttemptSchema = z.object({ state: z.string(), to: z.string() });
 export type Attempt = z.output<typeof AttemptSchema>;
 
-/** What each cookie holds: each is sealed for its purpose, so one cannot be passed off as the other. */
 interface Sealed {
   session: SignedIn;
   attempt: Attempt;
@@ -44,7 +43,6 @@ function fromBase64Url(text: string): Uint8Array {
   return Uint8Array.from(binary, char => char.charCodeAt(0));
 }
 
-/** Twelve random bytes of nonce, then the ciphertext, with the purpose as associated data. */
 async function seal<P extends Purpose>(secret: string, purpose: P, value: Sealed[P]): Promise<string> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await keyOf(secret);
@@ -57,7 +55,6 @@ async function seal<P extends Purpose>(secret: string, purpose: P, value: Sealed
   return toBase64Url(new Uint8Array([...iv, ...new Uint8Array(cipher)]));
 }
 
-/** What a sealed cookie holds, or null when it is missing, tampered with, sealed for something else, or malformed. */
 async function unseal<T extends z.ZodType>(
   secret: string,
   purpose: Purpose,

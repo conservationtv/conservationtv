@@ -1,9 +1,5 @@
 import { z } from 'zod';
 
-// What a camera is registered with: its settings, chosen by `driver`, and how to authenticate to it. A driver is what
-// is known about one kind of camera: where its stream is pulled from, and any smaller one it can make itself
-// (origins.ts), and how it is controlled (control/). Credentials are kept apart from the settings, encrypted, since members read the settings.
-
 /** How a camera is reached. Kept encrypted, and never returned. */
 export const CameraCredentialsSchema = z
   .strictObject({ username: z.string().min(1).max(120), password: z.string().max(256) })
@@ -16,7 +12,6 @@ export type Resolution = z.output<typeof ResolutionSchema>;
 /** An Axis camera, whose RTSP server produces any resolution and bitrate it supports, per request. */
 const AxisSettingsSchema = z.strictObject({
   driver: z.literal('axis'),
-  /** Where its web server is, as its network reaches it, such as `http://192.168.1.10`. Its RTSP server is beside it. */
   host: z.url(),
   /**
    * Its RTSP server's port (VAPIX `Network.RTSP.Port`), set apart from the web server's on a camera. Default 554.
@@ -27,10 +22,8 @@ const AxisSettingsSchema = z.strictObject({
 });
 export type AxisSettings = z.output<typeof AxisSettingsSchema>;
 
-/** Any camera with one RTSP stream, which it produces as it is: one picture, and no control. */
 const RtspSettingsSchema = z.strictObject({
   driver: z.literal('rtsp'),
-  /** Its stream, without credentials. */
   url: z.url()
 });
 export type RtspSettings = z.output<typeof RtspSettingsSchema>;

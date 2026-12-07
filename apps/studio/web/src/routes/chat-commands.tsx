@@ -64,7 +64,6 @@ import type { RouteHandle } from '@/lib/page-prefetch';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Chat commands · conservation.tv studio' }];
 
-/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
 export const handle = {
   prefetch: ({ queryClient, params }) => {
     const { organisationId } = params;
@@ -73,12 +72,6 @@ export const handle = {
   }
 } satisfies RouteHandle<Route.ComponentProps['params']>;
 
-/**
- * What viewers can ask for in chat: first the standard commands every organisation has for every camera, by group,
- * then the organisation's own, each a word typed after `!` that says something. Each says who may use it and how long
- * it rests. Everyone reads them; administrators switch the standard ones off, change who may use them and how long
- * they rest, and put them back as they come, and add, change, switch off and remove their own.
- */
 const ChatCommandsRoute: FC = () => {
   return (
     <Page>
@@ -107,7 +100,6 @@ const ChatCommandsRoute: FC = () => {
       <Suspense fallback={<PageLoading />}>
         <ChatCommandSections />
       </Suspense>
-      {/* A dialog routed over the page: adding a command at `new`. */}
       <Outlet />
     </Page>
   );
@@ -115,7 +107,6 @@ const ChatCommandsRoute: FC = () => {
 
 export default ChatCommandsRoute;
 
-/** The standard commands by group, then the organisation's own; or that it has none of its own yet, and who adds them. */
 const ChatCommandSections: FC = () => {
   const organisationId = useOrganisationId();
   const administrator = useIsAdministrator();
@@ -183,7 +174,6 @@ const ChatCommandSections: FC = () => {
   );
 };
 
-/** The icon a group of standard commands is shown with. */
 const STANDARD_GROUP_ICONS = {
   camera: VideoCameraIcon,
   layout: SquaresFourIcon,
@@ -194,10 +184,6 @@ interface StandardChatCommandRowProps {
   command: StandardChatCommand;
 }
 
-/**
- * A standard command: the word it is used by and its aliases, how it is typed, what it does, who may use it and how
- * long it rests; and, for administrators, switching it on or off, changing it, and resetting it once it is changed.
- */
 const StandardChatCommandRow: FC<StandardChatCommandRowProps> = ({ command }) => {
   const administrator = useIsAdministrator();
   const GroupIcon = STANDARD_GROUP_ICONS[command.group];
@@ -244,9 +230,7 @@ interface StandardDescriptionProps {
   text: string;
 }
 
-/** What a standard command does, as the catalogue says it, with the words it quotes in backticks set as code. */
 const StandardDescription: FC<StandardDescriptionProps> = ({ text }) => {
-  // Split on backticks, every other piece is quoted.
   const pieces = text.split('`');
   return pieces.map((piece, index) =>
     index % 2 === 1 ? (
@@ -263,10 +247,6 @@ interface ChatCommandRowProps {
   command: ChatCommand;
 }
 
-/**
- * One of the organisation's own commands: the word it is used by, what it says, who may use it, how long it rests and
- * when it last ran; and, for administrators, switching it on or off, changing it and removing it.
- */
 const ChatCommandRow: FC<ChatCommandRowProps> = ({ command }) => {
   const administrator = useIsAdministrator();
   return (

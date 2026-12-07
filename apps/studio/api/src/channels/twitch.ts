@@ -75,7 +75,6 @@ async function token(parameters: Record<string, string>): Promise<TwitchCredenti
   };
 }
 
-/** The tokens for an authorization code from the callback. */
 export function exchangeTwitchCode(code: string): Promise<TwitchCredentials> {
   const { redirectUri } = twitchApp();
   return token({ code, grant_type: 'authorization_code', redirect_uri: redirectUri });
@@ -158,7 +157,6 @@ const SentMessageSchema = z.object({
 });
 export type SentMessage = z.output<typeof SentMessageSchema>;
 
-/** A message said in the broadcaster's chat. */
 export interface ChatMessage {
   text: string;
   /** The message it answers, which Twitch shows it beneath. */

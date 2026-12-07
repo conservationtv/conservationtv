@@ -7,7 +7,6 @@ import {
 import { middleware } from 'incur';
 import type { GlobalsSchema } from './scope.js';
 
-/** Signing in, or choosing a profile, failed in a way the person can act on. */
 export class LoginError extends Error {}
 
 /**
@@ -15,11 +14,9 @@ export class LoginError extends Error {}
  * SDKs share these classes through @conservationtv/versioned-api, so one mapping covers studio and agent commands.
  */
 export const mapErrors = middleware<undefined, undefined, typeof GlobalsSchema>(async (context, next) => {
-  // Run the command; a failure becomes the first matching error code below, and anything not an Error is rethrown.
   try {
     await next();
   } catch (error) {
-    // Most specific first: version negotiation, then handshake, then HTTP status, then login, then any other Error.
     if (error instanceof OperationVersionUnavailableError || error instanceof OperationVersionChangedError) {
       return context.error({ code: 'OPERATION_VERSION_UNAVAILABLE', message: error.message });
     }

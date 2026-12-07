@@ -25,7 +25,6 @@ import type { RouteHandle } from '@/lib/page-prefetch';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Controls · conservation.tv studio' }];
 
-/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
 export const handle = {
   prefetch: ({ queryClient, params }) => {
     const { organisationId } = params;
@@ -34,47 +33,27 @@ export const handle = {
   }
 } satisfies RouteHandle<Route.ComponentProps['params']>;
 
-// The organisation's cameras, to operate rather than to read about: one camera's picture as large as the window
-// allows, with what drives it and its presets beneath, and beside it every camera, live, to swap to. The page is one
-// place, whichever camera is on it: the camera is named in its address (`?camera=`), so swapping changes what is on
-// screen without leaving, and a camera can still be linked to. It lies over the app's own chrome, which is still
-// underneath: Back returns to the organisation.
-//
-// Swapping is not allowed to blank the page. The camera chosen is marked at once, but what is on screen follows a
-// moment behind it (`useDeferredValue`): the last camera's picture and controls stay, dimmed, until the next one's
-// control session has been asked for, and only then give way. That works because the boundary around the deck stays
-// where it is from one camera to the next; a boundary that came and went with each camera would show its fallback.
-
-/** How many cameras have a number key of their own: 1 to 9, in the order they are listed. */
 const NUMBERED = 9;
 
-/** What a camera is called, or a stand-in for one whose device can't be read. */
 const nameOf = (camera: Camera) => camera.device?.name ?? 'Unnamed camera';
 
-/** Whether a key press is being typed into something, and so isn't a shortcut. */
 function typing(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
 }
 
-/** The camera a step before (-1) or after (1) the one on screen, going round at the ends. */
 function cameraBeside(step: number, cameras: Camera[], current: Camera | undefined): Camera | undefined {
   if (step === 0 || cameras.length === 0) return undefined;
   const index = current ? cameras.indexOf(current) : 0;
   return cameras[(index + step + cameras.length) % cameras.length];
 }
 
-/** The camera a key asks for: its number, or the one before or after the one on screen with `[` and `]`. */
 function cameraForKey(key: string, cameras: Camera[], current: Camera | undefined): Camera | undefined {
   if (/^[1-9]$/.test(key)) return cameras[Number(key) - 1];
   const step = key === ']' ? 1 : key === '[' ? -1 : 0;
   return cameraBeside(step, cameras, current);
 }
 
-/**
- * The page over the whole window, out of the app's frame: put on the document's body, so it fills the window even
- * while the page it is opened in rises into place (PageEnter), whose movement would otherwise hold it in the pane.
- */
 const ControlsRoute: FC = () => {
   return createPortal(
     <div className="fixed inset-0 z-40 flex flex-col bg-background">
@@ -92,7 +71,6 @@ const ControlsRoute: FC = () => {
   );
 };
 
-/** The camera on screen with its controls, and the others beside it to swap to; or that there are none yet. */
 const ControlsDesk: FC = () => {
   const organisationId = useOrganisationId();
   const [camerasQuery, streamsQuery] = useSuspenseQueries({
@@ -101,12 +79,10 @@ const ControlsDesk: FC = () => {
   const cameras = camerasQuery.data;
   const streams = streamsQuery.data;
   const [selected, setSelected] = useQueryState('camera', parseAsString);
-  // The camera the address names; without one, or with one that has gone, the first that is switched on.
   const camera =
     cameras.find(candidate => candidate.id === selected) ??
     cameras.find(candidate => candidate.state === 'enabled') ??
     cameras[0];
-  // What is on screen: the chosen camera, once its deck is ready to show. Until then, the one before it.
   const shown = useDeferredValue(camera);
   const swapping = shown?.id !== camera?.id;
   const streamOf = (id: string) => streams.find(candidate => candidate.sourceDeviceId === id);
@@ -123,9 +99,6 @@ const ControlsDesk: FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [cameras, camera, setSelected]);
 
-  // A gamepad's shoulder buttons step between cameras as `[` and `]` do: L1 to the one before, R1 to the one after.
-  // Which press is a press is the shoulder store's (camera-shoulders.ts); it lives here, above every camera's control
-  // session, so a button still held as the next camera comes on screen is not a second press.
   const [shoulders] = useState(() => createShoulderStore());
   const step = useEffectEvent((by: number) => {
     const next = cameraBeside(by, cameras, camera);
@@ -150,9 +123,7 @@ const ControlsDesk: FC = () => {
             swapping && 'opacity-60'
           )}
         >
-          {/* Keyed by the camera: a control session is one camera's. */}
           <CameraOperated key={shown.id} cameraId={shown.id}>
-            {/* The picture takes whatever the panel leaves: as large as fits that space at 16:9, in its middle. */}
             <div className="flex min-h-40 flex-1 items-center justify-center bg-neutral-900 [container-type:size]">
               <div className="w-[min(100cqw,calc(100cqh*16/9))]">
                 <CameraDeckPicture name={nameOf(shown)} stream={streamOf(shown.id)} />
@@ -209,21 +180,13 @@ export default ControlsRoute;
 
 interface CameraChoiceProps {
   camera: Camera;
-  /** The stream its picture is played from, if it feeds one. */
   stream: Stream | undefined;
-  /** Its number key, for the first nine. */
   number: number | undefined;
-  /** Whether it is the camera chosen: marked at once, before its deck is on screen. */
   chosen: boolean;
-  /** Whether its picture is the large one now, and so isn't played here a second time. */
   onScreen: boolean;
   onChoose: (camera: Camera) => void;
 }
 
-/**
- * One camera to swap to: its picture, live, with its name and number key over it. The camera on screen is marked
- * instead of played a second time, since its picture is already the large one.
- */
 const CameraChoice: FC<CameraChoiceProps> = ({ camera, stream, number, chosen, onScreen, onChoose }) => {
   return (
     <button
@@ -236,7 +199,6 @@ const CameraChoice: FC<CameraChoiceProps> = ({ camera, stream, number, chosen, o
         chosen ? 'ring-foreground' : 'hover:ring-border'
       )}
     >
-      {/* The picture takes no clicks of its own: the whole tile is the button. */}
       <div className="pointer-events-none aspect-video *:rounded-none">
         {stream && !onScreen ? (
           <CTVMoQPreview stream={stream.id} />

@@ -85,13 +85,11 @@ describe('Iroh relay access callout', () => {
     const endpointId = randomEndpointId();
     await lease(endpointId);
     const on = async (node: string) => (await admission(endpointId, RELAY_TOKEN, 'x-iroh-endpoint-id', node)).status;
-    // The first configured is in use until another takes over.
     expect(await on('first')).toBe(200);
     expect(await on('second')).toBe(403);
     await database.database.insert(irohActiveRelay).values({ id: 'active', node: 'second', since: new Date() });
     expect(await on('first')).toBe(403);
     expect(await on('second')).toBe(200);
-    // A relay that does not name itself is admitted to as before.
     expect((await admission(endpointId)).status).toBe(200);
   });
 

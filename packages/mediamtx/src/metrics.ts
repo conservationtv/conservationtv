@@ -10,7 +10,6 @@ export interface PrometheusSample {
   name: string;
   labels: PrometheusLabels;
   value: number;
-  /** The comment the sample is under, such as `Paths`, or `null` before the first one. */
   section: string | null;
   /** Whether the section is one MediaMTX marks `(deprecated)`. */
   deprecated: boolean;
@@ -30,13 +29,10 @@ function labelsOf(text: string | undefined): PrometheusLabels {
   return labels;
 }
 
-/** The samples on a metrics page. Lines that aren't samples, and samples whose value isn't a number, are skipped. */
 export function parseMetrics(text: string): PrometheusSample[] {
   const samples: PrometheusSample[] = [];
   let section: string | null = null;
   for (const line of text.split('\n')) {
-    // A comment opens a section when it names one, as `# Paths` does and `# The remoteAddr label is deprecated.`
-    // doesn't. Anything else is a sample, or skipped.
     if (line.startsWith('#')) {
       const comment = line.slice(1).trim();
       if (comment !== '' && !comment.startsWith('The ')) section = comment;

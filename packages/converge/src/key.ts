@@ -6,7 +6,6 @@ import { revisionOf } from './revision.ts';
 const RETRY_BASE_MS = 1_000;
 const RETRY_MAX_MS = 300_000;
 
-/** What a key should be: its spec, and the revision that tells one spec from another. `null` while absent. */
 interface Target<Spec> {
   spec: Spec | undefined;
   revision: Revision;
@@ -58,14 +57,10 @@ export class KeyLoop<Spec extends z.ZodType, Status> {
     return this.done;
   }
 
-  // Each turn either waits (the runtime has the latest spec), or makes one call for the latest spec. A call that
-  // succeeds records what the runtime accepted; one that fails is retried after a backoff, unless a newer spec has
-  // arrived meanwhile, which is taken up straight away with a fresh count of attempts.
   private async run(): Promise<void> {
     let tried: Target<z.output<Spec>> | undefined = undefined;
     let attempt = 0;
     while (!this.stopping) {
-      // Read the latest spec afresh each turn: whatever arrived during the last call or wait is what counts now.
       const target = this.target;
       if (target.revision === this.accepted) {
         this.publish({ state: 'applied', revision: target.revision });

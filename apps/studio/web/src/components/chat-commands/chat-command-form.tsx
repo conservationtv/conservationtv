@@ -20,14 +20,9 @@ export interface ChatCommandFormProps {
   defaultValues: ChatCommandSettingsInput;
   /** Called with the command as the API takes it, once the form is sent and valid. */
   onSubmit: (command: ChatCommandSettings) => void;
-  /** What follows the fields: why it was refused, and the button that sends it. */
   children: ReactNode;
 }
 
-/**
- * One of the organisation's own chat commands' form, for adding one and for changing one: the word it is used by, who
- * may use it, how long it rests, and what it says. Beneath the fields, how the command is then typed.
- */
 export const ChatCommandForm: FC<ChatCommandFormProps> = ({ defaultValues, onSubmit, children }) => {
   const form = useForm({
     defaultValues,
@@ -103,11 +98,9 @@ export interface StandardChatCommandFormProps {
   defaultValues: StandardChatCommandSettingsInput;
   /** Called with the settings as the API takes them, once the form is sent and valid. */
   onSubmit: (settings: StandardChatCommandSettings) => void;
-  /** What follows the fields: why it was refused, and the button that sends it. */
   children: ReactNode;
 }
 
-/** A standard chat command's form: who may use it, and how long it rests. What it does is the standard's. */
 export const StandardChatCommandForm: FC<StandardChatCommandFormProps> = ({ defaultValues, onSubmit, children }) => {
   const form = useForm({
     defaultValues,

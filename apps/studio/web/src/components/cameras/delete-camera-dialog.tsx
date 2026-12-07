@@ -21,7 +21,6 @@ import { useDeleteCamera } from '@/queries/cameras';
 
 export interface DeleteCameraDialogProps {
   cameraId: string;
-  /** What the camera is called, for the confirmation. */
   name: string;
 }
 

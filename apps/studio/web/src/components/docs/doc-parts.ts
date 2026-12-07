@@ -40,7 +40,6 @@ import {
   GlossaryTerm
 } from '@/components/docs/parts';
 
-/** The studio's component for each part a document can be made of: what ContentComponents renders documents with. */
 export const docParts: PartComponents = {
   Steps,
   Step,

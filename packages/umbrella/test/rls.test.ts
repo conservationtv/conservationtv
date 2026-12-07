@@ -153,7 +153,6 @@ describe('row-level security', () => {
   });
 
   describe('application role privileges', () => {
-    // A table exercising every rule: a hidden secret, an immutable column, a generated one and a trusted action.
     const accounts = withAccess(
       pgTable('accounts', {
         id: text().primaryKey(),

@@ -19,9 +19,6 @@ import { OperationDocsView } from './OperationDocs.tsx';
 import { ThreadView } from './ThreadView.tsx';
 import { TopicBotThreads } from './TopicBotThreads.tsx';
 
-// The top of a topic: what it is, the operation it serves and what its contract change means to clients, the calls
-// it is made of (each opening its diff below), where it is entered from, and what was generated from it.
-
 function plural(count: number, noun: string): string {
   return `${formatCount(count)} ${noun}${count === 1 ? '' : 's'}`;
 }
@@ -32,13 +29,11 @@ const kindLabels = {
   removed: 'Removed'
 } satisfies Record<ContractChange['kind'], string>;
 
-/** `apps/studio/api/contracts/openapi.json` names the studio API. */
 function apiName(document: string): string {
   const [, app, api] = document.match(/^apps\/([^/]+)\/([^/]+)\//) ?? [];
   return app ? `${app} ${api}` : document;
 }
 
-/** What a kind of contract change means to the clients that use it. */
 function consequence(change: ContractChange): string {
   const [id, version] = operationParts(change.operation);
   if (change.kind === 'added') {
@@ -55,7 +50,6 @@ interface OperationBlockProps {
   change: ContractChange;
 }
 
-/** The operation a topic serves: where it is served, what its change means, and its documentation before and after. */
 const OperationBlock: FC<OperationBlockProps> = ({ review, change }) => {
   const docs = useQuery(pullQueries.operation(review.pull.number, change.document, change.operation));
   return (
@@ -86,7 +80,6 @@ interface OutlineRowProps {
   viewer: Viewer;
 }
 
-/** A changed unit, as deep as the calls to it go: opening its diff below, or the topic that reads it. */
 const OutlineRow: FC<OutlineRowProps> = ({ review, node: { unit, depth, elsewhere }, viewer }) => (
   <li className="flex items-center gap-1.5" style={{ paddingLeft: `${depth * 1.25}rem` }}>
     {depth ? (
@@ -118,7 +111,6 @@ const OutlineRow: FC<OutlineRowProps> = ({ review, node: { unit, depth, elsewher
   </li>
 );
 
-/** The topic's changed units as the calls between them: each opens its file's diff below, or the topic that has it. */
 const CallOutline: FC<CallOutlineProps> = ({ review, nodes, viewer }) => (
   <ol className="flex flex-col gap-0.5 text-[13px]">
     {nodes.map(node => (
@@ -133,7 +125,6 @@ interface TopicIntroProps {
   viewer: Viewer;
 }
 
-/** Whether what a topic generated was regenerated and found current at the head. */
 const GeneratedNote: FC<TopicIntroProps> = ({ review, topic }) => {
   if (!topic.files.some(part => part.file.category === 'generated')) return null;
   const signoff = review.checks.find(check => check.name === GENERATED_SIGNOFF);
@@ -150,7 +141,6 @@ const GeneratedNote: FC<TopicIntroProps> = ({ review, topic }) => {
   );
 };
 
-/** Each part of a topic's introduction, when it has one: operations, calls, callers, threads, generated output. */
 export const TopicIntro: FC<TopicIntroProps> = ({ review, topic, viewer }) => {
   // Threads on code that has since changed have no line to sit on below; a review bot's are at the top already.
   const outdated = topic.threads.filter(

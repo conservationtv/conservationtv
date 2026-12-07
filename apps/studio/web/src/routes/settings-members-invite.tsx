@@ -21,10 +21,6 @@ import { useCreateInvitation } from '@/queries/members';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Invite someone · conservation.tv studio' }];
 
-/**
- * Inviting someone by email address, as a dialog over the members page at `settings/members/invite`, closing back to
- * it once the invitation is made. The API emails the link (apps/studio/api/src/organisations/delivery.tsx).
- */
 const SettingsMembersInviteRoute: FC = () => {
   const organisationId = useOrganisationId();
   const create = useCreateInvitation(organisationId);

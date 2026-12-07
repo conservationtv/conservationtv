@@ -3,11 +3,8 @@ import type { PresetPicture } from '@/queries/cameras';
 // A preset's thumbnail, taken from the canvas the camera's video is drawn into: scaled down, and encoded as WebP
 // where the browser can (JPEG where it can't), small enough for the studio to keep.
 
-/** How wide a thumbnail is, in pixels; a narrower video is kept as it is. */
 const THUMBNAIL_WIDTH = 480;
-/** The most the studio keeps for a thumbnail, once decoded. */
 const THUMBNAIL_LIMIT_BYTES = 256 * 1024;
-/** The qualities tried, best first, until one fits. The first nearly always does. */
 const QUALITIES = [0.8, 0.6, 0.4];
 
 const WEBP_PREFIX = 'data:image/webp;base64,';

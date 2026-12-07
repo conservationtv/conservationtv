@@ -5,17 +5,12 @@ import { Button } from '@conservationtv/ui/components/button';
 
 export interface AccountButtonProps {
   email: string;
-  /** How tapping signs in, under the email. */
   hint: string;
   loading: boolean;
   disabled: boolean;
   onClick: () => void;
 }
 
-/**
- * One remembered account, as an account-picker row: an initial on the brand gradient, the email, and how tapping
- * signs in. Still an outline Button, so it shares its hover and loading behaviour.
- */
 export const AccountButton: FC<AccountButtonProps> = ({ email, hint, loading, disabled, onClick }) => {
   return (
     <Button

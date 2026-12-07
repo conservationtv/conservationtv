@@ -11,16 +11,11 @@ import { PlannedLeg } from '@/components/plan/planned-leg';
 import { useIsAdministrator, useOrganisationId } from '@/hooks/use-organisation';
 import { gatewayListQueryOptions } from '@/queries/gateways';
 
-// A camera's stream on the camera's page: where it is delivered, and what the plan says of each delivery. A camera
-// comes with its stream, so most people never need the stream's own page, which is one link away for changing where
-// it goes, recording it, or reading it from outside.
-
 export interface CameraDeliveryProps {
   /** The streams that come from the camera: one, unless more were made by hand, or none if it was removed. */
   streams: Stream[];
 }
 
-/** Where the camera's picture goes: each of its streams' deliveries, or a way to give it a stream if it has none. */
 export const CameraDelivery: FC<CameraDeliveryProps> = ({ streams }) => {
   const administrator = useIsAdministrator();
   if (streams.length === 0) {
@@ -70,7 +65,6 @@ interface StreamDeliveriesProps {
   stream: Stream;
 }
 
-/** The stream's deliveries, each named for its gateway, with what the plan says of it. */
 const StreamDeliveries: FC<StreamDeliveriesProps> = ({ stream }) => {
   const organisationId = useOrganisationId();
   const gatewaysQuery = useSuspenseQuery(gatewayListQueryOptions(organisationId));
@@ -80,7 +74,6 @@ const StreamDeliveries: FC<StreamDeliveriesProps> = ({ stream }) => {
   return (
     <ItemGroup className="gap-2">
       {stream.exposures.map(exposure => {
-        // Named for its gateway, with a cloud for one off site: a gateway no longer listed still shows its plan.
         const gateway = gatewaysQuery.data.find(candidate => candidate.id === exposure.gatewayId);
         return (
           <Item key={exposure.id} variant="outline">

@@ -10,14 +10,6 @@ import { ApiFailure } from '../errors.ts';
 import { getDisplayName, getMembership, organisationScope } from './organisations.ts';
 import { getStream } from './streams.ts';
 
-// Going live (docs/shows.md): who may publish the organisation's pushed streams, the standing stream each member goes
-// live on from the studio, and the keys encoders publish with. Keys are read and written in the caller's request
-// session, so row-level security decides whose (`streamPublisher`, src/db/schemas/publishing.ts); nothing else reads
-// one. The stream a member goes live on is made by trusted code, once `requirePublisher` has decided what row-level
-// security would. A member's personal stream is theirs alone to publish and to hold the key of (`requireOwnStream`):
-// row-level security lets any publisher at every key, so that is decided here, before it.
-
-/** How many random bytes a stream key is: as unguessable as a token, so its digest needs no salt. */
 const KEY_BYTES = 32;
 
 /**
@@ -34,7 +26,6 @@ export async function requirePublisher(organisationId: string, userId: string) {
   if (!decision.permissions.create?.allowed) throw new ApiFailure('forbidden');
 }
 
-/** Whether the user may hold the organisation's stream keys, the right to publish: trusted code. */
 async function mayPublish(organisationId: string, userId: string) {
   const access = useAccess();
   const scope = organisationScope(organisationId);
@@ -64,7 +55,6 @@ export async function dropPersonalStreamKeys(organisationId: string, userId: str
   return dropped.map(row => row.streamId);
 }
 
-/** The member the stream is personal to (`personal_stream`), as the transaction sees it: none for a shared stream. */
 async function selectPersonalOwner(organisationId: string, streamId: string) {
   const db = useDB();
   const [row] = await db
@@ -74,7 +64,6 @@ async function selectPersonalOwner(organisationId: string, streamId: string) {
   return row?.userId;
 }
 
-/** Whether the user holds an active administrator grant at the organisation, as the transaction reads grants. */
 async function isAdmin(organisationId: string, userId: string) {
   const db = useDB();
   const access = authorization.access(db);
@@ -103,7 +92,6 @@ export async function requireOwnStream(
   throw new ApiFailure('forbidden');
 }
 
-/** The member whose session's browser the device is: none for a device that is no browser. Trusted code. */
 export async function selectBrowserUser(organisationId: string, deviceId: string) {
   const db = useDB({ trusted: true });
   const [row] = await db
@@ -113,7 +101,6 @@ export async function selectBrowserUser(organisationId: string, deviceId: string
   return row?.userId;
 }
 
-/** What a pushed stream is called when it is made for someone: "Ada's phone". */
 function personalName(displayName: string | undefined, device: PersonalDevice) {
   const whose = displayName === undefined || displayName.trim() === '' ? 'My' : `${displayName.trim()}’s`;
   return `${whose} ${device}`.slice(0, 120);
@@ -156,7 +143,6 @@ export async function ensurePersonalStream(organisationId: string, userId: strin
   return created!;
 }
 
-/** A new key, and the digest the agents admitting it are told. */
 function newKey() {
   const key = randomBytes(KEY_BYTES).toString('base64url');
   return { key, keySha256: streamKeyDigest(key) };
@@ -187,7 +173,6 @@ export async function ensureStreamKey(organisationId: string, streamId: string) 
     .values({ organisationId, streamId, ...newKey() })
     .onConflictDoNothing()
     .returning({ key: streamKeys.key, createdAt: streamKeys.createdAt });
-  // A concurrent first ask made it: that one stands.
   return created ?? (await getStreamKey(organisationId, streamId))!;
 }
 
@@ -222,7 +207,6 @@ export async function deleteStreamKey(organisationId: string, streamId: string, 
   if (!removed) throw new ApiFailure('not_found');
 }
 
-/** Remove the stream's key if it has one the caller may remove: whether it had. */
 async function removeStreamKey(organisationId: string, streamId: string) {
   const db = useDB();
   const removed = await db

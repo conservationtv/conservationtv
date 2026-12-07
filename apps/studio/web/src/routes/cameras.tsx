@@ -52,7 +52,6 @@ import { streamListQueryOptions } from '@/queries/streams';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Cameras · conservation.tv studio' }];
 
-/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
 export const handle = {
   prefetch: ({ queryClient, params }) => {
     const { organisationId } = params;
@@ -65,12 +64,6 @@ export const handle = {
   }
 } satisfies RouteHandle<Route.ComponentProps['params']>;
 
-/**
- * An organisation's live pictures. A camera comes with its stream, so each camera is shown as its stream is: what it
- * sees, its traffic, and how it is delivered. Streams that are published to instead (a phone, a backpack, an encoder)
- * have no camera, and are listed after. Everyone reads them; administrators add cameras here, and change or remove
- * each on its own page.
- */
 const CamerasRoute: FC = () => {
   return (
     <Page>
@@ -96,7 +89,6 @@ const CamerasRoute: FC = () => {
       <Suspense fallback={<PageLoading />}>
         <CameraStreams />
       </Suspense>
-      {/* A dialog routed over the page, such as adding one: `new`. */}
       <Outlet />
     </Page>
   );
@@ -104,7 +96,6 @@ const CamerasRoute: FC = () => {
 
 export default CamerasRoute;
 
-/** The cameras, each as its stream, then the streams that are published to: everything but their charts, read at once. */
 const CameraStreams: FC = () => {
   const organisationId = useOrganisationId();
   const administrator = useIsAdministrator();
@@ -199,7 +190,6 @@ interface StreamBodyProps {
   stream: PageStream;
 }
 
-/** What a stream's card shows under its title: its picture, its traffic, and how it is delivered. */
 const StreamBody: FC<StreamBodyProps> = ({ stream }) => {
   return (
     <>
@@ -218,11 +208,9 @@ const StreamBody: FC<StreamBodyProps> = ({ stream }) => {
 
 interface CameraItemProps {
   camera: Camera;
-  /** The stream the camera came with: undefined for a camera whose stream was removed, or made before it had one. */
   stream: PageStream | undefined;
 }
 
-/** A camera's card, opening its page: its health and state, then its stream. */
 const CameraItem: FC<CameraItemProps> = ({ camera, stream }) => {
   return (
     <StreamCard>
@@ -250,7 +238,6 @@ interface PublishedItemProps {
   stream: PageStream;
 }
 
-/** A published stream's card, opening its page. */
 const PublishedItem: FC<PublishedItemProps> = ({ stream }) => {
   return (
     <StreamCard>

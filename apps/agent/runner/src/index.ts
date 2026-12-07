@@ -17,7 +17,6 @@ const logger = getLogger(['agent', 'runner']);
 
 const environment = createEnvironment();
 
-// The agent's warnings and errors also go to the studio API, with its events, once it has started.
 await configure({
   reset: true,
   sinks: { console: getConsoleSink({ formatter }), studio: environment.agent.logSink },
@@ -27,8 +26,6 @@ await configure({
   ]
 });
 
-// A signal, an uncaught error or an unhandled rejection all stop the agent once. A second signal, or the delay
-// running out, exits immediately; an error exits non-zero.
 closeWithGrace({ delay: environment.variables.SHUTDOWN_DELAY_MS }, async ({ signal, err }) => {
   if (err) logger.fatal('Stopping after {error}', { error: err });
   else logger.info('Stopping on {signal}', { signal: signal ?? null });

@@ -28,7 +28,6 @@ export type DriverRows = z.output<typeof DriverRowsSchema>;
 export const DriverResultSchema = z.union([DriverRowsSchema, z.object({ rows: DriverRowsSchema })]);
 export type DriverResult = z.output<typeof DriverResultSchema>;
 
-/** Decode values where driver or application data enters the protected client. */
 export function decode<S extends z.ZodType, Input>(schema: S, input: Input): z.output<S> {
   const result = schema.safeParse(input);
   if (!result.success) throw new TypeError(result.error.message);

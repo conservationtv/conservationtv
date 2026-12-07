@@ -10,12 +10,6 @@ import {
   type VideoProfile
 } from './profile.ts';
 
-// A profile made concrete for this device and this capture: the codec it can encode best (in hardware where it has
-// one), and each rendition's size from what the capture actually gives (never larger, always its shape). Bitrates are
-// Mediabunny's, from each rung's quality level and size, known once its encoder is configured. Everything after
-// this, every sink included, works from the result alone.
-
-/** One picture as it will be sent. */
 export interface ResolvedVideo {
   name: string;
   codec: VideoCodecName;
@@ -24,7 +18,6 @@ export interface ResolvedVideo {
   width: number;
   height: number;
   frameRate: number;
-  /** How good it is: Mediabunny works its bitrate out from this, its size and its codec. */
   quality: RungQuality;
   /** A bitrate in bits per second to encode at instead of the quality's own. */
   bitrate?: number;
@@ -32,7 +25,6 @@ export interface ResolvedVideo {
   content: VideoContent;
 }
 
-/** The sound as it will be sent. */
 export interface ResolvedAudio {
   name: string;
   codec: AudioCodecName;
@@ -56,31 +48,25 @@ export class BroadcastUnsupported extends Error {
   }
 }
 
-/** The most pixels a software encoder is given unless a profile says otherwise: 720p. */
 const SOFTWARE_MAX_PIXELS = 1280 * 720;
 
-/** How hard each codec works a CPU in software, least first: the order a software encoder is chosen in. */
 const SOFTWARE_COST = { vp8: 0, avc: 1, vp9: 2, hevc: 3, av1: 4 } satisfies Record<VideoCodecName, number>;
 
-/** A picture's size in pixels. */
 interface Size {
   width: number;
   height: number;
 }
 
-/** A picture's size and frame rate, as captured. */
 interface Captured extends Size {
   frameRate: number;
 }
 
-/** The codec chosen, whether it encodes in hardware, and the ladder's sizes it encodes. */
 interface CodecChoice {
   codec: VideoCodecName;
   hardware: boolean;
   sizes: Rung[];
 }
 
-/** A rung of the ladder as resolved: its size, and its quality. */
 interface Rung extends Size {
   quality: RungQuality;
 }
@@ -91,17 +77,12 @@ function scaled(width: number, height: number, scale: number): Size {
   return { width: even(width), height: even(height) };
 }
 
-/**
- * The scale that fits a picture within a box of `long`×`short`, whichever way round it is: a phone held upright
- * fits 1920×1080 as 1080×1920, not as a sliver of it.
- */
 function fitScale(width: number, height: number, long: number, short: number): number {
   const sourceLong = Math.max(width, height);
   const sourceShort = Math.min(width, height);
   return Math.min(1, long / sourceLong, short / sourceShort);
 }
 
-/** The capture's picture: its settings where the browser reports them, else what the profile asked for. */
 function captured(track: MediaStreamTrack | undefined, video: VideoProfile): Captured {
   const settings = track?.getSettings() ?? {};
   return {
@@ -111,11 +92,6 @@ function captured(track: MediaStreamTrack | undefined, video: VideoProfile): Cap
   };
 }
 
-/**
- * The ladder's sizes for a capture, largest first: each rung no larger than the profile's box, the capture, or
- * `maxPixels`. A rung barely smaller than the one above it (more than 0.6 of its pixels: a capture smaller than the
- * rung, or the budget) would cost an encoder for nothing a viewer could tell, and is dropped.
- */
 function ladderSizes(video: VideoProfile, source: Captured, maxPixels = Number.POSITIVE_INFINITY): Rung[] {
   const long = Math.max(video.width, video.height);
   const short = Math.min(video.width, video.height);
@@ -133,7 +109,6 @@ function ladderSizes(video: VideoProfile, source: Captured, maxPixels = Number.P
   return sizes;
 }
 
-/** Whether this device encodes `codec` at a size and rate, where `acceleration` asks. */
 function encodes(
   codec: VideoCodecName,
   acceleration: VideoProfile['acceleration'],
@@ -197,7 +172,6 @@ export function rungQuality(level: RungQuality): Quality {
   return new Quality({ quality: level, preferBitrate: true });
 }
 
-/** The renditions of a choice: each rung named for its shorter side, at the frame rate, at the profile's quality. */
 function renditions(video: VideoProfile, choice: CodecChoice, frameRate: number): ResolvedVideo[] {
   return choice.sizes.map(size => ({
     name: `video/${Math.min(size.width, size.height)}p`,
@@ -220,15 +194,12 @@ export async function resolveBroadcast(profile: BroadcastProfile, media: MediaSt
   const { video } = profile;
   const [videoTrack] = media.getVideoTracks();
   const source = captured(videoTrack, video);
-  // Every rung at the profile's rate (30), or the capture's where it is slower.
   const frameRate = Math.min(video.frameRate, source.frameRate);
   const chosen = await chooseCodec(video, source, frameRate);
   if (chosen === undefined) throw new BroadcastUnsupported('video');
   const resolved: ResolvedBroadcast = { video: renditions(video, chosen, frameRate) };
   const [audioTrack] = media.getAudioTracks();
   if (profile.audio === undefined || audioTrack === undefined) return resolved;
-  // As many channels as the microphone gives, up to the profile's: a mono microphone sent as stereo is twice the
-  // bits for the same sound.
   const channels = Math.min(profile.audio.channels, audioTrack.getSettings().channelCount ?? profile.audio.channels);
   const { bitrate, sampleRate } = profile.audio;
   const perChannel = channels < profile.audio.channels ? bitrate / profile.audio.channels : bitrate / channels;

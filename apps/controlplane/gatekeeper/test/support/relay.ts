@@ -3,11 +3,9 @@ import { MOQ_RELAY_TOKEN, type TestWorker } from './harness.ts';
 /** The Authorization header moq-relay derives from `https://moq-relay:<key>@…` userinfo. */
 export const RELAY_AUTHORIZATION = `Basic ${btoa(`moq-relay:${MOQ_RELAY_TOKEN}`)}`;
 
-/** A session as a test relay reports it. */
 export interface Session {
   node: string;
   id: string;
-  /** The dialed path, with its leading slash. */
   path: string;
   token: string;
   transport?: string;
@@ -20,7 +18,6 @@ export interface Ended {
   duration: number;
 }
 
-/** Byte totals an `end` reports. */
 interface Bytes {
   sent: number;
   received: number;
@@ -73,7 +70,6 @@ export function relay(worker: TestWorker) {
   };
 }
 
-/** A position, in degrees. A type rather than an interface, so a grant carrying it is JSON. */
 export type Location = {
   latitude: number;
   longitude: number;
@@ -86,7 +82,6 @@ export interface GrantOptions {
   location?: Location;
 }
 
-/** A MoQ capability as a test asks for it. */
 export type MoqCapability = {
   root: string;
   publish: string[];
@@ -94,12 +89,10 @@ export type MoqCapability = {
   kind?: GrantOptions['kind'];
 };
 
-/** The capabilities a test grant asks for. */
 export type Capabilities = {
   moq: MoqCapability;
 };
 
-/** A grant for `grants.exchange` v2. */
 export type MoqGrant = {
   subject: string;
   requested_capabilities: Capabilities;
@@ -107,7 +100,6 @@ export type MoqGrant = {
   location?: Location;
 };
 
-/** A MoQ capability to exchange at `grants.exchange` v2, for an organisation's path in the test namespace. */
 export function moqGrant(path: string, options: GrantOptions = {}): MoqGrant {
   const grant: MoqGrant = {
     subject: 'app:test',
@@ -119,7 +111,6 @@ export function moqGrant(path: string, options: GrantOptions = {}): MoqGrant {
   return grant;
 }
 
-/** A MoQ credential as an exchange answers it. */
 export interface MoqCredential {
   relay: string;
   node: string;
@@ -128,13 +119,11 @@ export interface MoqCredential {
   token: string;
 }
 
-/** A relay a credential names to fall back to. */
 export interface Fallback {
   relay: string;
   node: string;
 }
 
-/** The credentials an exchange issued. */
 export interface Credentials {
   moq?: MoqCredential;
 }

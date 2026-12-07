@@ -6,7 +6,6 @@ import { deviceAuthorizationClient } from 'better-auth/client/plugins';
 export const ENVIRONMENTS = ['local', 'preview', 'staging', 'prod'] as const;
 export type Environment = (typeof ENVIRONMENTS)[number];
 
-/** Each environment's studio API: `pnpm dev`, or the stack's `apiDomain`. */
 const API_URLS = {
   local: 'http://localhost:6421',
   preview: 'https://api.studio.preview.conservation.tv',
@@ -14,12 +13,10 @@ const API_URLS = {
   prod: 'https://api.studio.conservation.tv'
 } satisfies Record<Environment, string>;
 
-/** The environment's studio API. */
 export function apiUrlOf(env: Environment): string {
   return API_URLS[env];
 }
 
-/** Better Auth's routes on the API, as the web app reaches them. */
 export function authClient(apiUrl: string) {
   return createAuthClient({ baseURL: `${apiUrl}/auth`, plugins: [deviceAuthorizationClient()] });
 }

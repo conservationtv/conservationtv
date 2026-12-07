@@ -27,7 +27,6 @@ interface PreviewConnectionProps {
   streamId: string;
 }
 
-/** Asks where to watch the stream, and plays it there. */
 const PreviewConnection: FC<PreviewConnectionProps> = ({ streamId }) => {
   const organisationId = useOrganisationId();
   const readQuery = useSuspenseQuery(streamMoqReadQueryOptions(organisationId, streamId));

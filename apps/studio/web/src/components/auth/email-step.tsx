@@ -11,7 +11,6 @@ import { TextField } from '@/forms/text-field';
 import { useSendSignInCode } from '@/queries/session';
 import { useSignInStore } from '@/stores/sign-in';
 
-/** The email form, starting from the store's address (filled in after a passkey for that account didn't work). */
 export const EmailStep: FC = () => {
   const store = useSignInStore();
   const email = useSelector(store, snapshot => snapshot.context.email);
@@ -56,14 +55,9 @@ const EmailForm: FC<EmailFormProps> = ({ defaultEmail, onSent }) => {
   );
 };
 
-/**
- * For anyone without an account yet. A placeholder: there's no access-request flow to send them to, so the button
- * does nothing for now.
- */
 const RequestAccess: FC = () => {
   return (
     <FieldGroup>
-      {/* The label sits on the card, not the page, so it takes the card's colour to break the line cleanly. */}
       <FieldSeparator className="*:data-[slot=field-separator-content]:bg-card">New to conservation.tv?</FieldSeparator>
       <Button type="button" variant="outline">
         Request access

@@ -30,7 +30,6 @@ import { organisations } from './organisations.ts';
 import { shows } from './shows.ts';
 import { topologyActions, topologyRoles } from './topology-access.ts';
 
-/** `kind in ('a', 'b')`, for a check constraint on a closed vocabulary. */
 const oneOf = (column: string, values: readonly string[]) =>
   sql.raw(`${column} in (${values.map(value => `'${value}'`).join(', ')})`);
 
@@ -61,7 +60,6 @@ export const outputs = withAccess(
       name: text('name').notNull(),
       control: text('control').$type<OutputControl>().default('show').notNull(),
       showId: uuid('show_id'),
-      // A built-in gateway's slug or one of the organisation's gateways, as an exposure's is.
       inputGatewayId: text('input_gateway_id'),
       width: integer('width').default(1920).notNull(),
       height: integer('height').default(1080).notNull(),
@@ -73,7 +71,6 @@ export const outputs = withAccess(
     t => [
       unique('output_organisation_id').on(t.organisationId, t.id),
       check('output_control', oneOf('control', OUTPUT_CONTROLS)),
-      // An externally controlled output follows no show.
       check('output_external_show', sql`${t.control} = 'show' or ${t.showId} is null`),
       foreignKey({
         name: 'output_show_fk',
@@ -108,13 +105,11 @@ export const outputDevices = withAccess(
       createdAt: timestamp('created_at').defaultNow().notNull()
     },
     t => [
-      // One of the organisation's outputs, and gone with it.
       foreignKey({
         name: 'output_device_output_fk',
         columns: [t.organisationId, t.outputId],
         foreignColumns: [outputs.organisationId, outputs.id]
       }).onDelete('cascade'),
-      // One of the organisation's agents, and gone with it.
       foreignKey({
         name: 'output_device_agent_fk',
         columns: [t.organisationId, t.deviceId],
@@ -221,11 +216,6 @@ export const outputForwards = withAccess(
   })
 );
 
-/**
- * A place an output's programme is published to and read from, as an exposure is a stream's: a gateway, built in or the
- * organisation's own, which decides where it can be read and by which protocols. The programme is one encoding, so a
- * preview carries that one picture.
- */
 export const outputPreviews = withAccess(
   pgTable(
     'output_preview',
@@ -237,7 +227,6 @@ export const outputPreviews = withAccess(
         .notNull()
         .references(() => organisations.id, { onDelete: 'cascade' }),
       outputId: uuid('output_id').notNull(),
-      // A built-in gateway's slug or one of the organisation's gateways (src/topology/exposures.ts checks which).
       gatewayId: text('gateway_id').notNull(),
       createdAt: timestamp('created_at').defaultNow().notNull()
     },

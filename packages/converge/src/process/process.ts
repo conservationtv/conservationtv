@@ -5,10 +5,6 @@ import { type ResultPromise, execa } from 'execa';
 import { BehaviorSubject } from 'rxjs';
 import { descendants, processName } from './linux.ts';
 
-// A process that is the agent's own child, living and dying with it: started with its log on a file in a directory
-// of its own, watched through its exit, and stopped when the agent stops. Its pid is recorded only so that the next
-// agent can stop one orphaned by an agent killed outright.
-
 /** How a runtime's process is told apart from any other, probed, and asked to stop. */
 export interface ProcessDefinition {
   /**
@@ -20,7 +16,6 @@ export interface ProcessDefinition {
   probe(signal: AbortSignal): Promise<boolean>;
   /** Asks the process to stop gracefully; SIGTERM if not given. Killing it if it doesn't go is handled. */
   stop?(pid: number): Promise<void>;
-  /** How long it may take to answer once started, in milliseconds: 10 seconds if not given. */
   readyTimeoutMs?: number;
 }
 
@@ -56,9 +51,7 @@ export interface Run {
 export interface ProcessStatus {
   state: 'stopped' | 'starting' | 'running' | 'crashed';
   pid: number | null;
-  /** How many times it has been started again after it died. */
   restarts: number;
-  /** Why it last died, or could not be started. */
   lastError: string | null;
 }
 
@@ -110,7 +103,6 @@ export async function findProcess(pidfile: string, definition: ProcessDefinition
   const recorded = await readFile(pidfile, 'utf8').catch(() => undefined);
   const pid = Number(recorded);
   if (!Number.isInteger(pid) || pid <= 0 || !alive(pid)) return undefined;
-  // A pid that can't be told apart is not ours: a failing check must never stop the process being started again.
   const name = await nameOf(pid).catch(() => undefined);
   if (name === undefined || !name.toLowerCase().startsWith(definition.name.toLowerCase())) return undefined;
   if (!(await answering(definition))) return undefined;
@@ -133,9 +125,7 @@ async function killTree(pid: number): Promise<void> {
   for (const each of [...(await descendants(pid)), pid]) {
     try {
       process.kill(each, 'SIGKILL');
-    } catch {
-      // Already gone.
-    }
+    } catch {}
   }
 }
 
@@ -195,7 +185,6 @@ interface Child {
  */
 export class AttachedProcess {
   readonly status$ = new BehaviorSubject<ProcessStatus>(STOPPED);
-  /** Where the process's pid is kept, for an orphan's sake. */
   readonly pidfile: string;
   /** Where its output is appended, beside the pidfile: what it said as it failed to start, say. */
   readonly log: string;
@@ -234,7 +223,6 @@ export class AttachedProcess {
     });
   }
 
-  /** The agent is stopping, and the process goes with it. */
   dispose(): void {
     this.disposed = true;
     clearTimeout(this.restart);
@@ -269,8 +257,6 @@ export class AttachedProcess {
 
   private async spawn(run: Run, signal: AbortSignal): Promise<number> {
     this.update({ state: 'starting', pid: null });
-    // An agent that died hard never got to stop its process, so stop that one first. If something else still
-    // answers, refuse to start, rather than quietly drive a process this agent doesn't own while its own fails to bind.
     const stale = await findProcess(this.pidfile, this.definition);
     if (stale !== undefined) await stopProcess(stale, this.definition);
     await run.prepare?.(signal);
@@ -279,7 +265,6 @@ export class AttachedProcess {
     await mkdir(this.directory, { recursive: true });
     const file = { file: this.log, append: true };
     const { redact } = run;
-    // Each line through `redact`, when the run has one, on its way to the file.
     const log =
       redact === undefined
         ? file
@@ -315,7 +300,6 @@ export class AttachedProcess {
       child.ready = true;
       return pid;
     } catch (error) {
-      // Half started: don't leave it behind.
       await this.halt();
       throw error;
     }

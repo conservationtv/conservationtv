@@ -68,7 +68,6 @@ const PEOPLE = [
   'Yusuf Demir'
 ];
 
-/** A long, awkward version of a name: near the limits, with spaces, punctuation and non-Latin text to wrap on. */
 function longer(rng: Rng, name: string): string {
   const suffix = rng.pick([
     ' — temporary rehabilitation enclosure (east side, behind the old feed store)',
@@ -80,25 +79,21 @@ function longer(rng: Rng, name: string): string {
   return `${name}${suffix}`;
 }
 
-/** The item at `index`, wrapping round the list. */
 function nth(items: readonly string[], index: number): string {
   // SAFETY: the lists here are non-empty constants, and the index is taken modulo their length.
   return items[index % items.length] as string;
 }
 
-/** Streams someone publishes to rather than a camera feeding them: an encoder, a phone, a laptop. */
 const PUSHED = ['OBS studio', 'Keeper’s phone', 'Vet room encoder', 'Drone', 'Education talks', 'Visitor kiosk'];
 
 const PRESETS = ['Home', 'Water', 'Feeding', 'Nest', 'Wide', 'Gate', 'Shelter', 'Close-up'];
 const COMMANDS = ['!cam', '!otters', '!feed', '!wide', '!nest', '!hello', '!rules', '!zoom'];
 
-/** A channel's name, and its login on the platform when it has one. */
 export interface ChannelName {
   name: string;
   login: string | null;
 }
 
-/** A person's name and email address. */
 export interface Person {
   name: string;
   email: string;

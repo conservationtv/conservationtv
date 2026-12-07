@@ -9,9 +9,6 @@ import type {
 } from '../../src/plan/facts.ts';
 import type { Reason, ReasonCode } from '../../src/plan/schemas.ts';
 
-// A small organisation to plan: one site, Hide, with an agent and the gateway it runs; conservation.tv; and a hosted
-// relay with a stats page. Each test says only how its topology differs.
-
 export const SITE: GatewayRecord = {
   accepts: ['rtsps', 'rtmps', 'webrtc'],
   offers: ['rtsps', 'rtmps', 'hls', 'webrtc'],
@@ -53,7 +50,6 @@ export function cameraStream(id: string, deliveries: DeliveryFact[], enabled = t
   return { id, name: id, origin: { kind: 'camera', deviceId: `camera-${id}`, networkId: 'hide', enabled }, deliveries };
 }
 
-/** A publisher's stream: pushed by a person's device or encoder. */
 export function publisherStream(id: string, deliveries: DeliveryFact[]): StreamFact {
   return { id, name: id, origin: { kind: 'publisher' }, deliveries };
 }
@@ -74,8 +70,6 @@ export function facts(overrides: Partial<Facts> = {}): Facts {
   };
 }
 
-/** A reason that may yet lift, with nothing rewritten. */
 export const stops = (code: ReasonCode, about: string | null = null): Reason => ({ code, about, permanent: false });
 
-/** A reason that stands until the delivery is changed: what a write is refused for. */
 export const forbids = (code: ReasonCode, about: string | null = null): Reason => ({ code, about, permanent: true });

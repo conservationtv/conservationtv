@@ -5,12 +5,9 @@ import { ResultsPage } from './pages/ResultsPage.tsx';
 import { Link } from './components/Link.tsx';
 import { usePathname } from './router.ts';
 
-// /pr/12, /pr/12/guide and /pr/12/guide/<page>, /pr/12/files and /pr/12/files/<topic>.
-// /results/<commit> and /results/<commit>/<signoff>.
 const RESULTS = /^\/results\/([0-9a-f]{40})(?:\/([a-z][a-z0-9-]*))?\/?$/;
 const PULL = /^\/pr\/(\d+)(?:\/(files|guide)(?:\/([a-z0-9-]+))?)?\/?$/;
 
-/** The list at `/`, a pull request's conversation or review, or nothing. */
 export const App: FC = () => {
   const pathname = usePathname();
   if (pathname === '/') return <PullListPage />;

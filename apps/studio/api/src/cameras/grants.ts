@@ -18,9 +18,7 @@ import { useEnvironment } from '../env/env.ts';
 // which this API holds, as a MediaMTX gateway's tokens are (src/gateways/mediamtx.ts), so the agent checks it against
 // its own key. It names the device it was given to, whose connection to the agent proves it is that device.
 
-/** How long a person's grant at the controls lasts: the studio asks for another while they stay. */
 const CONTROL_LIFETIME_SECONDS = 300;
-/** How long one resolved command may take to reach the camera's agent. */
 const COMMAND_LIFETIME_SECONDS = 30;
 
 /** The agent that serves a camera, with the identity its grants are signed by. */
@@ -84,13 +82,11 @@ export async function selectServingAgents(organisationId: string) {
     .innerJoin(devices, eq(devices.id, agents.id))
     .where(and(eq(cameras.organisationId, organisationId), eq(cameras.state, 'enabled'), eq(agents.active, true)))
     .orderBy(cameras.id, devices.id);
-  // The first of a network's active agents, should it ever have more than one.
   const serving = new Map<string, AgentReference>();
   for (const { cameraId, ...agent } of rows) if (!serving.has(cameraId)) serving.set(cameraId, agent);
   return serving;
 }
 
-/** An agent, by its device ID and the endpoint ID it is dialled at over iroh. */
 export interface AgentReference {
   id: string;
   publicId: string;
@@ -111,13 +107,11 @@ export async function selectAgentIdentity(agentId: string) {
   return agent;
 }
 
-/** A signed grant, and when it stops admitting anything. */
 export interface SignedGrant {
   grant: string;
   expiresAt: string;
 }
 
-/** Sign the grant as the agent serving the camera, for the device whose endpoint ID is `holder`. */
 async function sign(agent: ServingAgent, holder: string, grant: CameraGrant, lifetimeSeconds: number) {
   const environment = useEnvironment();
   const issuedAt = Math.floor(environment.clock() / 1000);

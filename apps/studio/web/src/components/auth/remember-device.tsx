@@ -9,7 +9,6 @@ import { useAddPasskey } from '@/queries/passkeys';
 import { useSessionChanged } from '@/queries/session';
 import { useSignInStore } from '@/stores/sign-in';
 
-/** Offered after a code sign-in. "Not now" applies to this sign-in only; nothing is remembered. */
 export const RememberDevice: FC = () => {
   const email = useSelector(useSignInStore(), snapshot => snapshot.context.email);
   const add = useAddPasskey();

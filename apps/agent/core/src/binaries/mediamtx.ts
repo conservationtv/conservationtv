@@ -11,21 +11,12 @@ export type MediamtxManifest = z.output<typeof mediamtxBinary.schema>;
 
 const RELEASE = 'v1.21.2';
 
-/**
- * The protocols the agent publishes an exposure or a preview by, in its order of preference, as it asks `connect` for
- * where to (`@conservationtv/protocols`, which the studio API plans from too): MoQ by the moq CLI, and the rest pushed
- * by this MediaMTX's own `forward` (gateway/streams/builders/forwards.ts).
- */
 export const PUBLISH_PROTOCOLS = AGENT_SENDS;
 
 function release(file: string): string {
   return `https://github.com/bluenviron/mediamtx/releases/download/${RELEASE}/mediamtx_${RELEASE}_${file}`;
 }
 
-/**
- * The MediaMTX every agent runs until the spec comes from elsewhere: the release packages/mediamtx's types describe.
- * The checksums are from the release's `checksums.sha256`, which GitHub's asset digests agree with.
- */
 export const MEDIAMTX_MANIFEST: MediamtxManifest = {
   name: 'mediamtx',
   version: RELEASE,

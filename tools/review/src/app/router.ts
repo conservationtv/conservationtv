@@ -1,8 +1,5 @@
 import { useSyncExternalStore } from 'react';
 
-// Two kinds of page, so the History API directly rather than a router: links push a path, and every subscriber reads it.
-// Links are components/Link.tsx.
-
 function subscribe(onChange: () => void): () => void {
   window.addEventListener('popstate', onChange);
   return () => window.removeEventListener('popstate', onChange);

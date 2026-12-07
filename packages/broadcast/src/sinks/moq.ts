@@ -13,7 +13,6 @@ import type { EncodedSink, EncodedTrack, Encoding, RenditionControl } from '../s
 // The broadcast and its connection stay the caller's: closing the sink unregisters its renditions only.
 
 export interface MoqSinkOptions {
-  /** The connection's bandwidth allocator (`Net.Connection.bandwidth`): each rendition is limited to its share. */
   bandwidth?: Publish.Signals.Getter<Net.Bandwidth.Handle | undefined>;
 }
 
@@ -32,17 +31,10 @@ function asHangTrack(track: Net.Track.Producer): HangTrack {
   return track as unknown as HangTrack;
 }
 
-/** A video rendition's catalog entry. */
 type VideoEntry = Publish.Hang.Catalog.VideoConfig;
 
-/** The sound's catalog entry. */
 type AudioEntry = Publish.Hang.Catalog.AudioConfig;
 
-/**
- * Each codec's usual string, for a rendition's catalog entry before its encoder has said exactly which it encodes:
- * readers choose and subscribe by the entry, and the encoder starts only once one does. The exact entry replaces it
- * with the first decoder config, which readers follow.
- */
 const PROVISIONAL_CODEC = {
   avc: 'avc1.640028',
   hevc: 'hev1.1.6.L120.B0',
@@ -67,7 +59,6 @@ function provisionalVideo(resolved: ResolvedVideo): VideoEntry {
   };
 }
 
-/** The sound's entry from its resolved settings alone. */
 function provisionalAudio(resolved: ResolvedAudio): AudioEntry {
   const u53 = Publish.Hang.Catalog.u53;
   return {
@@ -79,7 +70,6 @@ function provisionalAudio(resolved: ResolvedAudio): AudioEntry {
   };
 }
 
-/** Bytes as the catalog's hex. */
 function hex(source: AllowSharedBufferSource): string {
   const bytes = ArrayBuffer.isView(source)
     ? new Uint8Array(source.buffer, source.byteOffset, source.byteLength)
@@ -89,11 +79,6 @@ function hex(source: AllowSharedBufferSource): string {
   return out;
 }
 
-/**
- * A rendition's track, wanted while subscribed, limited to its share of the connection. The share is reserved once
- * the most it can send is known (`max`, set from its encoder's config), and grows with it, never shrinking: a
- * rendition held to a lower bitrate for want of bandwidth still claims what it would send if it could.
- */
 function follow(
   rendition: Publish.Rendition<unknown>,
   max: Publish.Signals.Getter<number | undefined>,
@@ -112,7 +97,6 @@ function follow(
     const handle = options.bandwidth === undefined ? undefined : inner.get(options.bandwidth);
     const most = inner.get(max);
     if (track === undefined || handle === undefined || most === undefined) return;
-    // The reservation is the most the rendition can send, not what it sends now: its share is the limit.
     const reservation = handle.reserve(track, most);
     inner.cleanup(() => {
       reservation.close();
@@ -123,13 +107,11 @@ function follow(
   return effect;
 }
 
-/** Raise the most a rendition can send to `bitrate` (from its encoder's config), never lowering it. */
 function reserveUpTo(most: Publish.Signals.Signal<number | undefined>, bitrate: number): void {
   const before = most.peek();
   if (bitrate > 0 && (before === undefined || bitrate > before)) most.set(bitrate);
 }
 
-/** The video side: catalog entry from each decoder config, frames into a legacy producer per subscription. */
 function videoTrack(
   broadcast: Publish.Broadcast,
   resolved: ResolvedVideo,
@@ -137,7 +119,6 @@ function videoTrack(
   options: MoqSinkOptions
 ): EncodedTrack<VideoDecoderConfig> {
   const rendition = broadcast.video(resolved.name);
-  // Listed before anything is encoded, or no subscriber would ever ask for it: encoding waits for one.
   rendition.config.set(provisionalVideo(resolved));
   const Legacy = Publish.Hang.Container.Legacy;
   let producer: InstanceType<typeof Legacy.Producer> | undefined = undefined;
@@ -146,16 +127,13 @@ function videoTrack(
   let avc: AvcParameters | undefined = undefined;
   const most = new Publish.Signals.Signal<number | undefined>(undefined);
   const effect = follow(rendition, most, control, options, track => {
-    // A new subscription gets its own producer, waiting for a keyframe; the last one, gone, is cut.
     const previous = producer;
     producer = track === undefined ? undefined : new Legacy.Producer(asHangTrack(track), new Legacy.Format('video'));
     started = false;
     if (previous !== undefined && track === undefined) {
       try {
         previous.cut();
-      } catch {
-        // The track has already closed.
-      }
+      } catch {}
     }
   });
   return {
@@ -179,7 +157,6 @@ function videoTrack(
       reserveUpTo(most, encoding.bitrate);
     },
     write: frame => {
-      // Nothing is written before a keyframe, and a frame the producer refuses waits for the next one.
       if (producer === undefined) return;
       if (!started && !frame.keyframe) return;
       started = true;
@@ -196,9 +173,7 @@ function videoTrack(
       started = false;
       try {
         producer?.cut();
-      } catch {
-        // The track has already closed.
-      }
+      } catch {}
     },
     close: () => {
       effect.close();
@@ -250,7 +225,6 @@ function audioTrack(
   };
 }
 
-/** Send a pipeline's renditions as tracks of a MoQ broadcast. */
 export function moqSink(broadcast: Publish.Broadcast, options: MoqSinkOptions = {}): EncodedSink {
   return {
     kind: 'encoded',

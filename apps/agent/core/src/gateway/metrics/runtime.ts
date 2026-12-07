@@ -34,22 +34,14 @@ import { type PathIndex, PathAttributionsSchema, pathIndexOf } from '../streams/
 // Reading the page, and the rates between two reads, are shared with the program MediaMTX's reports
 // (mediamtx/metrics-page.ts).
 
-/** How often to report the streams' metrics, and what each path's are about. */
 export const MetricsSpecSchema = z.object({
-  /** How often each path's summary is submitted. */
   intervalMs: z.number().int().min(1_000),
-  /** The paths whose metrics are about an exposure. None, and every path's are about the agent's device. */
   paths: PathAttributionsSchema.default([])
 });
 export type MetricsSpec = z.output<typeof MetricsSpecSchema>;
 
-/** How often MediaMTX's metrics page is read, at most: the samples each interval's summaries are made from. */
 const SAMPLE_INTERVAL_MS = 5_000;
 
-/**
- * Sample what a path sent between two reads, split by who read it: `publishers`, the rate its publishers read, and the
- * rest of its total, the LAN. A total that went back gives neither, as a reset.
- */
 function addEgress(
   samples: IntervalSamples,
   path: string,
@@ -65,20 +57,17 @@ function addEgress(
   samples.add(path, pathMetrics.lanEgressBitrate, Math.max(total - publishers, 0));
 }
 
-/** The time between two reads, and how fast each path sent its publishers over it. */
 interface MovedSince {
   seconds: number;
   toPublishers: Map<string, number>;
 }
 
-/** Undefined for the first read, which has nothing to move from. */
 function movedSince(read: Read, previous: Read | undefined): MovedSince | undefined {
   if (previous === undefined) return undefined;
   const seconds = (read.at - previous.at) / 1000;
   return { seconds, toPublishers: publisherRates(read, previous, seconds) };
 }
 
-/** Sample how fast a path's counters moved since the previous read had it. */
 function addRates(
   samples: IntervalSamples,
   path: string,
@@ -93,7 +82,6 @@ function addRates(
   addRate(errors, reading.framesInError, before.framesInError, since.seconds, 1);
 }
 
-/** The metrics a path is sampled for, every one of them 0 once it has stopped. */
 const PATH_METRICS = [
   pathMetrics.ready,
   pathMetrics.readers,
@@ -104,25 +92,20 @@ const PATH_METRICS = [
   pathMetrics.ingestFrameErrors
 ];
 
-/** Sample a path missing from a read: it has stopped, so nothing is ready, read or flowing. */
 function addStopped(samples: IntervalSamples, path: string): void {
   for (const metric of PATH_METRICS) samples.add(path, metric, 0);
 }
 
-/** What reading the metrics page adds to its sampler's status. */
 interface MetricsReads {
   intervalMs: number | null;
-  /** The subject the reports are about, once the studio API has said which device the agent is. */
   subjectId: string | null;
   /** ISO 8601. */
   lastScrapedAt: string | null;
-  /** How many samples the last read found. */
   samples: number;
 }
 
 export type MetricsStatus = SamplerStatus & MetricsReads;
 
-/** Reads MediaMTX's metrics page every few seconds, and submits each path's summary to the studio API per interval. */
 export class MediamtxMetricsRuntime {
   readonly status$: Observable<MetricsStatus>;
   private readonly url: () => string;
@@ -130,7 +113,6 @@ export class MediamtxMetricsRuntime {
   private readonly journal: Journal;
   private readonly sampler: Sampler<MetricsReads>;
   private intervalMs = 0;
-  /** The last read, for the rates the next one moves at. */
   private previous: Read | undefined = undefined;
   /** What each path's metrics are about, from the spec. */
   private index: PathIndex = null;
@@ -151,7 +133,6 @@ export class MediamtxMetricsRuntime {
       sample: samples => this.sample(samples),
       target: path => this.targetOf(path)
     });
-    // Whichever of the agent's monitors asks first, the device the reports are about shows once it is known.
     const withSubject = map((status: MetricsStatus) => ({ ...status, subjectId: this.reporter.subjectId }));
     this.status$ = this.sampler.status$.pipe(withSubject);
   }
@@ -167,14 +148,12 @@ export class MediamtxMetricsRuntime {
     if (!this.sampler.running || spec.intervalMs !== this.intervalMs) this.start(spec.intervalMs);
   }
 
-  /** Stop reading, and drop what was not submitted. Safe when it never started. */
   async teardown(): Promise<void> {
     this.previous = undefined;
     this.sampler.stop();
     this.sampler.update({ intervalMs: null });
   }
 
-  /** Read every few seconds, and report every `intervalMs`, from now on. */
   private start(intervalMs: number): void {
     this.previous = undefined;
     this.intervalMs = intervalMs;
@@ -195,14 +174,11 @@ export class MediamtxMetricsRuntime {
     this.sampler.update({ lastScrapedAt: at.toISOString(), samples: page.samples });
   }
 
-  /** Add a read's samples to each path's interval, and keep it for the next read's rates. */
   private record(samples: IntervalSamples, read: Read): void {
     const previous = this.previous;
     const since = movedSince(read, previous);
-    // A path seen this interval but missing from the read has stopped.
     for (const path of samples.keys()) if (!read.paths.has(path)) addStopped(samples, path);
     for (const [path, reading] of read.paths) {
-      // A path in the read samples its state and readers, and its rates when the previous read had it too.
       samples.add(path, pathMetrics.ready, reading.ready > 0 ? 1 : 0);
       samples.add(path, pathMetrics.readers, reading.readers);
       samples.add(path, pathMetrics.read, reading.readers > 0 ? 1 : 0);
@@ -213,7 +189,6 @@ export class MediamtxMetricsRuntime {
     this.previous = read;
   }
 
-  /** Say which publishers' connections came or went since the previous read, each about its path's exposure. */
   private journalPublishers(read: Read, previous: Read): void {
     for (const [id, { path }] of read.publishers)
       if (!previous.publishers.has(id)) this.journalPublisher('publisher.connected', path);

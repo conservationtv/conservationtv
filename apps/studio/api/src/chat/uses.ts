@@ -37,13 +37,6 @@ import {
 } from './decide.ts';
 import { type ReceiptUse, signReceipt } from './receipts.ts';
 
-// Carrying a use of a chat command through this API (src/chat/decide.ts sets out the steps): reading what it is decided
-// from, taking its turn, making the change it decided on, signing grants for the camera commands it plans, and later
-// settling it. The operations that take a use (src/routes/chat-uses.ts, and `organisations.chatCommands.trigger` for
-// agents built before the standard commands) run it all as trusted code, once the device is known to be the agent of
-// an output whose chat the channel's is.
-
-/** Which command a use is of: an own command by its ID, or any by the word it was used by. */
 export type UsedReference = ById | ByWord;
 
 export interface ById {
@@ -61,7 +54,6 @@ export interface ChatUser {
   roles: ChatAudience[];
 }
 
-/** One use of a command, as the agent that heard it tells it. */
 export interface Trigger {
   channelId: string;
   messageId: string;
@@ -69,7 +61,6 @@ export interface Trigger {
   words: string[];
 }
 
-/** A command for a camera, resolved from a chat command: where to send it, and what admits it there. */
 export interface PlannedCameraCommand {
   agent: AgentReference;
   cameraId: string;
@@ -78,23 +69,19 @@ export interface PlannedCameraCommand {
   expiresAt: string;
 }
 
-/** Nothing ran, and the use spent nothing: why, and when the command's rest ends (ISO 8601) while it rests. */
 export interface NotRunOutcome {
   status: 'notRun';
   reason: ChatCommandReason;
-  /** What this API had to say about it, if anything. */
   reply: string | null;
   restsUntil: string | null;
 }
 
-/** It ran, and finished here: a reply, said in chat by this API. */
 export interface RanOutcome {
   status: 'ran';
   reply: string;
   restsUntil: string | null;
 }
 
-/** It ran, and the agent that heard it has camera commands to carry out, then settles it with the receipt. */
 export interface PlannedOutcome {
   status: 'planned';
   restsUntil: string | null;
@@ -102,7 +89,6 @@ export interface PlannedOutcome {
   receipt: string;
 }
 
-/** What using a command came to, before anything is said in chat. */
 export type Outcome = NotRunOutcome | RanOutcome | PlannedOutcome;
 
 /** What using a command came to, and the show it changed, to poke once that has committed. */
@@ -124,7 +110,6 @@ export async function requireOutputAgent(device: AuthenticatedDevice, organisati
   if (!channelIds.includes(channelId)) throw new ApiFailure('forbidden');
 }
 
-/** The command a use is of, as it is used: an own command (by ID or word), or a standard one (by its name or alias). */
 async function usedCommand(organisationId: string, reference: UsedReference): Promise<UsedCommand | undefined> {
   if ('commandId' in reference) {
     const own = await selectUsedCommand(organisationId, reference.commandId);
@@ -139,12 +124,6 @@ async function usedCommand(organisationId: string, reference: UsedReference): Pr
   return own === undefined ? undefined : { kind: 'own', ...own };
 }
 
-/**
- * Everything the use is decided from (src/chat/decide.ts): for a standard command, the cameras, the agents that reach
- * them for a camera command, and the show the device's output follows with what it is resolved from. A layout or audio
- * command reads the show holding its row until the transaction ends, so what the use is decided against is what it
- * writes to.
- */
 async function useFacts(device: AuthenticatedDevice, command: UsedCommand | undefined, trigger: Trigger) {
   const environment = useEnvironment();
   const now = new Date(environment.clock());
@@ -163,13 +142,11 @@ async function useFacts(device: AuthenticatedDevice, command: UsedCommand | unde
   const servingAgents = isCamera ? await selectServingAgents(device.organisationId) : new Map<string, AgentReference>();
   const output = await selectDeviceOutput(device.id);
   if (output?.control !== 'show' || output.showId === null) return { ...facts, cameras, servingAgents };
-  // A camera command reads the show only to count positions in, and changes nothing of it: it holds no row.
   const location = { showId: output.showId, organisationId: device.organisationId };
   const show = await readShowFacts(location, !isCamera);
   return { ...facts, cameras, servingAgents, show };
 }
 
-/** Make the change a layout or audio command decided on, in the transaction that holds the show's row. */
 async function changeShow({ show, change }: ShowCommand): Promise<void> {
   const { id, organisationId } = show.show;
   switch (change.kind) {
@@ -177,7 +154,6 @@ async function changeShow({ show, change }: ShowCommand): Promise<void> {
       await updateShowControls(organisationId, id, { takeoverStreamId: change.streamId, takeoverLive: change.live });
       return;
     case 'ranks':
-      // The ranks were decided against the lineup normalised: that is written first, then the change.
       await writeLineup(show, change.changes);
       return;
     case 'slots':
@@ -189,22 +165,16 @@ async function changeShow({ show, change }: ShowCommand): Promise<void> {
   }
 }
 
-/** Take the turn a use decided on: undefined when another use took it since the facts were read. */
 function claim(organisationId: string, turn: Turn, cooldownSeconds: number, now: Date) {
   if (turn.kind === 'own') return claimChatCommand(turn.commandId, now);
   return claimStandardTurn(organisationId, turn, cooldownSeconds, now);
 }
 
-/** When the turn's command last ran there, and how long it rests after: none when it is gone or off. */
 function restOf(organisationId: string, turn: Turn) {
   if (turn.kind === 'own') return selectCommandRest(turn.commandId);
   return selectStandardRest(organisationId, turn);
 }
 
-/**
- * What using the command comes to, by trusted code once the device is known to be the channel's agent: decided from
- * what is read, then, for a use that runs, its turn taken, and the show changed or grants signed for the camera.
- */
 export async function useCommand(
   device: AuthenticatedDevice,
   reference: UsedReference,
@@ -223,7 +193,6 @@ export async function useCommand(
   const { turn, effect } = decision;
   const claimed = await claim(organisationId, turn, command!.cooldownSeconds, now);
   if (claimed === undefined) {
-    // Another use took the turn since the facts were read: the command rests from that one.
     const rest = await restOf(organisationId, turn);
     const until = rest === undefined ? null : restsUntil(rest, now);
     return { outcome: { status: 'notRun', reason: 'resting', reply: null, restsUntil: iso(until) } };
@@ -239,7 +208,6 @@ export async function useCommand(
   return { outcome: await planMove(device, turn, trigger, effect, claimed, until) };
 }
 
-/** The planned move: a grant for exactly each of its commands, for this device, and the receipt to settle it with. */
 async function planMove(
   device: AuthenticatedDevice,
   turn: Turn,
@@ -250,7 +218,6 @@ async function planMove(
 ): Promise<PlannedOutcome> {
   const { agent, camera, commands } = move;
   const identity = await selectAgentIdentity(agent.id);
-  // Read in this transaction a moment ago: gone only if the agent was deleted since, which rolls the claim back.
   if (identity === undefined) throw new ApiFailure('camera_unavailable');
   const cameraCommands: PlannedCameraCommand[] = [];
   for (const command of commands) {
@@ -270,10 +237,6 @@ async function planMove(
   return { status: 'planned', restsUntil: until, cameraCommands, receipt };
 }
 
-/**
- * Settle a planned use with what came of it, by trusted code once the device is known to be the channel's agent: when
- * the camera didn't move, the turn is given back. What to say in chat, where, and the command's rest there after.
- */
 export async function settleUse(device: AuthenticatedDevice, use: ReceiptUse, result: CarryResult) {
   const { organisationId } = device;
   await requireOutputAgent(device, organisationId, use.channelId);

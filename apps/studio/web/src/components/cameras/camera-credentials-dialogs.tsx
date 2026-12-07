@@ -30,12 +30,8 @@ import { useDialog } from '@/hooks/use-dialog';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { useUpdateCamera } from '@/queries/cameras';
 
-// A camera's credentials are write-only: kept encrypted, used only to pull from it, and never read back. So they are
-// replaced or cleared, never shown or edited.
-
 export interface CameraCredentialsDialogProps {
   cameraId: string;
-  /** What the camera is called, for the dialog's title. */
   name: string;
 }
 
@@ -86,7 +82,6 @@ export const ReplaceCredentialsDialog: FC<CameraCredentialsDialogProps> = ({ cam
   );
 };
 
-/** Clears the camera's credentials once confirmed, for a camera that doesn't ask for any. */
 export const ClearCredentialsDialog: FC<CameraCredentialsDialogProps> = ({ cameraId, name }) => {
   const organisationId = useOrganisationId();
   const update = useUpdateCamera(organisationId);

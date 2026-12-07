@@ -12,8 +12,6 @@ import {
   versionMismatch
 } from './openapi.ts';
 
-// Where the signing device says it can be reached on its own network (src/services/device-addresses.ts). Devices
-// report it signed, as they do for `reports.submit`, whenever what they find on their interfaces changes.
 export default new Hono().put(
   '/',
   describeRoute({

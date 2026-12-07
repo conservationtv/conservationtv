@@ -25,25 +25,9 @@ import { eased, keySteering, STEERING_KEYS, STILL } from '@/components/cameras/c
 import { CameraSurfaceModeSchema, type CameraSurfaceMode } from '@/lib/camera-surface-mode';
 import { cameraSurfaceModeQueryOptions, useSetCameraSurfaceMode } from '@/queries/this-device';
 
-// Moving a camera on its own picture: a layer over the video, for whoever is in a control session. What a press on
-// the picture means is chosen, not guessed, with a switch in the picture's corner that offers what the camera can do:
-//
-//   steer   press and pull: the line from where the press began is the velocity, further for faster, until let go;
-//   point   click a spot, and the camera centres on it (`moveToPoint`);
-//   box     drag a rectangle, and the camera moves so that it fills the picture (`moveToRegion`);
-//   off     the picture takes no presses, so nothing moves by accident.
-//
-// Whatever the mode, the arrow keys steer while the picture has the focus (Shift for faster), and `+` and `-` zoom.
-// Steering is not sent from here: the drag and the keys feed the loop that drives the camera (camera-drive-context.ts).
-// The choice is kept on this browser. Outside a control session, or for a camera that can't be moved, it is just the
-// video.
-
-/** How far a drag pulls for full speed, as a fraction of the picture's height. */
 const FULL_SPEED_PULL = 0.4;
-/** The least of the picture a box may cover, each way, to mean anything: less is a slip of the hand. */
 const BOX_LEAST = 0.04;
 
-/** A mode, and how the switch shows it: its name, what choosing it means, and what the picture then says to do. */
 interface SurfaceModeDetails {
   mode: CameraSurfaceMode;
   label: string;
@@ -83,7 +67,6 @@ const SURFACE_MODES: SurfaceModeDetails[] = [
   }
 ];
 
-/** The modes a camera can be offered, by the moves it takes. Off is always one. */
 function surfaceModesOf(capabilities: CameraCapabilities): SurfaceModeDetails[] {
   const offered = new Set<CameraSurfaceMode>(['off']);
   if (capabilities.moves.includes('continuous')) offered.add('steer');
@@ -92,13 +75,11 @@ function surfaceModesOf(capabilities: CameraCapabilities): SurfaceModeDetails[] 
   return SURFACE_MODES.filter(details => offered.has(details.mode));
 }
 
-/** A point of the layer, in pixels from its top left. */
 interface Point {
   x: number;
   y: number;
 }
 
-/** A drag under way: where the press began, and where the pointer is now. */
 interface Pull {
   from: Point;
   to: Point;
@@ -132,7 +113,6 @@ export const CameraSurface: FC<ComponentProps<'div'>> = ({ className, children, 
   );
 };
 
-/** What the camera is called, over the top left of its picture. */
 export const CameraSurfaceTitle: FC<ComponentProps<'p'>> = ({ className, ...props }) => {
   return (
     <p
@@ -145,12 +125,10 @@ export const CameraSurfaceTitle: FC<ComponentProps<'p'>> = ({ className, ...prop
   );
 };
 
-/** The layer, once the camera's agent has said what the camera can do: nothing for one that can't be moved on it. */
 const CapableSurface: FC = () => {
   const capabilities = useCameraCapabilities();
   const lock = useCameraLock();
   if (capabilities === null) return null;
-  // While someone else is controlling the camera the picture takes no presses: it says who, and how to take over.
   if (lock !== null) return <CameraLockOverlay />;
   const modes = surfaceModesOf(capabilities);
   if (modes.length === 1) return null;
@@ -158,13 +136,10 @@ const CapableSurface: FC = () => {
 };
 
 interface SurfaceControlsProps {
-  /** The modes the camera can be offered, off among them. */
   modes: SurfaceModeDetails[];
-  /** Whether the camera can be driven: the drag, and the keys. */
   steers: boolean;
 }
 
-/** The layer in the mode this browser last chose, or the first the camera has; the switch; and what to do. */
 const SurfaceControls: FC<SurfaceControlsProps> = ({ modes, steers }) => {
   const driveFailure = useDriveFailure();
   const preferenceQuery = useSuspenseQuery(cameraSurfaceModeQueryOptions());
@@ -184,7 +159,6 @@ const SurfaceControls: FC<SurfaceControlsProps> = ({ modes, steers }) => {
         aria-label="What a press on the picture does"
         value={[chosen.mode]}
         onValueChange={values => {
-          // Pressing the mode that is on would leave none: it stays.
           const next = CameraSurfaceModeSchema.safeParse(values[0]);
           if (!next.success) return;
           command.reset();
@@ -210,7 +184,6 @@ interface SurfaceModeItemProps {
   details: SurfaceModeDetails;
 }
 
-/** One mode of the switch: its icon, with what it means on hover. */
 const SurfaceModeItem: FC<SurfaceModeItemProps> = ({ details }) => {
   return (
     <Tooltip>
@@ -232,7 +205,6 @@ const SurfaceModeItem: FC<SurfaceModeItemProps> = ({ details }) => {
 };
 
 interface SurfaceFailureProps {
-  /** Why the camera didn't take the last command, if it didn't. */
   failure: string | undefined;
 }
 
@@ -243,17 +215,11 @@ const SurfaceFailure: FC<SurfaceFailureProps> = ({ failure }) => {
 
 interface SurfaceFrameProps {
   steers: boolean;
-  /** What a press on the picture does now, for whoever can't see the switch. */
   label: string;
   onFocusChange: (focused: boolean) => void;
-  /** The current mode's layer, if it takes presses. */
   children: ReactNode;
 }
 
-/**
- * The picture as something that takes the focus: with it, the arrow keys steer the camera and `+` and `-` zoom,
- * whatever a press on the picture does. Losing the focus lets every key go.
- */
 const SurfaceFrame: FC<SurfaceFrameProps> = ({ steers, label, onFocusChange, children }) => {
   const steer = useSteer('keys');
   const heldKeysRef = useRef(new Set<string>());
@@ -287,7 +253,6 @@ const SurfaceFrame: FC<SurfaceFrameProps> = ({ steers, label, onFocusChange, chi
   );
 };
 
-/** Steering by dragging: the pull from where the press began is the velocity, drawn as it is held. */
 const SteerLayer: FC = () => {
   const steer = useSteer('surface');
   const [pull, setPull] = useState<Pull | null>(null);
@@ -308,8 +273,6 @@ const SteerLayer: FC = () => {
         if (!pull) return;
         const to = pointOf(event);
         setPull({ from: pull.from, to });
-        // The pull as a velocity: its length against the picture's height, upwards on screen being upwards for the
-        // camera.
         const reach = event.currentTarget.clientHeight * FULL_SPEED_PULL;
         steer({ ...STILL, pan: eased((to.x - pull.from.x) / reach), tilt: eased((pull.from.y - to.y) / reach) });
       }}
@@ -322,11 +285,9 @@ const SteerLayer: FC = () => {
 };
 
 interface CommandLayerProps {
-  /** Sends the camera the command a press comes to. */
   run: (command: CameraCommand) => void;
 }
 
-/** Centring by clicking: the spot, as fractions of the picture, is where the camera goes. */
 const PointLayer: FC<CommandLayerProps> = ({ run }) => {
   const [target, setTarget] = useState<Point | null>(null);
   return (
@@ -348,7 +309,6 @@ const PointLayer: FC<CommandLayerProps> = ({ run }) => {
   );
 };
 
-/** Framing by dragging a box: let go, the camera moves so that what is in the box fills the picture. */
 const BoxLayer: FC<CommandLayerProps> = ({ run }) => {
   const [pull, setPull] = useState<Pull | null>(null);
   return (
@@ -366,7 +326,6 @@ const BoxLayer: FC<CommandLayerProps> = ({ run }) => {
       onPointerUp={event => {
         if (!pull) return;
         setPull(null);
-        // The box as fractions of the picture from its top left, whichever way it was dragged.
         const { clientWidth, clientHeight } = event.currentTarget;
         const width = Math.abs(pull.to.x - pull.from.x) / clientWidth;
         const height = Math.abs(pull.to.y - pull.from.y) / clientHeight;
@@ -382,7 +341,6 @@ const BoxLayer: FC<CommandLayerProps> = ({ run }) => {
   );
 };
 
-/** What a layer draws over the picture as it is used. It takes no presses of its own. */
 const SurfaceMarks: FC<ComponentProps<'svg'>> = props => {
   return <svg className="pointer-events-none absolute inset-0 size-full" aria-hidden {...props} />;
 };
@@ -391,7 +349,6 @@ interface PullMarkProps {
   pull: Pull;
 }
 
-/** The drag as it is: a ring where the press began, and the line pulled from it. */
 const PullMark: FC<PullMarkProps> = ({ pull }) => {
   const { from, to } = pull;
   return (
@@ -403,7 +360,6 @@ const PullMark: FC<PullMarkProps> = ({ pull }) => {
   );
 };
 
-/** The box as it is dragged, from the corner the press began at to where the pointer is. */
 const BoxMark: FC<PullMarkProps> = ({ pull }) => {
   const { from, to } = pull;
   return (
@@ -425,7 +381,6 @@ interface TargetMarkProps {
   at: Point;
 }
 
-/** Where a click sent the camera: a mark on the spot, which fades as the picture moves away under it. */
 const TargetMark: FC<TargetMarkProps> = ({ at }) => {
   return (
     <g

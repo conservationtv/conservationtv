@@ -18,18 +18,10 @@ import { showQueryOptions, useUpdateShowControls } from '@/queries/shows';
 import { streamListQueryOptions } from '@/queries/streams';
 import { liveSourceDismissalsQueryOptions, useSetLiveSourceDismissals } from '@/queries/this-device';
 
-// A show's prompt for a stream that has just gone live (docs/shows.md, Going live): a pushed stream (no source of its
-// own: a phone, a PC, OBS) that one of its deliveries' gateways says is live now, and that is not already the show's
-// takeover, with **Preview** (arm it, off air: not while another takeover is on air, which arming would replace) and
-// **Take over** (arm it and put it on air). Dismissing one is this
-// viewer's alone, kept for this tab's visit, and lasts until a gateway says the stream is offline: nobody else's
-// controls, and nothing of the show's, change.
-
 export interface ShowLiveSourcesProps {
   showId: string;
 }
 
-/** Each pushed stream live now that the show could take over, offered until this viewer dismisses it; else nothing. */
 export const ShowLiveSources: FC<ShowLiveSourcesProps> = ({ showId }) => {
   const organisationId = useOrganisationId();
   const update = useUpdateShowControls(organisationId, showId);
@@ -46,8 +38,6 @@ export const ShowLiveSources: FC<ShowLiveSourcesProps> = ({ showId }) => {
   const offline = offlineStreamIds(liveQuery.data);
   const dismissals = dismissalsQuery.data;
   const dismissed = new Set(dismissals);
-  // A dismissal lasts until its stream is said to be offline: then it is forgotten, so going live again prompts. A
-  // gateway that cannot say, or a moment between deliveries, is not offline.
   const kept = dismissals.filter(streamId => !offline.has(streamId));
   const forgetting = kept.length !== dismissals.length;
   const forget = useEffectEvent(() => setDismissals.mutate(kept));

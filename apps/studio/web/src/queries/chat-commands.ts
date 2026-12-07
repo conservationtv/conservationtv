@@ -8,13 +8,6 @@ import type {
 
 import { api } from '@/lib/api';
 
-// An organisation's chat commands (apps/studio/api/src/routes/chat-commands.ts): each the word viewers type after `!`
-// in the chat of the organisation's channels, who may use it, how long it rests after it runs, and the one thing it
-// does, which is to say something. Members read them and administrators manage them. Beside them are the standard
-// commands every organisation has for every camera (@conservationtv/chat), which administrators can switch off, or
-// change who may use and how long they rest. The agents of outputs whose chat controls them listen for both; whether
-// a command runs, and what comes of it, the studio API decides each time one is used.
-
 /** The organisation's chat commands, oldest first. */
 export const chatCommandListQueryOptions = (organisationId: string) =>
   queryOptions({
@@ -39,7 +32,6 @@ export function useCreateChatCommand(organisationId: string) {
   });
 }
 
-/** Change a command: the word it is used by, who may use it, how long it rests, what it does, or whether it is on. */
 export function useUpdateChatCommand(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -52,7 +44,6 @@ export function useUpdateChatCommand(organisationId: string) {
   });
 }
 
-/** Remove a command: chat stops answering to its word. */
 export function useDeleteChatCommand(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -64,10 +55,8 @@ export function useDeleteChatCommand(organisationId: string) {
   });
 }
 
-/** A standard command, as the organisation has it. */
 export type StandardChatCommand = Standard['commands'][number];
 
-/** The standard commands, in their groups' order, each as the organisation has it: changed, or as it comes. */
 export const standardChatCommandListQueryOptions = (organisationId: string) =>
   queryOptions({
     queryKey: ['chat-commands', organisationId, 'standard'] as const,
@@ -78,10 +67,8 @@ export const standardChatCommandListQueryOptions = (organisationId: string) =>
     }
   });
 
-/** A change to a standard command, by its name. */
 export type StandardChatCommandChange = Omit<StandardUpdateParams, 'id'>;
 
-/** Change a standard command: whether it is on, who may use it, or how long it rests. */
 export function useUpdateStandardChatCommand(organisationId: string) {
   const client = useQueryClient();
   return useMutation({

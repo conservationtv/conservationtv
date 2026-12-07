@@ -15,7 +15,6 @@ import { organisationScope } from './organisations.ts';
 // and removing one revokes it, so a device never exists without it. Request sessions cannot write grants, or read
 // private keys, so those are trusted code, after `requireDevicePermission` makes the decision row-level security would.
 
-/** What can be done to an organisation's devices, as the devices table's roles name it. */
 export type DeviceAction = 'create' | 'edit' | 'remove';
 
 export interface DeviceFilter {
@@ -42,7 +41,6 @@ export async function requireDevicePermission(organisationId: string, userId: st
   const access = useAccess();
   const scope = organisationScope(organisationId);
   const decision = await access.inspect({ principal: user(userId), resource: devices, scope });
-  // Invisible devices are not found; visible ones the user may not change are forbidden.
   if (!decision.permissions.read?.allowed) throw new ApiFailure('not_found');
   if (!decision.permissions[action]?.allowed) throw new ApiFailure('forbidden');
 }

@@ -52,14 +52,8 @@ import {
   useRevokePublisher
 } from '@/queries/members';
 
-/** One of the organisation's invitations, open or expired. */
 type OrganisationInvitation = GetOrganisationsByIdInvitationsResponse['invitations'][number];
 
-/**
- * The organisation's members: the name each goes by here, their roles, and when they joined. Administrators make and
- * unmake administrators and remove members, and below the directory they see and send invitations; the invitation
- * list is theirs alone, so it loads only for them.
- */
 const SettingsMembersRoute: FC = () => {
   const organisationId = useOrganisationId();
   const administrator = useIsAdministrator();
@@ -85,7 +79,6 @@ const SettingsMembersRoute: FC = () => {
         </ItemGroup>
       </Section>
       {administrator && <InvitationsSection members={members} />}
-      {/* A dialog routed over the page: inviting someone, at `invite`. */}
       <Outlet />
     </>
   );
@@ -95,11 +88,9 @@ export default SettingsMembersRoute;
 
 interface MemberRowProps {
   member: ListedMember;
-  /** Whether this is the signed-in account. */
   own: boolean;
 }
 
-/** A member: their name, their roles and when they joined, and for administrators, what may be changed about them. */
 const MemberRow: FC<MemberRowProps> = ({ member, own }) => {
   const administrator = useIsAdministrator();
   return (
@@ -138,7 +129,6 @@ const MemberActions: FC<MemberRowProps> = ({ member, own }) => {
   return (
     <>
       <ItemActions>
-        {/* An administrator goes live as part of their role, so only someone who isn't one is let or stopped. */}
         {!administers &&
           (publishes ? (
             <Button
@@ -205,7 +195,6 @@ interface MemberDialogProps {
   member: ListedMember;
 }
 
-/** Removes the member once confirmed. */
 const RemoveMemberDialog: FC<MemberDialogProps> = ({ member }) => {
   const organisationId = useOrganisationId();
   const remove = useRemoveMember(organisationId);
@@ -238,11 +227,9 @@ const RemoveMemberDialog: FC<MemberDialogProps> = ({ member }) => {
 };
 
 interface InvitationsSectionProps {
-  /** The members, to name who sent each invitation. */
   members: ListedMember[];
 }
 
-/** The organisation's invitations, open and expired, and inviting someone new. Administrators only. */
 const InvitationsSection: FC<InvitationsSectionProps> = ({ members }) => {
   const organisationId = useOrganisationId();
   const invitationsQuery = useSuspenseQuery(organisationInvitationListQueryOptions(organisationId));
@@ -289,15 +276,12 @@ const InvitationsSection: FC<InvitationsSectionProps> = ({ members }) => {
 
 interface InvitationRowProps {
   invitation: OrganisationInvitation;
-  /** The member who sent it, while they are still one. */
   sender: ListedMember | undefined;
 }
 
-/** An invitation: who it is to, who sent it and when, when it expires or did, and withdrawing it. */
 const InvitationRow: FC<InvitationRowProps> = ({ invitation, sender }) => {
   const organisationId = useOrganisationId();
   const cancel = useCancelInvitation(organisationId);
-  // When the row was first shown: what it says about expiry holds still while it stays on screen.
   const [now] = useState(Date.now);
   const expired = Date.parse(invitation.expiresAt) <= now;
   return (

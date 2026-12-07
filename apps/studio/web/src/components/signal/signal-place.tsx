@@ -5,7 +5,6 @@ import { PRESSABLE, pressable } from '@/components/signal/signal-press';
 import { useSignalThing, type SignalThing } from '@/components/signal/signal-things';
 
 export interface SignalPlaceProps {
-  /** What it stands for, for a page to compose behaviour onto: a column's name, say. */
   thing: SignalThing;
   className?: string;
   children: ReactNode;

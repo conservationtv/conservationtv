@@ -10,8 +10,6 @@ export const CURRENT: Source = 'current';
 
 const SelectorHeader = 'operation-version';
 
-// The parts of a spec bundle generation reads. Loose objects keep every other member, so a parsed document is still a
-// complete standalone contract for Hey API.
 const ParameterSchema = z.looseObject({
   $ref: z.string().optional(),
   in: z.string().optional(),
@@ -92,26 +90,19 @@ export type SpecDocument = z.output<typeof SpecDocumentSchema>;
 const SpecBundleSchema = SpecDocumentSchema.extend({ 'x-operation-contracts': z.array(SpecDocumentSchema).optional() });
 export type SpecBundle = z.output<typeof SpecBundleSchema>;
 
-/** An operation as one spec describes it. */
 export interface SpecEntry {
   operationId: string;
   /** Absent for a versionless operation, which has no compatibility guarantees. */
   version?: number;
-  /** The Hey API filter key, like `POST /grants/exchange`. */
   key: string;
   method: OperationDescriptor['method'];
   path: string;
-  /** A call's flat parameters, placed in the request. */
   fields: OperationField[];
   source: Source;
   file: string;
-  /** Complete standalone contract, extracted from the release bundle. */
   document: SpecDocument;
-  /** The operation's summary and description, as in that spec. */
   description: string;
-  /** Whether a call takes parameters before its options. */
   hasParams: boolean;
-  /** Whether clients connect to it as a WebSocket, so the SDK gives its address instead of sending it. */
   webSocket: boolean;
 }
 
@@ -149,7 +140,6 @@ export interface ReadOperationsOptions {
 
 export function readOperations(spec: string, options: ReadOperationsOptions = {}): Operations {
   const minimumVersions = options.minimumVersions ?? {};
-  // Snapshots oldest first, then the current spec, so each version is generated from the first release serving it.
   const directory = join(dirname(spec), 'snapshots');
   const entries = existsSync(directory) ? readdirSync(directory, { withFileTypes: true }) : [];
   const snapshots: Snapshot[] = entries
@@ -190,7 +180,6 @@ function addVersions(
   }
 }
 
-/** Client supplies the selector header; keep it out of callers' flat Params. */
 const isSelectorHeader = (parameter: Parameter) =>
   parameter.in === 'header' && parameter.name?.toLowerCase() === SelectorHeader;
 
@@ -198,11 +187,9 @@ interface EntryContext {
   source: Source;
   file: string;
   document: SpecDocument;
-  /** Whether this document is a bundle's top level, whose versioned operations are described by its catalog. */
   catalogued: boolean;
 }
 
-/** One method of one path item, or nothing when the bundle's catalog describes it instead. */
 function entryOf(context: EntryContext, path: string, item: PathItem, method: Method): SpecEntry | undefined {
   const operation = item[method];
   if (!operation) return undefined;
@@ -226,7 +213,6 @@ function operationsOf(file: string, source: Source): SpecEntry[] {
   const documents = contracts ? [top, ...contracts] : [top];
   return documents.flatMap(document => {
     const context = { source, file, document, catalogued: document === top && contracts !== undefined };
-    // In the spec's order, which the generated members follow.
     return Object.entries(document.paths ?? {}).flatMap(([path, item]) =>
       Object.keys(item)
         .filter(isMethod)

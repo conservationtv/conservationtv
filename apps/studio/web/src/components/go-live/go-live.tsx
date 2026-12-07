@@ -26,10 +26,6 @@ import { liveExposureListQueryOptions, liveStreamIds } from '@/queries/publishin
 // while someone watches it: there is nothing else to choose. The stream is yours for this kind of device, made the
 // first time and kept, so a show that took it over before finds it again.
 
-/**
- * The whole of going live: the capture and its preview, what to send, and the session's state. The capture stays
- * while the session starts and stops, and goes when the page does.
- */
 export const GoLive: FC = () => {
   const organisationId = useOrganisationId();
   const session = useGoLiveSession(organisationId);
@@ -39,7 +35,6 @@ export const GoLive: FC = () => {
   const { media } = capturing;
   const { phase, streamId } = session.status;
   const sending = phase !== 'idle' && phase !== 'failed';
-  // A choice takes effect once its capture does: one cancelled or refused leaves what was being sent, and says so.
   const chooseSource = async (next: CaptureSource) => {
     if (media !== undefined && !(await capturing.preview(next, devices))) return;
     setSource(next);
@@ -54,7 +49,6 @@ export const GoLive: FC = () => {
         <GoLiveState status={session.status} className="absolute top-3 left-3" />
       </GoLivePreview>
       <GoLiveMessage status={session.status} captureError={capturing.error} />
-      {/* A hint the session can go without: the live list failing to load leaves the session and the capture alone. */}
       {streamId !== undefined && sending && (
         <QuietBoundary>
           <Suspense fallback={null}>
@@ -114,7 +108,6 @@ function useCapture(ended: () => void) {
     setMedia(next);
   };
   const preview = async (source: CaptureSource, devices: CaptureDevices): Promise<boolean> => {
-    // A failure is told, and a capture kept, only if nothing was asked for since; one that arrives late is let go.
     asking.current += 1;
     const asked = asking.current;
     setError(undefined);
@@ -176,10 +169,6 @@ interface GoLiveActionsProps {
   onStop: () => void;
 }
 
-/**
- * What can be done now: with nothing captured, turn the camera on (or choose a screen); captured, go live or turn it
- * off; while sending, stop.
- */
 const GoLiveActions: FC<GoLiveActionsProps> = ({ source, media, sending, onCapture, onTurnOff, onStart, onStop }) => {
   if (media === undefined) {
     return (
@@ -224,7 +213,6 @@ const GoLiveSource: FC<GoLiveSourceProps> = ({ value, disabled, onChoose }) => {
       value={[value]}
       disabled={disabled}
       onValueChange={values => {
-        // Pressing the one that is on would leave none: it stays.
         const next = values[0];
         if (next === 'camera' || next === 'screen') onChoose(next);
       }}
@@ -246,7 +234,6 @@ export interface GoLivePreviewProps extends ComponentProps<'div'> {
   media: MediaStream | undefined;
 }
 
-/** What will be sent, as it is captured, silent; a black frame with a word before there is anything. */
 export const GoLivePreview: FC<GoLivePreviewProps> = ({ media, className, children, ...props }) => {
   // The video element plays the capture: set only when it changed, since setting it again restarts the picture.
   const attach = (video: HTMLVideoElement | null) => {
@@ -266,13 +253,11 @@ export const GoLivePreview: FC<GoLivePreviewProps> = ({ media, className, childr
   );
 };
 
-/** How a phase looks: what it is called, and its badge's variant. */
 interface PhaseLook {
   label: string;
   variant: ComponentProps<typeof Badge>['variant'];
 }
 
-/** What each phase is called, and how its badge looks. */
 const PHASES = {
   idle: { label: 'Not live', variant: 'outline' },
   starting: { label: 'Starting', variant: 'secondary' },
@@ -286,7 +271,6 @@ export interface GoLiveStateProps extends ComponentProps<typeof Badge> {
   status: GoLiveStatus;
 }
 
-/** Where going live is, as a badge: not live, starting, connecting, live, or lost and retrying. */
 export const GoLiveState: FC<GoLiveStateProps> = ({ status, ...props }) => {
   const { label, variant } = PHASES[status.phase];
   return (
@@ -301,7 +285,6 @@ interface GoLiveMessageProps {
   captureError: string | undefined;
 }
 
-/** Why it isn't live, or what it is waiting for; and how it is sent, once it is. */
 const GoLiveMessage: FC<GoLiveMessageProps> = ({ status, captureError }) => {
   const text = captureError ?? status.message ?? (status.phase === 'live' ? 'Sending to conservation.tv.' : undefined);
   if (text === undefined) return null;
@@ -313,7 +296,6 @@ interface GoLiveReadersProps {
   streamId: string;
 }
 
-/** Whether the studio sees the stream live now, as its delivery's gateway says: what a show's controls go by. */
 const GoLiveReaders: FC<GoLiveReadersProps> = ({ streamId }) => {
   const organisationId = useOrganisationId();
   const liveQuery = useSuspenseQuery({

@@ -14,26 +14,6 @@ import { Badge } from '@conservationtv/ui/components/badge';
 import { Button } from '@conservationtv/ui/components/button';
 import { cn } from '@conservationtv/ui/lib/utils';
 
-// A document's page, composed where it is shown (routes/doc.tsx). The document's own pieces go in with <Content>:
-//
-//   <DocPage>
-//     <DocHeader>
-//       <BackLink to="/docs">All docs</BackLink>
-//       <CategoryBadge category="guide" />
-//       <DocTitle>…</DocTitle>
-//       <DocSummary><Content nodes={document.summary} /></DocSummary>
-//       <CheckedStamp date="2026-11-21" />
-//     </DocHeader>
-//     <DocBody>
-//       <DocMain><Content nodes={document.main} /></DocMain>
-//       <DocSide>
-//         <DocSideNotes><Content nodes={document.side} /></DocSideNotes>
-//         <SendLink path={document.path} />
-//       </DocSide>
-//     </DocBody>
-//   </DocPage>
-
-/** The page's column, a little narrower than the app's pages: documents are read, not scanned. */
 export const DocPage: FC<ComponentProps<'article'>> = ({ className, ...props }) => {
   return (
     <article
@@ -56,7 +36,6 @@ export const DocTitle: FC<ComponentProps<'h1'>> = ({ className, ...props }) => {
   );
 };
 
-/** The whole answer in a paragraph or two, under the title. */
 export const DocSummary: FC<ComponentProps<'div'>> = ({ className, ...props }) => {
   return (
     <div
@@ -81,7 +60,6 @@ export interface CategoryBadgeProps {
   category: Category;
 }
 
-/** What kind of document it is, as a word and an icon. */
 export const CategoryBadge: FC<CategoryBadgeProps> = ({ category }) => {
   const { label, icon: CategoryIcon } = categories[category];
   return (
@@ -104,7 +82,6 @@ const checkedFormat = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'UTC'
 });
 
-/** When every claim on the page was last checked against its sources. */
 export const CheckedStamp: FC<CheckedStampProps> = ({ date }) => {
   const day = new Date(`${date}T00:00:00Z`);
   return (
@@ -117,12 +94,10 @@ export const CheckedStamp: FC<CheckedStampProps> = ({ date }) => {
   );
 };
 
-/** The body beside its side column, which drops below it on a narrow screen. */
 export const DocBody: FC<ComponentProps<'div'>> = ({ className, ...props }) => {
   return <div className={cn('grid gap-10 lg:grid-cols-[minmax(0,1fr)_15rem] lg:gap-12', className)} {...props} />;
 };
 
-/** The document's body, measured so its choice cards sit side by side once they fit (`@container/doc`). */
 export const DocMain: FC<ComponentProps<'div'>> = ({ className, ...props }) => {
   return (
     <div
@@ -136,7 +111,6 @@ export const DocSide: FC<ComponentProps<'aside'>> = ({ className, ...props }) =>
   return <aside className={cn('flex flex-col gap-5 lg:sticky lg:top-8 lg:self-start', className)} {...props} />;
 };
 
-/** The document's own notes beside it (`:::else`, `:::next`), together in a card. Leave it out when there are none. */
 export const DocSideNotes: FC<ComponentProps<'div'>> = ({ className, ...props }) => {
   return (
     <div
@@ -146,11 +120,9 @@ export const DocSideNotes: FC<ComponentProps<'div'>> = ({ className, ...props })
   );
 };
 
-/** How long the tick shows after copying. */
 const COPIED_MS = 1_500;
 
 export interface SendLinkProps {
-  /** The document's path in the app: `/docs/first-camera`. */
   path: string;
 }
 

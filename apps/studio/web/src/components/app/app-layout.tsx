@@ -15,16 +15,10 @@ import { pinListQueryOptions, useRemovePin, useReorderPins } from '@/queries/thi
 
 import './shell.css';
 
-/** How the rail opens out and the pane moves over with it: quick to start, settling gently. */
 const slide = 'duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]';
 
-/** The canvas light's crossfade as the rail opens and closes: slower than the rail, so the light settles after it. */
 const fade = 'duration-750 ease-[cubic-bezier(0.22,1,0.36,1)]';
 
-/**
- * A row on the rail: its icon in a square the width of the closed rail, so it stays put as the rail opens, and what
- * follows (a name) clipped by the rail's edge until there is room for it.
- */
 const railRowClassName =
   'flex h-8 w-full shrink-0 items-center rounded-lg text-left text-sidebar-foreground hover:bg-interaction-hover focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:bg-interaction-active';
 const railIconClassName = 'flex size-8 shrink-0 items-center justify-center [&_svg]:size-4';
@@ -33,13 +27,6 @@ const railLabelClassName = cn(
   slide
 );
 
-/**
- * The app: a narrow rail down the left (the pages pinned on this browser, the account and signing out) beside the pane
- * every page under it renders in, framed on the canvas. The rail's pin opens it out to manage the pins (put them in
- * order, unpin them), sliding the pane over and dimming it until they're done. On a phone there's no room for the rail:
- * the pane fills the screen, and the layout inside it puts an AppBar over its page with what the rail holds. The canvas
- * is lit from behind the pane's top-left corner, through a fine grain (shell.css).
- */
 export const AppLayout: FC = () => {
   const [editingPins, setEditingPins] = useState(false);
   useEffect(() => {
@@ -53,8 +40,6 @@ export const AppLayout: FC = () => {
   return (
     <div className="relative isolate flex h-dvh overflow-hidden bg-linear-to-b from-custom-canvas-top to-custom-canvas-bottom md:py-1.5 md:pr-1.5">
       <CanvasLight open={editingPins} />
-      {/* The rail keeps its narrow place in the row; opened, it widens over the canvas while the pane moves over by
-          as much (w-56 less w-12: translate-x-44), sliding rather than being laid out again narrower. */}
       <aside className="relative hidden w-12 shrink-0 md:block">
         <nav
           aria-label="Main navigation"
@@ -91,9 +76,7 @@ export const AppLayout: FC = () => {
           editingPins && 'md:translate-x-44'
         )}
       >
-        {/* Out of reach while the pins are being edited: a press on the dimmed pane puts the rail away instead. */}
         <div className="contents" inert={editingPins}>
-          {/* Route pages fill this pane and own their scrolling regions. The rail stays while they load. */}
           <Suspense fallback={<Spinner className="m-auto size-6 text-muted-foreground" />}>
             <Outlet />
           </Suspense>
@@ -113,15 +96,9 @@ export const AppLayout: FC = () => {
 };
 
 interface CanvasLightProps {
-  /** Whether the rail is open to edit the pins, which the light sweeps down to meet. */
   open: boolean;
 }
 
-/**
- * The canvas's light and the grain it falls on, behind the rail and the pane (shell.css). At the top, the light's heart
- * at the pane's corner, fading to a softer, wider glow over the rail while it is open, and back as it closes. Not on a
- * phone, where the pane covers the canvas.
- */
 const CanvasLight: FC<CanvasLightProps> = ({ open }) => {
   return (
     <div
@@ -138,11 +115,8 @@ const CanvasLight: FC<CanvasLightProps> = ({ open }) => {
 };
 
 interface RailTooltipProps {
-  /** What the row is, beside it while the rail is narrow. */
   label: string;
-  /** While the rail is open, its rows say what they are themselves. */
   disabled: boolean;
-  /** The TooltipTrigger. */
   children: ReactNode;
 }
 
@@ -156,26 +130,16 @@ const RailTooltip: FC<RailTooltipProps> = ({ label, disabled, children }) => {
 };
 
 interface RailPinsProps {
-  /** Whether the rail is open to manage the pins. */
   editing: boolean;
   onEditingChange: (editing: boolean) => void;
 }
 
-/**
- * The pages pinned on this browser, under a pin that opens the rail out to manage them; nothing at all while there are
- * none, unless the last was just unpinned there. Closed, each opens its page. Open, each is named, with the
- * organisation it is in, and can be dragged into place or unpinned.
- */
 const RailPins: FC<RailPinsProps> = ({ editing, onEditingChange }) => {
   const pinsQuery = useSuspenseQuery(pinListQueryOptions());
   const reorder = useReorderPins();
   const openButton = useRef<HTMLButtonElement>(null);
   const doneButton = useRef<HTMLButtonElement>(null);
   const opened = useRef(editing);
-  // The button pressed goes as the rail opens or closes: focus moves to the one that takes its place, for a keyboard
-  // to stay in the rail. Not on first showing, when nothing has been pressed. Without scrolling to it: the cross is
-  // past the narrow rail's edge until it has opened, and the rail, though it hides what runs over, would be scrolled
-  // sideways to show it, taking the pin off its left edge for as long as it took to widen.
   useEffect(() => {
     if (opened.current === editing) return;
     opened.current = editing;
@@ -185,8 +149,6 @@ const RailPins: FC<RailPinsProps> = ({ editing, onEditingChange }) => {
   if (pinsQuery.data.length === 0 && !editing) return null;
   return (
     <div className="flex flex-col gap-0.5">
-      {/* Closed, the pin alone opens the rail out; open, the row is a heading, closed again by its cross (or a press
-          on the dimmed pane). */}
       <div className="flex h-7 w-full shrink-0 items-center text-muted-foreground">
         {editing ? (
           <span className={railIconClassName}>
@@ -252,7 +214,6 @@ interface RailPinProps {
   onNavigate: () => void;
 }
 
-/** One pin: a link to its page on the narrow rail; on the open rail, a row to drag into place, with a way to unpin it. */
 const RailPin: FC<RailPinProps> = ({ pin, editing, onNavigate }) => {
   const remove = useRemovePin();
   const content = (
@@ -303,7 +264,6 @@ const RailPin: FC<RailPinProps> = ({ pin, editing, onNavigate }) => {
   );
 };
 
-/** Under a pin's name, the organisation its page is in, from the account's organisations; nothing for a page outside one. */
 interface PinOrganisationProps {
   /** The pinned page's path. */
   to: string;
@@ -327,11 +287,9 @@ const PinOrganisationName: FC<PinOrganisationNameProps> = ({ organisationId }) =
 };
 
 interface SignOutButtonProps {
-  /** Named beside it while the rail is narrow. */
   tooltip: boolean;
 }
 
-/** Signs out, then leaves for the sign-in page: everything under the app needs a session. */
 const SignOutButton: FC<SignOutButtonProps> = ({ tooltip }) => {
   const signOut = useSignOutOfStudio();
   return (

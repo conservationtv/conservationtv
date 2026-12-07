@@ -88,10 +88,6 @@ import { organisationStatusQueryOptions } from '@/queries/organisations';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Stream · conservation.tv studio' }];
 
-/**
- * One stream: how it is delivered (its source, then each gateway it goes to, on its networks and the internet), what
- * records it, where it can be watched from outside, and its traffic. Everyone reads it; administrators change it.
- */
 const StreamRoute: FC<Route.ComponentProps> = ({ params }) => {
   return (
     <Page className="gap-6">
@@ -111,7 +107,6 @@ interface StreamViewProps {
   streamId: string;
 }
 
-/** The stream and everything it names, read at once from the organisation's lists, then laid out in render. */
 const StreamView: FC<StreamViewProps> = ({ streamId }) => {
   const organisationId = useOrganisationId();
   const [streamQuery, camerasQuery, devicesQuery, gatewaysQuery, networksQuery, statusQuery, planQuery] =
@@ -169,13 +164,11 @@ const StreamView: FC<StreamViewProps> = ({ streamId }) => {
   );
 };
 
-/** The stream's part of the plan: the leg into each of its deliveries, and what the plan's IDs are called. */
 interface PlannedStream {
   legs: Map<string, Leg>;
   names: PlanNames;
 }
 
-/** What the plan's IDs are called on this page: devices and gateways by name, each delivery for its gateway. */
 function planNamesOf(plan: Plan, devices: Device[], stream: Stream): PlanNames {
   const gateways = new Map(plan.gateways.map(gateway => [gateway.id, gateway.name]));
   return new Map([
@@ -185,7 +178,6 @@ function planNamesOf(plan: Plan, devices: Device[], stream: Stream): PlanNames {
   ]);
 }
 
-/** An ID that names no stream of this organisation: deleted, or never one. */
 const StreamNotFound: FC = () => {
   return (
     <Empty className="border">
@@ -207,13 +199,8 @@ interface StreamTabsProps {
   planned: PlannedStream;
 }
 
-/** Whether the live preview is open, as `?watch=true` in its address, so a link can open the stream playing. */
 const watchParser = parseAsBoolean.withDefault(false);
 
-/**
- * Configuration, recording, how it is published to (Connect) and how it is read (Outputs), under line tabs, with the
- * live preview a button away at the row's end.
- */
 const StreamTabs: FC<StreamTabsProps> = ({ detail, choices, cameras, planned }) => {
   const tabs = useTabsQuery('tab', ['configuration', 'recording', 'connect', 'outputs']);
   const [watching, setWatching] = useQueryState('watch', watchParser);
@@ -276,10 +263,6 @@ interface StreamSourceProps {
   cameras: Camera[];
 }
 
-/**
- * Where the stream comes from. A stream is made as a camera's or as one published to, and stays that, so an
- * administrator swaps a camera's stream to another camera and nothing else; anyone else reads what it is.
- */
 const StreamSource: FC<StreamSourceProps> = ({ detail, cameras }) => {
   const administrator = useIsAdministrator();
   const { stream, source } = detail;
@@ -294,10 +277,6 @@ interface DeliveryActionsProps {
   delivery: Delivery;
 }
 
-/**
- * What an administrator does to a delivery: change what feeds it and who sends it, or remove it. One at a gateway that
- * holds one signal is only what is published to it, so nothing about it changes: it is only removed.
- */
 const DeliveryActions: FC<DeliveryActionsProps> = ({ choices, delivery }) => {
   const single = holdsOne(choices.records, delivery.exposure.gatewayId);
   return (
@@ -308,7 +287,6 @@ const DeliveryActions: FC<DeliveryActionsProps> = ({ choices, delivery }) => {
   );
 };
 
-/** The stream's name and source, its delivery drawn and as rows to change, its traffic, and deleting it. */
 const ConfigurationPanel: FC<StreamTabsProps> = ({ detail, choices, cameras, planned }) => {
   const administrator = useIsAdministrator();
   const { stream } = detail;
@@ -421,7 +399,6 @@ interface PanelProps {
   detail: StreamDetail;
 }
 
-/** The stream's recorders, which delivery each keeps, and what recording amounts to today. */
 const RecordingPanel: FC<PanelProps> = ({ detail }) => {
   const administrator = useIsAdministrator();
   const { stream } = detail;
@@ -487,10 +464,6 @@ interface OutputsPanelProps extends PanelProps {
   names: PlanNames;
 }
 
-/**
- * Who can read the stream, as the plan says; then where: first from anywhere, its deliveries to gateways on the internet; then each network's own
- * delivery, which only readers on that network reach.
- */
 const OutputsPanel: FC<OutputsPanelProps> = ({ detail, names }) => {
   const outputs = detail.sections.filter(section => section.networkId === null).flatMap(section => section.deliveries);
   const local = detail.sections.filter(section => section.networkId !== null && section.deliveries.length > 0);
@@ -564,7 +537,6 @@ interface LocalOutputProps {
   delivery: Delivery;
 }
 
-/** A delivery on a network: its gateway and health, then for a MediaMTX gateway the ways to read it. */
 const LocalOutput: FC<LocalOutputProps> = ({ streamId, delivery }) => {
   const organisationId = useOrganisationId();
   if (delivery.gateway?.kind !== 'mediamtx') {
@@ -575,7 +547,6 @@ const LocalOutput: FC<LocalOutputProps> = ({ streamId, delivery }) => {
     );
   }
   return (
-    // The rule and the rows under it run to the card's edges, so the card's own padding is the summary's alone.
     <DeliveryRow className="flex-col flex-nowrap items-stretch gap-0 p-0">
       <div className="flex items-start gap-2.5 border-b border-border px-5 pt-3.5 pb-2">
         <DeliverySummary delivery={delivery} />
@@ -593,10 +564,6 @@ interface OutputProps {
   output: Delivery;
 }
 
-/**
- * An internet delivery: its gateway and health, then for one read over MoQ (conservation.tv, or a Cloudflare MoQ
- * relay) how to read it, laid out as a network delivery's card is.
- */
 const Output: FC<OutputProps> = ({ streamId, output }) => {
   const organisationId = useOrganisationId();
   if (!isReadByMoq(output.gateway)) {
@@ -607,7 +574,6 @@ const Output: FC<OutputProps> = ({ streamId, output }) => {
     );
   }
   return (
-    // As LocalOutput: the rule and rows run to the card's edges, so the card's own padding is the summary's alone.
     <DeliveryRow className="flex-col flex-nowrap items-stretch gap-0 p-0">
       <div className="flex items-start gap-2.5 border-b border-border px-5 pt-3.5 pb-2">
         <DeliverySummary delivery={output} />
@@ -621,7 +587,6 @@ interface ShortCodeProps {
   code: string | null;
 }
 
-/** A stream's short code as a chip, or that it has none. */
 const ShortCode: FC<ShortCodeProps> = ({ code }) => {
   return code ? <StreamCode>{code}</StreamCode> : 'None';
 };

@@ -23,25 +23,6 @@ import {
   useStudio
 } from '../studio.ts';
 
-// How a conservation.tv agent learns what to run. Every `INTERVAL_MS` it:
-//
-//   1. asks the studio API for its configuration (`deviceConfiguration.get`, signed as the agent's device): a section
-//      for each part of the agent it is to run, and none for those it isn't;
-//   2. has each part turn its section into its keys' specs: the `mediamtx` section into the gateway's `streams` and
-//      `metrics`, and the `relays` section, with the gateway's publishers, into `relayTraffic`
-//      (gateway/configuration.ts), and its cameras into `probes`; the `obs` and `show`
-//      sections into the output's `obs`, `channels` and `show` (output/configuration.ts); and the `cameras`, `chat`
-//      and `peers` sections into the keys of the same names, as they are;
-//   3. hands them to converge (system.ts), where each key changes what runs only when its spec changed, and is
-//      finalised when its section is left out, or, for `relayTraffic` and `channels`, when it has nothing to read: no
-//      relay's stats, or no channel with any.
-//
-// The credentials a section's specs carry are kept between asks until shortly before they expire (each part's
-// leases), so the spec, and the processes run from it, stay the same between renewals.
-//
-// TODO: Be told of changes rather than polling, once the studio API can push them.
-
-/** How often the agent asks for its configuration. */
 const INTERVAL_MS = 30_000;
 
 const logger = getLogger(['agent', 'studio']);
@@ -49,12 +30,10 @@ const logger = getLogger(['agent', 'studio']);
 /** The specs the configuration gives each key: absent for a runtime it leaves out. */
 export type StudioSpecs = Partial<GatewaySpecs & RelaySpecs & OutputSpecs & ReachSpecs>;
 
-/** The spec of the key about what the relays carry of what the agent covers. */
 interface RelaySpecs {
   relayTraffic: RelayTrafficSpec;
 }
 
-/** The specs of the keys about what the agent reaches, and who reaches it. */
 interface ReachSpecs {
   probes: ProbesSpec;
   cameras: CamerasSpec;
@@ -62,10 +41,8 @@ interface ReachSpecs {
   peers: PeersSpec;
 }
 
-/** What converge is told: each key's spec, or that it is absent. */
 export type ApplyStudioSpecs = (specs: StudioSpecs) => Promise<void>;
 
-/** The credentials kept between asks, by the part of the agent they are for. */
 interface Leases {
   gateway: GatewayLeases;
   output: OutputLeases;
@@ -87,24 +64,18 @@ export async function watchStudioConfiguration(signal: AbortSignal, apply: Apply
       const configuration = await askConfiguration(studio);
       await apply(await studioSpecs(configuration, studio, leases));
     } catch (error) {
-      // Stopping aborts whatever ask is in flight: that is no failure.
       if (!signal.aborted) logger.error('Asking for the configuration failed: {error}', { error });
     }
     await nextAsk(signal, reach);
   }
 }
 
-/**
- * Until the next ask is due: `INTERVAL_MS` from now, or as soon as a relay goes down or comes back, since what dials
- * it is named in the specs, which are made again with each ask.
- */
 async function nextAsk(signal: AbortSignal, reach: RelayReach): Promise<void> {
   const waiting = new AbortController();
   const forget = reach.onChange(() => waiting.abort());
   try {
     await sleep(INTERVAL_MS, undefined, { signal: AbortSignal.any([signal, waiting.signal]) });
   } catch {
-    // Stopped, or woken early: either way the wait is over.
   } finally {
     forget();
   }
@@ -158,10 +129,6 @@ function upgraded(publishers: readonly ToldPublisher[]): AgentPublisher[] {
   }));
 }
 
-/**
- * The configuration as version 6 gives it, as what the agent runs: its gateway's duties as paths and publishers
- * (gateway/duties.ts), and its `output` section as the `obs` section it was.
- */
 function fromVersion6(configuration: DutiesConfiguration): UpgradedConfiguration {
   const { gateway, output, ...rest } = configuration;
   const told: UpgradedConfiguration = { ...rest };
@@ -170,17 +137,14 @@ function fromVersion6(configuration: DutiesConfiguration): UpgradedConfiguration
   return told;
 }
 
-/** The configuration as version 4 gives it, brought up to version 5's. */
 function fromVersion4(configuration: DeliveringConfiguration): UpgradedConfiguration {
   const { mediamtx, ...rest } = configuration;
   if (mediamtx === undefined) return rest;
   return { ...rest, mediamtx: { ...mediamtx, publishers: upgraded(mediamtx.publishers) } };
 }
 
-/** The configuration as version 3 gives it, as the agent works from it. */
 function fromVersion3(configuration: VersionAnswer<'v3'>): DeviceConfiguration {
   const { mediamtx, chat, ...others } = configuration;
-  // Version 3 listens for the organisation's own commands only: it has no standard ones.
   const rest = { ...others, chat: chat === undefined ? undefined : { ...chat, standard: [] } };
   if (mediamtx === undefined) return withCameraUrls(rest);
   const { stats, publishers, ...section } = onePathEach(mediamtx);
@@ -188,7 +152,6 @@ function fromVersion3(configuration: VersionAnswer<'v3'>): DeviceConfiguration {
   return withCameraUrls({ ...rest, mediamtx: upgradedSection, relays: publishedRelays(stats) });
 }
 
-/** The configuration as version 2 gives it, as the agent works from it. */
 function fromVersion2({ mediamtx, obs, show }: VersionAnswer<'v2'>): DeviceConfiguration {
   if (mediamtx === undefined) return { obs: obs && unsigned(obs), show };
   const { stats, publishers, ...section } = onePathEach(mediamtx);
@@ -196,7 +159,6 @@ function fromVersion2({ mediamtx, obs, show }: VersionAnswer<'v2'>): DeviceConfi
   return { mediamtx: told, relays: publishedRelays(stats), obs: obs && unsigned(obs), show };
 }
 
-/** The configuration as version 1 gives it, as the agent works from it: with nothing to probe. */
 function fromVersion1({ mediamtx, obs, show }: VersionAnswer<'v1'>): DeviceConfiguration {
   if (mediamtx === undefined) return { obs: obs && unsigned(obs), show };
   const { stats, publishers, ...section } = onePathEach(mediamtx);
@@ -218,12 +180,10 @@ type VersionAnswer<Version extends 'v1' | 'v2' | 'v3'> = Exclude<
   Error
 >;
 
-/** The `obs` section as versions 1 and 2 give it, before previews said who signs their tokens. */
 type UnsignedObsSection = NonNullable<
   Exclude<Awaited<ReturnType<Client['deviceConfiguration']['get']['v2']>>, Error>['obs']
 >;
 
-/** An `obs` section from before previews said who signs their tokens: each signed by no one. */
 function unsigned(obs: UnsignedObsSection): ObsSection {
   return { ...obs, previews: obs.previews.map(preview => ({ ...preview, signer: null })) };
 }
@@ -231,12 +191,10 @@ function unsigned(obs: UnsignedObsSection): ObsSection {
 /** What versions before 4 call the one rendition every path and publisher delivers. */
 const ONLY_RENDITION = 'default';
 
-/** A path as versions before 4 give it: naming the rendition of its exposure it delivers. */
 interface RenditionPath {
   rendition: string;
 }
 
-/** A rendition a publisher publishes, as versions before 4 give it: read from a path. */
 interface PublishedRendition {
   rendition: string;
   path: string;
@@ -273,12 +231,6 @@ function onePathEach<Path extends RenditionPath, Connect, Section extends object
   return { ...rest, paths: delivered, publishers: published };
 }
 
-/**
- * The configuration with each camera its paths are pulled from, and its probes ask, as the URL the camera's driver
- * gives (`@conservationtv/cameras`), credentials included, which is what the gateway and the probes work from. A path
- * or probe naming a camera the configuration doesn't have is left out. A pushed path has no source, and the digest of
- * the key an encoder may push to it with, if its stream has one.
- */
 function withCameraUrls(configuration: UpgradedConfiguration): DeviceConfiguration {
   const { mediamtx, ...rest } = configuration;
   if (mediamtx === undefined) return rest;
@@ -299,27 +251,17 @@ function withCameraUrls(configuration: UpgradedConfiguration): DeviceConfigurati
 /** A path as versions 4 and 5 give it. */
 type DeliveringPath = NonNullable<NegotiatingConfiguration['mediamtx']>['paths'][number];
 
-/** The `mediamtx` section as version 5 gives it. */
 type NegotiatingMediamtx = NonNullable<NegotiatingConfiguration['mediamtx']>;
 
-/**
- * The configuration as version 5 gives it, or an earlier one brought up to it: each publisher and preview keeping the
- * protocol those versions told it.
- */
 interface UpgradedConfiguration extends Omit<NegotiatingConfiguration, 'mediamtx' | 'obs'> {
   mediamtx?: UpgradedMediamtx;
   obs?: ObsSection;
 }
 
-/** The `mediamtx` section as version 5 gives it, or an earlier one's brought up to it. */
 interface UpgradedMediamtx extends Omit<NegotiatingMediamtx, 'publishers'> {
   publishers: AgentPublisher[];
 }
 
-/**
- * A path as the gateway works from it: pulled from its camera's URL (none for a camera the configuration doesn't
- * have) or another of its paths; or pushed, with no source, and the digest of its stream's key if it has one.
- */
 function pulledPath(
   { source, ...path }: DeliveringPath,
   origin: (cameraId: string) => string | undefined
@@ -333,17 +275,14 @@ function pulledPath(
   return url === undefined ? [] : [{ ...path, source: { url } }];
 }
 
-/** The spec of each key the configuration has a section for. */
 async function studioSpecs(configuration: DeviceConfiguration, studio: Client, leases: Leases): Promise<StudioSpecs> {
   let specs: StudioSpecs = {};
   if (configuration.mediamtx !== undefined) {
     const gateway = await gatewaySpecs(configuration.mediamtx, studio, leases.gateway);
     specs = { ...specs, ...gateway };
-    // With no camera to probe the key is left out, and its runtime finalised.
     const cameras = configuration.mediamtx.probes;
     if (cameras.length > 0) specs = { ...specs, probes: { intervalMs: REPORT_INTERVAL_MS, cameras } };
   } else leases.gateway.publish.clear();
-  // What the relays carry of every exposure the agent covers: those its gateway publishes, and those it watches.
   const publishers = specs.streams?.publishers ?? [];
   const relayTraffic = await relayTrafficSpec(configuration.relays, publishers, studio, leases.gateway);
   if (relayTraffic !== undefined) specs = { ...specs, relayTraffic };

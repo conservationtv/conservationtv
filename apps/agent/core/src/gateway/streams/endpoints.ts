@@ -18,7 +18,6 @@ const logger = getLogger(['agent', 'mediamtx', 'endpoints']);
 /** How often a registration is renewed: well within the lease the studio API grants. */
 const RENEW_EVERY_MS = 30_000;
 
-/** How long withdrawing on stopping may take, behind any renewal in flight, before the lease is left to lapse. */
 const CLOSE_WITHIN_MS = 2_000;
 
 /** A protocol the gateway serves, and the base URL of its server. */
@@ -47,7 +46,6 @@ export function realisedEndpoints(ports: MediamtxPorts, host: string, tls: boole
   return endpoints;
 }
 
-/** What is being registered: the gateway, and how to find its endpoints each time, none while there are none. */
 interface Registering {
   gatewayId: string;
   find: () => Promise<RealisedEndpoint[]>;
@@ -109,7 +107,6 @@ export class EndpointRegistration {
   private async renew(): Promise<void> {
     const registering = this.registering;
     if (registering === undefined) return;
-    // Another gateway's go first: the studio API keeps one set per agent anyway.
     if (this.registered !== undefined && this.registered !== registering.gatewayId) {
       await this.replace(this.registered, []);
     }

@@ -3,7 +3,6 @@ import type { FC } from 'react';
 import { EmailCode, EmailHeading, EmailNote, EmailText } from '../components/content.tsx';
 import { EmailMessage, EmailFooter, EmailHeader, EmailLayout } from '../components/layout.tsx';
 
-/** What a code is for: Better Auth's email one-time code types that the studio sends. */
 export type CodePurpose = 'sign-in' | 'email-verification' | 'change-email';
 
 export interface SignInCodeEmailProps {
@@ -37,7 +36,6 @@ const copy = {
   }
 } satisfies Record<CodePurpose, PurposeCopy>;
 
-/** A one-time code for signing in or confirming an address (src/auth/otp.ts in the studio API). */
 export const SignInCodeEmail: FC<SignInCodeEmailProps> = ({ code, purpose, expiresInMinutes }) => {
   const { heading, lead, unexpected } = copy[purpose];
   return (

@@ -12,10 +12,6 @@ import { anchors, jump, noteOn, useGuide } from '../../guide/reading.ts';
 import { FileGroups, OperationLink } from './FileBlock.tsx';
 import { AgentNote, ChangeBadge, Snippet, UsageList } from './parts.tsx';
 
-// The stages that are about a project's edges rather than its insides: what it installs and reads from its
-// environment, the URLs a web app answers, and what a library lets others import.
-
-/** A dependency's version on one side: what package.json says, and what a `catalog:` entry stands for. */
 function versionOf(spec: string | null, catalog: string | null): string {
   if (spec === null) return '—';
   return catalog ? `${catalog} (catalog)` : spec;
@@ -47,7 +43,6 @@ interface PackagesStageProps {
   stage: PackagesStageData;
 }
 
-/** What the project installs, runs and reads from its environment, each as a table when any of it changed. */
 export const PackagesStage: FC<PackagesStageProps> = ({ stage }) => (
   <>
     {stage.dependencies.length ? (
@@ -108,18 +103,12 @@ export const PackagesStage: FC<PackagesStageProps> = ({ stage }) => (
   </>
 );
 
-/** How many of a screen's unchanged operations are listed before the rest are asked for. */
 const CALLS_SHOWN = 0;
 
 interface ScreenRowProps {
   screen: ScreenGuide;
 }
 
-/** A URL and its module, with the operations it reaches: those this pull request changes, then the rest on request. */
-/**
- * A screen as it draws at the head, in the one world the guide shoots it in: opened full size in a new tab, with what
- * went wrong on it said beneath. No merge base to compare with: the Screens report does that.
- */
 const ScreenShots: FC<ScreenRowProps> = ({ screen }) => {
   const { review } = useGuide();
   if (!screen.shots.length) return null;
@@ -148,7 +137,6 @@ const ScreenShots: FC<ScreenRowProps> = ({ screen }) => {
 };
 
 const ScreenRow: FC<ScreenRowProps> = ({ screen }) => {
-  // Its URL and module, the layouts around it, its shot, then the operations it asks for, changed ones first.
   const [all, setAll] = useState(false);
   const changed = screen.calls.filter(call => call.changed);
   const rest = screen.calls.filter(call => !call.changed);
@@ -218,7 +206,6 @@ interface ExportCardProps {
   exported: ExportGuide;
 }
 
-/** Something the package exports: its declaration as written, and where the rest of the workspace uses it. */
 const ExportCard: FC<ExportCardProps> = ({ exported }) => {
   const reading = useGuide();
   const more = exported.lines.end - exported.lines.start + 1 - exported.signature.split('\n').length;

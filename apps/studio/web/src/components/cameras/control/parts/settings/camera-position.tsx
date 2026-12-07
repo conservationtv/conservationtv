@@ -7,11 +7,6 @@ import { linkOf, positionOf, useCamera, type CameraLink } from '@/components/cam
 import { Fact, FactLabel, Facts, FactValue } from '@/components/common/page';
 import { StatusLabel, type Status } from '@/components/common/status';
 
-// Where a camera points and who is at its controls, as the session's store has them from its agent
-// (camera-store.ts). A camera is held by whoever last moved it, for a little while after: the agent names them by
-// their device's public ID, which is a member's browser at these controls. For parts under a control session.
-
-/** Who is at the camera's controls, in a few words. */
 const Holder: FC = () => {
   const hold = useCameraHold();
   if (hold.by === 'unknown') return 'Unknown';
@@ -24,10 +19,6 @@ const Holder: FC = () => {
   );
 };
 
-/**
- * Where the camera points on each axis it reports, who holds it, and whether it is still being followed: live while
- * the stream is heard from, and the last that was known, said to be so, while it is lost or has gone quiet.
- */
 export const CameraPosition: FC = () => {
   const position = useCamera(positionOf);
   const link = useCamera(linkOf);
@@ -68,7 +59,6 @@ export const CameraPosition: FC = () => {
   );
 };
 
-/** How each state of following the camera's stream is said. */
 const FOLLOWING = {
   idle: { status: 'off', label: 'Not following' },
   connecting: { status: 'unknown', label: 'Connecting' },
@@ -83,10 +73,6 @@ interface FollowingLabel {
   label: string;
 }
 
-/**
- * Whether the camera's stream is being followed: yet to say anything, heard from, between one stream and the next,
- * gone quiet, or lost.
- */
 const FollowingStatus: FC = () => {
   const link = useCamera(state => state.link.status);
   const following = FOLLOWING[link];

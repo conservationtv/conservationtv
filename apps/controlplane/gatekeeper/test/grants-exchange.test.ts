@@ -47,7 +47,6 @@ describe('successful exchange', () => {
   });
 
   it('signs a moq-relay token with the active control-plane key', async () => {
-    // Verify with the configured secret's public half, then check the token carries only claims moq-relay knows.
     const response = await worker.exchange(exampleGrant());
     const { credentials, grant_id } = GrantExchangeResultSchema.parse(await response.json());
     const { payload, protectedHeader } = await jwtVerify(credentials.moq?.token ?? '', worker.verificationKey);
@@ -241,7 +240,6 @@ describe('deployment configuration', () => {
   ])('fails closed for %s in DENIED_IROH_ENDPOINTS', async (_name, value) => {
     await worker.restart({ DENIED_IROH_ENDPOINTS: value });
     expect((await worker.exchange(exampleGrant())).status).toBe(500);
-    // An invalid configuration must not become a cached partial policy on subsequent requests.
     expect((await worker.request('/health')).status).toBe(500);
   });
 

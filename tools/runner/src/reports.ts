@@ -32,7 +32,6 @@ export const reports: readonly Report[] = [
     label: 'Screens',
     meaning:
       'The studio web app screenshotted across generated worlds at the merge base and the head, each shot compared.',
-    // What the web app is built from: the paths .github/workflows/scenarios.yml watched.
     paths: [
       'apps/studio/web/',
       'apps/studio/sdk/',

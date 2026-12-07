@@ -1,7 +1,6 @@
 import type { ComponentProps, FC } from 'react';
 import { motion } from 'motion/react';
 
-/** The butterfly's path through its frame, in pixels: it flies there and back along the same loops. */
 const FLIGHT_PATH = {
   x: [
     25.158, 28.013, 30.779, 32.944, 34.761, 36.509, 37.897, 36.5, 33.574, 30.865, 28.65, 26.38, 23.474, 20.618, 17.569,
@@ -22,7 +21,6 @@ const REVERSED_FLIGHT_PATH = { x: FLIGHT_PATH.x.toReversed(), y: FLIGHT_PATH.y.t
 
 const repeat = <T,>(pattern: T[], count: number): T[] => Array.from({ length: count }, () => pattern).flat();
 
-/** The wings beating as a skew, and the butterfly turning about every sixteen beats to face the way it flies. */
 const WING_FLAP = {
   skewX: repeat([20, 0, -20, 0], 17),
   rotateZ: repeat([...Array<number>(16).fill(-180), ...Array<number>(16).fill(0)], 4),

@@ -4,7 +4,6 @@ import { cn } from '@conservationtv/ui/lib/utils';
 import logoUrl from '@/assets/logo.svg';
 import './brand-mark.css';
 
-/** The logo as a stencil: whatever is painted under it shows through in the shape of the waves. */
 const stencil: CSSProperties = {
   maskImage: `url("${logoUrl}")`,
   maskSize: 'contain',
@@ -12,10 +11,6 @@ const stencil: CSSProperties = {
   maskPosition: 'center'
 };
 
-/**
- * The conservation.tv mark in its gradient, gently swaying back and forth; still for anyone who prefers reduced motion.
- * Decorative: the wordmark beside it names the brand.
- */
 export interface BrandMarkProps {
   /** Sizes the mark: give a height and the width follows the logo's proportions. */
   className?: string;

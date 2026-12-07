@@ -9,7 +9,6 @@ export interface AddressRecordsArgs {
   addressV6?: pulumi.Input<string>;
 }
 
-/** Unproxied A (and optional AAAA) records pointing a hostname at a machine. */
 export class AddressRecords extends pulumi.ComponentResource {
   public constructor(name: string, args: AddressRecordsArgs, opts?: pulumi.ComponentResourceOptions) {
     super('fleet:core:AddressRecords', name, {}, opts);

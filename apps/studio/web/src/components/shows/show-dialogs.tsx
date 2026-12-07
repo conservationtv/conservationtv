@@ -32,9 +32,6 @@ import { useOrganisationId } from '@/hooks/use-organisation';
 import { useUnpinPage } from '@/hooks/use-unpin-page';
 import { useDeleteShow, useUpdateShow, type ListedShow } from '@/queries/shows';
 
-// What an administrator changes about a show itself (making one is its own route, show-new): its name, and whether it
-// exists. What it places is its composition's; how it goes out is each output's that follows it.
-
 export interface ShowDialogProps {
   show: ListedShow;
 }
@@ -78,7 +75,6 @@ export const RenameShowDialog: FC<ShowDialogProps> = ({ show }) => {
   );
 };
 
-/** Deletes the show, once confirmed, then goes back to the list. The outputs following it follow nothing. */
 export const DeleteShowDialog: FC<ShowDialogProps> = ({ show }) => {
   const organisationId = useOrganisationId();
   const navigate = useNavigate();

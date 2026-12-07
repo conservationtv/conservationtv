@@ -24,12 +24,6 @@ import {
 } from './openapi.ts';
 import { OrganisationParamsSchema } from './topology.ts';
 
-// An organisation's plan (src/plan): every movement of every signal, who carries and who watches each, and why each
-// one that cannot run cannot; how each reader reads each stream, or why it cannot; and each gateway as the plan reads
-// it. Derived whenever it is asked for, from the topology alone, so what a member is shown is what its agents are
-// told. Members read it, as they read the topology it is made from: it holds no secret.
-
-/** The organisation's plan, for a caller who can see the organisation: read whole by trusted code, as an agent's is. */
 async function readPlan(organisationId: string) {
   const organisation = await transaction(() => getOrganisation(organisationId));
   if (!organisation) throw new ApiFailure('not_found');
@@ -84,7 +78,6 @@ export function proposeFor(organisationId: string, ask: StreamAsk): Promise<Stre
   );
 }
 
-/** A proposal, for a caller who can see the organisation. */
 async function readProposal(organisationId: string, ask: StreamAsk) {
   const organisation = await transaction(() => getOrganisation(organisationId));
   if (!organisation) throw new ApiFailure('not_found');
@@ -110,7 +103,6 @@ const DeliveryAskSchema = z.strictObject({
 });
 export type DeliveryAsk = z.output<typeof DeliveryAskSchema>;
 
-/** A delivery's proposal, for a caller who can see the organisation: `not_found` for a stream or exposure not there. */
 async function readDeliveryProposal(organisationId: string, ask: DeliveryAsk): Promise<DeliveryProposal> {
   const organisation = await transaction(() => getOrganisation(organisationId));
   if (!organisation) throw new ApiFailure('not_found');

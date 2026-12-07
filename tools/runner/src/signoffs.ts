@@ -40,13 +40,11 @@ export const signoffs: readonly Signoff[] = [
   {
     name: 'contracts',
     label: 'API contracts',
-    // The comparison only warns, for the review to weigh; a released snapshot edited in place fails.
     commands: ['pnpm contracts', 'pnpm contracts:snapshots'],
     meaning: 'Each API document was compared with the merge base, and no contract snapshot already released was edited.'
   }
 ];
 
-/** A signoff's commit status context. */
 export function signoffContext(signoff: Signoff): string {
   return `signoff/${signoff.name}`;
 }

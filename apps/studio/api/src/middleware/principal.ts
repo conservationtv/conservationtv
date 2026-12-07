@@ -10,13 +10,11 @@ import { requireDevice } from './device.ts';
 
 /** Who the request runs as: a signed-in account, or a device that signed it. */
 export type RequestPrincipal = Principal<string, 'user' | 'device'>;
-/** A signed-in account. */
 export type UserPrincipal = Principal<string, 'user'>;
 
 const PrincipalStore = createStore<RequestPrincipal>('principal');
 export const [withPrincipal, usePrincipal] = PrincipalStore;
 
-/** The ID of the auth session the request presented: what a browser device belongs to. */
 export const [withAuthSession, useAuthSession] = createStore<string>('authSession');
 
 /** The principal, which must be a signed-in account: `forbidden` for a device. */
@@ -26,7 +24,6 @@ export function useUser(): UserPrincipal {
   return user(principal.id);
 }
 
-/** The session the request presents, looked up in its own `authenticate` span; null without one. */
 function presentedSession(headers: Headers) {
   return traced('authenticate', { 'studio.authentication.method': 'session' }, async () => {
     const environment = useEnvironment();

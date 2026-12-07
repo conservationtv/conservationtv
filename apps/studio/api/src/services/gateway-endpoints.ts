@@ -9,13 +9,6 @@ import { ApiFailure } from '../errors.ts';
 import { MEDIAMTX_PROTOCOLS } from '../gateways/mediamtx-protocols.ts';
 import type { AuthenticatedDevice } from '../middleware/device.ts';
 
-// Where a MediaMTX gateway's servers are reached (src/db/schemas/gateway-endpoints.ts), registered by the agent running
-// it from what its MediaMTX actually listens on, so `connect` hands out URLs that work rather than ones an administrator
-// guessed. The agent registers them signed, replacing its set whole, and renews them while it runs; each registration
-// holds for `ENDPOINT_LEASE_MS`, so a dead agent's stop counting soon after it does. Only the active agent on the
-// gateway's network may register for it, and only its count: one that has been replaced is ignored, even before its
-// lease runs out. Storing them is trusted code, as for device addresses; members read them in the request session.
-
 /** How long a registration holds unless it is renewed. Agents renew theirs well within it. */
 export const ENDPOINT_LEASE_MS = 2 * 60_000;
 
@@ -90,7 +83,6 @@ export async function replaceGatewayEndpoints(device: AuthenticatedDevice, regis
   });
 }
 
-/** The gateway's endpoints that count: registered by the active agent on its network, and not expired. */
 function liveEndpoints(organisationId: string, gatewayId: string, trusted: boolean) {
   const db = useDB({ trusted });
   const environment = useEnvironment();
@@ -131,7 +123,6 @@ export async function selectRegisteredProtocols(organisationId: string): Promise
   const db = useDB();
   const environment = useEnvironment();
   const now = new Date(environment.clock());
-  // As `liveEndpoints` counts them, for every gateway at once.
   const rows = await db
     .select({ gatewayId: gatewayEndpoints.gatewayId, protocol: gatewayEndpoints.protocol })
     .from(gatewayEndpoints)

@@ -24,15 +24,6 @@ import type {
 } from '@conservationtv/content/parts';
 import { cn } from '@conservationtv/ui/lib/utils';
 
-// The studio's component for each part a document is made of (packages/content/src/parts.ts). Documents are compiled
-// at build time into these parts; ContentComponents (docs-layout.tsx) hands this map to every page that shows one.
-// Nothing here needs script to work: folds are <details>, links are links and the checklist's boxes are plain inputs,
-// so a pre-rendered page reads the same before the app loads. The map of them is doc-parts.ts.
-//
-// The look: prose on the warm canvas, and the parts a reader acts on (choices, sub-steps, folds, the checklist) as
-// quiet white cards. Watch-outs carry the warning colour as a tint, never a fill, so a page of them still reads calmly.
-
-/** A card on the canvas: white, with an edge just strong enough to see. */
 const cardClassName = 'rounded-xl bg-card shadow-xs ring-1 ring-foreground/8';
 
 const linkClassName =
@@ -41,13 +32,8 @@ const linkClassName =
 /** Headings that are linked to land clear of the window's top edge. */
 const anchorClassName = 'scroll-mt-8';
 
-/** The steps, joined by a line from each number to the next. */
 export const Steps: FC<PartChildren> = ({ children }) => <ol className="flex flex-col">{children}</ol>;
 
-/**
- * A numbered step. Wide, the number sits in a rail with a line down to the next; on a narrow screen the rail would
- * cost the content its width, so the number sits beside the title instead and the content takes the full width.
- */
 export const Step: FC<StepProps & PartChildren> = ({ id, number, children }) => (
   <li
     id={id}
@@ -72,7 +58,6 @@ export const Step: FC<StepProps & PartChildren> = ({ id, number, children }) => 
   </li>
 );
 
-/** Clear of the number beside it on a narrow screen, where the two share a row. */
 export const StepTitle: FC<PartChildren> = ({ children }) => (
   <h2 className="flex min-h-7 items-center pl-10 text-custom-17 leading-6 font-semibold tracking-tight text-balance @md/doc:pl-0">
     {children}
@@ -81,7 +66,6 @@ export const StepTitle: FC<PartChildren> = ({ children }) => (
 
 export const Folds: FC<PartChildren> = ({ children }) => <div className="flex flex-col gap-3">{children}</div>;
 
-/** A section that opens and closes; the first starts open. */
 export const Fold: FC<FoldProps & PartChildren> = ({ id, open, children }) => (
   <details
     id={id}
@@ -116,7 +100,6 @@ export const SectionTitle: FC<PartChildren> = ({ children }) => (
   <h2 className="text-custom-17 leading-6 font-semibold tracking-tight text-balance">{children}</h2>
 );
 
-/** A sub-step, as a card: choices link down to them, and the one linked to is outlined. */
 export const SubStep: FC<AnchorProps & PartChildren> = ({ id, children }) => (
   <div
     id={id}
@@ -142,14 +125,12 @@ export const Paragraph: FC<PartChildren> = ({ children }) => <p className="text-
 
 export const Picks: FC<PartChildren> = ({ children }) => <ul className="flex flex-col gap-2.5">{children}</ul>;
 
-/** A plain item, with a small dot for its bullet. */
 export const Pick: FC<PartChildren> = ({ children }) => (
   <li className="relative pl-5 text-pretty before:absolute before:top-[0.65em] before:left-1 before:size-1.5 before:rounded-full before:bg-foreground/30 [&>ol]:mt-2.5 [&>ul]:mt-2.5">
     {children}
   </li>
 );
 
-/** Something that catches people out: tinted, with the warning mark, and "Watch out" for screen readers. */
 export const WatchOut: FC<PartChildren> = ({ children }) => (
   <li className="flex gap-2 rounded-lg bg-custom-warning/10 px-3 py-2 text-pretty ring-1 ring-custom-warning/25 ring-inset">
     <WarningIcon aria-hidden="true" weight="fill" className="mt-[0.2em] size-3.5 shrink-0 text-custom-warning" />
@@ -160,7 +141,6 @@ export const WatchOut: FC<PartChildren> = ({ children }) => (
   </li>
 );
 
-/** A pointer elsewhere: an outside guide, another page. */
 export const Aside: FC<PartChildren> = ({ children }) => (
   <li className="flex gap-2 pl-0.5 text-pretty text-muted-foreground">
     <ArrowRightIcon aria-hidden="true" className="mt-[0.3em] size-3 shrink-0" />
@@ -178,12 +158,10 @@ export const OrderedPick: FC<PartChildren> = ({ children }) => (
   <li className="pl-1.5 text-pretty [&>ol]:mt-2.5 [&>ul]:mt-2.5">{children}</li>
 );
 
-/** The options side by side, once the body is wide enough for two. */
 export const Choices: FC<PartChildren> = ({ children }) => (
   <ul className="grid gap-3 @lg/doc:grid-cols-2">{children}</ul>
 );
 
-/** One option: its title and when it fits, its watch-outs, and a footer with where to go for it. */
 export const Choice: FC<PartChildren> = ({ children }) => (
   <li className={cn(cardClassName, 'flex flex-col gap-2.5 p-4')}>{children}</li>
 );
@@ -196,7 +174,6 @@ export const ChoiceFit: FC<PartChildren> = ({ children }) => (
   <p className="-mt-1.5 text-pretty text-muted-foreground">{children}</p>
 );
 
-/** Where the choice is followed up, further down the page as a rule: the card's footer, across its width. */
 export const ChoiceLink: FC<LinkProps & PartChildren> = ({ to, children }) => (
   <p className="-mx-5 mt-auto -mb-5 border-t border-foreground/8">
     <RouterLink
@@ -220,7 +197,6 @@ export const Sources: FC<PartChildren> = ({ children }) => (
   </details>
 );
 
-/** Things to tick off, which cross out as they are. The ticks aren't kept: they're for the moment. */
 export const Checklist: FC<ChecklistProps & PartChildren> = ({ id, children }) => (
   <section aria-labelledby={`${id}-checklist`} className={cn(cardClassName, 'flex flex-col gap-3 p-4')}>
     <h2 id={`${id}-checklist`} className="flex items-center gap-2 text-custom-15 font-semibold">
@@ -249,7 +225,6 @@ interface SideNoteProps extends PartChildren {
   icon: typeof SignpostIcon;
 }
 
-/** A note beside the page, under a small label with its icon. */
 const SideNote: FC<SideNoteProps> = ({ label, icon: NoteIcon, children }) => (
   <div className="flex flex-col gap-1.5 text-custom-13 leading-5 text-pretty">
     <p className="flex items-center gap-1.5 text-custom-11 font-semibold tracking-custom-label text-muted-foreground uppercase">
@@ -297,7 +272,6 @@ export const Link: FC<LinkProps & PartChildren> = ({ to, children }) => (
   </RouterLink>
 );
 
-/** A link out of the app, opening in a new tab, with the arrow that says so. */
 export const ExternalLink: FC<ExternalLinkProps & PartChildren> = ({ href, children }) => (
   <a href={href} target="_blank" rel="noreferrer" className={cn(linkClassName, 'inline-flex items-baseline gap-0.5')}>
     {children}
@@ -306,7 +280,6 @@ export const ExternalLink: FC<ExternalLinkProps & PartChildren> = ({ href, child
   </a>
 );
 
-/** A word with an entry in the glossary, underlined with dots to tell it from other links. */
 export const GlossaryTerm: FC<GlossaryTermProps & PartChildren> = ({ to, children }) => (
   <RouterLink
     to={to}

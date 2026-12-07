@@ -5,7 +5,6 @@ import type { PublicTlsMaterial } from '../contracts';
 import { readHostname } from '../validate';
 
 export interface AcmeAccountArgs {
-  /** ACME directory URL, e.g. Let's Encrypt production or staging. */
   serverUrl: string;
   email?: string;
   dnsChallenge: AcmeDnsChallengeArgs;
@@ -57,7 +56,6 @@ export interface AcmeCertificateArgs {
   minDaysRemaining?: number;
 }
 
-/** A DNS-01 validated certificate, renewed by `pulumi up` once it nears expiry. */
 const PUBLIC_RESOLVERS = ['1.1.1.1:53', '8.8.8.8:53'];
 
 export class AcmeCertificate extends pulumi.ComponentResource implements PublicTlsMaterial {

@@ -43,7 +43,6 @@ export function withRendition<Recorder extends object>(recorder: Recorder) {
   return { ...recorder, rendition };
 }
 
-/** A stream with its exposures and recorders. */
 interface ReleasedStream<Exposure, Recorder> {
   exposures: Exposure[];
   recorders: Recorder[];

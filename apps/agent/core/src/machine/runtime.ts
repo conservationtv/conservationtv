@@ -8,16 +8,7 @@ import { AddressReporter, type LanAddress, lanAddresses } from './addresses.ts';
 import { availableMemory } from './memory.ts';
 import { type Metric, type MetricQueue, type MetricReporter, gauge, useMetricReporter } from '../reporting/reporter.ts';
 
-// Machine metrics: on an interval, sample the machine the agent runs on and submit the samples to the studio API as
-// metrics about the agent's device (see reporting/reporter.ts). Each sample also finds the machine's addresses (addresses.ts),
-// reported whenever they change.
-//
-// Each sample is submitted as it is, a gauge, rather than summarised per interval as the other monitors' are, so this
-// runtime keeps its own timer rather than a sampler's (reporting/sampler.ts): it shares only the agent's reporter.
-
-/** What the machine metrics runtime should do. */
 export const MachineSpecSchema = z.object({
-  /** How often to sample and submit. */
   intervalMs: z.number().int().min(1_000)
 });
 export type MachineSpec = z.output<typeof MachineSpecSchema>;
@@ -37,9 +28,7 @@ export interface MemoryCapacity extends Capacity {
   available: number;
 }
 
-/** One sample of the machine. Byte counts are bytes; utilisation is a percentage of every core. */
 export interface MachineSample {
-  /** ISO 8601. */
   observedAt: string;
   /** Busy time across every core since the previous sample; `null` for the first, which has nothing to compare. */
   cpuUtilisation: number | null;
@@ -53,26 +42,19 @@ export interface MachineSample {
   /** The filesystem the agent's directory is on; `null` when it cannot be read. */
   disk: Capacity | null;
   uptimeSeconds: number;
-  /** The agent's own resident memory. */
   agentRss: number;
-  /** Where the machine can be reached on its network, the default route's first. */
   addresses: LanAddress[];
 }
 
 export interface MachineStatus {
-  /** Whether a spec is applied and the machine is being sampled. */
   running: boolean;
   intervalMs: number | null;
-  /** The subject the reports are about, once the studio API has said which device the agent is. */
   subjectId: string | null;
   latest: MachineSample | null;
-  /** Reports sampled but not yet accepted. */
   pending: number;
   /** Reports accepted since the agent started; carried across spec changes. */
   submitted: number;
-  /** ISO 8601. */
   lastSubmittedAt: string | null;
-  /** Why the last attempt to identify or submit failed; cleared by the next success. */
   lastError: string | null;
 }
 
@@ -87,7 +69,6 @@ const STOPPED: MachineStatus = {
   lastError: null
 };
 
-/** Every core's busy and total time so far, in milliseconds. */
 function cpuTimes() {
   let busy = 0;
   let total = 0;
@@ -110,7 +91,6 @@ async function diskUsage(directory: string): Promise<Capacity | null> {
   }
 }
 
-/** The sample's metrics, as the studio API takes them. */
 function metricsOf(sample: MachineSample): Metric[] {
   const metrics = [
     gauge(machineMetrics.cpuCount, sample.cpuCount),
@@ -128,7 +108,6 @@ function metricsOf(sample: MachineSample): Metric[] {
   return metrics;
 }
 
-/** Samples the machine on an interval, and submits each sample to the studio API as metrics about the agent's device. */
 export class MachineRuntime {
   readonly status$ = new BehaviorSubject<MachineStatus>(STOPPED);
   private readonly reporter: MetricReporter;
@@ -208,10 +187,6 @@ export class MachineRuntime {
     };
   }
 
-  /**
-   * Submit every pending report, keeping them for the next tick if that fails, and the addresses if they changed,
-   * tried again next tick likewise.
-   */
   private async submit(addresses: LanAddress[]) {
     try {
       const { accepted, submittedAt } = await this.queue.submit();

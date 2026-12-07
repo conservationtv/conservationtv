@@ -5,17 +5,8 @@ import { BUILTIN_GATEWAY_IDS, BUILTIN_GATEWAYS, gatewayStatsPage, recordOf } fro
 import type { StatsPage } from '../gateways/provider.ts';
 import type { Facts, GatewayFact, Origin } from './facts.ts';
 
-// Reading an organisation's topology as the plan's facts (src/plan/facts.ts): the only part of planning that touches
-// the database. Two readers. `loadFacts` is trusted code, inside the caller's trusted transaction: a device cannot read
-// the topology, and a plan is of the whole organisation, whoever asks. What is secret stays beside the facts, never in
-// them. `loadTopology` reads the same as the caller, inside its request transaction, so a write can be planned with
-// what it has just written (src/topology/planned.ts): it reads no credentials, which a request cannot, so it does not
-// know which gateways have a stats page, and says only what does not depend on that.
-
-/** An organisation's facts, and the secrets of its topology that only what is handed to an agent may carry. */
 export interface LoadedFacts {
   facts: Facts;
-  /** The stats page of each of the organisation's gateways registered with one, by gateway: its URL is a secret. */
   pages: Map<string, StatsPage>;
 }
 
@@ -70,7 +61,6 @@ export async function loadTopology(organisationId: string): Promise<Facts> {
   return readFacts(db, organisationId, own);
 }
 
-/** Everything but the organisation's own gateways, which each reader reads its own way. */
 async function readFacts(db: Reader, organisationId: string, own: GatewayFact[]): Promise<Facts> {
   const agentRows = await db
     .select({ id: agents.id, name: devices.name, networkId: agents.networkId, active: agents.active })
@@ -101,7 +91,6 @@ async function readFacts(db: Reader, organisationId: string, own: GatewayFact[])
     orderBy: { id: 'asc' }
   });
   const streams = streamRows.map(({ id, name, sourceDeviceId, sourceDevice, exposures }) => {
-    // Only a camera can be pulled from, and only while it is switched on.
     const enabled = sourceDevice?.camera?.state === 'enabled';
     const origin: Origin =
       sourceDeviceId === null

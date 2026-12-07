@@ -1,6 +1,3 @@
-// Each served version gets a complete standalone OpenAPI document inside the release bundle. The top-level paths
-// describe the defaults for plain clients; x-operation-contracts is the complete catalog for version-aware tools.
-// Beside the bundle, the operation manifest lists only the versions each operation serves, which is all a handshake needs.
 import { writeFileSync } from 'node:fs';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -19,18 +16,15 @@ function operationAt(document: GeneratedDocument, path: string, method: string) 
 
 const toTemplate = (path: string) => path.replace(/:(\w+)/g, '{$1}');
 
-/** The newest declared version of each operation: the default for plain clients. */
 function latestOperations(router: OperationRouter): Map<string, OperationRoute> {
   const latest = new Map<string, OperationRoute>();
   for (const operation of router.operations) {
-    // A versionless operation has one route; versioned ones keep the highest declared version.
     const previous = latest.get(operation.operationId);
     if (!previous || (operation.version ?? 0) > (previous.version ?? 0)) latest.set(operation.operationId, operation);
   }
   return latest;
 }
 
-/** Each catalog document contains exactly one method/path and its required version selector. */
 function selectVersion(contract: GeneratedDocument, operation: OperationRoute): void {
   const entry = operationAt(contract, toTemplate(operation.path), operation.method);
   if (!entry) throw new Error(`${operation.operationId}: generated contract is missing`);
@@ -46,7 +40,6 @@ function selectVersion(contract: GeneratedDocument, operation: OperationRoute): 
   ];
 }
 
-/** Every served version of each versioned operation, ascending, in the order the router registered them. */
 function servedVersions(router: OperationRouter): Map<string, number[]> {
   const served = new Map<string, number[]>();
   for (const operation of router.operations) {
@@ -59,7 +52,6 @@ function servedVersions(router: OperationRouter): Map<string, number[]> {
   return served;
 }
 
-/** Advertise every served version on each default operation, found by its known method and path. */
 function advertiseVersions(
   document: GeneratedDocument,
   served: Map<string, number[]>,
@@ -72,7 +64,6 @@ function advertiseVersions(
   }
 }
 
-/** Generate the release bundle and the operation manifest, and write them to the project's paths. */
 export async function generateBundle(project: ContractsProject): Promise<void> {
   const { app, router, spec } = project;
   const inferResponses = createResponseInferrer(project);
@@ -98,7 +89,6 @@ export async function generateBundle(project: ContractsProject): Promise<void> {
   advertiseVersions(document, served, latest.values());
   const bundle = { ...document, 'x-operation-contracts': contracts };
   writeFileSync(project.document, `${JSON.stringify(bundle, null, 2)}\n`);
-  // The handshake reads only this: a few kilobytes, where the bundle is hundreds.
   const manifest: OperationManifest = { operations: Object.fromEntries(served) };
   const manifestText = JSON.stringify(manifest, null, 2);
   writeFileSync(project.manifest, `${manifestText}\n`);

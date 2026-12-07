@@ -4,19 +4,15 @@
 // its log (converge's `redact`): every secret part of every URL it was given, and anything after such a URL's
 // authority, is replaced.
 
-/** What a secret is written as. */
 const REDACTED = '[redacted]';
 
-/** Parts of a URL too short to be secrets are left alone: a port, `live`, an empty query value. */
 const SHORTEST_SECRET = 6;
 
-/** A URL's scheme and authority, as it is written: `rtmps://live.example.com:443`. */
 function authorityOf(url: string): string | undefined {
   const match = /^[a-z][a-z0-9+.-]*:\/\/[^/?#\s]+/iu.exec(url);
   return match?.[0];
 }
 
-/** Every part of the URL that may admit it: its query's values, its fragment, its password and user, its path's segments. */
 function secretsOf(url: string): string[] {
   if (!URL.canParse(url)) return [url];
   const parsed = new URL(url);
@@ -42,10 +38,8 @@ export class Redactor {
   private secrets: string[] = [];
   private authorities: RegExp[] = [];
 
-  /** The URLs, and any other secrets (a bearer token), the process is given now. */
   set(urls: readonly string[], secrets: readonly string[] = []): void {
     const all = new Set([...urls.flatMap(secretsOf), ...secrets.filter(secret => secret.length >= SHORTEST_SECRET)]);
-    // Longest first, so a secret that contains another is hidden whole.
     this.secrets = [...all].sort((a, b) => b.length - a.length);
     const authorities = new Set(urls.map(authorityOf).filter(authority => authority !== undefined));
     this.authorities = [...authorities].map(authority => new RegExp(`${escaped(authority)}[^\\s"']*`, 'gu'));

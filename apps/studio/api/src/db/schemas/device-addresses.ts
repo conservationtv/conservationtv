@@ -20,7 +20,6 @@ export const deviceAddresses = withAccess(
         .references(() => organisations.id, { onDelete: 'cascade' }),
       deviceId: uuid('device_id').notNull(),
       address: inet('address').notNull(),
-      /** The interface it was found on, as the device names it, such as `eth0` or `en0`. */
       interface: text('interface').notNull(),
       preferred: boolean('preferred').default(false).notNull(),
       reportedAt: timestamp('reported_at').defaultNow().notNull()

@@ -12,10 +12,6 @@ import { OtpField } from '@/forms/otp-field';
 import { useSessionChanged, useSignInWithCode } from '@/queries/session';
 import { useSignInStore } from '@/stores/sign-in';
 
-/**
- * The emailed code. Signing in also decides whether to offer a passkey: if so the store moves to that offer,
- * otherwise the session is refreshed and the page moves on.
- */
 export const CodeStep: FC = () => {
   const store = useSignInStore();
   const email = useSelector(store, snapshot => snapshot.context.email);

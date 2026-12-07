@@ -12,7 +12,6 @@ import { devApp } from './dev-app.ts';
 // start it while this isn't running, without the dev server, so the renderer is built once too, for it to load.
 // Elsewhere it is Electron's own, run on this folder through its package's CLI, which passes SIGTERM on to it.
 
-/** The command that runs the app. */
 async function electronCommand(): Promise<[string, string[]]> {
   if (process.platform === 'darwin') {
     await build({ configFile: 'vite.config.ts', logLevel: 'warn' });
@@ -32,7 +31,6 @@ if (rendererUrl === undefined) throw new Error('The renderer dev server has no l
 let electron: ChildProcess | undefined = undefined;
 let restarting = false;
 
-/** Stop Electron gracefully, so the agent stops with it, and start it again. */
 async function restart() {
   if (restarting) return;
   restarting = true;
@@ -47,7 +45,6 @@ async function restart() {
     stdio: 'inherit',
     env: { ...process.env, DESKTOP_RENDERER_URL: rendererUrl }
   });
-  // Quitting the app ends development, unless this script is the one restarting it.
   child.once('exit', () => {
     if (electron === child) void shutdown();
   });
@@ -60,7 +57,6 @@ async function shutdown() {
   process.exit(0);
 }
 
-/** Restarts Electron after each rebuild that succeeds. */
 const restartOnBuild: Plugin = {
   name: 'restart-electron',
   setup(build) {

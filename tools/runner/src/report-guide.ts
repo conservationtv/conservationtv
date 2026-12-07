@@ -36,34 +36,23 @@ import { declarationsOf, declaredRoutes, mountsOf, routeGuides, servedPath } fro
 import { screenGuides } from './guide/screens.ts';
 import { callsReport } from './report-calls.ts';
 
-// The guide report: every changed file put in one stage of one page (src/guide/projects.ts), each stage filled in
-// with what can be worked out about it from the checkout, and the pages put in the order their projects depend on
-// each other. Nothing here is written by hand or by a model: the same commit always makes the same guide.
-
-/** Everything the stages are built from, read once. */
 interface Reading {
   checkout: Checkout;
   projects: readonly Project[];
   apis: readonly Api[];
   catalogs: Catalogs;
   report: CallsReport;
-  /** Every call of an API operation in the workspace, by the file it is in. */
   calls: ReadonlyMap<string, readonly FoundCall[]>;
-  /** What uses each changed unit, by the unit's id. */
   usedBy: ReadonlyMap<string, readonly User[]>;
-  /** How many calls from where its page is entered each changed unit is, by its id. */
   depths: ReadonlyMap<string, number>;
 }
 
-/** A page being put together: its project, and its changed files by the stage each is read in. */
 interface Draft {
   project: Project;
   files: Map<string, ChangedFile[]>;
-  /** Files generated from this project's API document, in the projects generated from it. */
   generated: ChangedFile[];
 }
 
-/** Sorts each changed file into the page and stage it is read in. */
 function draftsOf(checkout: Checkout, projects: readonly Project[]): Draft[] {
   const drafts = new Map<string, Draft>();
   const draftOf = (project: Project): Draft => {
@@ -72,7 +61,6 @@ function draftsOf(checkout: Checkout, projects: readonly Project[]): Draft[] {
     return draft;
   };
   for (const file of checkout.changed) {
-    // Generated output is read with what it was generated from: an SDK's and a CLI's with their API's operations.
     const project = projectOf(projects, file.path);
     const api = projects.find(other => other.dir === project.generatedFrom);
     if (api && file.category === 'generated') {
@@ -86,12 +74,10 @@ function draftsOf(checkout: Checkout, projects: readonly Project[]): Draft[] {
   return [...drafts.values()];
 }
 
-/** How a changed unit reads where something says it is used by it: a route by what it serves, else its name. */
 function labelsOf(reading: Pick<Reading, 'checkout' | 'projects' | 'report'>): Map<string, string> {
   const labels = new Map<string, string>();
   const byFile = Map.groupBy(reading.report.units, unit => unit.path);
   for (const [file, units] of byFile) {
-    // A unit within a route's lines, in an API's file, reads as that route; any other reads by its own name.
     const project = projectOf(reading.projects, file);
     const routes = project.layout === 'api' ? declaredRoutes(`head:${file}`, file, reading.checkout.head(file)) : [];
     const mounts = routes.length ? mountsOf(reading.checkout, project) : new Map<string, string>();
@@ -103,14 +89,12 @@ function labelsOf(reading: Pick<Reading, 'checkout' | 'projects' | 'report'>): M
   return labels;
 }
 
-/** What uses each changed unit: changed units (to link to), then unchanged code, by the unit's id. */
 function usersOf(reading: Pick<Reading, 'checkout' | 'projects' | 'report'>): Map<string, User[]> {
   const labels = labelsOf(reading);
   const units = new Map(reading.report.units.map(unit => [unit.id, unit]));
   const callers = new Map(reading.report.callers.map(caller => [caller.id, caller]));
   const users = new Map<string, User[]>();
   for (const call of reading.report.calls) {
-    // What calls is a changed unit, which the user links to, or unchanged code; a call from neither is left out.
     const unit = units.get(call.from);
     const from = unit ?? callers.get(call.from);
     if (!from) continue;
@@ -126,7 +110,6 @@ function usersOf(reading: Pick<Reading, 'checkout' | 'projects' | 'report'>): Ma
   return users;
 }
 
-/** How many calls each changed unit is from the units nothing changed uses, where a page's reading starts. */
 function depthsOf(report: CallsReport): Map<string, number> {
   const ids = new Set(report.units.map(unit => unit.id));
   const uses = Map.groupBy(
@@ -137,7 +120,6 @@ function depthsOf(report: CallsReport): Map<string, number> {
   const depths = new Map<string, number>();
   let frontier = report.units.filter(unit => !used.has(unit.id)).map(unit => unit.id);
   for (let depth = 0; frontier.length; depth += 1) {
-    // Breadth first: each unit keeps the first, shortest, depth it is reached at.
     const next: string[] = [];
     for (const id of frontier) {
       if (depths.has(id)) continue;
@@ -149,13 +131,8 @@ function depthsOf(report: CallsReport): Map<string, number> {
   return depths;
 }
 
-/** `import { a, b as c } from '../db/schema.ts'`: the names a file imports from its project's schema. */
 const SCHEMA_IMPORT = /import\s+(?:type\s+)?\{([^}]+)\}\s+from\s+['"][^'"]*\bdb\/[^'"]*['"]/g;
 
-/**
- * The table bindings a file can mean when it says their names: those it imports from the schema, or all of them in a
- * schema file itself. A binding's name is often an ordinary word (`session`, `device`), so saying it is not enough.
- */
 function bindingsIn(file: string, text: string, tables: ReadonlyMap<string, string>): Map<string, string> {
   if (/\/db\//.test(file)) return new Map(tables);
   const imported = [...text.matchAll(SCHEMA_IMPORT)].flatMap(([, names = '']) =>
@@ -168,7 +145,6 @@ function bindingsIn(file: string, text: string, tables: ReadonlyMap<string, stri
   return new Map(bound);
 }
 
-/** The tables a unit's lines name, by the bindings its file has them under. */
 function tablesNamed(text: string, unit: ChangedUnit, tables: ReadonlyMap<string, string>): string[] {
   const body = text
     .split('\n')
@@ -178,7 +154,6 @@ function tablesNamed(text: string, unit: ChangedUnit, tables: ReadonlyMap<string
   return [...new Set(named.map(([, table]) => table))];
 }
 
-/** A changed file as its stage shows it: its units, each with what uses it, the tables it names and what it calls. */
 function guideFile(reading: Reading, project: Project, file: ChangedFile, tables: ReadonlyMap<string, string>) {
   const text = reading.checkout.head(file.path) ?? '';
   const bindings = bindingsIn(file.path, text, tables);
@@ -217,13 +192,11 @@ function guideFile(reading: Reading, project: Project, file: ChangedFile, tables
   return guide;
 }
 
-/** How near where the page is entered a file is: its nearest unit's depth; far, for a file with none. */
 function fileDepth(reading: Reading, file: GuideFile): number {
   const depths = file.units.map(unit => reading.depths.get(unit.id) ?? Number.MAX_SAFE_INTEGER);
   return depths.length ? Math.min(...depths) : Number.MAX_SAFE_INTEGER;
 }
 
-/** A stage's files in reading order: groups by their nearest file, then each group's files nearest first. */
 function ordered(reading: Reading, files: readonly GuideFile[]): GuideFile[] {
   const depth = new Map(files.map(file => [file.path, fileDepth(reading, file)]));
   const nearest = new Map<string, number>();
@@ -232,7 +205,6 @@ function ordered(reading: Reading, files: readonly GuideFile[]): GuideFile[] {
   }
   const lead = (file: GuideFile) => (/\/(?:runtime|index)\.tsx?$/.test(file.path) ? 0 : 1);
   return files.toSorted(
-    // Groups by their nearest file, then by name; within a group its runtime or index first, then nearest first.
     (a, b) =>
       (nearest.get(a.group) ?? 0) - (nearest.get(b.group) ?? 0) ||
       a.group.localeCompare(b.group) ||
@@ -242,7 +214,6 @@ function ordered(reading: Reading, files: readonly GuideFile[]): GuideFile[] {
   );
 }
 
-/** What a stage is built from: its page's project, its definition, and its files as the page shows them. */
 interface StageInput {
   reading: Reading;
   draft: Draft;
@@ -310,10 +281,6 @@ function routesStage(input: StageInput): Stage {
   return { ...base(input), kind: 'routes', routes };
 }
 
-/**
- * A page's stages with each operation linked to its route only where the routes stage shows that route: one in a
- * changed file whose own lines didn't change isn't drawn there, so the operation says where it is declared instead.
- */
 function linkedRoutes(stages: readonly Stage[]): Stage[] {
   const shown = new Set(stages.flatMap(stage => (stage.kind === 'routes' ? stage.routes.map(route => route.id) : [])));
   return stages.map(stage => {
@@ -325,9 +292,7 @@ function linkedRoutes(stages: readonly Stage[]): Stage[] {
   });
 }
 
-/** The changed units of a page that name a table, as what uses it. */
 function tableUsers(files: readonly GuideFile[], table: string): User[] {
-  // The schema's own files only declare the table: what uses it is elsewhere.
   const users = files.filter(file => !/\/db\//.test(file.path));
   return users.flatMap(file =>
     file.units
@@ -357,7 +322,6 @@ function exportsStage(input: StageInput): Stage {
   return { ...base(input), kind: 'exports', exports: exportGuides(context, before) };
 }
 
-/** Whether a stage has anything to show: files, or something worked out about them. */
 function hasContent(stage: Stage): boolean {
   if (stage.files.length) return true;
   if (stage.kind === 'packages') return stage.dependencies.length + stage.scripts.length + stage.environment.length > 0;
@@ -366,10 +330,8 @@ function hasContent(stage: Stage): boolean {
   return false;
 }
 
-/** The stages always kept, so a page says that nothing changed in them: what a reviewer would otherwise go and check. */
 const ALWAYS = new Set(['packages', 'operations', 'exports']);
 
-/** A page: its project's stages in reading order, each with its files and what was worked out about them. */
 function pageOf(reading: Reading, draft: Draft, pages: ReadonlyMap<string, string>): GuidePage {
   const { project } = draft;
   const tables = project.layout === 'api' ? declaredTables(reading.checkout, project.dir) : new Map<string, string>();
@@ -383,7 +345,6 @@ function pageOf(reading: Reading, draft: Draft, pages: ReadonlyMap<string, strin
   );
   const pageFiles = [...filesBy.values()].flat();
   const stages = definitions.map((definition): Stage => {
-    // Every kind of stage is built from the same input; one with nothing more worked out about it is plain code.
     const input: StageInput = {
       reading,
       draft,
@@ -416,13 +377,11 @@ function pageOf(reading: Reading, draft: Draft, pages: ReadonlyMap<string, strin
 
 const layoutOrder = { library: 0, api: 1, web: 2, repository: 3 } satisfies Record<GuidePage['layout'], number>;
 
-/** Pages in reading order: each after the pages it depends on; then libraries, APIs, apps, and the repository last. */
 function inReadingOrder(pages: readonly GuidePage[]): GuidePage[] {
   const byId = new Map(pages.map(page => [page.id, page]));
   const placed = new Set<string>();
   const order: GuidePage[] = [];
   const place = (page: GuidePage, trail: readonly string[]) => {
-    // Depth first, so a page's dependencies are placed before it; a page already on the trail is a cycle, left be.
     if (placed.has(page.id) || trail.includes(page.id)) return;
     for (const id of page.dependsOn) {
       const dependency = byId.get(id);
@@ -436,7 +395,6 @@ function inReadingOrder(pages: readonly GuidePage[]): GuidePage[] {
   return [...order, ...sorted.filter(page => page.layout === 'repository')];
 }
 
-/** The project names a page stands for: its own, and those of the projects generated from it. */
 function pageNames(drafts: readonly Draft[], projects: readonly Project[]): Map<string, string> {
   const names = new Map<string, string>();
   for (const { project } of drafts) {
@@ -446,7 +404,6 @@ function pageNames(drafts: readonly Draft[], projects: readonly Project[]): Map<
   return names;
 }
 
-/** The guide of the checked-out commit against `base`, the pull request's merge base. */
 export async function guideReport(root: string, sha: string, base: string, calls?: CallsReport): Promise<GuideReport> {
   const checkout = openCheckout(root, base);
   const projects = projectsOf(checkout);

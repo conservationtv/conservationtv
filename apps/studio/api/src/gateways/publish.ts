@@ -40,7 +40,6 @@ import { servedProtocols, type Admission, type ConnectionDetails, type EncoderSe
 // browser's own device, signing as it, on their behalf. No other device publishes a pushed stream. A member's personal
 // stream (src/db/schemas/publishing.ts) is published by that member alone; any publisher publishes a shared one.
 
-/** The gateway conservation.tv readers watch from, which an ingest on site is sent on to. */
 const ONWARD_GATEWAY = PREFERRED_INTERNET_GATEWAY;
 
 /**
@@ -53,13 +52,11 @@ export interface PublishAsk {
   gatewayId?: string;
 }
 
-/** A stream, by where it is published: `organisations/{organisationId}/streams/{streamId}`. */
 export interface PublishLocation {
   organisationId: string;
   streamId: string;
 }
 
-/** The member the caller publishes for: themselves, or the member whose browser's device signed. `forbidden` for any other device. */
 async function publishingUser(organisationId: string) {
   const caller = usePrincipal();
   if (caller.kind !== 'device') return caller.id;
@@ -72,23 +69,16 @@ async function publishingUser(organisationId: string) {
   return userId;
 }
 
-/**
- * Every gateway of the organisation's and the built-in ones, as ingest candidates, each by the protocols it has a
- * server for now (`servedProtocols`), so a publisher is never handed one to be refused `gateway_unavailable`: built in
- * first, then oldest first. Only the one named, when one is; and a singular gateway only when it is named.
- */
 async function ingestCandidates(organisationId: string, named: string | undefined): Promise<IngestCandidate[]> {
   const candidates = await everyIngest(organisationId);
   if (named !== undefined) return candidates.filter(candidate => candidate.gatewayId === named);
   return candidates.filter(candidate => !candidate.singular);
 }
 
-/** An ingest candidate, with whether its gateway is singular: published to only when it is named. */
 interface EveryIngest extends IngestCandidate {
   singular: boolean;
 }
 
-/** Every gateway of the organisation's and the built-in ones, as ingest candidates, with whether each is singular. */
 async function everyIngest(organisationId: string): Promise<EveryIngest[]> {
   const db = useDB();
   const own = await db
@@ -111,17 +101,12 @@ async function everyIngest(organisationId: string): Promise<EveryIngest[]> {
   return [...builtin, ...registered];
 }
 
-/** One of the organisation's gateways, as an ingest candidate is read. */
 interface OwnGateway {
   id: string;
   kind: string;
   settings: Settings;
 }
 
-/**
- * The protocols a gateway is published to that it has a server for now: none for a kind with no provider, or one the
- * publisher does not `take`.
- */
 function ingestOf(gateway: OwnGateway, registered: ReadonlySet<string>): readonly string[] {
   try {
     const provider = gatewayProvider(gateway.id, gateway.kind);
@@ -131,7 +116,6 @@ function ingestOf(gateway: OwnGateway, registered: ReadonlySet<string>): readonl
   }
 }
 
-/** The stream's exposure at the gateway that nothing feeds but its publisher, if it has one. */
 async function selectIngest(streamId: string, gatewayId: string) {
   const db = useDB();
   const [row] = await db
@@ -150,7 +134,6 @@ async function selectIngest(streamId: string, gatewayId: string) {
   return row?.id;
 }
 
-/** Whether the stream has an exposure at the gateway fed by this one. */
 async function hasOnward(streamId: string, gatewayId: string, upstreamExposureId: string) {
   const db = useDB();
   const [row] = await db
@@ -167,23 +150,14 @@ async function hasOnward(streamId: string, gatewayId: string, upstreamExposureId
   return row !== undefined;
 }
 
-/**
- * The stream's ingest at the gateway, made if it has none, and its onward hop to conservation.tv for a gateway on
- * site (`isOnSite`), whose agent sends it on, with whether either was made now (a change of
- * configuration, audited as one), and the gateway as it is read. One chain change of the stream at a time: the same
- * lock `checkChain` takes. `in_use` for a singular gateway that holds another stream's exposure.
- */
 async function ensureChain(organisationId: string, streamId: string, gateway: IngestCandidate) {
   const db = useDB();
   const { gatewayId } = gateway;
   await db.execute(sqlChainLock(streamId));
   const existing = await selectIngest(streamId, gatewayId);
-  // Its ingest: fed by whoever pushes the stream, so with no upstream and no pinned publisher. Made, then planned:
-  // one the plan says could never run is refused, and what was made goes with the transaction.
   const ingestId = existing ?? (await insertExposure(organisationId, streamId, gatewayId, null));
   await checkPlanned(organisationId, gatewayId, ingestId);
   const read = await selectGateway(organisationId, gatewayId);
-  // Whether it also gets a delivery onward is a rule (`delivery.onward`, src/plan/rules.ts).
   const onSite = isOnSite(recordOf(gatewayId, read.kind, read.settings, false).host, gateway.networkId);
   const fedAlready = await hasOnward(streamId, ONWARD_GATEWAY, ingestId);
   const onward = OnwardDeliveryRule({ gatewayId, onSite, fedAlready });
@@ -191,7 +165,6 @@ async function ensureChain(organisationId: string, streamId: string, gateway: In
   return { ingestId, made: existing === undefined || onward !== null, gateway: read };
 }
 
-/** A new exposure of the stream, unpinned: the system decides who sends it. */
 async function insertExposure(organisationId: string, streamId: string, gatewayId: string, upstream: string | null) {
   const db = useDB();
   const [row] = await db
@@ -201,23 +174,14 @@ async function insertExposure(organisationId: string, streamId: string, gatewayI
   return row!.id;
 }
 
-/** Serialises changes to one stream's chain, as `checkChain` (src/topology/exposures.ts) does. */
 function sqlChainLock(streamId: string) {
   return sql`select pg_advisory_xact_lock(hashtextextended(${`exposure-chain:${streamId}`}, 0))`;
 }
 
-/**
- * Where the user publishes the stream, decided and made in one trusted transaction: `not_found` for a stream they
- * cannot see, `forbidden` unless they may publish or for someone else's personal stream, `not_pushed` for a stream
- * with a source of its own, and `no_ingest` when no gateway they reach is published to by a protocol they named. With
- * whether its chain was made now.
- */
 function ingestTarget(location: PublishLocation, userId: string, ask: PublishAsk) {
   const { organisationId, streamId } = location;
   return trustedTransaction(
     async () => {
-      // Refusals first, in the order row-level security would make them (membership and the right to publish, then
-      // the stream, then whose it is); then the gateway chosen, and its chain made, under the stream's lock.
       await requirePublisher(organisationId, userId);
       const db = useDB();
       const [stream] = await db
@@ -265,7 +229,6 @@ export async function publishStream(location: PublishLocation, ask: PublishAsk) 
   return { exposureId, gatewayId: gateway.id, connection, made };
 }
 
-/** What someone outside the organisation publishes one delivery of a pushed stream with. */
 export interface DeliveryPublishing {
   exposureId: string;
   gatewayId: string;
@@ -318,7 +281,6 @@ export async function deliveryPublishing(location: PublishLocation, exposureId: 
   const { admission } = provider;
   const key = held?.key ?? null;
   const publishing = { exposureId, gatewayId: gateway.id, admission, key, keyCreatedAt: held?.createdAt ?? null };
-  // A gateway that admits by the stream's key has nothing to paste until the stream has one.
   const admitted = admission === 'own' || key !== null;
   if (provider.encoder === undefined || !admitted) {
     return { ...publishing, encoders: provider.encoder !== undefined, servers: [] };

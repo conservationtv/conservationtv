@@ -94,7 +94,6 @@ interface AgentViewProps {
   agentId: string;
 }
 
-/** The agent, under the page's way back: what it is, what it says right now, and managing it; or that it is gone. */
 const AgentView: FC<AgentViewProps> = ({ agentId }) => {
   const organisationId = useOrganisationId();
   const administrator = useIsAdministrator();
@@ -103,7 +102,6 @@ const AgentView: FC<AgentViewProps> = ({ agentId }) => {
       agentListQueryOptions(organisationId),
       networkListQueryOptions(organisationId),
       outputListQueryOptions(organisationId),
-      // What the agent's health reads (SubjectHealth), loaded with the page.
       organisationStatusQueryOptions(organisationId)
     ]
   });
@@ -238,7 +236,6 @@ const AgentView: FC<AgentViewProps> = ({ agentId }) => {
 
 export default AgentRoute;
 
-/** An output, as the agent's header names the one it runs. */
 interface AgentOutput {
   id: string;
   name: string;
@@ -248,11 +245,9 @@ interface AgentHeaderProps {
   agent: Agent;
   name: string;
   network: Network | undefined;
-  /** The output this agent runs OBS for, if any. */
   output: AgentOutput | undefined;
 }
 
-/** The agent's name with how it is doing and what it is for, and its pin. */
 const AgentHeader: FC<AgentHeaderProps> = ({ agent, name, network, output }) => {
   const site = network?.name ?? 'its network';
   return (
@@ -285,7 +280,6 @@ interface AgentIdProps {
   agentId: string;
 }
 
-/** Where the agent last told the studio it can be reached on its own network; nothing if it has never said. */
 const ReportedAddress: FC<AgentIdProps> = ({ agentId }) => {
   const organisationId = useOrganisationId();
   const addressesQuery = useSuspenseQuery(deviceAddressListQueryOptions(organisationId, agentId));
@@ -303,7 +297,6 @@ interface AgentActionProps {
   agent: Agent;
 }
 
-/** Makes this agent its network's active one, in place of whichever is. */
 const MakeActiveButton: FC<AgentActionProps> = ({ agent }) => {
   const organisationId = useOrganisationId();
   const setActive = useSetActiveAgent(organisationId);
@@ -325,10 +318,6 @@ interface EditAgentDialogProps extends AgentActionProps {
   name: string;
 }
 
-/**
- * Edits what an administrator may change: the agent's name, which is its device's, and its priority, which is its own.
- * Only what changed is sent, the name first. An agent's network can't change: it is added to the one it runs on.
- */
 const EditAgentDialog: FC<EditAgentDialogProps> = ({ agent, name }) => {
   const organisationId = useOrganisationId();
   const updateDevice = useUpdateDevice(organisationId);
@@ -346,7 +335,6 @@ const EditAgentDialog: FC<EditAgentDialogProps> = ({ agent, name }) => {
       dialog.close();
     }
   });
-  // Two mutations save it: the dialog forgets the device's refusal itself, and the agent's when it opens.
   const dialog = useDialog(updateDevice, {
     onOpen: () => {
       updateAgent.reset();
@@ -360,7 +348,6 @@ const EditAgentDialog: FC<EditAgentDialogProps> = ({ agent, name }) => {
         <form
           onSubmit={event => {
             event.preventDefault();
-            // A refused save is shown from the mutation that refused it.
             form.handleSubmit().catch(() => undefined);
           }}
         >
@@ -397,7 +384,6 @@ interface DeleteAgentDialogProps extends AgentActionProps {
   name: string;
 }
 
-/** Removes the agent and its identity once confirmed, then goes back to the list. */
 const DeleteAgentDialog: FC<DeleteAgentDialogProps> = ({ agent, name }) => {
   const organisationId = useOrganisationId();
   const navigate = useNavigate();

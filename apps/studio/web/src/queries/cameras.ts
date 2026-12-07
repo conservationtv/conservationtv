@@ -11,13 +11,6 @@ import type {
 
 import { api } from '@/lib/api';
 
-// An organisation's cameras: how each is reached (an Axis camera's host, or any RTSP URL), and whether it is in use
-// (apps/studio/api/src/routes/cameras.ts). A camera's credentials are written but never read back. From the
-// operations' second version a camera comes with what else it is called in chat (its aliases) and the positions saved
-// for it (its presets), which are added, changed and removed one at a time. A preset may keep a picture of what the
-// camera saw from it (its thumbnail), set and removed on its own.
-
-/** The organisation's cameras, each with its device, its settings, its state, its aliases and its presets. */
 export const cameraListQueryOptions = (organisationId: string) =>
   queryOptions({
     queryKey: ['cameras', organisationId, 'list'] as const,
@@ -28,7 +21,6 @@ export const cameraListQueryOptions = (organisationId: string) =>
     }
   });
 
-/** Add a camera: its device and its stream are made with it. Administrators only. */
 export function useCreateCamera(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -46,10 +38,6 @@ export function useCreateCamera(organisationId: string) {
   });
 }
 
-/**
- * Change how a camera is reached, its credentials, its state, or what else it is called in chat: its aliases are
- * replaced whole, and refused when another camera is already called by one. Its name and network are its device's.
- */
 export function useUpdateCamera(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -70,7 +58,6 @@ export function useDeleteCamera(organisationId: string) {
       const result = await api.organisations.cameras.delete.v1({ id: organisationId, cameraId });
       if (result instanceof Error) throw result;
     },
-    // Not waited on: the page that deleted it leaves at once, instead of showing "not found" while its list is read.
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ['cameras', organisationId] });
       void client.invalidateQueries({ queryKey: ['devices', organisationId] });
@@ -92,7 +79,6 @@ export function useCreatePreset(organisationId: string) {
   });
 }
 
-/** Rename a preset, or save another position under its name. */
 export function useUpdatePreset(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -105,7 +91,6 @@ export function useUpdatePreset(organisationId: string) {
   });
 }
 
-/** Remove a preset. A chat command that names it finds nothing to point the camera at. */
 export function useDeletePreset(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -145,8 +130,6 @@ export function useKeepPresetPicture(organisationId: string, cameraId: string) {
   return useMutation({
     mutationKey: presetActionMutationKey(organisationId, cameraId),
     mutationFn: async ({ presetId, capture }: PresetPictureCapture) => {
-      // Taking the picture and sending it fail the same way, as the preset being left without one; no picture to
-      // take is not a failure at all.
       try {
         const picture = capture();
         if (picture === null) return null;

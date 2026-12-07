@@ -28,7 +28,6 @@ export const meta: Route.MetaFunction = () => [{ title: 'Sessions · Gatekeeper 
 /** The most sessions read at once: the API's limit. */
 const SESSION_LIMIT = 500;
 
-/** The ledger's open MoQ sessions, newest first, filtered by `?namespace=`, `?organisation=` and `?node=`. */
 const SessionsRoute: FC = () => {
   const namespace = useFilter('namespace');
   const organisation = useFilter('organisation');
@@ -102,10 +101,6 @@ interface SessionRowProps {
   session: Session;
 }
 
-/**
- * One session. A session gatekeeper didn't grant (a relay's own peer or stats reader) has no namespace or
- * organisation, which it says instead; one that has stopped revalidating is stale.
- */
 const SessionRow: FC<SessionRowProps> = ({ session }) => {
   return (
     <TableRow>

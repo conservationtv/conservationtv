@@ -8,8 +8,6 @@ import type { ReportShot } from './report.ts';
 import { readReport, writeReport } from './reports.ts';
 import { Thumbnailer } from './thumbnails.ts';
 
-// `compare`: sets a report beside a baseline taken separately, in place: every shot compared with the baseline's.
-
 /** `compare <report> --baseline <report>`: compares every shot of a report with the baseline's, in place. */
 export async function compareCommand(args: string[]) {
   const { positionals, values } = parseArgs({

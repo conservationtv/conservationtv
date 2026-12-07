@@ -37,7 +37,6 @@ type CtvStreamPlayerProps = Pick<CtvStreamSourceProps, 'source'>;
 
 const CtvStreamPlayer: FC<CtvStreamPlayerProps> = ({ source }) => {
   const { organisationId, streamId } = source.props;
-  // Read defensively: `video` is a newer prop of the kind (default true), absent from sources composed before it.
   const video = !('video' in source.props && source.props.video === false);
   const heard = source.audio !== undefined;
   const listening = use(MonitorSoundContext);
@@ -46,12 +45,9 @@ const CtvStreamPlayer: FC<CtvStreamPlayerProps> = ({ source }) => {
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
   const [audio, setAudio] = useState<MediaStream | undefined>(undefined);
   const [picture, setPicture] = useState(false);
-  // Its sound reaches the mixer only once someone watching asked to hear the show; its picture always does.
   useSourceMedia(source.id, { audio: listening ? audio : null, video: canvas });
-  // Ready once its picture shows; at once when it will draw no picture, so no boundary waits on it.
   const drawsNothing = 'failure' in read || !video;
   useSourceReady(source.id, drawsNothing || picture);
-  // Nothing a browser can play delivers it, or there is nothing of it to play: its card shows instead.
   if ('failure' in read || (!video && !heard)) return null;
   return (
     <MoqPlayer

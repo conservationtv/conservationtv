@@ -6,7 +6,6 @@ export function newId(prefix: 'grt' | 'irl', now: number): string {
   for (let remaining = now, index = 0; index < 10; index++, remaining = Math.floor(remaining / 32)) {
     time = CROCKFORD[remaining % 32] + time;
   }
-  // 256 is a multiple of 32, so each byte modulo 32 is uniform.
   const random = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => CROCKFORD[byte % 32]).join('');
   return `${prefix}_${time}${random}`;
 }

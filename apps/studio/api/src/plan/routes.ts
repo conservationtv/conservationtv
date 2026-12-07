@@ -4,15 +4,8 @@ import { hostedGateways } from './plan.ts';
 import { ReaderRouteRule, type ReaderRouteInput, type RouteCandidate } from './rules.ts';
 import type { PlanGateway, Reader, Route } from './schemas.ts';
 
-// How each reader reads each stream, or why it cannot: known from the topology alone, before anyone presses play.
-// Pure, by the order a read is chosen in when it is asked for (`chooseDelivery`, src/gateways/delivery.ts), leaving
-// out only what is observed (health, and whether a pushed delivery is live now): this is the route a reader would
-// take were every delivery healthy.
-
-/** A reader of the organisation's streams: who it is, where, and what it plays. */
 type PlannedReader = Pick<ReaderRouteInput, 'reader' | 'networkId' | 'inputGatewayId' | 'plays'>;
 
-/** Everyone who reads the organisation's streams: a member's browser, and each output that has an agent. */
 function readersOf(facts: Facts): PlannedReader[] {
   const networks = new Map(facts.agents.map(agent => [agent.id, agent.networkId]));
   const browser: PlannedReader = {
@@ -30,15 +23,10 @@ function readersOf(facts: Facts): PlannedReader[] {
   return [browser, ...outputs];
 }
 
-/**
- * Every reader's route to every stream (`route.reader`, src/plan/rules.ts): each stream's in turn, a browser's first,
- * then each output's.
- */
 export function routes(facts: Facts): Route[] {
   const gateways = new Map(facts.gateways.map(gateway => [gateway.id, gateway]));
   const readers = readersOf(facts);
   return facts.streams.flatMap(stream => {
-    // A delivery whose gateway is not there is read by nobody.
     const candidates = stream.deliveries.flatMap((delivery): RouteCandidate[] => {
       const gateway = gateways.get(delivery.gatewayId);
       if (gateway === undefined) return [];

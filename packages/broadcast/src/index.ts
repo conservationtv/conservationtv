@@ -1,10 +1,3 @@
-// Sending a capture at its best for what the device can afford (README in the package description):
-//
-//   profile   what is asked for: size, rate, content, codecs, the ladder of renditions, sound (src/profile.ts)
-//   capture   asking the camera or screen for exactly that, so the capture stack scales (src/capture.ts)
-//   resolve   the codec this device encodes best, and each rendition's size and bitrate (src/resolve.ts)
-//   pipeline  each rung a Mediabunny encoder, run while wanted, adapted to the network and CPU (src/pipeline.ts)
-//   sinks     where the frames go: MoQ (./moq)
 export {
   cameraProfile,
   screenProfile,

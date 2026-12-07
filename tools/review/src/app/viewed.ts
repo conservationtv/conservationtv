@@ -2,9 +2,6 @@ import { useState } from 'react';
 import { z } from 'zod';
 import type { Review, ReviewFile } from '../shared/review.ts';
 
-// Files marked viewed, kept in this browser per pull request. A file stays viewed until its blob changes, so a push
-// unmarks only the files it touches.
-
 const ViewedSchema = z.record(z.string(), z.string());
 type Viewed = z.output<typeof ViewedSchema>;
 

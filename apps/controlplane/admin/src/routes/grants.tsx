@@ -131,7 +131,6 @@ const GrantTable: FC<GrantTableProps> = ({ filter }) => {
   );
 };
 
-/** Whether a grant still admits: revoked, past its expiry, or active. */
 function standing(grant: Grant, now: number): Standing {
   if (grant.revoked_at !== null) return { tone: 'failing', label: `Revoked by ${grant.revoked_by ?? 'unknown'}` };
   if (Date.parse(grant.expires_at) < now) return { tone: 'quiet', label: 'Expired' };
@@ -142,11 +141,6 @@ interface GrantRowProps {
   grant: Grant;
 }
 
-/**
- * One grant: its tenant (an organisation, or none for a grant outside one), the credentials it carried (MoQ, with its
- * root, node and kind, and/or Iroh), and whether it still admits. Only an active grant can be revoked. Times are read
- * against the moment the row first rendered, so they stay put as it renders again.
- */
 const GrantRow: FC<GrantRowProps> = ({ grant }) => {
   const [now] = useState(Date.now);
   const state = standing(grant, now);

@@ -16,7 +16,6 @@ import { agentDirectory, forgetSettings, readSettings, writeSettings } from './s
 
 const logger = getLogger(['desktop']);
 
-/** How long quitting waits for the agent to stop before quitting anyway: the runner's SHUTDOWN_DELAY_MS. */
 const STOP_DEADLINE_MS = 10_000;
 
 if (!app.requestSingleInstanceLock()) {
@@ -29,7 +28,6 @@ function run() {
   const host = new AgentHost();
   const logs = new LogBuffer();
   let window: BrowserWindow | undefined = undefined;
-  /** Links that arrived before the app was ready to ask about them. */
   const early: string[] = process.argv.filter(isLink);
   let ready = false;
 
@@ -63,7 +61,6 @@ function run() {
       .then(() => closeLogs())
       .finally(() => app.exit(0));
   });
-  // Development restarts the app with SIGTERM (scripts/dev.ts), and a terminal stops it with SIGINT.
   process.on('SIGTERM', () => app.quit());
   process.on('SIGINT', () => app.quit());
 
@@ -76,8 +73,6 @@ function run() {
     showWindow();
     await host.use(await readSettings());
     ready = true;
-    // A link the app was opened with sets it up afresh; otherwise, or when no such link is taken, it runs as it was set
-    // up.
     let taken = false;
     for (const url of early.splice(0)) taken = (await handleLink(url)) || taken;
     if (!taken) await host.start();
@@ -107,7 +102,6 @@ function run() {
     created.on('closed', () => {
       window = undefined;
     });
-    // Links in the window open in the browser, not in the app.
     watchRenderer(created);
     created.webContents.setWindowOpenHandler(({ url }) => {
       if (url.startsWith('https://') || url.startsWith('http://')) void shell.openExternal(url);
@@ -119,7 +113,6 @@ function run() {
     window = created;
   }
 
-  /** Set the app up from a link, if it is one and the person agrees: whether it was. */
   async function handleLink(url: string): Promise<boolean> {
     showWindow();
     const link = parseLink(url);
@@ -136,7 +129,6 @@ function run() {
     return true;
   }
 
-  /** Whether the person agrees to run as the link's agent. The same agent again needs no asking. */
   async function confirmSetup(link: SetupLink): Promise<boolean> {
     const current = host.configured;
     const same =

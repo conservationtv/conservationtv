@@ -5,10 +5,6 @@ import { ScrollArea } from '@conservationtv/ui/components/scroll-area';
 import { AppBar, AppBarAccount, AppBarHome } from '@/components/app/app-bar';
 import { PageLoading } from '@/components/common/page-loading';
 
-/**
- * The app's pane as one scrolling page, for the pages that aren't in an organisation (the account, starting an
- * organisation): what the organisation layout gives its pages, without a sidebar. On a phone, the bar over it.
- */
 const PageLayout: FC = () => {
   return (
     <>

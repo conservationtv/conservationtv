@@ -9,18 +9,15 @@ export const CHANNEL_KINDS = ['twitch', 'rtmp'] as const;
 export const ChannelKindSchema = z.enum(CHANNEL_KINDS);
 export type ChannelKind = z.output<typeof ChannelKindSchema>;
 
-/** A Twitch connection's OAuth tokens, and when the access token expires. */
 export const TwitchCredentialsSchema = z.object({
   kind: z.literal('twitch'),
   accessToken: z.string(),
   refreshToken: z.string(),
-  /** Epoch milliseconds. */
   expiresAt: z.number(),
   scopes: z.array(z.string())
 });
 export type TwitchCredentials = z.output<typeof TwitchCredentialsSchema>;
 
-/** An RTMP(S) destination: the server URL, with its application, and the stream key. */
 export const RtmpCredentialsSchema = z.object({
   kind: z.literal('rtmp'),
   url: z.string(),

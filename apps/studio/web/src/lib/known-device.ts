@@ -8,12 +8,10 @@ import { z } from 'zod';
 // (src/queries/this-device.ts), so the app always sees the record through TanStack Query.
 
 const STORAGE_KEY = 'studio.accounts';
-/** The previous record: passkeys only, one entry per credential. Converted on first read, then removed. */
 const LEGACY_STORAGE_KEY = 'studio.passkeys';
 
 const KnownAccountsSchema = z.array(z.object({ email: z.string().min(1), credentialIds: z.array(z.string().min(1)) }));
 export type KnownAccounts = z.output<typeof KnownAccountsSchema>;
-/** An account this browser has signed in, and the passkeys it holds for it (possibly none). */
 export type KnownAccount = KnownAccounts[number];
 
 const LegacyPasskeysSchema = z.array(z.object({ credentialId: z.string().min(1), email: z.string().min(1) }));
@@ -28,7 +26,6 @@ function parse<T>(schema: z.ZodType<T>, key: string): T | undefined {
   }
 }
 
-/** The legacy record grouped by account, most recently remembered first. */
 function fromLegacy(passkeys: LegacyPasskeys): KnownAccounts {
   const accounts = new Map<string, string[]>();
   for (const { email, credentialId } of passkeys.toReversed()) {

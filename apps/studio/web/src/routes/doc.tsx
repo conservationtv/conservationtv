@@ -30,7 +30,6 @@ function documentId(splat: string): string {
   return splat.replace(/\/+$/, '');
 }
 
-/** The title and description come from the list compiled into the app, so they're there before the document loads. */
 export const meta: Route.MetaFunction = ({ params }) => {
   const id = documentId(params['*']);
   const summary = documents.find(document => document.id === id);
@@ -42,10 +41,6 @@ interface DocumentViewProps {
   document: ContentDocument;
 }
 
-/**
- * One document: its header, then its main column with the notes and the link beside it. Each optional piece (the
- * category, the summary, the checked date and the side notes) shows only when the document has it.
- */
 const DocumentView: FC<DocumentViewProps> = ({ document }) => {
   return (
     <DocPage>
@@ -79,7 +74,6 @@ const DocumentView: FC<DocumentViewProps> = ({ document }) => {
   );
 };
 
-/** A document from apps/studio/docs, at its path under /docs: `/docs/fix/camera-not-loading`. */
 const DocRoute: FC<Route.ComponentProps> = ({ params }) => {
   const id = documentId(params['*']);
   const { data: document } = useSuspenseQuery(documentQueryOptions(id));

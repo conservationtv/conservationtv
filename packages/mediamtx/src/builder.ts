@@ -1,15 +1,6 @@
 import { MediamtxConfigSchema } from './generated/zod.gen.js';
 import type { MediamtxConfig, PathConf } from './generated/types.gen.js';
 
-// Config builders: a MediaMTX config assembled by steps, each a handler that reads its params and writes into one
-// shared config. `pipe` and `pipeline` chain them, and the chain's params are what every step needs. Rendering runs the
-// steps in order, then checks the result against the schema.
-//
-// A step reports what it can't do through its context rather than by throwing: a warning or an error, collected with
-// the schema's issues. Any error makes the rendered config unfit to serve; warnings alone don't. A step that throws is
-// a bug, and fails the render.
-
-/** What a diagnostic is about, such as `{ kind: 'path', id: 'cam1' }`. */
 export interface DiagnosticTarget {
   kind: string;
   id: string;
@@ -54,7 +45,6 @@ export type Handler<P> = (params: P, config: MediamtxConfigDraft, ctx: BuildCont
 export class MediamtxConfigBuilder<P> {
   constructor(private readonly handler: Handler<P>) {}
 
-  /** This step, then `next`, with the params both need. */
   pipe<Q>(next: MediamtxConfigBuilder<Q>): MediamtxConfigBuilder<P & Q> {
     return new MediamtxConfigBuilder<P & Q>(async (params, config, ctx) => {
       await this.handler(params, config, ctx);
@@ -62,7 +52,6 @@ export class MediamtxConfigBuilder<P> {
     });
   }
 
-  /** Runs every step on an empty config, then checks it against the schema. */
   async render(params: P): Promise<RenderResult<MediamtxConfig>> {
     const diagnostics: BuildDiagnostic[] = [];
     const ctx: BuildContext = {

@@ -40,7 +40,6 @@ import type { RouteHandle } from '@/lib/page-prefetch';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Overview · conservation.tv studio' }];
 
-/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
 export const handle = {
   prefetch: ({ queryClient, params }) => {
     const { organisationId } = params;
@@ -54,18 +53,12 @@ export const handle = {
   }
 } satisfies RouteHandle<Route.ComponentProps['params']>;
 
-/**
- * Where an organisation opens: its signal, from the cameras to the channels, as the way to everything else; its
- * channels' weeks under that; and, for an organisation still being set up, the steps to its first stream. Its header
- * sits above a horizon (overview-page.tsx).
- */
 const OrganisationHomeRoute: FC = () => {
   return (
     <OverviewPage>
       <OverviewPageHeader>
         <PageHeader className="items-center">
           <PageHeading>
-            {/* The title's line is kept while the name loads, so the horizon under it doesn't move. */}
             <Suspense fallback={<OverviewPageTitle aria-hidden="true">&nbsp;</OverviewPageTitle>}>
               <OrganisationTitle />
             </Suspense>
@@ -94,16 +87,11 @@ const OrganisationHomeRoute: FC = () => {
 
 export default OrganisationHomeRoute;
 
-/** The organisation's name, as the page's title. */
 const OrganisationTitle: FC = () => {
   const organisation = useOrganisation();
   return <OverviewPageTitle>{organisation.name}</OverviewPageTitle>;
 };
 
-/**
- * The steps to a camera on air, for an organisation still being set up, read from its lists once and together; nothing
- * once they're all done.
- */
 const OverviewSetup: FC = () => {
   const organisationId = useOrganisationId();
   const [agentsQuery, camerasQuery, channelsQuery] = useSuspenseQueries({
@@ -126,7 +114,6 @@ interface SetupProps {
   steps: SetupStep[];
 }
 
-/** The way to a first stream, each step ticked once it is done, the rest linking to where they are done. */
 const Setup: FC<SetupProps> = ({ steps }) => {
   return (
     <Section>

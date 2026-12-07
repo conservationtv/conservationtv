@@ -77,7 +77,6 @@ async function schemaFiles(patterns: readonly string[]): Promise<string[]> {
   return [...files].sort();
 }
 
-// Schema modules commonly re-export each other's tables; each table is registered once, under its first export.
 async function loadTables(files: readonly string[]): Promise<Record<string, PgTable>> {
   const tables = new Map<PgTable, string>();
   for (const file of files) {
@@ -114,10 +113,6 @@ async function latestGenerated(out: string): Promise<string | undefined> {
   return undefined;
 }
 
-/**
- * Finds the project's Drizzle Kit by walking up from the working directory, as Node module resolution does,
- * and stops with an error at the filesystem root.
- */
 async function drizzleKitBin(): Promise<string> {
   for (let folder = resolve('.'); ; folder = dirname(folder)) {
     const root = join(folder, 'node_modules', 'drizzle-kit');
@@ -130,7 +125,6 @@ async function drizzleKitBin(): Promise<string> {
   }
 }
 
-/** Lets Drizzle Kit create the migration and its snapshot, then fills in the one new SQL file it wrote. */
 async function writeCustomMigration(config: string, out: string, name: string, content: string): Promise<string> {
   await afterLatestMigration(out);
   const before = new Set(await sqlFiles(out).catch(() => []));
@@ -144,7 +138,6 @@ async function writeCustomMigration(config: string, out: string, name: string, c
   return file;
 }
 
-// The teardown needs no schema; an unchanged result writes nothing, so repeated runs are safe.
 async function generate(args: readonly string[]): Promise<void> {
   const { values } = parseArgs({
     args: [...args],

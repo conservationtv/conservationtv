@@ -1,10 +1,6 @@
 import type { ComponentProps, FC } from 'react';
 import { cn } from '@conservationtv/ui/lib/utils';
 
-/**
- * A stream's short code (at most four capitals and digits, `stream.code`) as a chip, as chat and a show's controls call
- * it: `<StreamCode>SER1</StreamCode>`.
- */
 export const StreamCode: FC<ComponentProps<'span'>> = ({ className, ...props }) => {
   return (
     <span

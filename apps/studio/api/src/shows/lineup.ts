@@ -5,22 +5,11 @@ import { useDB } from '../db/transaction.ts';
 import { listSubjectStates } from '../services/subjects.ts';
 import { normalisation, resolveShow, withRanks, type RankChange, type ShowFact, type ShowFacts } from './resolve.ts';
 
-// Reading what a show is resolved from (src/shows/resolve.ts), in whichever transaction the caller is in: a member's
-// request session, where row-level security decides what is visible, or trusted code, such as the show's own object
-// syncing (src/shows/host.tsx). Every sync normalises the lineup and writes what that changed, in one transaction
-// holding the show's row, so later syncs always see later rows and two at once cannot interleave. Commands that move
-// the lineup normalise the same way first (`writeLineup`), so they resolve positions against the lineup as it is.
-// Whatever writes ranks reads as trusted code: under row-level security a caller who sees less of the topology would
-// take ranks from cameras it cannot see. Reads that only authorise or list normalise in memory, and come to the same
-// thing for what the caller sees.
-
-/** Which show to read: by ID, in an organisation when the caller names one. */
 export interface ShowLocation {
   showId: string;
   organisationId?: string;
 }
 
-/** What else a show is resolved from, for every show of the organisation, by show. */
 async function organisationFacts(organisationId: string, showIds: readonly string[]) {
   const db = useDB();
   const streams = await db.query.streams.findMany({
@@ -45,7 +34,6 @@ async function organisationFacts(organisationId: string, showIds: readonly strin
     })
     .from(showStreams)
     .where(and(eq(showStreams.organisationId, organisationId), inArray(showStreams.showId, [...showIds])));
-  // Only what the cards are chosen from: each stream's source and deliveries.
   const subjectIds = streams.flatMap(stream => [
     ...(stream.sourceDeviceId === null ? [] : [deviceSubject(stream.sourceDeviceId)]),
     ...stream.exposures.map(exposure => exposureSubject(exposure.id))
@@ -54,7 +42,6 @@ async function organisationFacts(organisationId: string, showIds: readonly strin
   return { streams, cameras: cameraRows, members, states };
 }
 
-/** One show's facts from its organisation's. */
 function factsOf(show: ShowFact, facts: Awaited<ReturnType<typeof organisationFacts>>): ShowFacts {
   const members = facts.members.filter(member => member.showId === show.id);
   return { show, streams: facts.streams, cameras: facts.cameras, members, states: facts.states };
@@ -116,7 +103,6 @@ export async function resolveOrganisationShows(organisationId: string) {
   return new Map(facts.map(each => [each.show.id, resolveShow(each)]));
 }
 
-/** Write ranks into the show's `show_stream` rows, making a row for a stream the show had none for. */
 export async function writeRanks(show: ShowFact, changes: readonly RankChange[]): Promise<void> {
   if (changes.length === 0) return;
   const db = useDB();

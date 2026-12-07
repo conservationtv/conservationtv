@@ -1,12 +1,6 @@
 import type { MediamtxApi } from '@conservationtv/mediamtx/api';
 import { createStore } from '@conservationtv/store';
 
-// MediaMTX's control API, used here only to tell that a MediaMTX is up and answering, and which version it is.
-
-/**
- * The control API, wherever MediaMTX listens now (listening.ts). The agent supplies it on start; runtimes read it with
- * `useMediamtxClient()`.
- */
 export const [withMediamtxClient, useMediamtxClient] = createStore<MediamtxApi>('mediamtx');
 
 /** Whether a MediaMTX is answering on the API. */

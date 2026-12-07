@@ -14,7 +14,6 @@ import type { SignalSystem } from '@/components/signal/signal-system';
 import { SignalThingsContext, type SignalThingLayer } from '@/components/signal/signal-things';
 import { focusOf, topologyOf } from '@/components/signal/signal-topology';
 
-/** How wide a canvas must be for the map, in rems: what SignalWide's and SignalNarrow's container queries say. */
 const MAP_WIDTH_REMS = 53;
 
 /** Rems in CSS pixels, at the document's font size, as container queries count them. */
@@ -22,14 +21,9 @@ function remsInPixels(rems: number): number {
   return rems * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
 }
 
-// The signal view: an organisation's channels, broadcasts and sources, and how the signal runs between them. This is
-// its root and what goes around the map or the stack; they and their parts go inside and read what they need from it.
-// It only shows: anything a page lets people do to the system (editing, say) is a layer of its own, composed in.
-
 export interface SignalProps {
   /** What to draw. */
   system: SignalSystem;
-  /** What's open to begin with: a network, then a subgroup in it. */
   defaultOpen?: string[];
   children: ReactNode;
 }
@@ -54,7 +48,6 @@ export const Signal: FC<SignalProps> = ({ system, defaultOpen = [], children }) 
 };
 
 export interface SignalThingsProps {
-  /** What a thing gets inside, given what it would get without this (signal-things.ts). */
   props: SignalThingLayer;
   children: ReactNode;
 }
@@ -72,7 +65,6 @@ export interface SignalBroadcastLayerProps extends SignalBroadcastParts {
   children: ReactNode;
 }
 
-/** Puts a page's parts in every broadcast card under it (signal-broadcast-layer.ts). */
 export const SignalBroadcastLayer: FC<SignalBroadcastLayerProps> = ({ actions, body, children }) => {
   return <SignalBroadcastLayerContext value={{ actions, body }}>{children}</SignalBroadcastLayerContext>;
 };
@@ -107,20 +99,14 @@ export const SignalCanvas: FC<SignalCanvasProps> = ({ className, ...props }) => 
   );
 };
 
-// What a canvas holds when it has room for the map, and when it doesn't: 53rem across (MAP_WIDTH_REMS, which the
-// container queries below spell out). Both stay drawn, one hidden, so moving between them keeps what's open and
-// picked; the map measures its links again as it's shown.
-
 export interface SignalWideProps extends ComponentProps<'div'> {}
 
-/** Shown while the canvas is wide enough for the map. */
 export const SignalWide: FC<SignalWideProps> = ({ className, ...props }) => {
   return <div className={cn('@max-[53rem]/signal:hidden', className)} {...props} />;
 };
 
 export interface SignalNarrowProps extends ComponentProps<'div'> {}
 
-/** Shown while the canvas is too narrow for the map. */
 export const SignalNarrow: FC<SignalNarrowProps> = ({ className, ...props }) => {
   return <div className={cn('@min-[53rem]/signal:hidden', className)} {...props} />;
 };

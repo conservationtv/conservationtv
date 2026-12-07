@@ -29,14 +29,9 @@ import { useUpdateCamera } from '@/queries/cameras';
 
 export interface CameraSettingsDialogProps {
   camera: Camera;
-  /** What the camera is called, for the dialog's title. */
   name: string;
 }
 
-/**
- * Changes how a camera is reached: its driver and that driver's fields, replaced whole. Its credentials are kept. The
- * form starts from what is stored each time it opens.
- */
 export const CameraSettingsDialog: FC<CameraSettingsDialogProps> = ({ camera, name }) => {
   const organisationId = useOrganisationId();
   const update = useUpdateCamera(organisationId);

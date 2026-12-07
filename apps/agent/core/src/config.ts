@@ -11,12 +11,7 @@ export interface MediamtxSettings {
   ports?: MediamtxPortPins;
 }
 
-/**
- * How the agent runs the Node scripts it hands to other programs, such as the launcher MediaMTX runs for a wanted input
- * (output/obs/inputs.ts).
- */
 export interface NodeCommand {
-  /** The executable. */
   path: string;
   /** Variables it needs set, on top of the agent's own: `ELECTRON_RUN_AS_NODE=1` for Electron's, say. */
   env?: Record<string, string>;
@@ -24,22 +19,9 @@ export interface NodeCommand {
 
 interface BaseConfiguration {
   name: string;
-  /** A directory of the agent's own, where its runtimes keep what they install and run. */
   directory: string;
-  /**
-   * A directory of binaries installed ahead of time, such as into the agent's image when it was built
-   * (binaries/variants.ts), which the runtimes look in before downloading one. Read-only to them.
-   */
   binaryCache?: string;
-  /**
-   * The agent's Ed25519 secret key: its 32-byte seed. Its public half is the agent's iroh endpoint id, so this key is
-   * the agent's identity and must stay the same across restarts.
-   */
   secretKey: Uint8Array;
-  /**
-   * The peers the agent serves, and whether each may connect directly, learning its IP addresses, or only through the
-   * relay. Without it, every peer is served and may connect directly.
-   */
   peers?: Peers;
   /** How the agent runs MediaMTX; without it, as its own child on MediaMTX's own ports. */
   mediamtx?: MediamtxSettings;
@@ -55,15 +37,12 @@ interface BaseConfiguration {
   node?: NodeCommand;
 }
 
-/** An agent on its own, on n0's public relays and address lookup, that never calls the studio API. Any key will do. */
 export interface DirectConfiguration extends BaseConfiguration {
   type: 'direct';
 }
 
-/** An agent of a conservation.tv organisation: its key is its device's, and the studio API supplies its session. */
 export interface ConservationTvConfiguration extends BaseConfiguration {
   type: 'conservationtv';
-  /** The studio API the agent starts its iroh sessions with. */
   studioUrl: string;
 }
 

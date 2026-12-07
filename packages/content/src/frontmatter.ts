@@ -4,11 +4,8 @@ import { CATEGORIES, LAYOUTS } from './parts.ts';
 
 /** What a document says about itself above its text. Unknown keys fail the build, so a typo can't go unnoticed. */
 export const FrontmatterSchema = z.strictObject({
-  /** For link previews, search results and lists of documents. */
   description: z.string().min(1),
-  /** The badge above the title: a fix, a guide or a tip. */
   category: z.enum(CATEGORIES).optional(),
-  /** Set only when every claim was read against its source that day. */
   checked: z.iso.date().optional(),
   layout: z.enum(LAYOUTS).default('sections'),
   order: z.number().int().default(0)

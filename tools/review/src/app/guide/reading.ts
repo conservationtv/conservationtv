@@ -4,15 +4,10 @@ import type { Review, ReviewFile, Thread } from '../../shared/review.ts';
 import type { Drafts } from '../drafts.ts';
 import type { ViewedFiles } from '../viewed.ts';
 
-// What every part of a guide page reads: the pull request, the guide, the page being read, and the reviewer's own
-// state (what they have viewed, the comments they are writing). Provided once by the page, so the parts take only what
-// they draw.
-
 export interface GuideReading {
   review: Review;
   guide: GuideReport;
   page: GuidePage;
-  /** An agent's notes on the guide, when one wrote any and the reviewer has them shown. */
   notes: GuideNotes | null;
   viewed: ViewedFiles;
   drafts: Drafts;
@@ -35,7 +30,6 @@ function slug(text: string): string {
   return text.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
-/** The element ids the page's parts are linked to by. */
 export const anchors = {
   stage: (id: string) => `stage-${slug(id)}`,
   file: (path: string) => `file-${slug(path)}`,
@@ -53,7 +47,6 @@ export function jump(id: string): void {
   window.history.replaceState(null, '', `#${id}`);
 }
 
-/** Where a page of a pull request's guide is, optionally at one of its parts. */
 export function pageHref(number: number, page: string, anchor?: string): string {
   return `/pr/${number}/guide/${page}${anchor ? `#${anchor}` : ''}`;
 }
@@ -63,12 +56,10 @@ export function stageFiles(stage: Stage): GuideFile[] {
   return stage.kind === 'operations' ? [...stage.files, ...stage.generated] : stage.files;
 }
 
-/** Every file a page shows. */
 export function pageFiles(page: GuidePage): GuideFile[] {
   return page.stages.flatMap(stageFiles);
 }
 
-/** The files of a list that are read rather than checked: not generated output, lockfiles or snapshots. */
 export function readFiles(files: readonly GuideFile[]): GuideFile[] {
   return files.filter(file => !file.folded);
 }
@@ -77,7 +68,6 @@ function plural(count: number, noun: string, many = `${noun}s`): string {
   return `${count} ${count === 1 ? noun : many}`;
 }
 
-/** How many of each kind of change a list holds, said in order: `7 new, 7 changed, 2 retired`. */
 function changesOf(changes: readonly string[], removed: string): string {
   const counts = [
     [changes.filter(change => change === 'added').length, 'new'],
@@ -90,7 +80,6 @@ function changesOf(changes: readonly string[], removed: string): string {
     .join(', ');
 }
 
-/** A stage in a line: how much of what it holds. */
 export function stageSummary(stage: Stage): string {
   if (stage.kind === 'operations') {
     return changesOf(

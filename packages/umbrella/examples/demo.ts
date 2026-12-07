@@ -62,31 +62,26 @@ try {
     grant select, insert, update, delete on all tables in schema public to app;
     grant usage on all sequences in schema public to app;
   `);
-  // The owner manages grants; the application connection logs in as "app", which cannot bypass the policies.
   const rawDb = drizzle({ client: postgres });
   const appDb = drizzle({ client: loginAs(postgres, 'app') });
   const db = withAuthorization({ app: appDb, admin: rawDb }, { schema, roles: { admin, reader, auditor } });
   const { devices, metrics, locations, projects, users, organisations, organisationUsers } = schema;
   const as = <R>(who: Principal, run: (tx: Database) => Promise<R>) => db.as(who).transaction(run);
 
-  // Includes discovered table memberships and the explicitly registered, unused Auditor role.
   console.dir(db.access.catalog(), { depth: null });
 
-  // One shared reader grant covers every participating table.
   const james = user('james');
   await db.access.root().grant({ principal: james, role: reader });
 
   const alex = user('alex');
   await db.access.root().grant({ principal: alex, role: admin });
 
-  // "project" is the scope name above; "apollo" selects one project within it.
   const sam = user('sam');
   await db.access.at(projects.$access.scope.at('apollo')).grant({
     principal: sam,
     role: projects.$access.roles.reader
   });
 
-  // One scoped admin grant manages the organisation and its resources, including descendant device scopes.
   await db.access.at(organisations.$access.scope.at('acme')).grant({ principal: james, role: organisationAdmin });
   console.log(
     'James updates Acme:',
@@ -129,7 +124,6 @@ try {
     await as(james, tx => tx.select().from(organisations))
   );
 
-  // Joins, projections and aggregates run under the same policies: each table contributes only readable rows.
   console.log(
     'James joins Acme metrics to their devices:',
     await as(james, tx =>
@@ -154,7 +148,6 @@ try {
     })
   );
 
-  // One aggregated access row per principal keeps pagination over users predictable.
   const projectAccess = db.access
     .inspectQuery({
       resource: projects,
@@ -175,7 +168,6 @@ try {
     { depth: null }
   );
 
-  // Native arrays let SQL filter effective permissions, including shared-role contributions.
   console.log(
     'Users who can write Apollo:',
     await rawDb
@@ -185,7 +177,6 @@ try {
       .where(arrayContains(projectAccess.permissions, ['write']))
   );
 
-  // Exact stored-role filtering, with distinct devices even if several grant windows overlap.
   const writers = db.access.grantsQuery({ role: metrics.$access.roles.writer, active: true }).as('writers');
   console.log(
     'Devices with the metrics writer role:',

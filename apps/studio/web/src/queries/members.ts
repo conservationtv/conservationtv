@@ -3,9 +3,6 @@ import type { InvitationCreateParams, MemberUpdateSelfParams } from '@conservati
 
 import { api } from '@/lib/api';
 
-// Who is in an organisation, what each may do there, and who has been asked to join
-// (apps/studio/api/src/routes/organisations.ts). Every member reads the directory; administrators change it.
-
 /** The organisation's members, longest-standing first, each with the roles they hold there. */
 export const memberListQueryOptions = (organisationId: string) =>
   queryOptions({
@@ -28,7 +25,6 @@ export const organisationInvitationListQueryOptions = (organisationId: string) =
     }
   });
 
-/** Change the name the signed-in account goes by in this organisation. */
 export function useUpdateOwnMembership(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -41,7 +37,6 @@ export function useUpdateOwnMembership(organisationId: string) {
   });
 }
 
-/** Make a member an administrator. */
 export function useGrantAdmin(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -53,7 +48,6 @@ export function useGrantAdmin(organisationId: string) {
   });
 }
 
-/** Stop a member being an administrator. Refused for the last one. */
 export function useRevokeAdmin(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -61,7 +55,6 @@ export function useRevokeAdmin(organisationId: string) {
       const result = await api.organisations.members.revokeAdmin.v1({ id: organisationId, userId });
       if (result instanceof Error) throw result;
     },
-    // The signed-in account's own roles come with its organisations.
     onSuccess: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: ['members', organisationId] }),
@@ -78,7 +71,6 @@ export function useGrantPublisher(organisationId: string) {
       const result = await api.organisations.members.grantPublisher.v1({ id: organisationId, userId });
       if (result instanceof Error) throw result;
     },
-    // The signed-in account's own roles come with its organisations.
     onSuccess: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: ['members', organisationId] }),
@@ -87,7 +79,6 @@ export function useGrantPublisher(organisationId: string) {
   });
 }
 
-/** Stop a member going live, as they were let on their own: an administrator keeps it. */
 export function useRevokePublisher(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -132,7 +123,6 @@ export function useCreateInvitation(organisationId: string) {
   });
 }
 
-/** Withdraw an open invitation. */
 export function useCancelInvitation(organisationId: string) {
   const client = useQueryClient();
   return useMutation({

@@ -29,14 +29,10 @@ import {
 import { useSignalLayout } from '@/components/signal/signal-context';
 import { spring } from '@/components/signal/signal-motion';
 
-// Where the form that's up shows: a dialog over the map, a sheet up from the foot of the stack; going on from one
-// form to the next slides across. And the parts a form is composed from, which come out right for whichever it's in.
-
 type Surface = 'dialog' | 'sheet';
 
 const SurfaceContext = createContext<Surface>('dialog');
 
-/** Going on from one form to the next: the old is out of the way before the new one comes across. */
 const across = {
   initial: { opacity: 0, x: 24 },
   animate: { opacity: 1, x: 0, transition: { duration: 0.28, delay: 0.09, ease: [0.2, 0, 0, 1] } },
@@ -44,7 +40,6 @@ const across = {
 } as const;
 
 export interface SignalFormSurfaceProps {
-  /** The form for the target: SignalEditForms, or a page's own. */
   children: ReactNode;
 }
 
@@ -66,7 +61,6 @@ export const SignalFormSurface: FC<SignalFormSurfaceProps> = ({ children }) => {
         <Dialog open={shown} onOpenChange={onOpenChange}>
           <DialogContent className="block overflow-hidden p-0 sm:max-w-md">
             {target !== null && (
-              // The dialog eases to each form's height as one takes over from another.
               <AnimateHeight transition={spring}>
                 <div className="relative">
                   <AnimatePresence mode="popLayout" initial={false}>
@@ -104,7 +98,6 @@ interface PartProps {
   children: ReactNode;
 }
 
-/** The form's title and the line under it. */
 export const SignalFormHeader: FC<PartProps> = ({ children }) => {
   const surface = use(SurfaceContext);
   if (surface === 'dialog') return <DialogHeader>{children}</DialogHeader>;
@@ -117,21 +110,18 @@ export const SignalFormTitle: FC<PartProps> = ({ children }) => {
   return <SheetTitle>{children}</SheetTitle>;
 };
 
-/** What the thing is, or what the form is for; it can hold more than words. */
 export const SignalFormDescription: FC<PartProps> = ({ children }) => {
   const surface = use(SurfaceContext);
   if (surface === 'dialog') return <DialogDescription render={<div />}>{children}</DialogDescription>;
   return <SheetDescription render={<div />}>{children}</SheetDescription>;
 };
 
-/** The form's fields; in a sheet they scroll under its header when there are too many. */
 export const SignalFormBody: FC<PartProps> = ({ children }) => {
   const surface = use(SurfaceContext);
   if (surface === 'dialog') return <div className="text-custom-13">{children}</div>;
   return <div className="min-h-0 flex-1 overflow-auto px-4 pb-4 text-custom-13">{children}</div>;
 };
 
-/** The form's actions, at its foot. */
 export const SignalFormFooter: FC<PartProps> = ({ children }) => {
   const surface = use(SurfaceContext);
   if (surface === 'dialog') {
@@ -144,7 +134,6 @@ export const SignalFormFooter: FC<PartProps> = ({ children }) => {
   );
 };
 
-/** Removes the thing, at the footer's start. */
 export const SignalFormRemove: FC = () => {
   const store = useSignalForms();
   return (
@@ -155,7 +144,6 @@ export const SignalFormRemove: FC = () => {
   );
 };
 
-/** In place of Cancel, at the footer's start: what the form is waiting for. */
 export const SignalFormWaiting: FC<PartProps> = ({ children }) => {
   return <span className="mr-auto">{children}</span>;
 };
@@ -166,7 +154,6 @@ export const SignalFormCancel: FC = () => {
   return <Close render={<Button variant="ghost" size="sm" />}>Cancel</Close>;
 };
 
-/** The form's main button; it closes the form. */
 export const SignalFormSubmit: FC<PartProps> = ({ children }) => {
   const surface = use(SurfaceContext);
   const Close = surface === 'dialog' ? DialogClose : SheetClose;

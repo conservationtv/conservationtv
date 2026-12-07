@@ -6,16 +6,6 @@ import { DEFAULT_WEB_ROOT, startServer } from './serve.ts';
 import type { World } from './world/model.ts';
 import { findScenario, NAMED_SCENARIOS, worldOf } from './world/scenarios.ts';
 
-// The scenarios command:
-//
-//   list                       the named scenarios
-//   world <scenario>           a scenario's world: counts and incidents, or the whole of it with --json
-//   serve                      the mock API and the built web app, to browse a scenario at /__scenario/<id>
-//   dev <scenario>             the web app's dev server, against the mock API, for working on the UI
-//   report                     screenshot every scenario's pages into an HTML report; see src/capture/report.ts
-//   compare <dir>              compare a report with a baseline taken elsewhere, in place; see src/capture/merge.ts
-//   summary <dir>              a report as Markdown, for a pull request's comment
-
 const USAGE = `Usage: pnpm --filter @conservationtv/studio-scenarios scenarios <command>
 
   list                     List the named scenarios.
@@ -50,7 +40,6 @@ function list() {
   console.log(`${'random-<n>'.padEnd(20)} A world sampled from seed n.`);
 }
 
-/** A world's size, in counts of what is in it. */
 function countsOf(world: World) {
   return {
     organisations: world.organisations.length,
@@ -73,7 +62,6 @@ function countsOf(world: World) {
   };
 }
 
-/** A world's states, counted by freshness, activity and health: `active/healthy 25, stale 3`. */
 function healthSummary(world: World): string {
   const healths = Object.groupBy(world.states, state =>
     state.freshness === 'stale' ? 'stale' : `${state.activity}/${state.health}`
@@ -84,7 +72,6 @@ function healthSummary(world: World): string {
   return summary || 'none';
 }
 
-/** A scenario's world: all of it as JSON, or its counts, states, incidents and pages. */
 function world(args: string[]) {
   const { positionals, values } = parseArgs({ args, allowPositionals: true, options: { json: { type: 'boolean' } } });
   const scenario = scenarioOrExit(positionals[0]);

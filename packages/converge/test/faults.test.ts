@@ -13,7 +13,6 @@ import {
   until
 } from './harness.ts';
 
-/** A system of one `web` runtime. */
 type WebOnly = Record<'web', FakeRuntime['controller']>;
 
 describe('faulty runtimes', () => {
@@ -33,9 +32,6 @@ describe('faulty runtimes', () => {
     await system.stop();
   });
 
-  // Two runtimes throw when disposed, and the mutator's run has already failed. Stopping still disposes every
-  // runtime and stops the mutator, then reports all three failures together, so one bad runtime can't leave the
-  // others holding on to their timers.
   it('disposes every runtime even when some throw, and reports what failed', async () => {
     const throws = (): never => {
       throw new Error('dispose failed');
@@ -71,8 +67,6 @@ describe('faulty runtimes', () => {
 });
 
 describe('faulty starts', () => {
-  // Storage holds something that isn't a valid spec: a version that isn't a whole number, and a key nobody owns.
-  // Starting fails straight away, before any runtime has been asked to do anything with it.
   it('refuses to start from a corrupt spec, without touching a runtime', async () => {
     const web = new FakeRuntime();
     const corrupt = { web: { image: 'app', version: 1.5 }, ghost: {} };
@@ -82,8 +76,6 @@ describe('faulty starts', () => {
     expect(web.calls).toHaveLength(0);
   });
 
-  // The mutator throws while starting. The start fails, but not before the system has stopped, so nothing is left
-  // running in the background, and the mutator's signal is aborted.
   it('stops again when the mutator throws while starting, leaving nothing running', async () => {
     const web = new FakeRuntime(true, succeedAfter(0));
     const dispose = vi.fn();
@@ -102,8 +94,6 @@ describe('faulty starts', () => {
 });
 
 describe('faulty mutators', () => {
-  // A careless caller sets web to a spec with a version that isn't a whole number, then replaces the whole spec with
-  // one that has a key nobody owns. Both are turned away before they reach storage or a runtime.
   it('rejects specs that do not parse, before they are saved or applied', async () => {
     const saved: SystemSpec<WebOnly>[] = [];
     const sink = async (spec: SystemSpec<WebOnly>) => {
@@ -121,9 +111,6 @@ describe('faulty mutators', () => {
     await system.stop();
   });
 
-  // A file watcher reacts to its own writes, so it keeps setting web to the same spec, over and over. Only the first
-  // set is saved and applied. Every set after it changes nothing, so it goes no further: storage isn't written again
-  // and the runtime isn't disturbed.
   it('lets a mutator that loops on the same spec do no harm', async () => {
     let writes = 0;
     const sink = async () => {
@@ -142,8 +129,6 @@ describe('faulty mutators', () => {
 });
 
 describe('stopping twice', () => {
-  // Two parts of the agent's shutdown both ask the system to stop. They share one stop: the runtime is disposed
-  // once, and both are told when it has finished.
   it('stops once, however many times it is asked', async () => {
     const web = new FakeRuntime(true, succeedAfter(0));
     const dispose = vi.fn();

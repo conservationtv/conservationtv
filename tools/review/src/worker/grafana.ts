@@ -10,11 +10,9 @@ export interface GrafanaConfig {
   token: string;
 }
 
-/** Grafana Cloud's Tempo data source, as every stack names it. */
 const TRACES = 'grafanacloud-traces';
 /** How long a finished window's numbers are kept: they don't change once Tempo has ingested them. */
 const SETTLED_SECONDS = 24 * 60 * 60;
-/** How long after a window ends before it counts as settled. */
 const INGESTION_MS = 10 * 60 * 1000;
 
 /** An instant metrics query's answer: each series' labels and its one value over the range (absent when zero). */
@@ -36,7 +34,6 @@ const COMPUTED = new Set(['__name__', 'p']);
 const TagValuesSchema = z.object({ tagValues: z.array(z.object({ value: z.string() })) });
 type TagValues = z.output<typeof TagValuesSchema>;
 
-/** A Grafana API answer, parsed with `schema`, and cached when it describes the settled past. */
 async function grafana<T extends z.ZodType>(
   config: GrafanaConfig,
   path: string,
@@ -68,7 +65,6 @@ async function metric(config: GrafanaConfig, query: string, start: number, end: 
   const path = `/api/datasources/proxy/uid/${TRACES}/api/metrics/query?${params}`;
   const parsed: Series = await grafana(config, path, settled, SeriesSchema);
   return (parsed.series ?? []).map(series => {
-    // A series is named by what it was grouped by, such as an exception's message; its value is a number or nothing.
     const grouped = series.labels?.filter(label => !COMPUTED.has(label.key)) ?? [];
     const label = grouped.map(each => String(Object.values(each.value)[0] ?? '')).join(' ');
     const value = series.value ?? 0;
@@ -85,12 +81,10 @@ export async function tracedServices(config: GrafanaConfig): Promise<string[]> {
   return parsed.tagValues.map(each => each.value);
 }
 
-/** TraceQL's string literal. */
 function quoted(text: string): string {
   return JSON.stringify(text);
 }
 
-/** How a service did over `[start, end)`. */
 async function window(config: GrafanaConfig, service: string, start: number, end: number): Promise<Window> {
   const of = `resource.service.name = ${quoted(service)}`;
   const [requests, serverErrors, exceptions, p95] = await Promise.all([
@@ -114,7 +108,6 @@ async function window(config: GrafanaConfig, service: string, start: number, end
   };
 }
 
-/** The service's failing or throwing traces around a deploy, in Grafana's Explore. */
 function exploreUrl(config: GrafanaConfig, service: string, start: number, end: number): string {
   const query = `{ resource.service.name = ${quoted(service)} && (status = error || event:name = "exception" || span.http.response.status_code >= 500) }`;
   const panes = {
@@ -127,7 +120,6 @@ function exploreUrl(config: GrafanaConfig, service: string, start: number, end: 
   return `${config.url}/explore?schemaVersion=1&panes=${encodeURIComponent(JSON.stringify(panes))}`;
 }
 
-/** A service in the hour before a deploy finished and the hour after (up to now), and what it newly threw. */
 export async function healthAround(config: GrafanaConfig, service: string, at: number): Promise<ServiceHealth> {
   const now = Math.floor(Date.now() / 1000);
   const hour = 3600;

@@ -1,15 +1,11 @@
 import { rule } from '@conservationtv/rules';
 import { z } from 'zod';
 
-// What a show lets be done with a stream, decided once for everyone who asks: the studio's controls, chat's commands
-// and anything else that operates a show go through the same rule, so none is a way round another.
-
 export const StreamStateSchema = z
   .enum(['ready', 'locked', 'disabled', 'undelivered', 'live'])
   .describe(
     "What a stream is now, for a show: a camera's that is `ready`, `locked`, `disabled` (switched off) or `undelivered`; or a pushed one that is `live` (someone is publishing it)."
   );
-/** What a stream is now, for a show's lineup. */
 export type StreamState = z.output<typeof StreamStateSchema>;
 
 export const StreamUseSchema = z.object({
@@ -39,7 +35,6 @@ export const StreamUseRule = rule({
     state: StreamStateSchema.nullable().describe('Null for a stream with nothing to show.')
   }),
   output: StreamUseSchema,
-  // Locked first, whatever is asked; then what each use refuses beside it.
   run: ({ use, state }) => {
     if (state === 'locked') return LOCKED;
     if (use === 'takeover') return state === 'disabled' ? SWITCHED_OFF : ALLOWED;

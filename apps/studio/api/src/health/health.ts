@@ -1,15 +1,5 @@
 import type { MetricDimensions } from '@conservationtv/reports';
 
-// The words the state consumer judges a subject in (src/health/consumer.ts), from least to most severe once known:
-// `healthy`, `degraded` (working, but not as it should: dropping frames, on the offline segment), `unhealthy` (not
-// doing its job). `unknown` is having nothing to judge by, which never outweighs a judgement. Whether a subject is
-// still reporting at all is its freshness, evaluated when read, not its health.
-//
-// Health is only a judgement of something that is meant to be working now. Whether it is, is its activity: `active`
-// (expected to be doing its job, so judged), `idle` (on, but nothing is asking for it: an on-demand path nobody reads, a
-// relay nobody watches) or `off` (switched off in the topology: a disabled forward or camera). What is idle or off
-// isn't judged, so its health is `unknown`, and it never counts as a problem.
-
 /** The locale findings' summaries are written in: they are English sentences, so their numbers are too. */
 export const FINDINGS_LOCALE = 'en';
 
@@ -30,7 +20,6 @@ export function mostActive(activities: Iterable<Activity>): Activity {
 
 const SEVERITY = { unknown: 0, healthy: 1, degraded: 2, unhealthy: 3 } satisfies Record<Health, number>;
 
-/** Whether `a` is worse than `b`. */
 export function isWorse(a: Health, b: Health): boolean {
   return SEVERITY[a] > SEVERITY[b];
 }
@@ -42,24 +31,19 @@ export function worstHealth(healths: Iterable<Health>): Health {
   return worst;
 }
 
-/** One series' value that a finding rests on. */
 export interface Evidence {
   seriesId: string;
   dimensions: MetricDimensions;
   value: number;
 }
 
-/** One check's judgement of a subject, and why: what an opinion's health is made of. */
 export interface Finding {
-  /** What was checked, such as a metric's name. */
   check: string;
   health: Health;
-  /** The judgement in words, for people: `Ready 62% of the last 2 min`. */
   summary: string;
   evidence: Evidence[];
 }
 
-/** A metric the evaluation read: what an opinion was formed from, whatever its findings cite. */
 export interface Consulted {
   metric: string;
   /** The seconds back it was read `over`. */
@@ -67,14 +51,12 @@ export interface Consulted {
   seriesIds: string[];
 }
 
-/** A change of health an evaluator has seen but not yet settled on (src/health/evaluator.ts, `hysteresis`). */
 export interface PendingHealth {
   health: Health;
   /** ISO 8601: when the evaluation first came to it. */
   since: string;
 }
 
-/** What a reporter's opinion of a subject keeps beside its health: why, and what it was formed from. */
 export interface OpinionState {
   findings: Finding[];
   consulted: Consulted[];

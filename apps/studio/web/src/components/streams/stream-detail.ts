@@ -12,10 +12,6 @@ import {
   type Topology
 } from '@/components/streams/topology';
 
-// One stream as its own page shows it: its topology and statuses as the list's cards draw them, its exposures as rows
-// grouped the way the topology groups them (each network, then the internet), and one status for the whole stream.
-// Pure, from the lists the page reads.
-
 export type { ListedGateway };
 export type StreamExposure = Stream['exposures'][number];
 export type StreamRecorder = Stream['recorders'][number];
@@ -30,13 +26,10 @@ export interface StreamDetailInputs {
   statuses: SubjectStatuses;
 }
 
-/** One exposure, with what the page says about it. */
 export interface Delivery {
   exposure: StreamExposure;
   gateway: ListedGateway | undefined;
-  /** Its gateway's name, or a note when the gateway has gone. */
   name: string;
-  /** What feeds it: its upstream's gateway, or the source device. */
   fedBy: string;
   /** The device pinned to publish it, by name; null when the system chooses. */
   publisher: string | null;
@@ -44,7 +37,6 @@ export interface Delivery {
   recorded: boolean;
 }
 
-/** A network, or the internet, and the deliveries on it, in delivery order. */
 export interface DeliverySection {
   networkId: string | null;
   label: string;
@@ -63,9 +55,7 @@ export interface StreamDetail {
   statuses: Map<string, NodeStatus>;
   liveness: Liveness;
   sections: DeliverySection[];
-  /** The source device, when it has one the organisation still lists. */
   source: Device | undefined;
-  /** The source's camera, when it is one. */
   sourceCamera: Camera | undefined;
 }
 
@@ -99,7 +89,6 @@ export function streamDetailOf({
   return { stream, topology, statuses, liveness, sections, source, sourceCamera };
 }
 
-/** What describing an exposure reads. */
 interface DeliveryContext {
   stream: Stream;
   gateways: ListedGateway[];
@@ -108,10 +97,6 @@ interface DeliveryContext {
   source: Device | undefined;
 }
 
-/**
- * An exposure as a row: named for its gateway, with what feeds it and who sends it. Anything it names may have gone
- * since: a missing gateway is "Unknown gateway", and a publisher that isn't pinned (or no longer exists) is null.
- */
 function deliveryOf(
   exposure: StreamExposure,
   { stream, gateways, devices, statuses, source }: DeliveryContext
@@ -128,7 +113,6 @@ function deliveryOf(
   };
 }
 
-/** What feeds an exposure, by name: its upstream exposure's gateway, else the source, else whatever publishes it. */
 function fedByOf(
   stream: Stream,
   exposure: StreamExposure,
@@ -140,7 +124,6 @@ function fedByOf(
   return source?.name ?? 'its publisher';
 }
 
-/** What the stream's status says, once it has a source that is on. */
 const streamLabels = {
   ok: 'Live',
   degraded: 'Live, degraded',
@@ -150,10 +133,6 @@ const streamLabels = {
   off: 'Switched off'
 } satisfies Record<OverallStatus, string>;
 
-/**
- * The stream's status: its parts' (`overallStatus`). Anything failing says so first; then a source that is switched
- * off; then, where nothing says it is live, a stream without a source.
- */
 function livenessOf(stream: Stream, camera: Camera | undefined, statuses: NodeStatus[]): Liveness {
   if (statuses.length === 0) return { status: 'unknown', label: 'Not set up' };
   const status = overallStatus(statuses);
@@ -163,11 +142,9 @@ function livenessOf(stream: Stream, camera: Camera | undefined, statuses: NodeSt
   return { status, label: streamLabels[status] };
 }
 
-/** The exposures an exposure may be fed by: the stream's others, except any it feeds itself, which would loop. */
 export function upstreamChoices(stream: Stream, exposureId: string | undefined): StreamExposure[] {
   if (exposureId === undefined) return stream.exposures;
   const downstream = new Set([exposureId]);
-  // Grow the set of exposures fed, directly or not, by this one until no more join it.
   let grew = true;
   while (grew) {
     const joining = stream.exposures.filter(

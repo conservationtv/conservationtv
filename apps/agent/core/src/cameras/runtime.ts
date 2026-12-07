@@ -11,42 +11,34 @@ import { describeStream } from './rtsp.ts';
 // camera's device, and how long it took when it came; a camera that stops answering, or starts again, is an event
 // about it too, saying why (`camera.unreachable`, `camera.reachable`).
 
-/** A camera to probe: the URL to ask for a stream description, credentials included, and what it is reported about. */
 const ProbeSchema = z.object({ subjectId: z.string(), url: z.url() });
 type Probe = z.output<typeof ProbeSchema>;
 
 export const ProbesSpecSchema = z.object({
-  /** How often each camera is asked, and its answer reported. */
   intervalMs: z.number().int().min(5_000),
   cameras: z.array(ProbeSchema)
 });
 export type ProbesSpec = z.output<typeof ProbesSpecSchema>;
 
-/** How long a camera has to answer. */
 const TIMEOUT_MS = 4_000;
 
 /** What probing adds to its sampler's status. */
 interface ProbeReads {
   /** How many cameras are probed. */
   cameras: number;
-  /** The subjects of those that did not answer last time, each with why. */
   unreachable: Record<string, string>;
-  /** ISO 8601. */
   lastProbedAt: string | null;
 }
 
 export type ProbesStatus = SamplerStatus & ProbeReads;
 
-/** Asks each camera whether it is there, and reports what it says about the camera's device. */
 export class CameraProbeRuntime {
   readonly status$: BehaviorSubject<ProbesStatus>;
   private readonly sampler: Sampler<ProbeReads>;
   private readonly journal: Journal;
   private cameras: Probe[] = [];
   private intervalMs = 0;
-  /** Why each camera that did not answer last time didn't, by subject: what a change is told from. */
   private unreachable = new Map<string, string>();
-  /** The subjects probed at least once since the spec named them: a first answer is news only when it is bad. */
   private probed = new Set<string>();
 
   constructor() {
@@ -86,7 +78,6 @@ export class CameraProbeRuntime {
     this.sampler.dispose();
   }
 
-  /** Ask every camera at once, and sample what each said. */
   private async sample(samples: IntervalSamples): Promise<void> {
     await Promise.all(this.cameras.map(camera => this.probe(camera, samples)));
     const now = new Date();
@@ -106,7 +97,6 @@ export class CameraProbeRuntime {
       return;
     }
     this.unreachable.set(subjectId, described.reason);
-    // Said when it stops answering, and again when why changes; not every time it still doesn't.
     if (first || before !== described.reason)
       this.journal.event('camera.unreachable', { reason: described.reason }, subjectId);
   }

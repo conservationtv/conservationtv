@@ -11,11 +11,6 @@ import { useOrganisationId } from '@/hooks/use-organisation';
 import { counted } from '@/lib/format';
 import { agentSystemQueryOptions } from '@/queries/agent-system';
 
-// What an output's agent says about OBS right now, asked of the agent directly over iroh, as its own page asks
-// (src/components/agents/agent-live.tsx): whether OBS runs this output, what drives its scenes (the show it follows,
-// and how far it has caught up, or something outside the studio), whether it streams, and which of the output's
-// channels the programme is being sent to. Nothing here comes from the studio API.
-
 type ObsRuntime = System['obs']['runtime'];
 type ShowRuntime = System['show']['runtime'];
 type ShowPhase = NonNullable<ShowRuntime['phase']>;
@@ -24,7 +19,6 @@ type ProcessState = ObsRuntime['state'];
 export interface OutputLiveProps {
   /** The agent's device's public ID: its iroh endpoint ID. */
   publicId: string;
-  /** The agent's name, for saying it can't be reached. */
   agentName: string;
   outputId: string;
   /** The show the output follows, if any: what the agent's `show` key should be following. */
@@ -32,7 +26,6 @@ export interface OutputLiveProps {
   forwards: ForwardPart[];
 }
 
-/** OBS on the output's agent, asked again every few seconds; or why it couldn't be asked. Suspends once. */
 export const OutputLive: FC<OutputLiveProps> = ({ publicId, agentName, outputId, showId, forwards }) => {
   const organisationId = useOrganisationId();
   const liveQuery = useSuspenseQuery(agentSystemQueryOptions(organisationId, publicId));
@@ -111,7 +104,6 @@ const streamingWords = {
   reconnecting: 'Reconnecting'
 } satisfies Record<NonNullable<ObsRuntime['streaming']>, string>;
 
-/** Where OBS is with following the show, in a few words. */
 const phaseWords = {
   idle: 'Waiting',
   connecting: 'Connecting',
@@ -123,10 +115,6 @@ const phaseWords = {
   disposed: 'Stopped'
 } satisfies Record<ShowPhase, string>;
 
-/**
- * What drives OBS's scenes, as the agent has it: nothing while it runs another output or none; something outside the
- * studio, on its own scene collection; or the show it follows, and where it is with it.
- */
 function drivenByOf(obs: ObsRuntime, show: ShowRuntime, outputId: string, showId: string | null): string {
   if (obs.output !== outputId) return obs.output === null ? 'Not running this output' : 'Another output';
   if (obs.control === 'external') return obs.collection ? `From outside · ${obs.collection}` : 'From outside';

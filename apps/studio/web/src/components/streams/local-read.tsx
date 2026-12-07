@@ -53,7 +53,6 @@ export interface GatewayName {
 export type ProtocolReadOf = (protocol: string) => ProtocolReadQueryOptions;
 
 export interface LocalReadProps {
-  /** How each protocol's connection is asked for. */
   read: ProtocolReadOf;
   /** The gateway's hostname, once it has one: each protocol is then offered there and at the IP it points at. */
   name: GatewayName | null;
@@ -61,10 +60,8 @@ export interface LocalReadProps {
   protocols?: readonly GatewayProtocolName[];
 }
 
-/** One of the protocols a MediaMTX gateway serves readers. */
 export type GatewayProtocolName = (typeof GATEWAY_PROTOCOLS)[number]['protocol'];
 
-/** How a reader uses each protocol's URL, in a sentence: what to paste it into. */
 const protocolHowTo = {
   webrtc: 'In OBS, add a WHEP source and paste the endpoint and bearer token; a browser player takes the same two.',
   rtsp: 'Paste into VLC (Open Network Stream), ffmpeg or a recorder.',
@@ -74,7 +71,6 @@ const protocolHowTo = {
   hls: 'Paste into Safari, VLC or any HLS player; it plays a few seconds behind.'
 } satisfies Record<(typeof GATEWAY_PROTOCOLS)[number]['protocol'], string>;
 
-/** What each protocol is for, in a line. */
 const protocolUses = {
   webrtc: 'Lowest delay, in a browser or OBS, by WHEP',
   rtsp: 'VLC, ffmpeg and recorders',
@@ -84,11 +80,6 @@ const protocolUses = {
   hls: 'Any browser or player, a few seconds behind'
 } satisfies Record<(typeof GATEWAY_PROTOCOLS)[number]['protocol'], string>;
 
-/**
- * One row per protocol the gateway serves readers, each listing how a reader uses it. A row's name and use are known
- * already, so they show at once; only its buttons wait on its connection, drawn as the gateway's name says they will
- * be until they can be pressed.
- */
 export const LocalRead: FC<LocalReadProps> = ({ read, name, protocols }) => {
   const offered = GATEWAY_PROTOCOLS.filter(({ protocol }) => protocols?.includes(protocol) ?? true);
   return (
@@ -109,14 +100,12 @@ export const LocalRead: FC<LocalReadProps> = ({ read, name, protocols }) => {
 };
 
 interface ProtocolReadActionsProps {
-  /** The protocol's connection. */
   query: ProtocolReadQueryOptions;
   protocol: ReadProtocol;
   label: string;
   name: GatewayName | null;
 }
 
-/** One protocol's connection, as its buttons. */
 const ProtocolReadActions: FC<ProtocolReadActionsProps> = ({ query, protocol, label, name }) => {
   const readQuery = useSuspenseQuery(query);
   return <ProtocolActions protocol={protocol} label={label} read={readQuery.data} name={name} />;
@@ -127,11 +116,6 @@ interface PendingProtocolActionsProps {
   name: GatewayName | null;
 }
 
-/**
- * A protocol's buttons as they will be, taking no presses, while its connection is asked for: one for the hostname and
- * one for its address when the gateway's name has both, as `variantsOf` makes them. Without a name, the one button is
- * labelled by the URL's host, which isn't known yet: a button-sized placeholder holds its place.
- */
 const PendingProtocolActions: FC<PendingProtocolActionsProps> = ({ protocol, name }) => {
   if (!name) {
     return (
@@ -154,20 +138,15 @@ const PendingProtocolActions: FC<PendingProtocolActionsProps> = ({ protocol, nam
   );
 };
 
-/** The variants' labels the gateway's name implies, before its URL is known. */
 function pendingLabelsOf(name: GatewayName): string[] {
   if (name.address === null) return [name.hostname];
   return ['Hostname', name.address];
 }
 
-/** A protocol the gateway gave a connection for. */
 type ReadConnection = ProtocolReadable;
 
-/** One way to reach the gateway: by its hostname, or at an IP. */
 interface Variant {
-  /** What the button says. */
   label: string;
-  /** The URL there, without a token. */
   url: string;
   /** Whether the server's certificate won't match: an encrypted protocol reached at an IP rather than the hostname. */
   mismatched: boolean;
@@ -185,7 +164,6 @@ interface ProtocolActionsProps {
   name: GatewayName | null;
 }
 
-/** The protocol's variants as buttons, and for WebRTC the feed in the browser; or why it can't be read. */
 const ProtocolActions: FC<ProtocolActionsProps> = ({ protocol, label, read, name }) => {
   if (!read || !('url' in read)) {
     return <span className="max-w-sm text-custom-12 text-custom-text-secondary">{read?.failure}</span>;
@@ -210,10 +188,6 @@ const ProtocolActions: FC<ProtocolActionsProps> = ({ protocol, label, read, name
 /** The schemes whose servers present the gateway's certificate, which names only its hostname. */
 const ENCRYPTED_SCHEMES = new Set(['https:', 'rtsps:', 'rtmps:']);
 
-/**
- * The ways to reach the URL: at the hostname and at the IP it points at when the URL is under the hostname, otherwise
- * just where it is.
- */
 function variantsOf(url: string, name: GatewayName | null): Variant[] {
   const parsed = new URL(url);
   if (!name || name.address === null || parsed.hostname !== name.hostname) {
@@ -247,15 +221,11 @@ function withToken(url: string, token: string | undefined): string {
 }
 
 interface VariantButtonContentProps {
-  /** The variant's label: `Hostname`, or the address it is at. */
   label: string;
-  /** Whether its certificate won't match, which it warns of. */
   mismatched?: boolean;
-  /** The icon at the end: what pressing it does. */
   children: ReactNode;
 }
 
-/** A variant's face: a globe for the hostname, its address otherwise, and a warning if its certificate won't match. */
 const VariantButtonContent: FC<VariantButtonContentProps> = ({ label, mismatched = false, children }) => {
   return (
     <>
@@ -269,13 +239,10 @@ const VariantButtonContent: FC<VariantButtonContentProps> = ({ label, mismatched
 
 interface VariantTipProps {
   variant: Variant;
-  /** How to use what the button gives, in a sentence. */
   howTo: string;
-  /** What pressing it does, in a few words, ending in a full stop. */
   children: ReactNode;
 }
 
-/** What pressing a variant does and how to use it, why this way of reaching the gateway, and how long it lasts. */
 const VariantTip: FC<VariantTipProps> = ({ variant, howTo, children }) => {
   return (
     <TooltipContent className="max-w-xs flex-col items-start gap-1.5 py-2 text-left">
@@ -298,7 +265,6 @@ interface CopyUrlButtonProps {
   read: ReadConnection;
 }
 
-/** Copies the variant's whole working URL, its token included. */
 const CopyUrlButton: FC<CopyUrlButtonProps> = ({ protocol, variant, read }) => {
   const { copied, copy } = useCopy();
   return (
@@ -325,13 +291,11 @@ const CopyUrlButton: FC<CopyUrlButtonProps> = ({ protocol, variant, read }) => {
 };
 
 interface WhepDialogProps {
-  /** The protocol's name, for the dialog's title. */
   label: string;
   variant: Variant;
   read: ReadConnection;
 }
 
-/** WebRTC by WHEP at one variant: the endpoint and the bearer header a player sends, each to copy. */
 const WhepDialog: FC<WhepDialogProps> = ({ label, variant, read }) => {
   return (
     <Dialog>
@@ -374,13 +338,10 @@ const WhepDialog: FC<WhepDialogProps> = ({ label, variant, read }) => {
 interface CopyFieldProps {
   label: string;
   value: string;
-  /** Shown masked, as it is a credential; copied in full. */
   secret?: boolean;
-  /** A line under it, if it needs one. */
   children?: ReactNode;
 }
 
-/** A read-only value with a button that copies it. */
 const CopyField: FC<CopyFieldProps> = ({ label, value, secret = false, children }) => {
   const { copied, copy } = useCopy();
   const id = `copy-${label.toLowerCase().replaceAll(' ', '-')}`;
@@ -408,7 +369,6 @@ const CopyField: FC<CopyFieldProps> = ({ label, value, secret = false, children 
 };
 
 interface OpenPlayerProps {
-  /** The WHEP endpoint at the hostname: the player page is beside it. */
   whepUrl: string;
   token: string;
 }
@@ -420,7 +380,6 @@ interface OpenPlayerProps {
 const OpenPlayer: FC<OpenPlayerProps> = ({ whepUrl, token }) => {
   const page = withToken(whepUrl.replace(/whep$/u, ''), token);
   return (
-    // A link, not a button that navigates: it opens a new tab, and is announced and handled as one.
     <a href={page} target="_blank" rel="noreferrer" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
       <ArrowSquareOutIcon />
       Open in browser

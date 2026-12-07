@@ -77,7 +77,6 @@ const logger = getLogger(['agent', 'chat']);
 
 /** The least time between two tells of the same command. */
 export const MIN_GAP_MS = 1_500;
-/** How long the studio API has to answer a tell. */
 export const TELL_TIMEOUT_MS = 15_000;
 /** How long carrying a planned use's camera commands may take, all of them: well within its receipt's minute. */
 export const CARRY_TIMEOUT_MS = 30_000;
@@ -101,7 +100,6 @@ export type ListenedCommand = z.output<typeof ListenedCommandSchema>;
 
 const ListenedStandardCommandSchema = z.object({
   name: z.string(),
-  /** The words it is used by: its name and its aliases. */
   words: z.array(z.string()),
   audience: z.enum(CHAT_AUDIENCES),
   cooldownSeconds: z.number(),
@@ -112,11 +110,8 @@ export type ListenedStandardCommand = z.output<typeof ListenedStandardCommandSch
 
 export const ChatSpecSchema = z.object({
   organisationId: z.string(),
-  /** The channels whose chat to listen to. */
   channels: z.array(ChatChannelSchema),
-  /** The organisation's own commands to listen for, by the word each is used by. */
   commands: z.array(ListenedCommandSchema),
-  /** The standard commands to listen for, by any of their words: none from a configuration from before them. */
   standard: z.array(ListenedStandardCommandSchema).default([])
 });
 export type ChatSpec = z.output<typeof ChatSpecSchema>;
@@ -131,13 +126,10 @@ export type SettleAnswer = Exclude<Awaited<ReturnType<SettleCall>>, Error>;
 
 /** The two calls the uses make of the studio API, each given up on once `signal` aborts. */
 export interface ChatStudio {
-  /** Tell it of a use (`organisations.chatCommands.uses.create`). */
   create: (input: UseInput, signal: AbortSignal) => Promise<UseAnswer | Error>;
-  /** Say what came of a planned use (`organisations.chatCommands.uses.settle`). */
   settle: (input: SettleInput, signal: AbortSignal) => Promise<SettleAnswer | Error>;
 }
 
-/** The studio API's chat use calls, on its client. */
 export function studioOf(client: Client): ChatStudio {
   const { create, settle } = client.organisations.chatCommands.uses;
   return {
@@ -149,11 +141,9 @@ export function studioOf(client: Client): ChatStudio {
 /** A command, as its uses are kept and told: by its key, and by the word the studio API is told it was used by. */
 export interface UsedCommand {
   key: string;
-  /** Its name, as the studio API is told it: a standard command's own name, whichever of its words was used. */
   name: string;
 }
 
-/** What a standard command's key starts with: an own command's is its ID, which never does. */
 const STANDARD_KEY = 'standard:';
 
 /** The key a use of a standard command is kept by: by camera, from its first word, for one that acts on a camera. */
@@ -164,7 +154,6 @@ export function keyOf(command: ListenedStandardCommand, words: readonly string[]
   return `${STANDARD_KEY}${command.name}:${cameraName}`;
 }
 
-/** The command a key is kept by, while the spec has it. */
 function commandOf(spec: ChatSpec, key: string): UsedCommand | undefined {
   if (!key.startsWith(STANDARD_KEY)) {
     const own = spec.commands.find(candidate => candidate.id === key);
@@ -175,7 +164,6 @@ function commandOf(spec: ChatSpec, key: string): UsedCommand | undefined {
   return standard === undefined ? undefined : { key, name: standard.name };
 }
 
-/** A use of a command, as heard: enough to tell the studio API of it. */
 export interface Use {
   messageId: string;
   channelId: string;
@@ -185,34 +173,27 @@ export interface Use {
   at: number;
 }
 
-/** A tell of a use to the studio API, and what came of it is reported under. */
 export interface Tell {
-  /** Its number, by which its answer is told from a stale one. */
   seq: number;
   organisationId: string;
   key: string;
-  /** The command's name: told to the studio API, and logged by. */
   name: string;
-  /** Epoch milliseconds: when it was told. */
   sentAt: number;
 }
 
 interface Ready {
   status: 'ready';
-  /** Epoch milliseconds: when the quiet after its last tell ends. */
   quietUntil: number;
 }
 
 interface Spaced {
   status: 'spaced';
-  /** Epoch milliseconds: when the quiet ends, and the use is told. */
   until: number;
   use: Use;
 }
 
 interface InFlight {
   tell: Tell;
-  /** The latest use heard since it was told, told in turn once it is answered: null when none was. */
   waiting: Use | null;
 }
 
@@ -223,7 +204,6 @@ interface Telling extends InFlight {
 interface Carrying extends InFlight {
   status: 'carrying';
   receipt: string;
-  /** Epoch milliseconds: when the plan said the command's rest ends, or null. */
   restsUntil: number | null;
 }
 
@@ -257,7 +237,6 @@ interface Disposed {
   status: 'disposed';
 }
 
-/** Whether chat is listened to for the spec's commands. */
 export type Life = Stopped | Listening | Disposed;
 
 /** What each command with something in hand is doing, by its key. */
@@ -265,18 +244,13 @@ export type Commands = Record<string, CommandUse>;
 
 export interface UsesContext {
   life: Life;
-  /** The last number given to a tell. */
   seq: number;
-  /** How many uses were told to the studio API, for good. */
   triggered: number;
-  /** ISO 8601: when a use was last told. */
   lastTriggeredAt: string | null;
-  /** Each command with something in hand, by its key: one that isn't here is ready. */
   commands: Commands;
 }
 
 interface AtEvent {
-  /** Epoch milliseconds. */
   at: number;
 }
 
@@ -318,19 +292,14 @@ export type UsesEvents = {
   applied: AppliedEvent;
   /** Listen for none: uses waiting are dropped, those in flight seen through. */
   stopped: AtEvent;
-  /** Listen for none, for good: everything in hand is dropped. */
   disposed: AtEvent;
-  /** A message in one of the channels, which may use a command. */
   heard: HeardEvent;
-  /** A command's quiet came to its end, with a use waiting for it. */
   gapEnded: CommandEvent;
-  /** A command's rest came to its end. */
   restEnded: CommandEvent;
   /** The studio API answered a tell. */
   answered: AnsweredEvent;
   /** The studio API didn't answer a tell, or not in time. */
   unanswered: FailedEvent;
-  /** A planned use's camera commands were carried, as far as they went. */
   carried: CarriedEvent;
   /** The studio API took a planned use's settlement. */
   settled: SettledEvent;
@@ -338,19 +307,16 @@ export type UsesEvents = {
   unsettled: FailedEvent;
 };
 
-/** The uses emit nothing. */
 type UsesEmitted = Record<never, never>;
 
 export type UsesStore = Store<UsesContext, UsesEvents, ExtractEvents<UsesEmitted>>;
 
 type Enqueue = EnqueueObject<UsesContext, ExtractEvents<UsesEmitted>, UsesEvents>;
 
-/** What the uses' effects reach: the clock, the studio API, the courier, and what calls them all off. */
 export interface UsesIO {
   time: Time;
   studio: ChatStudio;
   courier: Courier;
-  /** Aborts everything in flight, when the runtime is disposed of. */
   ends: AbortSignal;
 }
 
@@ -366,7 +332,6 @@ export function inFlight(use: CommandUse | undefined): use is Telling | Carrying
   return use?.status === 'telling' || use?.status === 'carrying' || use?.status === 'settling';
 }
 
-/** The context with what the command is doing replaced: forgotten, when it is undefined. */
 function withCommand(context: UsesContext, key: string, use: CommandUse | undefined): UsesContext {
   const commands = { ...context.commands };
   if (use === undefined) delete commands[key];
@@ -374,12 +339,10 @@ function withCommand(context: UsesContext, key: string, use: CommandUse | undefi
   return { ...context, commands };
 }
 
-/** A command ready for its next use, as of `at`: not kept at all once its quiet is over. */
 function quietOf(quietUntil: number, at: number): Ready | undefined {
   return quietUntil > at ? { status: 'ready', quietUntil } : undefined;
 }
 
-/** The command and channel a use names, while they are both in the spec being listened for. */
 function listenedFor(context: UsesContext, key: string, channelId: string) {
   const { life } = context;
   if (life.status !== 'listening') return undefined;
@@ -392,7 +355,6 @@ function listenedFor(context: UsesContext, key: string, channelId: string) {
 
 /** The use a message makes of one of the spec's commands, in one of its channels, by someone in its audience. */
 export function useOf(spec: ChatSpec, message: ChatMessage, at: number) {
-  // A command is `!` and its word, in a channel of the spec's, from someone in its audience.
   if (!message.text.startsWith('!')) return undefined;
   const [word = '', ...rest] = message.text.slice(1).trim().split(/\s+/u);
   const name = word.toLowerCase();
@@ -406,9 +368,6 @@ export function useOf(spec: ChatSpec, message: ChatMessage, at: number) {
   return { command, use };
 }
 
-/**
- * The spec's command a word is, with who may use it: an own command by its name, a standard one by any of its words.
- */
 function listenedOf(spec: ChatSpec, word: string, words: readonly string[]) {
   const own = spec.commands.find(candidate => candidate.name === word);
   if (own !== undefined) return { key: own.id, name: own.name, audience: own.audience };
@@ -418,7 +377,6 @@ function listenedOf(spec: ChatSpec, word: string, words: readonly string[]) {
   return { key, name: standard.name, audience: standard.audience };
 }
 
-/** Epoch milliseconds, from the studio API's ISO 8601: null for null, or for what isn't a time. */
 function epochOf(iso: string | null): number | null {
   if (iso === null) return null;
   const ms = Date.parse(iso);
@@ -438,11 +396,6 @@ export function alarmsOf(context: UsesContext): Map<string, number> {
   return alarms;
 }
 
-/**
- * What a command keeps of what it is doing when a new spec is applied: everything, rests and quiets too, even for a
- * command the spec no longer has, in case it comes back; only a use waiting on a command or channel the spec no
- * longer has is dropped, and a ready command whose quiet is over isn't kept at all.
- */
 function keptOnApply(key: string, use: CommandUse, spec: ChatSpec, at: number): CommandUse | undefined {
   const heardHere = (heard: Use | null) =>
     heard !== null &&
@@ -454,17 +407,12 @@ function keptOnApply(key: string, use: CommandUse, spec: ChatSpec, at: number): 
   return use;
 }
 
-/**
- * What a command keeps of what it is doing when nothing is listened for any more: what is in flight, to see it
- * through, and its quiet, which needs no timer. Nothing waits, and nothing rests.
- */
 function keptOnStop(use: CommandUse, at: number): CommandUse | undefined {
   if (inFlight(use)) return { ...use, waiting: null };
   if (use.status === 'spaced') return quietOf(use.until, at);
   return quietOf(use.quietUntil, at);
 }
 
-/** Each command's use, as `kept` keeps it: those it keeps nothing of are forgotten. */
 function keeping(commands: Commands, kept: (key: string, use: CommandUse) => CommandUse | undefined) {
   const next: Commands = {};
   for (const [key, use] of Object.entries(commands)) {
@@ -474,7 +422,6 @@ function keeping(commands: Commands, kept: (key: string, use: CommandUse) => Com
   return next;
 }
 
-/** The event an alarm of `alarmsOf` wakes the store with. */
 export function ringOf(name: string, at: number) {
   const colon = name.indexOf(':');
   const key = name.slice(colon + 1);
@@ -482,7 +429,6 @@ export function ringOf(name: string, at: number) {
   return { type, key, at } as const;
 }
 
-/** Carry the commands in order until one isn't: what came of them. */
 async function carryAll(courier: Courier, commands: CarriedCommand[], signal: AbortSignal): Promise<CarryResult> {
   for (const command of commands) {
     const result = await courier.carry(command, signal);
@@ -491,11 +437,9 @@ async function carryAll(courier: Courier, commands: CarriedCommand[], signal: Ab
   return 'carried';
 }
 
-/** The uses' store, its effects reaching the studio API and the cameras through `io`. */
 export function usesStore(io: UsesIO): UsesStore {
   const { time, studio, courier, ends } = io;
 
-  /** Tell the studio API of the use, as the next tell by number: `answered` or `unanswered` says how it went. */
   function tell(context: UsesContext, spec: ChatSpec, command: UsedCommand, use: Use, at: number, enq: Enqueue) {
     const seq = context.seq + 1;
     const { organisationId } = spec;
@@ -524,7 +468,6 @@ export function usesStore(io: UsesIO): UsesStore {
     return withCommand(next, key, { status: 'telling', tell: told, waiting: null });
   }
 
-  /** A use of a command with nothing in flight: told now, or once the quiet after its last tell ends. */
   function admit(
     context: UsesContext,
     spec: ChatSpec,
@@ -538,10 +481,6 @@ export function usesStore(io: UsesIO): UsesStore {
     return withCommand(context, command.key, { status: 'spaced', until: quietUntil, use });
   }
 
-  /**
-   * What a command does once its tell is through, with when the studio API last said its rest ends: rest, tell the
-   * use that waited, or be ready. While nothing is listened for it keeps only its quiet, and drops what waited.
-   */
   function through(context: UsesContext, flight: InFlight, restsUntil: number | null, at: number, enq: Enqueue) {
     const { tell: told, waiting } = flight;
     const { key } = told;
@@ -557,10 +496,6 @@ export function usesStore(io: UsesIO): UsesStore {
     return admit(context, found.spec, found.command, waiting, quietUntil, at, enq);
   }
 
-  /**
-   * A use of a command, as what the command is doing takes it: told now or once its quiet ends, waiting for the tell
-   * in flight (the latest use only), or dropped while the command rests.
-   */
   function heardOf(
     context: UsesContext,
     spec: ChatSpec,
@@ -614,8 +549,6 @@ export function usesStore(io: UsesIO): UsesStore {
         return heardOf(context, spec, command, use, at, enq);
       },
       gapEnded: (context, event, enq) => {
-        // The use that waited out the quiet is told, if its command and channel are still listened for; a stale
-        // alarm, rung before its time or after the use moved on, changes nothing.
         const { key, at } = event;
         const current = context.commands[key];
         if (current?.status !== 'spaced' || current.until > at) return context;
@@ -630,8 +563,6 @@ export function usesStore(io: UsesIO): UsesStore {
         return withCommand(context, key, quietOf(current.quietUntil, at));
       },
       answered: (context, event, enq) => {
-        // Only the answer to the tell in flight counts. One that didn't plan anything is through, resting as it says;
-        // a planned one is carried.
         const { key, seq, answer, at } = event;
         const current = context.commands[key];
         if (current?.status !== 'telling' || current.tell.seq !== seq) return context;
@@ -698,7 +629,6 @@ export function usesStore(io: UsesIO): UsesStore {
         if (current?.status !== 'settling' || current.tell.seq !== seq) return context;
         const { name } = current.tell;
         enq.effect(() => logger.error('Settling a use of !{name} failed: {error}', { name, error }));
-        // Its turn wasn't given back, as far as is known: it rests as the plan said.
         return through(context, current, current.restsUntil, at, enq);
       }
     }

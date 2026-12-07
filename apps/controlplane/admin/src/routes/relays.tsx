@@ -23,7 +23,6 @@ import { relayListQueryOptions, type Relay } from '@/queries/relays';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Relays · Gatekeeper admin' }];
 
-/** How each relay state reads, and its tone. */
 const STATES = {
   ok: { tone: 'ok', label: 'Within budget' },
   over_soft: { tone: 'warning', label: 'Over soft budget' },
@@ -31,7 +30,6 @@ const STATES = {
   silent: { tone: 'quiet', label: 'Silent' }
 } satisfies Record<Relay['state'], Standing>;
 
-/** The MoQ relays gatekeeper places sessions on, read again every 10 seconds. */
 const RelaysRoute: FC = () => {
   return (
     <Page>

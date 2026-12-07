@@ -4,9 +4,7 @@ import { useState, type FC, type KeyboardEvent } from 'react';
 
 export interface ComposerAction {
   label: string;
-  /** The first primary action is also what ⌘↵ does. */
   primary?: boolean;
-  /** Whether it can go with nothing written, such as an approval. */
   allowsEmpty?: boolean;
   run(body: string): Promise<void> | void;
 }
@@ -16,12 +14,10 @@ interface ComposerProps {
   actions: readonly ComposerAction[];
   onCancel?(): void;
   autoFocus?: boolean;
-  /** What was being written before, and each edit as it is made: for a caller that keeps it across remounts. */
   initial?: string;
   onChange?(body: string): void;
 }
 
-/** A Markdown box and the buttons that send it, each saying when it is sending or why it failed. */
 export const Composer: FC<ComposerProps> = ({ placeholder, actions, onCancel, autoFocus, initial, onChange }) => {
   const [body, setBody] = useState(initial ?? '');
   const [sending, setSending] = useState<string | null>(null);
@@ -42,10 +38,8 @@ export const Composer: FC<ComposerProps> = ({ placeholder, actions, onCancel, au
   }
 
   const empty = !body.trim();
-  // An action goes only with something written, unless it can go without.
   const ready = (action: ComposerAction) => sending === null && (!empty || Boolean(action.allowsEmpty));
   const primary = actions.find(action => action.primary);
-  // ⌘↵ or Ctrl↵ sends with the primary action when it can go; Escape cancels.
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     const submitting = event.key === 'Enter' && (event.metaKey || event.ctrlKey);
     if (submitting && primary && ready(primary)) {

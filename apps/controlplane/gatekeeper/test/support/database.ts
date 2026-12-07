@@ -5,13 +5,8 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import type { TestProject } from 'vitest/node';
 
-// The test database: a Postgres container of the image the compose file and production's PlanetScale match, started
-// once for the run and migrated to the committed migrations, so the tests need Docker and nothing already running.
-// DATABASE_URL points them at a database of your own instead, such as `pnpm db:up`'s.
-
 declare module 'vitest' {
   export interface ProvidedContext {
-    /** The migrated test database; tests read it with `inject('databaseUrl')`. */
     databaseUrl: string;
   }
 }

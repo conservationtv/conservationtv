@@ -85,7 +85,6 @@ function report(env: CiEnvironment, message: string, warning = false): void {
   if (env.stepSummary) appendFileSync(env.stepSummary, `- ${message}\n`);
 }
 
-/** Compare both the PR base and released history, so removing a snapshot cannot hide a published contract. */
 function warnCompatibility(
   project: ContractsProject,
   env: CiEnvironment,
@@ -96,9 +95,7 @@ function warnCompatibility(
   const baselines = [{ name: 'PR base', document: readBundleAt(project, base) }, ...readReleases(project)];
   const warnings = new Map<string, string>();
   for (const baseline of baselines) {
-    // Deduplicate historical changes while reporting retirement only against the PR base.
     for (const change of compatibilityChanges(baseline.document, current)) {
-      // Only newly removed contracts warn; an intentionally retired historical version should not warn on every PR.
       if (change.kind === 'removed' && baseline.name !== 'PR base') continue;
       warnings.set(
         `${change.operation}:${change.kind}`,
@@ -114,10 +111,6 @@ function warnCompatibility(
   if (!warnings.size) report(env, 'No changed or removed versioned contracts detected.');
 }
 
-/**
- * Drift is advisory on main; a release must pass both frozen-history and exact snapshot checks. The bundle must equal
- * the release's own snapshot, or, when the API did not change in it, the latest one before it.
- */
 function releaseGate(project: ContractsProject, env: CiEnvironment, current: ReleaseDocument): void {
   const tag = releaseName(env.releaseTag);
   checkSnapshotFiles(project);
@@ -161,12 +154,10 @@ export function ci(project: ContractsProject, modeArgument: string | undefined, 
   const base = env.baseRef;
   const comparisonBase = base && !/^0+$/.test(base) ? base : undefined;
   if (mode === 'snapshots') {
-    // Editing a file already frozen at the base revision is always an error, even during development.
     checkSnapshotFiles(project, comparisonBase);
     report(env, 'Existing snapshot files are unchanged.');
     return;
   }
-  // Development modes report advisory drift; release mode applies the hard readiness gate.
   const current = readCurrent(project);
   if (mode === 'pr') warnCompatibility(project, env, current, comparisonBase);
   if (mode === 'main') {

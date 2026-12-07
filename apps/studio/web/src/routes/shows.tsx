@@ -31,7 +31,6 @@ import type { RouteHandle } from '@/lib/page-prefetch';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Shows · conservation.tv studio' }];
 
-/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
 export const handle = {
   prefetch: ({ queryClient, params }) => {
     const { organisationId } = params;
@@ -39,10 +38,6 @@ export const handle = {
   }
 } satisfies RouteHandle<Route.ComponentProps['params']>;
 
-/**
- * The organisation's shows: what is on screen, each composed from its streams, with the outputs following it, which
- * send it out. Administrators make new ones.
- */
 const ShowsRoute: FC = () => {
   return (
     <Page>
@@ -69,7 +64,6 @@ const ShowsRoute: FC = () => {
       <Suspense fallback={<PageLoading />}>
         <ShowList />
       </Suspense>
-      {/* A dialog routed over the page: a new show, at `new`. */}
       <Outlet />
     </Page>
   );
@@ -77,7 +71,6 @@ const ShowsRoute: FC = () => {
 
 export default ShowsRoute;
 
-/** Every show, each opening its page: its name, and the outputs following it. */
 const ShowList: FC = () => {
   const organisationId = useOrganisationId();
   const { data: shows } = useSuspenseQuery(showListQueryOptions(organisationId));

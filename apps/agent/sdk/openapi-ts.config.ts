@@ -4,11 +4,6 @@ import { defineConfig, type UserConfig } from '@hey-api/openapi-ts';
 import { CURRENT, flatParams, nameByPath, readOperations, sdkClient } from '@conservationtv/versioned-api/codegen';
 import { minimumVersions } from './minimum-versions.js';
 
-// Generates this package's src/generated (the Client SDK, its types and Zod schemas) from the API's OpenAPI spec, and
-// src/versions/<operationId>-vN (the types and version-suffixed Params of each frozen contract that Client and the CLI
-// still need). Client holds each contract as a descriptor, so a contract's folder is only loaded for its Params. The
-// oldest versions kept are set in minimum-versions.ts. Run `pnpm generate` after changing a route, so the spec,
-// SDK and CLI stay in step.
 const spec = createRequire(import.meta.url).resolve('@conservationtv/agent-api/openapi.json');
 
 const operations = readOperations(spec, { minimumVersions });
@@ -16,8 +11,6 @@ const snapshots = Map.groupBy(
   operations.versioned.filter(operation => operation.source !== CURRENT),
   operation => operation.source
 );
-// Each contract job cleans its own folder; this drops the folders of contracts no longer needed, and re-exports the
-// Params of those that are. Version suffixes keep their names apart.
 const versions = new URL('./src/versions/', import.meta.url);
 rmSync(versions, { recursive: true, force: true });
 mkdirSync(versions);
@@ -30,7 +23,6 @@ writeFileSync(
 const zod = {
   name: 'zod',
   metadata: true,
-  // Match the Params exports: PascalCase, no `z` prefix, a `Schema` suffix.
   case: 'PascalCase',
   definitions: '{{name}}Schema',
   requests: {
@@ -56,7 +48,6 @@ export default defineConfig([
       sdkClient({ operations })
     ]
   },
-  // Only the operation version a contract defines, and the schemas they use. Its entry exports just their Params.
   ...[...snapshots].map(([source, defined]): UserConfig => ({
     input: { path: defined[0]!.document },
     output: { path: `./src/versions/${source}`, module: { extension: '.js' } },

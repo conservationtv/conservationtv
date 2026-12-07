@@ -62,7 +62,6 @@ export const reporterOpinions = withAccess(
       subjectId: text('subject_id').notNull(),
       reporterId: text('reporter_id').notNull(),
       health: text('health').$type<Health>().notNull(),
-      // Whether the subject was meant to be working, so judged: only an `active` one's health is a judgement.
       activity: text('activity').$type<Activity>().default('active').notNull(),
       state: jsonb('state').$type<OpinionState>().notNull(),
       observedAt: timestamp('observed_at').notNull(),
@@ -91,7 +90,6 @@ export const subjectStates = withAccess(
         .references(() => organisations.id, { onDelete: 'cascade' }),
       subjectId: text('subject_id').notNull(),
       health: text('health').$type<Health>().notNull(),
-      // The most active of its reporters' opinions: `idle` and `off` subjects aren't judged, and are never a problem.
       activity: text('activity').$type<Activity>().default('active').notNull(),
       state: jsonb('state').$type<SubjectHealthState>().notNull(),
       observedAt: timestamp('observed_at').notNull(),
@@ -126,11 +124,9 @@ export const subjectTransitions = withAccess(
         .primaryKey()
         .default(sql`uuidv7()`),
       subjectId: text('subject_id').notNull(),
-      /** When the reports it was derived from were observed. */
       at: timestamp('at').notNull(),
       health: text('health').$type<Health>().notNull(),
       activity: text('activity').$type<Activity>().notNull(),
-      /** Null for a subject's first state. */
       previousHealth: text('previous_health').$type<Health>(),
       previousActivity: text('previous_activity').$type<Activity>(),
       findings: jsonb('findings').$type<ReportedFinding[]>().notNull()

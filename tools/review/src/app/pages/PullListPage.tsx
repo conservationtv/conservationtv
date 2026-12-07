@@ -16,7 +16,6 @@ interface PullRowProps {
 const PullRow: FC<PullRowProps> = ({ pull, depth = 0 }) => (
   <li className="pull-row" style={{ paddingLeft: `calc(${depth} * 1.5rem + 0.75rem)` }}>
     {depth > 0 ? <span className="stack-elbow" aria-hidden /> : null}
-    {/* Level with the title's first line, however many lines it wraps to. */}
     <StateBadge state={pull.state} compact className="mt-[0.45em]" />
     <div className="pull-body">
       <Link to={`/pr/${pull.number}/files`} className="pull-title">

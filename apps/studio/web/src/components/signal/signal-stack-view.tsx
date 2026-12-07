@@ -47,19 +47,12 @@ import {
   type SubgroupView
 } from '@/components/signal/signal-topology';
 
-// The signal as a quiet stack, for a screen too narrow for the map: a tier each for channels, broadcasts and
-// sources, a row a thing. Its tiers are parts a page composes inside <SignalStackLayout>, each with the end of its
-// header holding whatever the page puts there (a way to add to it, say); <SignalStackView> is them composed with nothing
-// more. What its things do is the page's (useSignalThing).
-
-/** How far in a group's members sit, and a subgroup's further. */
 const MEMBER = 'min-h-9 border-t border-border/60 py-1.5 text-custom-12';
 
 interface ChannelProps {
   channel: SignalChannel;
 }
 
-/** A channel's row: a second line only when something's wrong, and its bars (or, cut off, a dot) at the end. */
 const StackChannel: FC<ChannelProps> = ({ channel }) => {
   const trouble = channelTrouble(channel);
   const thing = useSignalThing({ kind: 'channel', id: channel.id });
@@ -104,7 +97,6 @@ const StackBroadcast: FC<BroadcastProps> = ({ broadcast }) => {
         <Reveal when={trouble !== null}>
           <SignalListNote tone="destructive">{trouble}</SignalListNote>
         </Reveal>
-        {/* Picked, it says what it's wired to, since there are no wires here to show it. */}
         <Reveal when={focus.picked === broadcast.id && trouble === null}>
           <SignalListNote>
             To {channels} channel{channels === 1 ? '' : 's'} · from {sources} sources
@@ -121,13 +113,10 @@ const StackBroadcast: FC<BroadcastProps> = ({ broadcast }) => {
 
 interface SourceProps {
   source: SourceView;
-  /** What it is, to whatever's composed onto it: a camera, or an ingest. */
   kind: 'camera' | 'ingest';
-  /** How far in it sits: under its network, or further in under its subgroup. */
   className: string;
 }
 
-/** A camera or an ingest, as a row under its group's. */
 const StackSource: FC<SourceProps> = ({ source, kind, className }) => {
   const thing = useSignalThing({ kind, id: source.id });
   return (
@@ -211,8 +200,6 @@ const StackNetwork: FC<GroupProps> = ({ group }) => {
           </SignalGroupShut>
         </SignalListTrail>
       </SignalGroupTrigger>
-      {/* Shut, whatever has stopped is listed anyway, straight under the network, whichever subgroup it's in: those in
-          one, here, until they open into it; the network's own stay where they are (they're kept members). */}
       <SignalGroupShutContent>
         {group.subgroups
           .flatMap(subgroup => subgroup.stopped)
@@ -236,7 +223,6 @@ const StackNetwork: FC<GroupProps> = ({ group }) => {
   );
 };
 
-/** The ingests: no network's, so nothing to open or shut; always listed one by one. */
 const StackIngests: FC<GroupProps> = ({ group }) => {
   return (
     <SignalGroup id={group.id} open>
@@ -259,7 +245,6 @@ const StackIngests: FC<GroupProps> = ({ group }) => {
 };
 
 export interface SignalStackLayoutProps {
-  /** Its tiers, in order: channels, broadcasts, sources. */
   children: ReactNode;
 }
 
@@ -269,7 +254,6 @@ export const SignalStackLayout: FC<SignalStackLayoutProps> = ({ children }) => {
 };
 
 export interface SignalStackTierProps {
-  /** What goes at the end of the tier's header. */
   children?: ReactNode;
 }
 
@@ -311,7 +295,6 @@ export const SignalStackBroadcasts: FC<SignalStackTierProps> = ({ children }) =>
   );
 };
 
-/** The sources, by network, then the ingests. */
 export const SignalStackSources: FC<SignalStackTierProps> = ({ children }) => {
   const { groups } = useSignalTopology();
   return (
@@ -335,7 +318,6 @@ export const SignalStackSources: FC<SignalStackTierProps> = ({ children }) => {
   );
 };
 
-/** The stack with nothing more: its tiers as they are. */
 export const SignalStackView: FC = () => {
   return (
     <SignalStackLayout>

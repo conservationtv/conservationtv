@@ -15,7 +15,6 @@ export const ShowSpecSchema = z.object({ id: z.string(), url: z.url() });
 export type ShowSpec = z.output<typeof ShowSpecSchema>;
 
 export interface ShowStatus {
-  /** The show being followed, and how far OBS has caught up with it. */
   show: string | null;
   phase: TargetPhase | null;
 }
@@ -47,7 +46,6 @@ export class ShowRuntime {
     private readonly identity: DeviceIdentity
   ) {}
 
-  /** Follow the spec's show: the same target while it is the same show, another for another. */
   async execute(spec: ShowSpec): Promise<void> {
     if (this.following?.show.id === spec.id && this.following.show.url === spec.url) return;
     this.unfollow();

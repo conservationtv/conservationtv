@@ -20,28 +20,21 @@ export class GrantRefused extends Error {
   }
 }
 
-/** A grant that checked out: what it admits, for whom, and until when. */
 export interface Admitted {
   grant: CameraGrant;
   /** The endpoint ID of the device it was given to, which presented it. */
   holder: string;
-  /** Its own ID, by which one admitting a single command is told from a second use of itself. */
   id: string;
-  /** Epoch milliseconds. */
   expiresAt: number;
 }
 
-/** What a grant is checked against. */
 export interface GrantCheck {
-  /** Who signs grants: the studio API's URL. */
   issuer: string;
-  /** The agent's own identity, which they are signed as and issued for. */
   identity: DeviceIdentity;
   /** The endpoint ID of the peer presenting it. */
   peer: string;
 }
 
-/** The grant the token carries, checked: `GrantRefused` otherwise. */
 export async function verifyGrant(token: string | undefined, check: GrantCheck): Promise<Admitted> {
   if (token === undefined || token === '') throw new GrantRefused('none was presented');
   const { issuer, identity, peer } = check;

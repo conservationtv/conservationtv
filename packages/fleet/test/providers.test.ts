@@ -58,7 +58,6 @@ describe('provider firewall translation', () => {
     expect(ruleset).toContain('type filter hook input priority filter; policy drop;');
     expect(ruleset).toContain('ip saddr { 203.0.113.0/24 } tcp dport 2222 accept');
     expect(ruleset).toContain('include "/etc/fleet/firewall.d/*.nft"');
-    // Reloading replaces only the fleet's table, leaving Docker's alone.
     expect(ruleset).not.toContain('flush ruleset');
     expect(renderHostIngress([tcp(443), udp(443)])).toBe(
       'add rule inet fleet input tcp dport 443 accept\nadd rule inet fleet input udp dport 443 accept\n'

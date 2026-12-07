@@ -2,7 +2,6 @@
 // `[!CAUTION]`. remark-gfm leaves them as blockquotes; this marks each with its kind and takes the marker out, so it
 // is drawn as a callout (`.callout` in styles.css) rather than a quote with the marker in it.
 
-/** As much of a Markdown syntax tree (mdast) as this reads and writes. */
 interface MarkdownNode {
   type: string;
   value?: string;
@@ -26,14 +25,12 @@ const alertTitles = new Map([
   ['caution', 'Caution']
 ]);
 
-/** The text a blockquote opens with, where an alert's marker would be. */
 function openingText(node: MarkdownNode): MarkdownNode | undefined {
   const [paragraph] = node.children ?? [];
   const [text] = paragraph?.type === 'paragraph' ? (paragraph.children ?? []) : [];
   return text?.type === 'text' ? text : undefined;
 }
 
-/** The blockquote as an alert, when its first text is a marker. */
 function markAlert(node: MarkdownNode): void {
   const text = openingText(node);
   const match = (text?.value ?? '').match(ALERT);
@@ -65,7 +62,6 @@ function textOf(html: string): string {
   return html.replace(/<[^>]*>/g, '').trim();
 }
 
-/** A details element, with its summary first. */
 function detailsNode(summary: string, open: boolean, children: MarkdownNode[]): MarkdownNode {
   const summaryNode: MarkdownNode = {
     type: 'summary',
@@ -79,7 +75,6 @@ function detailsNode(summary: string, open: boolean, children: MarkdownNode[]): 
   };
 }
 
-/** A fold written on one line, `<details><summary>…</summary>…</details>`, whose inside is text. */
 function inlineDetails(html: string, open: boolean): MarkdownNode {
   const summary = html.match(SUMMARY)?.[1] ?? '';
   const inside = textOf(html.replace(OPENS, '').replace(SUMMARY, '').replace(CLOSES, ''));
@@ -87,11 +82,9 @@ function inlineDetails(html: string, open: boolean): MarkdownNode {
   return detailsNode(textOf(summary), open, body);
 }
 
-/** Where a `<details>` block opened at `start` closes, counting folds within it: the last sibling when it doesn't. */
 function closingIndex(nodes: readonly MarkdownNode[], start: number): number {
   let depth = 1;
   for (let index = start + 1; index < nodes.length; index++) {
-    // Nested folds open and close in pairs; the one that brings the count to nothing closes this one.
     const html = htmlOf(nodes[index]);
     if (OPENS.test(html) && !CLOSES.test(html)) depth++;
     if (/^<\/details>/i.test(html)) depth--;
@@ -100,15 +93,10 @@ function closingIndex(nodes: readonly MarkdownNode[], start: number): number {
   return nodes.length;
 }
 
-/** An HTML node's markup, trimmed; empty for any other node. */
 function htmlOf(node: MarkdownNode | undefined): string {
   return node?.type === 'html' ? (node.value ?? '').trim() : '';
 }
 
-/**
- * The fold opened at `index`: closed in the same node, or with its summary there or in the next node and closed
- * further on. Also where reading carries on after it.
- */
 function foldAt(nodes: readonly MarkdownNode[], index: number, open: boolean): [MarkdownNode, number] {
   const html = htmlOf(nodes[index]);
   if (CLOSES.test(html)) return [inlineDetails(html, open), index];
@@ -122,7 +110,6 @@ function foldAt(nodes: readonly MarkdownNode[], index: number, open: boolean): [
   return [detailsNode(textOf(summary ?? ''), open, foldDetails(inside)), end];
 }
 
-/** A list of sibling nodes with each `<details>` block among them gathered into a details element. */
 function foldDetails(nodes: readonly MarkdownNode[]): MarkdownNode[] {
   const folded: MarkdownNode[] = [];
   for (let index = 0; index < nodes.length; index++) {
@@ -140,7 +127,6 @@ function foldDetails(nodes: readonly MarkdownNode[]): MarkdownNode[] {
   return folded;
 }
 
-/** The remark plugin: run after remark-gfm. */
 export function remarkDetails() {
   return (tree: MarkdownNode) => {
     tree.children = foldDetails(tree.children ?? []);

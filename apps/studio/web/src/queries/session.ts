@@ -21,7 +21,6 @@ export const sessionQueryOptions = () =>
     staleTime: 60_000
   });
 
-/** The first key segments of queries that don't depend on who is signed in, kept when the session changes. */
 const accountIndependent = new Set<unknown>(['session', 'this-device', 'api']);
 
 /**
@@ -32,7 +31,6 @@ const accountIndependent = new Set<unknown>(['session', 'this-device', 'api']);
 export function useSessionChanged() {
   const queryClient = useQueryClient();
   return () => {
-    // Connections to agents were dialled as the last account's browser device.
     closeAgentSessions();
     queryClient.removeQueries({ predicate: query => !accountIndependent.has(query.queryKey[0]) });
     return queryClient.invalidateQueries({ queryKey: ['session'] });
@@ -55,7 +53,6 @@ export function useSendSignInCode() {
 }
 
 export interface CodeSignIn {
-  /** The account's email as the server spells it. */
   email: string;
   /** Whether to offer "Keep me logged in for longer" before moving on. */
   offerPasskey: boolean;
@@ -81,7 +78,6 @@ export function useSignInWithCode() {
 const AuthErrorBodySchema = z.object({ code: z.string().optional(), message: z.string().optional() });
 type AuthErrorBody = z.output<typeof AuthErrorBodySchema>;
 
-/** What verifying a passkey returns: the new session, which the session query then reads. */
 interface VerifiedPasskey {
   session: PasskeySession;
 }
@@ -148,7 +144,6 @@ export function useSignInWithPasskey() {
   });
 }
 
-/** Sign out. The account stays remembered on this browser, passkey or not, for one-tap sign-in next time. */
 export function useSignOut() {
   const sessionChanged = useSessionChanged();
   return useMutation({

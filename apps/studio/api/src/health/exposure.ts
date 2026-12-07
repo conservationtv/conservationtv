@@ -44,19 +44,15 @@ import type { Reading } from './metrics.ts';
 // A path nothing asked for isn't judged. An exposure of only such paths is `idle`; one whose camera is switched off is
 // `off`.
 
-/** Seconds of reports judged: as the other evaluators' (src/health/evaluators.ts). */
 const WINDOW = 120;
 
-/** The least share of the window something must be asked for to be judged: a reader that only just arrived isn't. */
 const MIN_DEMAND = 0.25;
 
 /** What the topology expects of an exposure. */
 export interface ExposureContext {
   /** Whether an exposure downstream is published from it: its path is read by a publisher for as long as it runs. */
   published: boolean;
-  /** The exposure it is published from, if it is. */
   upstreamExposureId: string | null;
-  /** Whether its stream's camera is switched off. */
   sourceOff: boolean;
   /** Whether its stream is pushed: it has no source device, so it is there only while someone publishes it. */
   pushed: boolean;
@@ -90,13 +86,11 @@ export async function exposureContext({ organisationId, entityId }: Subject): Pr
   };
 }
 
-/** One hop's findings, and whether anything asked for it: undefined when nothing was reported of it. */
 interface Part {
   demanded: boolean;
   findings: Finding[];
 }
 
-/** What a part is judged from: the reporter's metrics, what the topology expects, and the seconds back to judge. */
 interface Judged {
   metrics: EvaluationInput<ExposureContext>['metrics'];
   context: ExposureContext;
@@ -104,8 +98,6 @@ interface Judged {
 }
 
 export async function evaluateExposure(input: EvaluationInput<ExposureContext>): Promise<Verdict> {
-  // Off before anything else; then each hop that reported, judged only where something asked for it. With none
-  // reporting there is nothing to judge by, and with none asked for the exposure is idle.
   if (input.context.sourceOff) return inactive('off', 'source', 'Its camera is switched off');
   const judged: Judged = { metrics: input.metrics, context: input.context, window: windowOf(input, WINDOW) };
   const paths = await pathPart(judged);
@@ -118,33 +110,25 @@ export async function evaluateExposure(input: EvaluationInput<ExposureContext>):
   return verdictOf(demanded.flatMap(part => part.findings));
 }
 
-/** A share, clamped to what a share can be. */
 function share(value: number): number {
   return Math.min(1, Math.max(0, value));
 }
 
-/** The worse of two findings of one check; the first when neither is. */
 function worse(current: Finding | undefined, candidate: Finding): Finding {
   if (current === undefined) return candidate;
   return isWorse(candidate.health, current.health) ? candidate : current;
 }
 
-/** Each check's worst finding, of several series'. */
 function worstOfEach(findings: Finding[]): Finding[] {
   const worst = new Map<string, Finding>();
   for (const finding of findings) worst.set(finding.check, worse(worst.get(finding.check), finding));
   return [...worst.values()];
 }
 
-/**
- * Each series' reading of a metric, by the rendition an agent from before an exposure was one path names it by, or
- * none: the exposure's path.
- */
 function bySeries(readings: Reading[]): Map<string, Reading> {
   return new Map(readings.map(reading => [reading.dimensions.rendition ?? '', reading]));
 }
 
-/** What the reporter said of the exposure's paths over the window, each metric by series. */
 interface PathReadings {
   ready: Map<string, Reading>;
   read: Map<string, Reading>;
@@ -173,26 +157,18 @@ async function pathReadings({ metrics, window }: Judged): Promise<PathReadings> 
   };
 }
 
-/**
- * The share of the window a path was asked for. A pushed one's, while it was published to. All of it when a publisher
- * is planned to read it, whether or not the publisher is there; otherwise for as long as it was read. An agent that doesn't say is taken to be read while it
- * had readers, and one that says neither is judged as it always was.
- */
 function demandFor(series: string, readings: PathReadings, context: ExposureContext): number {
-  // A pushed path is asked for while it has a publisher, which is while it is ready.
   if (context.pushed) return share(readings.ready.get(series)?.summary.avg ?? 0);
   if (context.published) return 1;
   const asked = readings.read.get(series) ?? readings.readers.get(series);
   return asked === undefined ? 1 : share(asked.summary.avg);
 }
 
-/** A path's series, and the share of the window it was asked for. */
 interface Asked {
   series: string;
   demand: number;
 }
 
-/** One path's findings, for the share of the window it was asked for. */
 function pathFindings({ series, demand }: Asked, readings: PathReadings, { context, window }: Judged) {
   const findings: Finding[] = [];
   const ready = readings.ready.get(series);
@@ -201,17 +177,12 @@ function pathFindings({ series, demand }: Asked, readings: PathReadings, { conte
   if (received !== undefined) findings.push(ingestFinding(received, window));
   const erring = readings.errors.get(series);
   if (erring !== undefined) findings.push(errorsFinding(erring, window));
-  // A publisher reads all a path receives, so only what it receives says how much that should be.
   const sent = context.published ? readings.publisher.get(series) : undefined;
   const flowing = received !== undefined && received.summary.avg > 0;
   if (sent !== undefined && flowing) findings.push(publisherFinding(sent, received, window));
   return findings;
 }
 
-/**
- * The paths' findings: each check's worst, of the series asked for. Undefined when no path reported being ready or
- * not, as for an exposure this reporter only publishes.
- */
 async function pathPart(judged: Judged): Promise<Part | undefined> {
   const readings = await pathReadings(judged);
   if (readings.ready.size === 0) return undefined;
@@ -222,11 +193,9 @@ async function pathPart(judged: Judged): Promise<Part | undefined> {
   return { demanded: asked.length > 0, findings: worstOfEach(findings) };
 }
 
-/** Whether the path was ready for as much of the window as it was asked for. */
 function readyFinding(reading: Reading, demand: number, window: number): Finding {
   const value = share(reading.summary.avg / demand);
   const throughout = demand === 1;
-  // Starting up when a reader arrives takes a moment, which a path read throughout never has to.
   const degradedBelow = throughout ? 0.99 : 0.8;
   const health: Health = value < 0.5 ? 'unhealthy' : value < degradedBelow ? 'degraded' : 'healthy';
   const label = pathMetrics.ready.label;
@@ -237,7 +206,6 @@ function readyFinding(reading: Reading, demand: number, window: number): Finding
   return { check: pathMetrics.ready.name, health, summary, evidence: [evidenceOf(reading, value)] };
 }
 
-/** Whether the path received anything from its source. */
 function ingestFinding(reading: Reading, window: number): Finding {
   const metric = pathMetrics.ingestBitrate;
   const value = reading.summary.avg;
@@ -250,7 +218,6 @@ function ingestFinding(reading: Reading, window: number): Finding {
   };
 }
 
-/** Whether what the path received was damaged. */
 function errorsFinding(reading: Reading, window: number): Finding {
   const metric = pathMetrics.ingestFrameErrors;
   const value = reading.summary.avg;
@@ -263,7 +230,6 @@ function errorsFinding(reading: Reading, window: number): Finding {
   };
 }
 
-/** Whether the path's publisher read what it received: a publisher reads all of it, for as long as it runs. */
 function publisherFinding(sent: Reading, received: Reading, window: number): Finding {
   const value = sent.summary.avg / received.summary.avg;
   const health: Health = value < 0.5 ? 'unhealthy' : value < 0.9 ? 'degraded' : 'healthy';
@@ -276,7 +242,6 @@ function publisherFinding(sent: Reading, received: Reading, window: number): Fin
   };
 }
 
-/** Whether the relay had the exposure to give for the window: announced there, its catalog read back. */
 function announcedFinding(reading: Reading, window: number): Finding {
   const value = reading.summary.avg;
   const health: Health = value < 0.5 ? 'unhealthy' : value < 0.99 ? 'degraded' : 'healthy';
@@ -289,19 +254,12 @@ function announcedFinding(reading: Reading, window: number): Finding {
   };
 }
 
-/**
- * The relay's finding: whether it had the exposure to give, by the worst of its series. Undefined when nothing was
- * reported of the relay, as for an exposure that isn't published. An agent from before it said whether the relay has
- * it reports only what the relay carried, which says how much was watched, not whether it works: then there is
- * nothing to judge by.
- */
 async function relayPart({ metrics, window, context }: Judged): Promise<Part | undefined> {
   const [announced, carried] = await Promise.all([
     metrics.over(relayMetrics.announced, window),
     metrics.over(relayMetrics.ingestBitrate, window)
   ]);
   if (announced.length > 0) {
-    // A pushed stream's relay is asked for only while someone publishes it, as long as it was there for a while.
     const asked = context.pushed ? announced.filter(reading => reading.summary.avg >= MIN_DEMAND) : announced;
     const findings = asked.map(reading => announcedFinding(reading, window));
     return { demanded: asked.length > 0, findings: worstOfEach(findings) };

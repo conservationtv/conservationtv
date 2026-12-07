@@ -72,7 +72,6 @@ function summary(pull: PullListItem): PullSummary {
   };
 }
 
-/** The latest hundred pull requests, enough to find every open stack. */
 async function recentPulls(): Promise<PullSummary[]> {
   const github = useGitHub();
   const pulls = await github.api(
@@ -129,7 +128,6 @@ const runStates = new Map<string | null, CheckState>([
   ['stale', 'neutral']
 ]);
 
-/** Commit statuses (including `gh signoff`'s, under `signoff/`) and Actions check runs on the head commit. */
 async function checks(sha: string): Promise<Check[]> {
   const github = useGitHub();
   const [status, runs] = await Promise.all([
@@ -153,10 +151,6 @@ async function checks(sha: string): Promise<Check[]> {
   return [...statuses, ...actions];
 }
 
-/**
- * A submitted review, unless it only carries line comments: then it says nothing here, and its comments are shown on
- * their lines.
- */
 function reviewEntry(review: Reviews[number]): ConversationEntry[] {
   if (!review.submitted_at) return [];
   if (!review.body && review.state === 'COMMENTED') return [];
@@ -173,7 +167,6 @@ function reviewEntry(review: Reviews[number]): ConversationEntry[] {
   ];
 }
 
-/** The pull request's comments and submitted reviews with something to say, oldest first. */
 async function conversation(number: number): Promise<ConversationEntry[]> {
   const [comments, reviews] = await Promise.all([
     allPages(`issues/${number}/comments`, IssueCommentsSchema, 'live'),
@@ -240,7 +233,6 @@ async function threadStates(number: number): Promise<Map<number, ThreadState>> {
 async function threads(number: number): Promise<Thread[]> {
   const [comments, states] = await Promise.all([
     allPages(`pulls/${number}/comments`, ReviewCommentsSchema, 'live'),
-    // A thread still reads without its state: GraphQL is only what REST leaves out.
     threadStates(number).catch((error: Error) => {
       console.error(error);
       return new Map<number, ThreadState>();
@@ -248,8 +240,6 @@ async function threads(number: number): Promise<Thread[]> {
   ]);
   const byRoot = new Map<number, Thread>();
   for (const comment of comments.toSorted((a, b) => a.created_at.localeCompare(b.created_at))) {
-    // Oldest first, so each reply lands in the thread its first comment started; a thread takes its place, review and
-    // state from that first comment.
     const entry = {
       id: comment.id,
       author: comment.user,
@@ -308,7 +298,6 @@ export async function review(number: number): Promise<Review> {
     checks: checkList,
     conversation: talk,
     threads: threadList,
-    // The listing can lag this pull request's own state; this one is current.
     stack: stackOf(current, [current, ...pulls.filter(other => other.number !== number)]),
     contracts: await contractChanges(changed, mergeBaseSha, pull.head.sha)
   };

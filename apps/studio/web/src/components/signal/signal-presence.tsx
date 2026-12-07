@@ -5,21 +5,15 @@ import { cn } from '@conservationtv/ui/lib/utils';
 
 import { quick, spring } from '@/components/signal/signal-motion';
 
-// The few ways things come, go and change on the signal view, so the same few movements are used everywhere. Each is
-// still on first draw: it moves only when what it holds changes.
-
 type SwapMotion = Pick<MotionProps, 'initial' | 'animate' | 'exit' | 'transition'>;
 
 const swaps = {
-  /** Words: the old slips up and out as the new comes up from under. */
   slide: {
     initial: { opacity: 0, y: 5, filter: 'blur(3px)' },
-    // The old is nearly gone before the new arrives, so the two are never both legible.
     animate: { opacity: 1, y: 0, filter: 'blur(0px)', transition: { ...quick, delay: 0.07 } },
     exit: { opacity: 0, y: -5, filter: 'blur(3px)', transition: { duration: 0.11, ease: 'easeIn' } },
     transition: quick
   },
-  /** A health dot changing: it pops, so a change of state catches the eye once. */
   pop: {
     initial: { opacity: 0, scale: 0.3 },
     animate: { opacity: 1, scale: 1 },
@@ -55,7 +49,6 @@ export interface PresenceProps {
   children: ReactNode;
 }
 
-/** Something that comes and goes without moving what's around it: it fades and grows a touch. */
 export const Appear: FC<PresenceProps> = ({ when, className, children }) => {
   return (
     <AnimatePresence mode="popLayout" initial={false}>
@@ -80,7 +73,6 @@ export interface RevealProps extends PresenceProps {
   gap?: number;
 }
 
-/** Something that comes and goes in a stack, making room for itself: its height opens. */
 export const Reveal: FC<RevealProps> = ({ when, gap = 0, className, children }) => {
   return (
     <AnimatePresence initial={false}>
@@ -101,7 +93,6 @@ export const Reveal: FC<RevealProps> = ({ when, gap = 0, className, children }) 
   );
 };
 
-/** A small control that tucks in at a row's end, widening to make its own room. */
 export const Tuck: FC<PresenceProps> = ({ when, className, children }) => {
   return (
     <AnimatePresence initial={false}>
@@ -125,7 +116,6 @@ export interface CaretProps {
   open: boolean;
 }
 
-/** A group's caret: one arrow that turns, rather than two that swap. */
 export const Caret: FC<CaretProps> = ({ open }) => {
   return (
     <motion.span

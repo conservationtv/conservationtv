@@ -24,7 +24,6 @@ interface PullBylineProps {
   review: Review;
 }
 
-/** Who wants what merged where, and when: on the conversation, where there is room for it. */
 const PullByline: FC<PullBylineProps> = ({ review }) => {
   const { pull } = review;
   const commits = `${pull.commits} commit${pull.commits === 1 ? '' : 's'}`;
@@ -43,7 +42,6 @@ const PullByline: FC<PullBylineProps> = ({ review }) => {
   );
 };
 
-/** How much is behind a tab. */
 interface TabCountProps {
   children: ReactNode;
 }
@@ -54,10 +52,6 @@ const TabCount: FC<TabCountProps> = ({ children }) => (
   </Badge>
 );
 
-/**
- * The title on one line, then the tabs beside its stack and how much of the change there is to read: kept short so
- * the review below has the screen.
- */
 const PullHeader: FC<PullHeaderProps> = ({ review, tab }) => {
   const { pull } = review;
   const comments = review.conversation.length + review.threads.length;
@@ -74,7 +68,6 @@ const PullHeader: FC<PullHeaderProps> = ({ review, tab }) => {
         <a href={pull.url} className="muted github-link">
           GitHub ↗
         </a>
-        {/* Opens the pull request in T3 Code, to work on it there. */}
         <a href={`t3code://new?pr=${review.repository}/${pull.number}`} className="muted github-link">
           T3 ↗
         </a>
@@ -105,7 +98,6 @@ export type Tab = 'conversation' | 'guide' | 'files';
 interface PullPageProps {
   number: number;
   tab: Tab;
-  /** The page shown on the guide tab, or the topic shown on the files tab. */
   chapter: string | undefined;
 }
 
@@ -131,7 +123,6 @@ export const PullPage: FC<PullPageProps> = ({ number, tab, chapter }) => {
   return (
     <div className={tab === 'conversation' ? 'shell' : 'shell files-shell'}>
       <PullHeader review={data} tab={tab} />
-      {/* Keyed by number: folds and viewed files belong to one pull request, not the next one in its stack. */}
       {tab === 'files' ? <ReviewView key={number} review={data} chapter={chapter} /> : null}
       {tab === 'guide' ? <GuideView key={number} review={data} pageId={chapter} /> : null}
       {tab === 'conversation' ? <ConversationView review={data} /> : null}

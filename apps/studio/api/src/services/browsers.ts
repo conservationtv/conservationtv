@@ -3,10 +3,6 @@ import { browsers, session } from '../db/schema.ts';
 import { useDB } from '../db/transaction.ts';
 import { deleteDevice } from './devices.ts';
 
-// A browser device is one auth session's identity in one organisation, for iroh connections through a relay, created
-// beside its device (src/services/devices.ts). The web app gets it with its private key, so this is trusted code:
-// request sessions can neither read private keys nor create devices unless they administer the organisation.
-
 /** The longest device name; a browser is named after its session's user agent. */
 const MAX_NAME_LENGTH = 120;
 
@@ -50,7 +46,6 @@ export async function sessionBrowserName(sessionId: string) {
   return userAgent === '' ? 'Browser' : userAgent.slice(0, MAX_NAME_LENGTH);
 }
 
-/** Make the device the session's browser in the organisation. */
 export async function createBrowser(organisationId: string, browserId: string, payload: NewBrowser) {
   const db = useDB({ trusted: true });
   await db
@@ -58,7 +53,6 @@ export async function createBrowser(organisationId: string, browserId: string, p
     .values({ id: browserId, organisationId, userId: payload.userId, sessionId: payload.sessionId });
 }
 
-/** Delete the browsers matching `where`, with their devices and their devices' grants. */
 async function deleteBrowsersWhere(where: SQL | undefined) {
   const db = useDB({ trusted: true });
   const gone = await db

@@ -29,11 +29,6 @@ import { useCreateGateway } from '@/queries/gateways';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Add a Cloudflare MoQ relay · conservation.tv studio' }];
 
-/**
- * Adding a Cloudflare MoQ relay, as a dialog over the gateways page at `gateways/new/cloudflare-moq`, closing back to
- * the list once it is made. Everything but its name is copied from the relay's page in Cloudflare, and kept secret:
- * never shown again.
- */
 const GatewayNewCloudflareMoqRoute: FC = () => {
   const organisationId = useOrganisationId();
   const create = useCreateGateway(organisationId);

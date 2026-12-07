@@ -11,14 +11,12 @@ export interface OtpFieldProps {
   groups: number[];
   /** Which characters a slot accepts, e.g. input-otp's `REGEXP_ONLY_DIGITS`. */
   pattern: string;
-  /** Normalise typed and pasted text, e.g. to upper case. */
   transform?: (value: string) => string;
   /** Called once every slot is filled, e.g. to submit. */
   onComplete?: () => void;
   autoFocus?: boolean;
 }
 
-/** A TanStack Form field rendered as shadcn's OTP input inside a Field; errors show once touched or submitted. */
 export const OtpField: FC<OtpFieldProps> = ({
   field,
   label,

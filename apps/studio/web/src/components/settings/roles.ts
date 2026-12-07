@@ -1,34 +1,21 @@
 import type { Member } from '@conservationtv/studio-sdk';
 
-// The roles held in an organisation, as its grants name them, and what each lets its holder do. They mirror the API's
-// own definitions (apps/studio/api/src/db/roles.ts), which the member list carries only as `{ id, label }`.
-
-/** A member, as the organisation's directory lists them. */
 export type ListedMember = Member['members'][number];
 
-/** A role as the member list carries it. */
 export type HeldRole = ListedMember['roles'][number];
 
-/** Every member holds it. */
 export const MEMBER_ROLE = '@shared/organisationMember';
 
-/** The role that lets its holders change the organisation, granted by hand. */
 export const ADMINISTRATOR_ROLE = '@shared/organisationAdmin';
 
-/**
- * The role that lets its holders go live, and read and replace stream keys: granted by hand, and part of being an
- * administrator, which the roles a member is listed with don't spell out.
- */
 export const PUBLISHER_ROLE = '@shared/streamPublisher';
 
-/** A role and what it lets its holder do. */
 export interface RoleDefinition {
   id: string;
   label: string;
   description: string;
 }
 
-/** The roles people hold in an organisation. */
 export const PERSON_ROLES: readonly RoleDefinition[] = [
   {
     id: MEMBER_ROLE,

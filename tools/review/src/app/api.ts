@@ -24,7 +24,6 @@ import { DeploysSchema } from '../shared/deploys.ts';
 import { OperationDocsSchema } from '@conservationtv/runner/operation-docs';
 import { ApiErrorSchema, PullListSchema, ReviewSchema } from '../shared/review.ts';
 
-/** The API's own explanation of a failure, else its status. */
 async function failure(response: Response): Promise<Error> {
   const body = await response.json().catch(() => null);
   return new Error(ApiErrorSchema.safeParse(body).data?.error ?? `The API answered ${response.status}.`);
@@ -36,14 +35,12 @@ async function load<T extends z.ZodType>(path: string, schema: T, headers?: Head
   return schema.parse(await response.json());
 }
 
-/** Who is signed in, if anyone, and whether signing in is set up at all. */
 export const sessionQuery = queryOptions({
   queryKey: ['session'] as const,
   queryFn: () => load('/api/auth/session', SessionSchema),
   staleTime: Infinity
 });
 
-/** What a change sends: nothing, for signing out. */
 type ActionBody =
   | MergeRequest
   | CommentRequest
@@ -75,10 +72,8 @@ export const pullQueries = {
     queryOptions({
       queryKey: ['pulls', number] as const,
       queryFn: () => load(`/api/pulls/${number}`, ReviewSchema),
-      // Checks, comments and mergeability move while the page is open.
       refetchInterval: 60_000
     }),
-  /** One operation as documentation, both sides of it: fetched when its page is opened. */
   operation: (number: number, document: string, operation: string) =>
     queryOptions({
       queryKey: ['pulls', number, 'operations', document, operation] as const,
@@ -111,7 +106,6 @@ export const callsQuery = (sha: string) =>
     staleTime: Infinity
   });
 
-/** A file of the guide report at a commit (tools/runner), or null when none was uploaded. */
 async function guideFile<T extends z.ZodType>(sha: string, file: string, schema: T): Promise<z.output<T> | null> {
   const response = await fetch(`/api/results/${sha}/${GUIDE_REPORT}/${file}`);
   if (response.status === 404) return null;
@@ -127,12 +121,10 @@ export const guideQuery = (sha: string) =>
     staleTime: Infinity
   });
 
-/** A file the guide report uploaded beside it at a commit, such as a screen's shot, by its path in the report. */
 export function guideFileUrl(sha: string, file: string): string {
   return `/api/results/${sha}/${GUIDE_REPORT}/${file.split('/').map(encodeURIComponent).join('/')}`;
 }
 
-/** What an agent wrote about the guide at a commit; null when none was asked to. */
 export const notesQuery = (sha: string) =>
   queryOptions({
     queryKey: ['results', sha, GUIDE_REPORT, 'notes'] as const,
@@ -140,7 +132,6 @@ export const notesQuery = (sha: string) =>
     staleTime: Infinity
   });
 
-/** Where a merged pull request went, and how each traced service did around it. */
 export const deploysQuery = (number: number) =>
   queryOptions({
     queryKey: ['pulls', number, 'deploys'] as const,
@@ -161,12 +152,10 @@ export const scenariosQuery = (sha: string) =>
     staleTime: Infinity
   });
 
-/** An image of the scenarios report at a commit, by its path in the report. */
 export function scenarioFile(sha: string, file: string): string {
   return `/api/results/${sha}/${SCENARIOS_REPORT}/${file.split('/').map(encodeURIComponent).join('/')}`;
 }
 
-/** A run's log, as uploaded. */
 export const logQuery = (sha: string, signoff: string) =>
   queryOptions({
     queryKey: ['results', sha, signoff, 'log'] as const,
@@ -177,7 +166,6 @@ export const logQuery = (sha: string, signoff: string) =>
     }
   });
 
-/** A file as committed. Commits never change, so a file is fetched once. */
 export async function rawFile(sha: string, path: string): Promise<string> {
   const response = await fetch(`/api/raw/${sha}/${path.split('/').map(encodeURIComponent).join('/')}`);
   if (!response.ok) throw new Error(`Could not read ${path} at ${sha.slice(0, 7)}.`);

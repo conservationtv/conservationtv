@@ -1,26 +1,15 @@
 import type { NameStyle } from './names.ts';
 import type { Range } from './rng.ts';
 
-// What a world is generated from: a seed and a handful of knobs. A scenario is a spec; the same spec always makes the
-// same world, ID for ID.
-
 /** Chances (0–1) of each part of the topology being left half set up, as a real organisation's often is. */
 export interface Gaps {
-  /** A camera switched off, so it and its streams' deliveries are `off`. */
   cameraDisabled: number;
-  /** A camera locked against control. */
   cameraLocked: number;
-  /** A stream with no source camera. */
   streamWithoutSource: number;
-  /** A network with no active agent, so nothing on it delivers or probes. */
   networkWithoutActiveAgent: number;
-  /** An output with no agent running it. */
   outputWithoutDevice: number;
-  /** A show left at no slots, as one never composed was: it places nothing but a takeover. */
   showUncomposed: number;
-  /** A forward switched off. */
   forwardDisabled: number;
-  /** A gateway whose certificate couldn't be issued. */
   gatewayTlsError: number;
 }
 
@@ -28,15 +17,10 @@ export interface Gaps {
 export interface Outages {
   /** An agent stops reporting: it and everything it reports about go stale. */
   agent: number;
-  /** A camera stops answering: its deliveries stop with it. */
   camera: number;
-  /** A network's gateway stops serving: what it delivers isn't ready. */
   gateway: number;
-  /** An output's programme fails: OBS is on its offline segment. */
   program: number;
-  /** A forward stops getting through to its channel. */
   forward: number;
-  /** A channel's platform says it is offline. */
   channel: number;
 }
 
@@ -51,44 +35,27 @@ export interface HealthSpec {
   outages: Outages;
   /** Exactly this many root causes of each kind, beside any the chances pick: for scenarios about one failure. */
   incidents: Partial<Record<OutageKind, number>>;
-  /** The chance of anything judged being degraded, on its own. */
   degraded: number;
-  /** The chance of anything judged going quiet on its own. */
   stale: number;
-  /** The chance of anything having no state at all yet. */
   unreported: number;
 }
 
-/** A fault the mock API injects into one operation's responses, for loading and error states. */
 export interface Fault {
-  /** Answer with this status and an error body instead. */
   status?: number;
-  /** Answer after this many milliseconds. */
   delayMs?: number;
-  /** Never answer. */
   hang?: boolean;
 }
 
-/**
- * What goes on in the organisation's shows and who goes live in it: each a chance per thing it is about. All none in
- * the base spec, so an ordinary world is an organisation not using them yet.
- */
 export interface Operating {
-  /** A stream given a short code, as chat names it (`!swap OTT FOX`). */
   streamCodes: number;
   /** A camera's stream delivered only through its site's own gateway, never to conservation.tv: no browser plays it. */
   siteOnlyStreams: number;
   /** A member who isn't an administrator let publish (`streamPublisher`). Administrators always may. */
   publishers: number;
-  /** Someone who may publish having gone live from a phone or a computer before, so having their own stream. */
   personalStreams: number;
-  /** A pushed stream (shared or personal) being published to right now. */
   pushedLive: number;
-  /** A show with a stream armed to take over. */
   takeoverArmed: number;
-  /** An armed takeover on air. */
   takeoverLive: number;
-  /** An output reading every stream from one gateway (`inputGatewayId`) rather than choosing per stream. */
   outputInputGateways: number;
 }
 
@@ -105,9 +72,7 @@ export interface WorldSpec {
   networks: number;
   agentsPerNetwork: Range;
   camerasPerNetwork: Range;
-  /** Streams of each camera, beyond which some streams have no source at all (`gaps.streamWithoutSource`). */
   streamsPerCamera: Range;
-  /** The organisation's own MediaMTX gateways on each network, beside the built-in conservation.tv relay. */
   gatewaysPerNetwork: Range;
   presetsPerCamera: Range;
   /**
@@ -118,7 +83,6 @@ export interface WorldSpec {
   shows: number;
   /** Each show's slot count (0–6). Null for as many as the cameras it was set up with (1–4), its lineup's first. */
   slotsPerShow: Range | null;
-  /** The organisation's shared pushed streams: no camera feeds them, someone publishes to them (OBS, a phone). */
   pushedStreams: number;
   outputs: number;
   /**
@@ -129,11 +93,8 @@ export interface WorldSpec {
   externalOutputs: number;
   channels: number;
   chatCommands: number;
-  /** Members beside the signed-in account. */
   members: number;
-  /** The organisation's pending invitations. */
   invitations: number;
-  /** Invitations waiting for the signed-in account, to other organisations. */
   myInvitations: number;
   gaps: Gaps;
   operating: Operating;
@@ -172,7 +133,6 @@ export const NOT_OPERATING: Operating = {
   outputInputGateways: 0
 };
 
-/** A small, healthy, fully set-up sanctuary: what a scenario changes. */
 export const BASE_SPEC: WorldSpec = {
   seed: 'base',
   viewer: 'admin',

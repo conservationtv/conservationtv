@@ -39,7 +39,6 @@ import {
 import { exposureSubject } from '@conservationtv/reports';
 import type { JSONValue } from 'hono/utils/types';
 
-/** The standard chat commands as an organisation has them when it hasn't changed them. */
 const STANDARD_LISTED: StandardListV1Output['commands'] = STANDARD_COMMANDS.map(command => ({
   ...command,
   aliases: [...command.aliases],
@@ -47,10 +46,6 @@ const STANDARD_LISTED: StandardListV1Output['commands'] = STANDARD_COMMANDS.map(
   changedAt: null
 }));
 
-// The API's own status rule, so the status the UI shows is the one the API would work out from these states. It is
-// pure (it reads only the lists it is given), and imported from the API's source because the API doesn't export it;
-// as are a show's lineup and takeover mix (src/shows/resolve.ts), and how the versions from before renditions were
-// removed say a stream (src/topology/renditions.ts).
 import { organisationStatus } from '../../../api/src/health/status.ts';
 import { addableStreams, lineupEntries, takeoverMix } from '../../../api/src/shows/resolve.ts';
 import { withStreamRenditions } from '../../../api/src/topology/renditions.ts';
@@ -59,10 +54,6 @@ import { queryMetrics } from '../world/metrics.ts';
 import { focusOrganisation, type World } from '../world/model.ts';
 import { deliveryProposalOf, plannedStatusOf, planOf, planRules, proposalOf, publishingOf } from '../world/plan.ts';
 import { placedStreamsOf, showFactsOf, unreachableOf, type ShowSources } from '../world/shows.ts';
-
-// Each operation the mock API answers, as a selection from the world: `<operation ID>@<version>` to what the API's
-// handler would return. The return types are the generated SDK's, so a projection that falls behind the contract fails
-// typecheck; the server also checks every response against the contract's schema as it sends it (src/api/contract.ts).
 
 /** A failure, answered with the API's error body. */
 export class ApiError {
@@ -78,7 +69,6 @@ export interface Call {
   /** The path's parameters, by the names the contract gives them. */
   params: Record<string, string>;
   query: URLSearchParams;
-  /** The request's JSON body, unparsed: a projection that reads it parses it. */
   body: JSONValue | undefined;
 }
 
@@ -119,10 +109,8 @@ export type ProjectedResponse =
 
 export type Projection = (call: Call) => ProjectedResponse;
 
-/** A metrics query's body, as the contract has it: its parameters but the organisation, which is in the path. */
 const MetricQueryBodySchema = MetricQueryV1ParamsSchema.omit({ id: true });
 
-/** A stream proposal's body, as the contract has it: its parameters but the organisation, which is in the path. */
 const StreamAskBodySchema = PlanProposeV1ParamsSchema.omit({ id: true });
 
 /** A delivery proposal's body, likewise. */
@@ -130,7 +118,6 @@ const DeliveryAskBodySchema = DeliveryProposeV1ParamsSchema.omit({ id: true });
 
 const notFound = (what: string) => new ApiError(404, 'not_found', `No ${what} by that ID`);
 
-/** Live connections (relays, agents over iroh, camera control) aren't simulated: they fail as an unreachable relay would. */
 const unsimulated = (): never => {
   throw new ApiError(503, 'unavailable', 'Live connections are not simulated in scenarios');
 };
@@ -178,7 +165,6 @@ function scope(call: Call): World {
   throw notFound('organisation');
 }
 
-/** What the world's shows are resolved from: its organisation's lists and states. */
 function sourcesOf(world: World): ShowSources {
   return { ...world, organisationId: focusOrganisation(world)?.id ?? '' };
 }
@@ -211,7 +197,6 @@ function liveFrom(gatewayId: string, state: World['states'][number] | undefined)
   return fresh && state?.activity === 'active' && state.health !== 'unhealthy';
 }
 
-/** Which of the organisation's deliveries are live now, oldest first, each as its gateway says (`liveFrom`). */
 export function liveOf(world: World): LiveListV1Output {
   const states = new Map(world.states.map(state => [state.subjectId, state]));
   const checkedAt = new Date(new Date(world.now).getTime() - 2_000).toISOString();
@@ -227,10 +212,6 @@ export function liveOf(world: World): LiveListV1Output {
   return { exposures: exposures.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) };
 }
 
-/**
- * A show as `organisations.shows.get` v2 reads it: its row, its lineup, how it mixes its takeover, and which of the
- * streams it needs each output following it with an agent cannot reach.
- */
 function showOf(world: World, showId: string): ShowGetV2Output {
   const show = world.shows.find(candidate => candidate.id === showId);
   if (!show) throw notFound('show');
@@ -245,11 +226,6 @@ function showOf(world: World, showId: string): ShowGetV2Output {
   return { ...show, lineup, addable: addableStreams(facts), takeoverMix: takeoverMix(facts), unreachable };
 }
 
-/**
- * The topology, as its version from before shows had state says it: streams without codes, each delivery offering
- * the one rendition, outputs without an input gateway, and each show's `placed`, every delivery of each stream its
- * state places, in its order.
- */
 function topologyOf(world: World): TopologyGetV2Output {
   const sources = sourcesOf(world);
   const deliveries = (streamId: string) =>
@@ -263,7 +239,6 @@ function topologyOf(world: World): TopologyGetV2Output {
       placed: placedStreamsOf(sources, show).flatMap(deliveries)
     })),
     networks: world.networks,
-    // The topology's devices don't say which member a browser belongs to.
     devices: world.devices.map(({ id, kind, name, networkId, publicKey, publicId, createdAt }) => ({
       id,
       kind,
@@ -281,7 +256,6 @@ function topologyOf(world: World): TopologyGetV2Output {
   };
 }
 
-/** The projections, by `<operation ID>@<version>`. */
 export const PROJECTIONS = new Map(
   Object.entries({
     'account.get@1': ({ world }): AccountGetV1Output => ({
@@ -331,7 +305,6 @@ export const PROJECTIONS = new Map(
     },
     'organisations.gateways.listEndpoints@1': (call): GatewayListEndpointsV1Output => {
       const world = scope(call);
-      // The built-in gateway is always there; any other must be the organisation's.
       const gatewayId = call.params.gatewayId ?? '';
       if (gatewayId !== BUILTIN_GATEWAY_ID && !world.gateways.some(gateway => gateway.id === gatewayId))
         throw notFound('gateway');
@@ -356,7 +329,6 @@ export const PROJECTIONS = new Map(
     },
     'organisations.channels.list@1': (call): ChannelListV1Output => ({ channels: scope(call).channels }),
     'organisations.chatCommands.list@2': (call): ChatCommandListV2Output => ({ commands: scope(call).chatCommands }),
-    // Every organisation has the standard commands; these worlds leave them as they come.
     'organisations.chatCommands.standard.list@1': (): StandardListV1Output => ({ commands: STANDARD_LISTED }),
     'organisations.subjects.states.list@2': (call): StateListV2Output => {
       const kind = call.query.get('kind');

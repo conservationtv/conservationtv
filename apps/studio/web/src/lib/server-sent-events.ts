@@ -1,13 +1,11 @@
 // Reading a `text/event-stream` body by hand. The browser's `EventSource` only opens URLs it can fetch itself, and an
 // agent is reached over iroh (src/lib/agent-connection.ts), so the frames are parsed here from the response's body.
 
-/** One event of a stream: what it is called (`message` when the stream doesn't say), and its data lines joined. */
 export interface ServerSentEvent {
   event: string;
   data: string;
 }
 
-/** The event a frame's lines make. A frame of comments alone, which servers send to keep a stream open, makes none. */
 function eventOf(frame: string): ServerSentEvent | undefined {
   let event = 'message';
   const data: string[] = [];
@@ -34,7 +32,6 @@ export async function* serverSentEvents(
   const decoder = new TextDecoder();
   let pending = '';
   try {
-    // Read until the stream ends or is cancelled, giving out each event as its frame completes.
     while (!signal.aborted) {
       // Each chunk is added to what is left of the last, and every whole frame in it is given out: frames end at a
       // blank line, so whatever follows the last blank line waits for the next chunk. Lines may end CR LF, and a

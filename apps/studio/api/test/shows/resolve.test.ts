@@ -20,17 +20,14 @@ import {
   type StreamFact
 } from '../../src/shows/resolve.ts';
 
-/** A camera's stream, delivered by conservation.tv unless told otherwise. */
 function cameraStream(id: string, exposures = [{ id: `${id}-exposure`, gatewayId: 'conservationtv' }]): StreamFact {
   return { id, name: id, code: null, sourceDeviceId: `${id}-camera`, exposures };
 }
 
-/** A member of the show at a rank, with a standard channel. */
 function member(streamId: string, rank: number | null, audioStreamId: string | null = null): MemberFact {
   return { streamId, rank, volumeDb: 0, muted: false, syncOffsetMs: 0, audioStreamId };
 }
 
-/** A show of two slots over three enabled cameras, ranked a, b, c, with nothing armed. */
 function facts(overrides: Partial<ShowFacts> = {}): ShowFacts {
   const streams = ['a', 'b', 'c'].map(id => cameraStream(id));
   return {
@@ -168,7 +165,6 @@ describe('show.use', () => {
   });
 });
 
-/** A pushed stream (a phone going live), with one delivery at conservation.tv. */
 function phoneStream(id = 'phone'): StreamFact {
   return {
     id,
@@ -179,7 +175,6 @@ function phoneStream(id = 'phone'): StreamFact {
   };
 }
 
-/** The state of a stream's delivery as health has it: `active` while someone publishes it. */
 function deliveryState(streamId: string, activity: 'active' | 'idle', freshness: 'fresh' | 'stale' = 'fresh') {
   return {
     subjectId: exposureSubject(`${streamId}-exposure`),
@@ -191,7 +186,6 @@ function deliveryState(streamId: string, activity: 'active' | 'idle', freshness:
   };
 }
 
-/** Six slots over the three cameras, and a phone being published. */
 function liveFacts(overrides: Partial<ShowFacts> = {}): ShowFacts {
   const base = facts();
   return facts({
@@ -286,10 +280,8 @@ describe('resolving a show', () => {
     });
     const state = resolveShow(live);
     expect(state.takeover).toMatchObject({ streamId: 'phone', live: true });
-    // The grid's cameras are still resolved, but a live takeover places none of them.
     expect(state.cameras.map(camera => camera.streamId)).toEqual(['a', 'b']);
     expect(placedStreams(state).sort()).toEqual(['c', 'phone']);
-    // Ending the takeover brings the grid straight back, so its cameras are needed all along.
     expect(neededStreams(live).sort()).toEqual(['a', 'b', 'c', 'phone']);
   });
 

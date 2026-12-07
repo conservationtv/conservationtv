@@ -29,7 +29,6 @@ export const PlannedLeg: FC<PlannedLegProps> = ({ deliveryId }) => {
     ]
   });
   const gateways = new Map(planQuery.data.gateways.map(gateway => [gateway.id, gateway.name]));
-  // A delivery another is copied from is named for the gateway it is at.
   const deliveries = streamsQuery.data.flatMap(stream =>
     stream.exposures.map(exposure => [exposure.id, gateways.get(exposure.gatewayId) ?? 'another gateway'] as const)
   );

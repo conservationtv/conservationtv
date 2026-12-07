@@ -9,12 +9,10 @@ import { type StartedRelay, startIrohRelay } from './support/relays.ts';
 // A real iroh endpoint homes on the relay container. The relay asks gatekeeper about it on connect; the endpoint comes
 // online only if gatekeeper holds an active lease for its endpoint ID, and keeps retrying (and failing) otherwise.
 
-/** How long a refused endpoint is given to (not) come online; admitted ones connect in well under a second. */
 const REFUSAL_WINDOW_MS = 5_000;
 
 const gatekeeper: GatekeeperServer = await startGatekeeper();
 const relay: StartedRelay = await startIrohRelay(gatekeeper, RELAY_TOKEN);
-/** A relay configured with the wrong bearer token, as a misconfigured or impersonating relay would be. */
 const impostor: StartedRelay = await startIrohRelay(gatekeeper, 'not-the-relay-token');
 const endpoints: Endpoint[] = [];
 
@@ -36,7 +34,6 @@ const endpointIdOf = (secret: SecretKey) => Buffer.from(secret.public().toBytes(
 
 const lease = (secret: SecretKey): Promise<Grant> => gatekeeper.exchange(exampleGrant(endpointIdOf(secret)));
 
-/** Bind an endpoint with `secret` whose only relay is `relayUrl`, without n0 discovery or relays. */
 async function bindEndpoint(secret: SecretKey, relayUrl = relay.url): Promise<Endpoint> {
   const builder = Endpoint.builder();
   presetMinimal(builder);

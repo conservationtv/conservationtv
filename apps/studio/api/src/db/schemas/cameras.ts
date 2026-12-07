@@ -48,7 +48,6 @@ export const cameras = withAccess(
     t => [
       unique('camera_organisation_id').on(t.organisationId, t.id),
       check('camera_state', sql.raw(`state in (${CAMERA_STATES.map(state => `'${state}'`).join(', ')})`)),
-      // The camera is its device, which is a camera and nothing else.
       foreignKey({
         name: 'camera_device_fk',
         columns: [t.organisationId, t.id, t.kind],
@@ -83,21 +82,15 @@ export const cameraPresets = withAccess(
       cameraId: uuid('camera_id').notNull(),
       name: text('name').notNull(),
       position: jsonb('position').$type<CameraPosition>().notNull(),
-      /**
-       * Which picture of the position is kept for it, if any: a token naming the object in the studio's media
-       * (src/services/cameras.ts), new each time the picture is replaced, so its address never serves a stale one.
-       */
       thumbnail: text('thumbnail'),
       createdAt: timestamp('created_at').defaultNow().notNull()
     },
     t => [
-      // The camera's, in its organisation, and gone with it.
       foreignKey({
         name: 'camera_preset_camera_fk',
         columns: [t.organisationId, t.cameraId],
         foreignColumns: [cameras.organisationId, cameras.id]
       }).onDelete('cascade'),
-      // One of each name per camera, whatever its case.
       uniqueIndex('camera_preset_camera_name').on(t.cameraId, sql`lower(${t.name})`),
       index('camera_preset_organisation_idx').on(t.organisationId)
     ]

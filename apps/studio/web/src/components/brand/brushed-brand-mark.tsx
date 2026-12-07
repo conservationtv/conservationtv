@@ -1,27 +1,14 @@
 import { useId, type FC } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 
-/** When the first brush lands, in seconds: just after the card it sits above starts to rise. */
 const FIRST_STROKE_DELAY = 0.15;
-/** How long each brush takes to cross its wave, in seconds. */
 const STROKE_DURATION = 0.6;
-/** Seconds between one wave's brush landing and the next's, unless BrushedBrandMark is given another. */
 const DEFAULT_STAGGER = 0.225;
 
 export interface BrushedBrandMarkProps {
-  /** Seconds between one wave's brush landing and the next's. */
   stagger?: number;
 }
 
-/**
- * The conservation.tv mark, painted on: its three waves are brushed in left to right, one after another, then the
- * gradient sways as BrandMark's does. Each wave is masked by a thick, rough-edged stroke along its centreline that
- * draws itself on, so the shape appears behind a ragged leading edge, like paint off a brush. Already painted, and
- * still, for anyone who prefers reduced motion. Decorative: the wordmark beside it names the brand.
- *
- * The centrelines and widths were sampled from src/assets/logo.svg's outlines (the midpoint and half-thickness across
- * each wave), with a short lead-in and lift-off beyond the tips so the brush lands and leaves off the shape.
- */
 export const BrushedBrandMark: FC<BrushedBrandMarkProps> = ({ stagger = DEFAULT_STAGGER }) => {
   const id = useId();
   const still = useReducedMotion() ?? false;
@@ -30,8 +17,6 @@ export const BrushedBrandMark: FC<BrushedBrandMarkProps> = ({ stagger = DEFAULT_
   return (
     <svg aria-hidden viewBox="0 0 121 42" className="h-12 w-auto overflow-visible">
       <defs>
-        {/* The logo's gradient, 30% wider than the mark and drifting from one end to the other and back, as in
-            brand-mark.css; held at centre when still. */}
         <motion.linearGradient
           id={`${id}-fill`}
           gradientUnits="userSpaceOnUse"
@@ -85,20 +70,15 @@ export const BrushedBrandMark: FC<BrushedBrandMarkProps> = ({ stagger = DEFAULT_
 };
 
 interface BrushStrokeProps {
-  /** The wave's outline. */
   wave: string;
-  /** The brush's path along the wave, from where it lands to where it lifts off. */
   spine: string;
-  /** The brush's width: enough to cover the wave at its thickest, bristles and all. */
   width: number;
-  /** When the brush lands, in seconds. */
   delay: number;
   fill: string;
   bristles: string;
   still: boolean;
 }
 
-/** One wave, revealed by a brush drawn along it: quick off the mark, slowing as it lifts, like a real stroke. */
 const BrushStroke: FC<BrushStrokeProps> = ({ wave, spine, width, delay, fill, bristles, still }) => {
   const id = useId();
   return (
@@ -112,7 +92,6 @@ const BrushStroke: FC<BrushStrokeProps> = ({ wave, spine, width, delay, fill, br
           strokeLinecap="round"
           strokeLinejoin="round"
           filter={bristles}
-          // Hidden until the brush lands, or its round cap would sit at the start as a dot.
           initial={still ? false : { pathLength: 0, opacity: 0 }}
           animate={{ pathLength: 1, opacity: 1 }}
           transition={{

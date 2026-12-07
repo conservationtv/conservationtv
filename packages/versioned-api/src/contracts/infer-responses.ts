@@ -1,5 +1,3 @@
-// Fills in the spec's responses from the routes' inferred types: the same types a Hono RPC client sees. Routes only
-// describe their responses; what a handler passes to `c.json` is the source of truth for the body.
 import { STATUS_CODES } from 'node:http';
 import type { generateSpecs } from 'hono-openapi';
 import pluralize from 'pluralize';
@@ -7,7 +5,6 @@ import ts from 'typescript-api';
 import { z } from 'zod';
 import type { ContractsProject } from './config.js';
 
-/** The subset of JSON Schema this script writes. */
 interface JsonSchema {
   $ref?: string;
   type?: 'string' | 'number' | 'boolean' | 'null' | 'object' | 'array';
@@ -44,19 +41,16 @@ interface Components {
   schemas?: Record<string, JsonSchema>;
 }
 
-/** The parts of the generated document this script reads and writes. */
 interface Spec {
   paths?: Record<string, PathItem | undefined>;
   components?: Components;
 }
 
-/** What one `c.json`, `c.text` or `c.body` call in a handler responds with. */
 interface RouteOutput {
   format: string;
   output: ts.Type;
 }
 
-/** A JSON response body, kept so resources can be named once every operation's body is known. */
 interface JsonBody {
   operationId: string;
   media: MediaType;
@@ -65,7 +59,6 @@ interface JsonBody {
 type Project = Pick<ContractsProject, 'tsconfig' | 'source' | 'schemas'>;
 
 function entrySource(project: Project): string {
-  // Schemas with a `meta({ id })` name the same types wherever they appear in a response.
   const named = Object.entries(project.schemas).flatMap(([key, value]) => {
     const id = value instanceof z.ZodType ? z.globalRegistry.get(value)?.id : undefined;
     return id ? [`  ${JSON.stringify(id)}: JSONParsed<z.output<typeof schemas.${key}>>;`] : [];
@@ -105,9 +98,7 @@ function createChecker(project: Project) {
   host.getSourceFile = (file, language, ...rest) =>
     file === entry ? ts.createSourceFile(file, source, language) : getSourceFile(file, language, ...rest);
 
-  // The config's own files bring the Worker's ambient types.
   const program = ts.createProgram([...config.fileNames, entry], config.options, host);
-  // A type error anywhere in the app can widen a route's types, so refuse to describe them.
   const diagnostics = ts.getPreEmitDiagnostics(program);
   if (diagnostics.length) {
     throw new Error(ts.formatDiagnostics(diagnostics, { ...host, getNewLine: () => '\n' }));
@@ -159,7 +150,6 @@ function isOptional(symbol: ts.Symbol, type: ts.Type): boolean {
 
 /** Converts JSON-shaped types (Hono has already applied `JSONParsed`) to JSON Schema. */
 function createConverter(checker: ts.TypeChecker, named: ts.Type) {
-  // Named object types keep their identity through `JSONParsed`; literal unions don't, so match those by value.
   const names = new Map<ts.Type, string>();
   const enums = new Map<string, string>();
   for (const symbol of checker.getPropertiesOfType(named)) {
@@ -172,7 +162,6 @@ function createConverter(checker: ts.TypeChecker, named: ts.Type) {
   const components = new Map<string, JsonSchema>();
   const ref = (name: string, build: () => JsonSchema): JsonSchema => {
     if (!components.has(name)) {
-      // Claim the name first so a recursive type refers to itself.
       components.set(name, {});
       components.set(name, build());
     }
@@ -191,7 +180,6 @@ function createConverter(checker: ts.TypeChecker, named: ts.Type) {
   }
 
   function body(type: ts.Type): JsonSchema {
-    // Leaves first, then the containers, which recurse through `convert` so named types become references.
     const leaf = leafSchema(checker, type);
     if (leaf) return leaf;
     if (type.isUnion()) return unionSchema(type);
@@ -204,8 +192,6 @@ function createConverter(checker: ts.TypeChecker, named: ts.Type) {
   }
 
   function unionSchema(type: ts.UnionType): JsonSchema {
-    // `undefined` only marks an optional property. String literals collapse into one enum and `true | false` into
-    // boolean; null goes last to read as `T | null`, whatever order the checker keeps.
     const members = type.types.filter(member => !(member.flags & ts.TypeFlags.Undefined));
     const literals = stringLiterals(members);
     const booleans = members.filter(member => member.flags & ts.TypeFlags.BooleanLiteral);
@@ -268,8 +254,6 @@ function respond(
   outputs: RouteOutput[],
   convert: (type: ts.Type) => JsonSchema
 ): MediaType | undefined {
-  // JSON bodies are described from their types, text is a string, and `c.body(null)` has no content. The route's own
-  // description is kept; a status it didn't declare gets the standard reason phrase.
   if (operation.responses == null) operation.responses = {};
   const responses = operation.responses;
   if (responses[status] == null) responses[status] = { description: STATUS_CODES[status] ?? String(status) };
@@ -288,7 +272,6 @@ function respond(
   return undefined;
 }
 
-/** What describing a route needs: the spec to write into, the types to read from, and how to convert them. */
 interface Describer {
   spec: Spec;
   checker: ts.TypeChecker;
@@ -296,7 +279,6 @@ interface Describer {
 }
 
 function describeEndpoint({ spec, checker, convert }: Describer, route: string, method: ts.Symbol): JsonBody[] {
-  // `$get` on `/notes/:id` is the spec's `get` on `/notes/{id}`. Routes left out of the spec stay out.
   const name = method.name.slice(1);
   const operation = isMethod(name) ? spec.paths?.[route.replace(/:(\w+)/g, '{$1}')]?.[name] : undefined;
   // A WebSocket's handshake has no body to infer, and its handler hands back whatever upgraded it.
@@ -321,7 +303,6 @@ function describeRoutes(describer: Describer, routes: ts.Type): JsonBody[] {
     );
 }
 
-/** `notes.get` → `Note`, matching the operation names the SDK generator derives. */
 function resourceName(operationId: string): string {
   const resource = operationId.split('.').at(-2) ?? operationId;
   return pluralize
@@ -335,7 +316,6 @@ function resourceName(operationId: string): string {
 const itemOf = (schema: JsonSchema) => (schema.type === 'array' && schema.items ? schema.items : schema);
 const sameSchema = (a: JsonSchema, b: JsonSchema) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Each resource's object: what its `get` operation returns, or failing that its first operation. */
 function chooseResources(bodies: JsonBody[]): Map<string, JsonSchema> {
   const resources = new Map<string, JsonSchema>();
   for (const { operationId, media } of bodies) {
@@ -347,7 +327,6 @@ function chooseResources(bodies: JsonBody[]): Map<string, JsonSchema> {
 }
 
 function nameResources(bodies: JsonBody[], components: Map<string, JsonSchema>): void {
-  // Register each resource's object, then point every body that returns it, or a list of it, at the component.
   const resources = chooseResources(bodies);
   for (const [name, schema] of resources) {
     if (components.has(name)) throw new Error(`${name} is both a resource and a named schema`);
@@ -367,11 +346,9 @@ interface RouteIdentity {
   version?: number;
 }
 
-/** Read literal metadata separately from the handler's contextual return type. */
 function routeIdentity(checker: ts.TypeChecker, options: ts.ObjectLiteralExpression): RouteIdentity {
   const identity: RouteIdentity = {};
   for (const prop of options.properties) {
-    // Named operation IDs and version spreads are the two supported pieces of declaration metadata.
     if (ts.isPropertyAssignment(prop) && prop.name.getText().replace(/['"]/g, '') === 'operationId') {
       const type = checker.getTypeAtLocation(prop.initializer);
       if (type.isStringLiteral()) identity.id = type.value;
@@ -385,7 +362,6 @@ function routeIdentity(checker: ts.TypeChecker, options: ts.ObjectLiteralExpress
   return identity;
 }
 
-/** Find a route's first describeRoute call without treating arbitrary source calls as declarations. */
 function routeOptions(node: ts.Node): ts.ObjectLiteralExpression | undefined {
   if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return undefined;
   if (!isMethod(node.expression.name.text)) return undefined;
@@ -401,7 +377,6 @@ function routeOptions(node: ts.Node): ts.ObjectLiteralExpression | undefined {
 function versionedHandlers(program: ts.Program, checker: ts.TypeChecker, src: string): Map<string, ts.Type> {
   const handlers = new Map<string, ts.Type>();
   const visit = (node: ts.Node) => {
-    // Only versioned declarations need separate handler types; continue walking all source children.
     const options = routeOptions(node);
     if (options && ts.isCallExpression(node)) {
       const { id, version } = routeIdentity(checker, options);
@@ -420,7 +395,6 @@ function versionedHandlers(program: ts.Program, checker: ts.TypeChecker, src: st
   return handlers;
 }
 
-/** Fill one isolated versioned operation from its own handler, never another version at the same path. */
 function describeVersion(operation: Operation, handlers: Map<string, ts.Type>, describer: Describer): JsonBody[] {
   const key = `${operation.operationId}@${operation['x-operation-version']}`;
   const handler = handlers.get(key);
@@ -445,7 +419,6 @@ export type GeneratedDocument = Awaited<ReturnType<typeof generateSpecs>>;
 export function createResponseInferrer(project: Project) {
   const { checker, program, routes, named } = createChecker(project);
   const handlers = versionedHandlers(program, checker, project.source.dir);
-  // Unversioned routes use the accumulated Hono schema; versioned routes use their individual handler types.
   return (document: GeneratedDocument) => {
     // SAFETY: generateSpecs returns OpenAPI objects; Spec narrows the fields response inference reads and writes.
     const spec = document as Spec;
@@ -453,7 +426,6 @@ export function createResponseInferrer(project: Project) {
     const describer = { spec, checker, convert };
     const bodies = describeRoutes(describer, routes);
     for (const item of Object.values(spec.paths ?? {})) {
-      // Each projection includes only one version of a method/path.
       for (const operation of Object.values(item ?? {})) {
         if (operation?.['x-operation-version'] !== undefined)
           bodies.push(...describeVersion(operation, handlers, describer));

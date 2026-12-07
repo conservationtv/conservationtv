@@ -10,15 +10,10 @@ import {
   type SignalTarget
 } from '@/components/signal/editing/signal-forms-store';
 
-// The forms' root, and the plain ways to open one: an add row for a map column's foot, an "Add" for a stack tier's
-// header. Each is there wherever it's placed; when it shows (all the time, or only while editing) is the page's to
-// compose (signal-edit-mode.tsx has the pieces for the latter).
-
 export interface SignalFormsProps {
   children: ReactNode;
 }
 
-/** Keeps which form is up. Everything that opens a form, and the surface that shows it, goes inside. */
 export const SignalForms: FC<SignalFormsProps> = ({ children }) => {
   const store = useStore(signalFormsStoreConfig);
   return <SignalFormsContext value={store}>{children}</SignalFormsContext>;
@@ -29,7 +24,6 @@ export interface SignalAddProps {
   children: ReactNode;
 }
 
-/** A dashed row that opens the form to add something: for a map column's foot. */
 export const SignalAdd: FC<SignalAddProps> = ({ target, children }) => {
   const open = useOpenSignalForm();
   return (
@@ -48,7 +42,6 @@ export interface SignalTierAddProps {
   target: SignalTarget;
 }
 
-/** A quiet "Add" that opens the form to add something: for a stack tier's header. */
 export const SignalTierAdd: FC<SignalTierAddProps> = ({ target }) => {
   const open = useOpenSignalForm();
   return (

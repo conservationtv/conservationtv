@@ -1,38 +1,11 @@
 import { z } from 'zod';
 
-// Rules: the decisions a plan is made of, each written once as a pure function with a name, a description, and Zod
-// schemas for what it takes and what it gives. A rule is declared as a schema is, and read the same way:
-//
-//   export const CopyCarrierRule = rule({
-//     id: 'carrier.copy',
-//     title: 'Who sends a copy on',
-//     description: 'The agent running the gateway it is fed from, before the one running the gateway it arrives at.',
-//     input: z.object({ … }),
-//     output: CarrierSchema.nullable(),
-//     run: input => …
-//   });
-//   export type CopyCarrierInput = rule.input<typeof CopyCarrierRule>;
-//   export type CopyCarrierOutput = rule.output<typeof CopyCarrierRule>;
-//
-//   called      `CopyCarrierRule(input)`: the input is parsed, the function run, and what it gives parsed, so a rule
-//               is never run on, and never gives, anything its schemas do not say. A rule calls other rules as it
-//               would any function.
-//   described   `catalogue([…rules])` lists each with its schemas as JSON Schema: documentation that is the code.
-//   recorded    inside `recording(() => …)`, every rule that finishes adds what it decided (`{ rule, outcome }`), in
-//               the order they finish, so whatever is being planned can carry the rules that planned it.
-//
-// A rule is for a decision someone will ask "why?" of. A lookup, a sort or a reshaping stays a plain function.
-
-/** Marks a rule, so a plain function with the same properties is not taken for one where a rule is asked for. */
 const RULE = Symbol.for('@conservationtv/rules/rule');
 
-/** What a rule is declared with. */
 export interface RuleDefinition<I extends z.ZodType, O extends z.ZodType> {
   /** Stable, dotted, and unique among the rules it is listed with: `carrier.copy`. What a decision is recorded under. */
   id: string;
-  /** What it decides, as a short question or noun phrase: "Who sends a copy on". */
   title: string;
-  /** How it decides, in a sentence or two that someone reading a plan can follow. */
   description: string;
   input: I;
   output: O;
@@ -76,17 +49,14 @@ export class RuleError extends Error {
   }
 }
 
-/** What is being recorded into, innermost last: rules run one inside another, never at once. */
 const recorders: Decision[][] = [];
 
-/** A value as its schema reads it: refused, by the rule and the end it was at, when the schema does not allow it. */
 function parsed<S extends z.ZodType>(schema: S, value: z.input<S>, rule: string, end: RuleError['end']): z.output<S> {
   const result = schema.safeParse(value);
   if (!result.success) throw new RuleError(rule, end, result.error.issues);
   return result.data;
 }
 
-/** Declares a rule. */
 export function rule<I extends z.ZodType, O extends z.ZodType>(definition: RuleDefinition<I, O>): Rule<I, O> {
   const { id, title, description, input, output, run } = definition;
   const call = (given: z.input<I>): z.output<O> => {
@@ -97,8 +67,6 @@ export function rule<I extends z.ZodType, O extends z.ZodType>(definition: RuleD
   return Object.assign(call, { id, title, description, input, output, [RULE]: true as const });
 }
 
-// `rule.input<typeof SomeRule>` and `rule.output<typeof SomeRule>`, as `z.input` and `z.output` are of a schema: what
-// the rule is called with, and what it gives.
 export declare namespace rule {
   export type input<R extends RuleDescription> = z.input<R['input']>;
   export type output<R extends RuleDescription> = z.output<R['output']>;

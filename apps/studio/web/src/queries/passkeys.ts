@@ -12,7 +12,6 @@ import {
 /** One of the signed-in account's passkeys, as Better Auth lists them. */
 export type ListedPasskey = Awaited<ReturnType<typeof authClient.passkey.listUserPasskeys>>[number];
 
-/** The signed-in account's registered passkeys. */
 export const passkeyListQueryOptions = () =>
   queryOptions({
     queryKey: ['passkeys', 'list'] as const,
@@ -41,7 +40,6 @@ export const passkeyOfferQueryOptions = () =>
 
 export interface NewPasskey {
   name: string;
-  /** The signed-in account's email, remembered beside the passkey so sign-in can offer "Continue as …". */
   email: string;
 }
 

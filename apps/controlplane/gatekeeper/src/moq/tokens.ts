@@ -12,7 +12,6 @@ export interface MoqTokenClaims {
   expiresAt: number;
 }
 
-/** Each requested path authorises its whole subtree; the empty path authorises everything under the root. */
 const pattern = (path: MoqRelativePath) => (path === '' ? '**' : `${path}/**`);
 
 /**

@@ -56,7 +56,6 @@ export const shows = withAccess(
     t => [
       unique('show_organisation_id').on(t.organisationId, t.id),
       check('show_slots', sql`${t.slots} between 0 and 6`),
-      // A takeover is on air only while a stream is armed for it.
       check('show_takeover_live', sql`${t.takeoverStreamId} is not null or not ${t.takeoverLive}`),
       foreignKey({
         name: 'show_takeover_stream_fk',

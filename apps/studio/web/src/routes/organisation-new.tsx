@@ -15,10 +15,6 @@ import { useCreateOrganisation } from '@/queries/organisations';
 
 export const meta: Route.MetaFunction = () => [{ title: 'New organisation · conservation.tv studio' }];
 
-/**
- * Starting an organisation: its name, and the name the signed-in account goes by there, which starts from the
- * account's own. The account becomes its first member and administrator, and the new organisation opens.
- */
 const OrganisationNewRoute: FC = () => {
   const navigate = useNavigate();
   const accountQuery = useSuspenseQuery(accountQueryOptions());

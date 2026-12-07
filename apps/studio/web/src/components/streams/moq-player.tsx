@@ -4,10 +4,6 @@ import type { Net, Player, Signals, Video } from '@moq/watch';
 export interface MoqPlayerProps {
   /** The relay URL to dial, carrying its credential as `?jwt=`. */
   url: string;
-  /**
-   * The same at each other relay that admits the credential, in the order to try them: dialed in turn while the one
-   * it is on cannot be reached.
-   */
   fallbacks?: string[];
   /** The broadcast to watch under it. */
   broadcast: string;
@@ -44,11 +40,9 @@ export const MoqPlayer: FC<MoqPlayerProps> = props => {
   useEffect(() => {
     onPicture?.(picture);
   }, [onPicture, picture]);
-  // The URL, and who takes the sound, that a player loaded later starts from; then signals the running player follows.
   const urlRef = useRef(url);
   const onAudioRef = useRef(onAudio);
   const takerRef = useRef<Signals.Signal<AudioTaker | undefined> | null>(null);
-  // Every relay it may dial, the one it was placed on first: what a running player moves on through.
   const relaysRef = useRef([url, ...(fallbacks ?? [])]);
   useEffect(() => {
     relaysRef.current = [url, ...(fallbacks ?? [])];
@@ -58,14 +52,12 @@ export const MoqPlayer: FC<MoqPlayerProps> = props => {
     urlRef.current = url;
     connectionRef.current?.url.set(new URL(url));
   }, [url]);
-  // Who takes the sound changes without a new player: one taken from it, or handed to it, keeps its picture playing.
   useEffect(() => {
     onAudioRef.current = onAudio;
     takerRef.current?.set(onAudio);
   }, [onAudio]);
   useEffect(() => {
     const canvas = video ? (canvasRef.current ?? undefined) : undefined;
-    // The player is loaded only once one mounts, so the page doesn't carry it until something plays.
     let release: (() => void) | undefined = undefined;
     let unmounted = false;
     void import('@moq/watch').then(Watch => {
@@ -73,7 +65,6 @@ export const MoqPlayer: FC<MoqPlayerProps> = props => {
       const connection = new Watch.Net.Connection({ url: new URL(urlRef.current), enabled: true });
       const target = new Watch.Signals.Signal<Video.Target | undefined>(undefined);
       const taker = new Watch.Signals.Signal<AudioTaker | undefined>(onAudioRef.current);
-      // Sound is fetched and decoded only while someone takes it.
       const muted = new Watch.Signals.Derived([taker], take => take === undefined);
       const player = new Watch.Player({
         origin: connection.origin,
@@ -82,10 +73,8 @@ export const MoqPlayer: FC<MoqPlayerProps> = props => {
         canvas,
         target,
         enabled: true,
-        // The player's own output is turned all the way down, so whoever takes its sound decides whether it is heard.
         muted,
         volume: 0,
-        // Keep downloading and drawing video off screen and in a background tab, rather than pausing until it's seen.
         visible: canvas ? 'always' : 'never'
       });
       const watching = new Watch.Signals.Effect();
@@ -121,7 +110,6 @@ export const MoqPlayer: FC<MoqPlayerProps> = props => {
   return <canvas ref={attach} className={className} data-picture={picture ? '' : undefined} />;
 };
 
-/** Whether the player shows a picture: the broadcast is announced, a frame is drawn, and frames are still arriving. */
 function showsPicture(effect: Signals.Effect, player: Player): boolean {
   const live = effect.get(player.broadcast.out.status) === 'live';
   const drawn = effect.get(player.renderer.out.frame) !== undefined;
@@ -129,22 +117,13 @@ function showsPicture(effect: Signals.Effect, player: Player): boolean {
   return live && drawn && !stalled;
 }
 
-/** How often the connection is looked at, and how many looks running it may be unconnected before the next is dialed. */
 const LOOK_EVERY_MS = 4_000;
 const MOVE_ON_AFTER_LOOKS = 2;
 
-/**
- * While the connection is not connected, dials the next of `relays` after the one it is dialing: once it has been
- * found unconnected `MOVE_ON_AFTER_LOOKS` times running, so between four and eight seconds after it dropped. Each new
- * URL starts the connection's dialing, and the count, afresh. With one relay there is nowhere to move.
- */
 function moveOnWhileUnreached(effect: Signals.Effect, connection: Net.Connection, relays: () => string[]) {
-  // Read so that each move starts the count for the next. The status is not: dialing flips it between connecting and
-  // disconnected with every attempt, and each flip would start the count again, so it is only looked at.
   const dialing = effect.get(connection.url)?.href;
   let unconnected = 0;
   effect.interval(() => {
-    // The relay after the one being dialed, round to the first again: nothing to do with one relay, or the same one.
     unconnected = connection.status.peek() === 'connected' ? 0 : unconnected + 1;
     if (unconnected < MOVE_ON_AFTER_LOOKS) return;
     const candidates = relays();
@@ -155,14 +134,8 @@ function moveOnWhileUnreached(effect: Signals.Effect, connection: Net.Connection
   }, LOOK_EVERY_MS);
 }
 
-/** Who takes a player's sound: handed a stream of it, and undefined once there is none for them. */
 type AudioTaker = (audio: MediaStream | undefined) => void;
 
-/**
- * Hands the player's decoded sound over as a `MediaStream`, bridged out of the player's own `AudioContext` (where
- * `audio.out.root` lives) by a destination node in that context; undefined while there is none. Whoever it was handed
- * to is the one told it is gone, even once someone else, or nobody, takes the sound.
- */
 function handOverAudio(effect: Signals.Effect, player: Player, take: AudioTaker) {
   const context = effect.get(player.audio.out.context);
   const root = effect.get(player.audio.out.root);
@@ -188,7 +161,6 @@ const RESIZE_BACKSTOP_MS = 2000;
  * scale applied by a transform, which no resize reports (a stage scales its scene; a show's slot scales its source).
  */
 function followDrawnSize(canvas: HTMLCanvasElement, target: Signals.Signal<Video.Target | undefined>): () => void {
-  // Set only when the size changed: any new target, even an equal one, has the player choose its picture again.
   const measure = () => {
     const next = drawnSize(canvas);
     const current = target.peek();
@@ -209,7 +181,6 @@ function followDrawnSize(canvas: HTMLCanvasElement, target: Signals.Signal<Video
   };
 }
 
-/** The canvas's drawn size in device pixels, transforms included; undefined while it is not drawn at all. */
 function drawnSize(canvas: HTMLCanvasElement): Video.Target | undefined {
   const rect = canvas.getBoundingClientRect();
   if (rect.width === 0 || rect.height === 0) return undefined;

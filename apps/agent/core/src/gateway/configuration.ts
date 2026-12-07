@@ -49,37 +49,30 @@ import type { StreamsSpec } from './streams/runtime.ts';
 
 const logger = getLogger(['agent', 'studio']);
 
-/** The configuration's `mediamtx` section. */
 type MediamtxSection = NonNullable<DeviceConfiguration['mediamtx']>;
 
 /** The configuration's `relays` section. */
 type RelaysSection = NonNullable<DeviceConfiguration['relays']>;
 
-/** The gateway's keys' specs, from the `mediamtx` section. */
 export interface GatewaySpecs {
   streams: StreamsSpec;
   metrics: MetricsSpec;
 }
 
-/** The connection details `connect` returns, whichever protocol. */
 type Connection = Exclude<Awaited<ReturnType<Client['organisations']['streams']['exposures']['connect']['v3']>>, Error>;
 
-/** What a lease to publish was asked for: the gateway, and the revision of what admits the exposure. */
 interface AskedFor {
   gatewayId: string;
   credentials: string;
 }
 
-/** Where to publish an exposure, kept with what it was asked for. */
 export type PublishLease = Connection & AskedFor;
 
-/** A push that keeps failing: how many times in a row, and when where to push is asked for again. */
 interface PushRetry {
   failures: number;
   retryAt: number;
 }
 
-/** Where `stats.connect` says to read a gateway's traffic stats. */
 type StatsConnection = Exclude<
   Awaited<ReturnType<Client['organisations']['gateways']['stats']['connect']['v2']>>,
   Error
@@ -92,16 +85,11 @@ type StatsConnection = Exclude<
  */
 export interface GatewayLeases {
   publish: Map<string, PublishLease>;
-  /** Each exposure whose push is failing, by its ID. */
   retries: Map<string, PushRetry>;
   watch: Map<string, Connection>;
   stats: Map<string, StatsConnection>;
 }
 
-/**
- * The `streams` and `metrics` specs of the `mediamtx` section: its paths as they are, each publisher with where to
- * publish from `connect`, and the metrics of each path about what it delivers.
- */
 export async function gatewaySpecs(
   mediamtx: MediamtxSection,
   studio: Client,
@@ -114,7 +102,6 @@ export async function gatewaySpecs(
   const forwards: MediamtxForward[] = [];
   for (const publisher of mediamtx.publishers) {
     const { exposureId, path } = publisher;
-    // One whose credentials cannot be had is left out, and tried again next time.
     try {
       await forgetFailedPush(leases, exposureId);
       const connection = await publishLease(studio, leases.publish, publisher);
@@ -127,14 +114,12 @@ export async function gatewaySpecs(
   const { gatewayId, auth, tls, paths } = mediamtx;
   const previews = mediamtx.previews ?? [];
   const streams: StreamsSpec = { gatewayId, paths, previews, auth, tls, publishers, forwards };
-  // A forward's own path is its exposure's, so whether it is pulling what it pushes is reported about the exposure.
   const forwarded = forwards.map(({ exposureId }) => ({ name: forwardPath(exposureId), exposureId }));
   const attributions = [...paths.map(({ name, exposureId }) => ({ name, exposureId })), ...forwarded];
   const metrics: MetricsSpec = { intervalMs: REPORT_INTERVAL_MS, paths: attributions };
   return { streams, metrics };
 }
 
-/** How long after a push failed where to push it is asked for again, after the first time: doubling to a cap. */
 const PUSH_RETRY_MS = 30_000;
 const PUSH_RETRY_CAP_MS = 10 * 60_000;
 
@@ -191,7 +176,6 @@ export async function relayTrafficSpec(
   if (relays === undefined) return undefined;
   const sources: RelayStatsSource[] = [];
   for (const ask of relays.stats) {
-    // A gateway whose stats cannot be read is left out, and tried again next time: publishing goes on regardless.
     try {
       sources.push({ connect: await statsTarget(studio, leases.stats, ask) });
     } catch (error) {
@@ -200,14 +184,12 @@ export async function relayTrafficSpec(
   }
   const watched: WatchedBroadcast[] = [];
   for (const { exposureId, connect: ask } of relays.watched) {
-    // One whose credentials cannot be had is left out, and tried again next time.
     try {
       watched.push({ exposureId, ...(await watchTarget(studio, leases.watch, ask)) });
     } catch (error) {
       logger.error('Watching {exposureId} on the relay is unavailable: {error}', { exposureId, error });
     }
   }
-  // A page in a format this agent does not read is left out: nothing is reported about its exposure.
   const read = (relays.pages ?? []).filter(page => page.format === PAGE_FORMAT);
   const pages = read.map(({ exposureId, url }) => ({ exposureId, url }));
   if (sources.length === 0 && watched.length === 0 && pages.length === 0) return undefined;
@@ -219,7 +201,6 @@ export async function relayTrafficSpec(
 /** The stats page format the agent reads: an SRT Live Server's (relay-traffic/pages.ts). */
 const PAGE_FORMAT = 'srt-live-server';
 
-/** Forgets the stats and watch leases of what the `relays` section, if any, no longer names. */
 function keepRelayLeases(relays: RelaysSection | undefined, leases: GatewayLeases): void {
   const stats = relays?.stats ?? [];
   const watched = relays?.watched ?? [];
@@ -242,7 +223,6 @@ function pathOf(url: string): string {
   return pathname.replace(/^\/+/, '').replace(/\/+$/, '');
 }
 
-/** The `connect` ask the configuration gives for where to watch an exposure the agent covers but does not publish. */
 type WatchConnect = RelaysSection['watched'][number]['connect'];
 
 /**
@@ -285,18 +265,14 @@ function askPublish(studio: Client, ask: AgentPublisher['connect']) {
   return connect.version === 2 ? connect.v2({ ...asked, protocol }) : connect.v1({ ...asked, protocol });
 }
 
-/** What sets a MoQ connection apart: its relay. */
 interface Relayed {
   relay: string;
 }
 
-/** A MoQ connection: the relay URL to dial at its path, carrying its token as the relay reads it (`relayUrl`). */
 type MoqConnection = Extract<Connection, Relayed>;
 
-/** A connection by URL. */
 type UrlConnection = Exclude<Connection, Relayed>;
 
-/** Where the moq CLI publishes: the relay URL at the exposure's path, carrying its token, and the broadcast under it. */
 function moqTarget(connection: MoqConnection) {
   return { connect: relayUrl(relayOf(connection), connection), broadcast: connection.broadcast };
 }
@@ -314,16 +290,10 @@ function pushTarget(exposureId: string, connection: UrlConnection): PushDestinat
   return pushDestination(protocol, connection.url, connection.token);
 }
 
-/** The `stats.connect` ask the configuration gives for where to read a gateway's traffic stats. */
 type StatsConnect = RelaysSection['stats'][number];
 
-/**
- * Where to read the gateway's traffic stats: the relay URL to dial at the stats path, carrying its token as `?jwt=`,
- * from the lease `stats.connect` gives (studio.ts); throws if it refuses.
- */
 async function statsTarget(studio: Client, connections: GatewayLeases['stats'], ask: StatsConnect) {
   const { connect } = studio.organisations.gateways.stats;
-  // Version 2 names the other relays to read from when the first cannot be reached; an API from before it, the one.
   const renew = () => (connect.version === 2 ? connect.v2(ask) : connect.v1(ask));
   const connection = await leased(connections, ask.gatewayId, renew);
   const url = new URL(connection.path, relayOf(connection));

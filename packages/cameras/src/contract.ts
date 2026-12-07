@@ -1,17 +1,5 @@
 import { z } from 'zod';
 
-// The contract cameras are controlled by, whatever kind they are: what a camera can do (its capabilities), where it
-// points (its position), and the commands it takes. A driver (control/) translates it to one kind of camera; the agent
-// that reaches the camera serves it over iroh (apps/agent/core/src/cameras), and the studio builds its controls from
-// it. A camera that cannot move is one whose capabilities list no moves: there is no separate kind for it.
-//
-// Units are the contract's, the same for every camera, and each driver converts:
-//
-//   pan, tilt     degrees: pan positive to the right, tilt positive upwards;
-//   zoom, focus   a fraction of the camera's range, 0 (widest, nearest) to 1;
-//   point, region fractions of the picture, from its top left corner;
-//   drive         a velocity on each axis, -1 to 1, as a fraction of the camera's fastest.
-
 const DegreesSchema = z.number().min(-360).max(360);
 export type Degrees = z.output<typeof DegreesSchema>;
 const FractionSchema = z.number().min(0).max(1);
@@ -32,15 +20,12 @@ export const CameraPositionSchema = z
   );
 export type CameraPosition = z.output<typeof CameraPositionSchema>;
 
-/** The ways a camera can be moved. */
 export const CAMERA_MOVES = ['absolute', 'relative', 'point', 'region', 'continuous'] as const;
 export type CameraMove = (typeof CAMERA_MOVES)[number];
 
-/** How far an axis travels, in degrees. */
 const RangeSchema = z.object({ min: z.number(), max: z.number() });
 export type Range = z.output<typeof RangeSchema>;
 
-/** Something of the camera's own that is set to one of a few values, such as its IR cut filter. */
 const CameraOptionSchema = z.object({
   key: z.string(),
   label: z.string(),
@@ -48,7 +33,6 @@ const CameraOptionSchema = z.object({
 });
 export type CameraOption = z.output<typeof CameraOptionSchema>;
 
-/** Something the camera does when asked, with nothing to set, such as running its wiper. */
 const CameraActionSchema = z.object({ name: z.string(), label: z.string() });
 export type CameraAction = z.output<typeof CameraActionSchema>;
 
@@ -68,10 +52,8 @@ export const CameraCapabilitiesSchema = z
   );
 export type CameraCapabilities = z.output<typeof CameraCapabilitiesSchema>;
 
-/** A camera with nothing to control: a fixed one, or one whose driver only reads its stream. */
 export const NO_CAPABILITIES: CameraCapabilities = { moves: [], zoom: false, focus: false, options: [], actions: [] };
 
-/** What a camera's options are set to now, by key. */
 export const CameraOptionValuesSchema = z.record(z.string(), z.string());
 export type CameraOptionValues = z.output<typeof CameraOptionValuesSchema>;
 
@@ -146,7 +128,6 @@ export const CameraCommandSchema = z
   );
 export type CameraCommand = z.output<typeof CameraCommandSchema>;
 
-/** The axes a camera moves on. */
 export const CAMERA_AXES = ['pan', 'tilt', 'zoom', 'focus'] as const;
 export type CameraAxis = (typeof CAMERA_AXES)[number];
 

@@ -3,7 +3,6 @@ import type { ComposeWorkloadArgs, DeploymentSummary, WorkloadTarget } from '../
 import { readHostname } from '../validate';
 import { ComposeDeployment } from './deployment';
 
-/** One compose app deployed to several machines, in parallel or one health-gated machine at a time. */
 export class ComposeWorkload extends pulumi.ComponentResource {
   /** Ordered by priority, then machine id. */
   public readonly deployments: readonly ComposeDeployment[];
@@ -14,8 +13,6 @@ export class ComposeWorkload extends pulumi.ComponentResource {
     super('fleet:core:ComposeWorkload', name, {}, opts);
     const deployments: ComposeDeployment[] = [];
     for (const target of orderTargets(name, args.targets)) {
-      // A deployment depends on its predecessor as a component, which waits for every command in
-      // it, health gates included.
       const previous = args.rollout === 'serial' ? deployments.at(-1) : undefined;
       deployments.push(
         new ComposeDeployment(
@@ -37,7 +34,6 @@ export class ComposeWorkload extends pulumi.ComponentResource {
   }
 }
 
-/** Rejects empty, repeated-machine and repeated-hostname targets, then sorts by priority and machine id. */
 function orderTargets(name: string, targets: readonly WorkloadTarget[]): WorkloadTarget[] {
   if (!targets.length) throw new Error(`Workload "${name}" must declare at least one target.`);
   const machines = new Set<string>();

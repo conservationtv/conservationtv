@@ -14,13 +14,10 @@ import {
 
 import type { SignalGateway, SignalPlatform, SignalSource } from '@/components/signal/signal-system';
 
-// The icons the signal view names its things by.
-
 export interface PlatformIconProps {
   platform: SignalPlatform;
 }
 
-/** A channel's platform. */
 export const PlatformIcon: FC<PlatformIconProps> = ({ platform }) => {
   if (platform === 'twitch') return <TwitchLogoIcon weight="fill" />;
   if (platform === 'youtube') return <YoutubeLogoIcon weight="fill" />;
@@ -44,7 +41,6 @@ export interface GatewayIconProps {
   gateway: SignalGateway;
 }
 
-/** A gateway: conservation.tv's own in the cloud, or a machine on site. */
 export const GatewayIcon: FC<GatewayIconProps> = ({ gateway }) => {
   return gateway.hosted ? <CloudIcon /> : <HardDrivesIcon />;
 };

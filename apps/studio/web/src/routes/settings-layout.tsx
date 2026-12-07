@@ -8,10 +8,6 @@ import { SettingsTab, SettingsTabs } from '@/components/settings/settings-tabs';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Organisation settings · conservation.tv studio' }];
 
-/**
- * The organisation's own settings, under one title and a line of tabs: General, Members and Roles. Each tab is a page
- * of its own, rendered below the tabs; the title and tabs stay while a tab's data loads.
- */
 const SettingsLayoutRoute: FC = () => {
   return (
     <Page>

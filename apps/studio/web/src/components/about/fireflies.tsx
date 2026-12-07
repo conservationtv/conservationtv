@@ -4,10 +4,6 @@ import { cn } from '@conservationtv/ui/lib/utils';
 
 import { seeded } from '@/components/about/seeded';
 
-/**
- * Where the fireflies hover, as percentages of the landscape: three around the wolves and three around the emus. The
- * night landscape has their light baked into it at these same spots, so keep the two in step if either moves.
- */
 const HOMES: [x: number, y: number][] = [
   [10.2, 36.7],
   [18.8, 41.9],
@@ -17,7 +13,6 @@ const HOMES: [x: number, y: number][] = [
   [88.2, 34.5]
 ];
 
-/** A few strays dotted along the water's edge, away from the animals. Fainter, and with no light baked in for them. */
 const STRAYS: [x: number, y: number][] = [
   [14, 78],
   [25, 68],
@@ -26,7 +21,6 @@ const STRAYS: [x: number, y: number][] = [
   [89, 48]
 ];
 
-/** Keyframes for a small loop around home, in full-width pixels, that a firefly wanders and comes back along. */
 interface WanderPath {
   x: number[];
   y: number[];
@@ -36,22 +30,15 @@ interface Firefly {
   x: number;
   y: number;
   path: WanderPath;
-  /** Seconds for one wander. */
   wander: number;
-  /** How its light pulses, and over how many seconds. */
   pulse: number[];
   flicker: number;
   stray: boolean;
 }
 
-/**
- * Sizes are given in pixels as they look with the landscape at its full width, and drawn as a share of the
- * landscape's actual width, so the fireflies scale with the image.
- */
 const FULL_WIDTH = 1600;
 const scaled = (px: number) => `${(px / FULL_WIDTH) * 100}cqw`;
 
-/** Each firefly gets its own wander and pulse, seeded so they're the same on every visit. */
 const FIREFLIES: Firefly[] = (() => {
   const random = seeded(20261015);
   const around = (reach: number) => Array.from({ length: 5 }, () => (random() - 0.5) * 2 * reach);
@@ -94,7 +81,6 @@ export const Fireflies: FC<FirefliesProps> = ({ className }) => (
           opacity: { duration: firefly.flicker, ease: 'easeInOut', repeat: Infinity }
         }}
       >
-        {/* The faint glow it casts on the air around it. */}
         <div
           className="absolute top-1/2 left-1/2 -translate-1/2 rounded-full bg-[radial-gradient(circle,rgb(255_176_80/0.22),transparent_70%)] mix-blend-screen"
           style={{ width: scaled(firefly.stray ? 28 : 40), height: scaled(firefly.stray ? 28 : 40) }}

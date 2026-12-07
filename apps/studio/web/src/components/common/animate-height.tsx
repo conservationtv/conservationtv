@@ -7,7 +7,6 @@ export interface AnimateHeightProps {
   transition?: Transition;
 }
 
-/** What the observer tracks between resizes: the height being headed for, and the animation heading there. */
 interface Settling {
   target?: number;
   running?: AnimationPlaybackControls;
@@ -38,7 +37,6 @@ export const AnimateHeight: FC<AnimateHeightProps> = ({ children, className, tra
       // Clip rather than hidden: a hidden box can still be scrolled, and focusing something it cuts off (an
       // autofocused field arriving mid-resize) would scroll the whole contents up inside it.
       overflow.set('clip');
-      // A new size mid-way takes over from where the height has got to; only the latest settling unclips.
       const controls = animate(height, next, transition);
       state.running = controls;
       void controls.then(() => {

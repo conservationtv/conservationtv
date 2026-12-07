@@ -9,7 +9,6 @@ const reactCompiler = react({ compiler: true }).filter(
   plugin => plugin && 'name' in plugin && plugin.name === 'vite:react-compiler'
 );
 
-/** The gatekeeper's dev server (its vite.config.ts), which answers the admin API and the SDK's handshake. */
 const GATEKEEPER_URL = 'http://localhost:6422';
 
 export default defineConfig({

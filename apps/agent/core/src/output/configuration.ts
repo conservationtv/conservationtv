@@ -22,7 +22,6 @@ import type { ShowSpec } from './show/runtime.ts';
 
 const logger = getLogger(['agent', 'studio']);
 
-/** The configuration's `obs` and `show` sections. */
 type ObsSection = NonNullable<DeviceConfiguration['obs']>;
 type ShowSection = DeviceConfiguration['show'];
 
@@ -33,21 +32,15 @@ export interface OutputSpecs {
   show: ShowSpec | undefined;
 }
 
-/** The connection details `organisations.outputs.previews.connect` returns, whichever protocol. */
 type PreviewConnection = Exclude<
   Awaited<ReturnType<Client['organisations']['outputs']['previews']['connect']['v3']>>,
   Error
 >;
 
-/**
- * The credentials kept between asks, each until shortly before it expires or another agent signs for its gateway: to
- * publish each preview, by its ID and signer (`<previewId>@<signer>`).
- */
 export interface OutputLeases {
   previews: Map<string, PreviewConnection>;
 }
 
-/** The `obs` and `channels` specs of the `obs` section, and the `show` spec of the `show` section. */
 export async function outputSpecs(
   obs: ObsSection,
   show: ShowSection,
@@ -57,7 +50,6 @@ export async function outputSpecs(
   return { obs: await obsSpec(obs, studio, leases), channels: channelsSpec(obs), show };
 }
 
-/** The `channels` key's spec: each channel the `obs` section forwards to that has stats, once; absent for none. */
 function channelsSpec(obs: ObsSection): ChannelsSpec | undefined {
   const channels = new Map<string, ReportedChannel>();
   for (const { organisationId, channelId, stats } of obs.forwards) {
@@ -67,7 +59,6 @@ function channelsSpec(obs: ObsSection): ChannelsSpec | undefined {
   return { channels: [...channels.values()] };
 }
 
-/** The `obs` key's spec from the `obs` section: as it is, but for each preview, with where to publish it. */
 async function obsSpec(obs: ObsSection, studio: Client, leases: OutputLeases): Promise<ObsSpec> {
   keepLeases(
     leases.previews,
@@ -75,7 +66,6 @@ async function obsSpec(obs: ObsSection, studio: Client, leases: OutputLeases): P
   );
   const previews: ObsSpec['previews'] = [];
   for (const { previewId, signer, connect: ask } of obs.previews) {
-    // One whose credentials cannot be had is left out, and tried again next time.
     try {
       const publish = await previewTarget(studio, leases.previews, ask, signer);
       previews.push({ previewId, publish });
@@ -87,7 +77,6 @@ async function obsSpec(obs: ObsSection, studio: Client, leases: OutputLeases): P
   return { output, encoding, forwards, previews, recording, program };
 }
 
-/** What a preview's lease is kept under: the preview, and who signs it. */
 function previewKey(previewId: string, signer: string | null): string {
   return `${previewId}@${signer ?? ''}`;
 }
@@ -113,7 +102,6 @@ async function previewTarget(
     if (connect.version === 3) return connect.v3({ ...asked, protocols: [...PUBLISH_PROTOCOLS] });
     return connect.version === 2 ? connect.v2({ ...asked, protocol: told }) : connect.v1({ ...asked, protocol: told });
   };
-  // A lease kept for an earlier signer is no use now, and was forgotten as the spec was made (`obsSpec`).
   const key = previewKey(ask.previewId, signer);
   const connection = await leased(connections, key, renew);
   if ('relay' in connection) {

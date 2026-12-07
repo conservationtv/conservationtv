@@ -14,20 +14,6 @@ import type { DeliveryFact, Facts } from './facts.ts';
 import { agentPlan } from './duties.ts';
 import { hostedGateways, type Duty, type Plan } from './plan.ts';
 
-// An agent's part of the plan (src/plan/plan.ts), as `deviceConfiguration.get` hands it over: the legs it carries or
-// holds, said as what it runs. Pure, from the plan and the facts it was made from, with the two secrets an agent is
-// told (the digest of each pushed stream's key, and where a relay's stats page is) given beside them.
-//
-// What an agent does with a leg it has depends on where the leg arrives:
-//
-//   held   at the gateway it runs: a path there, pulled from the camera, read from the feed's path, or pushed to by
-//          the stream's publisher;
-//   sent   to another gateway: a publisher, reading the feed's path, or a path of its own pulling the camera.
-//
-// The names here (paths, publishers, probes) are the released configuration's, which agents in the field read. The
-// plan itself knows none of them.
-
-/** Where a delivery is on the gateway that holds it, as the agent running it names the path. */
 export const pathOf = placeOf;
 
 /**
@@ -40,7 +26,6 @@ export function credentialsRevision(keySha256: string | undefined): string {
   return createHash('sha256').update(`credentials:${keySha256}`).digest('hex').slice(0, 16);
 }
 
-/** What an agent that runs a gateway is told of it. */
 export interface ProjectedGateway {
   gatewayId: string;
   /** What the plan has it do, in the plan's words: what `paths` and `publishers` say the released way. */
@@ -66,9 +51,6 @@ export function projectGateway(
   const gatewayId = hostedGateways(facts).get(agentId);
   if (gatewayId === undefined) return undefined;
 
-  // What the agent does, as the plan says it (src/plan/duties.ts), and what its gateway serves to do it
-  // (`agent.serve`, @conservationtv/duties), said as the released configurations name them: a path for each place,
-  // and a publisher for each sending, reading the path of the place it reads.
   const { duties } = agentPlan(planned, facts, agentId);
   const { places, sendings } = ServeDutiesRule({ duties });
   const accepts = new Map(duties.map(duty => [duty.deliveryId, duty.accepts]));
@@ -114,10 +96,6 @@ export function projectGateway(
   return { gatewayId, duties, paths, publishers, stats, probes: probesOf(facts, agentId, gatewayId), previews };
 }
 
-/**
- * Whether a delivery is the agent's business, so its stream's camera is: one at the gateway it runs unless pinned to
- * another device, one pinned to it, or an unpinned copy of one at its gateway.
- */
 function concerns(delivery: DeliveryFact, feed: DeliveryFact | undefined, agentId: string, gatewayId: string): boolean {
   const pinned = delivery.pinnedDeviceId;
   if (pinned === agentId) return true;
@@ -125,10 +103,6 @@ function concerns(delivery: DeliveryFact, feed: DeliveryFact | undefined, agentI
   return delivery.gatewayId === gatewayId || feed?.gatewayId === gatewayId;
 }
 
-/**
- * Each camera the agent's streams come from, to probe as it is itself: only while it is switched on, and each once,
- * however many streams it is the source of.
- */
 function probesOf(facts: Facts, agentId: string, gatewayId: string): CameraProbe[] {
   const probes = new Map<string, CameraProbe>();
   for (const stream of facts.streams) {

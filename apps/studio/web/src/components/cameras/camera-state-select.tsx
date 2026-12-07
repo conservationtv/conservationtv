@@ -9,11 +9,9 @@ import { useUpdateCamera } from '@/queries/cameras';
 
 export interface CameraStateSelectProps {
   camera: Camera;
-  /** What the camera is called, for the select's label. */
   name: string;
 }
 
-/** Chooses whether the camera feeds its streams, saved as it is chosen. Shows the choice being saved until it is. */
 export const CameraStateSelect: FC<CameraStateSelectProps> = ({ camera, name }) => {
   const organisationId = useOrganisationId();
   const update = useUpdateCamera(organisationId);

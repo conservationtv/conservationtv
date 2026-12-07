@@ -30,7 +30,6 @@ interface AddressListProps {
 const AddressList: FC<AddressListProps> = ({ deviceId }) => {
   const organisationId = useOrganisationId();
   const addressesQuery = useSuspenseQuery(deviceAddressListQueryOptions(organisationId, deviceId));
-  // Preferred first, whatever order they were reported in.
   const addresses = addressesQuery.data.toSorted((a, b) => Number(b.preferred) - Number(a.preferred));
   const reported = addresses[0];
   if (!reported) return <p className="text-custom-13 text-custom-text-secondary">It hasn’t reported any addresses.</p>;

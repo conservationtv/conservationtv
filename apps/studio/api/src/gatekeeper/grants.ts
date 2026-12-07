@@ -23,21 +23,12 @@ const LEASE_LIFETIME_SECONDS = 3_600;
 
 type GrantRequest = Parameters<Client['grants']['exchange']['v2']>[0];
 
-/** What a MoQ credential's sessions carry, which gatekeeper weighs against its relays' budgets. */
 type MoqKind = NonNullable<NonNullable<GrantRequest['requested_capabilities']['moq']>['kind']>;
 
-/** Gatekeeper's refusals of what was asked for, rather than failures: an endpoint it denies, or a quota. */
 const REFUSALS = new Set(['invalid_endpoint_id', 'quota_exceeded']);
 
-/** Whether gatekeeper refused what was asked for, rather than failing. */
 const isRefusal = (error: Error) => error instanceof HttpError && REFUSALS.has(error.code ?? '');
 
-/**
- * Exchange a grant, placed near the caller where the edge says where they are. `forbidden` if gatekeeper will not
- * admit what was asked for (an endpoint it denies, or the organisation over a quota); `unavailable` for any other
- * failure, which is gatekeeper's or this API's, never the caller's, including every relay being at its limit, which
- * passes once sessions end.
- */
 async function exchange(grant: GrantRequest, unavailable: ApiFailureCode): Promise<Grant> {
   const environment = useEnvironment();
   const location = callerLocation();
@@ -49,7 +40,6 @@ async function exchange(grant: GrantRequest, unavailable: ApiFailureCode): Promi
     if (!(result instanceof Error)) return result;
     throw new ApiFailure(isRefusal(result) ? 'forbidden' : unavailable, { cause: result });
   } catch (cause) {
-    // The ApiFailure thrown above passes through; anything else is gatekeeper being unreachable.
     if (cause instanceof ApiFailure) throw cause;
     throw new ApiFailure(unavailable, { cause });
   }
@@ -58,7 +48,6 @@ async function exchange(grant: GrantRequest, unavailable: ApiFailureCode): Promi
 /** The lease admitting a device's endpoint to the relay. */
 export interface IrohLease {
   id: string;
-  /** Gatekeeper's audit record of the exchange, which revoking the lease would name. */
   grantId: string;
   /** After this, the relay refuses new connections from the endpoint until it is leased again. */
   expiresAt: string;

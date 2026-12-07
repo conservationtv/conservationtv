@@ -15,7 +15,6 @@ interface NodeWebSocketConstructor {
   new (url: URL, init?: string | string[] | UpgradeInit): WebSocket;
 }
 
-/** What an upgrade is sent with: the signed request's headers. */
 interface UpgradeInit {
   headers: Record<string, string>;
 }
@@ -24,7 +23,6 @@ interface UpgradeInit {
 // library this project also types against declares it without.
 const NodeWebSocket = WebSocket as NodeWebSocketConstructor;
 
-/** The first wait before redialling, doubled per failure up to the most. */
 const INITIAL_DELAY_MS = 500;
 const MAXIMUM_DELAY_MS = 10_000;
 
@@ -52,10 +50,6 @@ export function showStream(
   };
 }
 
-/**
- * Every message from the show, redialling whenever the socket closes, until `signal` aborts. The wait before each
- * redial doubles while connections deliver nothing (a show not composed yet is refused), and starts over once one does.
- */
 async function* follow(
   url: string,
   identity: DeviceIdentity,
@@ -64,7 +58,6 @@ async function* follow(
 ): AsyncGenerator<StreamMessage> {
   let attempt = 0;
   while (!signal.aborted) {
-    // One connection: pass its messages on; then, unless stopping, wait longer the more connections in a row failed.
     let delivered = false;
     try {
       for await (const message of connection(url, identity, signal)) {
@@ -82,20 +75,17 @@ async function* follow(
   }
 }
 
-/** The headers of a signed upgrade to `url`: the device's signature over a `GET` with an empty body. */
 async function signedHeaders(url: string, identity: DeviceIdentity): Promise<Record<string, string>> {
   const signed = await identity.sign(new Request(url));
   return Object.fromEntries(signed.headers);
 }
 
-/** `url` as the WebSocket it is dialled as. */
 function socketUrl(url: string): URL {
   const socket = new URL(url);
   socket.protocol = socket.protocol === 'https:' ? 'wss:' : 'ws:';
   return socket;
 }
 
-/** One socket's messages, ending when it closes or `signal` aborts. A frame that is not a stream message ends it. */
 async function* connection(url: string, identity: DeviceIdentity, signal: AbortSignal): AsyncGenerator<StreamMessage> {
   const headers = await signedHeaders(url, identity);
   const queue = createAsyncQueue<StreamMessage>();

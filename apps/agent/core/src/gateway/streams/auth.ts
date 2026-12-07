@@ -23,10 +23,8 @@ import { z } from 'zod';
 //
 // MediaMTX lives and dies with the agent (runtime.ts), so it is never running without these answers.
 
-/** Where on its loopback port (`ports.auth`, ports.ts) the agent answers. */
 export const MEDIAMTX_AUTH_PATH = '/mediamtx/auth';
 
-/** Where on its loopback port (`ports.auth`, ports.ts) the agent serves the JWKS of its identity. */
 export const MEDIAMTX_JWKS_PATH = '/mediamtx/jwks';
 
 /** What MediaMTX asks about: who is doing what, to which path, and whatever credentials they offered. */
@@ -55,27 +53,23 @@ function isTrustedLocally(request: AuthRequest): boolean {
   return LOOPBACK.has(request.ip);
 }
 
-/** The token offered: as a bearer token or the password, or in the URL's query, as `jwt` or `token`. */
 function offeredToken(request: AuthRequest) {
   const query = new URLSearchParams(request.query);
   const token = request.token || request.password || query.get('jwt') || query.get('token');
   return token ?? '';
 }
 
-/** What was offered as a stream key: `key` in the query, else the bearer token, else the password. */
 function offeredKey(request: AuthRequest) {
   const query = new URLSearchParams(request.query);
   return query.get('key') || request.token || request.password;
 }
 
-/** Whether `key` is the one whose SHA-256 is `digest`, compared in constant time. */
 function isKey(key: string, digest: string): boolean {
   const offered = createHash('sha256').update(key).digest();
   const expected = Buffer.from(digest, 'hex');
   return offered.length === expected.length && timingSafeEqual(offered, expected);
 }
 
-/** Whether the request publishes a pushed path with its stream's key: the only thing a key admits. */
 function keyAdmits(request: AuthRequest, keys: KeyDigests): boolean {
   if (request.action !== 'publish') return false;
   const digest = keys().get(request.path);
@@ -90,7 +84,6 @@ function permits(permissions: Permissions, request: AuthRequest) {
 
 type JwksKeys = ReturnType<typeof createLocalJWKSet>;
 
-/** Each pushed path's key digest now, by the path's name: read at every ask, as the configuration changes. */
 export type KeyDigests = () => ReadonlyMap<string, string>;
 
 /**

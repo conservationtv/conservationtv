@@ -51,7 +51,6 @@ const App: FC = () => {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        {/* Pages suspend while their queries load; a part wanting its own placeholder sets a boundary inside. */}
         <Suspense fallback={<HydrateFallback />}>
           <Outlet />
         </Suspense>

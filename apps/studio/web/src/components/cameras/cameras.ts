@@ -5,20 +5,15 @@ import { z } from 'zod';
 import type { CameraSettingsInput } from '@/forms/schemas';
 import { API_URL } from '@/lib/auth-client';
 
-// What the studio knows about cameras, in words: the drivers it reads them with, the states they can be in, and how a
-// camera is reached (apps/studio/api/src/cameras/).
-
 export type CameraDriver = Camera['settings']['driver'];
 export type CameraState = Camera['state'];
 
-/** A driver, and what choosing it means. */
 interface CameraDriverDetails {
   driver: CameraDriver;
   label: string;
   description: string;
 }
 
-/** The drivers a camera is registered with. */
 export const CAMERA_DRIVERS = [
   {
     driver: 'axis',
@@ -32,7 +27,6 @@ export const CAMERA_DRIVERS = [
   }
 ] as const satisfies readonly CameraDriverDetails[];
 
-/** A state, and what it means for the camera's streams. */
 interface CameraStateDetails {
   state: CameraState;
   label: string;
@@ -46,7 +40,6 @@ export const CAMERA_STATES = [
   { state: 'disabled', label: 'Disabled', description: 'Doesn’t feed its streams.' }
 ] as const satisfies readonly CameraStateDetails[];
 
-/** A driver as a radio's value carries it, to be parsed back into one. */
 export const CameraDriverChoiceSchema = z.enum(['axis', 'rtsp']);
 export type CameraDriverChoice = z.output<typeof CameraDriverChoiceSchema>;
 

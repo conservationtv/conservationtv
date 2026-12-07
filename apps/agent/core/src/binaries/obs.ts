@@ -49,7 +49,6 @@ function release(asset: string) {
   return `https://github.com/obsproject/obs-studio/releases/download/${VERSION}/OBS-Studio-${VERSION}-${asset}`;
 }
 
-/** The OBS an OBS agent runs. The checksums are GitHub's asset digests. */
 export const OBS_MANIFEST: ObsManifest = {
   name: 'obs',
   version: VERSION,

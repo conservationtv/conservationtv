@@ -22,7 +22,6 @@ type MetricReport = Extract<Report, Record<'kind', 'metric'>>;
 /** One metric, as the studio API takes it. */
 export type Metric = MetricReport['payload'];
 
-/** A metric queued but not yet accepted. Without a subject it is about the device, known on submission. */
 interface PendingMetric {
   observedAt: string;
   subjectId: string | undefined;
@@ -31,13 +30,11 @@ interface PendingMetric {
 
 /** A report of any kind not yet accepted. Without a subject it is about the device, known on submission. */
 export type PendingReport = WithoutSubject<Report>;
-/** Each kind of report, its subject optional. */
 type WithoutSubject<Each> = Each extends Report ? Omit<Each, 'subjectId'> & OptionalSubject : never;
 interface OptionalSubject {
   subjectId?: string;
 }
 
-/** The studio API, signed as the agent's device, and the subject that device reports about itself as. */
 interface Studio {
   client: Client;
   subjectId: string;
@@ -46,14 +43,12 @@ interface Studio {
 /** What a submission achieved. */
 export interface Submission {
   accepted: number;
-  /** ISO 8601. */
   submittedAt: string;
 }
 
 /** The most reports one submission carries, as the studio API accepts. */
 const MAX_BATCH_REPORTS = 1000;
 
-/** One sample of a metric from the catalogue. */
 export function gauge(metric: MetricDefinition, value: number, dimensions: Record<string, string> = {}): Metric {
   return { name: metric.name, value, unit: metric.unit, dimensions };
 }
@@ -63,20 +58,16 @@ export function summary(metric: MetricDefinition, samples: number[], dimensions:
   return { name: metric.name, summary: summarise(samples), unit: metric.unit, dimensions };
 }
 
-/** Submits the agent's metrics to the studio API, as its device, from each monitor's queue. */
 export class MetricReporter {
   private studio: Studio | undefined = undefined;
-  /** The ask for the device under way, which every submission meanwhile waits on. */
   private asking: Promise<Studio> | undefined = undefined;
 
   constructor(private readonly config: AgentConfiguration) {}
 
-  /** The subject the reports are about, once the studio API has said which device the agent is. */
   get subjectId(): string | null {
     return this.studio?.subjectId ?? null;
   }
 
-  /** A queue of a monitor's own, submitted with this reporter's device. */
   queue(): MetricQueue {
     return new MetricQueue(this);
   }
@@ -100,7 +91,6 @@ export class MetricReporter {
   /** The studio API and the agent's device, asked for once, by whichever monitor submits first, and kept. */
   private async connect(): Promise<Studio> {
     if (this.studio !== undefined) return this.studio;
-    // Monitors submitting meanwhile wait on the same ask; one that fails is asked again by the next submission.
     if (this.asking === undefined) this.asking = this.ask();
     try {
       return await this.asking;
@@ -109,7 +99,6 @@ export class MetricReporter {
     }
   }
 
-  /** Who the agent's device is, as the studio API says. */
   private async ask(): Promise<Studio> {
     const config = this.config;
     if (config.type === 'direct') throw new Error('A direct agent has no studio API to report to');
@@ -123,13 +112,11 @@ export class MetricReporter {
   }
 }
 
-/** One monitor's metrics, queued, and submitted through the agent's reporter in batches. */
 export class MetricQueue {
   private pending: PendingMetric[] = [];
 
   constructor(private readonly reporter: MetricReporter) {}
 
-  /** Metrics queued but not yet accepted. */
   get queued(): number {
     return this.pending.length;
   }
@@ -147,16 +134,13 @@ export class MetricQueue {
   async submit(): Promise<Submission> {
     const sent = new Set(this.pending);
     const submission = await this.reporter.submit([...sent]);
-    // Keep only what was queued meanwhile; a clear meanwhile has dropped everything already.
     this.pending = this.pending.filter(metric => !sent.has(metric));
     return submission;
   }
 
-  /** Drop what was not submitted. */
   clear(): void {
     this.pending = [];
   }
 }
 
-/** The agent's reporter. The agent supplies it on start; its monitors take their queues with `useMetricReporter()`. */
 export const [withMetricReporter, useMetricReporter] = createStore<MetricReporter>('reports');

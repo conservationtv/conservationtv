@@ -7,7 +7,6 @@ import path from 'node:path';
 // concurrently. Only what the calls report asks is typed here. It asks for references rather than the call hierarchy:
 // that leaves out JSX, so a component's uses would go unseen.
 
-// Type aliases, not interfaces, so a position can be sent as JSON parameters as it is.
 export type Position = {
   line: number;
   character: number;
@@ -37,13 +36,11 @@ interface LocationLink {
   targetSelectionRange: Range;
 }
 
-/** What JSON-RPC carries. */
 type Json = string | number | boolean | null | Json[] | JsonObject;
 interface JsonObject {
   [key: string]: Json;
 }
 
-/** A request's or notification's parameters. */
 type Params = Record<string, Json>;
 
 /** What is sent: a request (with an id), a notification (without), or an answer to the server's own request. */
@@ -68,14 +65,11 @@ interface Message {
 export interface LanguageServer {
   open(file: string, text: string): void;
   symbols(file: string): Promise<DocumentSymbol[]>;
-  /** Where the symbol at `at` is declared: through imports and re-exports, as the compiler resolves it. */
   definition(file: string, at: Position): Promise<Location[]>;
-  /** Every place the symbol at `at` is referred to, but its own declaration. */
   references(file: string, at: Position): Promise<Location[]>;
   close(): void;
 }
 
-/** The workspace's TypeScript compiler, as installed for this package. */
 function compiler(): string {
   const require = createRequire(import.meta.url);
   return path.join(path.dirname(require.resolve('typescript/package.json')), 'bin', 'tsc');
@@ -85,10 +79,8 @@ function compiler(): string {
 function reader(onMessage: (message: Message) => void): (chunk: Buffer) => void {
   let buffer = Buffer.alloc(0);
   return chunk => {
-    // A message may arrive split across chunks, or several in one: whole ones are handed on, the rest is kept.
     buffer = Buffer.concat([buffer, chunk]);
     for (;;) {
-      // As many whole messages as have arrived; the rest waits for the next chunk.
       const end = buffer.indexOf('\r\n\r\n');
       if (end < 0) return;
       const length = Number(
@@ -120,7 +112,6 @@ export async function startLanguageServer(root: string): Promise<LanguageServer>
   child.stdout.on(
     'data',
     reader(message => {
-      // The server's own requests (configuration, progress) are answered with nothing; responses go to their caller.
       if (message.id !== undefined && message.method) send({ id: message.id, result: null });
       else if (message.id !== undefined) waiting.get(message.id)?.(message);
     })

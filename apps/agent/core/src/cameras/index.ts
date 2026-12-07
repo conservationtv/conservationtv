@@ -2,8 +2,6 @@ import { controller } from '@conservationtv/converge';
 import { type CameraControl, CamerasSpecSchema } from './control.ts';
 import { CameraProbeRuntime, ProbesSpecSchema } from './runtime.ts';
 
-// The cameras the agent reaches: the `probes` key, asking each its streams come from whether it is there (runtime.ts),
-// and the `cameras` key, controlling each for whoever the studio API granted it to (control.ts, grants.ts).
 export {
   CameraControl,
   CameraHeld,
@@ -17,7 +15,6 @@ export {
 export { GrantRefused, verifyGrant } from './grants.ts';
 export { ProbesSpecSchema, type ProbesSpec, type ProbesStatus } from './runtime.ts';
 
-/** The `probes` key's runtime, as a converge controller. */
 export function probesController() {
   const probes = new CameraProbeRuntime();
   return controller({
@@ -29,7 +26,6 @@ export function probesController() {
   });
 }
 
-/** The `cameras` key's runtime, as a converge controller: the agent's one camera control, which its API also calls. */
 export function camerasController(control: CameraControl) {
   return controller({
     spec: CamerasSpecSchema,

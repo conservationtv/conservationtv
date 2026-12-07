@@ -26,7 +26,6 @@ export interface DigitalOceanMachineArgs extends MachineArgsBase {
 
 const USER = 'root';
 
-/** A droplet with its base firewall (fleet SSH ingress, all egress), waiting for cloud-init. */
 export class DigitalOceanMachine extends pulumi.ComponentResource implements Machine {
   public readonly id: string;
   public readonly displayName: string;
@@ -41,7 +40,6 @@ export class DigitalOceanMachine extends pulumi.ComponentResource implements Mac
   public readonly firewall: FirewallTarget;
   public readonly claims: HostClaimLedger;
 
-  /** Applies the size, image and IPv6 defaults, then boots the droplet behind its base firewall. */
   public constructor(name: string, args: DigitalOceanMachineArgs, opts?: pulumi.ComponentResourceOptions) {
     super('fleet:core:DigitalOceanMachine', name, {}, opts);
     const { fleet } = args;

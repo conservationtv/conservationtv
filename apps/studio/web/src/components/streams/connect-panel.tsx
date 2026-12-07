@@ -28,19 +28,12 @@ import { useIsAdministrator, useMayPublish, useOrganisationId } from '@/hooks/us
 import { legsOf, planQueryOptions, type Leg } from '@/queries/plan';
 import { deliveryPublishingQueryOptions, useReplaceStreamKey, type DeliveryPublishing } from '@/queries/publishing';
 
-// Connect: how the stream gets to each of its deliveries, as the Outputs tab is how it is read from them. The plan
-// (queries/plan.ts) says who carries each: where an agent or a pinned device does, there is nothing to connect, and
-// the delivery is shown as it is planned; where someone outside the organisation does (an encoder, a backpack), the
-// delivery gives what to paste into it, on asking, to those who may publish. Nothing here makes a delivery or a key
-// by being looked at: deliveries are added as anywhere else, and a key is made on a press.
-
 export interface ConnectPanelProps {
   deliveries: Delivery[];
   choices: ExposureChoices;
   names: PlanNames;
 }
 
-/** Each of the stream's deliveries, with what publishes it or what to publish it with. */
 export const ConnectPanel: FC<ConnectPanelProps> = ({ deliveries, choices, names }) => {
   const organisationId = useOrganisationId();
   const administrator = useIsAdministrator();
@@ -98,10 +91,6 @@ interface ConnectDeliveryProps {
   names: PlanNames;
 }
 
-/**
- * One delivery: its gateway and status and what the plan says of it; then, for one someone outside publishes, what to
- * publish it with. One an agent or a pinned device carries is dimmed: it is there to be seen, not connected to.
- */
 const ConnectDelivery: FC<ConnectDeliveryProps> = ({ streamId, delivery, leg, names }) => {
   const mayPublish = useMayPublish();
   const external = leg?.carrier?.kind === 'external';
@@ -138,7 +127,6 @@ interface PublishDetailsProps {
   exposureId: string;
 }
 
-/** What to publish one delivery with, read only once it is asked for: each read of it is recorded. */
 const PublishDetails: FC<PublishDetailsProps> = ({ streamId, exposureId }) => {
   const [shown, setShown] = useState(false);
   if (!shown) {
@@ -155,10 +143,6 @@ const PublishDetails: FC<PublishDetailsProps> = ({ streamId, exposureId }) => {
   );
 };
 
-/**
- * Where an encoder takes a protocol, for those one has a service of its own for: the rest are named alone. What to
- * paste is the API's to say (`fields`), so a protocol the studio has no words for still lays out.
- */
 const ENCODER_SERVICES = new Map<Protocol, string>([
   ['rtmps', 'OBS: “Custom…” service'],
   ['rtmp', 'OBS: “Custom…” service'],
@@ -167,14 +151,12 @@ const ENCODER_SERVICES = new Map<Protocol, string>([
   ['srtla', 'bonded; Moblin, IRL Pro, BELABOX']
 ]);
 
-/** What a protocol is called to its person, and where an encoder takes it. */
 function protocolName(protocol: string): string {
   const label = protocolLabelOf(protocol);
   const service = isProtocol(protocol) ? ENCODER_SERVICES.get(protocol) : undefined;
   return service === undefined ? label : `${label} (${service})`;
 }
 
-/** The delivery's servers and the stream's key, as they stand, and making or replacing the key. */
 const PublishServers: FC<PublishDetailsProps> = ({ streamId, exposureId }) => {
   const organisationId = useOrganisationId();
   const client = useQueryClient();
@@ -185,7 +167,6 @@ const PublishServers: FC<PublishDetailsProps> = ({ streamId, exposureId }) => {
   const keyed = publishing.admission === 'streamKey';
   const rekey = async () => {
     await replace.mutateAsync();
-    // The key is the stream's, so every delivery of it shows the new one.
     await client.invalidateQueries({ queryKey: ['publishing', organisationId, streamId] });
   };
   return (
@@ -275,11 +256,9 @@ const EncoderServer: FC<EncoderServerProps> = ({ server }) => (
 interface EncoderValueProps {
   label: string;
   value: string;
-  /** Hidden until shown, as a stream key is. */
   secret?: boolean;
 }
 
-/** One value to paste into an encoder, with a button that copies it; a secret one hidden until shown. */
 const EncoderValue: FC<EncoderValueProps> = ({ label, value, secret = false }) => {
   const [shown, setShown] = useState(!secret);
   return (

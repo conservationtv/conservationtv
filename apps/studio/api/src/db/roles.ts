@@ -1,7 +1,5 @@
 import { role } from '@conservationtv/umbrella';
 
-// Shared roles are stored by name in grants, so treat these names like column names.
-
 /** Granted to each account at its own `user` scope when it is created. Never grant it at the global scope. */
 export const self = role('self', {
   label: 'Account owner',
@@ -37,7 +35,6 @@ export const organisationDevice = role('organisationDevice', {
   assignableScopes: ['organisation']
 });
 
-/** Granted alongside `organisationMember` to the people who run an organisation. */
 export const organisationAdmin = role('organisationAdmin', {
   label: 'Administrator',
   description: 'Manage the organisation, its members, their profiles and its invitations, and its stream topology.',

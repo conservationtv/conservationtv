@@ -7,9 +7,7 @@ import { type Manifest, artifactFor } from './manifest.ts';
 import { type InstallRecord, InstallRecordSchema, type Persistence, jsonFile } from './persistence.ts';
 
 export interface BinaryStoreOptions {
-  /** A directory of the store's own. Each binary gets a folder in it, with each version installed beside the others. */
   directory: string;
-  /** How downloads are fetched. `globalThis.fetch` by default. */
   fetch?: Fetch;
   /** Where the records of what's installed are kept. `.installs.json` in `directory` by default. */
   persistence?: Persistence;
@@ -22,13 +20,10 @@ export interface BinaryStoreOptions {
   cache?: string;
 }
 
-/** A binary installed and ready to run. */
 export interface Installed {
   name: string;
   version: string;
-  /** Tells installs apart: two downloads claiming the same version but with different checksums are different. */
   id: string;
-  /** The executable. */
   path: string;
   /**
    * Everything the download unpacked to. Some binaries need what came beside them: mediamtx reads the `mediamtx.yml`
@@ -40,7 +35,6 @@ export interface Installed {
 }
 
 export interface PruneOptions {
-  /** How many other installs to keep as well, most recently installed first, so going back to one needs no download. */
   spare?: number;
 }
 
@@ -66,9 +60,7 @@ const STAGING = '.staging-';
 export class BinaryStore {
   private readonly fetch: Fetch;
   private readonly persistence: Persistence;
-  /** Staging folders of installs still running in this process, which a prune must leave alone. */
   private readonly staging = new Set<string>();
-  /** The records as last saved. */
   private records: InstallRecord[] = [];
   /** The cache's records, read once. */
   private cached: Promise<InstallRecord[]> | undefined = undefined;
@@ -80,7 +72,6 @@ export class BinaryStore {
     this.persistence = options.persistence ?? jsonFile(join(options.directory, '.installs.json'));
   }
 
-  /** This platform's install of `binary` at `manifest`, downloading it if it isn't installed yet. */
   async install(binary: Binary, manifest: Manifest, signal: AbortSignal): Promise<Installed> {
     if (manifest.name !== binary.name) throw new Error(`A ${manifest.name} manifest can't install ${binary.name}`);
     const found = await this.find(manifest);
@@ -181,7 +172,6 @@ export class BinaryStore {
       const root = this.options.directory;
       if (existing !== undefined && (await exists(executable(root, existing)))) return installed(root, existing);
       const folder = folderOf(root, record);
-      // Anything already here has no record: an install interrupted after moving its files, before saving.
       await rm(folder, { recursive: true, force: true });
       await rename(files, folder);
       const others = this.records.filter(other => other.name !== record.name || other.id !== record.id);
@@ -207,7 +197,6 @@ export class BinaryStore {
   private async restored(): Promise<void> {
     if (this.restoring === undefined) {
       this.restoring = this.restore().catch((error: Error) => {
-        // Not restored: the next use tries again.
         this.restoring = undefined;
         throw error;
       });
@@ -235,7 +224,6 @@ export class BinaryStore {
     return records.toSorted((a, b) => b.installedAt.localeCompare(a.installedAt));
   }
 
-  /** The cache's install of `manifest`, if there's a cache and it has one. */
   private async fromCache(manifest: Manifest): Promise<Installed | undefined> {
     const cache = this.options.cache;
     if (cache === undefined) return undefined;
@@ -266,7 +254,6 @@ function installed(root: string, record: InstallRecord): Installed {
   return { name, version, id, path: join(directory, record.path), directory, installedAt };
 }
 
-/** An install's id: its version, and enough of its checksum to tell re-published downloads apart. */
 function idOf(manifest: Manifest): string {
   const artifact = artifactFor(manifest);
   return `${manifest.version}-${artifact.checksum.split(':')[1]?.slice(0, 16)}`;

@@ -31,10 +31,6 @@ function rejectAmbiguousBody(operation: IR.OperationObject, id: string, fields: 
   }
 }
 
-/**
- * The generated Client places a call's parameters by fields read from the contract's document, not from the parsed
- * model these Params are written from. Fail rather than let the two disagree about an operation.
- */
 function rejectDisagreement(document: SpecDocument, operation: IR.OperationObject, id: string, fields: NamedField[]) {
   const described = fieldsAt(document, operation.path, operation.method, id);
   const parsed = fields.map(field => field.field);
@@ -60,14 +56,12 @@ function memberExpression(plugin: FlatParamsInstance, operation: IR.OperationObj
   return field.description ? $(validated).attr('describe').call($.literal(field.description)) : validated;
 }
 
-/** One flat Zod object member per field. Only names that repeat across locations get a location prefix. */
 function paramsMembers(plugin: FlatParamsInstance, operation: IR.OperationObject, fields: NamedField[]) {
   const members = $.object().pretty();
   for (const field of fields) members.prop(field.name, memberExpression(plugin, operation, field));
   return members;
 }
 
-/** A call's parameters as its caller writes them: each field's own type, where Params is what validation makes of it. */
 function inputType(plugin: FlatParamsInstance, fields: NamedField[]) {
   const typescript = plugin.getPluginOrThrow('@hey-api/typescript');
   const input = $.type.object();
@@ -78,7 +72,6 @@ function inputType(plugin: FlatParamsInstance, fields: NamedField[]) {
   return input;
 }
 
-/** Any remaining clash of names is an error, not a silent overwrite. */
 function rejectRepeatedNames(id: string, fields: NamedField[]) {
   const emitted = new Set<string>();
   for (const field of fields) {
@@ -94,8 +87,6 @@ function rejectRepeatedNames(id: string, fields: NamedField[]) {
  */
 export const flatParams = definePluginConfig<FlatParamsPlugin['Types']>({
   name: 'flat-params',
-  // With `versionSuffix`, a versioned operation's names include its version (`GrantExchangeV1Params`), so the Params
-  // of several spec snapshots can be exported side by side.
   config: { includeInEntry: true, versionSuffix: false },
   dependencies: ['zod', '@hey-api/typescript'],
   handler({ plugin }) {
@@ -119,7 +110,6 @@ export const flatParams = definePluginConfig<FlatParamsPlugin['Types']>({
         if (previous) throw new Error(`Name collision: ${name}\n  ${previous}\n  ${id}`);
         owners.set(name, id);
       }
-      // Empty operations still receive an empty Params schema for CLI options.
       const schema = plugin.symbol(`${base}ParamsSchema`, {
         meta: {
           artifact: 'flat-params',
@@ -147,7 +137,6 @@ export const flatParams = definePluginConfig<FlatParamsPlugin['Types']>({
           .type($.type(zodSymbol).attr('infer').generic($(schema).typeofType()))
       );
       const meta = { artifact: 'flat-params', category: 'type', resource: 'operation', resourceId: operation.id };
-      // An operation without parameters has no Input: its call takes only options.
       if (fields.length) {
         const input = plugin.symbol(`${base}Input`, { meta: { ...meta, role: 'input' } });
         plugin.node($.type.alias(input).export().type(inputType(plugin, fields)));

@@ -14,20 +14,6 @@ import { StatusLabel } from '@/components/common/status';
 import type { Delivery, DeliverySection } from '@/components/streams/stream-detail';
 import { statusLabels } from '@/components/streams/topology';
 
-// A stream's deliveries as rows, composed where they're used: grouped by where they are (each network, then the
-// internet) as the topology above them groups them, each row its gateway, what feeds it, who sends it and how it is
-// doing, with whatever the page offers to do about it.
-//
-//   <DeliveryGroup>
-//     <DeliveryGroupHeading section={section} />
-//     <DeliveryRows>
-//       <DeliveryRow delivery={delivery}>
-//         <ItemActions>…</ItemActions>
-//       </DeliveryRow>
-//     </DeliveryRows>
-//   </DeliveryGroup>
-
-/** One network's deliveries, or the internet's, under its name. */
 export const DeliveryGroup: FC<ComponentProps<'section'>> = ({ className, ...props }) => {
   return <section className={cn('flex flex-col gap-2', className)} {...props} />;
 };
@@ -45,23 +31,19 @@ export const DeliveryGroupHeading: FC<DeliveryGroupHeadingProps> = ({ section })
   );
 };
 
-/** The groups' rows, close together. */
 export const DeliveryRows: FC<ComponentProps<typeof ItemGroup>> = ({ className, ...props }) => {
   return <ItemGroup className={cn('gap-2', className)} {...props} />;
 };
 
-/** A delivery's card: its DeliverySummary, then whatever the page adds (its actions, how to read it). */
 export const DeliveryRow: FC<ComponentProps<typeof Item>> = props => {
   return <Item variant="outline" {...props} />;
 };
 
 export interface DeliverySummaryProps {
   delivery: Delivery;
-  /** What the plan says of it (LegNote), in place of the line that only names what it takes the stream from. */
   children?: ReactNode;
 }
 
-/** A delivery's gateway and status, what feeds it and who sends it, with anything more beneath. */
 export const DeliverySummary: FC<DeliverySummaryProps> = ({ delivery, children }) => {
   const internet = delivery.gateway?.networkId === null;
   return (
