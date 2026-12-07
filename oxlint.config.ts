@@ -29,7 +29,6 @@ const houseRules = {
   'house/no-nullish-assignment': 'error',
   'house/no-object-freeze': 'error',
   'house/no-private-class-fields': 'error',
-  'house/require-complexity-comment': 'error',
   'house/require-fc-component': 'error',
   'house/require-pascal-case-rule-name': 'error',
   'house/require-pascal-case-schema-name': 'error',
@@ -49,8 +48,19 @@ const houseRules = {
   'anti-slop/no-unknown-type-aliases': 'error',
   'anti-slop/no-unsafe-dictionary-type': 'error',
   'anti-slop/no-widen-then-assert': 'error',
-  'anti-slop/require-safety-comment-for-type-assertion': 'error'
+  'anti-slop/require-safety-comment-for-type-assertion': 'error',
+  'comments/no-commented-out-code': 'error',
+  'comments/no-decorative-comments': 'error',
+  'comments/no-todo-comments': 'error',
+  'comments/no-unjustified-suppression': 'error',
+  'comments/no-unjustified-comments': 'warn'
 } as const;
+
+/**
+ * The comments rules judge only comments on lines changed since the merge base with `base`, as pstack's no-comments
+ * does; `COMMENTS_SCOPE=all` judges every comment. `keep` comments are never judged.
+ */
+const commentSettings = { scope: 'changed', base: 'main', keep: ['\\bSAFETY\\s*:'] };
 
 /** The same rules, switched off: oxlint's defaults and the React rules still apply. */
 const withoutHouseRules = Object.fromEntries(Object.keys(houseRules).map(rule => [rule, 'off' as const]));
@@ -197,8 +207,10 @@ export default defineConfig({
   ],
   jsPlugins: [
     { name: 'anti-slop', specifier: './tools/oxlint/anti-slop/index.ts' },
-    { name: 'house', specifier: './tools/oxlint/house/index.ts' }
+    { name: 'house', specifier: './tools/oxlint/house/index.ts' },
+    { name: 'comments', specifier: './tools/oxlint/comments/index.ts' }
   ],
+  settings: { comments: commentSettings },
   rules: houseRules,
   overrides: [
     // Before the vendored files' override, which switches house rules off again for the copied-in shadcn code.
