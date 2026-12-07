@@ -156,11 +156,15 @@ export const relations = defineRelations(schema, r => ({
     stream: r.one.streams({ from: r.recorders.streamId, to: r.streams.id }),
     exposure: r.one.exposures({ from: r.recorders.exposureId, to: r.exposures.id })
   },
-  // A show, the outputs that follow it, and its streams.
+  // A show, the outputs that follow it, its streams and its layers.
   shows: {
     organisation: r.one.organisations({ from: r.shows.organisationId, to: r.organisations.id }),
     outputs: r.many.outputs({ from: r.shows.id, to: r.outputs.showId }),
-    streams: r.many.showStreams({ from: r.shows.id, to: r.showStreams.showId })
+    streams: r.many.showStreams({ from: r.shows.id, to: r.showStreams.showId }),
+    layers: r.many.showLayers({ from: r.shows.id, to: r.showLayers.showId })
+  },
+  showLayers: {
+    show: r.one.shows({ from: r.showLayers.showId, to: r.shows.id })
   },
   showStreams: {
     show: r.one.shows({ from: r.showStreams.showId, to: r.shows.id }),

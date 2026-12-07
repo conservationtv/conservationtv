@@ -646,10 +646,31 @@ export interface GatewayDutiesConfiguration {
 }
 
 /**
- * A device's configuration from version 6: what the plan has it do, with nothing named for what it runs. `gateway` is
- * what `mediamtx` was, as duties; `output` is what `obs` was, unchanged.
+ * One of the show's layers, from version 6, as its agent stacks it in OBS: by its ID, the vignette stream at `url`. A
+ * layer this API composes (`external: false`) is followed as the show is, its `https:` (or, locally, `http:`) URL
+ * signed as the device and dialled as `wss:` (`ws:`); a stream composed elsewhere (`external: true`) is dialled at its
+ * `wss:` (or `ws:`) URL as it is, unsigned, and its sources are vignette's own alone.
  */
-export interface DutiesConfiguration extends Omit<NegotiatingConfiguration, 'mediamtx' | 'obs'> {
+export interface ShowLayerConfiguration {
+  id: string;
+  url: string;
+  external: boolean;
+}
+
+/**
+ * The `show` runtime from version 6: the show, and its `layers` shown now, bottom first, each over those before it. A
+ * layer turned off is left out; a show with none shown has none.
+ */
+export interface LayeredShowConfiguration extends ShowConfiguration {
+  layers: ShowLayerConfiguration[];
+}
+
+/**
+ * A device's configuration from version 6: what the plan has it do, with nothing named for what it runs. `gateway` is
+ * what `mediamtx` was, as duties; `output` is what `obs` was, unchanged; `show` names the show's layers.
+ */
+export interface DutiesConfiguration extends Omit<NegotiatingConfiguration, 'mediamtx' | 'obs' | 'show'> {
   gateway?: GatewayDutiesConfiguration;
   output?: NegotiatingObsConfiguration;
+  show?: LayeredShowConfiguration;
 }

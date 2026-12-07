@@ -150,6 +150,11 @@ export type System = {
     show?: {
         id: string;
         url: string;
+        layers?: Array<{
+            id: string;
+            url: string;
+            external: boolean;
+        }>;
     };
     chat?: {
         organisationId: string;

@@ -63,7 +63,7 @@ export function buildCli<Commands extends Cli.CommandsMap, Vars extends z.ZodObj
             }
             return result;
         }
-    })).command(Cli.create('spec', { description: 'Read the agent\'s currently defined spec\n\nWith `probes`: the cameras it asks whether they are there. From this version an exposure is one path: no path names a rendition, and each of `streams`\'s `publishers` names the one `path` it publishes; and `relayTraffic` names the exposures it covers without publishing them, which it watches on the relay (`watched`).' }).command('v1', {
+    })).command(Cli.create('spec', { description: 'Read the agent\'s currently defined spec\n\nWith `probes`: the cameras it asks whether they are there. From this version an exposure is one path: no path names a rendition, and each of `streams`\'s `publishers` names the one `path` it publishes; and `relayTraffic` names the exposures it covers without publishing them, which it watches on the relay (`watched`); and `show` names the show\'s `layers` stacked in OBS, bottom first.' }).command('v1', {
         description: 'Read the agent\'s currently defined spec',
         options: cliOptions(SystemSpecV1ParamsSchema),
         run: async () => {
@@ -88,7 +88,7 @@ export function buildCli<Commands extends Cli.CommandsMap, Vars extends z.ZodObj
             return result;
         }
     }).command('v3', {
-        description: 'Read the agent\'s currently defined spec\n\nWith `probes`: the cameras it asks whether they are there. From this version an exposure is one path: no path names a rendition, and each of `streams`\'s `publishers` names the one `path` it publishes; and `relayTraffic` names the exposures it covers without publishing them, which it watches on the relay (`watched`).',
+        description: 'Read the agent\'s currently defined spec\n\nWith `probes`: the cameras it asks whether they are there. From this version an exposure is one path: no path names a rendition, and each of `streams`\'s `publishers` names the one `path` it publishes; and `relayTraffic` names the exposures it covers without publishing them, which it watches on the relay (`watched`); and `show` names the show\'s `layers` stacked in OBS, bottom first.',
         options: cliOptions(SystemSpecV3ParamsSchema),
         run: async () => {
             const client = await resolveClient();

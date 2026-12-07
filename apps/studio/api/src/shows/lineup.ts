@@ -1,7 +1,9 @@
 import { deviceSubject, exposureSubject } from '@conservationtv/reports';
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import { cameras, shows, showStreams } from '../db/schema.ts';
+import { cameras, showLayers, shows, showStreams } from '../db/schema.ts';
 import { useDB } from '../db/transaction.ts';
+import type { ComposedLayer, LayerComposition } from './broadcast.ts';
+import { isComposedLayer } from './layers.ts';
 import { listSubjectStates } from '../services/subjects.ts';
 import { normalisation, resolveShow, withRanks, type RankChange, type ShowFact, type ShowFacts } from './resolve.ts';
 
@@ -146,13 +148,50 @@ export async function writeLineup(facts: ShowFacts, changes: readonly RankChange
   return withRanks(normal, changes);
 }
 
+/** A show synced: its organisation, and the layers composed here, bottom first, each with its state. */
+export interface SyncedShow {
+  organisationId: string;
+  layers: ComposedLayer[];
+}
+
 /**
- * The show's state, after normalising its lineup in a transaction that holds its row: what its object composes. None
- * when the show is not there.
+ * The show's layers this API composes, each with its state, after normalising its lineup in a transaction that holds
+ * the show's row: what its object composes. Layers turned off are composed too, so turning one on shows it at once.
+ * None when the show is not there.
  */
-export async function syncedShow(location: ShowLocation) {
+export async function syncedShow(location: ShowLocation): Promise<SyncedShow | undefined> {
   const facts = await readShowFacts(location, true);
   if (facts === undefined) return undefined;
   const normal = await normaliseLineup(facts);
-  return { organisationId: normal.show.organisationId, state: resolveShow(normal) };
+  const { show } = normal;
+  const db = useDB();
+  const rows = await db
+    .select({ id: showLayers.id, kind: showLayers.kind, url: showLayers.url, timeZone: showLayers.timeZone })
+    .from(showLayers)
+    .where(and(eq(showLayers.organisationId, show.organisationId), eq(showLayers.showId, show.id)))
+    .orderBy(showLayers.position, showLayers.id);
+  const layers: ComposedLayer[] = [];
+  for (const row of rows) {
+    const composition = layerComposition(row, normal);
+    if (composition !== undefined) layers.push({ id: row.id, composition });
+  }
+  return { organisationId: show.organisationId, layers };
+}
+
+/** What a layer is read with to compose it. */
+interface LayerRow {
+  kind: (typeof showLayers.$inferSelect)['kind'];
+  url: string | null;
+  timeZone: string | null;
+}
+
+/** A layer's state, by its kind; none for a layer composed elsewhere, or one missing what its kind needs. */
+function layerComposition(row: LayerRow, facts: ShowFacts): LayerComposition | undefined {
+  if (!isComposedLayer(row.kind)) return undefined;
+  if (row.kind === 'grid') return { kind: 'grid', state: resolveShow(facts) };
+  if (row.kind === 'clock')
+    return row.timeZone === null ? undefined : { kind: 'clock', state: { timeZone: row.timeZone } };
+  if (row.url === null) return undefined;
+  const { volumeDb, muted } = facts.show;
+  return { kind: 'web', state: { url: row.url, mix: { volumeDb, muted } } };
 }

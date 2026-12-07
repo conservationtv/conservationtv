@@ -1,0 +1,491 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "dff3ce87-8354-4c09-95c2-0c0240be3a41",
+  "prevIds": [
+    "a067eabb-7bfc-47fc-b2ff-056aec07fe26"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "show_layer"
+      ],
+      "writes": [
+        "s|tbl|public.show_layer",
+        "n|tbl|public.show_layer",
+        "e|tbl|public.show_layer",
+        "n|rel|public.show_layer",
+        "n|type|public.show_layer",
+        "n|rel|public.show_layer_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "show_layer",
+        "show_layer_grid"
+      ],
+      "writes": [
+        "s|idx|public.show_layer_grid",
+        "n|idx|public.show_layer_grid",
+        "e|idx|public.show_layer_grid",
+        "n|rel|public.show_layer_grid"
+      ],
+      "reads": [
+        "n|tbl|public.show_layer",
+        "n|sch|public",
+        "n|col|public.show_layer.show_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "show_layer",
+        "show_layer_show_idx"
+      ],
+      "writes": [
+        "s|idx|public.show_layer_show_idx",
+        "n|idx|public.show_layer_show_idx",
+        "e|idx|public.show_layer_show_idx",
+        "n|rel|public.show_layer_show_idx"
+      ],
+      "reads": [
+        "n|tbl|public.show_layer",
+        "n|sch|public",
+        "n|col|public.show_layer.show_id",
+        "n|col|public.show_layer.position"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "show_layer",
+        "show_layer_organisation_idx"
+      ],
+      "writes": [
+        "s|idx|public.show_layer_organisation_idx",
+        "n|idx|public.show_layer_organisation_idx",
+        "e|idx|public.show_layer_organisation_idx",
+        "n|rel|public.show_layer_organisation_idx"
+      ],
+      "reads": [
+        "n|tbl|public.show_layer",
+        "n|sch|public",
+        "n|col|public.show_layer.organisation_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "show_layer"
+      ],
+      "writes": [
+        "s|fk|public.show_layer.show_layer_organisation_id_organisation_id_fkey",
+        "n|fk|public.show_layer.show_layer_organisation_id_organisation_id_fkey",
+        "e|fk|public.show_layer.show_layer_organisation_id_organisation_id_fkey",
+        "n|con|public.show_layer.show_layer_organisation_id_organisation_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.show_layer",
+        "n|sch|public",
+        "n|tbl|public.organisation",
+        "n|sch|public",
+        "n|col|public.show_layer.organisation_id",
+        "n|col|public.organisation.id",
+        "e|uniqueness|public.organisation.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "show_layer"
+      ],
+      "writes": [
+        "s|fk|public.show_layer.show_layer_show_fk",
+        "n|fk|public.show_layer.show_layer_show_fk",
+        "e|fk|public.show_layer.show_layer_show_fk",
+        "n|con|public.show_layer.show_layer_show_fk"
+      ],
+      "reads": [
+        "n|tbl|public.show_layer",
+        "n|sch|public",
+        "n|tbl|public.show",
+        "n|sch|public",
+        "n|col|public.show_layer.organisation_id",
+        "n|col|public.show_layer.show_id",
+        "n|col|public.show.organisation_id",
+        "n|col|public.show.id",
+        "e|uniqueness|public.show.id.organisation_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "show_layer",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "uuidv7()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "organisation_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "show_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "position",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "enabled",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "url",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "time_zone",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "created_at",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "show_layer_grid",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "show_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"kind\" = 'grid'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "show_layer_show_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "show_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "position",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "show_layer_organisation_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organisation_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "show_layer_organisation_id_organisation_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "organisation_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "organisation",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "show_layer_show_fk",
+        "nameExplicit": true,
+        "columns": [
+          "organisation_id",
+          "show_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "show",
+        "columnsTo": [
+          "organisation_id",
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "show_layer_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "show_layer_kind",
+        "value": "\"kind\" in ('grid', 'clock', 'web', 'vignette')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "show_layer_url",
+        "value": "(\"kind\" in ('web', 'vignette')) = (\"url\" is not null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "show_layer_url_scheme",
+        "value": "\"url\" is null or \"url\" ~ (case when \"kind\" = 'web' then '^https?://' else '^wss?://' end)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "show_layer_time_zone",
+        "value": "(\"kind\" = 'clock') = (\"time_zone\" is not null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "show_layer_name",
+        "value": "length(\"name\") between 1 and 120",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

@@ -11,6 +11,7 @@ import type {
   PushedPreviewPublish
 } from '../../output/obs/program.ts';
 import type { ObsSpec } from '../../output/obs/runtime.ts';
+import type { ShowSpec } from '../../output/show/runtime.ts';
 import { useSystem } from '../../system/system.ts';
 
 // The versions of `system.spec` released before an exposure was one path name the rendition each path and publisher
@@ -99,6 +100,11 @@ function obsByRtmp({ previews, ...obs }: ObsSpec) {
   return { ...obs, previews: spoken };
 }
 
+/** The `show` spec as the versions before 3 say it: the show alone, without the layers they never named. */
+function withoutLayers({ layers: _layers, ...show }: ShowSpec) {
+  return show;
+}
+
 /** The `metrics` spec as those versions say it. */
 function metricsWithRenditions({ paths, ...metrics }: MetricsSpec) {
   const named: RenditionPath<MetricsSpec['paths'][number]>[] = paths;
@@ -185,7 +191,7 @@ export default new Hono()
     }),
     async c => {
       const system = useSystem();
-      // As it was before cameras were probed, and while an exposure named its renditions.
+      // As it was before cameras were probed, while an exposure named its renditions, and before layers.
       const { machine, streams, metrics, relayTraffic, obs, channels, show } = system.spec();
       const named = {
         ...(streams && { streams: streamsWithRenditions(streams) }),
@@ -195,7 +201,7 @@ export default new Hono()
       };
       c.header('Cache-Control', 'no-store');
 
-      return c.json({ machine, ...named, channels, show }, 200);
+      return c.json({ machine, ...named, channels, show: show && withoutLayers(show) }, 200);
     }
   )
   .get(
@@ -212,7 +218,7 @@ export default new Hono()
     }),
     async c => {
       const system = useSystem();
-      // As it was while an exposure named its renditions.
+      // As it was while an exposure named its renditions, and before layers.
       const { streams, metrics, relayTraffic, obs, ...spec } = system.spec();
       const named = {
         ...(streams && { streams: streamsWithRenditions(streams) }),
@@ -222,7 +228,7 @@ export default new Hono()
       };
       c.header('Cache-Control', 'no-store');
 
-      return c.json({ ...spec, ...named }, 200);
+      return c.json({ ...spec, ...(spec.show && { show: withoutLayers(spec.show) }), ...named }, 200);
     }
   )
   .get(
@@ -234,7 +240,8 @@ export default new Hono()
       description:
         'With `probes`: the cameras it asks whether they are there. From this version an exposure is one path: no ' +
         "path names a rendition, and each of `streams`'s `publishers` names the one `path` it publishes; and " +
-        '`relayTraffic` names the exposures it covers without publishing them, which it watches on the relay (`watched`).',
+        '`relayTraffic` names the exposures it covers without publishing them, which it watches on the relay (`watched`); ' +
+        "and `show` names the show's `layers` stacked in OBS, bottom first.",
       responses: {
         200: { description: 'The current system specification' },
         412: versionMismatch

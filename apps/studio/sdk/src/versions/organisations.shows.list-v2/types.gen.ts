@@ -23,6 +23,15 @@ export type Show = {
             name: string;
             id: string;
         }>;
+        layers: Array<{
+            name: string;
+            id: string;
+            kind: 'clock' | 'grid' | 'web' | 'vignette';
+            url: string | null;
+            enabled: boolean;
+            position: number;
+            timeZone: string | null;
+        }>;
     }>;
 };
 

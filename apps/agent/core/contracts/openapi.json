@@ -2219,7 +2219,7 @@
         "operationId": "system.spec",
         "x-operation-version": 3,
         "summary": "Read the agent's currently defined spec",
-        "description": "With `probes`: the cameras it asks whether they are there. From this version an exposure is one path: no path names a rendition, and each of `streams`'s `publishers` names the one `path` it publishes; and `relayTraffic` names the exposures it covers without publishing them, which it watches on the relay (`watched`).",
+        "description": "With `probes`: the cameras it asks whether they are there. From this version an exposure is one path: no path names a rendition, and each of `streams`'s `publishers` names the one `path` it publishes; and `relayTraffic` names the exposures it covers without publishing them, which it watches on the relay (`watched`); and `show` names the show's `layers` stacked in OBS, bottom first.",
         "responses": {
           "200": {
             "description": "The current system specification",
@@ -2850,6 +2850,28 @@
                         },
                         "url": {
                           "type": "string"
+                        },
+                        "layers": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              },
+                              "external": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "url",
+                              "external"
+                            ]
+                          }
                         }
                       },
                       "required": [
@@ -9786,6 +9808,21 @@
                   "previews"
                 ]
               },
+              "show": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "url"
+                ]
+              },
               "machine": {
                 "type": "object",
                 "properties": {
@@ -9948,21 +9985,6 @@
                 },
                 "required": [
                   "channels"
-                ]
-              },
-              "show": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  },
-                  "url": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id",
-                  "url"
                 ]
               },
               "chat": {
@@ -10827,6 +10849,28 @@
                   },
                   "url": {
                     "type": "string"
+                  },
+                  "layers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": "string"
+                        },
+                        "external": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "url",
+                        "external"
+                      ]
+                    }
                   }
                 },
                 "required": [
@@ -10996,7 +11040,7 @@
             "operationId": "system.spec",
             "x-operation-version": 3,
             "summary": "Read the agent's currently defined spec",
-            "description": "With `probes`: the cameras it asks whether they are there. From this version an exposure is one path: no path names a rendition, and each of `streams`'s `publishers` names the one `path` it publishes; and `relayTraffic` names the exposures it covers without publishing them, which it watches on the relay (`watched`).",
+            "description": "With `probes`: the cameras it asks whether they are there. From this version an exposure is one path: no path names a rendition, and each of `streams`'s `publishers` names the one `path` it publishes; and `relayTraffic` names the exposures it covers without publishing them, which it watches on the relay (`watched`); and `show` names the show's `layers` stacked in OBS, bottom first.",
             "responses": {
               "200": {
                 "description": "The current system specification",

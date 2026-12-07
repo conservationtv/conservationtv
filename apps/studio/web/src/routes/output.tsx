@@ -91,7 +91,7 @@ import {
   PageTabsList,
   PageTabsTrigger
 } from '@/components/common/page-tabs';
-import { BroadcastStage } from '@/components/shows/broadcast-stage';
+import { ShowStage } from '@/components/shows/show-stage';
 import { DeliveryRow } from '@/components/streams/delivery-list';
 import { LocalRead } from '@/components/streams/local-read';
 import { MoqRead } from '@/components/streams/output-read';
@@ -259,7 +259,7 @@ const OutputTabs: FC<OutputTabsProps> = ({ detail, choices }) => {
           className="flex w-full max-w-3xl flex-col gap-2 self-center"
         >
           {/* Another show is another stream, so the stage starts over. */}
-          <BroadcastStage key={show.id} showId={show.id} />
+          <ShowStage key={show.id} showId={show.id} />
           <p className="text-custom-12 text-muted-foreground">
             {show.name}, which this output follows: what it sends out, as its channels see it.
           </p>

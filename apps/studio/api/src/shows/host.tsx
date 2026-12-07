@@ -1,5 +1,5 @@
 import { DurableObject, tracing } from 'cloudflare:workers';
-import { Broadcast } from '@conservationtv/shows';
+import { Broadcast, ClockLayer, WebLayer } from '@conservationtv/shows';
 import {
   compose,
   encodeStreamMessage,
@@ -13,12 +13,20 @@ import yoga from '@strangecyan/vignette/yoga.wasm';
 import { trustedTransaction } from '../db/transaction.ts';
 import { workerEnvironment } from '../env/bindings.ts';
 import { withEnvironment } from '../env/env.ts';
-import { broadcastBundle, broadcastServe, type Presentation } from './broadcast.ts';
+import {
+  broadcastBundle,
+  layerServe,
+  type ComposedLayer,
+  type PresentedLayer,
+  type Presentation,
+  type ShowBundle
+} from './broadcast.ts';
 import { syncedShow } from './lineup.ts';
 
-// One show (its broadcast, packages/shows), composed here and followed over hibernating WebSockets (docs/shows.md).
-// The show's state lives in the database; what the object keeps is a cache of what it last composed (what a new
-// socket is sent first: setup, then the latest update). Nobody hands it state: `sync()` takes none, and reads the show
+// One show, composed here and followed over hibernating WebSockets (docs/shows.md): each of its layers this API
+// composes (its grid, clocks and web pages, src/shows/layers.ts) is a vignette show of its own, under the layer's ID,
+// followed on its own. The show's state lives in the database; what the object keeps is a cache of what each layer
+// last composed (what a new socket is sent first: setup, then the latest update), and which layers those are. Nobody hands it state: `sync()` takes none, and reads the show
 // and its streams itself, as trusted code, normalising the lineup in a transaction that holds the show's row
 // (src/shows/lineup.ts). Every sync composes afresh and compares what that composed to with what is kept, so a change
 // to the composition's code counts as much as a change to its state; followers are sent only what differs.
@@ -35,12 +43,14 @@ import { syncedShow } from './lineup.ts';
 // is sent it; and its own alarm, a minute on while anyone follows it, which is the backstop for a missed poke and the
 // only way a subject that stopped reporting is noticed, since going stale writes nothing. The object builds its own
 // environment from the Worker's bindings for each sync (src/env/bindings.ts), and closes it after. A sync that finds
-// the show gone closes every socket and forgets the show, so its object answers 404 from then on.
+// the show gone closes every socket and forgets the show, so its object answers 404 from then on; one that finds a
+// layer gone closes that layer's sockets and forgets it.
 //
-// Two kinds of socket follow it, told apart by their tag. A member's or an output agent's follows the whole broadcast,
-// signed in by its session or signature at the route (src/routes/shows.ts). A frame page's (a clock, say, as OBS or an
+// Two kinds of socket follow a layer, told apart by their tag, which names the layer. A member's or an output agent's
+// follows the whole layer, signed in by its session or signature at the route (src/routes/shows.ts); the show's grid
+// is followed at the show's own `…/follow` too, as agents from before layers follow it. A frame page's (a clock, say, as OBS or an
 // iframe opens it) follows only its own source, with no session, since such a page can't carry one: it is accepted
-// only for a frame source the composition places, and sent that source alone (vignette's `sourceStream`), whose params
+// only for a frame source the layer's composition places, and sent that source alone (vignette's `sourceStream`), whose params
 // are what the page shows anyway, never the rest of the show. Its source is kept on the socket, so it survives
 // hibernation.
 //
@@ -48,12 +58,26 @@ import { syncedShow } from './lineup.ts';
 // of followers), and no open request keeps it awake. The sockets are the runtime's, found again by tag whenever there
 // is something to send.
 
-/** What the object keeps: what the broadcast last composed to. */
+/** What the object keeps of each layer: what it last composed to, under `composed:<layer ID>`. */
 interface Composed {
   bootstrap: Bootstrap;
 }
 
-const COMPOSED_KEY = 'composed';
+/** Which layers are composed, so those gone are found, and which is the grid, followed at the show's `…/follow`. */
+interface ComposedLayers {
+  ids: string[];
+  grid?: string;
+}
+
+const LAYERS_KEY = 'layers';
+
+/** Where a layer's composition is kept. */
+function composedKey(layerId: string): string {
+  return `composed:${layerId}`;
+}
+
+/** Where the object kept its one composition before shows had layers: removed on the next sync. */
+const LEGACY_COMPOSED_KEY = 'composed';
 
 /** The show's ID, kept beside it for whenever the runtime does not say which object this is. */
 const SHOW_ID_KEY = 'showId';
@@ -61,16 +85,38 @@ const SHOW_ID_KEY = 'showId';
 /** How long the alarm waits to sync again, while anyone follows. */
 const RESYNC_MS = 60_000;
 
-/** The tags of the two kinds of socket: a member following the broadcast, and a frame page following its source. */
-const MEMBER = 'member';
-const FRAME = 'frame';
+/** The tags of the two kinds of socket on a layer: a member following it, and a frame page following its source. */
+function memberTag(layerId: string): string {
+  return `member:${layerId}`;
+}
 
-/** What a show that is gone closes its followers' sockets with: an application code, as 404 is for a request. */
+function frameTag(layerId: string): string {
+  return `frame:${layerId}`;
+}
+
+/** What a show or a layer that is gone closes its followers' sockets with: an application code, as 404 is for a request. */
 const GONE_CODE = 4404;
 
 /** What a frame page's socket carries through hibernation: the source it follows. */
 interface FrameAttachment {
   source: string;
+}
+
+/** What a follow asks for: a layer by its ID, or the grid (`…/follow`, `…/stream`), and whether a frame page asks. */
+interface FollowRequest {
+  layerId: string | undefined;
+  frame: boolean;
+  source: string | null;
+}
+
+/** The layer and kind of socket a follow's path names (src/routes/shows.ts). */
+function followRequest(url: URL): FollowRequest {
+  const match = /\/layers\/([^/]+)\/(?:follow|stream)$/u.exec(url.pathname);
+  return {
+    layerId: match?.[1],
+    frame: url.pathname.endsWith('/stream'),
+    source: url.searchParams.get('source')
+  };
 }
 
 /** Yoga, compiled once per isolate: Workers cannot compile wasm at runtime, so it is imported as a module. */
@@ -81,12 +127,19 @@ function layoutEngine() {
   return layout;
 }
 
-/** The broadcast composed from `presentation`, its first snapshot at `revision`. */
-async function composeBroadcast(presentation: Presentation, revision: number): Promise<Bootstrap> {
+/** A layer as its kind composes it: vignette's show ID is the layer's own, so each has its own resources in OBS. */
+function layerElement({ id, composition }: ComposedLayer) {
+  if (composition.kind === 'clock') return <ClockLayer id={id} state={composition.state} />;
+  if (composition.kind === 'web') return <WebLayer id={id} state={composition.state} />;
+  return <Broadcast id={id} state={composition.state} />;
+}
+
+/** The layer composed, its first snapshot at `revision`. */
+async function composeLayer(layer: PresentedLayer, bundle: ShowBundle, revision: number): Promise<Bootstrap> {
   const engine = await layoutEngine();
-  const element = <Broadcast state={presentation.state} />;
-  const { assets, serve, frameBuild } = presentation;
-  const composer = compose(element, { revision, assets, serve, frameBuild, layout: engine });
+  const element = layerElement(layer);
+  const { assets, frameBuild } = bundle;
+  const composer = compose(element, { revision, assets, serve: layer.serve, frameBuild, layout: engine });
   try {
     return await composer.bootstrap();
   } finally {
@@ -119,17 +172,43 @@ function changes(previous: Bootstrap | undefined, next: Bootstrap): StreamMessag
 }
 
 /**
- * Compose the broadcast from `presentation` and keep it, unless it composes to what is kept already. Returns what each
- * follower is sent: the update, and the setup before it when that changed; nothing when nothing did. Revisions follow
- * on from the kept composition's.
+ * Compose a layer and keep it, unless it composes to what is kept already. Returns what each of its followers is sent:
+ * the update, and the setup before it when that changed; nothing when nothing did. Revisions follow on from the kept
+ * composition's.
  */
-async function recompose(ctx: DurableObjectState, presentation: Presentation): Promise<StreamMessage[]> {
-  const previous = await ctx.storage.get<Composed>(COMPOSED_KEY);
+async function recomposeLayer(
+  ctx: DurableObjectState,
+  layer: PresentedLayer,
+  bundle: ShowBundle
+): Promise<StreamMessage[]> {
+  const key = composedKey(layer.id);
+  const previous = await ctx.storage.get<Composed>(key);
   const revision = (previous?.bootstrap[1].snapshot.revision ?? 0) + 1;
-  const bootstrap = await composeBroadcast(presentation, revision);
+  const bootstrap = await composeLayer(layer, bundle, revision);
   if (previous && sameComposition(previous.bootstrap, bootstrap)) return [];
-  await ctx.storage.put<Composed>(COMPOSED_KEY, { bootstrap });
+  await ctx.storage.put<Composed>(key, { bootstrap });
   return changes(previous?.bootstrap, bootstrap);
+}
+
+/**
+ * Compose every layer of `presentation` and keep them, and which they are; forget any layer composed before that is
+ * gone, closing its followers' sockets. Returns what each layer's followers are sent, by layer.
+ */
+async function recompose(ctx: DurableObjectState, presentation: Presentation): Promise<Map<string, StreamMessage[]>> {
+  const before = await ctx.storage.get<ComposedLayers>(LAYERS_KEY);
+  const sent = new Map<string, StreamMessage[]>();
+  for (const layer of presentation.layers) sent.set(layer.id, await recomposeLayer(ctx, layer, presentation));
+  const ids = presentation.layers.map(layer => layer.id);
+  const grid = presentation.layers.find(layer => layer.composition.kind === 'grid')?.id;
+  const kept: ComposedLayers = grid === undefined ? { ids } : { ids, grid };
+  if (!same(before, kept)) await ctx.storage.put<ComposedLayers>(LAYERS_KEY, kept);
+  for (const gone of before?.ids.filter(id => !ids.includes(id)) ?? []) {
+    for (const socket of ctx.getWebSockets(memberTag(gone))) socket.close(GONE_CODE, 'The layer is gone');
+    for (const socket of ctx.getWebSockets(frameTag(gone))) socket.close(GONE_CODE, 'The layer is gone');
+    await ctx.storage.delete(composedKey(gone));
+  }
+  await ctx.storage.delete(LEGACY_COMPOSED_KEY);
+  return sent;
 }
 
 /** `messages` narrowed to one source, as a frame page follows it: the setup, and the update holding only that source. */
@@ -142,7 +221,7 @@ async function narrowed(messages: readonly StreamMessage[], source: string): Pro
   return result;
 }
 
-/** Whether the composition places a frame source with this ID: the only sources a frame page may follow. */
+/** Whether the layer's composition places a frame source with this ID: the only sources a frame page may follow. */
 function placesFrame(composed: Composed, sourceId: string): boolean {
   return composed.bootstrap[1].snapshot.sources.some(source => source.id === sourceId && source.kind === 'frame');
 }
@@ -153,7 +232,7 @@ function sendAll(socket: WebSocket, messages: readonly string[]): void {
 
 /** The source a frame page's socket follows, as it was accepted with. */
 function frameSource(socket: WebSocket): string {
-  // SAFETY: every socket tagged FRAME is accepted by `followFrame`, which attaches a FrameAttachment.
+  // SAFETY: every socket tagged `frame:<layer>` is accepted by `followFrame`, which attaches a FrameAttachment.
   return (socket.deserializeAttachment() as FrameAttachment).source;
 }
 
@@ -169,8 +248,8 @@ export class ShowHost extends DurableObject<Env> {
   private turn: Promise<unknown> = Promise.resolve();
 
   /**
-   * Look again (see the top of this file): read the show, compose it, and send what changed: members the whole of it,
-   * each frame page its own source's part. Never throws: a failure is logged, and the alarm tries again.
+   * Look again (see the top of this file): read the show, compose each of its layers, and send what changed: each
+   * layer's members the whole of it, each frame page its own source's part. Never throws: a failure is logged, and the alarm tries again.
    */
   sync(): Promise<void> {
     if (this.queued !== undefined) return this.queued;
@@ -192,21 +271,24 @@ export class ShowHost extends DurableObject<Env> {
   }
 
   /**
-   * A WebSocket following the broadcast: a member's or an agent's, or a frame page's following the source `?source=`
-   * names (`…/stream`). The first follow since the object started syncs first, so nobody is sent a composition older
-   * code made, and a member following a show never composed has it composed. Sent what a new socket needs, and accepted for hibernation; 404 while nothing is composed, as for a show
-   * that is gone.
+   * A WebSocket following a layer: a member's or an agent's, or a frame page's following the source `?source=` names
+   * (`…/stream`); the grid's, at the show's own `…/follow` and `…/stream`. The first follow since the object started
+   * syncs first, so nobody is sent a composition older code made, and a member following a show never composed has it
+   * composed. Sent what a new socket needs, and accepted for hibernation; 404 while the layer is not composed, as for a
+   * show or layer that is gone.
    */
   async fetch(request: Request): Promise<Response> {
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
-    const url = new URL(request.url);
-    const frame = url.pathname.endsWith('/stream');
+    const follow = followRequest(new URL(request.url));
     // A frame page's route has no session, so it syncs only what was composed before: a show its object never
     // composed, or forgot, is refused without reading the database for whoever asks.
-    if (!this.current && (!frame || (await this.ctx.storage.get(COMPOSED_KEY)) !== undefined)) await this.sync();
-    const response = frame
-      ? await this.inTurn(() => this.followFrame(url.searchParams.get('source')))
-      : await this.inTurn(() => this.followMember());
+    if (!this.current && (!follow.frame || (await this.ctx.storage.get(LAYERS_KEY)) !== undefined)) await this.sync();
+    const response = await this.inTurn(async () => {
+      // The layer the path names, or the grid for the show's own path; a member or frame page follows it.
+      const layerId = follow.layerId ?? (await this.ctx.storage.get<ComposedLayers>(LAYERS_KEY))?.grid;
+      if (layerId === undefined) return new Response('The show has no grid', { status: 404 });
+      return follow.frame ? this.followFrame(layerId, follow.source) : this.followMember(layerId);
+    });
     if (response.status !== 101) return response;
     try {
       await this.keepSyncing();
@@ -216,25 +298,25 @@ export class ShowHost extends DurableObject<Env> {
     return response;
   }
 
-  /** A member's or agent's socket, sent the bootstrap: setup, then the latest update. */
-  private async followMember(): Promise<Response> {
-    const composed = await this.ctx.storage.get<Composed>(COMPOSED_KEY);
-    if (!composed) return new Response('The show is not there', { status: 404 });
+  /** A member's or agent's socket on a layer, sent its bootstrap: setup, then the latest update. */
+  private async followMember(layerId: string): Promise<Response> {
+    const composed = await this.ctx.storage.get<Composed>(composedKey(layerId));
+    if (!composed) return new Response('The layer is not there', { status: 404 });
     const [client, server] = Object.values(new WebSocketPair());
-    this.ctx.acceptWebSocket(server!, [MEMBER]);
+    this.ctx.acceptWebSocket(server!, [memberTag(layerId)]);
     sendAll(server!, composed.bootstrap.map(encodeStreamMessage));
     return new Response(null, { status: 101, webSocket: client });
   }
 
   /** A frame page's socket, sent its source's bootstrap: setup, then the update narrowed to it. */
-  private async followFrame(sourceId: string | null): Promise<Response> {
-    const composed = await this.ctx.storage.get<Composed>(COMPOSED_KEY);
+  private async followFrame(layerId: string, sourceId: string | null): Promise<Response> {
+    const composed = await this.ctx.storage.get<Composed>(composedKey(layerId));
     if (!composed || sourceId === null || !placesFrame(composed, sourceId)) {
       return new Response('No such frame source', { status: 404 });
     }
     const messages = await narrowed(composed.bootstrap, sourceId);
     const [client, server] = Object.values(new WebSocketPair());
-    this.ctx.acceptWebSocket(server!, [FRAME]);
+    this.ctx.acceptWebSocket(server!, [frameTag(layerId)]);
     server!.serializeAttachment({ source: sourceId } satisfies FrameAttachment);
     sendAll(server!, messages);
     return new Response(null, { status: 101, webSocket: client });
@@ -290,8 +372,8 @@ export class ShowHost extends DurableObject<Env> {
   }
 
   /**
-   * What the show is composed from now, read in an environment of the object's own: its state, resolved after
-   * normalising its lineup, the bundle and where it is served. None for a show that is gone; throws when it cannot be
+   * What the show is composed from now, read in an environment of the object's own: its layers' states, the grid's
+   * resolved after normalising its lineup, the bundle and where each layer is served. None for a show that is gone; throws when it cannot be
    * read.
    */
   private async present(showId: string | undefined): Promise<Presentation | undefined> {
@@ -305,25 +387,31 @@ export class ShowHost extends DurableObject<Env> {
         if (synced === undefined) return undefined;
         const apiUrl = environment.variables.APP_URL;
         const bundle = await broadcastBundle(environment.assets, apiUrl);
-        const serve = broadcastServe(synced.organisationId, showId, apiUrl);
-        return { state: synced.state, ...bundle, serve };
+        const layers = synced.layers.map(layer => ({
+          ...layer,
+          serve: layerServe(synced.organisationId, showId, layer.id, apiUrl)
+        }));
+        return { showId, layers, ...bundle };
       });
     } finally {
       await close();
     }
   }
 
-  /** Send what changed: members the whole of it, each frame page its own source's part, narrowed once per source. */
-  private async send(messages: readonly StreamMessage[]): Promise<void> {
-    if (messages.length === 0) return;
-    const whole = messages.map(encodeStreamMessage);
-    for (const socket of this.ctx.getWebSockets(MEMBER)) sendAll(socket, whole);
-    const bySource = new Map<string, Promise<string[]>>();
-    for (const socket of this.ctx.getWebSockets(FRAME)) {
-      const source = frameSource(socket);
-      let part = bySource.get(source);
-      if (part === undefined) bySource.set(source, (part = narrowed(messages, source)));
-      sendAll(socket, await part);
+  /** Send what changed on each layer: its members the whole of it, each frame page its own source's part. */
+  private async send(sent: ReadonlyMap<string, readonly StreamMessage[]>): Promise<void> {
+    for (const [layerId, messages] of sent) {
+      // A layer with anything to send: everything to its members, and each frame page's source narrowed once.
+      if (messages.length === 0) continue;
+      const whole = messages.map(encodeStreamMessage);
+      for (const socket of this.ctx.getWebSockets(memberTag(layerId))) sendAll(socket, whole);
+      const bySource = new Map<string, Promise<string[]>>();
+      for (const socket of this.ctx.getWebSockets(frameTag(layerId))) {
+        const source = frameSource(socket);
+        let part = bySource.get(source);
+        if (part === undefined) bySource.set(source, (part = narrowed(messages, source)));
+        sendAll(socket, await part);
+      }
     }
   }
 

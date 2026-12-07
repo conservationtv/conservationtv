@@ -13,6 +13,8 @@ import { useEnvironment } from '../../env/env.ts';
 import { selectListenedCommands, selectListenedStandardCommands } from '../../services/chat-commands.ts';
 import { selectDeviceOutput, selectOutputPlan } from '../../services/outputs.ts';
 import { selectStreamKeyDigests } from '../../services/publishing.ts';
+import { selectShownLayers } from '../../services/shows.ts';
+import { isComposedLayer } from '../../shows/layers.ts';
 import {
   mediamtxAuth,
   selectActiveNetwork,
@@ -44,6 +46,7 @@ import type {
   ProbingConfiguration,
   RelaysConfiguration,
   ShowConfiguration,
+  ShowLayerConfiguration,
   SignedObsConfiguration
 } from './types.ts';
 
@@ -65,7 +68,7 @@ export type * from './types.ts';
 //
 // An output's agent runs OBS (`obs`): the output's encoding, its enabled forwards, its previews and its recorder, and
 // who drives its scenes; and, while the output follows a show under `show` control, the show (`show`), which drives
-// them. While that output goes out to a Twitch channel and the organisation has chat commands, the agent listens to
+// them: from version 6, its layers shown now, each a vignette stream its agent stacks in OBS. While that output goes out to a Twitch channel and the organisation has chat commands, the agent listens to
 // the channel's chat for them (`chat`). The active agent also controls the cameras on its network (`cameras`), for
 // whoever presents a grant this API signed (src/cameras/grants.ts), and every agent serves the organisation's other
 // agents and browsers over iroh (`peers`).
@@ -77,10 +80,14 @@ export type * from './types.ts';
 // After the plan, outside its transaction since it waits on the network, the gateway's hostname and certificate
 // (src/gateways/certificates.ts): pointed at the agent's preferred address, and issued or renewed when due.
 
-/** A device's configuration as planned, with its gateway's duties as the plan says them. */
+/**
+ * A device's configuration as planned, with its gateway's duties as the plan says them, and the layers of the show
+ * its output follows, which version 6 tells it.
+ */
 interface PlannedDevice {
   configuration: PlannedDeviceConfiguration;
   duties?: AgentDuty[];
+  layers?: ShowLayerConfiguration[];
 }
 
 /** The signing device's configuration, read by trusted code: a device principal cannot read the topology. */
@@ -90,10 +97,10 @@ async function planDevice(device: AuthenticatedDevice): Promise<PlannedDevice> {
   }
   // One after the other: each is a trusted transaction, on the one admin connection.
   const { gateway, relays } = await planTopology(device);
-  const { obs, show, chat } = await planOutput(device);
+  const { obs, show, layers, chat } = await planOutput(device);
   const { cameras, peers } = await planReach(device, gateway?.cameras ?? []);
   const configuration = { mediamtx: gateway?.configuration, relays, cameras, obs, show, chat, peers };
-  return { configuration, duties: gateway?.duties };
+  return { configuration, duties: gateway?.duties, layers };
 }
 
 /** The signing device's configuration as the released versions say it, each its own way. */
@@ -107,10 +114,11 @@ export async function planConfiguration(device: AuthenticatedDevice): Promise<Pl
  * nothing named for what it runs. The same plan as the versions before it are said from.
  */
 export async function planDuties(device: AuthenticatedDevice): Promise<DutiesConfiguration> {
-  const { configuration, duties } = await planDevice(device);
-  const { mediamtx, obs, ...rest } = withNegotiation(configuration);
+  const { configuration, duties, layers } = await planDevice(device);
+  const { mediamtx, obs, show, ...rest } = withNegotiation(configuration);
   const told: DutiesConfiguration = rest;
   if (obs !== undefined) told.output = obs;
+  if (show !== undefined) told.show = { ...show, layers: layers ?? [] };
   if (mediamtx === undefined || duties === undefined) return told;
   const { gatewayId, auth, tls, probes, previews } = mediamtx;
   told.gateway = {
@@ -307,10 +315,11 @@ function namedCameras(configuration: PlannedMediamtxConfiguration): string[] {
   return [...named];
 }
 
-/** The output's runtimes, for the agent it runs on: `obs`, and `show` while it follows a show. */
+/** The output's runtimes, for the agent it runs on: `obs`, and `show` while it follows a show, with its layers. */
 interface PlannedOutput {
   obs?: PlannedObsConfiguration;
   show?: ShowConfiguration;
+  layers?: ShowLayerConfiguration[];
   chat?: StandardChatConfiguration;
 }
 
@@ -328,12 +337,13 @@ async function planOutput(device: AuthenticatedDevice): Promise<PlannedOutput> {
       const commands = await selectListenedCommands(output.organisationId);
       const standard = await selectListenedStandardCommands(output.organisationId);
       const signers = await selectGatewaySigners(output.organisationId);
-      return { output, plan: plan!, gatewayKinds, commands, standard, signers };
+      const shown = output.showId === null ? [] : await selectShownLayers(output.organisationId, output.showId);
+      return { output, plan: plan!, gatewayKinds, commands, standard, signers, shown };
     },
     { name: 'configuration.output' }
   );
   if (planned === undefined) return {};
-  const { output, plan, gatewayKinds, commands, standard, signers } = planned;
+  const { output, plan, gatewayKinds, commands, standard, signers, shown } = planned;
   const { outputId, organisationId, control, showId } = output;
   const { forwards, controlChannels, previews, recorders, ...encoding } = plan;
   const [recorder] = recorders;
@@ -359,8 +369,14 @@ async function planOutput(device: AuthenticatedDevice): Promise<PlannedOutput> {
   const chat = planChat(organisationId, [...forwards, ...controlChannels], commands, standard);
   if (control !== 'show' || showId === null) return { obs, chat };
   const environment = useEnvironment();
-  const url = new URL(`/organisations/${organisationId}/shows/${showId}/follow`, environment.variables.APP_URL);
-  return { obs, show: { id: showId, url: url.href }, chat };
+  const apiUrl = environment.variables.APP_URL;
+  const show = `/organisations/${organisationId}/shows/${showId}`;
+  const url = new URL(`${show}/follow`, apiUrl);
+  const layers = shown.map(layer => {
+    if (!isComposedLayer(layer.kind)) return { id: layer.id, url: layer.url!, external: true };
+    return { id: layer.id, url: new URL(`${show}/layers/${layer.id}/follow`, apiUrl).href, external: false };
+  });
+  return { obs, show: { id: showId, url: url.href }, layers, chat };
 }
 
 /**

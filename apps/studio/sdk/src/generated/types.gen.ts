@@ -921,6 +921,15 @@ export type Show = {
         name: string;
         id: string;
     }>;
+    layers: Array<{
+        name: string;
+        id: string;
+        kind: 'clock' | 'grid' | 'web' | 'vignette';
+        url: string | null;
+        enabled: boolean;
+        position: number;
+        timeZone: string | null;
+    }>;
 };
 
 export type Lineup = {
@@ -934,6 +943,18 @@ export type Lineup = {
         muted: boolean;
         syncOffsetMs: number;
         audioStreamId: string | null;
+    }>;
+};
+
+export type Layer = {
+    layers: Array<{
+        name: string;
+        id: string;
+        kind: 'clock' | 'grid' | 'web' | 'vignette';
+        url: string | null;
+        enabled: boolean;
+        position: number;
+        timeZone: string | null;
     }>;
 };
 
@@ -1115,6 +1136,15 @@ export type DeviceConfiguration = {
             };
         };
     };
+    show?: {
+        layers: Array<{
+            id: string;
+            url: string;
+            external: boolean;
+        }>;
+        id: string;
+        url: string;
+    };
     relays?: {
         stats: Array<StatsConnect>;
         watched: Array<WatchedExposure>;
@@ -1141,10 +1171,6 @@ export type DeviceConfiguration = {
         grants: {
             issuer: string;
         };
-    };
-    show?: {
-        id: string;
-        url: string;
     };
     chat?: {
         standard: Array<{
@@ -6467,6 +6493,15 @@ export type GetOrganisationsByIdShowsResponses = {
                 name: string;
                 id: string;
             }>;
+            layers: Array<{
+                name: string;
+                id: string;
+                kind: 'clock' | 'grid' | 'web' | 'vignette';
+                url: string | null;
+                enabled: boolean;
+                position: number;
+                timeZone: string | null;
+            }>;
         }>;
     };
 };
@@ -7128,6 +7163,310 @@ export type PatchOrganisationsByIdShowsByShowIdStreamsByStreamIdResponses = {
 };
 
 export type PatchOrganisationsByIdShowsByShowIdStreamsByStreamIdResponse = PatchOrganisationsByIdShowsByShowIdStreamsByStreamIdResponses[keyof PatchOrganisationsByIdShowsByShowIdStreamsByStreamIdResponses];
+
+export type PostOrganisationsByIdShowsByShowIdLayersData = {
+    body: {
+        /**
+         * What the layer is: `grid`, the show's lineup, layout and takeover (at most one per show); `clock`, the time in a zone, in the top right corner; `web`, a page over the whole canvas, such as an overlay from Pogly or StreamElements; `vignette`, a vignette stream composed elsewhere, at its URL.
+         */
+        kind: 'grid' | 'clock' | 'web' | 'vignette';
+        /**
+         * What the layer is called in the studio.
+         */
+        name?: string;
+        /**
+         * A `web` layer's page, by `https:` (or `http:`); a `vignette` layer's stream, by `wss:` (or `ws:`). Followed by every member watching the show and every output sending it out, so it is no secret.
+         */
+        url?: string;
+        /**
+         * The IANA time zone a `clock` layer reads, such as `Europe/London`: `America/Chicago` unless given.
+         */
+        timeZone?: string;
+    };
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+        /**
+         * The show.
+         */
+        showId: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/shows/{showId}/layers';
+};
+
+export type PostOrganisationsByIdShowsByShowIdLayersErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource is visible, but this account may not do this to it
+     */
+    403: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The change conflicts with the current state of the resource
+     */
+    409: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type PostOrganisationsByIdShowsByShowIdLayersError = PostOrganisationsByIdShowsByShowIdLayersErrors[keyof PostOrganisationsByIdShowsByShowIdLayersErrors];
+
+export type PostOrganisationsByIdShowsByShowIdLayersResponses = {
+    /**
+     * The show's layers after
+     */
+    200: Layer;
+};
+
+export type PostOrganisationsByIdShowsByShowIdLayersResponse = PostOrganisationsByIdShowsByShowIdLayersResponses[keyof PostOrganisationsByIdShowsByShowIdLayersResponses];
+
+export type PutOrganisationsByIdShowsByShowIdLayersOrderData = {
+    body: {
+        /**
+         * Every one of the show's layers, bottom first.
+         */
+        layerIds: Array<string>;
+    };
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+        /**
+         * The show.
+         */
+        showId: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/shows/{showId}/layers/order';
+};
+
+export type PutOrganisationsByIdShowsByShowIdLayersOrderErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource is visible, but this account may not do this to it
+     */
+    403: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * A referenced resource does not exist, is not visible to this account, or belongs to another organisation
+     */
+    422: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type PutOrganisationsByIdShowsByShowIdLayersOrderError = PutOrganisationsByIdShowsByShowIdLayersOrderErrors[keyof PutOrganisationsByIdShowsByShowIdLayersOrderErrors];
+
+export type PutOrganisationsByIdShowsByShowIdLayersOrderResponses = {
+    /**
+     * The show's layers after
+     */
+    200: Layer;
+};
+
+export type PutOrganisationsByIdShowsByShowIdLayersOrderResponse = PutOrganisationsByIdShowsByShowIdLayersOrderResponses[keyof PutOrganisationsByIdShowsByShowIdLayersOrderResponses];
+
+export type DeleteOrganisationsByIdShowsByShowIdLayersByLayerIdData = {
+    body?: never;
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+        /**
+         * The show.
+         */
+        showId: string;
+        /**
+         * The layer.
+         */
+        layerId: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/shows/{showId}/layers/{layerId}';
+};
+
+export type DeleteOrganisationsByIdShowsByShowIdLayersByLayerIdErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource is visible, but this account may not do this to it
+     */
+    403: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type DeleteOrganisationsByIdShowsByShowIdLayersByLayerIdError = DeleteOrganisationsByIdShowsByShowIdLayersByLayerIdErrors[keyof DeleteOrganisationsByIdShowsByShowIdLayersByLayerIdErrors];
+
+export type DeleteOrganisationsByIdShowsByShowIdLayersByLayerIdResponses = {
+    /**
+     * The show's layers after
+     */
+    200: Layer;
+};
+
+export type DeleteOrganisationsByIdShowsByShowIdLayersByLayerIdResponse = DeleteOrganisationsByIdShowsByShowIdLayersByLayerIdResponses[keyof DeleteOrganisationsByIdShowsByShowIdLayersByLayerIdResponses];
+
+export type PatchOrganisationsByIdShowsByShowIdLayersByLayerIdData = {
+    body: {
+        /**
+         * Whether the layer is shown.
+         */
+        enabled: boolean;
+    };
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+        /**
+         * The show.
+         */
+        showId: string;
+        /**
+         * The layer.
+         */
+        layerId: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/shows/{showId}/layers/{layerId}';
+};
+
+export type PatchOrganisationsByIdShowsByShowIdLayersByLayerIdErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource is visible, but this account may not do this to it
+     */
+    403: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type PatchOrganisationsByIdShowsByShowIdLayersByLayerIdError = PatchOrganisationsByIdShowsByShowIdLayersByLayerIdErrors[keyof PatchOrganisationsByIdShowsByShowIdLayersByLayerIdErrors];
+
+export type PatchOrganisationsByIdShowsByShowIdLayersByLayerIdResponses = {
+    /**
+     * The show's layers after
+     */
+    200: Layer;
+};
+
+export type PatchOrganisationsByIdShowsByShowIdLayersByLayerIdResponse = PatchOrganisationsByIdShowsByShowIdLayersByLayerIdResponses[keyof PatchOrganisationsByIdShowsByShowIdLayersByLayerIdResponses];
+
+export type GetOrganisationsByIdShowsByShowIdLayersByLayerIdFollowData = {
+    body?: never;
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+        /**
+         * The show.
+         */
+        showId: string;
+        /**
+         * The layer.
+         */
+        layerId: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/shows/{showId}/layers/{layerId}/follow';
+};
+
+export type GetOrganisationsByIdShowsByShowIdLayersByLayerIdFollowErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The request is not a WebSocket handshake
+     */
+    426: unknown;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type GetOrganisationsByIdShowsByShowIdLayersByLayerIdFollowError = GetOrganisationsByIdShowsByShowIdLayersByLayerIdFollowErrors[keyof GetOrganisationsByIdShowsByShowIdLayersByLayerIdFollowErrors];
 
 export type GetOrganisationsByIdShowsByShowIdFollowData = {
     body?: never;

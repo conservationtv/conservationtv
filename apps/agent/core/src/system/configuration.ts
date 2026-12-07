@@ -19,6 +19,7 @@ import {
   type PublisherAsk,
   type PulledPath,
   type RelaysSection,
+  type ShowSection,
   type UrlProbe,
   useStudio
 } from '../studio.ts';
@@ -306,9 +307,10 @@ type NegotiatingMediamtx = NonNullable<NegotiatingConfiguration['mediamtx']>;
  * The configuration as version 5 gives it, or an earlier one brought up to it: each publisher and preview keeping the
  * protocol those versions told it.
  */
-interface UpgradedConfiguration extends Omit<NegotiatingConfiguration, 'mediamtx' | 'obs'> {
+interface UpgradedConfiguration extends Omit<NegotiatingConfiguration, 'mediamtx' | 'obs' | 'show'> {
   mediamtx?: UpgradedMediamtx;
   obs?: ObsSection;
+  show?: ShowSection;
 }
 
 /** The `mediamtx` section as version 5 gives it, or an earlier one's brought up to it. */

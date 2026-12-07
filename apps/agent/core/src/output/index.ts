@@ -20,16 +20,16 @@ import { ShowRuntime, ShowSpecSchema } from './show/runtime.ts';
 //             and the channels, previews and recordings it goes to, and the exposures it plays; and the programme's
 //             reports (obs/). It drives no scenes;
 //   channels  what the channels' platforms say of them, which needs no OBS (channels/);
-//   show      the show driving OBS's scenes, while the output follows one (show/). Without it, something outside the
-//             studio drives them, or nothing does;
+//   show      the show driving OBS's scenes, its layers stacked, while the output follows one (show/). Without it,
+//             something outside the studio drives them, or nothing does;
 //   chat      the chat of the channels it goes out to or is controlled from, listened to for the standard commands and
 //             the organisation's own (chat/), from the configuration's `chat` section as it is.
 //
 // In obs/: settings.ts says where OBS's configuration lives and what the agent writes there, program.ts the program
 // MediaMTX between OBS and everything up- and downstream, inputs.ts how the exposures OBS reads are relayed, watchdog.ts
 // what keeps OBS streaming and recording, program-metrics.ts what is reported of the programme, and runtime.ts puts
-// them together. In show/: show-stream.ts how the show is followed, ctv-stream.ts how the exposures it places are
-// played, and runtime.ts the target driving OBS. The releases they run are in binaries/.
+// them together. In show/: show-stream.ts how a layer is followed, ctv-stream.ts how the exposures it places are
+// played, and runtime.ts the stack driving OBS. The releases they run are in binaries/.
 
 import { useRelayReach } from '../relays.ts';
 

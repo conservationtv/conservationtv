@@ -12,18 +12,21 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid
 } from 'drizzle-orm/pg-core';
+import type { LayerKind } from '../../shows/layers.ts';
 import { organisationAdmin, organisationMember } from '../roles.ts';
 import { organisations } from './organisations.ts';
 import { streams } from './streams.ts';
 import { topologyActions, topologyRoles } from './topology-access.ts';
 
 /**
- * A show (docs/shows.md): what is on screen, and the few attributes it is operated by. `slots` is its layout, from none
- * to six (packages/shows); `volume_db` and `muted` its own mix; `takeover_stream_id` arms a stream to take over the
- * screen, and `takeover_live` puts it on air, never without one armed. Its object (src/shows/host.tsx, keyed by the
- * show's ID) composes it from these and its streams (`show_stream`), and is followed by the outputs that send it out
+ * A show (docs/shows.md): what is on screen, its layers (`show_layer`), and the few attributes it is operated by.
+ * `slots` is its grid's layout, from none to six (packages/shows); `volume_db` and `muted` its own mix, every layer's
+ * master; `takeover_stream_id` arms a stream to take over the grid, and `takeover_live` puts it on air, never without
+ * one armed. Its object (src/shows/host.tsx, keyed by the show's ID) composes its layers from these, its streams
+ * (`show_stream`) and its layers' own settings, and is followed by the outputs that send it out
  * (`output.show_id`, src/db/schemas/outputs.ts). It says nothing of how it goes out: an output's encoding, forwards,
  * previews and recorders are the output's.
  *
@@ -148,6 +151,81 @@ export const showStreams = withAccess(
         includedIn: [organisationMember]
       },
       admin: topologyRoles.admin
+    }
+  })
+);
+
+/**
+ * One layer of a show (docs/shows.md, src/shows/layers.ts): what it is (`kind`), its place in the show (`position`,
+ * bottom first: lower is under), whether it is shown (`enabled`), what it is called, and what its kind needs: a page's
+ * or a stream's `url` for `web` and `vignette`, a `time_zone` for `clock`. A show has at most one `grid`, which draws
+ * the show's lineup and takeover from the show's own columns. Positions are kept in order, not dense: the show's
+ * layers are read ordered by position, then ID.
+ *
+ * Members read it, and operate it as they do the show: turning a layer on or off and moving it. Administrators alone
+ * add and remove layers; what a layer is (its kind, name, URL and zone) is immutable to every request session, so a
+ * layer that should be another is removed, and another added. A `url` is followed by the agents of the outputs sending
+ * the show out and by every member watching it, so it is no secret: anything in it is as good as shown to members.
+ */
+export const showLayers = withAccess(
+  pgTable(
+    'show_layer',
+    {
+      id: uuid('id')
+        .primaryKey()
+        .default(sql`uuidv7()`),
+      organisationId: uuid('organisation_id')
+        .notNull()
+        .references(() => organisations.id, { onDelete: 'cascade' }),
+      showId: uuid('show_id').notNull(),
+      kind: text('kind').$type<LayerKind>().notNull(),
+      position: integer('position').notNull(),
+      enabled: boolean('enabled').default(true).notNull(),
+      name: text('name').notNull(),
+      url: text('url'),
+      timeZone: text('time_zone'),
+      createdAt: timestamp('created_at').defaultNow().notNull()
+    },
+    t => [
+      foreignKey({
+        name: 'show_layer_show_fk',
+        columns: [t.organisationId, t.showId],
+        foreignColumns: [shows.organisationId, shows.id]
+      }).onDelete('cascade'),
+      check('show_layer_kind', sql`${t.kind} in ('grid', 'clock', 'web', 'vignette')`),
+      // A page or a stream from elsewhere has a URL, nothing else has one: a page's by HTTP, a stream's by WebSocket.
+      check('show_layer_url', sql`(${t.kind} in ('web', 'vignette')) = (${t.url} is not null)`),
+      check(
+        'show_layer_url_scheme',
+        sql`${t.url} is null or ${t.url} ~ (case when ${t.kind} = 'web' then '^https?://' else '^wss?://' end)`
+      ),
+      check('show_layer_time_zone', sql`(${t.kind} = 'clock') = (${t.timeZone} is not null)`),
+      check('show_layer_name', sql`length(${t.name}) between 1 and 120`),
+      uniqueIndex('show_layer_grid')
+        .on(t.showId)
+        .where(sql`${t.kind} = 'grid'`),
+      index('show_layer_show_idx').on(t.showId, t.position),
+      index('show_layer_organisation_idx').on(t.organisationId)
+    ]
+  ),
+  t => ({
+    name: 'showLayers',
+    scope: organisations.$access.scope.via(t.organisationId),
+    immutable: [t.showId, t.kind, t.name, t.url, t.timeZone, t.createdAt],
+    actions: { read: ['select'], create: ['insert'], operate: ['update'], remove: ['delete'] },
+    roles: {
+      member: {
+        label: 'Operator',
+        permissions: ['read', 'operate'],
+        assignableScopes: ['organisation'],
+        includedIn: [organisationMember]
+      },
+      admin: {
+        label: 'Administrator',
+        permissions: ['read', 'create', 'operate', 'remove'],
+        assignableScopes: ['organisation'],
+        includedIn: [organisationAdmin]
+      }
     }
   })
 );

@@ -136,6 +136,10 @@ import type { ShowCreateV1Input, ShowCreateV1Output } from '../versions/organisa
 import type { ShowDeleteV1Input, ShowDeleteV1Output } from '../versions/organisations.shows.delete-v1/flat-params.gen.js';
 import type { ShowGetV1Input, ShowGetV1Output } from '../versions/organisations.shows.get-v1/flat-params.gen.js';
 import type { ShowGetV2Input, ShowGetV2Output } from '../versions/organisations.shows.get-v2/flat-params.gen.js';
+import type { LayerAddV1Input, LayerAddV1Output } from '../versions/organisations.shows.layers.add-v1/flat-params.gen.js';
+import type { LayerOrderV1Input, LayerOrderV1Output } from '../versions/organisations.shows.layers.order-v1/flat-params.gen.js';
+import type { LayerRemoveV1Input, LayerRemoveV1Output } from '../versions/organisations.shows.layers.remove-v1/flat-params.gen.js';
+import type { LayerUpdateV1Input, LayerUpdateV1Output } from '../versions/organisations.shows.layers.update-v1/flat-params.gen.js';
 import type { LineupAddV1Input, LineupAddV1Output } from '../versions/organisations.shows.lineup.add-v1/flat-params.gen.js';
 import type { LineupRemoveV1Input, LineupRemoveV1Output } from '../versions/organisations.shows.lineup.remove-v1/flat-params.gen.js';
 import type { LineupSwapV1Input, LineupSwapV1Output } from '../versions/organisations.shows.lineup.swap-v1/flat-params.gen.js';
@@ -191,7 +195,7 @@ import type { WhoamiGetV1Output } from '../versions/whoami.get-v1/flat-params.ge
 import { buildClientParams, createClient, mergeHeaders } from './client/index.js';
 import { ClientCore, operation } from '@conservationtv/versioned-api/client';
 
-import type { HealthGetOutput, ShowComposeInput, ShowComposeOutput, ShowFollowInput, ShowFollowOutput } from './flat-params.gen.js';
+import type { HealthGetOutput, LayerFollowInput, LayerFollowOutput, ShowComposeInput, ShowComposeOutput, ShowFollowInput, ShowFollowOutput } from './flat-params.gen.js';
 
 /**
  * The SDK for servers running any release since the oldest supported snapshot. Call `handshake()` before versioned operations.
@@ -207,6 +211,57 @@ export class Client extends ClientCore {
     };
     readonly organisations = {
         shows: {
+            layers: {
+                follow: this.webSocket(operation<LayerFollowOutput, LayerFollowInput>({
+                    method: 'GET',
+                    url: '/organisations/{id}/shows/{showId}/layers/{layerId}/follow',
+                    fields: [
+                        { in: 'path', key: 'id' },
+                        { in: 'path', key: 'showId' },
+                        { in: 'path', key: 'layerId' }
+                    ]
+                })),
+                add: this.versioned('organisations.shows.layers.add', { v1: operation<LayerAddV1Output, LayerAddV1Input>({
+                        method: 'POST',
+                        url: '/organisations/{id}/shows/{showId}/layers',
+                        fields: [
+                            { in: 'path', key: 'id' },
+                            { in: 'path', key: 'showId' },
+                            { in: 'body', key: 'kind' },
+                            { in: 'body', key: 'name' },
+                            { in: 'body', key: 'url' },
+                            { in: 'body', key: 'timeZone' }
+                        ]
+                    }) }),
+                order: this.versioned('organisations.shows.layers.order', { v1: operation<LayerOrderV1Output, LayerOrderV1Input>({
+                        method: 'PUT',
+                        url: '/organisations/{id}/shows/{showId}/layers/order',
+                        fields: [
+                            { in: 'path', key: 'id' },
+                            { in: 'path', key: 'showId' },
+                            { in: 'body', key: 'layerIds' }
+                        ]
+                    }) }),
+                update: this.versioned('organisations.shows.layers.update', { v1: operation<LayerUpdateV1Output, LayerUpdateV1Input>({
+                        method: 'PATCH',
+                        url: '/organisations/{id}/shows/{showId}/layers/{layerId}',
+                        fields: [
+                            { in: 'path', key: 'id' },
+                            { in: 'path', key: 'showId' },
+                            { in: 'path', key: 'layerId' },
+                            { in: 'body', key: 'enabled' }
+                        ]
+                    }) }),
+                remove: this.versioned('organisations.shows.layers.remove', { v1: operation<LayerRemoveV1Output, LayerRemoveV1Input>({
+                        method: 'DELETE',
+                        url: '/organisations/{id}/shows/{showId}/layers/{layerId}',
+                        fields: [
+                            { in: 'path', key: 'id' },
+                            { in: 'path', key: 'showId' },
+                            { in: 'path', key: 'layerId' }
+                        ]
+                    }) })
+            },
             follow: this.webSocket(operation<ShowFollowOutput, ShowFollowInput>({
                 method: 'GET',
                 url: '/organisations/{id}/shows/{showId}/follow',

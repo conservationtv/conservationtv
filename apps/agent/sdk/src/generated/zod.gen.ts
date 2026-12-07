@@ -597,7 +597,12 @@ export const GetSystemSpecResponseSchema = z.object({
     }).optional(),
     show: z.object({
         id: z.string(),
-        url: z.string()
+        url: z.string(),
+        layers: z.array(z.object({
+            id: z.string(),
+            url: z.string(),
+            external: z.boolean()
+        })).optional()
     }).optional(),
     chat: z.object({
         organisationId: z.string(),
