@@ -6,19 +6,9 @@ import { z } from 'zod';
 import { useStudio } from '../studio.ts';
 import { PeersSchema, type Peers } from './admission.ts';
 
-// The `peers` key: who the agent serves over iroh, as the studio API says (the organisation's other agents and its
-// browsers, browsers through the relay alone). Kept in the spec, so an agent that restarts knows them before it has
-// asked again. Until a studio API that says who they are has been asked, the agent serves anyone, as it always did.
-//
-// The list is as old as the last configuration (system/configuration.ts), and a browser becomes a device the moment
-// someone signs in. So a peer that isn't on it is not refused at once: the studio API is asked who the agent serves
-// again first, no more often than every few seconds, and the peer refused only if it still isn't there.
-
 const logger = getLogger(['agent']);
 
-/** How long between asking again on account of an unknown peer: however many dial, the studio API is asked this often. */
 const RECHECK_INTERVAL_MS = 5_000;
-/** How long the studio API gets to say: a peer waiting to be admitted is not kept longer. */
 const RECHECK_TIMEOUT_MS = 5_000;
 
 export const PeersSpecSchema = z.object({ peers: PeersSchema });
@@ -63,7 +53,6 @@ export class PeerList {
     return this.serves(endpointId);
   }
 
-  /** Ask who the agent serves, unless that was asked a moment ago: everyone waiting shares one ask. */
   private recheck(): Promise<void> {
     if (this.rechecking !== undefined) return this.rechecking;
     if (Date.now() - this.recheckedAt < RECHECK_INTERVAL_MS) return Promise.resolve();
@@ -91,7 +80,6 @@ export class PeerList {
   }
 }
 
-/** The `peers` key's runtime, as a converge controller. */
 export function peersController(list: PeerList) {
   return controller({
     spec: PeersSpecSchema,

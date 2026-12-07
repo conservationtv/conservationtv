@@ -9,7 +9,6 @@ function md5(value: string): string {
   return createHash('md5').update(value).digest('hex');
 }
 
-/** A challenge's parameters: `Digest realm="AXIS", nonce="…"` as `realm` and `nonce`. */
 function challengeOf(header: string): Map<string, string> {
   const parameters = new Map<string, string>();
   for (const [, name, quoted, bare] of header.matchAll(/(\w+)=(?:"([^"]*)"|([^,\s]+))/gu))
@@ -17,13 +16,11 @@ function challengeOf(header: string): Map<string, string> {
   return parameters;
 }
 
-/** What one request is, to a challenge: its method, and its path with its query. */
 interface Asked {
   method: string;
   uri: string;
 }
 
-/** Answers a camera's challenges with one set of credentials, remembering the last challenge. */
 export class ChallengeAnswerer {
   private challenge: string | undefined = undefined;
   private count = 0;
@@ -79,7 +76,6 @@ export class ChallengeAnswerer {
   }
 }
 
-/** `fetch`, answering the camera's challenge once when it gives one. */
 export async function fetchWithCredentials(answerer: ChallengeAnswerer, url: URL, init: RequestInit) {
   const asked = { method: init.method ?? 'GET', uri: `${url.pathname}${url.search}` };
   const send = () => {

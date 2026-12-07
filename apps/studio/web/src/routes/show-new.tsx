@@ -22,10 +22,6 @@ import { useCreateShow } from '@/queries/shows';
 
 export const meta: Route.MetaFunction = () => [{ title: 'New show · conservation.tv studio' }];
 
-/**
- * Making a show by name, as a dialog over the shows page at `shows/new`. Once it is made, its page opens in the
- * dialog's place.
- */
 const ShowNewRoute: FC = () => {
   const organisationId = useOrganisationId();
   const navigate = useNavigate();
@@ -35,8 +31,6 @@ const ShowNewRoute: FC = () => {
     defaultValues,
     validators: { onSubmit: NameSchema },
     onSubmit: ({ value }) =>
-      // Not dialog.mutate: closing first would step back once the animation ends, which can overtake the navigation
-      // to the show while its page's module loads. The dialog stays open until that page replaces it.
       create.mutate(NameSchema.parse(value), {
         onSuccess: show => navigate(`../${show.id}`, { relative: 'path', replace: true })
       })

@@ -34,9 +34,6 @@ import { useOrganisationId } from '@/hooks/use-organisation';
 import { useUnpinPage } from '@/hooks/use-unpin-page';
 import { useDeleteStream, useUpdateStream } from '@/queries/streams';
 
-// What an administrator changes about a stream itself, beside its deliveries and recorders: its name and short code,
-// which camera it comes from, and whether it exists.
-
 export interface StreamDialogProps {
   stream: Stream;
 }

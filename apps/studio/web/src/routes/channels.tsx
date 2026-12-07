@@ -27,7 +27,6 @@ import type { RouteHandle } from '@/lib/page-prefetch';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Channels · conservation.tv studio' }];
 
-/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
 export const handle = {
   prefetch: ({ queryClient, params }) => {
     const { organisationId } = params;
@@ -41,14 +40,8 @@ const CONNECT_ERRORS = new Map([
   ['expired', 'The connection took too long, or was started by someone else. Try again.'],
   ['refused', 'Twitch didn’t give the studio access. Try again, and approve it on Twitch.']
 ]);
-/** Any other failure: Twitch, or keeping what it gave, failed. */
 const CONNECT_FAILED = 'Twitch couldn’t be reached, or didn’t answer as expected. Try again in a moment.';
 
-/**
- * Where the organisation's outputs go out to: Twitch channels, connected on Twitch, and any RTMP(S) destination by its
- * server URL and stream key. An output's agent forwards its programme to each channel the output forwards to. Stream
- * keys are never shown again once saved: only output agents read them.
- */
 const ChannelsRoute: FC<Route.ComponentProps> = ({ params }) => {
   const { organisationId } = params;
   return (
@@ -74,7 +67,6 @@ const ChannelsRoute: FC<Route.ComponentProps> = ({ params }) => {
       <Suspense fallback={<PageLoading />}>
         <ChannelList organisationId={organisationId} />
       </Suspense>
-      {/* A dialog routed over the page: adding an RTMP destination at `rtmp/new`. */}
       <Outlet />
     </Page>
   );
@@ -84,7 +76,6 @@ interface ChannelListProps {
   organisationId: string;
 }
 
-/** The channels, each with the outputs forwarding to it; or that there are none yet. */
 const ChannelList: FC<ChannelListProps> = ({ organisationId }) => {
   const [channelsQuery, outputsQuery] = useSuspenseQueries({
     queries: [channelListQueryOptions(organisationId), outputListQueryOptions(organisationId)]
@@ -118,7 +109,6 @@ const ChannelList: FC<ChannelListProps> = ({ organisationId }) => {
 
 export default ChannelsRoute;
 
-/** The outcome of connecting Twitch, which the API's callback returns with; dismissed by clearing it from the URL. */
 const ConnectOutcome: FC = () => {
   const [search, setSearch] = useSearchParams();
   const error = search.get('error');
@@ -160,11 +150,9 @@ const ConnectTwitchButton: FC<ConnectTwitchButtonProps> = ({ organisationId }) =
 interface ChannelRowProps {
   organisationId: string;
   channel: Channel;
-  /** The outputs forwarded to it, on or off. */
   outputs: Output[];
 }
 
-/** A channel: what it is, what its platform last said of it, the outputs that go out on it, and removing it. */
 const ChannelRow: FC<ChannelRowProps> = ({ organisationId, channel, outputs }) => {
   const remove = useDeleteChannel(organisationId);
   return (
@@ -196,11 +184,9 @@ const ChannelRow: FC<ChannelRowProps> = ({ organisationId, channel, outputs }) =
 
 interface ChannelOutputsProps {
   channelId: string;
-  /** The outputs forwarded to the channel. */
   outputs: Output[];
 }
 
-/** Which outputs go out on the channel, each opening its page, and which of them have it switched off. */
 const ChannelOutputs: FC<ChannelOutputsProps> = ({ channelId, outputs }) => {
   if (outputs.length === 0) {
     return <ItemDescription>No output goes out on it. Add it to an output from the output’s page.</ItemDescription>;

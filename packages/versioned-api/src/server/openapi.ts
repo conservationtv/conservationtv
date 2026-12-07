@@ -11,7 +11,6 @@ export interface OperationVersionExtension {
   'x-operation-version': number;
 }
 
-/** Declare a separately registered contract. Released versions are immutable; keep old routes to serve old clients. */
 export function operationVersion(version: number): OperationVersionExtension {
   if (!Number.isSafeInteger(version) || version < 1)
     throw new Error('Operation version must be a positive safe integer');
@@ -51,7 +50,6 @@ interface ValidationResult {
   error?: ReadonlyArray<StandardSchemaV1.Issue>;
 }
 
-/** Validation hook that throws so the app's error handler renders every 400 in the same shape. */
 function invalid(result: ValidationResult): void {
   if (result.success) return;
   const message = (result.error ?? [])
@@ -63,7 +61,6 @@ function invalid(result: ValidationResult): void {
   throw new HTTPException(400, { message: message || 'Invalid request' });
 }
 
-/** Keep schemas inline while applying the API's error format and preserving hono-openapi metadata and inference. */
 export function validator<Schema extends StandardSchemaV1, Target extends keyof ValidationTargets>(
   target: Target,
   schema: Schema
@@ -76,7 +73,6 @@ export function validator<Schema extends StandardSchemaV1, Target extends keyof 
  * Hono caches the body text, so the validator reads the same bytes checked here.
  */
 export const strictJsonBody = createMiddleware(async (c, next) => {
-  // Media type first, then a strict parse; either failure is a 400 rendered by the common error handler.
   if (!/^application\/json\s*(;|$)/i.test(c.req.header('content-type') ?? '')) {
     throw new HTTPException(400, { message: 'Expected Content-Type: application/json' });
   }

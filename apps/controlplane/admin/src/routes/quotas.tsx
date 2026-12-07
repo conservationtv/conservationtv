@@ -26,7 +26,6 @@ import { quotaListQueryOptions, useDeleteQuota, type Quota } from '@/queries/quo
 
 export const meta: Route.MetaFunction = () => [{ title: 'Quotas · Gatekeeper admin' }];
 
-/** Each organisation's limits and what counts against them now, by `?namespace=`. Without a quota, it is unlimited. */
 const QuotasRoute: FC = () => {
   const namespace = useFilter('namespace');
   const filterKey = useFilterKey();
@@ -81,7 +80,6 @@ const QuotaTable: FC<QuotaTableProps> = ({ namespace }) => {
         </TableHeader>
         <TableBody>
           {quotas.map(quota => (
-            // Keyed by its limits too, so its dialog starts from them again once they change.
             <QuotaRow
               key={`${quota.namespace}/${quota.organisation}/${quota.max_sessions}/${quota.max_monthly_bytes}`}
               quota={quota}
@@ -136,13 +134,10 @@ const QuotaRow: FC<QuotaRowProps> = ({ quota }) => {
 
 interface UsageProps {
   used: number;
-  /** Null is unlimited: no bar. */
   limit: number | null;
-  /** What is used of what, in words. */
   children: ReactNode;
 }
 
-/** How much of a limit is used: the words, over a bar that fills to it, amber from 80% and red once it is reached. */
 const Usage: FC<UsageProps> = ({ used, limit, children }) => {
   const share = limit === null ? 0 : Math.min(1, limit === 0 ? 1 : used / limit);
   return (
@@ -167,7 +162,6 @@ interface DeleteQuotaProps {
   quota: Quota;
 }
 
-/** Removing an organisation's quota, once confirmed: it is unlimited from then on. */
 const DeleteQuota: FC<DeleteQuotaProps> = ({ quota }) => {
   const remove = useDeleteQuota();
   const [open, setOpen] = useState(false);

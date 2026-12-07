@@ -31,7 +31,6 @@ import { useDialog } from '@/hooks/use-dialog';
 import { formatRelative } from '@/lib/format';
 import { useAcceptInvitation, useDeclineInvitation } from '@/queries/invitations';
 
-/** An open invitation to the signed-in account, as its own list carries it. */
 export type OwnInvitation = GetInvitationsResponse['invitations'][number];
 
 export interface OwnInvitationItemProps {
@@ -40,10 +39,6 @@ export interface OwnInvitationItemProps {
   accountName: string;
 }
 
-/**
- * An invitation waiting for the signed-in account: the organisation, when it expires, and accepting or declining it.
- * These are invitations to the account itself, so neither needs a code.
- */
 export const OwnInvitationItem: FC<OwnInvitationItemProps> = ({ invitation, accountName }) => {
   const decline = useDeclineInvitation();
   return (
@@ -75,7 +70,6 @@ export const OwnInvitationItem: FC<OwnInvitationItemProps> = ({ invitation, acco
   );
 };
 
-/** Accepts the invitation under a name for the organisation, then opens the organisation. */
 const AcceptInvitationDialog: FC<OwnInvitationItemProps> = ({ invitation, accountName }) => {
   const navigate = useNavigate();
   const accept = useAcceptInvitation();

@@ -9,20 +9,16 @@ import { z } from 'zod';
 
 const DEFAULT_PORT = 554;
 
-/** What a camera said, or why it said nothing. */
 export type Described = Answered | Unanswered;
 interface Answered {
   ok: true;
-  /** How long it took to answer, in seconds. */
   seconds: number;
 }
 interface Unanswered {
   ok: false;
-  /** Why, in a few words: `connection refused`, `timed out`, `401 Unauthorized`. */
   reason: string;
 }
 
-/** One RTSP response's status and headers: a `DESCRIBE`'s body isn't read. */
 interface Response {
   status: number;
   text: string;
@@ -33,7 +29,6 @@ function md5(value: string): string {
   return createHash('md5').update(value).digest('hex');
 }
 
-/** A challenge's parameters: `Digest realm="AXIS", nonce="…"` as `realm` and `nonce`. */
 function challengeOf(header: string): Map<string, string> {
   const parameters = new Map<string, string>();
   for (const [, name, quoted, bare] of header.matchAll(/(\w+)=(?:"([^"]*)"|([^,\s]+))/gu))
@@ -41,7 +36,6 @@ function challengeOf(header: string): Map<string, string> {
   return parameters;
 }
 
-/** The `Authorization` a challenge asks for, with the URL's credentials; undefined for a scheme that isn't known. */
 function authorization(challenge: string, url: URL, uri: string): string | undefined {
   const username = decodeURIComponent(url.username);
   const password = decodeURIComponent(url.password);
@@ -57,7 +51,6 @@ function authorization(challenge: string, url: URL, uri: string): string | undef
   return `Digest username="${username}", realm="${realm}", nonce="${nonce}", uri="${uri}", response="${response}"`;
 }
 
-/** A response's status line and headers, from everything before the blank line that ends them. */
 function parseResponse(head: string): Response | undefined {
   const [statusLine = '', ...lines] = head.split('\r\n');
   const [, status, text = ''] = /^RTSP\/\d\.\d (\d{3}) ?(.*)$/u.exec(statusLine) ?? [];
@@ -70,7 +63,6 @@ function parseResponse(head: string): Response | undefined {
   return { status: Number(status), text, headers };
 }
 
-/** The first response on the socket: its status line and headers, read up to the blank line that ends them. */
 function readResponse(socket: Socket): Promise<Response> {
   return new Promise((resolve, reject) => {
     let received = '';
@@ -96,7 +88,6 @@ function readResponse(socket: Socket): Promise<Response> {
   });
 }
 
-/** Send a `DESCRIBE` of `uri`, and read what the server says to it. */
 function request(socket: Socket, uri: string, sequence: number, authorized: string | undefined): Promise<Response> {
   const lines = [`DESCRIBE ${uri} RTSP/1.0`, `CSeq: ${sequence}`, 'Accept: application/sdp'];
   if (authorized !== undefined) lines.push(`Authorization: ${authorized}`);
@@ -105,7 +96,6 @@ function request(socket: Socket, uri: string, sequence: number, authorized: stri
   return answer;
 }
 
-/** What a failed connection says of itself: Node's error code, when it is one of its own. */
 const FailureSchema = z.object({ name: z.string(), message: z.string(), code: z.string().optional() });
 type Failure = z.output<typeof FailureSchema>;
 
@@ -117,13 +107,11 @@ const FAILURE_REASONS = new Map([
   ['ECONNRESET', 'connection reset']
 ]);
 
-/** Why a probe failed, in a few words. */
 function reasonOf({ name, message, code }: Failure): string {
   if (name === 'AbortError' || name === 'TimeoutError') return 'timed out';
   return FAILURE_REASONS.get(code ?? '') ?? message;
 }
 
-/** Ask for the description, answering a challenge for credentials once when the URL has them. */
 async function describe(socket: Socket, target: URL, uri: string): Promise<Response> {
   const response = await request(socket, uri, 1, undefined);
   const challenge = response.headers.get('www-authenticate');

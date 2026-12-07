@@ -1,15 +1,12 @@
 import { integer, pgTable, text, uuid } from 'drizzle-orm/pg-core';
 import { resourceScope, role, withAccess } from '../../src/index.js';
 
-// Shared roles: an organisation-scoped administrator, a global auditor, and a role no table includes.
 export const orgAdmin = role('orgAdmin', { assignableScopes: ['organisation'] });
 export const auditor = role('auditor');
 export const unused = role('unused');
 
-/** An ordinary table without an access definition. */
 export const countries = pgTable('countries', { code: text().primaryKey() });
 
-/** A protected table that only defines a scope and declares no actions. */
 export const regions = withAccess(pgTable('regions', { id: text().primaryKey() }), table => ({
   name: 'regions',
   scope: resourceScope({ name: 'region', key: table.id })
@@ -73,7 +70,6 @@ export const tasks = withAccess(
   })
 );
 
-/** Two bindings to the same scope level: either project grants access. */
 export const transfers = withAccess(
   pgTable('transfers', {
     id: text().primaryKey(),
@@ -106,7 +102,6 @@ export const notes = withAccess(
   })
 );
 
-/** Integer scope keys, nested under organisations. */
 export const devices = withAccess(
   pgTable('devices', { id: integer().primaryKey(), organisationId: text('organisation_id').notNull() }),
   table => ({
@@ -164,7 +159,6 @@ export const vault = (id: string) => vaults.$access.scope.at(id);
 
 export const VAULT = '0b9a3c52-6f1e-4d5a-9c1b-2f4e6a8b0c1d';
 
-/** Seed data: Acme owns Apollo and Zeus; Globex owns Gemini. Each project has one task. */
 export const ddl = `
   create table countries (code text primary key);
   create table regions (id text primary key);

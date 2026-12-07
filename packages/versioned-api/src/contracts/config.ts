@@ -7,10 +7,8 @@ import type { GenerateSpecOptions } from 'hono-openapi';
 import { z } from 'zod';
 import type { OperationRouter } from '../server/operation-router.js';
 
-/** Response schemas, keyed by export name; the Zod ones with `meta({ id })` name their types in the document. */
 export type ResponseSchemas = Readonly<Record<string, StandardSchemaV1>>;
 
-/** The Worker source directory, and the app and schemas modules inside it (module specifiers relative to `dir`). */
 export interface SourceConfig {
   dir?: string;
   app?: string;
@@ -31,9 +29,7 @@ export interface ContractsConfig {
   document?: string;
   /** The operation manifest the handshake reads, generated with the bundle. Default `./contracts/operations.json`. */
   manifest?: string;
-  /** Frozen release bundles. Default `./contracts/snapshots`. */
   snapshots?: string;
-  /** The Worker's TypeScript project, whose types describe the handlers' responses. Default `./tsconfig.json`. */
   tsconfig?: string;
   source?: SourceConfig;
 }
@@ -55,7 +51,6 @@ export interface GitPaths {
   snapshots: string;
 }
 
-/** A config resolved to absolute paths, plus the repository the API lives in. */
 export interface ContractsProject {
   app: Pick<Hono, 'routes'>;
   router: OperationRouter;
@@ -72,7 +67,6 @@ export interface ContractsProject {
   paths: GitPaths;
 }
 
-// The config module is the API's own code, so only its shape as a module is checked here; each field is used as typed.
 const ModuleSchema = z.object({ default: z.custom<ContractsConfig>() });
 type Module = z.output<typeof ModuleSchema>;
 
@@ -118,11 +112,8 @@ function toGitPath(root: string, path: string): string {
   return relative(root, path).split('\\').join('/');
 }
 
-// Every API in the repository releases together, under one version: a release is tagged `vX.Y.Z`, and an API whose
-// contract changed in it freezes the bundle as snapshots/vX.Y.Z.json.
 const RELEASE = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
-/** `releaseName('v1.0.0')`: validate a release tag. */
 export function releaseName(name: string | undefined): string {
   if (!name || !RELEASE.test(name)) throw new Error('Provide a release tag, for example v1.0.0');
   return name;

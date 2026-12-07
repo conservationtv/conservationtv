@@ -21,7 +21,6 @@ export interface IrohRelayPorts {
 }
 
 export interface IrohRelayAdmission {
-  /** Gatekeeper's HTTPS `/relays/iroh/admission` endpoint. */
   url: string;
   /** Bearer token matching gatekeeper's `IROH_RELAY_TOKEN`; never distributed to clients. */
   token: pulumi.Input<string>;
@@ -29,7 +28,6 @@ export interface IrohRelayAdmission {
 
 export interface IrohRelayAppArgs {
   admission: IrohRelayAdmission;
-  /** Renewals restart the relay without redeploying it. */
   tls: PublicTlsMaterial;
   /** Move HTTPS off 443 when another host-network app on the machine owns it. */
   ports?: Partial<IrohRelayPorts>;
@@ -128,7 +126,6 @@ quic_bind_addr = "[::]:${ports.quicDiscovery}"
 `;
 }
 
-// Plain HTTP is allowed here for local development; `irohRelayApp` checks for HTTPS first.
 function readAdmissionUrl(value: string): string {
   const url = new URL(value);
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.hash) {

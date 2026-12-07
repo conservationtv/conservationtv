@@ -116,12 +116,7 @@ interface DefinitionFields {
   readonly actions?: Readonly<Record<string, readonly Operation[]>>;
   readonly roles?: Readonly<Record<string, RoleDefinition>>;
   readonly immutable?: readonly AnyPgColumn[];
-  /** Columns the application role may write but never select: secrets only trusted code reads back. */
   readonly hidden?: readonly AnyPgColumn[];
-  /**
-   * Actions declared so trusted code can ask who may perform them (`inspect`, `grantsQuery`), but never granted to the
-   * application role: protected sessions cannot perform them at all, whatever the roles say.
-   */
   readonly trusted?: readonly string[];
 }
 interface SingleScope {
@@ -294,7 +289,6 @@ export function columnKey(table: PgTable, column: AnyPgColumn): string {
   return key;
 }
 
-/** Root identity is checked before narrowing the two non-root scope variants. */
 function scopeNode(scope: ResourceScope): AnyScope {
   if (scope instanceof Scope) return scope;
   if ('scope' in scope) return scope.scope;
@@ -317,7 +311,6 @@ type ScopeEntry = z.output<typeof ScopeEntrySchema>;
 const NamedScopeMapSchema = z.record(AccessNameSchema, ScopeEntrySchema).refine(value => Object.keys(value).length > 0);
 type NamedScopeMap = z.output<typeof NamedScopeMapSchema>;
 
-/** Default to global access, or validate the chosen scope declaration against its table. */
 function definitionScopes(config: Definition, table: PgTable) {
   if (config.scope !== undefined && config.scopes !== undefined) throw new TypeError('Define either scope or scopes');
   const scopes: NamedScopeMap = decode(NamedScopeMapSchema, config.scopes ?? { default: config.scope ?? root });
@@ -328,7 +321,6 @@ function definitionActions(config: Definition, table: PgTable) {
   const actions: Record<string, readonly Operation[]> = Object.create(null);
   const refs = new Map<string, ActionRef>();
   const operationActions = new Map<Operation, string>();
-  // Each operation has a single permission owner; copies detach the caller's arrays.
   for (const [name, operations] of Object.entries(config.actions ?? {})) {
     validName(name);
     for (const op of operations) {
@@ -349,7 +341,6 @@ function validateRole(
   scopes: readonly string[],
   allowed: readonly string[]
 ): void {
-  // Validate permission names and assignment scopes before registering the role.
   for (const key of Object.keys(role))
     if (!['permissions', 'assignableScopes', 'includedIn', 'label', 'description'].includes(key))
       throw new TypeError(`Unknown role field: ${key}`);
@@ -368,7 +359,6 @@ interface StoredRole extends RoleDefinition {
   readonly assignableScopes: readonly string[];
   readonly includedIn: readonly SharedRole[];
 }
-/** Validate copied memberships and scope restrictions independently of display metadata. */
 function copyRole(
   definition: RoleDefinition,
   name: string,
@@ -390,7 +380,6 @@ function copyRole(
     ...roleDisplay(name, { label: definition.label, description: definition.description })
   };
 }
-/** Copy direct scope restrictions and validate shared memberships before exposing role references. */
 function definitionRoles(
   config: Definition,
   actions: Readonly<Record<string, readonly Operation[]>>,
@@ -415,7 +404,6 @@ function definitionRoles(
 }
 function immutableColumns(config: Definition, table: PgTable, scopes: ScopeMap): ReadonlySet<string> {
   const keys = new Set((config.immutable ?? []).map(column => columnKey(table, column)));
-  // A row cannot move between bindings or ancestors through a protected update.
   for (const scope of Object.values(scopes)) {
     if (scope === root) continue;
     keys.add(columnKey(table, scopeColumn(scope)));
@@ -428,7 +416,6 @@ function trustedActions(
   config: Definition,
   actions: Readonly<Record<string, readonly Operation[]>>
 ): ReadonlySet<string> {
-  // A trusted action must be one the table declares; an absent list trusts nothing.
   if (config.trusted !== undefined && !Array.isArray(config.trusted)) throw new TypeError('trusted must be an array');
   for (const name of config.trusted ?? [])
     if (!Object.hasOwn(actions, name)) throw new TypeError(`Unknown trusted action: ${name}`);
@@ -441,7 +428,6 @@ interface PublicAccess {
   actions: Record<string, ActionRef>;
   roles: Record<string, RoleRef>;
 }
-/** Compile copied definitions before exposing typed descriptors on the original table. */
 export function withAccess<T extends PgTable, const D extends Definition>(
   table: T,
   define: (table: T) => D & Validate<D>
@@ -508,7 +494,6 @@ export interface OperationAccess {
   readonly permission: string;
   readonly contributions: readonly PermissionContribution[];
 }
-/** Expand direct and shared grants once, retaining the local role that contributes each permission. */
 function contributions(meta: Metadata): readonly PermissionContribution[] {
   const rows = new Map<string, PermissionContribution>();
   for (const [tableRole, definition] of Object.entries(meta.roles)) {
@@ -542,7 +527,6 @@ function uniqueKey(column: AnyPgColumn): boolean {
     config.primaryKeys.some(key => key.columns.length === 1 && key.columns[0] === column) ||
     config.uniqueConstraints.some(key => key.columns.length === 1 && key.columns[0] === column) ||
     config.indexes.some(index => {
-      // Require an unconditional unique index over this column rather than an expression.
       return (
         index.config.unique &&
         !index.config.where &&
@@ -564,7 +548,6 @@ export class AccessSchema {
   private readonly shared = new Map<string, ApplicableRole>();
 
   constructor(schema: TableSchema, registry: SharedRoleRegistry = {}) {
-    // Collect all protected tables before resolving foreign scope references.
     for (const table of Object.values(schema)) if (hasAccess(table)) this.registerTable(table);
     if (!this.resources.size) throw new TypeError('Schema has no protected tables');
     for (const ref of Object.values(registry)) this.registerShared(ref);
@@ -577,7 +560,6 @@ export class AccessSchema {
     this.shared.set(registered.name, registered);
   }
   private validateShared(role: ApplicableRole): void {
-    // A persisted shared name has one definition; scope order is irrelevant, but its set and display metadata must agree.
     const existing = this.shared.get(role.name);
     if (
       existing &&
@@ -603,7 +585,6 @@ export class AccessSchema {
     return getAccess(table);
   }
   scope(ref: ScopeRef): ScopeRef {
-    // Root has no ID; every other context identifies a registered scope with a valid key.
     if (ref.name === root.name) {
       if (ref.id !== null) throw new TypeError('Root scope has no ID');
     } else {
@@ -620,7 +601,6 @@ export class AccessSchema {
     this.tables.add(table);
   }
   private registerScope(scope: ResourceScope, path = new Set<AnyScope>()): void {
-    // Resolve each scope once while checking the current path separately for cycles.
     if (scope === root) return;
     const node = scopeNode(scope);
     if (path.has(node)) throw new TypeError('Cyclic scope hierarchy');
@@ -636,7 +616,6 @@ export class AccessSchema {
     this.registerScope(node.parent, next);
   }
   private validateNode(node: AnyScope): void {
-    // Scope identity and ancestry require non-null keys on the declaring table.
     if (!node.key.notNull) throw new TypeError('Scope keys must be non-null');
     if (!uniqueKey(node.key)) throw new TypeError('A scope key must have a single-column primary or unique key');
     if (!Object.values(getAccess(getColumnTable(node.key)).scopes).includes(node))
@@ -647,7 +626,6 @@ export class AccessSchema {
     if (!parent.column.notNull) throw new TypeError('Scope parent links must be non-null');
   }
   private registerDefinition(meta: Metadata): void {
-    // Build permission and reference indexes after validating every binding.
     for (const scope of Object.values(meta.scopes)) {
       this.registerScope(scope);
       if ('column' in scope && !scope.column.notNull) throw new TypeError('Resource scope links must be non-null');

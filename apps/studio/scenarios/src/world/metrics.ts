@@ -15,10 +15,6 @@ import type { MetricQueryV1Output } from '@conservationtv/studio-sdk/versions';
 import type { StateRow, World } from './model.ts';
 import { Rng } from './rng.ts';
 
-// Metric series made up to match a world's states: a failing subject's readiness drops to nothing partway through the
-// range, a degraded one's numbers sag, one gone quiet stops reporting when it did. Keyed by subject and metric, so the
-// same query always draws the same lines.
-
 type Series = MetricQueryV1Output['series'][number];
 
 const DEFINITIONS = new Map<string, MetricDefinition>(
@@ -37,7 +33,6 @@ const DEFINITIONS = new Map<string, MetricDefinition>(
   )
 );
 
-/** The metric name prefixes each kind of subject is reported with. */
 const PREFIXES = new Map(
   Object.entries({
     agent: ['machine.', 'agent.'],
@@ -51,7 +46,6 @@ const PREFIXES = new Map(
   })
 );
 
-/** A healthy value for a metric, and how much it wanders. */
 interface Baseline {
   value: number;
   spread: number;
@@ -61,7 +55,6 @@ type BaselineOf = (rng: Rng, definition: MetricDefinition) => Baseline;
 
 const audience: BaselineOf = rng => ({ value: rng.int(1, 240), spread: 0.15 });
 
-/** Each unit's healthy values. */
 const BASELINES = new Map(
   Object.entries({
     boolean: () => ({ value: 1, spread: 0 }),
@@ -81,25 +74,21 @@ const BASELINES = new Map(
   } satisfies Record<string, BaselineOf>)
 );
 
-/** A healthy value for the metric, by its unit; a unit not listed gets a small count. */
 function baseline(rng: Rng, definition: MetricDefinition): Baseline {
   const of = BASELINES.get(definition.unit);
   return of ? of(rng, definition) : { value: rng.int(1, 10), spread: 0.1 };
 }
 
-/** Whether a bigger value of the metric is better: what failing or degrading pushes down rather than up. */
 function higherIsBetter(definition: MetricDefinition): boolean {
   return !/errors|skipped|congestion|reconnecting|fallback|probe|load|utilisation/u.test(definition.name);
 }
 
-/** The range a query covers, in milliseconds, and its bucket in seconds. */
 interface MetricRange {
   from: number;
   to: number;
   step: number;
 }
 
-/** What a series is drawn from: the metric, the subject's state, and when its trouble set in. */
 interface SeriesTrend {
   definition: MetricDefinition;
   state: StateRow;
@@ -108,7 +97,6 @@ interface SeriesTrend {
   onset: number;
 }
 
-/** A reading once trouble has set in: pushed down (or up, where less is better) hard when failing, less when degraded. */
 function troubled(trend: SeriesTrend, reading: number): number {
   const { better, definition } = trend;
   if (trend.state.health === 'unhealthy')
@@ -117,7 +105,6 @@ function troubled(trend: SeriesTrend, reading: number): number {
   return reading;
 }
 
-/** A reading at a time, around the healthy value: nothing much while the subject isn't active, troubled after onset. */
 function readingAt(trend: SeriesTrend, at: number, wander: number): number {
   const boolean = trend.definition.unit === 'boolean';
   let reading = trend.baseline.value * (1 + (wander - 0.5) * 2 * trend.baseline.spread);
@@ -127,7 +114,6 @@ function readingAt(trend: SeriesTrend, at: number, wander: number): number {
   return Math.round(reading * 1000) / 1000;
 }
 
-/** A point per bucket, until the subject went quiet. */
 function pointsOf(rng: Rng, trend: SeriesTrend, range: MetricRange): Series['points'] {
   const quietFrom = trend.state.freshness === 'stale' ? new Date(trend.state.observedAt).getTime() : Infinity;
   const points: Series['points'] = [];
@@ -162,7 +148,6 @@ function seriesFor(
     state,
     baseline: baseline(rng.child('baseline'), definition),
     better: higherIsBetter(definition),
-    // Where in the range a failure or degradation set in.
     onset: range.from + (range.to - range.from) * (0.35 + rng.float() * 0.4)
   };
   return {
@@ -177,7 +162,6 @@ function seriesFor(
   };
 }
 
-/** A metrics query, as `organisations.subjects.metrics.query` takes its body. */
 export interface MetricQuery {
   subjectIds: string[];
   names: string[];
@@ -186,23 +170,19 @@ export interface MetricQuery {
   step?: number;
 }
 
-/** The kind of subject an ID names: a device is an agent or a camera. */
 function subjectKindOf(world: World, subjectId: string): string {
   const [kind = '', id = ''] = subjectId.split(':');
   if (kind !== 'device') return kind;
   return world.agents.some(agent => agent.id === id) ? 'agent' : 'camera';
 }
 
-/** What `organisations.subjects.metrics.query` would return for the query, over the world. */
 export function queryMetrics(world: World, query: MetricQuery): MetricQueryV1Output {
   const to = query.to ? new Date(query.to).getTime() : new Date(world.now).getTime();
   const from = new Date(query.from).getTime();
-  // As the API does: at least the asked step, widened so the range has at most 1000 buckets.
   const step = Math.max(query.step ?? 60, Math.ceil((to - from) / 1000 / 1000));
   const states = new Map(world.states.map(state => [state.subjectId, state]));
   const series: Series[] = [];
   for (const subjectId of query.subjectIds) {
-    // Only the metrics this kind of subject is reported with.
     const prefixes = PREFIXES.get(subjectKindOf(world, subjectId)) ?? [];
     for (const name of query.names.filter(wanted => prefixes.some(prefix => wanted.startsWith(prefix)))) {
       const made = seriesFor(world, subjectId, name, states.get(subjectId), { from, to, step });

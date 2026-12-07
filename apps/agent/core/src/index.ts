@@ -1,4 +1,3 @@
-// The agent, as a host runs it (apps/agent/runner): what it is started with, and the agent itself (agent.ts).
 export { Agent, type AgentState, type AgentStatus } from './agent.ts';
 export {
   useConfig,

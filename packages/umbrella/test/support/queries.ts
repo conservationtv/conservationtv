@@ -11,7 +11,6 @@ export class Denied extends Error {
   }
 }
 export type InsertOutcome = 'allowed' | 'denied';
-/** Every fixture table has an `id`; assertions name exactly which rows a principal reached. */
 const IdentifiedRowsSchema = z.array(z.looseObject({ id: z.union([z.string(), z.number()]) }));
 export type IdentifiedRows = z.output<typeof IdentifiedRowsSchema>;
 export type Values = Readonly<Record<string, string | number | null>>;

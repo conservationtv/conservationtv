@@ -47,12 +47,6 @@ import { useOrganisation, useOrganisationId } from '@/hooks/use-organisation';
 import { usePagePrefetch } from '@/lib/page-prefetch';
 import { organisationListQueryOptions } from '@/queries/organisations';
 
-/**
- * An organisation's section navigation: what is on air, the cameras first; then, at the foot, what that runs on, as
- * one page, and the organisation itself. Beside the pages, a column; collapsed (the organisation layout collapses it on a tablet), its icons, opening
- * out over the page while pointed at; on a phone, where there's no room for it, a sheet the app bar's button slides
- * out, put away again as one of its pages is opened. Needs a SidebarProvider and the organisation layout above it.
- */
 export const OrganisationSidebar: FC = () => {
   return (
     <Sidebar collapsible="peek" className="border-r border-border">
@@ -68,7 +62,6 @@ export const OrganisationSidebar: FC = () => {
                 <HouseIcon />
                 <span>Overview</span>
               </SidebarNavItem>
-              {/* Only for those who may go live: it waits on the organisations list, alone. */}
               <Suspense fallback={null}>
                 <PublishersOnly>
                   <SidebarNavItem to="live">
@@ -107,7 +100,6 @@ export const OrganisationSidebar: FC = () => {
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
-          {/* What it all runs on, as one page: its tabs are the lists that were each a page here. */}
           <SidebarNavItem to="agents" also={['gateways', 'publishers', 'devices', 'networks']}>
             <HardDrivesIcon />
             <span>Infrastructure</span>
@@ -117,7 +109,6 @@ export const OrganisationSidebar: FC = () => {
             <span>Organisation settings</span>
           </SidebarNavItem>
           <SidebarMenuItem>
-            {/* Only this item waits on the organisation; the rest of the sidebar is already there. */}
             <Suspense fallback={<OrganisationSwitcherPlaceholder />}>
               <OrganisationSwitcher />
             </Suspense>
@@ -128,16 +119,9 @@ export const OrganisationSidebar: FC = () => {
   );
 };
 
-/**
- * The sidebar's masthead: the brand's mark and its name, as the public site sets them, above a hairline. Branding
- * only, not a link. Collapsed to its icons, the mark alone, sized to the column. Collapsing and peeking, the mark
- * eases between its sizes in step with the column's width, and the name fades and is clipped rather than cut short,
- * so nothing jumps as the column opens and closes.
- */
 const SidebarBrand: FC = () => {
   return (
     <BrandLockup className="h-9 overflow-hidden px-1.5 text-sidebar-foreground transition-[padding] duration-200 ease-out group-data-[collapsible=icon]:px-0">
-      {/* Sized by width alone (the height follows the logo's proportions), so the change between the two eases. */}
       <BrandMark className="h-auto w-[3.625rem] shrink-0 transition-[width] duration-200 ease-out group-data-[collapsible=icon]:w-8" />
       <BrandName className="text-base whitespace-nowrap transition-opacity duration-200 ease-out group-data-[collapsible=icon]:opacity-0" />
     </BrandLockup>
@@ -145,21 +129,12 @@ const SidebarBrand: FC = () => {
 };
 
 interface SidebarNavItemProps {
-  /** Relative to the organisation: `streams`, or `.` for its overview. */
   to: string;
-  /** Current only on exactly this path, not on the pages beneath it. */
   end?: boolean;
-  /** Other pages of the organisation it is also current on: those it leads to that have addresses of their own. */
   also?: string[];
-  /** An icon, then the label in a span. */
   children: ReactNode;
 }
 
-/**
- * A sidebar entry for one of the organisation's pages, current while that page or one beneath it is open. Following
- * it puts the phone's sheet away, for the page to have the screen. Pointing at it or focusing it starts reading the
- * page's code and data (page-prefetch.ts), so it usually opens whole.
- */
 const SidebarNavItem: FC<SidebarNavItemProps> = ({ to, end = false, also = [], children }) => {
   const sidebar = useSidebar();
   const path = useResolvedPath(to);
@@ -192,7 +167,6 @@ const SidebarNavItem: FC<SidebarNavItemProps> = ({ to, end = false, also = [], c
   );
 };
 
-/** The switcher's button while the organisation loads: its icons, without the name, taking no presses. */
 const OrganisationSwitcherPlaceholder: FC = () => {
   return (
     <SidebarMenuButton aria-hidden="true" inert>
@@ -202,10 +176,6 @@ const OrganisationSwitcherPlaceholder: FC = () => {
   );
 };
 
-/**
- * The organisation the sidebar is in, by name, opening the account's other organisations and a way to start one.
- * Suspends until the organisation and the list have loaded.
- */
 const OrganisationSwitcher: FC = () => {
   const sidebar = useSidebar();
   const organisationId = useOrganisationId();

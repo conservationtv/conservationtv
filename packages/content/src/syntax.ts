@@ -7,25 +7,6 @@ import { unified } from 'unified';
 import { splitFrontmatter } from './frontmatter.ts';
 import type { ContentDocument, ContentNode, ContentPartOf, ContentText, Layout, PartName, PartProps } from './parts.ts';
 
-// Markdown to parts, at build time. The syntax is CommonMark with GFM, plus:
-//
-//   frontmatter            description (required), category, checked, layout, order
-//   # Title                the document's title; exactly one, first
-//   > summary              the blockquote straight after the title
-//   ## Heading {#id}       a step, fold or section, by the frontmatter's layout; the id defaults to the heading's slug
-//   ### Heading {#id}      a sub-step of the ## above it
-//   the first paragraph    under a heading introduces it (Intro)
-//   - text                 a plain item; `- ! text` a watch-out; `- -> text` an aside
-//   1. text                an instruction in order
-//   [[term]], [[term|text]] a glossary link: the term is an anchor in the glossary document
-//   [text](other#anchor)   a link to another document by its id, checked to exist
-//   ::::choose + :::option[Title]   choice cards: a fit line, a list, and a final link
-//   :::sources, :::checklist, :::else, :::next   at the top level only
-//
-// Anything else (raw HTML, images, tables, other directives, deeper headings) fails the build with its line, so a
-// document can only be made of the parts the app has components for.
-
-/** A link to check once every document has compiled: the document must exist, and the anchor be in it. */
 export interface Reference {
   readonly document: string;
   readonly anchor: string | null;
@@ -42,7 +23,6 @@ export interface ReadOptions {
   readonly source: string;
   readonly filePath: string;
   readonly id: string;
-  /** Where documents live in the app: `/docs`. */
   readonly base: string;
 }
 
@@ -50,7 +30,6 @@ export interface ReadOptions {
 export const GLOSSARY_ID = 'glossary';
 
 interface Reader {
-  /** The body after the frontmatter, which positions are offsets into. */
   readonly body: string;
   readonly filePath: string;
   readonly lineOffset: number;
@@ -92,7 +71,6 @@ function where(reader: Reader, node: Node): string {
   return `${reader.filePath}:${start.line + reader.lineOffset}:${start.column}`;
 }
 
-/** The text a node was parsed from. */
 function sourceOf(reader: Reader, node: Node): string {
   const start = node.position?.start.offset;
   const end = node.position?.end.offset;
@@ -104,7 +82,6 @@ function fail(reader: Reader, node: Node, message: string): never {
   throw new Error(`${where(reader, node)}: ${message}`);
 }
 
-/** The text of compiled parts, for titles. */
 export function textOf(nodes: readonly ContentNode[]): string {
   return nodes.map(node => ('text' in node ? node.text : textOf(node.children))).join('');
 }
@@ -126,7 +103,6 @@ function claimAnchor(reader: Reader, node: Node, id: string): string {
   return id;
 }
 
-/** Text, with `[[term]]` and `[[term|text]]` made into glossary links. */
 function readText(reader: Reader, node: Node, value: string): ContentNode[] {
   const nodes: ContentNode[] = [];
   let cursor = 0;
@@ -142,10 +118,6 @@ function readText(reader: Reader, node: Node, value: string): ContentNode[] {
   return nodes;
 }
 
-/**
- * A link out of the app stays as it is. Anything else names a document by its id, optionally with an anchor
- * (`power#usb-c`), or an anchor in this one (`#hub-at-home`); each is recorded to be checked once all have compiled.
- */
 function readLink(reader: Reader, node: Link): ContentNode {
   const children = readPhrasing(reader, node.children);
   if (EXTERNAL.test(node.url)) return part('ExternalLink', { href: node.url }, children);
@@ -163,7 +135,6 @@ function readLink(reader: Reader, node: Link): ContentNode {
   return part('Link', { to }, children);
 }
 
-/** One inline node: the formatting the vocabulary has a part for, and nothing else. */
 function readInline(reader: Reader, node: PhrasingContent): ContentNode[] {
   switch (node.type) {
     case 'text':
@@ -179,14 +150,12 @@ function readInline(reader: Reader, node: PhrasingContent): ContentNode[] {
     case 'link':
       return [readLink(reader, node)];
     case 'textDirective':
-      // No part is written as an inline directive, so `:name` is text that happens to look like one: a time, 10:30.
       return readText(reader, node, sourceOf(reader, node));
     default:
       return fail(reader, node, `${node.type} is not part of the document syntax`);
   }
 }
 
-/** Inline content, with neighbouring runs of text joined into one. */
 function readPhrasing(reader: Reader, nodes: readonly PhrasingContent[]): ContentNode[] {
   const result: ContentNode[] = [];
   for (const read of nodes.flatMap(node => readInline(reader, node))) {
@@ -197,7 +166,6 @@ function readPhrasing(reader: Reader, nodes: readonly PhrasingContent[]): Conten
   return result;
 }
 
-/** A paragraph that is really a directive written without its brackets, which remark leaves as text. */
 function isLooseDirective(paragraph: Paragraph): boolean {
   const first = paragraph.children[0];
   return first?.type === 'text' && /^:{3,}/.test(first.value);
@@ -215,7 +183,6 @@ interface ItemStart {
   readonly children: ContentNode[];
 }
 
-/** An item's kind from how its first line starts (`! ` or `-> `), and that line without the marker. */
 function readItemStart(reader: Reader, paragraph: Paragraph): ItemStart {
   const [first, ...rest] = paragraph.children;
   const markers = [
@@ -228,10 +195,6 @@ function readItemStart(reader: Reader, paragraph: Paragraph): ItemStart {
   return { name: marked.name, children: readPhrasing(reader, [remainder, ...rest]) };
 }
 
-/**
- * A list item: its first paragraph says what kind of item it is; nested lists follow it, and further paragraphs of a
- * loose list become paragraphs. A numbered item can't be a watch-out: that goes in a list under it.
- */
 function readItem(reader: Reader, item: ListItem, ordered: boolean): ContentNode {
   const [first, ...rest] = item.children;
   if (first?.type !== 'paragraph') fail(reader, item, 'a list item starts with a line of text');
@@ -249,7 +212,6 @@ function readList(reader: Reader, list: List): ContentNode {
   return part(ordered ? 'OrderedPicks' : 'Picks', {}, items);
 }
 
-/** A directive's `[label]`, which remark gives as a first paragraph marked as the label. */
 function directiveLabel(directive: ContainerDirective): Paragraph | undefined {
   const first = directive.children[0];
   return first?.type === 'paragraph' && first.data?.directiveLabel ? first : undefined;
@@ -261,7 +223,6 @@ function checkPlainDirective(reader: Reader, directive: ContainerDirective): voi
   if (directiveLabel(directive)) fail(reader, directive, `:::${directive.name} takes no [label]`);
 }
 
-/** The last paragraph of an option, when it is just a link to a document: the option's way on. */
 function choiceLink(reader: Reader, paragraph: Paragraph): ContentNode | undefined {
   const [only] = paragraph.children;
   if (paragraph.children.length !== 1 || only?.type !== 'link') return undefined;
@@ -270,10 +231,6 @@ function choiceLink(reader: Reader, paragraph: Paragraph): ContentNode | undefin
   return part('ChoiceLink', link.props, link.children);
 }
 
-/**
- * One option of `::::choose`: its [Title], then a line saying when it fits, its watch-outs as a list, and last, on its
- * own, the link that follows it up.
- */
 function readOption(reader: Reader, option: RootContent): ContentNode {
   if (option.type !== 'containerDirective' || option.name !== 'option') {
     fail(reader, option, '::::choose holds only :::option[Title] blocks');
@@ -282,7 +239,6 @@ function readOption(reader: Reader, option: RootContent): ContentNode {
   if (!label) fail(reader, option, ':::option needs its title in brackets: :::option[Title]');
   const body = option.children.slice(1);
   const parts = body.map((child, index) => {
-    // Only the last paragraph can be the option's link; other paragraphs and the lists read as they do anywhere.
     const isLast = index === body.length - 1;
     const link = isLast && child.type === 'paragraph' ? choiceLink(reader, child) : undefined;
     if (link) return link;
@@ -310,7 +266,6 @@ function readDirective(reader: Reader, directive: ContainerDirective): ContentNo
   return fail(reader, directive, `:::${directive.name} is not part of the document syntax`);
 }
 
-/** A block inside a section, an item or a choice. The first paragraph under a heading introduces it. */
 function readBlock(reader: Reader, node: RootContent, afterHeading: boolean): ContentNode {
   switch (node.type) {
     case 'paragraph':
@@ -332,7 +287,6 @@ function readBlocks(reader: Reader, nodes: readonly RootContent[]): ContentNode[
   return nodes.map((node, index) => readBlock(reader, node, index === 0));
 }
 
-/** A heading's text and its id: `{#id}` at its end, or else the slug of its text. */
 function readHeading(reader: Reader, heading: Heading): Section {
   const children = [...heading.children];
   const last = children.at(-1);
@@ -350,19 +304,15 @@ interface Sectioned {
   readonly sections: Section[];
 }
 
-/** Where a block that isn't a heading goes: the latest sub-step, else the latest section, else before them all. */
 function contentFor(sectioned: Sectioned): RootContent[] {
   const section = sectioned.sections.at(-1);
   if (!section) return sectioned.lead;
   return (section.subs.at(-1) ?? section).content;
 }
 
-/** Groups the body under its ## headings, and each ### under the ## before it. */
 function sectionBody(reader: Reader, body: readonly RootContent[]): Sectioned {
   const sectioned: Sectioned = { lead: [], sections: [] };
   for (const node of body) {
-    // A ## starts a section and a ### a sub-step of the latest; anything else, deeper headings included, is content
-    // (deeper headings are refused when it is read); a second # is refused here.
     if (node.type !== 'heading' || node.depth > 3) {
       contentFor(sectioned).push(node);
     } else if (node.depth === 2) {
@@ -378,7 +328,6 @@ function sectionBody(reader: Reader, body: readonly RootContent[]): Sectioned {
   return sectioned;
 }
 
-/** The sections as the layout's parts: numbered steps, folds that open, or plain sections. */
 function layOut(reader: Reader, sections: readonly Section[], layout: Layout): ContentNode[] {
   if (sections.length === 0) return [];
   const laidOut = sections.map((section, index) => {
@@ -398,7 +347,6 @@ function layOut(reader: Reader, sections: readonly Section[], layout: Layout): C
   return [part(container, {}, laidOut)];
 }
 
-/** A checklist is one plain list, and each item in it one line: there is nothing else for a tick to cover. */
 function readChecklist(reader: Reader, directive: ContainerDirective): ContentNode {
   const [list, ...rest] = directive.children;
   if (list?.type !== 'list' || list.ordered || rest.length > 0) {
@@ -412,7 +360,6 @@ function readChecklist(reader: Reader, directive: ContainerDirective): ContentNo
   return part('Checklist', { id: reader.id }, items);
 }
 
-/** `:::sources`, `:::checklist`, `:::else` and `:::next`, which the page places itself. */
 function readPlaced(reader: Reader, directive: ContainerDirective): ContentNode {
   checkPlainDirective(reader, directive);
   if (directive.name === 'checklist') return readChecklist(reader, directive);

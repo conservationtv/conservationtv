@@ -1,5 +1,3 @@
-// Converge: a desired-state runtime. A spec per top-level key, changed only by its mutator; each key's runtime
-// converges to it and reports its own live status.
 export {
   controller,
   type Apply,

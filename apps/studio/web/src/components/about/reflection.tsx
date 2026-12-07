@@ -8,7 +8,6 @@ import reflectionNightImage from '@/assets/about/reflection-night-first-frame-al
 import reflectionNightHevc from '@/assets/about/reflection-night-hevc.mov';
 import reflectionNightWebm from '@/assets/about/reflection-night.webm';
 
-/** One version of the reflection: its first frame as a still, and the video in both formats. */
 interface ReflectionSources {
   image: string;
   hevc: string;
@@ -16,12 +15,10 @@ interface ReflectionSources {
 }
 
 const DAY: ReflectionSources = { image: reflectionImage, hevc: reflectionHevc, webm: reflectionWebm };
-/** Graded to match the dark theme's night landscape; see about-hero.css. */
 const NIGHT: ReflectionSources = { image: reflectionNightImage, hevc: reflectionNightHevc, webm: reflectionNightWebm };
 
 declare module 'react' {
   interface CSSProperties {
-    /** The reflection's first frame by day, and by night for the dark theme; see about-hero.css. */
     '--about-hero-reflection-day'?: string;
     '--about-hero-reflection-night'?: string;
   }

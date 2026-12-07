@@ -18,7 +18,6 @@ export interface Controller<Spec extends z.ZodType, Status> {
    * newer spec supersedes this one or the system stops; give up promptly, because both wait for the call to settle.
    */
   execute(spec: z.output<Spec>, signal: AbortSignal): Promise<void>;
-  /** The key is absent: removed, or missing at boot. Called when there may be nothing to remove. */
   finalize?(signal: AbortSignal): Promise<void>;
   /**
    * The system has stopped: release what the runtime holds, such as timers. Not a removal, so the runtime is left
@@ -36,7 +35,6 @@ export function controller<Spec extends z.ZodType, Status>(
 
 export type Controllers = Record<string, Controller<z.ZodType, unknown>>;
 
-/** The status a controller's runtime reports. */
 export type StatusOf<Owner> = Owner extends Controller<z.ZodType, infer Status> ? Status : never;
 
 /** The whole system's desired state: each controller's key, present or absent. */
@@ -64,7 +62,6 @@ export interface Applied {
   revision: Revision;
 }
 
-/** The last attempt threw; another follows after a backoff unless a newer spec arrives first. */
 export interface ApplyFailed {
   state: 'failed';
   revision: Revision;

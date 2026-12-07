@@ -15,7 +15,6 @@ import { cameraControlQueryOptions, runCameraCommand, type CameraControlSession 
 
 export interface CameraControlProps {
   cameraId: string;
-  /** The page's parts, some of which control the camera. They render whether or not it can be controlled. */
   children: ReactNode;
 }
 
@@ -30,7 +29,6 @@ export const CameraControl: FC<CameraControlProps> = ({ cameraId, children }) =>
   const answerQuery = useSuspenseQuery(cameraControlQueryOptions(organisationId, cameraId));
   const answer = answerQuery.data;
   if (answer.status === 'refused') return children;
-  // A session is for one camera: another is another session, with a store of its own.
   return (
     <CameraSession key={`${organisationId}/${cameraId}`} cameraId={cameraId} session={answer.session}>
       {children}
@@ -42,11 +40,6 @@ interface CameraSessionProps extends CameraControlProps {
   session: CameraControlSession;
 }
 
-/**
- * A control session: what is known of the camera (its store), following it through its agent, sending it commands,
- * driving it where the parts beneath steer it, and letting them take a still of its picture. A renewed grant keeps
- * the same session and store going: the store is told, and what is sent from then on goes through it.
- */
 const CameraSession: FC<CameraSessionProps> = ({ cameraId, session, children }) => {
   const organisationId = useOrganisationId();
   const [store] = useState(() =>
@@ -59,7 +52,6 @@ const CameraSession: FC<CameraSessionProps> = ({ cameraId, session, children }) 
     })
   );
   useEffect(() => store.trigger.renewed({ session }), [store, session]);
-  // Gating, claiming and sending are all the store's `commanded`: this only hands parts a promise of how it went.
   const run = (command: CameraCommand) => runCommand(store, command);
   return (
     <CameraControlContext value={{ cameraId, session, run }}>
@@ -77,10 +69,6 @@ export interface CameraControlRefusalProps {
   cameraId: string;
 }
 
-/**
- * Why the camera can't be controlled from here, in place of its controls: nothing while it can. It reads the same
- * answer `CameraControl` does, from the query cache.
- */
 export const CameraControlRefusal: FC<CameraControlRefusalProps> = ({ cameraId }) => {
   const organisationId = useOrganisationId();
   const answerQuery = useSuspenseQuery(cameraControlQueryOptions(organisationId, cameraId));

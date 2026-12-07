@@ -11,7 +11,6 @@ import { GlobalsSchema, scoped } from './scope.js';
 
 const cli = Cli.create('ctv', {
   description: 'The conservation.tv CLI: the studio API, and agents over iroh',
-  // The release's version: every release shares one (tools/release).
   version: packageJson.version,
   format: 'json',
   globals: GlobalsSchema
@@ -23,8 +22,6 @@ const cli = Cli.create('ctv', {
   .command(profilesCommand)
   .command(agentCommand);
 
-// The studio API's generated commands, at the top level: on the active profile's environment, with its session's
-// token. Without a profile, they call prod's unauthenticated.
 buildStudioCli(cli, () => {
   const credentials = readCredentials();
   const active = activeProfile(credentials);

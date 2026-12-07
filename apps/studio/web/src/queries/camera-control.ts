@@ -5,18 +5,8 @@ import { HttpError } from '@conservationtv/studio-sdk';
 import { askAgent, browserPeerOf } from '@/lib/agent-connection';
 import { api } from '@/lib/api';
 
-// Controlling a camera from the browser. The studio API says which agent reaches the camera and signs a grant for
-// this browser's device to control it (apps/studio/api/src/routes/cameras.ts); everything after that is asked of the
-// agent directly over iroh (src/lib/agent-connection.ts), each command carrying the grant: what the camera can do, and
-// the commands themselves. Where the camera points as it moves is the agent's event stream, which is followed rather
-// than queried (src/components/cameras/control/following/camera-live.tsx). Each answer here is one of a few named outcomes, told
-// apart by its `status`, so whatever reads one says which it is handling.
-
-/** How long before a grant expires another is asked for, so the controls never hold one about to run out. */
 const GRANT_MARGIN_MS = 60_000;
-/** How often a camera that couldn't be controlled is asked about again: it may be enabled, or its agent come back. */
 const UNAVAILABLE_RETRY_MS = 20_000;
-/** How often an agent is asked what its cameras can do: often until each has answered it, then rarely. */
 const UNANSWERED_MS = 3_000;
 const CAPABILITIES_MS = 60_000;
 
@@ -30,7 +20,6 @@ export interface CameraControlSession {
   peer: string;
 }
 
-/** The agent to dial, by its public ID. */
 interface CameraControlAgent {
   id: string;
   publicId: string;
@@ -52,7 +41,6 @@ export interface CameraControlRefused {
   message: string;
 }
 
-/** What the studio says to controlling a camera from here. */
 export type CameraControlAnswer = CameraControlGranted | CameraControlRefused;
 
 /**
@@ -66,7 +54,6 @@ async function connectToCamera(organisationId: string, cameraId: string): Promis
   return { agent: result.agent, grant: result.grant, expiresAt: result.expiresAt, peer };
 }
 
-/** Which of the reasons a failure to connect is, by the API's status. */
 function refusalOf(failure: Error): CameraControlRefused {
   const status = failure instanceof HttpError ? failure.status : undefined;
   if (status === 403) return { status: 'refused', reason: 'forbidden', message: failure.message };
@@ -74,7 +61,6 @@ function refusalOf(failure: Error): CameraControlRefused {
   return { status: 'refused', reason: 'failed', message: failure.message };
 }
 
-/** How long until a grant is to be asked for again: a margin before it runs out, and never at once. */
 function renewalIn(session: CameraControlSession): number {
   return Math.max(Date.parse(session.expiresAt) - Date.now() - GRANT_MARGIN_MS, UNANSWERED_MS);
 }
@@ -107,7 +93,6 @@ export const cameraControlQueryOptions = (organisationId: string, cameraId: stri
     }
   });
 
-/** Ask an agent for its cameras: them, or why it couldn't be asked. */
 async function listAgentCameras(organisationId: string, agentPublicId: string) {
   try {
     const answer = await askAgent(organisationId, agentPublicId, agent => agent.cameras.list.v1());
@@ -117,7 +102,6 @@ async function listAgentCameras(organisationId: string, agentPublicId: string) {
   }
 }
 
-/** An agent's answer about its cameras, or its failure to give one. */
 type AgentCameraList = Awaited<ReturnType<typeof listAgentCameras>>;
 
 /**
@@ -139,34 +123,28 @@ export const agentCameraListQueryOptions = (organisationId: string, agentPublicI
     }
   });
 
-/** The agent couldn't be asked what the camera can do. */
 interface CameraAgentUnreachable {
   status: 'unreachable';
   failure: string;
 }
 
-/** The agent answers, but hasn't been configured with the camera yet, or hasn't heard from it. */
 interface CameraUnanswered {
   status: 'unanswered';
 }
 
-/** The camera has told its agent what it can do. */
 interface CameraAnswered {
   status: 'answered';
   capabilities: CameraCapabilities;
 }
 
-/** What is known of what a camera can do, as the agent that reaches it says. */
 export type CameraAbility = CameraAgentUnreachable | CameraUnanswered | CameraAnswered;
 
-/** What an agent's answer says of one camera. */
 export function cameraAbilityOf(answer: AgentCameraList, cameraId: string): CameraAbility {
   if (answer.cameras === undefined) return { status: 'unreachable', failure: answer.failure };
   const capabilities = answer.cameras.find(camera => camera.id === cameraId)?.capabilities ?? null;
   return capabilities === null ? { status: 'unanswered' } : { status: 'answered', capabilities };
 }
 
-/** What the agent's refusals of a command mean to someone at the controls, by the code each carries. */
 const COMMAND_REFUSALS = new Map([
   ['camera_held', 'Someone else is controlling this camera. It takes your commands once they let go.'],
   ['grant_refused', 'The camera’s agent didn’t accept this session’s permission to control it. Try again in a moment.'],
@@ -174,7 +152,6 @@ const COMMAND_REFUSALS = new Map([
   ['camera_failed', 'The camera didn’t take the command. It may be busy, or unreachable from its agent.']
 ]);
 
-/** A failed command, saying what it means here where the agent's code is one of those known. */
 function commandFailureOf(failure: Error): Error {
   const code = failure instanceof HttpError ? failure.code : undefined;
   const meaning = code === undefined ? undefined : COMMAND_REFUSALS.get(code);

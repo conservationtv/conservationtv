@@ -16,7 +16,6 @@ const app = new Hono<AppEnv>()
   // Changes come only from this site's own pages: a signed-in reviewer's cookie must not carry another site's request.
   // Signoff results are the exception: they are uploaded from a terminal with a bearer token, never a cookie.
   .use(async (c, next) => {
-    // Reading is anyone's; a change needs this site's own page, or a bearer token where one is the only credential.
     const sameSite = c.req.header('origin') === new URL(c.req.url).origin;
     const bearer = c.req.path.startsWith('/api/results/') && c.req.header('authorization')?.startsWith('Bearer ');
     if (c.req.method === 'GET' || sameSite || bearer) return next();
@@ -29,7 +28,6 @@ const app = new Hono<AppEnv>()
     const github = createGitHub({
       repository: c.env.GITHUB_REPOSITORY,
       token: signedIn?.token ?? c.env.GITHUB_TOKEN ?? '',
-      // Asked for straight after a change, so the change shows.
       fresh: c.req.header('x-review-fresh') !== undefined,
       waitUntil: promise => c.executionCtx.waitUntil(promise)
     });
@@ -37,16 +35,13 @@ const app = new Hono<AppEnv>()
   })
   .route('/auth', auth)
   .route('/', actions)
-  // Signoff runs from developers' machines (src/worker/results.ts).
   .route('/', results)
-  // Where a merged pull request went, and how it did there (src/worker/deploys.ts).
   .route('/', deploys)
   .get('/pulls', async c => c.json(await pullList(), 200, { 'cache-control': 'no-store' }))
   .get('/pulls/:number{[0-9]+}', async c => {
     const number = Number(c.req.param('number'));
     return c.json(await review(number), 200, { 'cache-control': 'no-store' });
   })
-  // One operation of one API document as documentation, before and after: fetched when its page is opened.
   .get('/pulls/:number{[0-9]+}/operations/:operation', async c => {
     const number = Number(c.req.param('number'));
     const document = c.req.query('document');
@@ -66,7 +61,6 @@ const app = new Hono<AppEnv>()
   .onError((error, c) => {
     if (error instanceof GitHubError) return c.json({ error: error.message }, error.status);
     if (error instanceof z.ZodError) {
-      // Also what GitHub or Grafana answered that wasn't as expected: worth seeing in the logs.
       console.error(error.issues);
       return c.json({ error: 'That request was not understood.' }, 400);
     }

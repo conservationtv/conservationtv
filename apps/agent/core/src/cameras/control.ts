@@ -30,23 +30,6 @@ import {
 } from './camera-machine.ts';
 import { type Admitted, GrantRefused } from './grants.ts';
 
-// The `cameras` key: the cameras the agent reaches, controlled through their drivers (`@conservationtv/cameras`) for
-// whoever presents a grant the studio API signed (grants.ts). The drivers only translate; everything about who may
-// move a camera, and what happens when they stop, is here:
-//
-//   grants       a command must be one its grant admits, for this camera; a grant for one command admits it once;
-//   holding      a person at the controls holds the camera while their commands keep coming, and for a little after.
-//                While they do, automation (a chat command, say) is turned away; another person takes it over;
-//   driving      a `drive` keeps the camera moving only while it is repeated. One that goes quiet is stopped, so a
-//                lost connection never leaves a camera turning, and neither does a command that fails meanwhile.
-//
-// Only an `enabled` camera is controlled. What a camera can do is asked of it once, and again after it didn't answer.
-//
-// What is known of each camera, and every change to it, is its store (camera-machine.ts, where its machines are
-// drawn); the grants already used are another. This class is the shell around them: it checks what a caller hands it,
-// turns each call into the store's events, and waits for the store to say how it came out. It keeps no state of its
-// own beyond which cameras it controls: the status, the watch's pace and the timers are all read off the stores.
-
 const CameraSpecSchema = z.object({
   id: z.string(),
   settings: CameraSettingsSchema,
@@ -56,7 +39,6 @@ const CameraSpecSchema = z.object({
 type CameraSpec = z.output<typeof CameraSpecSchema>;
 
 export const CamerasSpecSchema = z.object({
-  /** Who signs the grants that admit commands: the studio API's URL. */
   issuer: z.string(),
   cameras: z.array(CameraSpecSchema)
 });
@@ -78,20 +60,15 @@ export class CameraHeld extends Error {
   }
 }
 
-/** Who is at a camera's controls, and until when unless they go on. */
 export interface CameraHolder {
-  /** The endpoint ID of their device. */
   peer: string;
-  /** ISO 8601. */
   expiresAt: string;
 }
 
-/** A camera as it is now: where it points, what its options are set to, and who holds it. */
 export interface CameraControlState {
   position: CameraPosition;
   options: CameraOptionValues;
   holder: CameraHolder | null;
-  /** ISO 8601. */
   observedAt: string;
 }
 
@@ -113,27 +90,19 @@ export interface CameraControlOptions {
   driverOf?: (camera: CamerasSpec['cameras'][number]) => CameraDriver;
 }
 
-/** One camera the agent controls. */
 interface Controlled {
   id: string;
-  /** What it was built from, to tell a changed registration from the same one. */
   registration: string;
   driver: CameraDriver;
   /** Everything known of it, and every change to it. */
   store: CameraStore;
-  /** Its store's timers. */
   alarms: Alarms;
-  /** Calls off what is being asked of the camera, when it is let go of. */
   reads: AbortController;
-  /** Calls off everything it has in hand, when the control is disposed of. */
   ends: AbortController;
-  /** Its state while anyone watches, asked of the camera once for all of them. */
   watched: Observable<CameraControlState>;
-  /** Stops the status following its store, once it is let go of. */
   unfollow: () => void;
 }
 
-/** Controls the agent's cameras: the `cameras` key's runtime, and what the agent API's camera routes call. */
 export class CameraControl {
   readonly status$ = new BehaviorSubject<CamerasStatus>({ cameras: 0, held: {} });
   private issuer = '';
@@ -143,7 +112,6 @@ export class CameraControl {
    * that comes back under a new registration is stopped by its new driver instead.
    */
   private readonly letGo = new Map<string, Controlled>();
-  /** The single-command grants already used. */
   private readonly ledger = ledgerStore();
   private readonly time: Time;
   private readonly driverOf: (camera: CameraSpec) => CameraDriver;
@@ -153,7 +121,6 @@ export class CameraControl {
     this.driverOf = options.driverOf ?? (camera => cameraDriver(camera.settings, camera.credentials));
   }
 
-  /** Who signs the grants that admit commands here. */
   get grantIssuer(): string {
     return this.issuer;
   }
@@ -174,8 +141,6 @@ export class CameraControl {
       if (this.cameras.has(id)) continue;
       const controlled = this.controlled(id, camera);
       this.cameras.set(id, controlled);
-      // One let go of while it may be moving, back under a new registration: stopped at once by its new driver,
-      // which may reach it where the last one didn't, and no longer by the last.
       const left = this.letGo.get(id);
       if (left === undefined) continue;
       this.letGo.delete(id);
@@ -214,7 +179,6 @@ export class CameraControl {
     this.letGo.clear();
   }
 
-  /** The cameras controlled here, each with what it can do. */
   async list(): Promise<ControlledCamera[]> {
     const cameras = [...this.cameras.values()];
     return Promise.all(
@@ -256,7 +220,6 @@ export class CameraControl {
     if (grant.cameraId !== cameraId) throw new GrantRefused('it is for another camera');
     if (!admits(grant, command)) throw new GrantRefused('it is for another command');
     await this.requireCapable(camera, command);
-    // From here to the command being sent is one step: nothing else happens to the camera, or the grants, between.
     const at = this.time.now();
     const { store } = camera;
     const { context } = store.getSnapshot();
@@ -292,7 +255,6 @@ export class CameraControl {
     const { time } = this;
     const store = cameraStore(id, { driver, time, reads: reads.signal, ends: ends.signal });
     const alarms = new Alarms(store, time);
-    // The timers follow the store for good: once it is let go of, its state wants none.
     store.subscribe(() => alarms.sync());
     const following = store.subscribe(() => this.derive());
     const unfollow = () => following.unsubscribe();
@@ -312,13 +274,11 @@ export class CameraControl {
     camera.unfollow();
     if (stopped(camera.store.getSnapshot().context)) return;
     this.letGo.set(camera.id, camera);
-    // Kept while it may still be moving, given up on, so a new registration of it still stops it.
     void until(camera.store, stoppedTrying).then(context => {
       if (stopped(context) && this.letGo.get(camera.id) === camera) this.letGo.delete(camera.id);
     });
   }
 
-  /** What the camera can do: asked once, and again each time until it answers. */
   private async capabilities(camera: Controlled): Promise<CameraCapabilities | undefined> {
     const at = this.time.now();
     camera.store.trigger.capabilitiesWanted({ at });
@@ -356,7 +316,6 @@ export class CameraControl {
         subscriber.complete();
         return;
       }
-      // What this watcher was last told, so it is told each state once.
       let last: CameraControlState | undefined = undefined;
       const tell = (told: CameraControlState | undefined) => {
         if (told === undefined || told === last) return;
@@ -390,20 +349,16 @@ export class CameraControl {
   }
 }
 
-/** A camera's registration as one string, to compare two of them. */
 function registrationOf(spec: CameraSpec): string {
   return JSON.stringify([spec.settings, spec.credentials]);
 }
 
-/** The agent's camera control. The agent supplies it on start; the API's camera routes read it with `useCameraControl()`. */
 export const [withCameraControl, useCameraControl] = createStore<CameraControl>('cameraControl');
 
-/** Whether a camera let go of has been stopped, or wasn't moving. */
 function stopped(context: CameraContext): boolean {
   return context.life.status === 'released' && context.life.moving.length === 0;
 }
 
-/** Whether a camera let go of is no longer being sent stops: stopped, or given up on. */
 function stoppedTrying(context: CameraContext): boolean {
   return context.life.status === 'released';
 }

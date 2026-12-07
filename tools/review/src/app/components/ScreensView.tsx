@@ -12,17 +12,12 @@ import { cn } from '@conservationtv/ui/lib/utils';
 import { useState, type FC } from 'react';
 import { scenarioFile } from '../api.ts';
 
-// The scenarios report (tools/runner, apps/studio/scenarios) drawn from its report.json: every page of every generated
-// world, light and dark, at the head, leading with what changed most from the merge base and then what has issues.
-// A shot opens large, as it was, as it is, and as the difference between them.
-
 type Filter = 'changed' | 'issues' | 'all';
 
 function changeOf(shot: ScenarioShot): number {
   return shot.difference?.ratio ?? 0;
 }
 
-/** Most changed first, then those with issues, then the run's own order. */
 function byInterest(a: ScenarioShot, b: ScenarioShot): number {
   return changeOf(b) - changeOf(a) || b.issues.length - a.issues.length || a.order - b.order;
 }
@@ -45,7 +40,6 @@ interface ShotCardProps {
   onOpen(): void;
 }
 
-/** A shot's first screen, what it is of, and how far it changed or what is wrong on it. */
 const ShotCard: FC<ShotCardProps> = ({ sha, shot, scenario, onOpen }) => (
   <button
     type="button"
@@ -87,7 +81,6 @@ interface ViewSwitchProps {
   onView(view: View): void;
 }
 
-/** As it was at the merge base, as it is, or the changed pixels. */
 const ViewSwitch: FC<ViewSwitchProps> = ({ view, onView }) => (
   <ToggleGroup
     variant="outline"
@@ -108,7 +101,6 @@ interface ShotNotesProps {
   shot: ScenarioShot;
 }
 
-/** Everything noted on the page: its issues, errors the page or console raised, and calls to the mock that failed. */
 const ShotNotes: FC<ShotNotesProps> = ({ shot }) => {
   const notes = [...shot.issues, ...shot.pageErrors, ...shot.consoleErrors, ...shot.apiFailures];
   if (!notes.length) return null;
@@ -121,7 +113,6 @@ const ShotNotes: FC<ShotNotesProps> = ({ shot }) => {
   );
 };
 
-/** What a reader would find added or gone on the page, from its accessibility snapshot. */
 const ShotTextChanges: FC<ShotNotesProps> = ({ shot }) => {
   const text = shot.difference?.text;
   if (!text || (!text.added.length && !text.removed.length)) return null;
@@ -141,7 +132,6 @@ const ShotTextChanges: FC<ShotNotesProps> = ({ shot }) => {
   );
 };
 
-/** Where the shot is of, how, and how far it changed. */
 function describe(shot: ScenarioShot): string {
   const parts = [shot.path, shot.theme, shot.viewport];
   if (shot.difference) parts.push(`${percent(shot.difference.ratio)} changed`);
@@ -150,7 +140,6 @@ function describe(shot: ScenarioShot): string {
   return parts.join(' · ');
 }
 
-/** The image a view shows: the merge base's or the difference only when the shot has one, else the head's. */
 function fileFor(shot: ScenarioShot, view: View): string {
   if (view === 'before') return shot.difference?.baselineFile ?? shot.file;
   if (view === 'diff') return shot.difference?.diffFile ?? shot.file;
@@ -164,7 +153,6 @@ interface ShotDetailProps {
   onClose(): void;
 }
 
-/** A shot large: as it is, as it was at the merge base, or the changed pixels; and everything noted about the page. */
 const ShotDetail: FC<ShotDetailProps> = ({ sha, shot, scenario, onClose }) => {
   const [view, setView] = useState<View>(shot.difference?.diffFile ? 'diff' : 'after');
   return (
@@ -192,7 +180,6 @@ interface ScreensViewProps {
   report: ScenarioReport;
 }
 
-/** Every shot, filtered to what changed (or what has issues, or all) and to a theme, most interesting first. */
 export const ScreensView: FC<ScreensViewProps> = ({ sha, report }) => {
   const changed = report.shots.filter(filters.changed).length;
   const withIssues = report.shots.filter(filters.issues).length;

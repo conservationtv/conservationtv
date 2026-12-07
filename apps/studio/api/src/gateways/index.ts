@@ -9,8 +9,6 @@ import { irlrelays } from './irlrelays.ts';
 import { mediamtx } from './mediamtx.ts';
 import type { Credentials, GatewayOrigin, GatewayProvider, OrganisationProvider, StatsPage } from './provider.ts';
 
-// Every gateway provider (src/gateways/provider.ts), and so every gateway this API connects callers to.
-
 /**
  * The built-in gateways, by the slug that is their ID: always on the internet, configured by the deployment. Removing
  * one that exposures still use strands them: migrate them first.
@@ -23,18 +21,15 @@ export const GATEWAY_KINDS = { mediamtx, irlrelays, 'cloudflare/moq': cloudflare
   OrganisationProvider
 >;
 
-/** An object's keys, as the non-empty tuple `z.enum` takes. */
 function keysOf<Registry extends Record<string, GatewayProvider>>(registry: Registry) {
   // SAFETY: each registry lists at least one provider.
   return Object.keys(registry) as [keyof Registry & string, ...(keyof Registry & string)[]];
 }
 
 export type BuiltinGatewayId = keyof typeof BUILTIN_GATEWAYS;
-/** The built-in gateways' slugs, for the schemas that accept them. */
 export const BUILTIN_GATEWAY_IDS = keysOf(BUILTIN_GATEWAYS);
 
 export type GatewayKind = keyof typeof GATEWAY_KINDS;
-/** The kinds organisations register gateways of. */
 export const GATEWAY_KIND_IDS = keysOf(GATEWAY_KINDS);
 
 // SAFETY: MediaMTX, a kind made from settings, is always registered, so at least one is left.
@@ -43,13 +38,8 @@ const manualKindIds = GATEWAY_KIND_IDS.filter(kind => GATEWAY_KINDS[kind].origin
   ...GatewayKind[]
 ];
 
-/**
- * The kinds `organisations.gateways.create` makes from settings (`origin: manual`), for its body's enum: a kind made by
- * a connection flow of its own is left out. Adding one is additive to the operations that take them.
- */
 export const MANUAL_GATEWAY_KIND_IDS = manualKindIds;
 
-/** The kinds the network's active agent runs, as the plan and the endpoints it registers look for its gateway. */
 export const AGENT_GATEWAY_KINDS: string[] = GATEWAY_KIND_IDS.filter(kind => GATEWAY_KINDS[kind].agent);
 
 export function isBuiltinGateway(gatewayId: string): gatewayId is BuiltinGatewayId {
@@ -78,7 +68,6 @@ export function checkGatewaySettings(kind: string, settings: Settings) {
   provider.checkSettings(settings);
 }
 
-/** A gateway, by its ID and its kind. */
 interface KindedGateway {
   id: string;
   kind: string;
@@ -163,7 +152,6 @@ export interface BuiltinGatewayListing {
   createdAt: null;
 }
 
-/** The built-in gateways as the gateway routes return them, beside an organisation's own. */
 export const builtinGateways = BUILTIN_GATEWAY_IDS.map((id): BuiltinGatewayListing => ({
   id,
   builtin: true,

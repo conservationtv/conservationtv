@@ -25,7 +25,6 @@ afterAll(async () => {
   await database.close();
 });
 
-/** A session of a fresh grant for `path` in the test namespace, on `local`. */
 async function session(path = 'org-a/camera', options: GrantOptions = { publish: true }) {
   const { body } = await exchanged(await worker.exchange(moqGrant(path, options)));
   const credential = body.credentials!.moq!;
@@ -37,7 +36,6 @@ async function session(path = 'org-a/camera', options: GrantOptions = { publish:
   } satisfies Session;
 }
 
-/** What `sessions.list` and `usage.get` answer, as these tests read them. */
 interface Records {
   sessions: object[];
   month: string;
@@ -78,7 +76,6 @@ describe('the session ledger', () => {
     for (const each of [first, second]) await relays.connect(each);
     await relays.end(first, { sent: 100, received: 1_000, duration: 60 });
     await relays.end(second, { sent: 50, received: 0, duration: 30 });
-    // A relay repeating an end changes nothing.
     await relays.end(second, { sent: 50, received: 0, duration: 30 });
     const rows = await database.database.select().from(usage);
     expect(rows).toEqual([

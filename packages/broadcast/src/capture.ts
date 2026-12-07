@@ -57,7 +57,6 @@ export function hintTracks(media: MediaStream, profile: BroadcastProfile): void 
   for (const track of media.getAudioTracks()) track.contentHint = audio.content === 'speech' ? 'speech' : 'music';
 }
 
-/** Capture from a camera and its microphone for a profile. Asks for permission. */
 export async function captureCamera(profile: BroadcastProfile, devices: CaptureDevices = {}): Promise<MediaStream> {
   const audio = profile.audio === undefined ? false : microphoneConstraints(profile.audio, devices.microphoneId);
   const media = await navigator.mediaDevices.getUserMedia({
@@ -70,7 +69,6 @@ export async function captureCamera(profile: BroadcastProfile, devices: CaptureD
 
 /** Capture a screen, window or tab for a profile, with any sound it shares. Asks for permission. */
 export async function captureScreen(profile: BroadcastProfile): Promise<MediaStream> {
-  // Shared sound is the page's or the system's own, never a voice to clean up, so it is asked for untouched.
   const audio: MediaTrackConstraints | false =
     profile.audio === undefined ? false : { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
   const media = await navigator.mediaDevices.getDisplayMedia({ video: screenConstraints(profile.video), audio });

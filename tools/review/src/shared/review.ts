@@ -1,8 +1,6 @@
 import { categories } from '@conservationtv/runner/classify';
 import { z } from 'zod';
 
-// What the Worker serves the app. The Worker builds these from GitHub's public data; the app parses them back.
-
 export const CategorySchema = z.enum(categories);
 export type Category = z.output<typeof CategorySchema>;
 
@@ -16,14 +14,12 @@ export const ReviewFileSchema = z.object({
   path: z.string(),
   previousPath: z.string().nullable(),
   status: FileStatusSchema,
-  /** The file's blob at the head commit; a file marked viewed stays viewed until this changes. */
   blob: z.string(),
   additions: z.int(),
   deletions: z.int(),
   /** GitHub's hunks without the file header; null for binary files and diffs too large for GitHub to inline. */
   patch: z.string().nullable(),
   category: CategorySchema,
-  /** What writes the file, for anything but source code. */
   generator: z.string().nullable()
 });
 export type ReviewFile = z.output<typeof ReviewFileSchema>;
@@ -50,9 +46,7 @@ export const ConversationEntrySchema = z.object({
   body: z.string(),
   createdAt: z.iso.datetime(),
   url: z.url(),
-  /** Set for reviews; plain comments have none. */
   review: ReviewStateSchema.nullable(),
-  /** The commit a review was of; null for plain comments, and for a commit since force-pushed away. */
   commitId: z.string().nullable()
 });
 export type ConversationEntry = z.output<typeof ConversationEntrySchema>;
@@ -69,12 +63,10 @@ export type ThreadComment = z.output<typeof ThreadCommentSchema>;
 export const ThreadSchema = z.object({
   /** GitHub's GraphQL id for the thread, to resolve it by; null when GraphQL couldn't be read. */
   id: z.string().nullable(),
-  /** The review the thread was opened in, such as one of a review bot's. */
   reviewId: z.int().nullable(),
   /** Null when GraphQL couldn't be read, which takes a token. */
   resolved: z.boolean().nullable(),
   path: z.string(),
-  /** The line the thread is on at the head commit: null when the code it was left on has since changed. */
   line: z.int().nullable(),
   side: z.enum(['additions', 'deletions']),
   comments: z.array(ThreadCommentSchema)
@@ -96,18 +88,14 @@ export const PullSummarySchema = z.object({
 export type PullSummary = z.output<typeof PullSummarySchema>;
 
 export const StackEntrySchema = PullSummarySchema.extend({
-  /** 0 for the pull request based on the default branch; each pull request based on another's branch is one deeper. */
   depth: z.int()
 });
 export type StackEntry = z.output<typeof StackEntrySchema>;
 
 export const ContractChangeSchema = z.object({
-  /** The API's committed document, such as `apps/studio/api/contracts/openapi.json`. */
   document: z.string(),
-  /** `operationId@version`, as the contract checks name it. */
   operation: z.string(),
   kind: z.enum(['added', 'changed', 'removed']),
-  /** Where it is served, such as `GET` `/device/configuration`. */
   method: z.string(),
   path: z.string(),
   summary: z.string().nullable(),
@@ -121,7 +109,6 @@ export const PullSchema = PullSummarySchema.extend({
   createdAt: z.iso.datetime(),
   baseSha: z.string(),
   headSha: z.string(),
-  /** Where the head branch left the base: the old side of every file. */
   mergeBaseSha: z.string(),
   /** Null while GitHub is still working it out. */
   mergeable: z.boolean().nullable(),
@@ -145,7 +132,6 @@ export type Review = z.output<typeof ReviewSchema>;
 
 export const PullListSchema = z.object({
   repository: z.string(),
-  /** Open pull requests, each stack's members together, bottom first. */
   open: z.array(StackEntrySchema),
   recent: z.array(PullSummarySchema)
 });

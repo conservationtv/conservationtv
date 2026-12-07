@@ -28,7 +28,6 @@ const POLL_MS = 10 * 1000;
 const READ_ATTEMPTS = 8;
 const RETRY_MS = 10 * 1000;
 
-/** The body of `POST /vps/{serviceName}/rebuild`. */
 interface RebuildRequest {
   imageId: string;
   publicSshKey: string;
@@ -54,7 +53,6 @@ interface AccessToken {
   access_token: string;
 }
 
-/** What `OvhVpsMachine` reads back. */
 export interface Installed {
   ipv4: string;
   ipv6?: string;
@@ -75,7 +73,6 @@ class OvhApi {
     private readonly accessToken: string
   ) {}
 
-  /** Signs in as the service account in the environment. */
   public static async signIn(): Promise<OvhApi> {
     const name = process.env.OVH_ENDPOINT ?? 'ovh-eu';
     const endpoint = ENDPOINTS.get(name);
@@ -147,7 +144,6 @@ async function imageId(api: OvhApi, vps: string, name: string): Promise<string> 
   return image.id;
 }
 
-/** Waits for the rebuild task to finish and the VPS to be running again. */
 async function waitForRebuild(api: OvhApi, vps: string, task: Task): Promise<void> {
   const deadline = Date.now() + INSTALL_TIMEOUT_MS;
   while (Date.now() < deadline) {

@@ -4,11 +4,6 @@ import { deviceAddresses } from '../db/schema.ts';
 import { useDB } from '../db/transaction.ts';
 import type { AuthenticatedDevice } from '../middleware/device.ts';
 
-// The addresses a device reports it can be reached at on its own network (src/db/schemas/device-addresses.ts). The
-// device finds them on its interfaces and reports them signed, so storing them is trusted code, as report ingestion
-// is: the signature, not a session, says whose they are. A device replaces its set whole, so what is stored is always
-// its latest report. Members read them in the request session, where row-level security decides whose.
-
 /** The most addresses one report may carry: a machine with more interfaces than this is reporting something else. */
 export const MAX_DEVICE_ADDRESSES = 32;
 
@@ -28,7 +23,6 @@ export const ReportedAddressSchema = z.strictObject({
 });
 export type ReportedAddress = z.output<typeof ReportedAddressSchema>;
 
-/** Every address the device reports, replacing whatever it reported before. */
 export const ReportedAddressesSchema = z.strictObject({
   addresses: z
     .array(ReportedAddressSchema)

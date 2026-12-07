@@ -46,10 +46,6 @@ import { gatewayListQueryOptions } from '@/queries/gateways';
 import { networkListQueryOptions } from '@/queries/networks';
 import { useClearOutputDevice, useDeleteOutput, useSetOutputDevice, useUpdateOutput } from '@/queries/outputs';
 
-// What an administrator changes about an output itself, beside its forwards, previews and recorder (making one is its
-// own route, output-new; what drives it is output-control): whether it exists, its name, how its programme is encoded,
-// where it reads the show's streams from, and the agent it runs on.
-
 export interface OutputDialogProps {
   output: Output;
 }
@@ -93,7 +89,6 @@ export const RenameOutputDialog: FC<OutputDialogProps> = ({ output }) => {
   );
 };
 
-/** The resolutions offered, as `<width>x<height>`, and what each is called. */
 const RESOLUTIONS = [
   { value: '3840x2160', label: '2160p (3840 × 2160)' },
   { value: '2560x1440', label: '1440p (2560 × 1440)' },
@@ -105,18 +100,15 @@ const RESOLUTIONS = [
 const FRAME_RATES = ['24', '25', '30', '50', '60'];
 const KEYFRAME_INTERVALS = ['1', '2', '3', '4', '5', '10'];
 
-/** One of a select's choices: its value, and what it says if that isn't the value itself. */
 interface Choice {
   value: string;
   label?: string;
 }
 
-/** The choices, with the output's own first when it isn't one of them, so opening the form never changes it. */
 function withCurrent(choices: Choice[], current: Choice): Choice[] {
   return choices.some(choice => choice.value === current.value) ? choices : [current, ...choices];
 }
 
-/** The output's encoding as the form holds it. */
 function encodingInputOf(output: Output): EncodingInput {
   return {
     resolution: `${output.width}x${output.height}`,
@@ -347,14 +339,9 @@ export const DeleteOutputDialog: FC<OutputDialogProps> = ({ output }) => {
 export interface DeviceSelectProps {
   output: Output;
   agents: Agent[];
-  /** The organisation's outputs, to say which agents already run another. */
   outputs: Output[];
 }
 
-/**
- * Chooses the agent that runs the output's OBS, in place of any other. An agent running another output isn't a
- * choice: an agent runs one OBS. Shows the choice being saved until it is.
- */
 export const DeviceSelect: FC<DeviceSelectProps> = ({ output, agents, outputs }) => {
   const organisationId = useOrganisationId();
   const set = useSetOutputDevice(organisationId);

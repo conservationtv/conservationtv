@@ -29,26 +29,19 @@ export interface AuthenticatedDevice {
   id: string;
   organisationId: string;
   kind: DeviceKind;
-  /** Its iroh endpoint ID. */
   publicId: string;
   principal: Principal<string, 'device'>;
 }
 
 export const [withDevice, useDevice] = createStore<AuthenticatedDevice>('device');
 
-/** How old a signature may be, and how far clocks may disagree, in seconds. */
 const MAX_AGE_SECONDS = 60;
 const CLOCK_SKEW_SECONDS = 5;
 
-/** A verifier for the device a signature names, carrying that device. */
 interface DeviceVerifier extends Verifier {
   device: AuthenticatedDevice;
 }
 
-/**
- * The device with this public ID, and a verifier for its key; `invalid_signature` if there is none, or its organisation
- * is deleted.
- */
 async function deviceVerifier(publicId: string | undefined): Promise<DeviceVerifier> {
   if (publicId === undefined) throw new ApiFailure('invalid_signature');
   const [row] = await trustedTransaction(
@@ -80,7 +73,6 @@ async function deviceVerifier(publicId: string | undefined): Promise<DeviceVerif
   };
 }
 
-/** The verified signature over the request, by a known device. */
 async function verifiedSignature(request: Request) {
   const environment = useEnvironment();
   const now = Math.floor(environment.clock() / 1000);
@@ -107,7 +99,6 @@ async function verifiedSignature(request: Request) {
   }
 }
 
-/** Whether the request body is what the signed `Content-Digest` describes. */
 async function bodyMatchesDigest(body: ArrayBuffer, digest: string) {
   // The digest library accepts an empty dictionary as matching anything.
   if (digest.trim() === '') return false;
@@ -118,11 +109,9 @@ async function bodyMatchesDigest(body: ArrayBuffer, digest: string) {
   }
 }
 
-/** The device that signed the request, its body checked; `invalid_signature` otherwise. */
 async function signingDevice(c: Context) {
   const signature = await verifiedSignature(c.req.raw);
   const { device } = signature.verifier;
-  // The signature covers the digest, so it is present; the body is cached for the handler.
   const body = await c.req.arrayBuffer();
   if (!(await bodyMatchesDigest(body, c.req.header('content-digest') ?? ''))) throw new ApiFailure('invalid_signature');
   return device;

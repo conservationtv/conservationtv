@@ -13,7 +13,6 @@ import { type AddressInfo, createServer } from 'node:net';
 // server tries again (Run's `prepare`, converge's process).
 
 export type Transport = 'tcp' | 'udp';
-/** Where a server listens: on loopback alone, or on every interface. */
 export type Scope = 'loopback' | 'any';
 
 /** How a server listens on its port, and whether it takes the next one too, from an even one: RTP's RTCP, say. */
@@ -29,7 +28,6 @@ export interface PortWish {
   preferred: readonly number[];
 }
 
-/** A server to choose a port for: its role, how it listens, and where its port is chosen from. */
 export interface PortWanted<Role extends string> {
   role: Role;
   use: PortUse;
@@ -39,11 +37,9 @@ export interface PortWanted<Role extends string> {
 export interface ChooseOptions {
   /** Ports not to choose but for a pin: those a server could not bind as it last started, say. */
   avoid?: ReadonlySet<number>;
-  /** Who pins a port, as the failure to have one says; none if nothing may pin one. */
   pinnedBy?: string;
 }
 
-/** A server's port that is not the one it wanted first: taken, or not bound when it was last tried. */
 export interface PortMove<Role extends string> {
   role: Role;
   wanted: number;
@@ -51,12 +47,10 @@ export interface PortMove<Role extends string> {
 }
 
 export interface PortChoice<Role extends string> {
-  /** The port chosen for `role`. */
   port(role: Role): number;
   moved: PortMove<Role>[];
 }
 
-/** The hosts a server listening on `scope` binds, tried in turn. */
 const HOSTS = {
   loopback: ['127.0.0.1'],
   any: ['::', '0.0.0.0', '127.0.0.1']
@@ -65,7 +59,6 @@ const HOSTS = {
 /** What binding IPv6's wildcard fails with where the machine has no IPv6. */
 const NO_IPV6 = new Set(['EAFNOSUPPORT', 'EADDRNOTAVAIL', 'EPROTONOSUPPORT']);
 
-/** How many ports the system offers are tried for one server before giving up. */
 const OFFERS = 32;
 
 const MAX_PORT = 65_535;
@@ -81,7 +74,6 @@ interface Unbound {
   state: 'taken' | 'unsupported';
 }
 
-/** What binding once said. */
 type Bound = BoundPort | Unbound;
 
 function failed(host: string, error: NodeJS.ErrnoException): Bound {
@@ -106,9 +98,7 @@ function bindUdp(host: string, port: number): Promise<Bound> {
     socket.once('error', (error: NodeJS.ErrnoException) => {
       try {
         socket.close();
-      } catch {
-        // Never bound.
-      }
+      } catch {}
       resolve(failed(host, error));
     });
     socket.bind({ port, address: host, exclusive: true }, () => {
@@ -131,7 +121,6 @@ export async function portFree(port: number, transport: Transport, scope: Scope)
   return true;
 }
 
-/** A port the system offers for `transport` on `scope`: nothing listens on it, though it is not yet checked as a server would bind it. */
 async function offered(transport: Transport, scope: Scope): Promise<number> {
   for (const host of HOSTS[scope]) {
     const bound = await bind(transport, host, 0);
@@ -140,18 +129,15 @@ async function offered(transport: Transport, scope: Scope): Promise<number> {
   throw new Error(`This machine offers no ${transport.toUpperCase()} port to listen on`);
 }
 
-/** The ports a server takes from `port`: it, and the next for a pair. */
 function portsFrom(port: number, use: PortUse): number[] {
   return use.pair === true ? [port, port + 1] : [port];
 }
 
-/** The ports claimed so far in one choice, so no two servers share one, and those to keep off. */
 class Claims {
   private readonly claimed = new Set<number>();
 
   constructor(private readonly avoid: ReadonlySet<number>) {}
 
-  /** `pinned`, as given, or a failure naming it if it is not free. */
   async pin(role: string, pinned: number, use: PortUse, pinnedBy = 'its configuration'): Promise<number> {
     if (!(await this.fits(pinned, use))) {
       throw new Error(`The ${role} port ${pinned}, set by ${pinnedBy}, is in use by another program`);
@@ -159,7 +145,6 @@ class Claims {
     return this.claim(pinned, use);
   }
 
-  /** The first of `preferred` that is free, else one the system offers that is; none in `avoid`. */
   async pick(role: string, use: PortUse, preferred: readonly number[]): Promise<number> {
     for (const candidate of preferred) {
       if (await this.usable(candidate, use)) return this.claim(candidate, use);
@@ -176,7 +161,6 @@ class Claims {
     return !this.avoid.has(port) && (await this.fits(port, use));
   }
 
-  /** Whether `port` (a pair's even one) and its pair's next are in range, unclaimed, and free. */
   private async fits(port: number, use: PortUse): Promise<boolean> {
     if (use.pair === true && port % 2 !== 0) return false;
     const ports = portsFrom(port, use);
@@ -203,8 +187,6 @@ export async function choosePorts<Role extends string>(
 ): Promise<PortChoice<Role>> {
   const claims = new Claims(options.avoid ?? new Set());
   const ports = new Map<Role, number>();
-  // Pins first, so no other server takes one; then the rest in order, each said to have moved when it is not on the
-  // first port it preferred.
   for (const { role, use, wish } of wanted) {
     if (wish.pinned !== undefined) ports.set(role, await claims.pin(role, wish.pinned, use, options.pinnedBy));
   }

@@ -4,16 +4,10 @@ import type { Subscription } from 'rxjs';
 import type { DesktopState, RuntimeView } from '../shared/bridge.ts';
 import { agentDirectory, type AgentSettings } from './settings.ts';
 
-// The agent this app runs, in its main process: the core as a library (apps/agent/core), as the runner runs it
-// (apps/agent/runner) but configured from the app's settings rather than the environment. Starting, stopping and
-// replacing it are done one at a time, in order, so a stop asked for while the agent starts waits for the start to
-// settle and then stops what it started.
-
 const logger = getLogger(['desktop', 'host']);
 
 const STOPPED: Omit<DesktopState, 'agent'> = { state: 'stopped', runtimes: [], error: null };
 
-/** The runtimes the studio has asked for: a key finalised, with no revision, is one it has not. */
 function runtimesOf(status: AgentStatus): RuntimeView[] {
   if (status.system === null) return [];
   return Object.entries(status.system)
@@ -29,7 +23,6 @@ export class AgentHost {
   private queue: Promise<void> = Promise.resolve();
   private readonly listeners = new Set<(state: DesktopState) => void>();
 
-  /** The running agent's log sink: its warnings and errors go to the studio API while it runs. */
   readonly logSink: Sink = record => this.agent?.logSink(record);
 
   get state(): DesktopState {

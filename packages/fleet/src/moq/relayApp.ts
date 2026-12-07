@@ -17,7 +17,6 @@ const containerKeyPath = '/etc/moq/certs/public/node/privkey.pem';
 const containerClusterTokenPath = '/etc/moq/secrets/cluster-token';
 
 export interface MoqRelayAuth {
-  /** HTTPS origin of the admission service relays call back to, without a path. */
   origin: string;
   /** Shared key relays present on admission callbacks (gatekeeper's `MOQ_RELAY_TOKEN`). */
   token: pulumi.Input<string>;
@@ -26,11 +25,8 @@ export interface MoqRelayAuth {
 }
 
 export interface MoqRelayAppArgs {
-  /** Stable relay id: seeds the cluster id and names the stats node. */
   nodeId: string;
-  /** Public hostname the relay serves and advertises to its peers. */
   hostname: string;
-  /** Node URLs of the relays this one dials. */
   peers: string[];
   tls: PublicTlsMaterial;
   auth: MoqRelayAuth;
@@ -60,7 +56,6 @@ export function stableClusterId(value: string): string {
 
 export function moqRelayApp(args: MoqRelayAppArgs): ComposeApp {
   const origin = readAuthOrigin(args.auth.origin);
-  // An environment variable in the private compose file: relay.toml is world-readable.
   const authUrl = pulumi.secret(args.auth.token).apply(token => {
     if (!token.trim() || /[\r\n]/.test(token)) throw new Error('MoQ auth token must be a non-empty single-line key.');
     return moqAuthUrl(origin, token);

@@ -21,10 +21,6 @@ import { useCreateNetwork } from '@/queries/networks';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Add a network · conservation.tv studio' }];
 
-/**
- * Adding a network, as a dialog over the networks page at `networks/new`: by name, closing back to the list once it is
- * made.
- */
 const NetworkNewRoute: FC = () => {
   const organisationId = useOrganisationId();
   const create = useCreateNetwork(organisationId);

@@ -1,6 +1,5 @@
 import { errorResponse } from '@conservationtv/versioned-api/server';
 
-// The studio API's descriptions of the family's shared failure responses.
 export { operationVersion, validator, versionMismatch, webSocket } from '@conservationtv/versioned-api/server';
 
 export const invalidRequest = errorResponse('The request is malformed');

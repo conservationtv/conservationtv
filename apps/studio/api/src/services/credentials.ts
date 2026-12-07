@@ -4,15 +4,6 @@ import { trustedTransaction, useDB } from '../db/transaction.ts';
 import { BUILTIN_GATEWAYS, gatewayProvider, isBuiltinGateway } from '../gateways/index.ts';
 import type { Settings } from '../topology/settings.ts';
 
-// The one place where what admits a stream changes (docs/shows.md, Stream keys): every path that replaces or removes a
-// stream's key, or drops a member's personal streams' keys once they may no longer publish, says so here once its
-// transaction is committed. Each gateway that delivers those streams and admits encoders by secrets of its own
-// (`admission: own`) replaces them, through its provider's `credentialsChanged` (src/gateways/provider.ts). A gateway
-// admitting by the stream's key needs nothing: the agent running it is told the new key's digest by its next
-// configuration. Whatever publishes a delivery onward learns of it from its configuration too, by the publisher's
-// `credentials` revision (src/configuration/plan), and asks for a credential again.
-
-/** One delivery of the streams, with its gateway as its provider is asked of it. */
 interface ChangedDelivery {
   id: string;
   gatewayId: string;
@@ -21,7 +12,6 @@ interface ChangedDelivery {
   settings: Settings;
 }
 
-/** The streams' deliveries and their gateways: trusted code, since the hooks run for whoever changed the key. */
 async function selectDeliveries(organisationId: string, streamIds: readonly string[]): Promise<ChangedDelivery[]> {
   const db = useDB({ trusted: true });
   const rows = await db

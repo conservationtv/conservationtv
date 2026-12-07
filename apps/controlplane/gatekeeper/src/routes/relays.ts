@@ -3,8 +3,6 @@ import { describeRoute } from 'hono-openapi';
 import { admitIrohEndpoint } from '../relays/iroh.ts';
 import { admitMoqSession } from '../relays/moq.ts';
 
-// Relay-facing endpoints speak each relay's fixed protocol, so they are hidden from the published contract, SDK and CLI.
-
 const irohStatus = { allow: 200, deny: 403, unauthenticated: 401 } as const;
 
 export default new Hono()
@@ -14,7 +12,6 @@ export default new Hono()
     const admission = await admitMoqSession(c.req.header('authorization'), await c.req.text());
 
     c.header('Cache-Control', 'no-store');
-    // Based on the outcome of the admission.
     switch (admission.outcome) {
       case 'granted':
         return c.json(admission.grant, 200);

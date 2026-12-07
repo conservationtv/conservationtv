@@ -6,14 +6,6 @@ import { PNG } from 'pngjs';
 import { align, gapsOf, isBlankRow, type Alignment, type Gap, type Removal } from './align.ts';
 import type { Thumbnailer } from './thumbnails.ts';
 
-// A screenshot against its baseline's. The two are lined up row by row first (align.ts), so what only moved isn't
-// counted as changed: pixels change where the rows nothing matched differ from the base's in the same place, and
-// rows one side has beyond the other's count whole, as added or removed. With an image of it: the new shot faded,
-// what moved tinted blue, what changed in red, a dashed red line where rows went. And, from the two pages'
-// accessibility snapshots, the lines a reader would find added or gone. Shots of different widths are compared
-// as they are, on a canvas the size of both.
-
-/** The accessibility snapshot's lines that came and went, in each side's order; at most this many of each. */
 const MAX_TEXT_CHANGES = 20;
 
 export interface TextChanges {
@@ -42,7 +34,6 @@ export interface Difference {
   text: TextChanges | null;
 }
 
-/** The parts of a shot comparing reads: its image, and its accessibility snapshot when it has one. */
 export interface Compared {
   file: string;
   aria?: string | null;
@@ -63,7 +54,6 @@ function paint(png: PNG, x: number, y: number, [r, g, b]: readonly [number, numb
   png.data.writeUInt32BE(((r << 24) | (g << 16) | (b << 8) | 255) >>> 0, (y * png.width + x) * 4);
 }
 
-/** The new shot faded to a pale grey, tinted blue where `tinted`. */
 function fadedCopy(head: PNG, tinted: Uint8Array): PNG {
   const out = new PNG({ width: head.width, height: head.height });
   for (let p = 0; p < head.width * head.height; p++) {
@@ -80,7 +70,6 @@ function fadedCopy(head: PNG, tinted: Uint8Array): PNG {
   return out;
 }
 
-/** The rows of a band, from `from`, `rows` of them, as one image's buffer. */
 function crop(png: PNG, [x0, x1]: readonly [number, number], from: number, rows: number): Buffer {
   const width = (x1 - x0) * 4;
   const out = Buffer.alloc(width * rows);
@@ -89,14 +78,12 @@ function crop(png: PNG, [x0, x1]: readonly [number, number], from: number, rows:
   return out;
 }
 
-/** How two shots differ: pixels changed, added or removed, pixels that only moved, and the picture of both. */
 interface Drawn {
   pixels: number;
   moved: number;
   diff: PNG;
 }
 
-/** Each matched row that moved, marked across its band; how many pixels that is. Blank rows show nothing moving. */
 function movedRows(head: PNG, alignment: Alignment, moved: Uint8Array): number {
   let pixels = 0;
   for (const { band, pairs } of alignment.bands)
@@ -107,7 +94,6 @@ function movedRows(head: PNG, alignment: Alignment, moved: Uint8Array): number {
   return pixels;
 }
 
-/** A gap's head rows against the base's facing them: pixel by pixel, red on the diff where they differ. */
 function facingPixels(base: PNG, head: PNG, gap: Gap, facing: number, diff: PNG): number {
   const [x0, x1] = gap.band;
   const width = x1 - x0;
@@ -130,10 +116,6 @@ function facingPixels(base: PNG, head: PNG, gap: Gap, facing: number, diff: PNG)
   return pixels;
 }
 
-/**
- * What rows added or removed count for: their drawn pixels, those apart from the row's own background (its first
- * pixel), and at least one each, so blank space that came or went still counts without outweighing what is drawn.
- */
 function inkOf(png: PNG, [x0, x1]: readonly [number, number], from: number, to: number): number {
   let ink = 0;
   for (let y = from; y < to; y++) {
@@ -145,14 +127,12 @@ function inkOf(png: PNG, [x0, x1]: readonly [number, number], from: number, to: 
   return ink;
 }
 
-/** A gap's changes: its facing rows compared, the rows either side has beyond the other's counted by their ink. */
 function gapPixels(base: PNG, head: PNG, gap: Gap, diff: PNG): number {
   const [x0, x1] = gap.band;
   const headRows = gap.head[1] - gap.head[0];
   const baseRows = gap.base[1] - gap.base[0];
   const facing = Math.min(headRows, baseRows);
   const compared = facing > 0 ? facingPixels(base, head, gap, facing, diff) : 0;
-  // Rows beyond the base's: added, marked down their left edge.
   for (let y = gap.head[0] + facing; y < gap.head[1]; y++)
     for (let x = x0; x < Math.min(x0 + 4, x1); x++) paint(diff, x, y, RED);
   return (
@@ -162,14 +142,12 @@ function gapPixels(base: PNG, head: PNG, gap: Gap, diff: PNG): number {
   );
 }
 
-/** Rows the head has nothing in place of: counted by their ink, a dashed red line where they were. */
 function removedPixels(base: PNG, head: PNG, removal: Removal, diff: PNG): number {
   const y = Math.min(removal.y, head.height - 1);
   for (let x = removal.band[0]; x < removal.band[1]; x++) if ((x >> 3) % 2 === 0) paint(diff, x, y, RED);
   return inkOf(base, removal.band, removal.from, removal.from + removal.rows);
 }
 
-/** The aligned comparison. */
 function alignedDifference(base: PNG, head: PNG, alignment: Alignment): Drawn {
   const tinted = new Uint8Array(head.width * head.height);
   const moved = movedRows(head, alignment, tinted);
@@ -180,9 +158,7 @@ function alignedDifference(base: PNG, head: PNG, alignment: Alignment): Drawn {
   return { pixels, moved, diff };
 }
 
-/** The comparison of two shots: aligned when they are as wide, else pixel by pixel on a canvas the size of both. */
 function differenceOf(previous: PNG, current: PNG): Drawn {
-  // Most shots are the same to the byte: nothing to line up.
   if (current.height === previous.height && current.data.equals(previous.data))
     return { pixels: 0, moved: 0, diff: current };
   if (current.width === previous.width) return alignedDifference(previous, current, align(previous, current));
@@ -196,7 +172,6 @@ function differenceOf(previous: PNG, current: PNG): Drawn {
   return { pixels, moved: 0, diff };
 }
 
-/** An accessibility snapshot's lines as a reader meets them: trimmed of the YAML's indentation and list marks. */
 function snapshotLines(text: string): string[] {
   return text
     .split('\n')
@@ -204,7 +179,6 @@ function snapshotLines(text: string): string[] {
     .filter(Boolean);
 }
 
-/** The lines one snapshot has more often than the other, in its order. */
 function beyond(lines: string[], other: string[]): string[] {
   const counts = new Map<string, number>();
   for (const line of other) counts.set(line, (counts.get(line) ?? 0) + 1);
@@ -227,14 +201,12 @@ function snapshotOf(dir: string, file: string | null | undefined): string | null
   return file && existsSync(join(dir, file)) ? readFileSync(join(dir, file), 'utf8') : null;
 }
 
-/** The two pages' accessibility snapshots compared; null when either has none. */
 function textOf(outDir: string, shot: Compared, baselineDir: string, baselineShot: Compared): TextChanges | null {
   const head = snapshotOf(outDir, shot.aria);
   const base = snapshotOf(baselineDir, baselineShot.aria);
   return head !== null && base !== null ? textChanges(base, head) : null;
 }
 
-/** No difference to show: the shot as it was. */
 function unchanged(text: TextChanges | null): Difference {
   const none = { baselineFile: null, baselineThumb: null, diffFile: null, diffThumb: null };
   return { ...none, pixels: 0, ratio: 0, moved: 0, sizeChanged: false, text };
@@ -249,7 +221,6 @@ export async function compareShot(
 ): Promise<Difference> {
   const currentBytes = readFileSync(join(outDir, shot.file));
   const previousBytes = readFileSync(join(baselineDir, baselineShot.file));
-  // The same file (a shot taken from the baseline, or captured to the byte): nothing to decode.
   if (currentBytes.equals(previousBytes)) return unchanged(textOf(outDir, shot, baselineDir, baselineShot));
   const current = PNG.sync.read(currentBytes);
   const previous = PNG.sync.read(previousBytes);
@@ -261,7 +232,6 @@ export async function compareShot(
   const movedShare = moved / area;
   if (pixels === 0) return { ...unchanged(text), moved: movedShare, sizeChanged, ratio };
 
-  // Only what changed keeps its baseline and diff beside the report, each with a thumbnail for its card.
   const copied = join('baseline', baselineShot.file);
   mkdirSync(dirname(join(outDir, copied)), { recursive: true });
   copyFileSync(join(baselineDir, baselineShot.file), join(outDir, copied));

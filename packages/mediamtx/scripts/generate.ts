@@ -5,14 +5,7 @@ import { z } from 'zod';
 import { mediamtxVersion } from '../mediamtx-version.js';
 import config from '../openapi-ts.config.js';
 
-// Rebuilds src/generated for the MediaMTX release pinned in mediamtx-version.ts, in four steps:
-// 1. Fetches MediaMTX's OpenAPI spec and sample config at that tag into spec/, so a version bump shows up as a diff.
-// 2. Derives spec/config.json: an OpenAPI document whose root schema, MediamtxConfig, is the shape of mediamtx.yml.
-//    The API describes the global settings (GlobalConf) and a path's settings (PathConf) apart; the file is the
 //    global settings, plus `pathDefaults` and the `paths` map, each a PathConf. And spec/api.json: the API itself,
-//    as JSON with its 64-bit integers made plain numbers, for the client.
-// 3. Generates the types, Zod schemas and API client from them with openapi-ts.config.ts.
-// 4. Parses the sample config with the generated schema, so a spec that has drifted from the config file fails here.
 
 interface Schema {
   type?: string;
@@ -33,7 +26,6 @@ const source = `https://raw.githubusercontent.com/bluenviron/mediamtx/${mediamtx
 const spec = new URL('../spec/', import.meta.url);
 const generated = new URL('../src/generated/', import.meta.url);
 
-/** Fetches a file from the pinned tag and keeps a copy in spec/. */
 async function download(path: string): Promise<string> {
   const response = await fetch(new URL(path, source));
   if (!response.ok) throw new Error(`Fetching ${path} at ${mediamtxVersion}: HTTP ${response.status}`);
@@ -44,7 +36,6 @@ async function download(path: string): Promise<string> {
 
 const reference = (name: string): Schema => ({ $ref: `#/components/schemas/${name}` });
 
-/** The names of the schemas `root` refers to, directly or through the schemas it refers to. */
 function referenced(root: Schema, schemas: Components['schemas']): Set<string> {
   const found = new Set<string>();
   const pending = [root];

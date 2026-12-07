@@ -38,7 +38,6 @@ class QueryCatch extends Component<QueryCatchProps, QueryCatchState> {
     return { error };
   }
 
-  /** The failed queries are cleared to read again as the part renders, rather than throwing their error at once. */
   retry = () => {
     this.props.onReset();
     this.setState({ error: undefined });

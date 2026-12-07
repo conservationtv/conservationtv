@@ -26,10 +26,6 @@ export async function documentOrEmpty(sha: string, path: string): Promise<Releas
   }
 }
 
-/**
- * Each API document's operation contracts, compared as the `contracts` check compares them: a new operation version
- * is added; a changed or removed one breaks clients that already require it.
- */
 async function documentChanges(file: ReviewFile, mergeBaseSha: string, headSha: string): Promise<ContractChange[]> {
   const previous = file.status === 'added' ? {} : await documentAt(mergeBaseSha, file.previousPath ?? file.path);
   const current = file.status === 'removed' ? {} : await documentAt(headSha, file.path);
@@ -40,7 +36,6 @@ async function documentChanges(file: ReviewFile, mergeBaseSha: string, headSha: 
   const changes = [...compatibilityChanges(previous, current), ...added];
   return changes
     .map(change => {
-      // Described by whichever document still has it: the old one, for a removed operation.
       const located = locate([current, previous], change.operation);
       return {
         document: file.path,

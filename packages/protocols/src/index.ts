@@ -7,7 +7,6 @@ import { z } from 'zod';
 // It does not say which protocols a gateway or a caller speaks: a gateway's provider says what it is published to and
 // read by, and each caller says what it can send or play, in its own order of preference.
 
-/** The URL schemes a protocol's servers have, without the colon: one with TLS (or its own encryption), and one without. */
 interface Schemes {
   secure?: string;
   plain?: string;
@@ -15,19 +14,14 @@ interface Schemes {
 
 /** How MediaMTX names a protocol's URLs, where that differs from the URL itself, by the scheme each takes. */
 interface MediamtxNames {
-  /** As a path's `source`, which it pulls. */
   source: string;
-  /** As a path's `forward` destination, which it pushes to. */
   destination: string;
 }
 
-/** What is true of a protocol wherever it is used. */
 interface ProtocolFacts {
   label: string;
-  /** `moq`: a relay, a path and a broadcast. `url`: one URL, by one of `schemes`. */
   transport: 'moq' | 'url';
   schemes?: Schemes;
-  /** The protocol that is this one over TLS, served beside it by a server with a certificate. */
   secured?: string;
   /**
    * How MediaMTX names the URLs: `<name>s:` for a URL by the secure scheme and `<name>:` for one by the plain, as it
@@ -57,13 +51,11 @@ export const PROTOCOLS = {
   hls: { label: 'HLS', transport: 'url', schemes: { secure: 'https', plain: 'http' } }
 } as const satisfies Record<string, ProtocolFacts>;
 
-/** A protocol's name, as `PROTOCOLS` keys it. */
 type ProtocolName = keyof typeof PROTOCOLS;
 
 // SAFETY: `PROTOCOLS` has at least one key, and `Object.keys` lists exactly its own.
 const protocolIds = Object.keys(PROTOCOLS) as [ProtocolName, ...ProtocolName[]];
 
-/** Every protocol, in the order the studio lists them. */
 export const PROTOCOL_IDS = protocolIds;
 
 export const ProtocolSchema = z.enum(PROTOCOL_IDS).describe('A delivery protocol, such as `moq`, `webrtc` or `srt`.');
@@ -92,7 +84,6 @@ function factsOf(protocol: Protocol): ProtocolFacts {
   return PROTOCOLS[protocol];
 }
 
-/** What a protocol is called, or the name itself for one the studio doesn't know. */
 export function protocolLabelOf(protocol: string): string {
   return isProtocol(protocol) ? factsOf(protocol).label : protocol;
 }

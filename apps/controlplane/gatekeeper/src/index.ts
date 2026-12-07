@@ -18,7 +18,6 @@ export default {
   async scheduled(_controller, env, ctx) {
     const { environment, close } = createEnvironment({ database: env.HYPERDRIVE.connectionString });
     try {
-      // Close sessions that stopped revalidating, mark their relays silent, and purge long-expired leases.
       await withEnvironment(environment, maintain);
     } finally {
       ctx.waitUntil(close());

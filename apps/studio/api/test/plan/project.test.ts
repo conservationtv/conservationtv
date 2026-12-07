@@ -16,7 +16,6 @@ import {
 const NO_KEYS = new Map<string, string>();
 const PAGE = { format: 'srt-live-server' as const, url: 'https://relay.example/stats' };
 
-/** What the Hide agent is told of the gateway it runs, and what it watches on relays. */
 function told(topology: ReturnType<typeof facts>, keyDigests = NO_KEYS) {
   const planned = plan(topology);
   const gateway = projectGateway(planned, topology, hideAgent.id, keyDigests);

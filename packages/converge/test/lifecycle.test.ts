@@ -3,10 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NotMutating, controller, type MutatorRun, type SystemSpec } from '../src/index.ts';
 import { AppSpecSchema, FakeRuntime, app, flush, revisionFor, succeedAfter, until, started } from './harness.ts';
 
-/** A system of one `web` runtime. */
 type WebOnly = Record<'web', FakeRuntime['controller']>;
 
-/** A system of a `web` and a `db` runtime. */
 type Pair = Record<'web' | 'db', FakeRuntime['controller']>;
 
 afterEach(() => {
@@ -14,9 +12,6 @@ afterEach(() => {
 });
 
 describe('starting', () => {
-  // The system starts with nothing stored, so the web key has no spec. The system can't tell whether web was never
-  // configured or was removed while the system was down, so it asks the runtime to finalize. Once the runtime
-  // does, the status reports the removal as applied, with no revision.
   it('finalizes a key that is absent at boot, so something removed while the system was down is still torn down', async () => {
     const web = new FakeRuntime();
     const system = await started({ controllers: { web: web.controller } });
@@ -30,8 +25,6 @@ describe('starting', () => {
     system.stop();
   });
 
-  // The system restarts and finds web at v3 in storage. Before anything else happens, the runtime is asked to run v3:
-  // whatever was there before the restart is picked straight back up.
   it('resumes the restored spec before any mutation arrives', async () => {
     const web = new FakeRuntime();
     const system = await started({ controllers: { web: web.controller }, restore: async () => ({ web: app(3) }) });
@@ -42,9 +35,6 @@ describe('starting', () => {
     system.stop();
   });
 
-  // This is how the agent starts. Its spec is fixed in code and handed over as the spec to start from, so the very
-  // first thing the runtime is asked to do is run it. There is no finalize to start and then abort, as there would
-  // be if the spec arrived as a change just after starting.
   it("boots the agent's way: a spec fixed in code is the first thing the runtime runs", async () => {
     const web = new FakeRuntime();
     const system = await started({ controllers: { web: web.controller }, restore: async () => ({ web: app(1) }) });
@@ -58,9 +48,6 @@ describe('starting', () => {
     system.stop();
   });
 
-  // Two runtimes: web reports a status straight away, but quiet says nothing. Someone asks for the system's status
-  // and is left waiting, because the system only reports once it can say something about every key. As soon as quiet
-  // reports that it is up, the waiting reader gets an answer that includes it.
   it('reports nothing at all until every runtime has reported a status of its own', async () => {
     const silent = new Subject<string>();
     const quiet = controller({ spec: AppSpecSchema, status: silent, execute: async () => undefined });
@@ -73,7 +60,6 @@ describe('starting', () => {
       reported = true;
     });
     await flush();
-    // A reader of the status (such as GET /system) waits here for as long as any runtime stays silent.
     expect(reported).toBe(false);
 
     silent.next('up');
@@ -84,9 +70,6 @@ describe('starting', () => {
 });
 
 describe('mutators', () => {
-  // The mutator sets web as soon as it starts, and a caller then uses its context from outside to set db
-  // and move web on to v2. Both feed the same queue, so the changes land in the order they were made, and both keys
-  // end up where the last change left them.
   it('takes changes from its run and from outside it through one queue, in the order they are made', async () => {
     const web = new FakeRuntime(true, succeedAfter(0));
     const db = new FakeRuntime(true, succeedAfter(0));
@@ -115,9 +98,6 @@ describe('mutators', () => {
 });
 
 describe('persisting', () => {
-  // Someone sets web to v1. The system writes it to storage first, and only then asks the runtime to run it. So if the
-  // process dies between the two, storage already knows about v1 and the restart will apply it. The runtime is never
-  // running something that storage has never heard of.
   it('persists a spec before applying it, so the runtime is never ahead of storage', async () => {
     const events: string[] = [];
     const web = new FakeRuntime(true, call => {
@@ -136,10 +116,6 @@ describe('persisting', () => {
     system.stop();
   });
 
-  // Someone sets web to v1, and it is saved and applied. Then they set v2, but the disk is full and saving fails.
-  // That set() call rejects, and the system behaves as if it never happened: the desired spec is still v1, and the
-  // runtime never sees v2. Then they set v3, which saves fine and is applied. One failed write doesn't jam the ones
-  // after it.
   it('rejects a mutation whose sink fails, leaving the desired state as it was, and carries on', async () => {
     const web = new FakeRuntime(true, succeedAfter(0));
     const sink = async (spec: SystemSpec<WebOnly>) => {
@@ -157,10 +133,6 @@ describe('persisting', () => {
     system.stop();
   });
 
-  // The first convergence is told to run web at v5. It saves v5, applies it, and reports a revision. Then it
-  // stops, as if the process were restarting. A second convergence starts with a brand-new runtime, reads v5 back
-  // from storage, and applies it without anyone asking. It reports exactly the same revision as before the
-  // restart.
   it('a restart resumes from storage and reports the same revision, without any mutation', async () => {
     let stored: SystemSpec<WebOnly> = {};
     const sink = async (spec: typeof stored) => {
@@ -186,8 +158,6 @@ describe('persisting', () => {
     second.stop();
   });
 
-  // Someone sets web to v1, then tries v2, but saving v2 fails. Asked for its spec, the system answers v1: the
-  // last spec the sink actually saved, never one that only got as far as being asked for.
   it('reports as its spec the last one the sink saved', async () => {
     const saved: SystemSpec<WebOnly>[] = [];
     const sink = async (spec: SystemSpec<WebOnly>) => {
@@ -207,9 +177,6 @@ describe('persisting', () => {
 });
 
 describe('stopping', () => {
-  // Web is told to run v1 and the runtime starts working on it. Before it finishes, the system is stopped. The
-  // runtime's abort signal fires, so it can give up. Then an hour passes. Nothing calls the runtime again: no
-  // retry or backoff timer survives stop().
   it('aborts the apply in flight, and nothing is retried afterwards', async () => {
     vi.useFakeTimers();
     const web = new FakeRuntime();
@@ -222,14 +189,10 @@ describe('stopping', () => {
     system.stop();
 
     expect(call.signal.aborted).toBe(true);
-    // Long past every backoff: a stopped convergence must not wake up and try again.
     await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
     expect(web.calls).toHaveLength(2);
   });
 
-  // Web is running v1 when the system is stopped. The runtime keeps running v1, and the system never asks it to
-  // finalize. Stopping means the system stops managing things, as on a restart. Removing a key is what tears it
-  // down.
   it('leaves the runtime running as it was: stopping is not removing', async () => {
     const web = new FakeRuntime(true, succeedAfter(0));
     const system = await started({ controllers: { web: web.controller } });
@@ -243,10 +206,6 @@ describe('stopping', () => {
     expect(web.calls.at(-1)?.kind).toBe('execute');
   });
 
-  // Someone sets web to v1, and the disk is slow, so the save is still under way when the system is told to stop. A
-  // caller still holding the mutator's context then tries to set v7, and is turned away. The system doesn't finish stopping
-  // until the v1 save completes, so nothing is still writing to storage once stop() resolves. V1 is saved, ready for
-  // the next start, but this system never applies it.
   it('turns changes away once stopping, and finishes the save already under way before it stops', async () => {
     const stored: (number | undefined)[] = [];
     const saving: (() => void)[] = [];
@@ -274,10 +233,6 @@ describe('stopping', () => {
     expect(web.history).not.toContain(1);
   });
 
-  // Web is part-way through applying v1 when the system is stopped. The system aborts the apply, but this runtime
-  // ignores the abort and keeps going, so the system waits. Only once the apply has finished does it tell the
-  // runtime to dispose, so the runtime never has to release its timers while an apply is still using them. Disposing
-  // happens once, and the key is never finalized: the runtime is let go of, not torn down.
   it('disposes each runtime once, only after its calls have settled, and never finalizes', async () => {
     const web = new FakeRuntime(false);
     const dispose = vi.fn();
@@ -298,9 +253,6 @@ describe('stopping', () => {
     expect(web.history).toEqual([undefined, 1]);
   });
 
-  // The mutator is whatever feeds the system changes, such as an API or a file watcher. When the system stops, it
-  // aborts the mutator's signal, so a watcher stops watching, and turns away changes made through its context from
-  // outside, so an API's routes stop changing anything.
   it('stops its mutator, and turns its changes away', async () => {
     const signals: AbortSignal[] = [];
     const source: MutatorRun<WebOnly> = context => {
@@ -319,9 +271,6 @@ describe('stopping', () => {
 });
 
 describe('status', () => {
-  // A heartbeat is set to v1 and the system reports it applied. Then the heartbeat beats twice. Each beat shows up
-  // in the runtime half of the status. The apply half still says v1 is applied, because the spec hasn't changed.
-  // The runtime says what it is doing; the system says whether the runtime has accepted the latest spec.
   it("pairs each runtime's own live status with how far the system has got applying its spec", async () => {
     const beats = new BehaviorSubject(0);
     const heartbeat = controller({ spec: AppSpecSchema, status: beats, execute: async () => undefined });

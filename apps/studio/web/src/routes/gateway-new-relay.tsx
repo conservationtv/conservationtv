@@ -25,10 +25,6 @@ import { useCreateGateway } from '@/queries/gateways';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Add an IRLrelays relay · conservation.tv studio' }];
 
-/**
- * Adding an IRLrelays relay, as a dialog over the gateways page at `gateways/new/irlrelays`, closing back to the list
- * once it is made. Everything but its name is copied from the relay's dashboard, and kept secret: never shown again.
- */
 const GatewayNewRelayRoute: FC = () => {
   const organisationId = useOrganisationId();
   const create = useCreateGateway(organisationId);

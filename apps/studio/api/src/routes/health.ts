@@ -1,7 +1,6 @@
 import { Hono } from 'hono';
 import { describeRoute } from 'hono-openapi';
 
-// An ordinary unversioned operation: omit operationVersion from its description.
 export default new Hono().get(
   '/health',
   describeRoute({

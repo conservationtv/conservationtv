@@ -39,20 +39,10 @@ import { useOrganisationId } from '@/hooks/use-organisation';
 import { conflictAs } from '@/lib/conflict';
 import { useCreatePreset, useKeepPresetPicture, useUpdatePreset } from '@/queries/cameras';
 
-// What a camera's presets need the camera for: going to one, and saving where it points now, as a new preset or over
-// an old one, with a still of what it sees as the preset's picture. Each is a part of the control layer set among the
-// presets' own parts (camera-presets.tsx), and does nothing outside a control session, so the presets read the same,
-// as a gallery, while the camera can't be controlled.
-
 export interface PresetControlProps {
   preset: CameraPreset;
 }
 
-/**
- * Keeps a still of what the camera shows now as a preset's picture: for just after the preset's position is saved,
- * while the camera is still there. A camera with no video to take one from leaves the preset without, and a still
- * that can't be taken or kept is said beside the presets (`PresetNotice`), never as the save having failed.
- */
 function useKeepPicture(): (presetId: string) => void {
   const organisationId = useOrganisationId();
   const control = useCameraControlSession();
@@ -61,10 +51,6 @@ function useKeepPicture(): (presetId: string) => void {
   return presetId => keep.mutate({ presetId, capture: () => picture?.capture() ?? null });
 }
 
-/**
- * Makes a preset's tile a button that points the camera at it: set down inside the tile, over its picture. Nothing
- * outside a control session.
- */
 export const PresetGo: FC<PresetControlProps> = ({ preset }) => {
   const control = useCameraControl();
   if (!control) return null;
@@ -86,11 +72,9 @@ const ControlledGo: FC<PresetControlProps> = ({ preset }) => {
   );
 };
 
-/** Asks to set the preset to where the camera points now, for the menu item under a `PresetOverwrite`. */
 const PresetOverwriteContext = createContext<(() => void) | null>(null);
 
 export interface PresetOverwriteProps extends PresetControlProps {
-  /** The preset's menu, which offers it with a `PresetOverwriteItem`. */
   children: ReactNode;
 }
 
@@ -183,7 +167,6 @@ const ControlledSaveDialog: FC = () => {
     defaultValues,
     validators: { onSubmit: PresetNameSchema },
     onSubmit: ({ value }) => {
-      // The position is read as the form is sent, not as the dialog opened: the camera may have settled since.
       if (!position) return;
       dialog.mutate(
         { cameraId: control.cameraId, name: PresetNameSchema.parse(value).name, position },

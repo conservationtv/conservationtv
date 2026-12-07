@@ -4,18 +4,14 @@ import { requireDevice, useDevice } from '../middleware/device.ts';
 import type { DeviceKind } from '../topology/device-kinds.ts';
 import { invalidSignature, operationVersion, versionMismatch } from './openapi.ts';
 
-/** The signing device, as the topology names it. */
 export interface Whoami {
   /** Its ID: what reports name it by, as `device:<id>`, and for an agent or a camera `<kind>:<id>` too. */
   id: string;
   organisationId: string;
   kind: DeviceKind;
-  /** Its iroh endpoint ID. */
   publicId: string;
 }
 
-// Who the signing device is. A device knows only its key, so it asks this, signed (src/middleware/device.ts), for the
-// IDs reports and the topology name it by.
 export default new Hono().get(
   '/',
   describeRoute({

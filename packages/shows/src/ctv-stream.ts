@@ -23,18 +23,10 @@ import { z } from 'zod';
 export const CtvStream = defineSource({
   kind: 'ctv-stream',
   props: z.object({
-    /** The organisation the stream is in. */
     organisationId: z.uuid(),
-    /** The stream. */
     streamId: z.uuid(),
-    /**
-     * Deprecated: the stream's conservation.tv exposure, when it has one, for agents built before a source named only
-     * its stream, which read that exposure by MoQ. Nothing since reads it.
-     */
     exposureId: z.uuid().optional(),
-    /** The stream's frame, which the layer fits. */
     size: z.object({ width: z.number().positive(), height: z.number().positive() }),
-    /** Whether its picture is placed: false for a stream placed only to be heard. */
     video: z.boolean().default(true)
   }),
   size: props => props.size,

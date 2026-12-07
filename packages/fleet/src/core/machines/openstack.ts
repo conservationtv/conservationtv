@@ -20,7 +20,6 @@ export interface OpenStackMachineArgs extends MachineArgsBase {
 // The Ubuntu image's default user; cloud-init installs the fleet key for root, the keypair for this user.
 const USER = 'ubuntu';
 
-/** An instance in its own security group (fleet SSH ingress, all egress), waiting for cloud-init. */
 export class OpenStackMachine extends pulumi.ComponentResource implements Machine {
   public readonly id: string;
   public readonly displayName: string;

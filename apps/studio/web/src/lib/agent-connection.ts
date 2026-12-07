@@ -27,7 +27,6 @@ import { relayTicket } from './iroh-ticket';
 
 /** How long before its lease expires an endpoint's lease is renewed: the relay refuses new connections after it. */
 const LEASE_MARGIN_MS = 60_000;
-/** How long an agent gets to answer a dial: one that is off never refuses, it just isn't there. */
 const DIAL_TIMEOUT_MS = 15_000;
 /**
  * The suffix iroh-http gives a peer's origin, so requests built from it go to that peer. The library exports it as
@@ -38,24 +37,17 @@ const PEER_ORIGIN_SUFFIX = '.iroh';
 /** The header a request names its operation's version in, as the SDKs send it. */
 const OPERATION_VERSION_HEADER = 'Operation-Version';
 
-/** An agent that was dialled and didn't answer in time: off, or offline. The endpoint itself is fine. */
 class AgentUnanswered extends Error {
   constructor() {
     super('The agent didn’t answer. It may be off or offline.');
   }
 }
 
-/** What dials agents: an endpoint in a SharedWorker, or one in this tab. */
 interface Dialler {
   connect: (ticket: string) => Promise<IrohHttpClient>;
-  /** Let go of the endpoint: this tab's hold on the shared one, or the tab's own. */
   close: () => Promise<void>;
 }
 
-/**
- * An organisation's bound endpoint, the public ID of the browser device it is bound as, the relay agents are found on,
- * and when its lease there runs out.
- */
 interface OrganisationSession {
   studio: StudioClient;
   browserPublicId: string;
@@ -64,7 +56,6 @@ interface OrganisationSession {
   leaseExpiresAt: number;
 }
 
-/** An open connection to one agent: its API, and the transport beneath it, to close. */
 interface AgentLink {
   agent: AgentClient;
   transport: IrohHttpClient;
@@ -89,10 +80,6 @@ async function bind(secretKey: Uint8Array, relay: BrowserRelay): Promise<Dialler
   };
 }
 
-/**
- * Start an iroh session in the organisation: get this auth session's browser device there, lease its endpoint on the
- * studio's relay, signed as the device, and bind it.
- */
 async function openSession(organisationId: string): Promise<OrganisationSession> {
   const browser = await api.organisations.browser.ensure.v1({ id: organisationId });
   if (browser instanceof Error) throw browser;
@@ -121,9 +108,7 @@ async function renewLease(session: OrganisationSession): Promise<void> {
   session.leaseExpiresAt = Date.parse(renewed.lease.expiresAt);
 }
 
-/** Each organisation's session, by its ID: started by the first call into it, and kept until it fails or is closed. */
 const sessions = new Map<string, Promise<OrganisationSession>>();
-/** Each agent's open connection, by organisation and the agent's public ID. */
 const links = new Map<string, Promise<AgentLink>>();
 
 function linkKey(organisationId: string, agentPublicId: string): string {
@@ -135,26 +120,22 @@ function sessionOf(organisationId: string): Promise<OrganisationSession> {
   if (existing) return existing;
   const opening = openSession(organisationId);
   sessions.set(organisationId, opening);
-  // A session that failed to start isn't kept: the next call starts another.
   opening.catch(() => sessions.delete(organisationId));
   return opening;
 }
 
-/** Let go of the organisation's endpoint, if this is still its session, so the next call binds afresh. */
 function dropSession(organisationId: string, session: Promise<OrganisationSession>): void {
   if (sessions.get(organisationId) !== session) return;
   sessions.delete(organisationId);
   void session.then(opened => opened.dialler.close()).catch(() => undefined);
 }
 
-/** Close the agent's connection, if this is still it, so the next call dials again. */
 function dropLink(key: string, link: Promise<AgentLink>): void {
   if (links.get(key) !== link) return;
   links.delete(key);
   void link.then(open => open.transport.close()).catch(() => undefined);
 }
 
-/** Connect to the agent on the session's relay, and negotiate its SDK's operation versions over the connection. */
 async function connect(session: OrganisationSession, agentPublicId: string): Promise<AgentLink> {
   await renewLease(session);
   const ticket = relayTicket(agentPublicId, session.relayUrl);
@@ -172,7 +153,6 @@ async function connect(session: OrganisationSession, agentPublicId: string): Pro
   return { agent, transport };
 }
 
-/** The connection, or `AgentUnanswered` if it takes too long; one that arrives after that is closed, not kept. */
 async function withinDialTimeout(connecting: Promise<AgentLink>): Promise<AgentLink> {
   const settled = new AbortController();
   const expired = new Promise<never>((_resolve, reject) => {
@@ -189,10 +169,6 @@ async function withinDialTimeout(connecting: Promise<AgentLink>): Promise<AgentL
   }
 }
 
-/**
- * Dial the agent in the organisation's session. An agent that doesn't answer leaves the session as it is; any other
- * failure to dial (the endpoint has closed, the relay is gone) lets the session go, so the next call binds afresh.
- */
 async function dial(organisationId: string, agentPublicId: string): Promise<AgentLink> {
   const session = sessionOf(organisationId);
   const opened = await session;
@@ -210,16 +186,10 @@ function linkOf(organisationId: string, agentPublicId: string): Promise<AgentLin
   if (existing) return existing;
   const dialling = dial(organisationId, agentPublicId);
   links.set(key, dialling);
-  // A dial that failed isn't kept: the next call dials again.
   dialling.catch(() => links.delete(key));
   return dialling;
 }
 
-/**
- * Whether a call's error is the agent's own answer: it refused (an HTTP error), or doesn't serve that operation version.
- * Versioned calls return every failure rather than reject, so anything else (the transport's fetch failing, a handshake
- * that couldn't fetch the agent's document) is the connection beneath breaking.
- */
 function answeredBy(error: Error): boolean {
   return (
     error instanceof HttpError ||
@@ -242,7 +212,6 @@ export async function askAgent<Answer>(
   const link = linkOf(organisationId, agentPublicId);
   const { agent } = await link;
   const asking = ask(agent);
-  // An `ask` that throws rather than returns its error is treated as a broken connection too.
   asking.catch(() => dropLink(key, link));
   const answer = await asking;
   if (!(answer instanceof Error)) return answer;

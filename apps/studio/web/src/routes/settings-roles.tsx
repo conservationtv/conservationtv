@@ -22,11 +22,6 @@ import {
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { memberListQueryOptions } from '@/queries/members';
 
-/**
- * What each role in the organisation lets its holders do, and which members hold the roles people can hold. Nothing
- * here changes anything: administrator and publisher are granted on the Members tab, and every other role follows
- * from what its holder is.
- */
 const SettingsRolesRoute: FC = () => {
   const organisationId = useOrganisationId();
   const membersQuery = useSuspenseQuery(memberListQueryOptions(organisationId));
@@ -80,13 +75,10 @@ export default SettingsRolesRoute;
 
 interface RoleItemProps {
   label: string;
-  /** What the role lets its holders do, where it is one this page knows. */
   description?: string;
-  /** Who holds it, if that is shown. */
   children?: ReactNode;
 }
 
-/** A role: its name, what it allows, and below, who holds it. */
 const RoleItem: FC<RoleItemProps> = ({ label, description, children }) => {
   return (
     <Item variant="outline">
@@ -100,11 +92,9 @@ const RoleItem: FC<RoleItemProps> = ({ label, description, children }) => {
 };
 
 interface RoleHoldersProps {
-  /** The members who hold the role. */
   members: ListedMember[];
 }
 
-/** The members holding a role, by the names they go by here. */
 const RoleHolders: FC<RoleHoldersProps> = ({ members }) => {
   if (members.length === 0) return <span className="text-custom-12 text-custom-text-secondary">No one</span>;
   return (

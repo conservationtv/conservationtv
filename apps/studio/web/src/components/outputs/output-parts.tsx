@@ -44,10 +44,6 @@ import {
 } from '@/queries/outputs';
 import { gatewayRecordsOf, holdsOne, planQueryOptions } from '@/queries/plan';
 
-// What an administrator changes about where an output goes: the channels it is forwarded to, each on or off; the
-// channels whose chat controls it; the gateways it is previewed at; and whether OBS records it. Each is a control to
-// compose into a row where the page lists them.
-
 /** Why the API refuses to send an output to a channel (`conflict`): a platform takes one encoder's stream for it. */
 const CHANNEL_TAKEN = 'Another output is sending to that channel. Switch it off there first.';
 
@@ -160,10 +156,6 @@ export interface AddControlChannelMenuProps {
   channels: Channel[];
 }
 
-/**
- * Has the chat of one of the organisation's Twitch channels control the output: those with a login (chat is found by
- * it) that don't control it already. When there are none left, says where channels are added.
- */
 export const AddControlChannelMenu: FC<AddControlChannelMenuProps> = ({ output, channels }) => {
   const organisationId = useOrganisationId();
   const create = useCreateControlChannel(organisationId);
@@ -209,7 +201,6 @@ export const AddControlChannelMenu: FC<AddControlChannelMenuProps> = ({ output, 
 export interface RemoveControlChannelDialogProps {
   outputId: string;
   channelId: string;
-  /** The channel's name, or a note when it has gone. */
   name: string;
 }
 
@@ -250,15 +241,10 @@ export interface AddPreviewMenuProps {
   gateways: ListedGateway[];
 }
 
-/**
- * Previews the output at a gateway it isn't previewed at yet: conservation.tv, or one of the organisation's own that
- * takes previews, which one that holds a single signal (the plan's `capacity`) does not.
- */
 export const AddPreviewMenu: FC<AddPreviewMenuProps> = ({ output, gateways }) => {
   const organisationId = useOrganisationId();
   const create = useCreatePreview(organisationId);
   const recordsQuery = useSuspenseQuery({ ...planQueryOptions(organisationId), select: gatewayRecordsOf });
-  // A gateway that holds one signal takes no previews: its one place is a stream's.
   const previewable = gateways.filter(gateway => !holdsOne(recordsQuery.data, gateway.id));
   const available = previewable.filter(gateway => !output.previews.some(preview => preview.gatewayId === gateway.id));
   return (
@@ -295,7 +281,6 @@ export interface PreviewControlProps {
   part: PreviewPart;
 }
 
-/** Stops previewing the output at a gateway, once confirmed. */
 export const RemovePreviewDialog: FC<PreviewControlProps> = ({ outputId, part }) => {
   const organisationId = useOrganisationId();
   const remove = useDeletePreview(organisationId);

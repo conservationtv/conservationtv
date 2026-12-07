@@ -21,7 +21,6 @@ import { type IntervalSamples, Sampler, type SamplerStatus } from '../../reporti
 // A read that fails samples nothing: a gap, not zeroes. The platform counts viewers itself, so a channel reads as live
 // with its viewers whoever sends to it: the show's forward, or anything else streaming to the channel.
 
-/** A channel to report about: one the show forwards to that has stats. */
 const ReportedChannelSchema = z.object({
   organisationId: z.string(),
   channelId: z.string()
@@ -41,26 +40,17 @@ export type ChannelsSpec = z.output<typeof ChannelsSpecSchema>;
  */
 const SAMPLE_INTERVAL_MS = 30_000;
 
-/**
- * How often each channel's summary is submitted: two reads, so slower than the rest of the agent reports
- * (`REPORT_INTERVAL_MS`), since a read learns nothing new sooner.
- */
 const REPORT_INTERVAL_MS = 60_000;
 
-/** What the channels' reads add to their sampler's status. */
 interface ChannelReads {
-  /** How many channels are read. */
   channels: number;
-  /** ISO 8601: when a channel was last read. */
   lastReadAt: string | null;
 }
 
 export type ChannelStatsStatus = SamplerStatus & ChannelReads;
 
-/** What `organisations.channels.stats.get` says of a channel. */
 type ChannelStatsRead = Exclude<Awaited<ReturnType<Client['organisations']['channels']['stats']['get']['v1']>>, Error>;
 
-/** Reads each channel's stats every few seconds, and submits each channel's summary to the studio API per interval. */
 export class ChannelStatsRuntime {
   readonly status$: BehaviorSubject<ChannelStatsStatus>;
   private readonly sampler: Sampler<ChannelReads>;
@@ -76,7 +66,6 @@ export class ChannelStatsRuntime {
     this.status$ = this.sampler.status$;
   }
 
-  /** Read the spec's channels from now on: the timer starts for some, and stops for none. */
   async apply(spec: ChannelsSpec): Promise<void> {
     const { channels } = spec;
     this.channels = channels;
@@ -85,7 +74,6 @@ export class ChannelStatsRuntime {
     if (!this.sampler.running) this.sampler.start({ sampleMs: SAMPLE_INTERVAL_MS, reportMs: REPORT_INTERVAL_MS });
   }
 
-  /** Stop reading, and drop what was not submitted. Safe when it never started. */
   async teardown(): Promise<void> {
     this.channels = [];
     this.sampler.stop();
@@ -110,7 +98,6 @@ export class ChannelStatsRuntime {
     }
   }
 
-  /** What the channel's platform says now, as the device. */
   private async read(channel: ReportedChannel): Promise<ChannelStatsRead> {
     const stats = await this.studio.organisations.channels.stats.get.v1({
       id: channel.organisationId,
@@ -121,7 +108,6 @@ export class ChannelStatsRuntime {
   }
 }
 
-/** One read of a channel: live, its viewers (none while offline), and how long it has been live while it is. */
 function sampleChannel(samples: IntervalSamples, subject: string, stats: ChannelStatsRead): void {
   samples.add(subject, channelMetrics.live, stats.live ? 1 : 0);
   samples.add(subject, channelMetrics.viewers, stats.live ? stats.viewers : 0);

@@ -31,7 +31,6 @@ export function withMoqPublishers(configuration: PlannedDeviceConfiguration): Mo
       connect: { ...connect, protocol: LEGACY_PUBLISHER_PROTOCOL },
       path
     }));
-    // A path made only to feed a hop left out goes with it; one a hop told is read from stays.
     const read = new Set(publishers.map(publisher => publisher.path));
     const left = new Set(mediamtx.publishers.filter(publisher => !moq.includes(publisher)).map(p => p.exposureId));
     const paths = mediamtx.paths.filter(path => !left.has(path.exposureId) || read.has(path.name));

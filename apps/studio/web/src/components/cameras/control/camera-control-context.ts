@@ -11,13 +11,6 @@ import {
 } from '@/components/cameras/control/store/camera-store';
 import type { CameraControlSession } from '@/queries/camera-control';
 
-// Controlling a camera is a layer over its page, made of a few things that each do one job. This context says a
-// camera is being controlled here: which, the session its commands go through, and how to send one. What is known of
-// the camera as it moves is the session's store (camera-store.ts). Driving it by hand (camera-drive-context.ts) and
-// taking a still of its picture (camera-picture-context.ts) are layers within the session, each with its own. Parts
-// that need the layer do nothing outside it (`useCameraControl` is null there), so a page composes them the same
-// whether or not the camera can be controlled just now.
-
 /** The camera being controlled, the session its commands go through, and the way to send it one. */
 export interface CameraControlValue {
   cameraId: string;
@@ -41,7 +34,6 @@ function outsideControl(): never {
   throw new Error('This is only for components under a camera’s control session (<CameraControl>).');
 }
 
-/** The control session this is rendered in, for parts another part has already kept to one. */
 export function useCameraControlSession(): CameraControlValue {
   return use(CameraControlContext) ?? outsideControl();
 }

@@ -20,17 +20,10 @@ import {
   type LineupStream
 } from '@/queries/shows';
 
-// A show's lineup as its controls operate it (docs/shows.md): the streams its operators put in it, in order, one row
-// per position, the first `slots` on screen. Choosing another stream in a row swaps the two, by stream, never by
-// position; each row also sets how the show mixes that stream's sound, takes it out of the lineup, and warns of any
-// output following the show that cannot reach it. A camera that is locked keeps its row, greyed, and is skipped.
-// "Add a stream" offers what could be added: the cameras out of the lineup, and streams going live.
-
 export interface ShowLineupProps {
   showId: string;
 }
 
-/** The lineup in order, then a way to add to it. Any member. */
 export const ShowLineup: FC<ShowLineupProps> = ({ showId }) => {
   const organisationId = useOrganisationId();
   const swap = useSwapLineup(organisationId, showId);
@@ -71,7 +64,6 @@ export const ShowLineup: FC<ShowLineupProps> = ({ showId }) => {
   );
 };
 
-/** Where the lineup goes off screen: the positions after it wait to be swapped on. */
 const OffScreenDivider: FC = () => {
   return (
     <div className="flex items-center gap-2 pt-1 text-custom-12 text-muted-foreground">
@@ -85,17 +77,11 @@ const OffScreenDivider: FC = () => {
 interface LineupRowProps {
   showId: string;
   stream: LineupStream;
-  /** The streams in the lineup with a position, any of which may be chosen for this one. */
   positioned: LineupStream[];
-  /** Swaps the chosen stream into this position, and this one into the chosen stream's. */
   onChoose: (streamId: string) => void;
   onRemove: () => void;
 }
 
-/**
- * A position: the code of the stream in it, the stream chosen from the lineup, how its sound is mixed, and taking it
- * out; under them, any output that cannot reach it.
- */
 const LineupRow: FC<LineupRowProps> = ({ showId, stream, positioned, onChoose, onRemove }) => {
   const position = stream.position ?? 0;
   return (
@@ -131,7 +117,6 @@ interface SkippedRowProps {
   onRemove: () => void;
 }
 
-/** A camera that is locked: greyed where it stands in the lineup, skipped until it is unlocked. */
 const SkippedRow: FC<SkippedRowProps> = ({ stream, onRemove }) => {
   return (
     <div className="flex items-center gap-1.5">
@@ -148,7 +133,6 @@ const SkippedRow: FC<SkippedRowProps> = ({ stream, onRemove }) => {
           Locked, skipped
         </Reason>
       </div>
-      {/* Where the sound control is on a row with a position, so the names line up. */}
       <span className="size-6 shrink-0" />
       <RemoveButton name={stream.name} onRemove={onRemove} />
     </div>
@@ -160,7 +144,6 @@ interface RemoveButtonProps {
   onRemove: () => void;
 }
 
-/** Takes a stream out of the lineup: the rest move up, and it can be added again. */
 const RemoveButton: FC<RemoveButtonProps> = ({ name, onRemove }) => {
   return (
     <Button variant="ghost" size="icon-sm" aria-label={`Take ${name} out of the lineup`} onClick={onRemove}>
@@ -174,7 +157,6 @@ interface StreamSoundProps {
   stream: LineupStream;
 }
 
-/** How the show mixes one stream's sound, kept for the show whether or not the stream is on screen. */
 const StreamSound: FC<StreamSoundProps> = ({ showId, stream }) => {
   const organisationId = useOrganisationId();
   const mix = useMixShowStream(organisationId, showId);
@@ -194,10 +176,6 @@ interface AddStreamProps {
   addable: AddableStream[];
 }
 
-/**
- * Adds a stream to the end of the lineup, on screen at once if a slot is free: one of the cameras out of it, or a
- * stream going live. A locked camera is listed, but cannot be added until it is unlocked.
- */
 const AddStream: FC<AddStreamProps> = ({ showId, addable }) => {
   const organisationId = useOrganisationId();
   const add = useAddToLineup(organisationId, showId);
@@ -239,7 +217,6 @@ const AddStream: FC<AddStreamProps> = ({ showId, addable }) => {
   );
 };
 
-/** A stream as it is chosen: its code and name, or its name. */
 function streamLabel(stream: Pick<LineupStream, 'code' | 'name'>): string {
   return stream.code ? `${stream.code} · ${stream.name}` : stream.name;
 }
@@ -248,7 +225,6 @@ interface StreamStateReasonProps {
   state: AddableStream['state'];
 }
 
-/** What a stream that could be added would be, in a word with its icon: nothing for a camera that is ready. */
 const StreamStateReason: FC<StreamStateReasonProps> = ({ state }) => {
   if (state === 'live') {
     return (
@@ -285,7 +261,6 @@ const StreamStateReason: FC<StreamStateReasonProps> = ({ state }) => {
   return null;
 };
 
-/** A reason, an icon then a word. */
 const Reason: FC<ComponentProps<'span'>> = props => {
   return <span className="flex shrink-0 items-center gap-1 text-muted-foreground [&_svg]:size-3.5" {...props} />;
 };

@@ -20,11 +20,9 @@ import type { MoqReadQueryOptions } from '@/queries/streams';
 // needs itself: the way to read it is the relay's URL with a read token in it, and the broadcast to subscribe to.
 
 export interface MoqReadProps {
-  /** Its connection: `moqReadQueryOptions` for a stream's delivery, `previewMoqReadQueryOptions` for a show's preview. */
   read: MoqReadQueryOptions;
 }
 
-/** How to read it over MoQ. */
 export const MoqRead: FC<MoqReadProps> = ({ read }) => {
   return (
     <ReadRows>
@@ -33,7 +31,6 @@ export const MoqRead: FC<MoqReadProps> = ({ read }) => {
           <ReadRowTitle>MoQ</ReadRowTitle>
           <ReadRowNote>From anywhere: a player picks the size it needs from one broadcast</ReadRowNote>
         </ReadRowHeading>
-        {/* The heading is known already; only the buttons wait, drawn as they will be until they can be pressed. */}
         <Suspense fallback={<PendingMoqReadActions />}>
           <MoqReadActions read={read} />
         </Suspense>
@@ -46,10 +43,6 @@ interface MoqReadActionsProps {
   read: MoqReadQueryOptions;
 }
 
-/**
- * The relay URL, with this account's read token in it as `?jwt=`, and the broadcast, each copied by a button; or why
- * the API wouldn't give them.
- */
 const MoqReadActions: FC<MoqReadActionsProps> = ({ read: query }) => {
   const readQuery = useSuspenseQuery(query);
   const read = readQuery.data;
@@ -70,7 +63,6 @@ const MoqReadActions: FC<MoqReadActionsProps> = ({ read: query }) => {
   );
 };
 
-/** The two buttons as they will be, taking no presses, while the read is asked for. */
 const PendingMoqReadActions: FC = () => {
   return (
     <ReadRowActions aria-hidden="true" inert>
@@ -91,13 +83,10 @@ const PendingMoqReadActions: FC = () => {
 interface CopyValueButtonProps {
   value: string;
   icon: ReactNode;
-  /** What the button says. */
   label: string;
-  /** The tooltip's lines: what pressing it copies, then how to use it. */
   children: ReactNode;
 }
 
-/** A button that copies a value, its tooltip saying what it is and how to use it. */
 const CopyValueButton: FC<CopyValueButtonProps> = ({ value, icon, label, children }) => {
   const { copied, copy } = useCopy();
   return (

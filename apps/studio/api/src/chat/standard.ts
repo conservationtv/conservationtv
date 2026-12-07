@@ -17,12 +17,6 @@ import {
   type ShowSay
 } from './shows.ts';
 
-// What a standard command (`@conservationtv/chat`) comes to with the facts of a use, its rest aside: the camera or show
-// its turn is taken on, and what it does (src/chat/decide.ts). A camera command plans in src/chat/cameras.ts, and
-// needs an agent that reaches its camera; a layout or audio command plans in src/chat/shows.ts, and needs the show
-// the output follows.
-
-/** The standard command by this name, as the catalogue has it. */
 export function standardByName(name: StandardCommandName): StandardCommand {
   return STANDARD_COMMANDS.find(command => command.name === name)!;
 }
@@ -33,7 +27,6 @@ type ShowPlanner = (
   cameras: readonly NamedCamera[]
 ) => ShowPlan | ShowSay | Unresolved;
 
-/** Each layout and audio command's planner, by name. */
 const SHOW_PLANNERS = {
   swap: planShowSwap,
   slots: (show, words) => planSlots(show, words),
@@ -47,7 +40,6 @@ const SHOW_PLANNERS = {
   resetvolume: show => planResetVolume(show)
 } as const satisfies Partial<Record<StandardCommandName, ShowPlanner>>;
 
-/** Whether a standard command is one of the layout and audio commands planned here. */
 function isShowCommand(name: StandardCommandName): name is keyof typeof SHOW_PLANNERS {
   return Object.hasOwn(SHOW_PLANNERS, name);
 }
@@ -67,7 +59,6 @@ export function planStandard(name: StandardCommandName, facts: UseFacts): Standa
   return { kind: 'plan', targetId, effect: { kind: 'show', show, change: planned.change, text: planned.reply } };
 }
 
-/** What a camera command comes to: unavailable while no agent reaches its camera, unless it only says something. */
 function planCamera(name: StandardCommandName, facts: UseFacts): StandardPlan | NotRun {
   const planned = planCameraCommand(name, facts.words, facts.cameras, facts.show);
   if (!planned.ok) return notRun('unresolved', null, planned.reply);

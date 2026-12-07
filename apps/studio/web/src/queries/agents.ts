@@ -3,11 +3,6 @@ import type { AgentCreateParams, AgentUpdateParams } from '@conservationtv/studi
 
 import { api } from '@/lib/api';
 
-// An organisation's agents: the programs on its networks that pull from cameras and deliver streams
-// (apps/studio/api/src/routes/agents.ts). What an agent says about itself right now is asked of the agent directly
-// (src/queries/agent-system.ts).
-
-/** The organisation's agents, each with its device, the network it is on and whether it is that network's active one. */
 export const agentListQueryOptions = (organisationId: string) =>
   queryOptions({
     queryKey: ['agents', organisationId, 'list'] as const,
@@ -18,7 +13,6 @@ export const agentListQueryOptions = (organisationId: string) =>
     }
   });
 
-/** Add an agent to a network: its device is made with it. Administrators only. */
 export function useCreateAgent(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -36,7 +30,6 @@ export function useCreateAgent(organisationId: string) {
   });
 }
 
-/** Change an agent's priority: among a network's agents, the highest is preferred as its active one. */
 export function useUpdateAgent(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -57,7 +50,6 @@ export function useDeleteAgent(organisationId: string) {
       const result = await api.organisations.agents.delete.v1({ id: organisationId, agentId });
       if (result instanceof Error) throw result;
     },
-    // Not waited on: the page that deleted it leaves at once, instead of showing "not found" while its list is read.
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ['agents', organisationId] });
       void client.invalidateQueries({ queryKey: ['devices', organisationId] });

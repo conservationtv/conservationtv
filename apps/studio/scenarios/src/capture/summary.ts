@@ -7,7 +7,6 @@ import { readReport } from './reports.ts';
 // `summary`: a report written up as Markdown for a pull request's comment, what changed most and what has issues
 // first, each linking into the report where it is hosted. Free of packages, so CI's last job runs it on Node alone.
 
-/** A share as a percentage, readable at the sizes changes come in. */
 function percent(ratio: number): string {
   if (ratio < 0.0001) return '<0.01%';
   return `${(ratio * 100).toFixed(ratio < 0.01 ? 2 : 1)}%`;
@@ -20,7 +19,6 @@ function cell(text: string): string {
 
 const LISTED = 12;
 
-/** What the summary reads from a report: its shots sorted into what changed, what is new and what has issues. */
 interface Summary {
   data: ReportData;
   url: string | undefined;
@@ -44,7 +42,6 @@ function summaryOf(data: ReportData, url: string | undefined): Summary {
   };
 }
 
-/** The counts in a line, then the link to the report. */
 function headline(summary: Summary): string[] {
   const { data, changed, added, withIssues, url } = summary;
   const facts = [`${data.shots.length} screenshots of ${data.scenarios.length} scenarios`];
@@ -55,7 +52,6 @@ function headline(summary: Summary): string[] {
   return [facts.join(' · '), ...(url ? ['', `**[Open the report](${url})**`] : [])];
 }
 
-/** A table of the first shots, with a first column of `first`, and a line for any more. */
 function table(summary: Summary, heading: string, shots: ReportShot[], first: (shot: ReportShot) => string): string[] {
   if (!shots.length) return [];
   const rows = shots.slice(0, LISTED).map(shot => {
@@ -79,7 +75,6 @@ export function summaryCommand(args: string[]) {
   const [dir] = positionals;
   if (!dir) throw new Error('Usage: summary <report dir> [--url <hosted index.html>]');
   const summary = summaryOf(readReport(resolve(dir)), values.url);
-  // With no baseline nothing was compared, which is not the same as nothing having changed.
   const compared = summary.data.baseline !== null;
   const quiet = compared && !summary.changed.length && !summary.withIssues.length;
   const uncompared = compared

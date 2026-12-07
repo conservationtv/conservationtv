@@ -6,8 +6,6 @@ import { devices } from './devices.ts';
 import { organisations } from './organisations.ts';
 import { topologyActions, topologyRoles } from './topology-access.ts';
 
-// The named qualities exposures and recorders were set to before a delivery carried one picture (docs/shows.md, Sizes),
-// which only the deprecated `exposure.renditions` and `recorder.rendition` still hold.
 type RemovedRendition = 'default' | 'data_saver' | 'balanced' | 'quality';
 
 /**
@@ -73,7 +71,6 @@ export const exposures = withAccess(
         .notNull()
         .references(() => organisations.id, { onDelete: 'cascade' }),
       streamId: uuid('stream_id').notNull(),
-      // A built-in gateway's slug or one of the organisation's gateways (src/topology/exposures.ts checks which).
       gatewayId: text('gateway_id').notNull(),
       /**
        * @deprecated Read by nothing; never write it. Kept, as at its removal, for the Worker still serving while a
@@ -104,7 +101,6 @@ export const exposures = withAccess(
         columns: [t.organisationId, t.publisherDeviceId],
         foreignColumns: [devices.organisationId, devices.id]
       }),
-      // An upstream of the same stream; the routes refuse a chain that loops back on itself.
       foreignKey({
         name: 'exposure_upstream_fk',
         columns: [t.streamId, t.upstreamExposureId],
@@ -140,10 +136,6 @@ export const recorders = withAccess(
         .references(() => organisations.id, { onDelete: 'cascade' }),
       streamId: uuid('stream_id').notNull(),
       exposureId: uuid('exposure_id').notNull(),
-      /**
-       * @deprecated Read by nothing; never write it. Kept, as `exposure.renditions` is and for the same reasons, until a
-       * later release drops it (docs/shows.md, Sizes).
-       */
       rendition: text('rendition').$type<RemovedRendition>().default('default').notNull(),
       kind: text('kind').notNull(),
       params: jsonb('params').$type<Settings>().default({}).notNull(),

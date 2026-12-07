@@ -62,7 +62,6 @@ import type { RouteHandle } from '@/lib/page-prefetch';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Gateways · conservation.tv studio' }];
 
-/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
 export const handle = {
   prefetch: ({ queryClient, params }) => {
     const { organisationId } = params;
@@ -74,11 +73,6 @@ export const handle = {
   }
 } satisfies RouteHandle<Route.ComponentProps['params']>;
 
-/**
- * Where an organisation's streams are delivered: conservation.tv itself, built in and the same for everyone, then the
- * organisation's own MediaMTX servers, each run by the active agent on its network, its IRLrelays relays, and its
- * Cloudflare MoQ relays. Everyone reads them; administrators add, change and remove the organisation's own.
- */
 const GatewaysRoute: FC = () => {
   return (
     <>
@@ -114,13 +108,11 @@ const GatewaysRoute: FC = () => {
       <Suspense fallback={<PageLoading />}>
         <GatewayList />
       </Suspense>
-      {/* A dialog routed over the page, such as adding one: `new`. */}
       <Outlet />
     </>
   );
 };
 
-/** The built-in gateways, then the organisation’s own, each with what it carries and what runs it. */
 const GatewayList: FC = () => {
   const organisationId = useOrganisationId();
   const [gatewaysQuery, networksQuery, streamsQuery, devicesQuery] = useSuspenseQueries({
@@ -129,7 +121,6 @@ const GatewayList: FC = () => {
       networkListQueryOptions(organisationId),
       streamListQueryOptions(organisationId),
       deviceListQueryOptions(organisationId),
-      // What each runner's health reads (SubjectHealth), loaded with the page.
       organisationStatusQueryOptions(organisationId)
     ]
   });
@@ -209,12 +200,10 @@ const GatewayList: FC = () => {
 
 export default GatewaysRoute;
 
-/** How many streams are delivered to the gateway: those with an exposure on it. */
 function streamCountOf(streams: Stream[], gatewayId: string): number {
   return streams.filter(stream => stream.exposures.some(exposure => exposure.gatewayId === gatewayId)).length;
 }
 
-/** The agent running the gateway: the active agent on its network, if it is on one and that has one. */
 function runnerOf(gateway: ListedGateway, networks: Network[], devices: Device[]): Device | undefined {
   const network = networks.find(candidate => candidate.id === gateway.networkId);
   return devices.find(device => device.id === network?.activeAgent?.id);
@@ -225,7 +214,6 @@ interface BuiltinGatewayRowProps {
   streamCount: number;
 }
 
-/** A built-in gateway: what it is and how many streams it carries. Nobody changes it. */
 const BuiltinGatewayRow: FC<BuiltinGatewayRowProps> = ({ gateway, streamCount }) => {
   return (
     <Item variant="outline">
@@ -320,14 +308,9 @@ interface GatewayRowProps {
   gateway: ListedGateway;
   networks: Network[];
   streamCount: number;
-  /** The agent running it, if any. */
   runner: Device | undefined;
 }
 
-/**
- * One of the organisation's gateways: where it is, how many streams it carries, the hostname it is reached at, and who
- * runs it. Where it is reachable right now, and what its settings override, open below it on demand.
- */
 const GatewayRow: FC<GatewayRowProps> = ({ gateway, networks, streamCount, runner }) => {
   const administrator = useIsAdministrator();
   return (
@@ -380,7 +363,6 @@ interface GatewayOverridesProps {
   gateway: ListedGateway;
 }
 
-/** The URLs the gateway's settings use in place of what its agent registers, if any. */
 const GatewayOverrides: FC<GatewayOverridesProps> = ({ gateway }) => {
   const overrides = gatewayOverridesOf(gateway);
   if (overrides.length === 0) {

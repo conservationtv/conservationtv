@@ -26,10 +26,6 @@ import { networkListQueryOptions } from '@/queries/networks';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Add an agent · conservation.tv studio' }];
 
-/**
- * Adding an agent to a network, as a dialog over the agents page at `agents/new`. Once it is made, its page opens in
- * the dialog's place, where its key is: the agent is only a record until a machine is started with it.
- */
 const AgentNewRoute: FC = () => {
   const organisationId = useOrganisationId();
   const { data: networks } = useSuspenseQuery(networkListQueryOptions(organisationId));
@@ -66,7 +62,6 @@ const AgentNewRoute: FC = () => {
             <form.Field name="name">
               {field => <TextField field={field} label="Name" placeholder="Hide agent" autoComplete="off" />}
             </form.Field>
-            {/* Most organisations have one network, which the agent is then on: there is nothing to choose. */}
             {networks.length > 1 && (
               <form.Field name="networkId">
                 {field => (

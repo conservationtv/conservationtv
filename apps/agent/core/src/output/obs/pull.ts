@@ -50,7 +50,6 @@ const pullConfig = new MediamtxConfigBuilder<Pulling>(({ destination }, config) 
   config.paths[PULL_PATH] = { rtspTransport: 'tcp', forward: [{ dest: destination }] };
 });
 
-/** The pull's config file's text, forwarding to `destination`. */
 export function pullYaml(destination: string): Promise<string> {
   return renderYaml(pullConfig, { destination });
 }

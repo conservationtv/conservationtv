@@ -22,7 +22,6 @@ import {
 const OrganisationParamsSchema = z.object({ id: z.uuid().describe('The organisation.') });
 export type OrganisationParams = z.output<typeof OrganisationParamsSchema>;
 
-/** One use of a command, by the word it was used by. */
 const UseSchema = TriggerSchema.extend({
   command: z
     .string()
@@ -33,11 +32,6 @@ const UseSchema = TriggerSchema.extend({
 });
 export type Use = z.output<typeof UseSchema>;
 
-// Uses of chat commands, as the agent of an output tells them: any command, standard or the organisation's own, by
-// the word it was used by (`create`), and what came of carrying out the camera commands one was planned to (`settle`).
-// The agent only listens and carries: whether a command runs, what it does, and what is said in chat, is decided here
-// each time, in the order src/chat/decide.ts sets out (src/chat/uses.ts). A layout or audio command runs here, on the
-// show the agent's output follows, and answers `ran`, so the agent carries nothing for it.
 export default new Hono()
   .post(
     '/',

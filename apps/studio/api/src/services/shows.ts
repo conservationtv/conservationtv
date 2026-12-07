@@ -22,12 +22,6 @@ import { readShowFacts, writeLineup } from '../shows/lineup.ts';
 import { unchanged } from '../topology/transaction.ts';
 import { organisationScope } from './organisations.ts';
 
-// An organisation's shows (src/db/schemas/shows.ts), in the principal's request session: members read and operate
-// them, administrators create, name and delete them. A show is what is on screen, composed by its object
-// (src/shows/host.tsx) from what these write; how it goes out is each output's that follows it
-// (src/services/outputs.ts). Each write here is followed by a poke of the show's object once it commits
-// (src/shows/pokes.ts), so it looks again; nothing hands it state.
-
 export interface NewShow {
   name: string;
 }
@@ -36,7 +30,6 @@ export interface ShowChanges {
   name: string;
 }
 
-/** What operating a show changes: its layout, its own mix and its takeover. */
 export interface ShowControls {
   slots?: number;
   volumeDb?: number;
@@ -45,7 +38,6 @@ export interface ShowControls {
   takeoverLive?: boolean;
 }
 
-/** How a stream is mixed in a show. */
 export interface ShowStreamChanges {
   volumeDb?: number;
   muted?: boolean;
@@ -53,7 +45,6 @@ export interface ShowStreamChanges {
   audioStreamId?: string | null;
 }
 
-/** A show's own columns, as its reads return them. */
 const SHOW_COLUMNS = {
   id: true,
   name: true,
@@ -65,10 +56,8 @@ const SHOW_COLUMNS = {
   createdAt: true
 } as const;
 
-/** The outputs following a show, as its reads return them. */
 const SHOW_OUTPUTS = { outputs: { columns: { id: true, name: true }, orderBy: { id: 'asc' } } } as const;
 
-/** What a show is read with from the versions that operate it, which earlier versions leave out. */
 interface OperatedShow {
   slots: number;
   volumeDb: number;
@@ -133,7 +122,6 @@ export async function showVisible(organisationId: string, showId: string) {
   return row !== undefined;
 }
 
-/** The organisation's shows, by ID, as trusted code reads them: whose objects to poke. */
 export async function selectShowIds(organisationId: string) {
   const db = useDB({ trusted: true });
   const rows = await db.select({ id: shows.id }).from(shows).where(eq(shows.organisationId, organisationId));
@@ -171,10 +159,6 @@ export async function renameShow(principal: Principal, organisationId: string, s
   return row;
 }
 
-/**
- * Refuses a takeover by a stream the show does not let take over (`show.use`, src/shows/rules.ts): a camera's that is
- * locked or switched off, for whoever asks (`conflict`). A stream or show that is not there is left to the write.
- */
 async function checkTakeover(organisationId: string, showId: string, streamId: string): Promise<void> {
   const facts = await readShowFacts({ organisationId, showId });
   const stream = facts?.streams.find(candidate => candidate.id === streamId);
@@ -227,15 +211,6 @@ export async function updateShowControls(organisationId: string, showId: string,
   return row;
 }
 
-/**
- * Change a show's lineup by a change decided against its facts, normalised in memory (`swapped`, `added`, `removed`,
- * src/shows/resolve.ts), in a trusted transaction, once umbrella says the principal may operate the organisation's
- * shows: normalising reads and writes every camera's rank, which must not depend on what the caller sees
- * (src/shows/lineup.ts), as the show's own sync and chat's swap do it. References are resolved against the lineup as it
- * is now, normalised in this transaction, which holds the show's row. `not_found` for a principal who cannot see the
- * organisation's shows, or a show that is not there; `forbidden` for one who may not operate them;
- * `invalid_reference` for a change the lineup refuses. Returns the facts after.
- */
 async function changeLineup(
   principal: Principal,
   organisationId: string,

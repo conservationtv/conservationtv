@@ -17,9 +17,6 @@ import {
   versionMismatch
 } from './openapi.ts';
 
-// Where the gateway the signing agent runs is reached (src/services/gateway-endpoints.ts). Agents register it signed,
-// as they do for `deviceAddresses.replace`, once their MediaMTX is serving, renew it while it runs, and withdraw it on
-// stopping.
 export default new Hono().put(
   '/',
   describeRoute({

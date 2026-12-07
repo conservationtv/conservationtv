@@ -2,11 +2,8 @@ import type { FC, ReactNode } from 'react';
 import { BrowserIcon, HardDrivesIcon, VideoCameraIcon } from '@phosphor-icons/react';
 import type { Device } from '@conservationtv/studio-sdk';
 
-// What a device is: an agent, a camera, or a member's browser, each with the icon it goes by across the app.
-
 export type DeviceKind = Device['kind'];
 
-/** A kind of device and what it is called. */
 interface DeviceKindName {
   kind: DeviceKind;
   label: string;

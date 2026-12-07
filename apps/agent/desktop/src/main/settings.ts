@@ -16,15 +16,12 @@ const SettingsSchema = z.object({
   name: z.string(),
   apiUrl: z.url(),
   key: z.object({
-    /** Whether `value` is safeStorage's encryption of the key, or the key as it is. */
     encrypted: z.boolean(),
-    /** Base64. */
     value: z.string()
   })
 });
 type Settings = z.output<typeof SettingsSchema>;
 
-/** The agent to run as, with its secret key. */
 export interface AgentSettings extends AgentIdentity {
   secretKey: Uint8Array;
 }
@@ -73,7 +70,6 @@ export async function writeSettings(settings: AgentSettings): Promise<void> {
     logger.warning('No OS keychain to encrypt the agent key with: keeping it in a file only you can read');
   const value = encrypted ? safeStorage.encryptString(plain).toString('base64') : plain;
   const file: z.input<typeof SettingsSchema> = { ...identity, key: { encrypted, value } };
-  // Written beside it and renamed over it, so a crash part-way leaves the settings before or after, never half of them.
   const written = `${settingsFile()}.${process.pid}.tmp`;
   await writeFile(written, JSON.stringify(file, null, 2), { mode: 0o600 });
   await rename(written, settingsFile());

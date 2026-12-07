@@ -18,7 +18,6 @@ export function patchDiff(file: ReviewFile): FileDiffMetadata {
   return diff;
 }
 
-/** Both sides of a file: the old one where the head branch left its base, the new one at the head commit. */
 export async function loadSides(
   pull: Pull,
   path: string,

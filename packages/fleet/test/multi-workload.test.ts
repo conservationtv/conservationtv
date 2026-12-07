@@ -182,7 +182,6 @@ describe('managed lifecycle', () => {
 
     const restart = command('life-restart');
     expect(restart.create).toContain('docker compose restart');
-    // A changed restart-only file (a renewed key) restarts in place without triggering a redeploy.
     expect(command('renewed-redeploy').triggers).toEqual(redeploy.triggers);
     expect(command('renewed-restart').triggers).not.toEqual(restart.triggers);
     expect(dependencies('life-restart')).toContain(resourceNamed('life-redeploy'));

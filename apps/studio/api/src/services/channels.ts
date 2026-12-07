@@ -4,13 +4,6 @@ import { channelCredentials, channels } from '../db/schema.ts';
 import { useDB } from '../db/transaction.ts';
 import { unchanged } from '../topology/transaction.ts';
 
-// Where an organisation's outputs go out to (src/db/schemas/channels.ts), all in the principal's request session: members
-// see the channels, administrators connect and manage them, and their credentials (`channel_credential`) are read and
-// refreshed only by `channelBroadcaster`, which administrators hold and each output's agent is granted. Which outputs
-// forward to a channel is the outputs' (`output_forward`, src/services/outputs.ts).
-// No trusted code reads a stream key: row-level security decides who does.
-
-/** What is listed of a channel. Its credentials are in a table of their own. */
 const listed = {
   id: channels.id,
   kind: channels.kind,

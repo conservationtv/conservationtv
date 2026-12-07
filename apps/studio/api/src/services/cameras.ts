@@ -8,13 +8,6 @@ import { organisationScope } from './organisations.ts';
 import { ApiFailure } from '../errors.ts';
 import { unchanged } from '../topology/transaction.ts';
 
-// An organisation's cameras (src/db/schemas/cameras.ts): each a device, sharing its ID, whose `settings` name the
-// driver that reads it. The camera's row is created and removed beside its device (src/services/devices.ts), in the
-// same transaction. Its credentials are written, but never read back here: request sessions cannot select them.
-//
-// A camera is called by its device's name in chat, or by any of its `aliases` (src/services/chat-commands.ts), so an
-// alias may not be what another camera is already called. Its presets (`camera_preset`) are positions saved by name.
-
 export interface NewCamera {
   settings: CameraSettings;
   credentials?: CameraCredentials;
@@ -90,7 +83,6 @@ export function getCamera(organisationId: string, cameraId: string) {
   });
 }
 
-/** Make the device a camera. */
 export async function createCamera(organisationId: string, cameraId: string, payload: NewCamera) {
   const db = useDB();
   await db.insert(cameras).values({
@@ -147,7 +139,6 @@ export async function requireFreeAliases(organisationId: string, cameraId: strin
   if (aliases.some(alias => taken.has(chatName(alias)))) throw new ApiFailure('conflict');
 }
 
-/** Save a position of the camera's under a name: `conflict` if it has one of that name. */
 export async function createCameraPreset(organisationId: string, cameraId: string, payload: NewCameraPreset) {
   const db = useDB();
   const [row] = await db

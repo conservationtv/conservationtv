@@ -15,7 +15,6 @@ import { about, findingOf, report, reportSamples, reporter } from './harness.ts'
 
 const GB = 1024 ** 3;
 
-/** A minute of an exposure delivering cleanly from its one path, and reaching the relay. */
 function deliveringExposure(ready = 1) {
   return [
     report(pathMetrics.ready, ready),
@@ -25,10 +24,8 @@ function deliveringExposure(ready = 1) {
   ];
 }
 
-/** As an agent from before an exposure was one path reports it: its path's series named by the `default` rendition. */
 const RELEASED = { rendition: 'default' };
 
-/** An exposure that nothing is published from: as the topology holds it. */
 const served: ExposureContext = {
   published: false,
   upstreamExposureId: null,
@@ -36,7 +33,6 @@ const served: ExposureContext = {
   pushed: false
 };
 
-/** An exposure published to a relay from another the same agent serves. */
 const relayed: ExposureContext = {
   published: false,
   upstreamExposureId: '0199e8b2-0000-7000-8000-00000000000c',
@@ -65,17 +61,14 @@ describe('exposure', () => {
   it('worsens at once, and recovers as soon as it has been well for the recovery window', async () => {
     const agent = reporter(evaluators.exposure, { context: served });
     await agent.minute(...deliveringExposure());
-    // The window is two minutes, so the first minute down is half the window: degraded at once, then unhealthy.
     expect((await agent.minute(...deliveringExposure(0))).health).toBe('degraded');
     expect((await agent.minute(...deliveringExposure(0))).health).toBe('unhealthy');
 
-    // A minute well is longer than the recovery window, whatever the two minutes before it hold.
     const recovered = await agent.minute(...deliveringExposure());
     expect(recovered.health).toBe('healthy');
     expect(recovered.state.pending).toBeNull();
     expect(findingOf(recovered, pathMetrics.ready.name)?.summary).toBe('Ready 100% of the last 45 sec');
 
-    // Once taken as recovered, the outage it recovered from isn't judged again, though it is still within two minutes.
     expect((await agent.minute(...deliveringExposure())).health).toBe('healthy');
   });
 
@@ -194,7 +187,6 @@ describe('exposure', () => {
 describe('program', () => {
   const encoding = { fps: 30 };
 
-  /** A minute of OBS publishing the programme at `fps`. */
   function publishing(fps: number) {
     return [
       report(programMetrics.ready, 1),

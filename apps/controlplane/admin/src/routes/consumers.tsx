@@ -27,10 +27,6 @@ import { consumerListQueryOptions, useDeleteConsumer, useUpdateConsumer, type Co
 
 export const meta: Route.MetaFunction = () => [{ title: 'Consumers · Gatekeeper admin' }];
 
-/**
- * The environment's consumers: the deployments (a studio stack, a preview) that exchange their token for grants, each
- * in its own namespace. Suspending one refuses its token; credentials it already holds last until they expire.
- */
 const ConsumersRoute: FC = () => {
   return (
     <Page>
@@ -137,7 +133,6 @@ interface DeleteConsumerProps {
   namespace: string;
 }
 
-/** Removing a consumer, once confirmed: its token stops working; its grants, sessions, usage and quotas are kept. */
 const DeleteConsumer: FC<DeleteConsumerProps> = ({ namespace }) => {
   const remove = useDeleteConsumer();
   const [open, setOpen] = useState(false);

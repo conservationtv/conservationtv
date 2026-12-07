@@ -37,7 +37,6 @@ export interface DevicePublicJwk {
 
 /** A device's identity: its Ed25519 key pair, as the studio API and iroh both know it. */
 export class DeviceIdentity {
-  /** The 32-byte seed: what iroh calls the endpoint's secret key. */
   readonly secretKey: Uint8Array;
   /** The public key in lowercase hex: the device's public ID, and its iroh endpoint ID. */
   readonly publicId: string;
@@ -52,7 +51,6 @@ export class DeviceIdentity {
     this.signingKey = signingKey;
   }
 
-  /** The identity whose 32-byte Ed25519 seed is `secretKey`. */
   static async fromSecretKey(secretKey: Uint8Array): Promise<DeviceIdentity> {
     if (secretKey.length !== 32) throw new Error('A device secret key is 32 bytes');
     const pkcs8 = new Uint8Array([...PKCS8_ED25519_PREFIX, ...secretKey]);
@@ -70,7 +68,6 @@ export class DeviceIdentity {
     return new DeviceIdentity(secretKey, publicJwk, signingKey);
   }
 
-  /** The request with its body's digest and this device's signature over it. */
   async sign(request: Request): Promise<Request> {
     const body = await request.arrayBuffer();
     const content = body.byteLength === 0 ? null : body;
@@ -88,7 +85,6 @@ export class DeviceIdentity {
       parameters: { keyid: this.publicId, created, expires: created + LIFETIME_SECONDS, nonce: crypto.randomUUID() },
       signer: webcrypto.signer(this.signingKey)
     });
-    // A copy of the headers, with the signature fields added.
     const signed = appendSignature(headers, signature);
     return new Request(request, { method: request.method, headers: signed, body: content });
   }

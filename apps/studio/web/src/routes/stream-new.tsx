@@ -62,10 +62,6 @@ import { useCreateStreamDelivered } from '@/queries/streams';
 
 export const meta: Route.MetaFunction = () => [{ title: 'New stream · conservation.tv studio' }];
 
-/**
- * Creating a stream: its name, where it comes from (a camera, or whatever publishes to it), and where it is delivered
- * from the start, drawn as it will be delivered before anything is made. Administrators only.
- */
 const StreamNewRoute: FC = () => {
   return (
     <Page className="gap-6">
@@ -90,7 +86,6 @@ const StreamNewRoute: FC = () => {
 
 export default StreamNewRoute;
 
-/** The form for administrators; everyone else is told who can make one. */
 const NewStreamGate: FC = () => {
   const administrator = useIsAdministrator();
   if (administrator) return <NewStreamForm />;
@@ -135,7 +130,6 @@ const NewStreamForm: FC = () => {
     publisherDeviceId: '',
     deliveries: []
   };
-  /** What the form's values ask for: the camera chosen, the gateways open to it, and those of them chosen. */
   const askOf = (values: NewStreamInput) => {
     const camera = values.source === 'camera' ? cameras.find(({ id }) => id === values.cameraId) : undefined;
     const candidates = candidateGateways(gateways, recordsQuery.data, camera);
@@ -161,7 +155,6 @@ const NewStreamForm: FC = () => {
   });
   const values = useStore(form.store, state => state.values);
   const { candidates, ask: asked } = askOf(values);
-  // The proposal is asked for again as the form changes; what was proposed last stays drawn until the next arrives.
   const sourceDeviceId = useDeferredValue(asked.sourceDeviceId);
   const publisherDeviceId = useDeferredValue(asked.publisherDeviceId);
   const gatewayKey = useDeferredValue(asked.gatewayIds.join(','));
@@ -263,8 +256,6 @@ const NewStreamForm: FC = () => {
               </FieldDescription>
               <div className="flex flex-col gap-2">
                 {candidates.map(gateway => {
-                  // A gateway is chosen while the form holds a delivery to it, at `index`; ticking adds one,
-                  // unticking removes it.
                   const index = values.deliveries.findIndex(delivery => delivery.gatewayId === gateway.id);
                   return (
                     <DeliveryCard key={gateway.id}>
@@ -317,7 +308,6 @@ interface SourceCardProps {
   children: ReactNode;
 }
 
-/** One kind of source, as a large card: its name over a line about it, with its radio at the corner. */
 const SourceCard: FC<SourceCardProps> = ({ value, title, children }) => {
   return (
     <FieldLabel htmlFor={`source-${value}`}>
@@ -335,12 +325,10 @@ const SourceCard: FC<SourceCardProps> = ({ value, title, children }) => {
 interface CameraPickerProps {
   cameras: Camera[];
   networks: Network[];
-  /** The chosen camera's ID, or the empty string. */
   value: string;
   onChange: (cameraId: string) => void;
 }
 
-/** Searches the organisation's cameras by name, each shown with the network it is on. */
 const CameraPicker: FC<CameraPickerProps> = ({ cameras, networks, value, onChange }) => {
   const nameOf = (cameraId: string) => cameras.find(camera => camera.id === cameraId)?.device?.name ?? 'Unnamed camera';
   return (
@@ -366,13 +354,11 @@ const CameraPicker: FC<CameraPickerProps> = ({ cameras, networks, value, onChang
   );
 };
 
-/** The name of the network a camera is on: nothing when the camera, its device or its network is missing. */
 function cameraNetworkName(cameras: Camera[], networks: Network[], cameraId: string): string {
   const networkId = cameras.find(camera => camera.id === cameraId)?.device?.networkId;
   return networks.find(network => network.id === networkId)?.name ?? '';
 }
 
-/** A gateway the stream could go to: its header, then what it is to offer once chosen. */
 const DeliveryCard: FC<ComponentProps<'div'>> = ({ className, ...props }) => {
   return (
     <div className={cn('flex flex-col gap-3 rounded-lg border border-border px-3 py-2.5', className)} {...props} />
@@ -382,11 +368,9 @@ const DeliveryCard: FC<ComponentProps<'div'>> = ({ className, ...props }) => {
 interface DeliveryCardHeaderProps {
   gateway: ListedGateway;
   networks: Network[];
-  /** What chooses it: its checkbox, first in the row. */
   children: ReactNode;
 }
 
-/** The gateway, where it is, and what chooses it, as one label. */
 const DeliveryCardHeader: FC<DeliveryCardHeaderProps> = ({ gateway, networks, children }) => {
   const network = networks.find(candidate => candidate.id === gateway.networkId);
   return (
@@ -401,18 +385,12 @@ const DeliveryCardHeader: FC<DeliveryCardHeaderProps> = ({ gateway, networks, ch
   );
 };
 
-/**
- * The gateways a stream can go to, in delivery order: those on the camera's network, then the internet's; without a
- * camera chosen, or for a publisher's stream, every network's. Only those published to at all, as the plan reads them
- * (`records`). Whether a stream like this one can go to each is the plan's to say, in the proposal.
- */
 function candidateGateways(
   gateways: ListedGateway[],
   records: GatewayRecords,
   camera: Camera | undefined
 ): ListedGateway[] {
   const networkId = camera?.device?.networkId;
-  // What a gateway takes is the plan's to say: one that could never run is offered, and the proposal says why.
   const open = gateways.filter(gateway => (records.get(gateway.id)?.accepts.length ?? 0) > 0);
   const onNetworks = open.filter(
     gateway => gateway.networkId !== null && (networkId === undefined || gateway.networkId === networkId)

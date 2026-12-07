@@ -29,8 +29,6 @@ import { RefusalRule } from '../plan/rules.ts';
 export async function checkGateway(organisationId: string, gatewayId: string): Promise<boolean> {
   const db = useDB();
   if (isBuiltinGateway(gatewayId)) return false;
-  // Shares the gateway's row lock, so its concurrent removal, or a change of its kind, waits for this write, or this
-  // for it.
   const [gateway] = await db
     .select({ id: gateways.id, kind: gateways.kind })
     .from(gateways)
@@ -91,7 +89,6 @@ export async function checkGatewayUnused(gatewayId: string) {
 /** Refuses an exposure whose upstream chain, already written, leads back to it. */
 export async function checkChain(streamId: string, exposureId: string) {
   const db = useDB();
-  // Upstreams change one stream's chain at a time: two concurrent changes could otherwise each close half a loop.
   await db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`exposure-chain:${streamId}`}, 0))`);
   const { rows } = await db.execute(sql`
     with recursive chain(id) as (

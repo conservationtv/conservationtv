@@ -46,24 +46,19 @@ const logger = getLogger(['agent', 'obs', 'program']);
 // to the process's log file, so every
 // publish, read, and forward is recorded there. Its metrics page is read for the program's reports (program-metrics.ts).
 
-/** The path OBS streams to, as the RTMP application and stream key its profile names. */
 export const PROGRAM_APP = 'show';
 export const PROGRAM_KEY = 'program';
 /** The program's path, as MediaMTX names it. */
 export const PROGRAM_PATH = `${PROGRAM_APP}/${PROGRAM_KEY}`;
 
-/** The program's tracks: what OBS's profile encodes (settings.ts), and what the forwards carry. */
 const PROGRAM_TRACKS: AlwaysAvailableTrack[] = [
   { codec: 'H264' },
   { codec: 'MPEG4Audio', sampleRate: 48_000, channelCount: 2 }
 ];
 
-/** How long a reader waits for an input's relay to start: asking for a session and starting `moq` take a few seconds. */
 const INPUT_START_TIMEOUT = '30s';
-/** How long an input read on demand is wanted after its last reader goes. */
 const INPUT_CLOSE_AFTER = '10s';
 
-/** Where the program MediaMTX listens, on loopback. */
 export interface ProgramPorts {
   rtmp: number;
   api: number;
@@ -76,15 +71,10 @@ export const DEFAULT_PROGRAM_PORTS: ProgramPorts = { rtmp: 19_350, api: 19_997, 
 /** How every one of the program MediaMTX's servers listens: on loopback. */
 const LOOPBACK_TCP: PortUse = { transport: 'tcp', scope: 'loopback' };
 
-/** Where the ports chosen last time are kept, in the program's directory. */
 const REMEMBERED_PORTS_FILE = 'ports.json';
 const RememberedPortsSchema = z.object({ rtmp: PortSchema, api: PortSchema, metrics: PortSchema }).partial().catch({});
 type RememberedPorts = z.output<typeof RememberedPortsSchema>;
 
-/**
- * A forward of the program: the forward (absent from an API that doesn't name it, and then not reported about) and its
- * channel, and the channel's ingest's server URL and stream key.
- */
 export interface ProgramForward {
   forwardId: string | undefined;
   channelId: string;
@@ -96,10 +86,8 @@ export interface ProgramForward {
 const MoqPreviewPublishSchema = z.object({ protocol: z.literal('moq'), connect: z.string(), broadcast: z.string() });
 export type MoqPreviewPublish = z.output<typeof MoqPreviewPublishSchema>;
 
-/** A protocol a preview is pushed by. */
 type PushedPreviewProtocol = Exclude<(typeof PUBLISH_PROTOCOLS)[number], 'moq'>;
 
-/** The protocols a preview is pushed by, as a forward of the program: every one the agent publishes by but MoQ. */
 // SAFETY: `PUBLISH_PROTOCOLS` names protocols besides MoQ, so at least one is left.
 const PUSHED_PREVIEW_PROTOCOLS = PUBLISH_PROTOCOLS.filter(
   (protocol): protocol is PushedPreviewProtocol => protocol !== 'moq'
@@ -121,38 +109,29 @@ const PushedPreviewPublishSchema = z.object({
 });
 export type PushedPreviewPublish = z.output<typeof PushedPreviewPublishSchema>;
 
-/**
- * Where a preview is published, by MoQ or pushed by RTMP(S), as the `obs` key's spec gives it (runtime.ts), from its
- * `connect` (output/configuration.ts).
- */
 export const PreviewPublishSchema = z.discriminatedUnion('protocol', [
   MoqPreviewPublishSchema,
   PushedPreviewPublishSchema
 ]);
 export type PreviewPublish = z.output<typeof PreviewPublishSchema>;
 
-/** A preview of the program, and where it is published. */
 export const ProgramPreviewSchema = z.object({ previewId: z.string(), publish: PreviewPublishSchema });
 export type ProgramPreview = z.output<typeof ProgramPreviewSchema>;
 
-/** A preview pushed by RTMP(S), as a forward of the program. */
 interface PushedPreview extends ProgramPreview {
   publish: PushedPreviewPublish;
 }
 
-/** A forward destination of `show/program`: a channel's forward, or a preview pushed by RTMP, and its subject. */
 export interface ProgramDestination {
   kind: 'forward' | 'preview';
   subject: string;
 }
 
-/** An input's path, as the status reports it. */
 export interface InputStatus {
   /** Whether it falls back to an offline segment while its relay is down: never, now; kept for the status contract. */
   fallback: boolean;
 }
 
-/** An installed MediaMTX: its install's ID, and its executable. */
 export interface MediamtxInstall {
   id: string;
   path: string;
@@ -161,7 +140,6 @@ export interface MediamtxInstall {
 export interface ProgramStatus extends ProcessStatus {
   /** The channels the program is being forwarded to. */
   forwards: string[];
-  /** The previews it is published to. */
   previews: string[];
   /** The inputs being relayed, by path. */
   inputs: Record<string, InputStatus>;
@@ -169,11 +147,9 @@ export interface ProgramStatus extends ProcessStatus {
 
 const STOPPED: ProgramStatus = { ...PROCESS_STOPPED, forwards: [], previews: [], inputs: {} };
 
-/** The part of MediaMTX's path status the relays are probed by. */
 const PathOnlineSchema = z.object({ online: z.boolean().default(false) });
 export type PathOnline = z.output<typeof PathOnlineSchema>;
 
-/** Where an input's paths are: `inputs/<stream>`, a UUID. */
 const INPUT_APP = 'inputs';
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 /** Every input's path, as a MediaMTX path pattern, whose group is the stream. */
@@ -196,26 +172,19 @@ function previewPath(previewId: string): string {
   return `previews/${previewId}`;
 }
 
-/** Whether a preview is pushed by RTMP(S), as a forward of the program, rather than published by MoQ. */
 function isPushed(preview: ProgramPreview): preview is PushedPreview {
   return preview.publish.protocol !== 'moq';
 }
 
-/** What the program MediaMTX serves: where it listens, and what it forwards, publishes and plays. */
 interface ProgramServing {
   ports: ProgramPorts;
   forwards: readonly ProgramForward[];
   previews: readonly ProgramPreview[];
   /** The moq CLI the MoQ previews are published by; none until it is installed. */
   moq: string | undefined;
-  /** What MediaMTX runs to tell the agent an input is wanted (inputs.ts); none reads inputs until it is set. */
   demand: string | undefined;
 }
 
-/**
- * RTMP alone, on loopback, and only loopback may publish, read, or use the control API and metrics page. Every other
- * server is off (pprof, playback and MoQ by the common step).
- */
 const programServer = new MediamtxConfigBuilder<ProgramServing>(({ ports }, config) => {
   config.rtsp = false;
   config.hls = false;
@@ -234,7 +203,6 @@ const programServer = new MediamtxConfigBuilder<ProgramServing>(({ ports }, conf
   ];
 });
 
-/** `show/program` and its forwards, each MoQ preview's path, and the inputs', once they are read on demand. */
 const programPaths = new MediamtxConfigBuilder<ProgramServing>((serving, config) => {
   // MediaMTX's RTMP(S) destinations take the stream key after `#`; a preview's token is in its URL's query.
   const forwards = serving.forwards.map(forward => ({ dest: `${forward.url}#${forward.key}` }));
@@ -273,7 +241,6 @@ const programPaths = new MediamtxConfigBuilder<ProgramServing>((serving, config)
 
 const programConfig = pipeline(common, programServer, programPaths);
 
-/** The program MediaMTX, run from an installed `mediamtx`, in `directory`. */
 export class ProgramMediamtx {
   readonly status$ = new BehaviorSubject<ProgramStatus>(STOPPED);
   private readonly process: AttachedProcess;
@@ -282,9 +249,7 @@ export class ProgramMediamtx {
   private previews: ProgramPreview[] = [];
   /** Hides what the forwards and pushed previews carry (stream keys, tokens) from MediaMTX's log. */
   private readonly redactor = new Redactor();
-  /** The moq CLI the MoQ previews are published by, once installed. */
   private moq: string | undefined = undefined;
-  /** The inputs being relayed, by path, for the status alone: each is read on demand by the one path pattern. */
   private readonly inputs = new Set<string>();
   /** What MediaMTX runs to tell the agent an input is wanted (inputs.ts); none reads inputs until it is set. */
   private demand: string | undefined = undefined;
@@ -292,14 +257,12 @@ export class ProgramMediamtx {
   private readonly watching;
   /** Where it listens: chosen before each start of it, and the same while it runs. */
   private current: ProgramPorts;
-  /** Whether the ports chosen last time have been read, for an orphaned MediaMTX to be found on. */
   private recalled = false;
 
   constructor(
     private readonly directory: string,
     /** Where it listens unless they are taken. */
     private readonly defaults: ProgramPorts,
-    /** Variables MediaMTX runs with, on top of the agent's: what the Node its demand launcher runs by needs. */
     private readonly env: Record<string, string> = {}
   ) {
     this.current = defaults;
@@ -316,17 +279,14 @@ export class ProgramMediamtx {
     return this.current;
   }
 
-  /** Where OBS streams the program to, as its custom server and key. */
   get server(): string {
     return `rtmp://127.0.0.1:${String(this.ports.rtmp)}/${PROGRAM_APP}`;
   }
 
-  /** Its metrics page, which the program's reports are read from (program-metrics.ts). */
   get metricsUrl(): string {
     return `http://127.0.0.1:${String(this.ports.metrics)}/metrics`;
   }
 
-  /** Where an input's relay pushes and OBS plays from: a path of this MediaMTX, by its name. */
   pathUrl(path: string): string {
     return `rtmp://127.0.0.1:${String(this.ports.rtmp)}/${path}`;
   }
@@ -372,10 +332,6 @@ export class ProgramMediamtx {
     );
   }
 
-  /**
-   * Chooses its ports before it starts, once the one before is gone (converge's `prepare`), and writes its config for
-   * them: last time's if free, else the defaults, else any free.
-   */
   private async prepare(): Promise<void> {
     const remembered = await this.remembered();
     const wanted = (role: keyof ProgramPorts): PortWanted<keyof ProgramPorts> => {
@@ -397,7 +353,6 @@ export class ProgramMediamtx {
     await this.write();
   }
 
-  /** The ports chosen last time, as far as they can still be read. */
   private async remembered(): Promise<RememberedPorts> {
     const text = await readFile(join(this.directory, REMEMBERED_PORTS_FILE), 'utf8').catch(() => undefined);
     if (text === undefined) return {};
@@ -453,7 +408,6 @@ export class ProgramMediamtx {
     return [...forwards, ...previews];
   }
 
-  /** The previews published by MoQ, each as a subject by the path its moq CLI reads. */
   moqPreviews(): Map<string, string> {
     const published = this.previews.filter(preview => !isPushed(preview));
     return new Map(published.map(preview => [previewPath(preview.previewId), previewSubject(preview.previewId)]));

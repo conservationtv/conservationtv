@@ -23,10 +23,6 @@ import {
   type Route
 } from './schemas.ts';
 
-// The decisions the plan is made of (src/plan/plan.ts), each a rule (`@conservationtv/rules`): what it takes, what it
-// gives and how it decides are said once, here, and are what `plan.rules.list` documents and what each leg records
-// (`decisions`). The plan does the looking up and the ordering; nothing but these decides anything.
-
 const byAgent = (id: string): Carrier => ({ kind: 'agent', id });
 const EXTERNAL: Carrier = { kind: 'external', id: null };
 
@@ -60,8 +56,6 @@ export function handledBy(leg: Leg, agentId: string): boolean {
   if (leg.carrier?.kind === 'agent') return leg.carrier.id === agentId;
   return leg.carrier?.kind === 'external' && leg.held && leg.hostAgentId === agentId;
 }
-
-// What several rules take, said once.
 
 const AgentIdSchema = z.string().nullable();
 export type AgentId = z.output<typeof AgentIdSchema>;
@@ -104,7 +98,6 @@ export const CopyCarrierRule = rule({
     'A delivery that takes the stream from another delivery is sent by an agent that has that other delivery: the agent running the gateway it copies from, before the one running the gateway it arrives at, and of the two the first that has the stream itself. With neither having it, the first of them; with neither there, nobody.',
   input: z.object({ feed: FeedSchema, hostAgentId: HostAgentSchema }),
   output: CarrierSchema.nullable(),
-  // The two agents placed to send it, in order; the first that has the feed, else the first, else nobody.
   run: ({ feed, hostAgentId }) => {
     const candidates = [feed?.hostAgentId ?? null, hostAgentId].flatMap(agentId => agentId ?? []);
     const having = candidates.find(agentId => feed?.runs === true && handledBy(feed, agentId));
@@ -149,7 +142,6 @@ export const CarrierRule = rule({
     hostAgentId: HostAgentSchema
   }),
   output: CarrierSchema.nullable(),
-  // One of three rules, by what the delivery is: pinned, a copy, or fed by the origin.
   run: ({ pinned, fedByDelivery, feed, origin, hostAgentId }) => {
     if (pinned !== null) {
       const pushed = origin === 'publisher' && !fedByDelivery;
@@ -190,7 +182,6 @@ export const ObserverRule = rule({
     fallbackAgentId: AgentIdSchema.describe('The organisation’s oldest active agent: null with none.')
   }),
   output: ObserverSchema,
-  // By how its gateway is watched: by nothing, by its host, or from a relay by the carrier or the oldest agent.
   run: ({ observed, hostAgentId, carrier, carrierRunsGateway, fallbackAgentId }) => {
     if (observed === 'none') return { means: observed, agentId: null };
     if (observed === 'hostAgent') return { means: observed, agentId: hostAgentId };
@@ -209,7 +200,6 @@ export const HeardSchema = z.object({
     ),
   why: z.string().nullable().describe('Why nothing is set to say how it is, in words: null while something is.')
 });
-/** Whether anything is set to say how a delivery is. */
 export type Heard = z.output<typeof HeardSchema>;
 
 export const HeardRule = rule({
@@ -254,7 +244,6 @@ export const PlaceReasonsRule = rule({
     held: z.boolean()
   }),
   output: z.array(ReasonSchema),
-  // Each reason is its own check, so the count is the count of reasons.
   run: ({ gatewayId, gatewayThere, gatewayAccepts, heldByAnother, carrier, carrierRunsGateway, held }) => {
     const reasons: Reason[] = [];
     const agentId = carryingAgent(carrier);
@@ -310,7 +299,6 @@ export const FeedReasonsRule = rule({
     carrierAgentId: AgentIdSchema.describe('The agent carrying the copy: null when no agent does.')
   }),
   output: z.array(ReasonSchema),
-  // The first of the four that holds, in the order they are given above.
   run: ({ feedId, feed, feedSendsOn, carrierAgentId }) => {
     if (feed === null) return [reason('feed_missing', feedId)];
     if (!feedSendsOn) return [reason('feed_sends_nothing_on', feedId)];
@@ -356,7 +344,6 @@ export const ProgrammeReasonsRule = rule({
       .describe('Whether the gateway takes one stream at a time, which an output’s programme never fills.')
   }),
   output: z.array(ReasonSchema),
-  // No agent stops it wherever it goes; a gateway adds what stops a delivery to one.
   run: ({ outputId, agentId, to, gatewayId, gatewayThere, gatewayAccepts, publishersOnly }) => {
     const unmanned = agentId === null ? [reason('no_agent', outputId)] : [];
     if (to === 'channel') return unmanned;
@@ -368,7 +355,6 @@ export const ProgrammeReasonsRule = rule({
 export type ProgrammeReasonsInput = rule.input<typeof ProgrammeReasonsRule>;
 export type ProgrammeReasonsOutput = rule.output<typeof ProgrammeReasonsRule>;
 
-/** How each permanent reason refuses a write, in the order the first that holds is the one said. */
 const REFUSALS: readonly (readonly [ReasonCode, NonNullable<Refusal>])[] = [
   ['gateway_missing', 'invalid_reference'],
   ['feed_missing', 'invalid_reference'],
@@ -416,7 +402,6 @@ export const DeliveryDefaultsRule = rule({
     gateways: z.array(ChosenGatewaySchema).describe('The gateways chosen, in the order chosen, each once.')
   }),
   output: z.array(ProposedDeliverySchema),
-  // On site first, each fed by the origin; then the rest, by what the gateway holds and whether anything on site feeds it.
   run: ({ origin, cameraAgentId, publisherDeviceId, gateways }) => {
     const publisher = origin === 'publisher' ? publisherDeviceId : null;
     const site = gateways.filter(gateway => gateway.onSite);
@@ -436,7 +421,6 @@ export const DeliveryDefaultsRule = rule({
 export type DeliveryDefaultsInput = rule.input<typeof DeliveryDefaultsRule>;
 export type DeliveryDefaultsOutput = rule.output<typeof DeliveryDefaultsRule>;
 
-/** The gateway on the internet a reader or a publisher is sent to before any other. */
 export const PREFERRED_INTERNET_GATEWAY = 'conservationtv';
 
 export const CameraStreamGatewaysRule = rule({
@@ -489,13 +473,11 @@ export const OnwardDeliveryRule = rule({
 export type OnwardDeliveryInput = rule.input<typeof OnwardDeliveryRule>;
 export type OnwardDeliveryOutput = rule.output<typeof OnwardDeliveryRule>;
 
-/** Where a gateway is, as reaching it is decided. */
 interface Placed {
   gatewayId: string;
   networkId: string | null;
 }
 
-/** Who is reaching it: the network they are on, and the one gateway they read from, if they name one. */
 interface Reaching {
   networkId: string | null;
   inputGatewayId: string | null;
@@ -510,7 +492,6 @@ export function reachable(placed: Placed, reader: Reaching): boolean {
   return placed.networkId === null || placed.networkId === reader.networkId;
 }
 
-/** How near a reachable gateway is: the caller's own network, then conservation.tv, then the rest of the internet. */
 function nearness(placed: Placed): number {
   if (placed.networkId !== null) return 0;
   return placed.gatewayId === PREFERRED_INTERNET_GATEWAY ? 1 : 2;
@@ -544,7 +525,6 @@ export const ChooseDeliveryRule = rule({
     candidates: z.array(DeliveryCandidateSchema).describe("The stream's deliveries, oldest first.")
   }),
   output: z.object({ deliveryId: z.string(), protocol: ChosenProtocolSchema }).nullable(),
-  // Reached and playable, then ranked by each criterion in turn until one tells two apart.
   run: ({ networkId, inputGatewayId, protocols, candidates }) => {
     const readable = candidates.flatMap((candidate, order) => {
       if (!reachable(candidate, { networkId, inputGatewayId })) return [];
@@ -552,7 +532,6 @@ export const ChooseDeliveryRule = rule({
       return preference === -1 ? [] : [{ candidate, preference, order }];
     });
     const [chosen] = readable.sort(
-      // Each criterion in turn, in the order the description gives, until one tells the two apart.
       (a, b) =>
         Number(a.candidate.live === false) - Number(b.candidate.live === false) ||
         Number(a.candidate.failing) - Number(b.candidate.failing) ||
@@ -588,7 +567,6 @@ export const ChooseIngestRule = rule({
       .describe('The gateways it could publish to, in the order to prefer them.')
   }),
   output: z.object({ gatewayId: z.string(), protocol: ChosenProtocolSchema }).nullable(),
-  // Reached and sendable, then ranked: nearest, then the preferred protocol, then the order given.
   run: ({ networkId, protocols, candidates }) => {
     const sendable = candidates.flatMap((candidate, order) => {
       if (candidate.networkId !== null && candidate.networkId !== networkId) return [];
@@ -630,7 +608,6 @@ export const ReaderRouteRule = rule({
       .describe("The stream's deliveries whose gateways are there, oldest first.")
   }),
   output: RouteSchema,
-  // The delivery chosen, or which of the three reasons there is none.
   run: ({ streamId, reader, networkId, inputGatewayId, plays, candidates }) => {
     const chosen = ChooseDeliveryRule({
       networkId,
@@ -667,7 +644,6 @@ export const DutyRule = rule({
       )
   }),
   output: DutySchema.omit({ decisions: true }).nullable(),
-  // No duty unless the agent has the leg and it runs; then what it takes it from, and whether it holds or sends it.
   run: ({ leg, agentId, readsDeliveryId }) => {
     if (leg.signal.kind !== 'stream' || !leg.runs || !handledBy(leg, agentId)) return null;
     const copied: DutySource = { kind: 'delivery', id: readsDeliveryId };
@@ -688,10 +664,6 @@ export const DutyRule = rule({
 export type DutyInput = rule.input<typeof DutyRule>;
 export type DutyOutput = rule.output<typeof DutyRule>;
 
-/**
- * Every rule the plan is made of: what `plan.rules.list` documents, and what a leg's decisions name. A rule left out
- * of this list is one nobody can look up.
- */
 export const PLAN_RULES = [
   CarrierRule,
   PinnedCarrierRule,

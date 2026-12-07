@@ -16,13 +16,6 @@ import { checkImmutable } from '../topology/immutable.ts';
 import type { Settings } from '../topology/settings.ts';
 import { unchanged } from '../topology/transaction.ts';
 
-// An organisation's own gateways. The built-in gateways (src/gateways/index.ts) are the deployment's, never rows, so
-// they are listed beside these by the routes, not here. A gateway's kind is what it was made as, and never changes.
-// Its settings are checked against its kind whenever they change, and its credentials whenever they are given.
-// Credentials are written, but never read back here: request sessions cannot select them, and only its provider reads
-// them, by trusted code.
-
-/** A gateway as it is returned: never its credentials, nor what is made from them. */
 const GATEWAY_RETURNING = {
   id: gateways.id,
   builtin: sql<boolean>`false`,
@@ -154,21 +147,17 @@ export async function updateGateway(organisationId: string, gatewayId: string, c
   const db = useDB();
   const [row] = await db
     .update(gateways)
-    // With nothing of its own to change, as when only its credentials are, it is written as it is, so whether the
-    // caller may is decided the same.
     .set({ name: changes.name ?? sql`${gateways.name}`, networkId: changes.networkId, settings: changes.settings })
     .where(and(eq(gateways.organisationId, organisationId), eq(gateways.id, gatewayId)))
     .returning(GATEWAY_RETURNING);
   if (!row) throw await unchanged(gateways.id, gatewayId);
   checkImmutable(changes.kind, row.kind);
-  // Its kind, given, is what it has, which changes nothing.
   const { name: _name, kind: _kind, ...made } = changes;
   const changesMade = Object.values(made).some(change => change !== undefined);
   if (changesMade && originOf(row.id, row.kind) === 'connected') throw new ApiFailure('unsupported_gateway');
   checkGatewayNetwork(row.kind, row.networkId);
   if (changes.settings !== undefined) checkGatewaySettings(row.kind, row.settings);
   if (changes.credentials === undefined) return row;
-  // Written once its kind, which says what they must be, is known: what it had cannot be read back here.
   checkGatewayCredentials(row.kind, changes.credentials);
   const identity = gatewayIdentity(row.kind, changes.credentials);
   await db

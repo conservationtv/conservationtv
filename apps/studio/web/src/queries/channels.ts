@@ -4,11 +4,6 @@ import type { Channel } from '@conservationtv/studio-sdk';
 import type { RtmpChannel } from '@/forms/schemas';
 import { api } from '@/lib/api';
 
-// Where the organisation's outputs go out to (apps/studio/api/src/routes/channels.ts). The studio lists, adds and
-// removes channels, and starts connecting Twitch; it never reads a channel's stream key or tokens. Which outputs go out
-// to a channel is each output's forwards.
-
-/** The organisation's channels, oldest first, and whether this deployment can connect Twitch. */
 export const channelListQueryOptions = (organisationId: string) =>
   queryOptions({
     queryKey: ['channels', organisationId, 'list'] as const,
@@ -19,21 +14,16 @@ export const channelListQueryOptions = (organisationId: string) =>
     }
   });
 
-// An output's agent's metrics about a channel (`channel:<channelId>`), as @conservationtv/reports names them
-// (channelMetrics): what the channel's platform says of it, read by an output forwarded to it.
 const CHANNEL_LIVE = 'channel.live';
 const CHANNEL_VIEWERS = 'channel.viewers';
 
-/** How far back a channel's latest platform state is looked for: a few of the output's report intervals. */
 const PLATFORM_STATE_WINDOW_MS = 5 * 60_000;
-/** The buckets it is read in: one per report interval. */
 const PLATFORM_STATE_STEP_SECONDS = 60;
 
 /** What a channel's platform last said of it, as an output reported it. */
 export interface ChannelPlatformState {
   live: boolean;
   viewers: number | undefined;
-  /** ISO 8601: the bucket it was reported in. */
   at: string;
 }
 
@@ -62,23 +52,17 @@ export const channelPlatformStateQueryOptions = (organisationId: string, channel
     refetchInterval: 60_000
   });
 
-/** A point of a metric series: when its bucket starts, and the last value reported in it. */
 interface MetricPoint {
   at: string;
   last: number;
 }
 
-/** A metric series, as `metrics.query` returns it, as far as it is read here: about one subject, from one reporter. */
 interface MetricSeries {
   subjectId: string;
   name: string;
   points: MetricPoint[];
 }
 
-/**
- * Each channel's latest live and viewers, from the series read: a channel with no `channel.live` point in them was not
- * reported about, and is left out; one whose viewers weren't reported has none.
- */
 function platformStatesOf(series: MetricSeries[], channelIds: string[]): Map<string, ChannelPlatformState> {
   const states = new Map<string, ChannelPlatformState>();
   for (const channelId of channelIds) {
@@ -98,14 +82,12 @@ function platformStatesOf(series: MetricSeries[], channelIds: string[]): Map<str
 function latestOf(series: MetricSeries[], subjectId: string, name: string): MetricPoint | undefined {
   let latest: MetricPoint | undefined = undefined;
   for (const candidate of series) {
-    // Only the metric's series about the subject, and of their points the one in the latest bucket.
     if (candidate.subjectId !== subjectId || candidate.name !== name) continue;
     for (const point of candidate.points) if (latest === undefined || point.at > latest.at) latest = point;
   }
   return latest;
 }
 
-/** Add an RTMP(S) destination by its server URL and stream key. */
 export function useCreateRtmpChannel(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -153,11 +135,8 @@ export function useConnectTwitch(organisationId: string) {
 // most 1000 buckets, so a week is read in quarter hours (672 buckets).
 const FORWARD_CONNECTED = 'forward.connected';
 
-/** How far back a week reads. */
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-/** The buckets it is read in. */
 const WEEK_STEP_SECONDS = 15 * 60;
-/** The most subjects one read asks about (apps/studio/api/src/routes/subjects.ts). */
 const MAX_SUBJECTS = 100;
 
 /** A bucket of a metric series, as `metrics.query` returns it, as far as a week reads it. */
@@ -168,7 +147,6 @@ export interface WeekMetricPoint {
   last: number;
 }
 
-/** A metric series, as far as a week reads it: about one subject, from one reporter. */
 export interface WeekMetricSeries {
   subjectId: string;
   name: string;
@@ -194,7 +172,6 @@ export const channelWeekQueryOptions = (organisationId: string, subjectIds: stri
     queryFn: async (): Promise<ChannelWeekRead> => {
       const stepMs = WEEK_STEP_SECONDS * 1000;
       const to = Date.now();
-      // From a bucket's edge, so the first bucket is a whole one.
       const from = Math.floor((to - WEEK_MS) / stepMs) * stepMs;
       const series: WeekMetricSeries[] = [];
       let step = WEEK_STEP_SECONDS;

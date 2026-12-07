@@ -11,9 +11,7 @@ const PATH_NAME = /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/u;
 
 /** A path MediaMTX serves, and the exposure it delivers. */
 export const MediamtxPathSchema = z.strictObject({
-  /** The path's name, which publishers and readers use in its URLs. Never part of its metrics' identity. */
   name: z.string().max(200).regex(PATH_NAME),
-  /** The exposure it delivers: its metrics are about `exposure:<id>`. */
   exposureId: z.uuid(),
   /**
    * Where MediaMTX pulls it from while it is read: a URL, such as a camera's RTSP URL, or another of its own paths;
@@ -33,17 +31,14 @@ export const MediamtxPathSchema = z.strictObject({
 });
 export type MediamtxPath = z.output<typeof MediamtxPathSchema>;
 
-/** A path a show's output publishes one of its previews to (src/configuration in the studio API). */
 export const MediamtxPreviewPathSchema = z.strictObject({
   name: z.string().max(200).regex(PATH_NAME),
   previewId: z.uuid()
 });
 export type MediamtxPreviewPath = z.output<typeof MediamtxPreviewPathSchema>;
 
-/** What tells one path from another: its name, and what it delivers. */
 type PathIdentity = Pick<MediamtxPath, 'name' | 'exposureId'>;
 
-/** Paths with different names, and each delivering a different exposure: otherwise their metrics would collide. */
 function distinct<T extends z.ZodType<PathIdentity>>(path: T) {
   return z
     .array(path)
@@ -66,7 +61,6 @@ export function keyDigestsOf(paths: MediamtxPaths): Map<string, string> {
   return digests;
 }
 
-/** The paths whose metrics are reported, each by its name and the exposure it delivers, but not where it comes from. */
 export const PathAttributionsSchema = distinct(MediamtxPathSchema.pick({ name: true, exposureId: true }));
 export type PathAttributions = z.output<typeof PathAttributionsSchema>;
 

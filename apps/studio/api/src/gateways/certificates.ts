@@ -26,7 +26,6 @@ import { upsertRecord, type DnsZone } from './dns.ts';
 // `RETRY_AFTER_MS`, so the authority's rate limits are respected and the next asks are quick. Nothing runs in the
 // background, and nothing is checked between asks.
 
-/** What issuing needs: the zone names are made in, and the authority that certifies them. */
 export interface CertificateIssuer {
   domain: string;
   zone: DnsZone;
@@ -54,16 +53,13 @@ export function certificateIssuer(variables: Variables): CertificateIssuer | und
   };
 }
 
-/** How long before a certificate expires it is renewed. */
 export const RENEW_BEFORE_MS = 48 * 60 * 60_000;
 
-/** How long after a failed attempt the next waits. */
 export const RETRY_AFTER_MS = 10 * 60_000;
 
 /** The longest a DNS label may be. */
 const MAX_LABEL = 63;
 
-/** The gateway a hostname and certificate are for, with the names its hostname is made from. */
 export interface CertifiedGateway {
   id: string;
   organisationId: string;
@@ -71,12 +67,9 @@ export interface CertifiedGateway {
   organisationName: string;
 }
 
-/** What the agent running the gateway serves TLS with. */
 export interface GatewayTls {
   hostname: string;
-  /** The PEM chain, the certificate first. */
   certificate: string;
-  /** The PEM private key, PKCS#8. */
   privateKey: string;
   /** When the certificate expires, ISO 8601. */
   notAfter: string;
@@ -96,7 +89,6 @@ export function label(name: string, fallback: string): string {
 
 type CertificateRow = typeof gatewayCertificates.$inferSelect;
 
-/** The hostname for the gateway: from the names, with the gateway's ID in it only if another gateway has that one. */
 async function chooseHostname(gateway: CertifiedGateway, domain: string): Promise<string> {
   const db = useDB({ trusted: true });
   const organisation = label(gateway.organisationName, 'organisation');
@@ -111,7 +103,6 @@ async function chooseHostname(gateway: CertifiedGateway, domain: string): Promis
   return `${distinct}.${organisation}.${domain}`;
 }
 
-/** The gateway's row, made with a hostname and a fresh key the first time it is asked for. */
 async function findOrCreate(gateway: CertifiedGateway, domain: string): Promise<CertificateRow> {
   const db = useDB({ trusted: true });
   const [existing] = await db.select().from(gatewayCertificates).where(eq(gatewayCertificates.gatewayId, gateway.id));
@@ -135,7 +126,6 @@ function update(gatewayId: string, changes: Partial<CertificateRow>) {
   );
 }
 
-/** Points the hostname at the address, when there is one and it does not already. Refusals are logged, not thrown. */
 async function pointAt(row: CertificateRow, address: string | undefined, zone: DnsZone) {
   if (address === undefined || row.address === address) return;
   try {
@@ -146,12 +136,10 @@ async function pointAt(row: CertificateRow, address: string | undefined, zone: D
   }
 }
 
-/** Whether the certificate is missing, or close enough to expiring to renew. */
 function due(row: CertificateRow, now: number) {
   return row.certificate === null || row.notAfter === null || row.notAfter.getTime() - now < RENEW_BEFORE_MS;
 }
 
-/** Issues the certificate, or records why it could not be. */
 async function issue(row: CertificateRow, issuer: CertificateIssuer, now: number) {
   const attemptedAt = new Date(now);
   try {
@@ -161,7 +149,6 @@ async function issue(row: CertificateRow, issuer: CertificateIssuer, now: number
     await update(row.gatewayId, changes);
     return { ...row, ...changes };
   } catch (error) {
-    // An ApiFailure's message is only its category's ("cannot be connected to right now"); what went wrong is its cause.
     const detail = error instanceof ApiFailure && error.cause !== undefined ? String(error.cause) : undefined;
     const message = detail ?? (error instanceof Error ? error.message : String(error));
     await update(row.gatewayId, { attemptedAt, error: message });

@@ -10,13 +10,10 @@ import { getLogger } from '@logtape/logtape';
 
 const logger = getLogger(['agent', 'iroh']);
 
-/** How far into a lease's life a new one is asked for. */
 const RENEW_AT = 0.5;
 
-/** The soonest a new lease is asked for, however short the last one. */
 const MIN_RENEW_MS = 30_000;
 
-/** How long after a failed ask it is made again, doubling each time up to the cap. */
 const RETRY_MS = 15_000;
 const RETRY_CAP_MS = 5 * 60_000;
 
@@ -63,7 +60,6 @@ export class IrohLeaseRenewal {
   private schedule(delayMs: number, expiresAt: number) {
     if (this.disposed) return;
     this.timer = setTimeout(() => void this.renew(expiresAt), delayMs);
-    // Renewing is no reason for the process to stay up.
     this.timer.unref();
   }
 
@@ -73,7 +69,6 @@ export class IrohLeaseRenewal {
     if (session instanceof Error) return this.retry(expiresAt, session);
     this.retryMs = RETRY_MS;
     // The endpoint is leased wherever the session says, but it is bound to the relay it started on.
-    // TODO: Move it there (iroh's `insertRelay` and `removeRelay`), with the dialler, rather than waiting for a restart.
     if (session.relay.url !== this.relayUrl) {
       logger.warn('The studio API names the relay {relay}, but the endpoint stays on {current} until it restarts', {
         relay: session.relay.url,
@@ -84,7 +79,6 @@ export class IrohLeaseRenewal {
     this.scheduleRenewal(session);
   }
 
-  /** Ask again after a failed renewal, waiting twice as long as last time, up to the cap. */
   private retry(expiresAt: number, error: Error) {
     const expired = Date.now() >= expiresAt;
     logger.warn('The iroh lease could not be renewed, asking again in {seconds}s; it {state}: {error}', {

@@ -93,7 +93,6 @@ export interface InspectOptions<T extends AnyProtectedTable = AnyProtectedTable>
   principal: Principal;
 }
 
-// These are query result layouts, never persistent migration tables.
 const catalogColumns = pgTable('__authz_catalog', {
   id: text().notNull(),
   resource: text().notNull(),
@@ -196,7 +195,6 @@ export function buildCatalog(schema: AccessSchema): AccessCatalog {
   return { sharedRoles, resources };
 }
 function grantFilters(schema: AccessSchema, options: GrantQueryOptions, now: SQL): SQL | undefined {
-  // These filters describe exact stored assignments and time windows, including orphaned roles for auditing.
   const filters: (SQL | undefined)[] = [principalSQL(options.principal)];
   if (options.role) {
     const role = schema.role(options.role);
@@ -212,7 +210,6 @@ function grantFilters(schema: AccessSchema, options: GrantQueryOptions, now: SQL
   if (options.active !== undefined) filters.push(options.active ? activeSQL(now) : not(activeSQL(now)));
   return and(...filters);
 }
-/** All reporting reads this flat contribution query; rich JSON belongs to the application formatter. */
 function effectsSQL(schema: AccessSchema, options: InspectQueryOptions, now: SQL): SQL {
   const meta = schema.table(options.resource);
   const contributions = JSON.stringify(schema.contributions(options.resource));
@@ -225,7 +222,6 @@ function effectsSQL(schema: AccessSchema, options: InspectQueryOptions, now: SQL
     where ${and(contextSQL(schema, meta, options.scope), principalSQL(options.principal))}`;
 }
 function roleDisplay(schema: AccessSchema, row: PermissionEffect): Omit<GrantedBy, 'through'> {
-  // Resolve display metadata from the registry, with stored names as fallbacks; the empty scope ID represents root.
   const role = schema.lookupRole(row.resource, row.role);
   return {
     assignmentId: row.id,
@@ -263,11 +259,9 @@ function explain(schema: AccessSchema, meta: Metadata, rows: readonly Permission
   return { roles: [...roles.values()], permissions };
 }
 
-/** Reports evaluate time windows at a fixed instant, captured when the query is built. */
 function reportTime(clock: () => Date, now: Date | undefined): SQL {
   return sql`${sql.param(authorizationTime(now ?? clock()), roleAssignments.startsAt)}`;
 }
-/** Bound database functions share one registry and a single flat matching query. */
 export function createAccessQueries(db: Database, schema: AccessSchema, clock: () => Date) {
   const definitions = buildCatalog(schema);
   const catalogRows = JSON.stringify([

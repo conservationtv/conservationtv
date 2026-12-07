@@ -85,7 +85,6 @@ export type PresetName = z.output<typeof PresetNameSchema>;
 
 /** The kinds of picture a thumbnail may be, as a browser's canvas makes them. */
 const THUMBNAIL_TYPES = ['image/webp', 'image/jpeg', 'image/png'] as const;
-/** The largest thumbnail, in bytes: it is a small picture of a camera's view, not the view. */
 const MAX_THUMBNAIL_BYTES = 256 * 1024;
 
 const ThumbnailSchema = z
@@ -100,7 +99,6 @@ const ThumbnailSchema = z
   .describe('A small picture of what the camera sees at the preset.');
 export type Thumbnail = z.output<typeof ThumbnailSchema>;
 
-/** Forget a thumbnail's object once nothing points at it. A failure leaves an object nothing reads, and is logged. */
 async function discardThumbnail(organisationId: string, presetId: string, token: string | null) {
   if (token === null) return;
   const environment = useEnvironment();
@@ -111,25 +109,15 @@ async function discardThumbnail(organisationId: string, presetId: string, token:
   }
 }
 
-/** A camera as the operations before its aliases and presets return it. */
 function withoutChatNames<Camera extends ListedCamera>(camera: Camera) {
   const { aliases: _aliases, presets: _presets, ...rest } = camera;
   return rest;
 }
 
-/** What a camera is listed with from version 2, which earlier versions leave out. */
 interface ListedCamera {
   aliases: string[];
   presets: object[];
 }
-
-// An organisation's cameras, in the principal's request session: members read them, administrators manage them. A
-// camera is a device (src/db/schemas/cameras.ts): it is created and removed with its device, and its device's name and
-// network are edited under /devices, with the same ID. From version 2 a camera comes with what else it is called in
-// chat (`aliases`) and the positions saved for it (`presets`); version 1 serves agents and studios from before either.
-//
-// Controlling a camera never passes through this API: whoever may is given a grant (src/cameras/grants.ts) to present
-// to the agent that reaches the camera, over iroh.
 
 const NewCameraSchema = z.strictObject({
   name: DeviceNameSchema,
@@ -149,7 +137,6 @@ export type CameraChanges = z.output<typeof CameraChangesSchema>;
 
 const AT_LEAST_ONE = 'Provide at least one field to change';
 
-/** Create the camera's device and the camera, as trusted code, so the device's principal grant is made with it. */
 async function addCamera(organisationId: string, body: NewCamera, aliases: string[]) {
   const principal = useUser();
   return trustedTransaction(async () => {
@@ -162,7 +149,6 @@ async function addCamera(organisationId: string, body: NewCamera, aliases: strin
       state: body.state,
       aliases
     });
-    // A camera comes with its stream, delivered where `stream.defaults` says (src/plan/rules.ts).
     const { facts } = await loadFacts(organisationId);
     const origin = await loadOrigin(organisationId, device.id);
     const deliveries = proposeCameraDeliveries(facts, origin);
@@ -412,10 +398,8 @@ export default new Hono()
     async c => {
       const { id, cameraId } = c.req.valid('param');
       const principal = useUser();
-      // Trusted, so the device's principal grant is revoked with it (src/services/devices.ts).
       await trustedTransaction(async () => {
         await requireDevicePermission(id, principal.id, 'remove');
-        // Its streams go with it: a camera and its stream are made and removed together.
         const streams = await listSourceStreams(id, cameraId);
         for (const stream of streams) await deleteStream(id, stream.id);
         await deleteCamera(id, cameraId);
@@ -544,7 +528,6 @@ export default new Hono()
       const stored = await environment.media.get(presetThumbnailKey(id, presetId, preset.thumbnail));
       if (stored === null) throw new ApiFailure('not_found');
       c.header('Content-Type', stored.contentType);
-      // The token in the address names exactly this picture: a replaced one has another address.
       c.header('Cache-Control', 'private, max-age=31536000, immutable');
       return c.body(stored.body, 200);
     }
@@ -577,13 +560,11 @@ export default new Hono()
       const bytes = new Uint8Array(Buffer.from(data, 'base64'));
       const environment = useEnvironment();
       const token = crypto.randomUUID();
-      // The row first, which row-level security lets only an administrator change: nothing is kept for anyone else.
       const before = await transaction(() => getPresetThumbnail(id, cameraId, presetId));
       const row = await transaction(() => setPresetThumbnail(id, cameraId, presetId, token));
       try {
         await environment.media.put(presetThumbnailKey(id, presetId, token), bytes, contentType);
       } catch (cause) {
-        // A picture that could not be kept leaves the preset pointing at what it had.
         await transaction(() => setPresetThumbnail(id, cameraId, presetId, before?.thumbnail ?? null));
         throw new ApiFailure('database_unavailable', { cause });
       }
@@ -645,7 +626,6 @@ export default new Hono()
       const { id, cameraId } = c.req.valid('param');
       const principal = useUser();
       const sessionId = useAuthSession();
-      // Trusted: the agent's identity signs the grant, after the decision row-level security would make.
       const connection = await trustedTransaction(
         async () => {
           await requireCameraPermission(id, principal.id, 'edit');

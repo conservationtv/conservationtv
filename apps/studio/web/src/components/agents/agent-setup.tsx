@@ -10,7 +10,6 @@ import { bytesFromBase64url, hexFromBytes } from '@/lib/encoding';
 import { useRevealKeyPair } from '@/queries/devices';
 
 export interface AgentSetupProps {
-  /** The agent's ID, which is its device's. */
   agentId: string;
   name: string;
 }

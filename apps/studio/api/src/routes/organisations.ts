@@ -61,9 +61,6 @@ const MemberParamsSchema = OrganisationParamsSchema.extend({
 });
 export type MemberParams = z.output<typeof MemberParamsSchema>;
 
-// Reads and edits run in the principal's request session, so row-level security decides what each account sees.
-// Creating, joining, removing and deleting change grants as well as rows, so they are trusted transactions, which
-// check the principal's permissions first (src/services/organisations.ts). Invitations: src/services/invitations.ts.
 export default new Hono()
   .get(
     '/',
@@ -116,7 +113,6 @@ export default new Hono()
     async c => {
       const body = c.req.valid('json');
       const principal = useUser();
-      // The creator is its first member and administrator.
       const organisation = await trustedTransaction(async () => {
         const created = await createOrganisation({ name: body.name });
         await addMember(created.id, principal.id, { displayName: body.displayName });
@@ -238,7 +234,6 @@ export default new Hono()
       const { id } = c.req.valid('param');
       const rows = await transaction(async () => {
         const members = await listMembers(id);
-        // Every member sees at least themselves, so no rows means the organisation is hidden, or its members are.
         if (members.length === 0 && !(await getOrganisation(id))) throw new ApiFailure('not_found');
         return members;
       });
@@ -304,8 +299,6 @@ export default new Hono()
       const principal = useUser();
       const { id, userId } = c.req.valid('param');
       const memberId = userId === 'me' ? principal.id : userId;
-      // Anyone may end their own membership; ending someone else's needs the remove permission. Either way the
-      // organisation must keep an administrator other than the member leaving, counting only active grants.
       const dropped = await trustedTransaction(async () => {
         await lockOrganisation(id, principal.id);
         const membership = await getMembership(id, memberId);
@@ -521,7 +514,6 @@ export default new Hono()
           userId: z.string().min(1).max(64).optional().describe('The account to invite.')
         })
         .transform(({ email, userId }, context) => {
-          // One flat object keeps the CLI's flags simple; exactly one recipient becomes the invitation's.
           if (email !== undefined && userId === undefined) return { email };
           if (userId !== undefined && email === undefined) return { userId };
           context.addIssue({ code: 'custom', message: 'Provide exactly one of email or userId' });
@@ -532,9 +524,6 @@ export default new Hono()
       const { id } = c.req.valid('param');
       const recipient: Recipient = c.req.valid('json');
       const principal = useUser();
-      // An emailed invitation is sent a link with a one-time code; one to an account is found by it under
-      // `/invitations`. A new invitation to an address replaces its last, open or not, and sends a new link, so a
-      // failed or lost email is put right by inviting again; one to an account replaces only an expired one.
       const code = 'email' in recipient ? invitationCode() : null;
       const { invitation, organisation, inviter } = await transaction(async () => {
         const visible = await getOrganisation(id);

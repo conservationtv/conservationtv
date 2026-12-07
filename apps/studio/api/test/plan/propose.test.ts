@@ -91,7 +91,6 @@ describe('proposeStream', () => {
     const { legs } = proposeStream(taken, ask);
     expect(legs[0]?.runs).toBe(false);
     expect(legs[0]?.reasons).toEqual([forbids('gateway_holds_another', relay.id)]);
-    // The one already there keeps its place.
     expect(plan(taken).legs[0]).toMatchObject({ id: 'there', runs: true, reasons: [] });
   });
 

@@ -1,8 +1,5 @@
 import { z } from 'zod';
 
-// Who may use a chat command. The studio API decides it, and the agent that listens to chat decides it first too, so a
-// use by someone outside the audience is never told to the studio API: both read it from here, so they cannot drift.
-
 /**
  * Who may use a command, each including those after it: `everyone` in chat, the channel's `subscriber`s, its `vip`s,
  * its `moderator`s, or only its `broadcaster`.

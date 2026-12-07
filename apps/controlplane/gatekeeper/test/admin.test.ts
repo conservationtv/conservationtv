@@ -41,7 +41,6 @@ interface Claims {
   common_name?: string;
 }
 
-/** What a test changes of the Access JWT it signs. */
 interface Forgery {
   audience?: string;
   issuer?: string;
@@ -49,7 +48,6 @@ interface Forgery {
   expires?: string;
 }
 
-/** An Access JWT, as Access would issue it, unless the test says otherwise. */
 function accessJwt(claims: Claims, options: Forgery = {}) {
   return new SignJWT({ ...claims })
     .setProtectedHeader({ alg: 'RS256', kid: 'access-1' })
@@ -76,7 +74,6 @@ async function admin(path: string, init: AdminRequest = {}) {
   return { status: response.status, body };
 }
 
-/** A body an admin operation takes. */
 type AdminInput = Record<string, string | number | boolean | null>;
 
 const json = (method: string, body: AdminInput): RequestInit => ({ method, body: JSON.stringify(body) });

@@ -35,7 +35,6 @@ export const ChannelPlatformState: FC<ChannelPlatformStateProps> = ({ channelId 
   return <StatusLabel status="ok">{liveLabelOf(state.viewers)}</StatusLabel>;
 };
 
-/** What `organisations.channels.list` answers, as far as its channels. */
 interface ListedChannels {
   channels: Channel[];
 }
@@ -46,7 +45,6 @@ function twitchChannelIdsOf(listed: ListedChannels): string[] {
   return twitch.map(channel => channel.id);
 }
 
-/** "Live", with its viewers when they were reported. */
 function liveLabelOf(viewers: number | undefined): string {
   if (viewers === undefined) return 'Live';
   const rounded = Math.round(viewers);

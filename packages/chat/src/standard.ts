@@ -14,28 +14,23 @@ import type { ChatAudience } from './audiences.ts';
 // nearest) to 100, and a relative zoom as Alveus has it, around 100 (`!ptzzoom pond 150` zooms in by half the camera's
 // range, `50` out by half). Volumes are percentages of standard volume, 100 being standard.
 
-/** What a standard command acts on, which its rest is counted per: a camera, or the show the output follows. */
 export const STANDARD_TARGETS = ['camera', 'show'] as const;
 export type StandardTarget = (typeof STANDARD_TARGETS)[number];
 
-/** The groups the standard commands are listed in. */
 export const STANDARD_GROUPS = ['camera', 'layout', 'audio'] as const;
 export type StandardGroup = (typeof STANDARD_GROUPS)[number];
 
-/** One standard command, as it is when its organisation hasn't changed it. */
 export interface StandardCommand {
   name: string;
   aliases: readonly string[];
   group: StandardGroup;
   target: StandardTarget;
-  /** How it is used, after its `!`: `<required>`, `[optional]`, `a|b` either. */
   usage: string;
   description: string;
   audience: ChatAudience;
   cooldownSeconds: number;
 }
 
-/** A standard command whose name is known: so the catalogue's names are a closed vocabulary. */
 interface Named<Name extends string> extends StandardCommand {
   name: Name;
 }
@@ -76,11 +71,9 @@ const show = <Name extends string>(
 });
 
 export const STANDARD_COMMANDS = [
-  // Presets: anyone subscribed may load them, as at Alveus.
   camera('ptzhome', '<camera>', 'Point the camera at its `home` preset.', 'subscriber'),
   camera('ptzload', '<camera> <preset>', 'Point the camera at one of its presets.', 'subscriber'),
   camera('ptzlist', '<camera>', "List the camera's presets.", 'subscriber'),
-  // Moves.
   camera('ptzpan', '<camera> <degrees>', 'Pan the camera by that many degrees: positive is to the right.'),
   camera('ptztilt', '<camera> <degrees>', 'Tilt the camera by that many degrees: positive is upwards.'),
   camera('ptzzoom', '<camera> <zoom>', 'Zoom the camera: above 100 zooms in, below 100 zooms out.'),
@@ -115,12 +108,10 @@ export const STANDARD_COMMANDS = [
   show('audio', 'resetvolume', '', 'Put every camera back to standard volume, unmuted.')
 ] as const satisfies readonly StandardCommand[];
 
-/** The name of a command in the catalogue. */
 type CatalogueName = (typeof STANDARD_COMMANDS)[number]['name'];
 
 const [FIRST_COMMAND, ...OTHER_COMMANDS] = STANDARD_COMMANDS;
 
-/** Every standard command's name, in the catalogue's order. */
 export const STANDARD_COMMAND_NAMES: [CatalogueName, ...CatalogueName[]] = [
   FIRST_COMMAND.name,
   ...OTHER_COMMANDS.map(command => command.name)

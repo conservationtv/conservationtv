@@ -11,7 +11,6 @@ import { tokenDigest } from '../secrets.ts';
  * its own tenants' state. Consumers are kept in the database by their token's digest; a suspended one is refused.
  */
 export const requireConsumer = createMiddleware(async (c, next) => {
-  // No token, an unknown digest and a suspended consumer are all refused alike, as `invalid_token`.
   const presented = /^Bearer (.+)$/.exec(c.req.header('authorization') ?? '')?.[1];
   if (presented === undefined) throw new GatekeeperError('invalid_token');
   const digest = await tokenDigest(presented);

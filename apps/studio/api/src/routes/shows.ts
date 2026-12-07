@@ -109,14 +109,12 @@ export type AudioStream = z.output<typeof AudioStreamSchema>;
 // it with a WebSocket handshake or a POST. Same-site pages can, and a WebSocket has no CORS to keep them from reading
 // it, so this relies on every host under conservation.tv being ours, gateways' included.
 
-/** Refuse any device but those of the outputs following the show (`not_found`), as trusted code. */
 async function requireFollower(organisationId: string, showId: string) {
   const device = useDevice();
   const output = await trustedTransaction(() => selectDeviceOutput(device.id));
   if (output?.organisationId !== organisationId || output.showId !== showId) throw new ApiFailure('not_found');
 }
 
-/** Refuse a show the caller cannot see (`not_found`). */
 async function requireShow(organisationId: string, showId: string) {
   const visible = await transaction(() => showVisible(organisationId, showId));
   if (!visible) throw new ApiFailure('not_found');
@@ -144,7 +142,6 @@ export default new Hono()
     async c => {
       const { id } = c.req.valid('param');
       const rows = await transaction(() => listShows(id));
-      // As they were before shows had controls.
       const shows = rows.map(withoutControls);
       c.header('Cache-Control', 'no-store');
       return c.json({ shows }, 200);
@@ -252,8 +249,6 @@ export default new Hono()
     async c => {
       const { id, showId } = c.req.valid('param');
       const row = await transaction(async () => {
-        // The show, its lineup, its takeover's mix and what its outputs cannot reach, as one transaction sees them;
-        // nothing for one it cannot see.
         const show = await getShow(id, showId);
         if (!show) return undefined;
         const mixed = await getShowLineup(id, showId);
@@ -544,8 +539,6 @@ export default new Hono()
     const broadcast = environment.broadcasts.get(showId);
     return broadcast.fetch(c.req.raw);
   })
-  // Released versionless, while a show was composed by hand; kept, in its released shape, for the web tabs and CLIs
-  // from then. A show composes itself now, so this only asks it to look again.
   .post(
     '/:showId/compose',
     describeRoute({

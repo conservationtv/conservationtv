@@ -7,10 +7,6 @@ import { patchDiff } from '../diffs.ts';
 import { theme } from '../highlighting.ts';
 import { keepHunks } from '../story.ts';
 
-// A topic's diffed call tree (tools/runner's calls report), drawn as calldiff draws one: each call its parent makes,
-// in order, with rails between them, `+` for a call the head makes and the base didn't, `−` for one it no longer
-// makes, `⇄` for one that moved. A function the pull request changed is in bold, and opens onto its own diff.
-
 const marks = { same: '', added: '+', removed: '−', moved: '⇄' } satisfies Record<CallTreeNode['status'], string>;
 
 const rowColours = {
@@ -27,11 +23,9 @@ const markColours = {
   moved: 'text-(--warning)'
 } satisfies Record<CallTreeNode['status'], string>;
 
-/** The hunks of a file's patch that touch a function's lines, on the side it was read from. */
 function functionPatch(patch: string | null, lines: Lines, side: CallTreeNode['side']): string | null {
   if (!patch) return null;
   return keepHunks(patch, hunk => {
-    // A hunk's lines on that side (`-a,b` at the base, `+c,d` at the head; a count left out is 1) overlap the function.
     const [, from = '1', fromCount = '1', to = '1', toCount = '1'] =
       hunk.match(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/) ?? [];
     const start = Number(side === 'head' ? to : from);
@@ -45,7 +39,6 @@ interface FunctionDiffProps {
   node: CallTreeNode;
 }
 
-/** A changed function's own lines of the diff. */
 const FunctionDiff: FC<FunctionDiffProps> = ({ review, node }) => {
   const file = review.files.find(each => each.path === node.path);
   const patch = file ? functionPatch(file.patch, node.lines, node.side) : null;
@@ -63,7 +56,6 @@ interface RowLabelProps {
   onOpen(): void;
 }
 
-/** A call's name: a changed function's opens its diff; a call back up says so. */
 const RowLabel: FC<RowLabelProps> = ({ node, open, onOpen }) => (
   <>
     {node.changed && node.status !== 'removed' ? (
@@ -86,13 +78,11 @@ const RowLabel: FC<RowLabelProps> = ({ node, open, onOpen }) => (
 interface RowProps {
   review: Review;
   node: CallTreeNode;
-  /** The rails drawn before it: `│  ` where an ancestor has calls after it, blank where not. */
   rails: string;
   last: boolean;
   root: boolean;
 }
 
-/** A call and, under it, the calls it makes; a changed one opens onto its diff. */
 const Row: FC<RowProps> = ({ review, node, rails, last, root }) => {
   const [open, setOpen] = useState(false);
   const branch = root ? '' : last ? '└─ ' : '├─ ';

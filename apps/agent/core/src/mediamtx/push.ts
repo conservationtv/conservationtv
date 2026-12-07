@@ -11,7 +11,6 @@ export interface PushDestination {
   whipBearerToken?: string;
 }
 
-/** Where to push by the protocol to `url`, presenting `token`. Never logged: it carries what admits it. */
 export function pushDestination(protocol: UrlProtocol, url: string, token: string | undefined): PushDestination {
   if (protocol === 'webrtc') {
     const dest = mediamtxUrlOf(protocol, url, 'destination');

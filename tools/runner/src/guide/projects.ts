@@ -2,11 +2,6 @@ import { z } from 'zod';
 import type { GuidePage, StageKind } from '../guide.ts';
 import type { ChangedFile, Checkout } from './checkout.ts';
 
-// The workspace's projects (each directory with a package.json), how each is laid out for reading, and which stage of
-// its page a file belongs to. A layout is a list of stages in reading order; a file goes to the first stage, in order
-// of how specific its rule is, whose rule its path matches. The rules are this repository's conventions written down:
-// where routes, services, schemas and runtimes are kept.
-
 const ManifestSchema = z.object({
   name: z.string().optional(),
   description: z.string().optional(),
@@ -38,16 +33,13 @@ export const dependencyGroups = [
 ] as const;
 
 export interface Project {
-  /** Its page's id. */
   id: string;
   name: string;
   /** Its directory, without a trailing slash; empty for the repository itself. */
   dir: string;
   manifest: Manifest;
   layout: GuidePage['layout'];
-  /** For a project generated from an API's document (its SDK, its CLI): that API's directory. */
   generatedFrom: string | null;
-  /** The directories, relative to the project, that hold a `runtime.ts`: each is one long-running part. */
   runtimes: readonly string[];
 }
 
@@ -55,7 +47,6 @@ export function pageId(dir: string): string {
   return dir ? dir.replace(/[^a-z0-9]+/gi, '-').toLowerCase() : 'repository';
 }
 
-/** What is in no project: docs, the workspace's own configuration, the lockfile, CI. */
 export const repository: Project = {
   id: pageId(''),
   name: 'Repository',
@@ -66,7 +57,6 @@ export const repository: Project = {
   runtimes: []
 };
 
-/** How a project is laid out, from what it holds: an API has a contract, a web app a route table. */
 function layoutOf(dir: string, files: ReadonlySet<string>, manifest: Manifest): Project['layout'] {
   if (files.has(`${dir}/contracts/openapi.json`)) return 'api';
   const routed = files.has(`${dir}/src/routes.ts`) || files.has(`${dir}/app/routes.ts`);
@@ -74,7 +64,6 @@ function layoutOf(dir: string, files: ReadonlySet<string>, manifest: Manifest): 
   return 'library';
 }
 
-/** The API a project's generated code is generated from: the project beside it that has a contract. */
 function apiBeside(dir: string, files: ReadonlySet<string>, dirs: readonly string[]): string | null {
   const generated = [...files].some(file => file.startsWith(`${dir}/src/generated/`));
   if (!generated) return null;
@@ -112,7 +101,6 @@ export function projectOf(projects: readonly Project[], file: string): Project {
   return holding.toSorted((a, b) => b.dir.length - a.dir.length)[0] ?? repository;
 }
 
-/** A stage of a layout: what it is called on the page, and what to read it for. */
 export interface StageDefinition {
   id: string;
   kind: StageKind;
@@ -261,13 +249,11 @@ export function stagesOf(project: Project): readonly StageDefinition[] {
   return layouts[project.layout];
 }
 
-/** A path rule: the stage a file goes to when its path, relative to its project, matches. */
 interface Rule {
   stage: string;
   pattern: RegExp;
 }
 
-/** What configures a project rather than being its code, wherever the project is. */
 const configuration =
   /^(?:package\.json|tsconfig[^/]*\.json|[^/]+\.config\.[cm]?[jt]s|\.dev\.vars\.example|\.env[^/]*|\.gitignore|\.npmrc|Dockerfile[^/]*|docker-compose[^/]*\.ya?ml|docker\/.+|electron-builder\.ya?ml|src\/env\/.+|worker-configuration\.d\.ts)$/;
 
@@ -304,19 +290,15 @@ const rules = {
   ]
 } satisfies Record<Project['layout'], Rule[]>;
 
-/** Whether a file is one of a runtime's: in a directory that holds a `runtime.ts`, or under one. */
 export function runtimeOf(project: Project, relative: string): string | null {
   const holding = project.runtimes.filter(dir => relative.startsWith(`${dir}/`));
   return holding.toSorted((a, b) => b.length - a.length)[0] ?? null;
 }
 
-/** The stage of its project's page a changed file is read in. */
 export function stageOf(project: Project, file: ChangedFile): string {
   const relative = project.dir ? file.path.slice(project.dir.length + 1) : file.path;
   const matched = rules[project.layout].find(rule => rule.pattern.test(relative))?.stage ?? 'other';
-  // Only a project with runtimes has configuration to turn into what they run; elsewhere it is a service like any other.
   const stage = matched === 'configuration' && !project.runtimes.length ? 'services' : matched;
-  // A runtime's files are read together, whatever they would otherwise be.
   if (stage === 'services' && runtimeOf(project, relative) !== null) return 'runtimes';
   return stage;
 }
@@ -329,7 +311,6 @@ export function groupOf(project: Project, file: string): string {
   return dir.replace(/^src(?:\/|$)/, '');
 }
 
-/** The names of the workspace's projects a manifest depends on, in any group. */
 export function workspaceDependencies(manifest: Manifest, names: ReadonlySet<string>): string[] {
   const all = dependencyGroups.flatMap(group => Object.keys(manifest[group] ?? {}));
   return [...new Set(all)].filter(name => names.has(name));

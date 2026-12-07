@@ -1,8 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { CHANNELS, type DesktopBridge, type DesktopState, type LogLine } from '../shared/bridge.ts';
 
-// The renderer's only way to the main process: the bridge's calls, each one IPC channel (src/shared/bridge.ts).
-
 function listen<T>(channel: string, listener: (value: T) => void): () => void {
   const handler = (_event: IpcRendererEvent, value: T) => listener(value);
   ipcRenderer.on(channel, handler);

@@ -10,10 +10,6 @@ import { getCookie, setCookie } from 'hono/cookie';
 import { mockApi } from './api/server.ts';
 import { NAMED_SCENARIOS } from './world/scenarios.ts';
 
-// One server for a world: the mock API under /w/, and the studio web app's production build everywhere else, with a
-// /config.js that points the app at whichever scenario the `scenario` cookie names. Visiting /__scenario/<id> sets it.
-// The capture uses the same cookie, with a tag per page, so the app is the one built and nothing in it changes.
-
 export const DEFAULT_WEB_ROOT = fileURLToPath(new URL('../../web/build/client/', import.meta.url));
 export const SCENARIO_COOKIE = 'scenario';
 
@@ -44,8 +40,6 @@ export function scenarioApp(webRoot: string) {
 
   app.get('/config.js', c => {
     const prefix = getCookie(c, SCENARIO_COOKIE) ?? 'typical';
-    // The API is this server, at whatever address the page reached it by: over HTTPS when a proxy in front of it (a
-    // tailnet name, say) took the page's request that way, so the page doesn't call its API over plain HTTP.
     const url = new URL(c.req.url);
     const forwarded = c.req.header('x-forwarded-proto')?.split(',')[0]?.trim();
     if (forwarded === 'https' || forwarded === 'http') url.protocol = `${forwarded}:`;
@@ -59,7 +53,6 @@ export function scenarioApp(webRoot: string) {
   if (existsSync(webRoot)) {
     const fallback = readFileSync(join(webRoot, '__spa-fallback.html'), 'utf8');
     app.use('/*', serveStatic({ root: webRoot }));
-    // Every page but the pre-rendered homepage is the SPA fallback, as the studio web Worker serves it.
     app.get('*', c => c.html(fallback));
   } else {
     app.get('*', c => c.text(`No web build at ${webRoot}: run \`pnpm --filter @conservationtv/web build\`.`, 503));
@@ -67,7 +60,6 @@ export function scenarioApp(webRoot: string) {
   return app;
 }
 
-/** Stop serving. Hung responses (the slow-API scenario's) would hold close open, so their connections are dropped. */
 function closeServer(server: ServerType): Promise<void> {
   return new Promise(done => {
     if (server instanceof HttpServer) server.closeAllConnections();

@@ -35,7 +35,6 @@ import { reportedDeliveries } from './reported.ts';
 // report intervals (src/gateways/reported.ts). One nothing has said
 // anything of so recently, as while no agent runs the gateway, it cannot say of.
 
-/** How gateway tokens are signed: by the agent's Ed25519 identity, as JOSE names it. */
 const GATEWAY_SIGNING_ALGORITHM = 'EdDSA';
 
 // Every MediaMTX protocol carries one path per connection, and a delivery is one path: the one picture its source
@@ -43,10 +42,6 @@ const GATEWAY_SIGNING_ALGORITHM = 'EdDSA';
 const EGRESS = MEDIAMTX_PROTOCOLS;
 const INGEST = EGRESS.filter((protocol): protocol is Exclude<MediamtxProtocol, 'hls'> => protocol !== 'hls');
 
-/**
- * Where the gateway's protocols' servers listen, as its network reaches them, in place of what the agent running it
- * registered: none, to use those.
- */
 const MediamtxSettingsSchema = z.strictObject({
   urls: z.partialRecord(z.enum(MEDIAMTX_PROTOCOLS), z.url()).default({})
 });
@@ -60,16 +55,11 @@ export type MediamtxSettings = z.output<typeof MediamtxSettingsSchema>;
  */
 export const mediamtxPath = pathOf;
 
-/** Which organisation's gateway a server is asked of. */
 interface GatewayAt {
   organisationId: string;
   gatewayId: string;
 }
 
-/**
- * The URL of the protocol's server: the settings' override, or what the agent running the gateway registered, read by
- * trusted code. `gateway_unavailable` with neither, as while no agent runs it.
- */
 async function serverUrl(request: GatewayAt, protocol: MediamtxProtocol, settings: MediamtxSettings) {
   const override = settings.urls[protocol];
   if (override !== undefined) return override;
@@ -81,7 +71,6 @@ async function serverUrl(request: GatewayAt, protocol: MediamtxProtocol, setting
   return url;
 }
 
-/** Where to read or publish the path by the protocol, under its server's URL. */
 function endpoint(protocol: MediamtxProtocol, base: string, path: string, action: ConnectionAction) {
   const root = base.endsWith('/') ? base : `${base}/`;
   switch (protocol) {
@@ -97,11 +86,6 @@ function endpoint(protocol: MediamtxProtocol, base: string, path: string, action
   }
 }
 
-/**
- * The identity of the agent running the gateway, which signs its tokens: the active agent on the gateway's network,
- * read by trusted code since its private key is hidden from request sessions. `gateway_unavailable` while no agent is
- * active there, since no one would be running the MediaMTX to admit the connection anyway.
- */
 async function signingIdentity(organisationId: string, gatewayId: string) {
   const [agent] = await trustedTransaction(
     () => {
@@ -125,7 +109,6 @@ async function signingIdentity(organisationId: string, gatewayId: string) {
   return { kid: agent.publicId, key };
 }
 
-/** A token admitting the action on the path at this gateway only, signed as the agent running it. */
 async function mediamtxToken(request: ConnectionRequest, path: string, issuedAt: number, expiresAt: number) {
   const environment = useEnvironment();
   const { kid, key } = await signingIdentity(request.organisationId, request.gatewayId);
@@ -139,11 +122,6 @@ async function mediamtxToken(request: ConnectionRequest, path: string, issuedAt:
     .sign(key);
 }
 
-/**
- * The protocols an encoder is offered, in the order it is told of them: RTMP over TLS, plain RTMP (on site, where TLS
- * is not worth a failure), and WHIP. SRT is served by the agent's MediaMTX but no agent registers where (no
- * `MEDIAMTX_PROTOCOLS` entry), so it is not offered yet.
- */
 const ENCODER_PROTOCOLS = ['rtmps', 'rtmp', 'webrtc'] as const satisfies readonly MediamtxProtocol[];
 
 /**
@@ -182,18 +160,12 @@ export const mediamtx = provider.organisation({
   ingest: INGEST,
   egress: EGRESS,
   settings: MediamtxSettingsSchema,
-  // The network's active agent runs it, and republishes what is pushed to it to conservation.tv; encoders are admitted
-  // by the stream's key, which it checks against the digest its configuration gives.
   agent: true,
   live: request => reportedDeliveries(request.organisationId, request.deliveryIds, pathMetrics.ready),
-  // Each protocol whose server is known, from the gateway's settings or what its agent registered: as `serverUrl` finds
-  // one. None while no agent runs it and nothing is overridden.
   served: (registered, settings) => {
     const overridden = Object.keys(settings.urls);
     return new Set([...registered, ...overridden]);
   },
-  // Each protocol whose server is known, from the gateway's settings or what its agent registered; none while no agent
-  // runs it.
   encoder: async request => {
     const servers = [];
     for (const protocol of ENCODER_PROTOCOLS) {

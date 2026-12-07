@@ -1,8 +1,3 @@
-// How a metric's value is written for people, in its unit: one way for the studio API's health findings and the web
-// app's charts alike. Written with `Intl.NumberFormat`, in `locale` (the runtime's when undefined): the API writes its
-// findings in English, the browser in its reader's locale.
-
-/** Formats, kept per locale and options: making one is far slower than using it. */
 const formats = new Map<string, Intl.NumberFormat>();
 
 function numberFormat(locale: string | undefined, options: Intl.NumberFormatOptions): Intl.NumberFormat {
@@ -14,7 +9,6 @@ function numberFormat(locale: string | undefined, options: Intl.NumberFormatOpti
   return format;
 }
 
-/** The units a bitrate is written in, largest first, each with how many bits a second it is. */
 const BITRATE_SCALES = [
   { unit: 'gigabit-per-second', bits: 1e9, digits: 1 },
   { unit: 'megabit-per-second', bits: 1e6, digits: 1 },
@@ -34,7 +28,6 @@ export function formatMetric(value: number, unit: string, locale?: string): stri
     const ratio = numberFormat(locale, { maximumFractionDigits: 2 });
     return ratio.format(value);
   }
-  // A unit `Intl` has no name for, such as frames a second or viewers: the number, then the unit as given.
   const plain = numberFormat(locale, { maximumFractionDigits: 1 });
   return `${plain.format(value)} ${unit}`;
 }

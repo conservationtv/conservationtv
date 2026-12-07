@@ -23,20 +23,13 @@ const domain = config.require('domain');
 const zoneId = config.require('zoneId');
 const gatekeeperDomain = config.require('gatekeeperDomain');
 const gatekeeperUrl = `https://${gatekeeperDomain}`;
-// Account-wide names: prod keeps the bare `gatekeeper`, other stacks (staging) are suffixed with their name.
 const gatekeeperName = stack === 'prod' ? 'gatekeeper' : `gatekeeper-${stack}`;
 const accountId = cloudflare.getZoneOutput({ zoneId }).account.id;
-// Relays are named by service and site: <service>.<site>.nodes.<domain>.
 
-/**
- * A relay site: the OVH VPS it runs on, where it is (gatekeeper places each credential on the nearest relay with
- * room), and the load its MoQ relay carries safely, in kbit/s, whose fractions are its budgets.
- */
 interface RelaySite {
   site: string;
   /** The VPS's OVH service name, `vps-1a2b3c4d.vps.ovh.net`. The stack reinstalls it when it first takes it over. */
   vps: string;
-  /** OVH's datacentre for the VPS, such as `UK`. */
   region: string;
   latitude: number;
   longitude: number;
@@ -65,7 +58,6 @@ const irohHostnameOf = (entry: RelaySite) => `iroh.${entry.site}.nodes.${domain}
 const irohSharedHostname = `iroh.nodes.${domain}`;
 const irohHttpsPort = 8443;
 
-// SSH is key-only on a non-standard port, so it is open to wherever Pulumi runs (CI included).
 const fleet = new Fleet('fleet', {
   namePrefix: 'controlplane',
   environment: stack,
@@ -110,11 +102,6 @@ const moqClusterToken = new random.RandomBytes('moq-cluster-token', {
   keepers: { generation: config.get('clusterTokenGeneration') ?? '1' }
 });
 const irohToken = new random.RandomBytes('iroh-token', { length: 32 });
-// The environment's consumers, by namespace: each holds its own token to exchange grants for this stack's relays, and
-// gatekeeper places its MoQ roots beneath its namespace so consumers sharing the relays never meet. The consumer named
-// after the stack is the stack's own studio; staging also has `local` (developers' machines) and `preview`. Each value is
-// the token's generation: to rotate one, increment it, release, and hand the new value to its holders; there is no
-// overlap.
 const consumerGenerations = config.requireObject<Record<string, number>>('consumers');
 for (const [namespace, generation] of Object.entries(consumerGenerations)) {
   if (!/^[a-z0-9-]{1,32}$/.test(namespace)) {
@@ -130,7 +117,6 @@ const consumerTokens = Object.fromEntries(
     new random.RandomBytes(
       `consumer-token-${namespace}`,
       { length: 32, keepers: { generation: String(generation) } },
-      // The stack's own consumer keeps the token the single-consumer stack generated.
       { aliases: namespace === stack ? [{ name: 'consumer-token' }] : [] }
     ).hex
   ])
@@ -178,7 +164,6 @@ const adminApplication = new cloudflare.ZeroTrustAccessApplication('gatekeeper-a
   domain: `${gatekeeperDomain}/admin`,
   sessionDuration: '12h',
   appLauncherVisible: false,
-  // Only the Cloudflare sign-in, so nobody is offered a one-time PIN that no policy would admit.
   allowedIdps: [cloudflareSignIn],
   autoRedirectToIdentity: true,
   policies: [
@@ -187,8 +172,6 @@ const adminApplication = new cloudflare.ZeroTrustAccessApplication('gatekeeper-a
   ]
 });
 
-// A full mesh: each relay dials every relay after it, so each pair is connected once and a broadcast crosses to another
-// relay once, however many viewers it has there.
 const moq = new MoqRelayCluster('moq-relay', {
   relays: relaySites.map((entry, index) => ({
     machine: relayMachines[index]!,
@@ -237,8 +220,6 @@ const irohDnsToken = new cloudflare.ApiToken('gatekeeper-iroh-dns', {
   ]
 });
 
-// Gatekeeper's Worker and the resources its versions bind. Versions are uploaded from gatekeeper's build; this stack
-// routes traffic to the one tagged `gatekeeperVersion` once that is set.
 const gatekeeperWorker = new cloudflare.Worker('gatekeeper', {
   accountId,
   name: gatekeeperName,
@@ -290,10 +271,6 @@ const gatekeeperHyperdrive = new cloudflare.HyperdriveConfig('gatekeeper', {
   caching: { disabled: true }
 });
 
-// The MoQ consumer token signing keys: an ES256 key per generation. Gatekeeper signs with the current generation's key
-// and still verifies the previous generation's, so a rotation never invalidates live tokens. To rotate, increment
-// moqSigningKeyGeneration and release; the previous key is dropped at the next rotation, so leave at least
-// MAX_CREDENTIAL_LIFETIME_SECONDS between rotations.
 const moqSigningKeyGeneration = Number(config.get('moqSigningKeyGeneration') ?? '1');
 if (!Number.isInteger(moqSigningKeyGeneration) || moqSigningKeyGeneration < 1) {
   throw new Error('moqSigningKeyGeneration must be a positive integer');
@@ -327,7 +304,6 @@ const deployed = (await previousOutputs.getOutputDetails('gatekeeper')).value as
 const gatekeeperVersion = config.get('gatekeeperVersion') ?? deployed?.versionTag;
 const gatekeeperVersionId = gatekeeperVersion
   ? cloudflare.getWorkerVersionsOutput({ accountId, workerId: gatekeeperWorker.name }).results.apply(versions => {
-      // A tag can be uploaded more than once; the latest upload wins.
       const [latest] = versions
         .filter(v => v.annotations.workersTag === gatekeeperVersion)
         .sort((a, b) => b.number - a.number);
@@ -355,7 +331,6 @@ if (gatekeeperVersionId) {
     { accountId, scriptName: gatekeeperWorker.name, schedules: [{ cron: '* * * * *' }] },
     { dependsOn: deployment }
   );
-  // Each consumer, set through the admin API once the version serving it has one (see consumers.ts).
   for (const [namespace, token] of Object.entries(consumerTokens)) {
     new GatekeeperConsumer(
       `gatekeeper-consumer-${namespace}`,
@@ -371,7 +346,6 @@ if (gatekeeperVersionId) {
   }
 }
 
-/** Gatekeeper's build settings, read from STACK_OUTPUT_JSON. */
 export const gatekeeper = {
   workerName: gatekeeperName,
   versionTag: gatekeeperVersion,
@@ -393,18 +367,14 @@ export const gatekeeper = {
     url: `https://${irohHostnameOf(entry)}:${String(irohHttpsPort)}/`,
     address: relayMachines[index]!.address
   })),
-  /** The record the URL's hostname resolves by, which gatekeeper rewrites. */
   irohDns: { zoneId, name: irohSharedHostname },
-  /** Who may use /admin: the Access team gatekeeper verifies JWTs against, and the admin application's audience. */
   accessTeamDomain,
   accessAud: adminApplication.aud
 };
-/** The admin API's Access service token, for the CLI (GATEKEEPER_ACCESS_CLIENT_ID and _SECRET) and CI. */
 export const gatekeeperAdminServiceToken = pulumi.secret({
   clientId: adminServiceToken.clientId,
   clientSecret: adminServiceToken.clientSecret
 });
-/** Every gatekeeper secret binding, uploaded with each version through `--secrets-file`. */
 export const gatekeeperSecrets = pulumi.secret({
   MOQ_SIGNING_KEYS: moqSigningKeys,
   MOQ_RELAY_TOKEN: moqRelayToken.hex,
@@ -414,7 +384,6 @@ export const gatekeeperSecrets = pulumi.secret({
 });
 /** Each consumer's token by namespace, which that consumer presents as GATEKEEPER_TOKEN. */
 export const gatekeeperConsumerTokens = pulumi.secret(consumerTokens);
-/** Gatekeeper's `DATABASE_URL` for `pnpm db:migrate`. */
 export const gatekeeperMigrationUrl = pulumi
   .all([
     gatekeeperMigrationRole.username,

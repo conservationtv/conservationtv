@@ -33,7 +33,6 @@ import {
   type Sabotage
 } from './support/sabotage.js';
 
-/** A sabotage and the guarantee it must break. */
 interface Proof {
   readonly guarantee: Guarantee;
   readonly sabotage: Sabotage;
@@ -58,7 +57,6 @@ const proofs: Proof[] = [
   { guarantee: noPrincipalNoRows, sabotage: tasksUnprotected }
 ];
 
-/** Expects an assertion inside the guarantee to fail, rather than some unrelated error. */
 async function expectViolation(check: Promise<void>): Promise<void> {
   const error = await check.then(
     () => undefined,

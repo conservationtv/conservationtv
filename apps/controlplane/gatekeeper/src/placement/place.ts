@@ -7,7 +7,6 @@ import type { Location } from '../grants/grant.ts';
 import { moment, publisherNodes, relayLoads, silentNodes, type Moment } from './load.ts';
 import type { SessionKind } from './weights.ts';
 
-/** What is being placed: a MoQ credential's root beneath its namespace, what its sessions carry, and its holder. */
 export interface PlacementRequest {
   root: string;
   /** The root's tenant prefix, `namespace/organisation/`, within which its publishers are looked for. */
@@ -17,7 +16,6 @@ export interface PlacementRequest {
   location?: Location;
 }
 
-/** A relay as placement sees it: its budgets and its expected load, in kbit/s. */
 export interface RelayStanding {
   relay: MoqRelay;
   load: number;
@@ -101,7 +99,6 @@ export function chooseRelay(standings: RelayStanding[], request: PlacementReques
   return { relay: chosen.relay, fallbacks: fallbacks.map(standing => standing.relay) };
 }
 
-/** Serialises placements, so two exchanges never both take the last of a relay's headroom. */
 const PLACEMENT_LOCK = sql`select pg_advisory_xact_lock(hashtext('gatekeeper.placement'))`;
 
 /**

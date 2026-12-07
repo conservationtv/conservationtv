@@ -18,10 +18,8 @@ export const DOCKER_HOST_ENTRY = { host: DOCKER_HOST, ipAddress: 'host-gateway' 
 
 export type ExampleGrant = ReturnType<typeof exampleGrant>;
 
-/** A grant at `grants.exchange` v2, with what its MoQ sessions carry and where their holder is. */
 export type GrantV2 = GrantExchangeInput;
 
-/** One relay callout as the gatekeeper saw and answered it. */
 export interface RelayCallout {
   path: string;
   status: number;
@@ -30,17 +28,12 @@ export interface RelayCallout {
 }
 
 export interface GatekeeperServer {
-  /** The gatekeeper as relay containers address it. */
   containerUrl: string;
   database: TestDatabase;
   callouts: RelayCallout[];
-  /** The SDK as the test consumer. */
   client: Client;
-  /** Exchange `grant` as the consumer, through the SDK, at `grants.exchange` v1. */
   exchange(grant: ExampleGrant): Promise<GrantExchangeV1Output>;
-  /** Exchange `grant` as the consumer at the latest `grants.exchange`, placing its MoQ credential. */
   exchangeLatest(grant: GrantV2): Promise<GrantExchangeOutput>;
-  /** Clear state and start a fresh Worker isolate. */
   reset(): Promise<void>;
   stop(): Promise<void>;
 }

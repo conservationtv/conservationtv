@@ -16,11 +16,8 @@ import type { AppEnv } from './session.ts';
 
 const SHA = '[0-9a-f]{40}';
 const NAME = '[a-z][a-z0-9-]*';
-/** Paths within a run: no leading slash, no `..`. */
 const FILE = /^(?!.*\.\.)[A-Za-z0-9._-][A-Za-z0-9._/-]*$/;
-/** The largest file a run may upload. */
 const MAX_BYTES = 50 * 1024 * 1024;
-/** How long a checked token is trusted for before GitHub is asked again. */
 const TRUSTED_FOR_SECONDS = 600;
 
 const TYPES = new Map([
@@ -45,7 +42,6 @@ const UNTRUSTED_HEADERS = {
 };
 
 const MD5 = /^[0-9a-f]{32}$/;
-/** How many hashes are asked about in one request: a lookup each. */
 const BATCH = 500;
 /**
  * How many files are adopted in one request: a lookup and a write each, kept well inside a Worker's thousand calls to
@@ -59,12 +55,10 @@ type Hashes = z.output<typeof HashesSchema>;
 const ManifestSchema = z.record(z.string(), z.string().regex(MD5));
 type Manifest = z.output<typeof ManifestSchema>;
 
-/** Whether the index has bytes of this content already. */
 async function indexed(bucket: R2Bucket, md5: string): Promise<boolean> {
   return (await bucket.head(`index/${md5}`)) !== null;
 }
 
-/** The bytes of a content hash: its blob, else the file the index names. */
 async function byContent(bucket: R2Bucket, md5: string): Promise<R2ObjectBody | null> {
   const blob = await bucket.get(`blobs/${md5}`);
   if (blob) return blob;
@@ -72,7 +66,6 @@ async function byContent(bucket: R2Bucket, md5: string): Promise<R2ObjectBody | 
   return key ? bucket.get(key) : null;
 }
 
-/** A run's file: under its own path, else through the run's manifest. */
 async function fileOf(bucket: R2Bucket, run: string, file: string): Promise<R2ObjectBody | null> {
   const own = await bucket.get(`${run}/${file}`);
   if (own) return own;
@@ -88,7 +81,6 @@ type User = z.output<typeof UserSchema>;
 const PermissionSchema = z.object({ permission: z.string() });
 type Permission = z.output<typeof PermissionSchema>;
 
-/** The roles that can push, and so sign a commit off. */
 const WRITERS = new Set(['admin', 'maintain', 'write']);
 
 async function digest(text: string): Promise<string> {
@@ -96,7 +88,6 @@ async function digest(text: string): Promise<string> {
   return [...new Uint8Array(bytes)].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-/** GitHub's answer to a request made with the uploader's own token. */
 async function asUploader<T extends z.ZodType>(token: string, url: string, schema: T): Promise<z.output<T>> {
   const response = await fetch(url, {
     headers: {
@@ -109,10 +100,6 @@ async function asUploader<T extends z.ZodType>(token: string, url: string, schem
   return schema.parse(await response.json());
 }
 
-/**
- * Who is uploading: the bearer token's GitHub login, when it can push to the repository. Checked with GitHub, then
- * trusted for a few minutes by the token's digest, so a run's dozens of files cost two requests.
- */
 async function uploader(c: Context<AppEnv>): Promise<string> {
   const token = c.req.header('authorization')?.match(/^Bearer (\S+)$/)?.[1];
   if (!token) throw new GitHubError(401, 'Upload with a GitHub token: Authorization: Bearer $(gh auth token).');
@@ -128,7 +115,6 @@ async function uploader(c: Context<AppEnv>): Promise<string> {
   return login;
 }
 
-/** A run's result as uploaded, with who ran it set from the token rather than taken from the upload. */
 async function resultFrom(c: Context<AppEnv>, login: string): Promise<RunResult> {
   const result = RunResultSchema.parse(await c.req.json());
   const { sha, signoff } = c.req.param();
@@ -137,7 +123,6 @@ async function resultFrom(c: Context<AppEnv>, login: string): Promise<RunResult>
 }
 
 export const results = new Hono<AppEnv>()
-  // Which of these contents the index hasn't got: the ones a run must upload.
   .post(`/results/blobs/missing`, async c => {
     await uploader(c);
     const { hashes }: Hashes = HashesSchema.parse(await c.req.json());
@@ -155,8 +140,6 @@ export const results = new Hono<AppEnv>()
     await c.env.RESULTS.put(`index/${md5}`, `blobs/${md5}`);
     return c.body(null, 204);
   })
-  // Indexes a run's files uploaded under their own paths by the MD5 R2 recorded for each, a page at a time, so later
-  // runs needn't upload the same bytes again.
   .post(`/results/:sha{${SHA}}/:signoff{${NAME}}/adopt`, async c => {
     await uploader(c);
     const { sha, signoff } = c.req.param();
@@ -178,8 +161,6 @@ export const results = new Hono<AppEnv>()
     return c.json({ adopted: adopted.reduce<number>((sum, each) => sum + each, 0), next });
   })
   .put(`/results/:sha{${SHA}}/:signoff{${NAME}}/:file{.+}`, async c => {
-    // A file of a run, checked for its path and size before its uploader; then stored as it comes, except the result,
-    // which is stamped with who ran it and the files uploaded before it.
     const { sha, signoff, file } = c.req.param();
     if (!FILE.test(file)) return c.json({ error: 'Not a file of a run.' }, 400);
     if (Number(c.req.header('content-length') ?? 0) > MAX_BYTES) return c.json({ error: 'Too large.' }, 413);
@@ -187,7 +168,6 @@ export const results = new Hono<AppEnv>()
     const key = `${sha}/${signoff}/${file}`;
     if (file === RESULT_FILE) {
       const result = await resultFrom(c, login);
-      // The files it lists are whatever the run uploaded before it.
       const listed = await c.env.RESULTS.list({ prefix: `${sha}/${signoff}/` });
       const files = listed.objects.map(object => object.key.slice(key.length - file.length));
       const complete = { ...result, files: files.filter(path => path !== RESULT_FILE && path !== LOG_FILE) };
@@ -197,7 +177,6 @@ export const results = new Hono<AppEnv>()
     await c.env.RESULTS.put(key, c.req.raw.body, { httpMetadata: { contentType: typeOf(file) } });
     return c.body(null, 204);
   })
-  // Every signoff's result at a commit; a run without its result.json is still uploading, or was abandoned.
   .get(`/results/:sha{${SHA}}`, async c => {
     // One level down, each run's folder: listing every file would stop at R2's thousand, among a report's images.
     const { sha } = c.req.param();

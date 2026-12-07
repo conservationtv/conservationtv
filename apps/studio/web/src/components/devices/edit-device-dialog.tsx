@@ -23,7 +23,6 @@ import { useDialog } from '@/hooks/use-dialog';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { useUpdateDevice } from '@/queries/devices';
 
-/** The parts of a device this dialog edits. */
 export interface EditableDevice {
   id: string;
   kind: DeviceKind;
@@ -33,11 +32,9 @@ export interface EditableDevice {
 
 export interface EditDeviceDialogProps {
   device: EditableDevice;
-  /** The networks a camera can be moved to. */
   networks: Network[];
 }
 
-/** What can change about each kind of device, and why. */
 const editNotes = {
   camera: 'Move a camera to the network it is plugged into: that network’s active agent pulls from it.',
   agent: 'An agent stays on the network it was set up on, so only its name changes here.',

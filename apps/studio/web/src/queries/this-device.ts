@@ -5,9 +5,6 @@ import { readKnownAccounts, writeKnownAccounts, type KnownAccounts } from '@/lib
 import { readLiveSourceDismissals, writeLiveSourceDismissals } from '@/lib/live-source-dismissals';
 import { readPins, withoutPin, withPinToggled, writePins, type Pin, type Pins } from '@/lib/pins';
 
-// What this browser knows and can do, independent of who is signed in: kept when the session changes, under the
-// 'this-device' key segment.
-
 /** The accounts that have signed in here, most recent first; see src/lib/known-device.ts. */
 export const knownAccountsQueryOptions = () =>
   queryOptions({
@@ -62,7 +59,6 @@ export function useTogglePin() {
   });
 }
 
-/** Take a page off the rail by its path, if it is pinned: for when what the page was about has been deleted. */
 export function useRemovePin() {
   const client = useQueryClient();
   return useMutation({
@@ -76,10 +72,6 @@ export function useRemovePin() {
   });
 }
 
-/**
- * Put the pins in a new order, as they're dragged on the rail: the cache is set at once, for the list to follow the
- * pointer, then the order written to storage.
- */
 export function useReorderPins() {
   const client = useQueryClient();
   return useMutation({
@@ -93,7 +85,6 @@ export function useReorderPins() {
   });
 }
 
-/** What the pointer does on a camera's picture on this browser; see src/lib/camera-surface-mode.ts. */
 export const cameraSurfaceModeQueryOptions = () =>
   queryOptions({
     queryKey: ['this-device', 'camera-surface-mode'] as const,
@@ -113,7 +104,6 @@ export function useSetCameraSurfaceMode() {
   });
 }
 
-/** The streams that went live which this viewer dismissed from the show's prompt; see src/lib/live-source-dismissals.ts. */
 export const liveSourceDismissalsQueryOptions = (showId: string) =>
   queryOptions({
     queryKey: ['this-device', 'live-source-dismissals', showId] as const,
@@ -121,7 +111,6 @@ export const liveSourceDismissalsQueryOptions = (showId: string) =>
     staleTime: Infinity
   });
 
-/** Replace the show's dismissals: written to storage, and the query's cache set to them. */
 export function useSetLiveSourceDismissals(showId: string) {
   const client = useQueryClient();
   return useMutation({

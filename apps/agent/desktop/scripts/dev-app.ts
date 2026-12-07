@@ -23,7 +23,6 @@ const DEV_NAME = 'Conservation.tv Agent (Dev)';
 const projectDir = resolve(import.meta.dirname, '..');
 const cacheDir = join(projectDir, 'node_modules', '.cache', 'dev-app');
 
-/** Electron.app as installed, and its version: its package says where, in path.txt, and the download its version. */
 async function installedElectron() {
   const electronDir = dirname(createRequire(import.meta.url).resolve('electron/package.json'));
   // path.txt is the executable inside the bundle, relative to dist/: Electron.app/Contents/MacOS/Electron.
@@ -62,7 +61,6 @@ export async function devApp(): Promise<string> {
     await writeFile(stamp, electron.version);
   }
   await run(LSREGISTER, ['-f', app]);
-  // The app says so itself when it starts (src/main/index.ts); saying so here too sends links to it before it has.
   const claim = `ObjC.import('CoreServices'); $.LSSetDefaultHandlerForURLScheme($('ctvagent'), $('${DEV_BUNDLE_ID}'));`;
   await run('osascript', ['-l', 'JavaScript', '-e', claim]);
   return executable;

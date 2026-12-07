@@ -13,24 +13,6 @@ import { DEFAULT_PROGRAM_PORTS } from './obs/program.ts';
 import { ObsRuntime, ObsSpecSchema } from './obs/runtime.ts';
 import { ShowRuntime, ShowSpecSchema } from './show/runtime.ts';
 
-// The output: what the agent sends out. Its keys, from the configuration's `obs` and `show` sections
-// (configuration.ts):
-//
-//   obs       an OBS of the agent's own, streaming whatever is on its programme to the program MediaMTX, between it
-//             and the channels, previews and recordings it goes to, and the exposures it plays; and the programme's
-//             reports (obs/). It drives no scenes;
-//   channels  what the channels' platforms say of them, which needs no OBS (channels/);
-//   show      the show driving OBS's scenes, while the output follows one (show/). Without it, something outside the
-//             studio drives them, or nothing does;
-//   chat      the chat of the channels it goes out to or is controlled from, listened to for the standard commands and
-//             the organisation's own (chat/), from the configuration's `chat` section as it is.
-//
-// In obs/: settings.ts says where OBS's configuration lives and what the agent writes there, program.ts the program
-// MediaMTX between OBS and everything up- and downstream, inputs.ts how the exposures OBS reads are relayed, watchdog.ts
-// what keeps OBS streaming and recording, program-metrics.ts what is reported of the programme, and runtime.ts puts
-// them together. In show/: show-stream.ts how the show is followed, ctv-stream.ts how the exposures it places are
-// played, and runtime.ts the target driving OBS. The releases they run are in binaries/.
-
 import { useRelayReach } from '../relays.ts';
 
 export { outputSpecs, type OutputLeases, type OutputSpecs } from './configuration.ts';
@@ -39,7 +21,6 @@ export { ChatSpecSchema, type ChatSpec, type ChatStatus } from './chat/runtime.t
 /** The port obs-websocket serves on unless the agent's configuration says otherwise: OBS's own. */
 export const DEFAULT_OBS_WEBSOCKET_PORT = 4455;
 
-/** The output's runtimes, by the key of the spec each converges to. */
 export function outputControllers(config: AgentConfiguration, identity: DeviceIdentity, courier: CameraCourier) {
   const studio = useStudio();
   const reach = useRelayReach();

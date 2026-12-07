@@ -7,7 +7,6 @@ import type { Controllers, SystemSpec } from './controller.ts';
  */
 export type Recipe<R extends Controllers> = (draft: Draft<SystemSpec<R>>) => SystemSpec<R> | void;
 
-/** What a mutator's `run` works with, for as long as the system it changes is running. */
 export interface MutatorContext<R extends Controllers> {
   /** The latest accepted spec. Throws `NotMutating` once the system has stopped. */
   spec(): SystemSpec<R>;
@@ -37,7 +36,6 @@ export class NotMutating extends Error {
   }
 }
 
-/** The system's side of a mutator: where its changes go, and where it reads the spec. */
 export interface MutatorTarget<R extends Controllers> {
   update(recipe: Recipe<R>): Promise<void>;
   spec(): SystemSpec<R>;
@@ -62,7 +60,6 @@ export function attach<R extends Controllers>(run: MutatorRun<R>, target: Mutato
     stopping.abort();
     return failure;
   };
-  // What `run` rejects with once the system is stopping is how it stopped, not a failure.
   const settle = async (running: Promise<void>): Promise<void> => {
     try {
       await running;

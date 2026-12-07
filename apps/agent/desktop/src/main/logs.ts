@@ -12,20 +12,13 @@ import {
 import { app } from 'electron';
 import type { LogLine } from '../shared/bridge.ts';
 
-// Where the app's and the agent's logs go: one JSON object a line to a file in the OS's log folder for the app, as the
-// runner writes them to the console (apps/agent/runner/src/index.ts); the latest lines to the window; and the agent's
-// warnings and errors to the studio API, through the running agent's own sink.
-
-/** How many lines the window is given when it opens. */
 const KEPT_LINES = 300;
 
 export const logFile = () => join(app.getPath('logs'), 'agent.log');
 
-/** A record's message with its values in place, as logtape renders them, without the rest of the line. */
 const messageFormatter = getTextFormatter({ format: ({ message }) => message });
 const messageOf = (record: LogRecord): string => messageFormatter(record).trimEnd();
 
-/** The latest lines, and who to tell of each new one. */
 export class LogBuffer {
   private readonly lines: LogLine[] = [];
   private readonly listeners = new Set<(line: LogLine) => void>();

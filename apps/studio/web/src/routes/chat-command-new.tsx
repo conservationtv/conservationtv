@@ -5,10 +5,6 @@ import { AddChatCommandDialog } from '@/components/chat-commands/chat-command-di
 
 export const meta: Route.MetaFunction = () => [{ title: 'Add a chat command · conservation.tv studio' }];
 
-/**
- * Adding a chat command, as a dialog over the chat commands page at `chat-commands/new`, closing back to the list
- * once it is made.
- */
 const ChatCommandNewRoute: FC = () => {
   return <AddChatCommandDialog />;
 };

@@ -12,7 +12,6 @@ export type GrantStatus = NonNullable<AdminGrantListInput['status']>;
 /** What the grants list is filtered by: everything it takes but the page. */
 export type GrantFilter = Omit<AdminGrantListInput, 'before' | 'limit'>;
 
-/** How many grants a page holds. */
 const PAGE_SIZE = 50;
 
 /**

@@ -37,11 +37,6 @@ export interface AddCameraDialogProps {
   onAdded?: (camera: Camera) => void;
 }
 
-/**
- * Adds a camera: its name and network, how it is reached by its driver, the credentials it takes, and whether it feeds
- * its streams straight away. It is a route's dialog: open from the start, and closing back to the page beneath it, once
- * the camera is made or the dialog is dismissed.
- */
 export const AddCameraDialog: FC<AddCameraDialogProps> = ({ onAdded }) => {
   const organisationId = useOrganisationId();
   const { data: networks } = useSuspenseQuery(networkListQueryOptions(organisationId));
@@ -84,7 +79,6 @@ export const AddCameraDialog: FC<AddCameraDialogProps> = ({ onAdded }) => {
             <form.Field name="name">
               {field => <TextField field={field} label="Name" placeholder="Hide camera" autoComplete="off" />}
             </form.Field>
-            {/* Most organisations have one network, which the camera is then on: there is nothing to choose. */}
             <div className={cn('grid gap-4', networks.length > 1 && 'grid-cols-2')}>
               {networks.length > 1 && (
                 <form.Field name="networkId">

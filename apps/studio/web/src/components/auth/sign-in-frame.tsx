@@ -6,26 +6,16 @@ import { PanelCard, PanelColumn } from '@/components/common/panel';
 import './brand-glow.css';
 
 export interface SignInFrameProps {
-  /** The card's contents: usually a PanelBody. */
   children: ReactNode;
 }
 
-/**
- * The sign-in screens' page: the conservation.tv logo and wordmark above a panel's card, on the app's warm canvas,
- * with light rising off the card behind the logo. A flow whose steps change what's in the card (sign-in) keeps one
- * frame mounted across them, so the card's entry plays once per page.
- */
 export const SignInFrame: FC<SignInFrameProps> = ({ children }) => {
   return (
-    // The full-screen layer carries the warm canvas behind the narrow column, and isolates its stacking so nothing
-    // inside can fall behind the canvas itself.
     <div className="isolate min-h-svh bg-linear-to-b from-custom-canvas-top to-custom-canvas-bottom">
       <PanelColumn>
         <div className="flex flex-col gap-8">
-          {/* Raised above the card's layer, so the uplight rising from the card passes behind the logo. */}
           <div className="relative z-10 flex flex-col items-center gap-1 self-center">
             <BrushedBrandMark />
-            {/* The wordmark rises a little into place under the mark while its waves are brushed in. */}
             <motion.span
               className="text-2xl leading-none font-semibold tracking-tight"
               initial={{ opacity: 0, y: 8 }}
@@ -54,11 +44,7 @@ export const SignInFrame: FC<SignInFrameProps> = ({ children }) => {
               animate={{ opacity: 1, scaleY: 1 }}
               transition={{ duration: 1.2, delay: 0.55, ease: [0.22, 1, 0.36, 1] }}
             />
-            {/* Roomier than the default card. */}
             <PanelCard className="[--card-spacing:--spacing(6)]">{children}</PanelCard>
-            {/* The uplight catching the card's top border: a vivid line over the card's ring (which sits just outside
-                the card), lit in the middle and fading before the corners. Comes up with the uplight; see
-                brand-glow.css. */}
             <motion.div
               aria-hidden
               className="brand-glow-edge pointer-events-none absolute inset-x-0 -top-px h-px"

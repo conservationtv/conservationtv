@@ -11,8 +11,6 @@ import type * as pulumi from '@pulumi/pulumi';
  * order-independent: it can reject a program, never alter what gets built.
  */
 
-// ── Network policy ──────────────────────────────────────────────────────────────────
-
 export type FirewallProtocol = 'tcp' | 'udp' | 'icmp';
 
 export interface PortRange {
@@ -27,15 +25,12 @@ export interface FirewallRule {
   sourceCidrs: string[];
 }
 
-// ── Fleet and machines ──────────────────────────────────────────────────────────────
-
 export interface SshAccess {
   /** Non-standard SSH port; 22 is rejected. */
   port: number;
   allowedCidrs: string[];
 }
 
-/** What a machine needs from its fleet: naming, SSH policy and the bootstrap key. */
 export interface FleetContext {
   readonly namePrefix: string;
   readonly environment: string;
@@ -44,16 +39,11 @@ export interface FleetContext {
   readonly privateKeyPem: pulumi.Output<string>;
 }
 
-/**
- * Where additional firewall rules attach on an existing machine. A deployment creates a
- * `MachineIngress` component under itself with this target; it never asks the machine to.
- */
 export type FirewallTarget = DigitalOceanFirewallTarget | OpenStackFirewallTarget | HostFirewallTarget;
 
 export interface DigitalOceanFirewallTarget {
   kind: 'digitalocean';
   dropletId: pulumi.Output<number>;
-  /** Prefix for the names of firewalls attached to the droplet. */
   cloudName: string;
 }
 
@@ -63,23 +53,17 @@ export interface OpenStackFirewallTarget {
   region: string;
 }
 
-/** A firewall on the machine itself (nftables), for providers without a cloud firewall: rules are written over SSH. */
 export interface HostFirewallTarget {
   kind: 'host';
   connection: pulumi.Output<commandTypes.input.remote.ConnectionArgs>;
   /** Completes once the machine's base ruleset is loaded. */
   ready: pulumi.Resource;
-  /** The machine's `installation`. */
   installation: pulumi.Output<string>;
 }
 
-/** Plan-time host resources a deployment occupies on a machine. */
 export interface HostClaims {
-  /** `${transport}:${port}` for every host-bound listener. */
   listeners: string[];
-  /** Absolute remote paths written, including the compose file and systemd units. */
   paths: string[];
-  /** Explicit compose `container_name` values. */
   containerNames: string[];
 }
 
@@ -88,20 +72,16 @@ export interface HostClaimLedger {
   claim(owner: string, claims: HostClaims): void;
 }
 
-/** A provisioned VPS. Implemented by concrete components such as `DigitalOceanMachine`. */
 export interface Machine {
   /** Logical id: a lowercase DNS label, unique within the fleet. */
   readonly id: string;
-  /** Human-readable place name used in directories. Defaults to `id`. */
   readonly displayName: string;
-  /** Provider name, e.g. `digitalocean` or `openstack`. */
   readonly provider: string;
   readonly region: string;
   /** The machine's own hostname/FQDN, set at creation. Workload hostnames are DNS aliases. */
   readonly hostname: string;
   readonly address: pulumi.Output<string>;
   readonly addressV6?: pulumi.Output<string>;
-  /** SSH connection for deployment commands (deployment user, fleet key, fleet SSH port). */
   readonly connection: pulumi.Output<commandTypes.input.remote.ConnectionArgs>;
   /** True when the deployment user is not root, so remote scripts run through sudo. */
   readonly sudo: boolean;
@@ -115,8 +95,6 @@ export interface Machine {
   readonly firewall: FirewallTarget;
   readonly claims: HostClaimLedger;
 }
-
-// ── Service endpoints ───────────────────────────────────────────────────────────────
 
 export type EndpointTransport = 'tcp' | 'udp';
 export type EndpointVisibility = 'public' | 'private' | 'loopback';
@@ -139,7 +117,6 @@ export interface ServiceEndpointDefinition {
 
 export interface ServiceEndpoint extends ServiceEndpointDefinition {
   id: string;
-  /** The app that declared it. */
   owner: string;
   binding: EndpointBinding;
   targetPort: number;
@@ -162,7 +139,6 @@ export interface ComposeMapping {
 export type FileChangePolicy = 'redeploy' | 'restart' | 'none';
 
 export interface RemoteFile {
-  /** Absolute path, or relative to the app directory. */
   path: string;
   content: pulumi.Input<string>;
   /** Octal mode. Defaults to `0644`. */
@@ -171,13 +147,11 @@ export interface RemoteFile {
 }
 
 export interface HealthCheck {
-  /** Fetched from the machine itself, e.g. `http://127.0.0.1:9101/health`. */
   url: string;
   /** Extended regex the response body must match. */
   expect?: string;
 }
 
-/** An extra remote step. Runs in the app directory after the managed lifecycle. */
 export interface DeployStep {
   name: string;
   script: pulumi.Input<string>;
@@ -192,7 +166,6 @@ export interface DeployStep {
  * description. Apps state what they are, not how to install themselves.
  */
 export interface ComposeApp {
-  /** Sanitized name; also the compose project and systemd unit name. */
   name: string;
   /** Absolute directory. Defaults to `/opt/<name>`. */
   dir?: string;
@@ -202,18 +175,14 @@ export interface ComposeApp {
   files?: RemoteFile[];
   /** Checked after every redeploy or restart; all must pass. */
   health?: HealthCheck[];
-  /** Escape hatch for work the managed lifecycle does not cover. */
   steps?: DeployStep[];
 }
-
-// ── Workloads ───────────────────────────────────────────────────────────────────────
 
 export interface PublicTlsMaterial {
   fullchainPem: pulumi.Output<string>;
   privateKeyPem: pulumi.Output<string>;
 }
 
-/** Address records are created for each deployment's hostname when supplied. */
 export interface DnsZone {
   provider: 'cloudflare';
   zoneId: pulumi.Input<string>;

@@ -39,7 +39,6 @@ export interface Convergence<R extends Controllers> {
   stop(): Promise<void>;
 }
 
-/** One key's status, paired with its key so the system's status can be assembled. */
 type KeyedStatus<Status> = readonly [string, KeyStatus<Status>];
 
 /**
@@ -57,7 +56,6 @@ export async function converge<R extends Controllers>(options: ConvergeOptions<R
   let stopping = false;
   let queue = Promise.resolve();
 
-  // One change at a time, each reading the spec the one before it left, so none is lost. Saved, then applied.
   const mutate = (change: (current: SystemSpec<R>) => SystemSpec<R>): Promise<void> => {
     if (stopping) return Promise.reject(new Error('Converge is stopping'));
     const result = queue.then(async () => {
@@ -86,7 +84,6 @@ export async function converge<R extends Controllers>(options: ConvergeOptions<R
   // Each key's status type is erased in the array. SAFETY: `statuses` has one entry per controller key, each paired
   // with the status its own controller reports.
   const toSystemStatus = map((entries: KeyedStatus<unknown>[]) => Object.fromEntries(entries) as SystemStatus<R>);
-  // Only a view: the loops run on their own, so reading the status never starts or stops anything.
   const replayLatest = shareReplay<SystemStatus<R>>({ bufferSize: 1, refCount: true });
   const status$ = combineLatest(statuses).pipe(toSystemStatus, replayLatest);
 
@@ -121,7 +118,6 @@ export async function converge<R extends Controllers>(options: ConvergeOptions<R
   };
 }
 
-/** Runs `step`, returning what it threw rather than throwing, so one failure does not skip the steps after it. */
 function attempt(step: () => void): Error | undefined {
   try {
     step();
@@ -131,7 +127,6 @@ function attempt(step: () => void): Error | undefined {
   }
 }
 
-/** One key's status: the runtime's own, beside how far its loop has got applying the spec. */
 function keyStatus<Spec extends z.ZodType, Status>(
   key: string,
   controller: Controller<Spec, Status>,

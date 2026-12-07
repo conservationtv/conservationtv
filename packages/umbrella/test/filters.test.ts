@@ -6,7 +6,6 @@ import { ids, read, remove, stored, update } from './support/queries.js';
 import { project, tasks } from './support/schema.js';
 
 const alice = user('alice');
-/** Filters an application might plausibly write, each of which is true for every row. */
 const widening = {
   'a raw OR': sql`${tasks.id} = 'none' or true`,
   'a trailing comment-like OR': sql`false or ${tasks.title} is not null`,

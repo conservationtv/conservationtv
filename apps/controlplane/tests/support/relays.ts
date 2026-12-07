@@ -13,10 +13,8 @@ import { DOCKER_HOST, DOCKER_HOST_ENTRY, type GatekeeperServer } from './gatekee
 const SOCAT_IMAGE = 'alpine/socat:1.8.1.3';
 
 const MOQ_WEB_PORT = 4443;
-/** Where fleet's relay configuration listens for QUIC and HTTPS. */
 const MOQ_PUBLIC_PORT = 443;
 
-/** Relay logs, written to stderr when MOQ_TEST_LOGS is set, for diagnosing a cluster test. */
 function logRelay(node: string, line: string | Buffer): void {
   if (process.env.MOQ_TEST_LOGS) process.stderr.write(`[${node}] ${line.toString()}`);
 }
@@ -89,7 +87,6 @@ export interface StartedMoqPeers {
   stop(): Promise<void>;
 }
 
-/** A private CA and one server certificate for every name, standing in for public ACME. */
 interface Certificates {
   ca: string;
   cert: string;
@@ -166,7 +163,6 @@ async function issueCertificates(directory: string, names: readonly string[]): P
   return { ca: ca!, cert: cert!, key: key! };
 }
 
-/** One relay of a cluster: its node name (also its network alias and TLS name) and the nodes it dials. */
 interface ClusterNode {
   node: string;
   peers: readonly string[];
@@ -176,15 +172,10 @@ interface ClusterNode {
 export interface StartedMoqCluster {
   network: StartedNetwork;
   ca: string;
-  /** Each relay's container, by node, so a test can pause one. */
   containers: Map<string, StartedTestContainer>;
   stop(): Promise<void>;
 }
 
-/**
- * Real relays clustered by fleet's production TOML (static peers, the cluster token file, server-authenticated TLS),
- * each asking gatekeeper about every session through a socat sidecar.
- */
 async function startCluster(
   gatekeeper: GatekeeperServer,
   nodes: readonly ClusterNode[],
@@ -249,7 +240,6 @@ async function startCluster(
   }
 }
 
-/** Exercise static peers and the token file over server-authenticated TLS; the CA stands in for public ACME. */
 export async function startMoqPeers(
   gatekeeper: GatekeeperServer,
   clusterToken = MOQ_CLUSTER_TOKEN

@@ -32,7 +32,6 @@ import type { EncodedFrame, Encoding, Target } from './sink.ts';
 export interface EncoderOutputs<Config> {
   config: (config: Config, encoding: Encoding) => void;
   frame: (frame: EncodedFrame) => void;
-  /** It failed, and has stopped. */
   error: (error: Error) => void;
 }
 
@@ -41,12 +40,10 @@ export interface RunningEncoder {
   stop: () => Promise<void>;
 }
 
-/** A Unix-epoch time in seconds, as microseconds of `performance.now()`. */
 function pageMicros(unixSeconds: number): number {
   return Math.round(unixSeconds * 1e6 - performance.timeOrigin * 1e3);
 }
 
-/** A packet as a frame, unless it carries no media (Mediabunny's metadata-only packets). */
 function frameOf(packet: EncodedPacket): EncodedFrame | undefined {
   if (packet.isMetadataOnly) return undefined;
   return {
@@ -57,7 +54,6 @@ function frameOf(packet: EncodedPacket): EncodedFrame | undefined {
   };
 }
 
-/** A muxer that keeps nothing: fragmented, so each fragment is written to nowhere and let go. */
 function discardingOutput(): Output {
   return new Output({
     format: new Mp4OutputFormat({ fastStart: 'fragmented', minimumFragmentDuration: 0.5 }),
@@ -65,10 +61,8 @@ function discardingOutput(): Output {
   });
 }
 
-/** Each size's scratch canvas, kept for as long as the page: a ladder uses a handful of sizes, over and over. */
 const scratch = new Map<string, OffscreenCanvasRenderingContext2D>();
 
-/** The scratch canvas for `width`×`height`, made the first time. */
 function scratchCanvas(width: number, height: number): OffscreenCanvasRenderingContext2D {
   const key = `${width}x${height}`;
   const known = scratch.get(key);
@@ -121,13 +115,11 @@ function downscale(sample: VideoSample, description: VideoSampleTransformationDe
 
 registerVideoSampleTransformer(downscale);
 
-/** How a video encoder is to run: its rendition, and what the governor says to encode it at now. */
 export interface VideoEncoderSettings {
   rendition: ResolvedVideo;
   target: Target;
 }
 
-/** A size scaled by `scale`, in even numbers, as every encoder takes. */
 function scaledSize(width: number, height: number, scale: number): Resize {
   const even = (value: number) => Math.max(2, 2 * Math.round((value * scale) / 2));
   return { width: even(width), height: even(height) };
@@ -181,8 +173,6 @@ export async function startVideoEncoder(
       if (frame !== undefined) outputs.frame(frame);
     }
   };
-  // Resized, every frame is fitted to the rung (a phone turned on its side is letterboxed until the next restart);
-  // at the capture's own size, a change of shape is fitted the same way, without a transform otherwise.
   if (resized) config.transform = { ...size, fit: 'contain' };
   else config.sizeChangeBehavior = 'contain';
   const slower = (captured.frameRate ?? target.frameRate) > target.frameRate + 0.5;
@@ -226,7 +216,6 @@ export async function startAudioEncoder(
   return { stop: () => output.cancel() };
 }
 
-/** What a source's error promise rejected with, as an error: a DOMException or Error, else its text. */
 function asError(error: Error | string): Error {
   return error instanceof Error ? error : new Error(error);
 }

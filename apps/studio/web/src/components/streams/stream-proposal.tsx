@@ -11,15 +11,6 @@ import { layoutTopology, type NodeStatus } from '@/components/streams/topology';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { streamProposalQueryOptions, type StreamAsk } from '@/queries/plan';
 
-// What a stream will be made with, before it is made, as the API proposes it (`organisations.plan.propose`): the same
-// answer making it acts on, so nothing here decides what feeds a delivery or who sends it. Each part reads the one
-// proposal from the cache.
-//
-//   <StreamProposalDiagram ask={ask} … />   the deliveries, drawn as the stream's page will draw them
-//   <StreamProposalSummary ask={ask} … />   each in words: who sends it and from what, or why it could not run
-//   <StreamProposalSubmit ask={ask} … />    the form's button, off while making the stream would be refused
-//   <ProposedLegNote ask={ask} gatewayId />  one delivery's part of that, beside the gateway that chooses it
-
 export interface StreamProposalDiagramProps {
   ask: StreamAsk;
   devices: Device[];
@@ -27,7 +18,6 @@ export interface StreamProposalDiagramProps {
   networks: Network[];
 }
 
-/** The proposal drawn as the stream's page will draw it, each proposed delivery standing in by its gateway's ID. */
 export const StreamProposalDiagram: FC<StreamProposalDiagramProps> = ({ ask, devices, gateways, networks }) => {
   const organisationId = useOrganisationId();
   const proposalQuery = useSuspenseQuery(streamProposalQueryOptions(organisationId, ask));
@@ -48,7 +38,6 @@ export const StreamProposalDiagram: FC<StreamProposalDiagramProps> = ({ ask, dev
       </p>
     );
   }
-  // Nothing has reported about a stream that doesn't exist yet.
   const statuses = new Map<string, NodeStatus>(topology.nodes.map(node => [node.id, 'unknown']));
   return (
     <div className="rounded-xl border border-border p-5">
@@ -62,7 +51,6 @@ export interface StreamProposalSummaryProps {
   names: PlanNames;
 }
 
-/** Each delivery to be made, in words: its gateway, then what the plan says of it. */
 export const StreamProposalSummary: FC<StreamProposalSummaryProps> = ({ ask, names }) => {
   const organisationId = useOrganisationId();
   const proposalQuery = useSuspenseQuery(streamProposalQueryOptions(organisationId, ask));
@@ -86,7 +74,6 @@ export interface StreamProposalSubmitProps {
   children: ReactNode;
 }
 
-/** The form's submit button: off while the plan says making the stream as asked would be refused. */
 export const StreamProposalSubmit: FC<StreamProposalSubmitProps> = ({ ask, loading, children }) => {
   const organisationId = useOrganisationId();
   const proposalQuery = useSuspenseQuery(streamProposalQueryOptions(organisationId, ask));

@@ -46,7 +46,6 @@ export async function setConsumer(namespace: string, token: string, by: string) 
     .select({ namespace: consumers.namespace })
     .from(consumers)
     .where(eq(consumers.tokenDigest, digest));
-  // Two consumers can never share a token: it would decide which namespace an exchange is for.
   if (owner !== undefined) throw new GatekeeperError('conflict', { cause: `The token is ${owner.namespace}'s` });
   const [row] = await db
     .insert(consumers)

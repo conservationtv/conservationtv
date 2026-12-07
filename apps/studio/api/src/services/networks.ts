@@ -4,9 +4,6 @@ import { useDB } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
 import { unchanged } from '../topology/transaction.ts';
 
-// An organisation's managed networks, and which of the agents on each is active. Writes the principal may not make
-// reach no rows rather than fail, so each write checks what it left behind.
-
 export interface NewNetwork {
   name: string;
 }
@@ -26,7 +23,6 @@ export function listNetworks(organisationId: string) {
   });
 }
 
-/** The network, with its active agent, if it is visible. */
 export function getNetwork(organisationId: string, networkId: string) {
   const db = useDB();
   return db.query.networks.findFirst({

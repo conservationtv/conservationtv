@@ -3,10 +3,6 @@ import type { GatewayCreateParams, GatewayUpdateParams } from '@conservationtv/s
 
 import { api } from '@/lib/api';
 
-// Gateways are where a stream is delivered: conservation.tv itself, which every organisation has, the MediaMTX servers
-// an organisation's agents run on its own networks, and hosted IRLrelays relays (apps/studio/api/src/routes/gateways.ts).
-
-/** The built-in gateways, then the organisation's own. */
 export const gatewayListQueryOptions = (organisationId: string) =>
   queryOptions({
     queryKey: ['gateways', organisationId, 'list'] as const,
@@ -28,7 +24,6 @@ export const gatewayEndpointListQueryOptions = (organisationId: string, gatewayI
     }
   });
 
-/** Add a gateway of the organisation's own. Administrators only. */
 export function useCreateGateway(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -41,7 +36,6 @@ export function useCreateGateway(organisationId: string) {
   });
 }
 
-/** Rename a gateway, move it to another network, or replace its settings or credentials. */
 export function useUpdateGateway(organisationId: string) {
   const client = useQueryClient();
   return useMutation({

@@ -38,12 +38,10 @@ export const AcmeAccountKeySchema = z.strictObject({
 export type AcmeAccountKey = z.output<typeof AcmeAccountKeySchema>;
 
 export interface AcmeAuthority {
-  /** The directory URL, such as Let's Encrypt's `https://acme-v02.api.letsencrypt.org/directory`. */
   directory: string;
   accountKey: AcmeAccountKey;
 }
 
-/** How often the authority is asked whether it has validated or issued, and how many times before giving up. */
 const POLL_INTERVAL_MS = 2_000;
 const POLL_ATTEMPTS = 45;
 
@@ -76,7 +74,6 @@ type Order = z.output<typeof OrderSchema>;
 const ProblemSchema = z.object({ type: z.string().optional(), detail: z.string().optional() });
 type Problem = z.output<typeof ProblemSchema>;
 
-/** Registering the account: the authority's terms are agreed to. */
 interface NewAccount {
   termsOfServiceAgreed: true;
 }
@@ -92,7 +89,6 @@ interface NewOrder {
   identifiers: DnsIdentifier[];
 }
 
-/** Finalizing the order with the request for the certificate, as base64url DER. */
 interface Finalization {
   csr: string;
 }
@@ -108,7 +104,6 @@ const refused = (what: string, detail: string) =>
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-/** Why an authorization was not validated: its DNS-01 challenge's own error when it gives one, else its status. */
 const challengeFailure = (authorization: Authorization) => {
   const failed: Challenge | undefined = authorization.challenges.find(candidate => candidate.type === 'dns-01');
   return failed?.error?.detail ?? `authorization ${authorization.status}`;
@@ -127,7 +122,6 @@ export async function generateCertificateKey() {
   return { keys, privateKeyPem: pem('PRIVATE KEY', pkcs8) };
 }
 
-/** The key pair a PKCS#8 PEM holds, to request a certificate for it again. */
 async function importCertificateKey(privateKeyPem: string): Promise<CryptoKeyPair> {
   const algorithm = { name: 'ECDSA', namedCurve: 'P-256' };
   const privateKey = await crypto.subtle.importKey('pkcs8', der(privateKeyPem), algorithm, true, ['sign']);
@@ -147,7 +141,6 @@ function pem(label: string, der: ArrayBuffer) {
   return `-----BEGIN ${label}-----\n${lines.join('\n')}\n-----END ${label}-----\n`;
 }
 
-/** The DER a PEM block holds. */
 function der(pemBlock: string): Uint8Array<ArrayBuffer> {
   return new Uint8Array(Buffer.from(pemBlock.replace(/-----[A-Z ]+-----|\s/gu, ''), 'base64'));
 }
@@ -212,13 +205,11 @@ export async function certificateRequest(hostname: string, keys: CryptoKeyPair):
   return AsnConvert.serialize(request);
 }
 
-/** Why the authority refused a request: the problem type it named, if any, and the failure to throw for it. */
 interface Refusal {
   type: string | undefined;
   error: ApiFailure;
 }
 
-/** One session with the authority: its directory, the account's key, and the nonce it last gave. */
 class AcmeSession {
   private nonce: string | undefined = undefined;
   private kid: string | undefined = undefined;
@@ -304,7 +295,6 @@ class AcmeSession {
     return schema.parse(await response.json());
   }
 
-  /** Asks until `done` says so, or the attempts run out. */
   private async poll<Schema extends z.ZodType>(
     url: string,
     schema: Schema,
@@ -343,7 +333,6 @@ class AcmeSession {
     }
   }
 
-  /** Finalizes the order with a request for `hostname` and `keys`, and waits for the certificate: its URL. */
   private async finalize(order: Order, orderUrl: string, hostname: string, keys: CryptoKeyPair): Promise<string> {
     const csr = await certificateRequest(hostname, keys);
     await this.post(order.finalize, { csr: base64url(csr) });

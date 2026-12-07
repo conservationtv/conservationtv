@@ -21,7 +21,6 @@ import {
 // window's blur listener as effects of its own. All that is here is the part that makes the store, and the part that
 // starts and stops its loop. If this browser vanishes mid-move, the camera's agent stops it by its own timeout.
 
-/** What the loop looks at of the camera as it turns: whether another device holds it, and where its zoom is. */
 function cameraSightOf(camera: CameraStore): DriveCamera {
   const state = camera.getSnapshot().context;
   const position = positionOf(state);
@@ -40,7 +39,6 @@ export interface CameraDrivingProps {
 export const CameraDriving: FC<CameraDrivingProps> = ({ children }) => {
   const control = useCameraControlSession();
   const camera = useCameraStore();
-  // The session's `run` sends through the grant as it is when it is called, so a renewed one needs nothing here.
   const run = control.run;
   const [store] = useState(() => createDriveStore({ send: run, camera: () => cameraSightOf(camera) }));
   return (
@@ -53,10 +51,6 @@ export const CameraDriving: FC<CameraDrivingProps> = ({ children }) => {
   );
 };
 
-/**
- * Starts the loop once the camera's agent has said what the camera can do, and stops it, a camera mid-move with it,
- * when taken away or when that changes. Shows nothing.
- */
 const DriveLoop: FC = () => {
   const capabilities = useCameraCapabilities();
   const store = useDriveStore();

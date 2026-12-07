@@ -10,10 +10,6 @@ import { sessionQueryOptions } from '@/queries/session';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Sign in · conservation.tv studio' }];
 
-/**
- * Already signed in: go straight on. Signing in refreshes the session query; once it holds a session, continue to the
- * requested page.
- */
 const SignInRoute: FC = () => {
   const [params] = useSearchParams();
   const { data: session } = useSuspenseQuery(sessionQueryOptions());

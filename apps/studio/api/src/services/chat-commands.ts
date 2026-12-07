@@ -9,13 +9,6 @@ import { ApiFailure } from '../errors.ts';
 import { unchanged } from '../topology/transaction.ts';
 import { organisationScope } from './organisations.ts';
 
-// An organisation's chat commands (src/db/schemas/chat-commands.ts), in the principal's request session: members read
-// them, administrators manage them: its own, and how it has the standard ones (`@conservationtv/chat`). What an
-// output's agent listens for, and what happens when a command is used, is read by trusted code, since a device
-// principal reads none of the topology: only after this API has checked the device is the agent of an output that goes
-// out to the channel (src/routes/chat-commands.ts).
-
-/** What is listed of a command. */
 const listed = {
   id: chatCommands.id,
   name: chatCommands.name,
@@ -95,7 +88,6 @@ export async function deleteChatCommand(organisationId: string, commandId: strin
   if (deleted.length === 0) throw await unchanged(chatCommands.id, commandId);
 }
 
-/** The commands an agent listens for: the organisation's enabled ones, by word. Trusted code. */
 export function selectListenedCommands(organisationId: string) {
   const db = useDB({ trusted: true });
   return db
@@ -110,10 +102,6 @@ export function selectListenedCommands(organisationId: string) {
     .orderBy(chatCommands.id);
 }
 
-/**
- * The command as it is used: what it does, for whom, and when it last ran and how long it rests after, if it is there
- * and enabled. Trusted code.
- */
 export async function selectUsedCommand(organisationId: string, commandId: string) {
   const db = useDB({ trusted: true });
   const [row] = await db
@@ -135,9 +123,6 @@ export async function selectUsedCommand(organisationId: string, commandId: strin
   return row;
 }
 
-/**
- * The organisation's own command used by this word, as `selectUsedCommand` reads it, if it is enabled. Trusted code.
- */
 export async function selectUsedCommandByName(organisationId: string, name: string) {
   const db = useDB({ trusted: true });
   const [row] = await db
@@ -224,7 +209,6 @@ export async function selectNamedCameras(organisationId: string) {
   return rows.map(({ device, ...camera }) => ({ ...camera, name: device?.name ?? '' }));
 }
 
-/** What is set of a standard command: whether it is on, who may use it, and how long it rests. */
 export interface StandardSetting {
   enabled: boolean;
   audience: ChatAudience;
@@ -236,10 +220,8 @@ interface StoredSetting extends StandardSetting {
   updatedAt: Date;
 }
 
-/** A command of the catalogue's. */
 type CatalogueCommand = (typeof STANDARD_COMMANDS)[number];
 
-/** A standard command as the organisation has it: the catalogue's, with what it has set over it. */
 function asSet(command: CatalogueCommand, setting: StoredSetting | undefined) {
   return {
     name: command.name,
@@ -251,7 +233,6 @@ function asSet(command: CatalogueCommand, setting: StoredSetting | undefined) {
     enabled: setting?.enabled ?? true,
     audience: setting?.audience ?? command.audience,
     cooldownSeconds: setting?.cooldownSeconds ?? command.cooldownSeconds,
-    /** When the organisation last changed it; null while it is as the catalogue has it. */
     changedAt: setting?.updatedAt ?? null
   };
 }
@@ -265,7 +246,6 @@ const SETTING = {
   updatedAt: chatCommandSettings.updatedAt
 };
 
-/** The standard commands, as the organisation has them, in the catalogue's order. */
 async function standardCommandsFor(organisationId: string, trusted: boolean) {
   const db = useDB({ trusted });
   const rows = await db
@@ -392,7 +372,6 @@ export async function claimStandardTurn(
   return claim;
 }
 
-/** Give a standard command's turn on its target back, as `giveBackChatCommand` does. Trusted code. */
 export async function giveBackStandardTurn(organisationId: string, turn: StandardTurn, claim: Claim) {
   const db = useDB({ trusted: true });
   const given = await db

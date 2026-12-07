@@ -3,12 +3,6 @@ import { createNetwork } from './networks.ts';
 import { createOutput } from './outputs.ts';
 import { createShow } from './shows.ts';
 
-// What an organisation starts with, so its first camera is on air without anyone setting up what almost every
-// organisation has one of: a network, with the gateway its agent serves streams from there; and a broadcast, which is
-// a show and the output that follows it. All are ordinary rows, renamed or removed like any other. More networks, and
-// more shows and outputs, are for the few organisations that need them.
-
-/** What a network's gateway on site is made as: the kind an agent runs, with its servers where the agent says. */
 const SITE_GATEWAY = { name: 'On-site gateway', kind: 'mediamtx', settings: { urls: {} } };
 
 /**

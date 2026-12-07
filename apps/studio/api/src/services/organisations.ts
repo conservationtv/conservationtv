@@ -24,7 +24,6 @@ export interface OrganisationChanges {
 }
 
 export interface NewMember {
-  /** The member's name in the organisation's directory. */
   displayName: string;
 }
 
@@ -218,7 +217,6 @@ export async function addMember(organisationId: string, userId: string, payload:
   return membership;
 }
 
-/** Change how the organisation's members see the user: their own profile, if it is visible. */
 export async function updateProfile(organisationId: string, userId: string, changes: ProfileChanges) {
   const db = useDB();
   const [row] = await db

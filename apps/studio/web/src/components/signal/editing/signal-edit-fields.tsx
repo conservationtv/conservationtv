@@ -38,9 +38,6 @@ import { cn } from '@conservationtv/ui/lib/utils';
 import { useSignalSystem } from '@/components/signal/signal-context';
 import { SignalHealthDot } from '@/components/signal/signal-node';
 
-// What goes in the signal's forms: the fields for each kind of thing, and the small pieces they share. Made-up values;
-// nothing saves.
-
 export interface ChoiceProps {
   icon: ReactNode;
   title: string;
@@ -50,7 +47,6 @@ export interface ChoiceProps {
   children?: ReactNode;
 }
 
-/** A big, plain choice: what kind of source to add. */
 export const Choice: FC<ChoiceProps> = ({ icon, title, description, onClick, children }) => {
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
@@ -75,7 +71,6 @@ interface AddRowProps {
   children: ReactNode;
 }
 
-/** A quiet "add" inside a list. */
 const AddRow: FC<AddRowProps> = ({ children }) => {
   return (
     <button
@@ -92,7 +87,6 @@ export interface ConnectingProps {
   children: ReactNode;
 }
 
-/** Something being waited for. */
 export const Connecting: FC<ConnectingProps> = ({ children }) => {
   return (
     <span className="flex items-center gap-1 text-custom-11 text-muted-foreground">
@@ -104,7 +98,6 @@ export const Connecting: FC<ConnectingProps> = ({ children }) => {
 
 interface FeedChecksProps {
   prefix: string;
-  /** The broadcasts it feeds. */
   feeds: string[];
 }
 
@@ -128,7 +121,6 @@ export interface NewCameraFieldsProps {
   prefix: string;
 }
 
-/** A found camera's details: its name, its credentials, the broadcasts it feeds. */
 export const NewCameraFields: FC<NewCameraFieldsProps> = ({ prefix }) => {
   const system = useSignalSystem();
   return (
@@ -147,7 +139,6 @@ export const NewCameraFields: FC<NewCameraFieldsProps> = ({ prefix }) => {
           <Input id={`${prefix}-password`} type="password" defaultValue="hunter22" />
         </Field>
       </div>
-      {/* A new camera feeds the first broadcast until told otherwise. */}
       <FeedChecks prefix={prefix} feeds={system.broadcasts.slice(0, 1).map(broadcast => broadcast.id)} />
     </FieldGroup>
   );
@@ -158,7 +149,6 @@ export interface InstallCommandProps {
   className?: string;
 }
 
-/** The one command that installs a new network's agent. */
 export const InstallCommand: FC<InstallCommandProps> = ({ where, className }) => {
   return (
     <div className={cn('flex flex-col gap-2 border-t border-border pt-2 text-custom-12 whitespace-normal', className)}>
@@ -218,7 +208,6 @@ export interface IngestKeysProps {
   prefix: string;
 }
 
-/** An ingest's address and key, to paste into OBS or a phone. */
 export const IngestKeys: FC<IngestKeysProps> = ({ prefix }) => {
   return (
     <FieldGroup className="gap-3">
@@ -238,7 +227,6 @@ export interface NetworkFieldsProps {
   prefix: string;
 }
 
-/** A network's agents: one active, any others on standby. */
 export const NetworkFields: FC<NetworkFieldsProps> = ({ prefix }) => {
   return (
     <FieldGroup className="gap-4">
@@ -269,7 +257,6 @@ export interface ReplaceDeviceProps {
   device: string;
 }
 
-/** The device behind a camera, and a way to swap it for another. */
 export const ReplaceDevice: FC<ReplaceDeviceProps> = ({ device }) => {
   return (
     <span className="flex items-center gap-1.5">
@@ -289,7 +276,6 @@ export interface CameraFieldsProps {
   feeds: string[];
 }
 
-/** A camera's name, feeds and network. */
 export const CameraFields: FC<CameraFieldsProps> = ({ prefix, name, network, feeds }) => {
   const system = useSignalSystem();
   return (
@@ -320,7 +306,6 @@ export interface BroadcastFieldsProps {
   recording: boolean;
 }
 
-/** A broadcast's name, frame, renderer and recording. */
 export const BroadcastFields: FC<BroadcastFieldsProps> = ({ prefix, name, portrait, recording }) => {
   return (
     <FieldGroup className="gap-4">
@@ -366,7 +351,6 @@ const PLATFORMS = [
   { id: 'rtmp', name: 'Other (RTMP)', icon: <LinkIcon /> }
 ];
 
-/** A new channel: its platform, then a sign-in or a pasted stream key. */
 export const ChannelFields: FC = () => {
   return (
     <FieldGroup className="gap-4">

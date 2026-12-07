@@ -3,23 +3,12 @@ import { customType } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import { useEnvironment } from '../env/env.ts';
 
-// Fields encrypted at rest, application-side, so the database and its backups only ever hold ciphertext. Each column
-// seals under a subkey of the field key derived for its purpose. Equality lookups go through a blind index: a keyed
-// hash stored beside the column, under its own subkey.
-//
-// There is one field key and no rotation yet, since nothing re-seals existing rows. Every sealed value starts with a
-// key version byte, always 1 for now, so that rotation can be added without rewriting what is already stored.
-
 const ALGORITHM = 'aes-256-gcm';
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 const HEADER_BYTES = 1 + IV_BYTES + TAG_BYTES;
 const KEY_VERSION = 1;
 
-/**
- * A subkey per purpose, so a ciphertext or index from one column is useless in another: HKDF-SHA256 with the label as
- * its info. The field key is already uniformly random, so the salt is empty.
- */
 const derive = (label: string) => {
   const environment = useEnvironment();
   return Buffer.from(hkdfSync('sha256', environment.variables.FIELD_KEY, new Uint8Array(), label, 32));
@@ -32,7 +21,6 @@ const derive = (label: string) => {
  */
 export const signingKey = (purpose: string) => new Uint8Array(derive(`sign:${purpose}`));
 
-/** `version ‖ iv ‖ tag ‖ ciphertext`. */
 const seal = (purpose: string, plaintext: Uint8Array) => {
   const key = derive(`encrypt:${purpose}`);
   const iv = randomBytes(IV_BYTES);
@@ -53,7 +41,6 @@ const open = (purpose: string, sealed: Uint8Array) => {
 /** Any codec from plaintext bytes to a value; the column's type is the codec's output. */
 export type FieldCodec<T> = z.ZodType<T, Uint8Array>;
 
-/** An encrypted column's values: `T` in the application, sealed bytes in the driver. */
 interface EncryptedColumn<T> {
   data: T;
   driverData: Uint8Array;

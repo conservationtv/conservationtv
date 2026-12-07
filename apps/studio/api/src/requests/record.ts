@@ -7,11 +7,6 @@ import type { ApiFailureCode } from '../errors.ts';
 import type { RequestPrincipal } from '../middleware/principal.ts';
 import type { DeviceKind } from '../topology/device-kinds.ts';
 
-// What a request did, gathered once, as it runs, by the pieces that already know each part: the router names the
-// operation (`recordOperation`), the principal and device middleware the actor, the error handler the failure, and
-// trusted transactions the grants they committed. Nothing else needs to report into it. Whatever is told about requests
-// afterwards (an audit entry, a trace) reads it from here rather than asking each handler.
-
 /** Who made the request. */
 export interface RequestActor {
   principal: RequestPrincipal;
@@ -21,13 +16,10 @@ export interface RequestActor {
   deviceKind?: DeviceKind;
 }
 
-/** The operation the request was routed to. */
 export interface RecordedOperation {
   id: string;
-  /** Absent for a versionless operation. */
   version?: number;
   method: string;
-  /** The route, with its parameter names: `/organisations/:id/devices/:deviceId`. */
   path: string;
   /** The path parameters, decoded. */
   params: Record<string, string>;
@@ -59,7 +51,6 @@ export interface RequestRecord {
   accessChanges: AccessChange[];
   /** The response status, once the request has been handled. */
   status?: number;
-  /** The failure the request ended in, as the error handler rendered it. */
   failure?: RequestFailureCode;
   /** Absent where the edge gives no position (local development, or an address it cannot place). */
   location?: CallerLocation;
@@ -75,7 +66,6 @@ type EdgeLocation = z.output<typeof EdgeLocationSchema>;
 const [withRequestRecord, useRequestRecord] = createStore<RequestRecord>('requestRecord');
 export { useRequestRecord };
 
-/** The request's record, or undefined outside a request (a Durable Object, or work the response did not wait for). */
 function currentRecord(): RequestRecord | undefined {
   try {
     return useRequestRecord();
@@ -84,10 +74,8 @@ function currentRecord(): RequestRecord | undefined {
   }
 }
 
-/** An organisation route's own: `/organisations/:id` and everything under it. */
 const ORGANISATION_PATH = /^\/organisations\/:id(\/|$)/;
 
-/** The operation the router selected (`aroundOperation`, src/app.ts), and its organisation if its path names one. */
 export function recordOperation({ operation, params }: SelectedOperation) {
   const record = currentRecord();
   if (!record) return;
@@ -134,7 +122,6 @@ export function recordDeviceOrganisation(organisationId: string) {
   record.organisationId = organisationId;
 }
 
-/** The failure the request ended in: told by the error handler (src/middleware/errors.ts), which renders every one. */
 export function recordFailure(failure: RequestFailureCode) {
   const record = currentRecord();
   if (!record) return;

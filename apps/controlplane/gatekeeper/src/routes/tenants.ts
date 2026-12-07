@@ -23,10 +23,6 @@ import {
   versionMismatch
 } from './openapi.ts';
 
-// What a consumer can read and set of its own tenants: the organisations beneath its namespace. Each operation is
-// limited to the namespace of the consumer token presented. Live traffic meters are the relays' `.stats` broadcasts,
-// which a stats capability reads; these are the records gatekeeper keeps and enforces.
-
 const responses = (description: string) => ({
   200: { description },
   400: invalidRequest,

@@ -6,16 +6,11 @@ import { activeProfile, identityOf, readCredentials, requireProfile } from '../c
 import { connectAgent, type ConnectOptions } from '../iroh.js';
 import { useScope } from '../scope.js';
 
-/** The identity an agent command calls as, and how it reaches the agent. */
 interface Caller {
   identity: DeviceIdentity;
   options: ConnectOptions;
 }
 
-/**
- * Who to call as, and how to reach the agent: as the profile's device, on its studio's relay. A direct agent doesn't
- * check with the studio, so without a profile it is called as a new identity for this command alone.
- */
 async function caller(direct: boolean): Promise<Caller> {
   const credentials = readCredentials();
   if (!direct) {

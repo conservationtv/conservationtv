@@ -11,18 +11,10 @@ import {
 } from '../guide.ts';
 import type { Checkout } from './checkout.ts';
 
-// An agent's notes on a guide, made only when asked for (`pnpm signoff guide --notes`): the guide itself never needs
-// them. Each page is briefed on its own: what the pull request says of itself, the page's stages and what the guide
-// worked out about them, and its hand-written diffs. The agent answers with a few sentences on the page, a line on
-// each stage, and notes on whichever things are worth one, keyed by what the guide already lists; a note on anything
-// else is dropped, so a note can only ever sit beside something the guide found for itself.
-
 /** The command a brief is piped to, which prints its answer as JSON: Claude Code, without tools, unless told otherwise. */
 const AGENT = process.env.GUIDE_AGENT ?? 'claude';
-/** How many of a file's diff lines a brief carries, and how many a whole page's may add up to. */
 const FILE_LINES = 500;
 const PAGE_LINES = 6000;
-/** How many pages are briefed at once. */
 const AT_ONCE = 3;
 
 /** What the pull request says of itself, for the agent to read the change in the light of. */
@@ -31,7 +23,6 @@ export interface About {
   body: string;
 }
 
-/** The things of a stage a note may be written on, each by its key and with what the guide says of it. */
 function itemsOf(stage: Stage): [key: string, about: string][] {
   const files = stage.files
     .filter(file => !file.folded)
@@ -60,12 +51,10 @@ function itemsOf(stage: Stage): [key: string, about: string][] {
   return files;
 }
 
-/** Every key a page's notes may use. */
 function keysOf(page: GuidePage): Set<string> {
   return new Set(page.stages.flatMap(stage => itemsOf(stage).map(([key]) => key)));
 }
 
-/** A file's diff for a brief: cut short when long, and said to be. */
 function patchOf(checkout: Checkout, file: GuideFile, room: number): string {
   const lines = (checkout.patch(file.path) ?? '').split('\n');
   const kept = lines.slice(0, Math.min(FILE_LINES, room));
@@ -84,7 +73,6 @@ Rules: British spelling. Plain statements, no praise, no hedging, no restating t
 
 Answer with one JSON object: {"summary": string, "stages": {"<stage id>": string}, "items": {"<key>": {"says": string, "checks": string[]}}}.`;
 
-/** One page's brief: the instructions, what the pull request says of itself, then each stage with its items and diffs. */
 export function briefOf(checkout: Checkout, page: GuidePage, about: About): string {
   let room = PAGE_LINES;
   const stages = page.stages.map(stage => {
@@ -108,10 +96,6 @@ export function briefOf(checkout: Checkout, page: GuidePage, about: About): stri
   ].join('\n\n');
 }
 
-/**
- * A page's notes as an agent may write them: a part left out is taken as empty rather than failing the page, and what
- * is empty is dropped afterwards.
- */
 const WrittenSchema = z.object({
   summary: z.string().catch(''),
   stages: z.record(z.string(), z.string()).catch({}),
@@ -123,13 +107,11 @@ type Written = z.output<typeof WrittenSchema>;
 const AnswerSchema = z.object({ result: z.string().optional(), structured_output: z.json().optional() });
 type Answer = z.output<typeof AnswerSchema>;
 
-/** The JSON object in a text that may have prose or a code fence around it. */
 function objectIn(text: string): string {
   const [from, to] = [text.indexOf('{'), text.lastIndexOf('}')];
   return from >= 0 && to > from ? text.slice(from, to + 1) : text;
 }
 
-/** Pipes a brief to the agent and reads what it prints as a page's notes. */
 function ask(brief: string): Promise<PageNotes> {
   const args = AGENT === 'claude' ? ['-p', '--output-format', 'json', '--tools', '', '--no-session-persistence'] : [];
   return new Promise((resolve, reject) => {
@@ -156,7 +138,6 @@ function ask(brief: string): Promise<PageNotes> {
   });
 }
 
-/** A page's notes with only what the page has: a stage it shows, an item the guide lists. */
 function kept(page: GuidePage, notes: PageNotes): PageNotes {
   const stages = new Set(page.stages.map(stage => stage.id));
   const keys = keysOf(page);
@@ -175,7 +156,6 @@ export interface NotesOutcome {
   failures: string[];
 }
 
-/** Notes on every page of a guide, a few pages at a time. A page the agent fails on is left without notes. */
 export async function notesFor(checkout: Checkout, guide: GuideReport, about: About): Promise<NotesOutcome> {
   const pages: Record<string, PageNotes> = {};
   const failures: string[] = [];

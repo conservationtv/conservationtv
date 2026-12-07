@@ -51,11 +51,6 @@ export type GatewayParams = z.output<typeof GatewayParamsSchema>;
 
 const GatewayNameSchema = z.string().trim().min(1).max(120).describe('The gateway name.');
 export type GatewayName = z.output<typeof GatewayNameSchema>;
-/**
- * A kind of gateway made from settings (`origin: manual`), such as `mediamtx`. Responses carry any kind as a string,
- * with its `origin` beside it; a kind made by its own connection flow has operations of its own
- * (`organisations.gateways.<kind>.*`).
- */
 const GatewayKindSchema = z
   .enum(MANUAL_GATEWAY_KIND_IDS)
   .describe(
@@ -69,9 +64,6 @@ const GatewayCredentialsSchema = SettingsSchema.nullable().describe(
   "Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's addresses in a pair by protocol, as a relay is read by the protocol it is published by: `srt` (`publish` as `srt` and `srtla` URLs, at least one, and the OBS playback URL it is `read` at) and `rtmp` (`publish` as `server` and `streamKey`, and the OBS playback URL it is `read` at), at least one pair, and its private NOALBS `stats` URL; which pair it is used by is its settings' `protocol`; a `cloudflare/moq` relay's two connection tokens, as Cloudflare issues them: `publish`, which publishes and subscribes, and `subscribe`, which only subscribes. Null for none, as a `mediamtx` gateway has."
 );
 
-// An organisation's gateways, in the principal's request session: members read them, administrators manage them. A
-// gateway's network must belong to the same organisation, which the database's composite foreign key enforces. The
-// built-in gateways (src/gateways/index.ts) are listed and read beside them, but never changed.
 const STATS_CONNECT_DESCRIPTION =
   "Where to read what the gateway's relays carry of the organisation's broadcasts, with the short-lived, read-only credential that admits the caller there: dial `relay` at `path`, presenting `token` as the URL's `jwt` query parameter. Each relay node announces a broadcast beneath it, `node/<node>`, whose `subscriber.json` track holds what the node received and `publisher.json` what it sent, each a JSON object of cumulative counters (`bytes`, `frames`, `broadcasts_started`, `broadcasts_ended`, …) by broadcast path. Ask again before `expiresAt`. Only built-in MoQ relays publish stats. Members read, signed in, and the organisation's devices with an RFC 9421 HTTP Message Signature by their own identity.";
 
@@ -99,7 +91,6 @@ export default new Hono()
       const { id } = c.req.valid('param');
       const filter = c.req.valid('query');
       const rows = await transaction(() => listGateways(id, filter));
-      // No built-in gateway is on a network.
       const builtin = filter.networkId === undefined ? builtinGateways : [];
       c.header('Cache-Control', 'no-store');
       return c.json({ gateways: [...builtin, ...rows] }, 200);
@@ -128,7 +119,6 @@ export default new Hono()
       const { id } = c.req.valid('param');
       const filter = c.req.valid('query');
       const rows = await transaction(() => listGateways(id, filter));
-      // No built-in gateway is on a network.
       const builtin = filter.networkId === undefined ? builtinGateways : [];
       c.header('Cache-Control', 'no-store');
       return c.json({ gateways: [...builtin, ...rows].map(withOrigin) }, 200);

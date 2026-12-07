@@ -5,7 +5,6 @@ import { EmailAssets } from './components/assets.tsx';
 
 export interface RenderedEmail {
   html: string;
-  /** The same message as plain text, for the multipart alternative. */
   text: string;
 }
 

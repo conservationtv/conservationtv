@@ -61,22 +61,12 @@ import {
   type SubgroupView
 } from '@/components/signal/signal-topology';
 
-// The signal as a map, for a screen wide enough: channels, broadcasts and sources in three columns, the gateways as
-// rails between the last two, and the links drawn behind. Its columns are parts a page composes inside
-// <SignalMapLayout>, each with a foot that holds whatever the page puts in it (a way to add to it, say); <SignalMapView>
-// is them composed with nothing more. What its things do is the page's (useSignalThing).
-
-/**
- * The three columns share the map's width equally, between a floor (below it the map scrolls sideways) and a ceiling
- * (past it the map stops growing and keeps to the left); the gaps and rails between them stay as they are.
- */
 const COLUMN = 'min-w-46 max-w-96 flex-1 basis-0';
 
 interface ChannelProps {
   channel: SignalChannel;
 }
 
-/** The line under a channel's handle: what's wrong with it, or how many are watching. */
 const ChannelNote: FC<ChannelProps> = ({ channel }) => {
   const trouble = channelTrouble(channel);
   if (trouble === null && channel.viewers === undefined) return null;
@@ -122,10 +112,6 @@ interface BroadcastProps {
   broadcast: SignalBroadcast;
 }
 
-/**
- * A broadcast's frame and name, then anything wrong with it, and whether it's recording. Links meet the card level
- * with its frame (`data-signal-port`), however tall the card.
- */
 const BroadcastSummary: FC<BroadcastProps> = ({ broadcast }) => {
   const trouble = broadcastTrouble(broadcast);
   return (
@@ -144,11 +130,6 @@ const BroadcastSummary: FC<BroadcastProps> = ({ broadcast }) => {
   );
 };
 
-/**
- * A broadcast as a card. With a page's parts in it (SignalBroadcastLayer), its header (its frame and name) is the
- * broadcast, as pressed and hovered (a hover previewing its path, say), with the page's actions at its end and the
- * page's body under it, which is worked in place without either; otherwise the whole card is.
- */
 const MapBroadcast: FC<BroadcastProps> = ({ broadcast }) => {
   const thing = useSignalThing({ kind: 'broadcast', id: broadcast.id });
   const layer = useSignalBroadcastLayer();
@@ -183,11 +164,9 @@ const MapBroadcast: FC<BroadcastProps> = ({ broadcast }) => {
 
 interface SourceProps {
   source: SourceView;
-  /** What it is, to whatever's composed onto it: a camera, or an ingest. */
   kind: 'camera' | 'ingest';
 }
 
-/** A camera or an ingest, as a pill under its group's label. */
 const MapSource: FC<SourceProps> = ({ source, kind }) => {
   const thing = useSignalThing({ kind, id: source.id });
   return (
@@ -205,11 +184,9 @@ const MapSource: FC<SourceProps> = ({ source, kind }) => {
 };
 
 interface GroupJoinProps {
-  /** Something of the group's is on show while it's shut: what has stopped. */
   shown: boolean;
 }
 
-/** Where a group's members on show meet the rail: one point, at its label. */
 const GroupJoin: FC<GroupJoinProps> = ({ shown }) => {
   const group = useSignalGroup();
   if (!group.open && !shown) return null;
@@ -260,7 +237,6 @@ interface NetworkProps {
   network: SignalNetwork;
 }
 
-/** The line under a network's label: what's wrong in it, or its agent; either way it stands for the agent. */
 const MapNetworkNote: FC<NetworkProps> = ({ group, network }) => {
   const thing = useSignalThing({ kind: 'agent', id: network.agentId ?? '' });
   return (
@@ -270,10 +246,8 @@ const MapNetworkNote: FC<NetworkProps> = ({ group, network }) => {
   );
 };
 
-/** A network: one label, open or shut, so its caret can turn; its own wire runs from the label either way. */
 const MapNetwork: FC<NetworkProps> = ({ group, network }) => {
   return (
-    // Positioned, so its join sits at its label rather than at the top of the map.
     <SignalGroup id={group.id} className="relative gap-0">
       <GroupJoin shown={group.stopped.length > 0} />
       <SignalGroupTrigger
@@ -289,8 +263,6 @@ const MapNetwork: FC<NetworkProps> = ({ group, network }) => {
         </SignalGroupShut>
       </SignalGroupTrigger>
       <MapNetworkNote group={group} network={network} />
-      {/* Shut, whatever has stopped is on show anyway, straight under the label, whichever subgroup it's in: those in
-          one, here, until they open into it; the network's own stay where they are (they're kept members). */}
       <SignalGroupShutContent variant="raised">
         {group.subgroups
           .flatMap(subgroup => subgroup.stopped)
@@ -320,7 +292,6 @@ interface GroupProps {
   group: GroupView;
 }
 
-/** The ingests: no network's, so nothing to open or shut; always listed one by one. */
 const MapIngests: FC<GroupProps> = ({ group }) => {
   return (
     <SignalGroup id={group.id} open className="relative gap-0">
@@ -366,11 +337,9 @@ const Attention: FC<AttentionProps> = ({ count, children }) => {
 };
 
 export interface SignalMapLayoutProps {
-  /** Its columns and rails, in order: channels, broadcasts, gateways, sources. */
   children: ReactNode;
 }
 
-/** The map around its columns, with the links between them drawn behind. */
 export const SignalMapLayout: FC<SignalMapLayoutProps> = ({ children }) => {
   return (
     <SignalMap className="min-w-0 px-2 pt-1 pb-6">
@@ -381,11 +350,9 @@ export const SignalMapLayout: FC<SignalMapLayoutProps> = ({ children }) => {
 };
 
 export interface SignalMapColumnProps {
-  /** What goes at the column's foot, under everything in it. */
   children?: ReactNode;
 }
 
-/** The channels, those that need attention first, in a lane of their own. */
 export const SignalMapChannels: FC<SignalMapColumnProps> = ({ children }) => {
   const { system } = useSignalTopology();
   const troubled = system.channels.filter(channelTroubled);
@@ -415,7 +382,6 @@ export const SignalMapChannels: FC<SignalMapColumnProps> = ({ children }) => {
   );
 };
 
-/** The broadcasts, those that need attention first, in a lane of their own. */
 export const SignalMapBroadcasts: FC<SignalMapColumnProps> = ({ children }) => {
   const { system } = useSignalTopology();
   const troubled = system.broadcasts.filter(broadcastTroubled);
@@ -449,7 +415,6 @@ interface GatewayHeadProps {
   gateway: SignalGateway;
 }
 
-/** A gateway's rail's head: its icon, named on hover. */
 const MapGatewayHead: FC<GatewayHeadProps> = ({ gateway }) => {
   const thing = useSignalThing({ kind: 'gateway', id: gateway.id });
   return (
@@ -459,14 +424,11 @@ const MapGatewayHead: FC<GatewayHeadProps> = ({ gateway }) => {
   );
 };
 
-/** The gateways, as rails between the broadcasts and the sources. */
 export const SignalMapGateways: FC = () => {
   const { system } = useSignalTopology();
   return (
     <SignalRails>
       {system.gateways.map((gateway, index) => (
-        // The first is always there, and only fades up with the page; any other makes room for itself.
-        // Each meets its links a step lower than the one before, so those of two rails aren't drawn through each other.
         <SignalRail key={gateway.id} id={gateway.id} gather="left" step={index} permanent={index === 0}>
           <MapGatewayHead gateway={gateway} />
         </SignalRail>
@@ -475,7 +437,6 @@ export const SignalMapGateways: FC = () => {
   );
 };
 
-/** The sources, by network (and the ingests), those with something wrong first, in a lane of their own. */
 export const SignalMapSources: FC<SignalMapColumnProps> = ({ children }) => {
   const { system, groups } = useSignalTopology();
   const troubled = groups.filter(groupTroubled);
@@ -505,7 +466,6 @@ export const SignalMapSources: FC<SignalMapColumnProps> = ({ children }) => {
   );
 };
 
-/** The map with nothing more: its columns and rails as they are. */
 export const SignalMapView: FC = () => {
   return (
     <SignalMapLayout>

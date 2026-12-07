@@ -1,4 +1,3 @@
-/** A stream as far as its short code goes. */
 export interface CodedStream {
   code: string | null;
   name: string;

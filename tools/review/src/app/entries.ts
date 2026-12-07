@@ -2,16 +2,13 @@ import type { FileDiffMetadata } from '@pierre/diffs';
 import type { Category, FileStatus, ReviewFile } from '../shared/review.ts';
 import { patchDiff } from './diffs.ts';
 
-/** One diff in a topic or the list of files: a changed file, or the part of one a topic is about. */
 export interface Entry {
   id: string;
   title: string;
   previousTitle: string | null;
   status: FileStatus;
   category: Category;
-  /** What wrote it or what it is to the operation, shown beside its title. */
   tag: string | null;
-  /** Why it shows less than the whole file, or what it is. */
   note: string | null;
   additions: number;
   deletions: number;
@@ -48,7 +45,6 @@ export function fileEntry(file: ReviewFile, folded: boolean): Entry {
   };
 }
 
-/** Some of a file's hunks, as one topic shows them: commented on like the whole file, but not marked viewed. */
 export function partEntry(file: ReviewFile, patch: string, topic: string, folded: boolean): Entry {
   const diff = patchDiff({ ...file, patch });
   diff.cacheKey = `${diff.cacheKey}:${topic}`;

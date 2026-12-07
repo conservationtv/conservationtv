@@ -77,18 +77,15 @@ export type * from './types.ts';
 // After the plan, outside its transaction since it waits on the network, the gateway's hostname and certificate
 // (src/gateways/certificates.ts): pointed at the agent's preferred address, and issued or renewed when due.
 
-/** A device's configuration as planned, with its gateway's duties as the plan says them. */
 interface PlannedDevice {
   configuration: PlannedDeviceConfiguration;
   duties?: AgentDuty[];
 }
 
-/** The signing device's configuration, read by trusted code: a device principal cannot read the topology. */
 async function planDevice(device: AuthenticatedDevice): Promise<PlannedDevice> {
   if (device.kind !== 'agent') {
     throw new Error('Currently planning configuration is only supported for agents.');
   }
-  // One after the other: each is a trusted transaction, on the one admin connection.
   const { gateway, relays } = await planTopology(device);
   const { obs, show, chat } = await planOutput(device);
   const { cameras, peers } = await planReach(device, gateway?.cameras ?? []);
@@ -96,16 +93,11 @@ async function planDevice(device: AuthenticatedDevice): Promise<PlannedDevice> {
   return { configuration, duties: gateway?.duties };
 }
 
-/** The signing device's configuration as the released versions say it, each its own way. */
 export async function planConfiguration(device: AuthenticatedDevice): Promise<PlannedDeviceConfiguration> {
   const { configuration } = await planDevice(device);
   return configuration;
 }
 
-/**
- * The signing device's configuration as version 6 returns it: what the plan has it do, in the plan's words, with
- * nothing named for what it runs. The same plan as the versions before it are said from.
- */
 export async function planDuties(device: AuthenticatedDevice): Promise<DutiesConfiguration> {
   const { configuration, duties } = await planDevice(device);
   const { mediamtx, obs, ...rest } = withNegotiation(configuration);
@@ -160,12 +152,10 @@ export function withRelays(configuration: MoqDeviceConfiguration): DeliveringCon
  * watch, as they would several.
  */
 export function withPathRenditions(configuration: MoqDeviceConfiguration): ControllingConfiguration {
-  // Those agents follow the stats of the gateways they publish to, and watch nothing: `relays` is not theirs.
   const { mediamtx, relays: _relays, chat: planned, ...withoutChat } = configuration;
   const chat = planned && withoutStandard(planned);
   const rest = chat === undefined ? withoutChat : { ...withoutChat, chat };
   if (mediamtx === undefined) return rest;
-  // Those agents pull every path from somewhere: a pushed one, and whatever publishes from it, is left out.
   const pushed = new Set(mediamtx.paths.filter(path => 'push' in path.source).map(path => path.name));
   const paths = mediamtx.paths.flatMap(({ source, ...path }) =>
     'push' in source ? [] : [{ ...path, source, rendition: ONLY_RENDITION }]
@@ -219,23 +209,17 @@ function withoutSigners(obs: SignedObsConfiguration): ObsConfiguration {
   return { ...obs, previews };
 }
 
-/** The `mediamtx` runtime, with the cameras its paths and probes name. */
 interface PlannedGateway {
   configuration: PlannedMediamtxConfiguration;
   duties: AgentDuty[];
   cameras: PlannedCamera[];
 }
 
-/** Who and what the agent reaches: the cameras it controls and pulls from, and the peers it serves. */
 interface PlannedReach {
   cameras?: CamerasConfiguration;
   peers: ControllingConfiguration['peers'];
 }
 
-/**
- * The `cameras` runtime, for a network's active agent: the cameras on its network, and those `sources` its streams are
- * pulled from, each once; and the peers any agent serves.
- */
 async function planReach(device: AuthenticatedDevice, sources: PlannedCamera[]): Promise<PlannedReach> {
   const { peers, local } = await trustedTransaction(
     async () => {
@@ -251,19 +235,11 @@ async function planReach(device: AuthenticatedDevice, sources: PlannedCamera[]):
   return { cameras: { cameras: [...cameras.values()], grants: { issuer: environment.variables.APP_URL } }, peers };
 }
 
-/** The agent's part of the plan: the gateway it runs, if it runs one, and what it watches on relays. */
 interface PlannedTopology {
   gateway?: PlannedGateway;
   relays?: RelaysConfiguration;
 }
 
-/**
- * The agent's part of the organisation's plan (src/plan): the `mediamtx` runtime, for the network's active agent on a
- * network with a gateway an agent runs, its streams' paths and publishers and a path for each output's preview
- * delivered there; and the `relays` runtime, for an agent that watches deliveries on relays. The topology is read once
- * and planned from that alone; what an agent is told beside the plan (key digests, stats pages, its cameras as they
- * are registered) is read in the same transaction.
- */
 async function planTopology(device: AuthenticatedDevice): Promise<PlannedTopology> {
   const planned = await trustedTransaction(
     async () => {
@@ -299,7 +275,6 @@ async function planTopology(device: AuthenticatedDevice): Promise<PlannedTopolog
   return { relays, gateway: { configuration, duties, cameras } };
 }
 
-/** The cameras the planned paths and probes name, each once, in the order they are first named. */
 function namedCameras(configuration: PlannedMediamtxConfiguration): string[] {
   const named = new Set<string>();
   for (const { source } of configuration.paths) if ('cameraId' in source) named.add(source.cameraId);
@@ -307,17 +282,12 @@ function namedCameras(configuration: PlannedMediamtxConfiguration): string[] {
   return [...named];
 }
 
-/** The output's runtimes, for the agent it runs on: `obs`, and `show` while it follows a show. */
 interface PlannedOutput {
   obs?: PlannedObsConfiguration;
   show?: ShowConfiguration;
   chat?: StandardChatConfiguration;
 }
 
-/**
- * The `obs` runtime, for an output's agent: the output, how its programme is encoded and where it goes; and the `show`
- * runtime, for the show it follows under `show` control, where the show is followed.
- */
 async function planOutput(device: AuthenticatedDevice): Promise<PlannedOutput> {
   const planned = await trustedTransaction(
     async () => {
@@ -363,19 +333,11 @@ async function planOutput(device: AuthenticatedDevice): Promise<PlannedOutput> {
   return { obs, show: { id: showId, url: url.href }, chat };
 }
 
-/**
- * A channel whose chat controls an output, as planning reads it: one it forwards to, or one of its control channels.
- */
 type ChatChannelInput = Pick<
   NonNullable<Awaited<ReturnType<typeof selectOutputPlan>>>['forwards'][number],
   'channelId' | 'channel'
 >;
 
-/**
- * The `chat` runtime: the Twitch channels whose chat controls the output, the ones it goes out to and its control
- * channels, each read by the channel's login once, and the commands to listen for there. None without a channel, or
- * with nothing to listen for.
- */
 function planChat(
   organisationId: string,
   inputs: ChatChannelInput[],
@@ -384,7 +346,6 @@ function planChat(
 ): StandardChatConfiguration | undefined {
   const channels: StandardChatConfiguration['channels'] = [];
   for (const { channelId, channel } of inputs) {
-    // Only Twitch chat is listened to, by the channel's login; a channel both forwarded to and controlling, once.
     if (channel?.kind !== 'twitch' || channel.externalLogin === null) continue;
     if (channels.some(listened => listened.channelId === channelId)) continue;
     channels.push({ channelId, platform: 'twitch', login: channel.externalLogin });
@@ -393,7 +354,6 @@ function planChat(
   return { organisationId, channels, commands, standard };
 }
 
-/** What the gateway is published to by: none for a kind with no provider, whose deliveries nothing publishes. */
 function ingestOf(gatewayId: string, gatewayKinds: Map<string, string>): readonly Protocol[] {
   try {
     return gatewayProvider(gatewayId, gatewayKinds.get(gatewayId) ?? '').ingest;

@@ -18,32 +18,24 @@ import {
   type TopologyNode
 } from '@/components/streams/topology';
 
-/** A connector from a parent to its child, in its layout's own coordinates, and the port it leaves from. */
 interface Connector {
   id: string;
   path: string;
   x: number;
   y: number;
-  /** The node it leaves from, whose status its port takes; the connector takes its child's. */
   parentId: string;
 }
 
-/** Where a parent and child sit, relative to their layout: what a connector is routed between. */
 interface Placement {
   parent: DOMRect;
-  /** The parent's whole row: its pill and any labels beside it, which a connector across leaves from the end of. */
   parentRow: DOMRect;
   child: DOMRect;
   origin: DOMRect;
 }
 
-/** How far a connector's corners round. */
 const CORNER = 6;
-/** How far a connector drops from under its parent's icon, to the right of the parent's left edge. */
 const DROP_PX = 14;
-/** How far a port sits past a label beside its pill. */
 const PORT_CLEARANCE_PX = 8;
-/** How far each step within a section is indented: past the connector's drop, so it turns into the child. */
 const INDENT_REM = 1.75;
 
 export interface TopologyDiagramProps {
@@ -51,11 +43,6 @@ export interface TopologyDiagramProps {
   statuses: Map<string, NodeStatus>;
 }
 
-/**
- * A topology drawn: a stream's source and exposures, or an output's agent, programme, forwards and previews. Each
- * section (the network, the internet) is a tree of its nodes in delivery order, each node indented a step from what
- * feeds it, and the sections stand side by side, joined across by their connectors.
- */
 export const TopologyDiagram: FC<TopologyDiagramProps> = ({ topology, statuses }) => {
   const { containerRef, register, registerRow, connectors } = useConnectors(topology, routeBetween);
   return (
@@ -72,7 +59,6 @@ export const TopologyDiagram: FC<TopologyDiagramProps> = ({ topology, statuses }
                 className="flex w-fit items-center gap-1"
                 style={{ paddingLeft: `${node.indent * INDENT_REM}rem` }}
               >
-                {/* Indented by its depth, with whichever labels its configuration calls for beside it. */}
                 <NodePill ref={register(node.id)} node={node} status={statuses.get(node.id) ?? 'unknown'} />
                 {node.recording && <RecordingLabel status={statuses.get(node.id) ?? 'unknown'} />}
                 {node.off && <OffLabel />}
@@ -85,10 +71,6 @@ export const TopologyDiagram: FC<TopologyDiagramProps> = ({ topology, statuses }
   );
 };
 
-/**
- * Connectors between the nodes the layout registers, measured from where they rendered and routed by `route`, so they
- * follow whatever width the labels give them.
- */
 function useConnectors(topology: Topology, route: (placement: Placement) => ConnectorRoute) {
   const containerRef = useRef<HTMLDivElement>(null);
   const pills = useRef(new Map<string, HTMLElement>());
@@ -101,7 +83,6 @@ function useConnectors(topology: Topology, route: (placement: Placement) => Conn
     const measure = () => {
       const origin = container.getBoundingClientRect();
       const next = topology.nodes.flatMap((node): Connector[] => {
-        // Only a node with a parent has a connector, and only once both have rendered.
         const from = node.parentId ? pills.current.get(node.parentId) : undefined;
         const fromRow = node.parentId ? rows.current.get(node.parentId) : undefined;
         const to = pills.current.get(node.id);
@@ -135,24 +116,17 @@ function useConnectors(topology: Topology, route: (placement: Placement) => Conn
   return { containerRef, register, registerRow, connectors };
 }
 
-/** A connector's path, and the port it leaves its parent from. */
 interface ConnectorRoute {
   path: string;
   x: number;
   y: number;
 }
 
-/** Across to a child in the next section over, otherwise down to a child indented beneath its parent. */
 function routeBetween(placement: Placement): ConnectorRoute {
   return placement.child.left >= placement.parent.right ? routeAcross(placement) : routeDown(placement);
 }
 
-/**
- * From the end of the parent's row (past any label beside it) to the child's left: straight across on one row,
- * otherwise stepping halfway.
- */
 function routeAcross({ parent, parentRow, child, origin }: Placement): ConnectorRoute {
-  // A row with a label beside its pill leaves a gap before the port, so the port doesn't sit on the label's last letter.
   const clearance = parentRow.right > parent.right ? PORT_CLEARANCE_PX : 0;
   const x1 = Math.min(parentRow.right + clearance, child.left) - origin.left;
   const y1 = parent.top + parent.height / 2 - origin.top;
@@ -161,7 +135,6 @@ function routeAcross({ parent, parentRow, child, origin }: Placement): Connector
   return { path: connectorPath(x1, y1, x2, y2), x: x1, y: y1 };
 }
 
-/** From under the parent's icon, down to the child's row, then across into its left edge. */
 function routeDown({ parent, child, origin }: Placement): ConnectorRoute {
   const x = parent.left + DROP_PX - origin.left;
   const y1 = parent.bottom - origin.top;
@@ -176,7 +149,6 @@ interface ConnectorsProps {
   statuses: Map<string, NodeStatus>;
 }
 
-/** The connectors, each coloured by its child's status, with a port on each parent coloured by the parent's. */
 const Connectors: FC<ConnectorsProps> = ({ connectors, statuses }) => {
   return (
     <svg aria-hidden="true" className="pointer-events-none absolute inset-0 size-full overflow-visible">
@@ -217,7 +189,6 @@ const connectorStroke = {
   off: 'stroke-border'
 } satisfies Record<NodeStatus, string>;
 
-/** Straight across on one row; otherwise across to halfway, down, and across, with rounded corners. */
 function connectorPath(x1: number, y1: number, x2: number, y2: number): string {
   if (Math.abs(y2 - y1) < 1) return `M${x1},${y1}H${x2}`;
   const middle = x1 + (x2 - x1) / 2;
@@ -248,7 +219,6 @@ interface SectionHeadingProps {
   network: boolean;
 }
 
-/** A section's name, and a rule running to its edge that turns down at the end. */
 const SectionHeading: FC<SectionHeadingProps> = ({ label, network }) => {
   return (
     <div className="flex items-center gap-2 pb-1 text-custom-13 text-foreground">
@@ -287,7 +257,6 @@ interface NodePillProps {
   status: NodeStatus;
 }
 
-/** How a node's pill is drawn for its status: dashed and red while failing, faded while something upstream fails. */
 const pillStyles = {
   ok: 'border-border text-foreground [&_svg]:text-custom-icon-stream',
   unknown: 'border-border text-foreground [&_svg]:text-custom-icon-stream',
@@ -298,7 +267,6 @@ const pillStyles = {
   off: 'border-dashed border-border text-custom-text-secondary shadow-none'
 } satisfies Record<NodeStatus, string>;
 
-/** A node, drawn for its status, or dashed and muted while off. */
 const NodePill: FC<NodePillProps> = ({ ref, node, status }) => {
   return (
     <div
@@ -316,7 +284,6 @@ const NodePill: FC<NodePillProps> = ({ ref, node, status }) => {
   );
 };
 
-/** Beside a node that is switched off: it is in place, but nothing is sent to it. */
 const OffLabel: FC = () => {
   return (
     <span
@@ -332,7 +299,6 @@ interface RecordingLabelProps {
   status: NodeStatus;
 }
 
-/** Beside or under a recorded exposure: whether it is recording now, which it is not while it or anything feeding it fails. */
 const RecordingLabel: FC<RecordingLabelProps> = ({ status }) => {
   const stopped = isDown(status);
   return (

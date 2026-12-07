@@ -9,20 +9,7 @@ import { cn } from '@conservationtv/ui/lib/utils';
 
 import { useFilter } from '@/hooks/use-filter';
 
-// A page's filters, kept in its query string so a filtered view can be linked to and survives a reload. The form
-// writes every named field it holds into the query string as it is submitted, leaving out the blank ones:
-//
-//   <Filters>
-//     <FilterInput name="namespace" label="Namespace" placeholder="staging" />
-//     <FilterSelect name="status" label="Status" defaultValue="active">
-//       <NativeSelectOption value="active">Active</NativeSelectOption>
-//     </FilterSelect>
-//   </Filters>
-//
-// Pages read the same names back with useFilter (hooks/use-filter.ts).
-
 export interface FiltersProps {
-  /** The fields, each named for its query parameter. */
   children: ReactNode;
   className?: string;
 }
@@ -57,11 +44,9 @@ export const Filters: FC<FiltersProps> = ({ children, className }) => {
 export interface FilterInputProps extends Omit<ComponentProps<typeof Input>, 'name' | 'defaultValue'> {
   name: string;
   label: string;
-  /** What it shows while the query string doesn't say. */
   defaultValue?: string;
 }
 
-/** A free-text filter, such as a namespace or an organisation. */
 export const FilterInput: FC<FilterInputProps> = ({ name, label, defaultValue = '', className, ...props }) => {
   const value = useFilter(name);
   const id = `filter-${name}`;
@@ -76,13 +61,11 @@ export const FilterInput: FC<FilterInputProps> = ({ name, label, defaultValue = 
 export interface FilterSelectProps extends Omit<ComponentProps<typeof NativeSelect>, 'name' | 'defaultValue'> {
   name: string;
   label: string;
-  /** What it shows while the query string doesn't say. */
   defaultValue?: string;
   /** NativeSelectOptions. */
   children: ReactNode;
 }
 
-/** A filter from a fixed set of values, such as a grant's status. */
 export const FilterSelect: FC<FilterSelectProps> = ({ name, label, defaultValue = '', children, ...props }) => {
   const value = useFilter(name);
   const id = `filter-${name}`;

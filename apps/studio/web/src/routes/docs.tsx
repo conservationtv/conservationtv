@@ -15,7 +15,6 @@ interface DocumentCardProps {
   document: DocumentSummary;
 }
 
-/** One document in the list: its kind, its title and what it covers, as one link. */
 const DocumentCard: FC<DocumentCardProps> = ({ document }) => {
   return (
     <li>
@@ -31,7 +30,6 @@ const DocumentCard: FC<DocumentCardProps> = ({ document }) => {
   );
 };
 
-/** Every document, in their order. The list is compiled into the app, so it needs nothing loaded. */
 const DocsRoute: FC = () => {
   return (
     <DocPage>

@@ -8,22 +8,17 @@ import {
 } from '@conservationtv/converge/process';
 import { z } from 'zod';
 
-/** What Caddy should serve: one site, answering every request with the same body. */
 export const CaddySpecSchema = z.object({
-  /** The port the site listens on. */
   port: z.number().int().min(1).max(65535),
-  /** What every request is answered with. */
   body: z.string()
 });
 export type CaddySpec = z.output<typeof CaddySpecSchema>;
 
-/** Where a runtime finds Caddy, and the room it is given to run it in. */
 export interface CaddyOptions {
   /** The caddy binary: a path, or a name on `PATH`. */
   binary: string;
   /** Where its admin API listens, such as `localhost:2999`. Each runtime needs its own. */
   admin: string;
-  /** A directory of its own, for its boot config, pidfile and log. */
   directory: string;
 }
 
@@ -104,7 +99,6 @@ interface AdminResponse {
   body: string;
 }
 
-/** Caddy as a process: told apart by its name, probed and stopped through its admin API. */
 export function caddyProcess(admin: CaddyAdmin): ProcessDefinition {
   return { name: 'caddy', probe: signal => admin.alive(signal), stop: () => admin.stop() };
 }

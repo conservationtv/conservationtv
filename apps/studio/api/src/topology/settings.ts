@@ -1,9 +1,5 @@
 import { z } from 'zod';
 
-// The JSON stored in the topology's jsonb columns, validated wherever a request supplies it. Field names are the API's,
-// so stored values are returned as they are.
-
-/** Settings read by whichever implementation uses them (a protocol or recorder kind). */
 export const SettingsSchema = z
   .record(z.string().max(120), z.json())
   .describe('Settings validated by the implementation that reads them.');

@@ -24,7 +24,6 @@ const statusLetters = {
   unchanged: '·'
 } satisfies Record<ReviewFile['status'], string>;
 
-/** FNV-1a: a cheap number that changes whenever what a diff item shows changes. */
 function version(parts: readonly (string | number | boolean)[]): number {
   let hash = 0x811c9dc5;
   for (const char of parts.join('\u0000')) {
@@ -34,14 +33,12 @@ function version(parts: readonly (string | number | boolean)[]): number {
   return hash >>> 0;
 }
 
-/** What a note shows, for an item's version: a thread's comments, a draft, or where a comment is being written. */
 function noteKey(note: Note): string {
   if (note.kind === 'thread') return `thread:${note.thread.comments.length}:${note.thread.resolved}`;
   if (note.kind === 'draft') return `draft:${note.draft.id}`;
   return `composer:${note.target.side}:${note.target.line}`;
 }
 
-/** Which item a gutter click was in. */
 interface GutterItem {
   id: string;
 }
@@ -53,7 +50,6 @@ interface GutterContext {
 /** What has happened to an entry since the chapter opened. */
 export interface EntryState {
   folded?: boolean;
-  /** The whole diff, for a file GitHub did not inline. */
   full?: FileDiffMetadata;
   loading?: boolean;
   error?: string;
@@ -72,14 +68,12 @@ interface DiffListProps {
   footer: ReactNode;
 }
 
-/** A chapter's diffs in one scrolling list, with what to read open and the rest folded until asked for. */
 export const DiffList: FC<DiffListProps> = props => {
   const { review, entries, viewer, viewed, drafts, wrap, header, footer } = props;
   const [states, setStates] = useState<Record<string, EntryState>>({});
   const threads = Map.groupBy(review.threads, thread => thread.path);
   const pending = Map.groupBy(drafts.all, draft => draft.path);
   const signedIn = Boolean(useSession()?.viewer);
-  // The comment being written, and what is written of it: kept here, as its line can scroll out of view and back.
   const [target, setTarget] = useState<LineTarget | null>(null);
   const written = useRef('');
 
@@ -88,7 +82,6 @@ export const DiffList: FC<DiffListProps> = props => {
   // A whole file GitHub did not inline, and that has not been loaded yet.
   const needsLoading = (entry: Entry) =>
     entry.file !== null && entry.file.patch === null && !isBinary(entry.file) && !states[entry.id]?.full;
-  // Folded as the reader left it, else folded when viewed, else as its chapter starts it.
   const isFolded = (entry: Entry) =>
     states[entry.id]?.folded ?? ((entry.file !== null && viewed.isViewed(entry.file)) || entry.folded);
 
@@ -111,19 +104,13 @@ export const DiffList: FC<DiffListProps> = props => {
   }
 
   function toggleViewed(entry: Entry, file: ReviewFile) {
-    // Marking a file viewed folds it away; unmarking opens it again.
     update(entry.id, { folded: !viewed.isViewed(file) });
     viewed.toggle(file);
   }
 
-  /**
-   * Threads, pending comments and the comment being written, on the lines of the file an entry shows, whole or in part.
-   * Each kind is gathered from its own source and placed at its line; part of a file shows only those on its lines.
-   */
   function notesOf(entry: Entry): DiffLineAnnotation<Note>[] {
     const source = entry.source;
     if (!source) return [];
-    // A thread whose line has since changed is shown at the top of a whole file, and with its topic otherwise.
     const shows = (side: LineSide, line: number | null) =>
       entry.file ? true : line !== null && commentable(entry.diff, side, line, line);
     const threadNotes = (threads.get(source.path) ?? [])
@@ -150,8 +137,6 @@ export const DiffList: FC<DiffListProps> = props => {
   }
 
   const items: CodeViewItem<Note>[] = entries.map(entry => {
-    // Each entry as the viewer draws it: folded or not, its whole diff once loaded, and its notes; the version
-    // changes whenever any of them does.
     const state = states[entry.id];
     const folded = isFolded(entry) || needsLoading(entry);
     const annotations = notesOf(entry);
@@ -181,13 +166,11 @@ export const DiffList: FC<DiffListProps> = props => {
 
   const options: CodeViewReactOptions<Note, undefined> = {
     theme,
-    // One column: the change reads top to bottom, with room for its lines at any width.
     diffStyle: 'unified',
     overflow: wrap ? 'wrap' : 'scroll',
     stickyHeaders: true,
     loadDiffFiles: fileDiff => loadSides(review.pull, fileDiff.name, fileDiff.prevName),
     layout: { paddingTop: 0, paddingBottom: 96, gap: 12 },
-    // The gutter's + comments on a line, or on the lines dragged over; signed in, as comments are the reviewer's own.
     enableGutterUtility: signedIn,
     onGutterUtilityClick: compose
   };
@@ -238,7 +221,6 @@ interface EntryNoteProps {
   url: string;
 }
 
-/** Why an entry shows no lines or what it leaves out; loading and failing say more than either. */
 const EntryNote: FC<EntryNoteProps> = ({ entry, folded, state, url }) => {
   if (state?.error) return <span className="text-xs text-destructive">{state.error}</span>;
   if (state?.loading) return <span className="muted">Loading…</span>;
@@ -254,7 +236,6 @@ interface AboutEntryProps {
 
 /** A moved or binary file, one too large for GitHub to inline until it is opened, or what an entry leaves out. */
 const AboutEntry: FC<AboutEntryProps> = ({ entry, folded, loaded, url }) => {
-  // A move before a binary file: both have no lines to diff.
   if (entry.file && isMoved(entry.file)) return <span className="muted">Moved without changes</span>;
   if (entry.file && isBinary(entry.file)) return <a href={url}>Binary file: view on GitHub</a>;
   if (entry.file?.patch === null && !loaded && folded)
@@ -266,7 +247,6 @@ interface EntryHeaderProps {
   entry: Entry;
   folded: boolean;
   state: EntryState | undefined;
-  /** Null when the entry is not a whole file, so there is nothing to mark viewed. */
   viewed: boolean | null;
   url: string;
   onToggle(): void;
@@ -321,7 +301,6 @@ interface ViewedToggleProps {
 const ViewedToggle: FC<ViewedToggleProps> = ({ viewed, onViewed }) => (
   <label className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border px-1.5 py-0.5 text-xs text-muted-foreground">
     <Checkbox checked={viewed} onCheckedChange={onViewed} className="size-3.5" />
-    {/* A phone has room for the box alone. */}
     <span className="max-[900px]:hidden">Viewed</span>
   </label>
 );

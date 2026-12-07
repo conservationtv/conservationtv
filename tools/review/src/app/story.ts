@@ -1,8 +1,5 @@
 import type { ContractChange, ReviewFile } from '../shared/review.ts';
 
-// How a pull request's parts connect: the hunks of a patch that concern something, and what an API operation's
-// change touches in it (its route, its document, what was generated for it).
-
 /** The hunks of a patch that `keep` accepts, as a patch of their own; null when none are. */
 export function keepHunks(patch: string, keep: (hunk: string) => boolean): string | null {
   const hunks = patch.split(/\n(?=@@ )/);
@@ -10,7 +7,6 @@ export function keepHunks(patch: string, keep: (hunk: string) => boolean): strin
   return kept.length ? kept.join('\n') : null;
 }
 
-/** `organisations.cameras.create@1` as its id and version. */
 export function operationParts(operation: string): [string, number] {
   const at = operation.lastIndexOf('@');
   return [operation.slice(0, at), Number(operation.slice(at + 1))];
@@ -33,12 +29,10 @@ export interface Connection {
   partial: boolean;
 }
 
-/** What one operation is called, to find it with. */
 interface Target {
   id: string;
   version: number;
   document: string;
-  /** Its id in letters and digits only. */
   name: string;
 }
 
@@ -46,7 +40,6 @@ function quotes(hunk: string, target: Target): boolean {
   return hunk.includes(`'${target.id}'`) || hunk.includes(`"${target.id}"`);
 }
 
-/** Generated output: a versioned folder is its operation version's alone; elsewhere, the hunks naming it. */
 function generatedConnection(file: ReviewFile, patch: string, target: Target): Connection[] {
   const folder = file.path.match(VERSION_FOLDER);
   if (folder) {
@@ -57,22 +50,16 @@ function generatedConnection(file: ReviewFile, patch: string, target: Target): C
   return kept ? [{ file, role: 'generated', patch: kept, partial: kept !== patch }] : [];
 }
 
-/** The hunks of a source file or the API document that quote the operation's id. */
 function quotedConnection(file: ReviewFile, patch: string, target: Target, role: ConnectionRole): Connection[] {
   const kept = keepHunks(patch, hunk => quotes(hunk, target));
   return kept ? [{ file, role, patch: kept, partial: true }] : [];
 }
 
-/**
- * What a contract change touches in this pull request: the route that declares the operation, the API document, and
- * what the generators wrote for it in the same app's SDK and CLI.
- */
 export function connectionsOf(change: ContractChange, files: readonly ReviewFile[]): Connection[] {
   const [id, version] = operationParts(change.operation);
   const target = { id, version, document: change.document, name: letters(id) };
   const app = `${change.document.split('/').slice(0, 2).join('/')}/`;
   return files.flatMap((file): Connection[] => {
-    // Only this app's files, with hunks to look in: its routes, its API document, then its SDK's and CLI's output.
     if (!file.path.startsWith(app) || file.patch === null) return [];
     if (file.category === 'source') return quotedConnection(file, file.patch, target, 'route');
     if (file.path === target.document) return quotedConnection(file, file.patch, target, 'contract');

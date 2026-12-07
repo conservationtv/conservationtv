@@ -7,7 +7,6 @@ import {
 } from '@/components/streams/topology';
 import type { ChartedStream } from '@/components/streams/stream-charts';
 
-/** A stream as the page shows it: where it is delivered, and how each step of that is doing. */
 export interface PageStream extends ChartedStream {
   name: string;
   /** Its short code, if it has one. */
@@ -23,7 +22,6 @@ export interface StreamPage {
   inactive: PageStream[];
 }
 
-/** The parts of the API's resources the page reads, beyond what the topology layout does. */
 type TopologyInputs = Parameters<typeof layoutTopology>[0];
 type StreamInput = TopologyInputs['stream'] & ChartedStream & ListedStreamName;
 interface ListedStreamName {
@@ -56,7 +54,6 @@ export function streamPageOf({ streams, cameras, statuses, ...topology }: Stream
   return { active: pageStreams.filter(fed), inactive: pageStreams.filter(stream => !fed(stream)) };
 }
 
-/** The part of a stream that says where it comes from. */
 interface Sourced {
   sourceDeviceId: string | null;
 }

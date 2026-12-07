@@ -12,7 +12,6 @@ export interface Organisation {
 // Prompts draw on stderr: stdout carries the command's result.
 const output = process.stderr;
 
-/** The organisations the session's account is a member of. */
 export async function listOrganisations(studio: Client): Promise<Organisation[]> {
   const result = await studio.organisations.list.v1();
   if (result instanceof Error) throw result;
@@ -23,7 +22,6 @@ function describe(choices: Organisation[]) {
   return choices.map(choice => `${choice.name} (${choice.id})`).join(', ');
 }
 
-/** Ask which one on the terminal. A run without one must say instead, the way `how` describes. */
 async function pick(message: string, choices: Organisation[], how: string): Promise<Organisation> {
   if (!process.stdin.isTTY || !process.stderr.isTTY) throw new LoginError(`Choose with ${how}: ${describe(choices)}.`);
   const options = choices.map(choice => ({ value: choice.id, label: choice.name, hint: choice.id }));
@@ -39,7 +37,6 @@ export interface Choice {
   /** What the person passed, by id or name; omitted, they pick (or get the only choice). */
   requested: string | undefined;
   message: string;
-  /** How to pass a choice without a terminal, for the error that asks for one. */
   how: string;
 }
 

@@ -14,7 +14,6 @@ export const organisationListQueryOptions = () =>
     }
   });
 
-/** One organisation the signed-in account belongs to. */
 export const organisationQueryOptions = (organisationId: string) =>
   queryOptions({
     queryKey: ['organisations', organisationId, 'detail'] as const,

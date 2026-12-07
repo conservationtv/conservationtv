@@ -5,14 +5,12 @@ export type Json = z.output<typeof JsonSchema>;
 
 export class DuplicateMemberError extends Error {}
 
-/** Index of the quote closing the string literal that opens at `start`. The text is already known to be valid JSON. */
 function endOfString(text: string, start: number): number {
   let index = start + 1;
   while (text[index] !== '"') index += text[index] === '\\' ? 2 : 1;
   return index;
 }
 
-/** Record a member name in the innermost object, returning it if that object already had it. */
 function recordName(names: Set<string> | undefined, literal: string): string | undefined {
   if (!names) return undefined;
   const name = z.string().parse(JSON.parse(literal));
@@ -21,7 +19,6 @@ function recordName(names: Set<string> | undefined, literal: string): string | u
   return undefined;
 }
 
-/** Track structural characters: one name set per open object, a placeholder per array. Returns `expectingName`. */
 function structural(char: string | undefined, scopes: Array<Set<string> | undefined>, expectingName: boolean): boolean {
   switch (char) {
     case '{':

@@ -35,7 +35,6 @@ const bypassSQL = sql`(exists (select 1 from pg_roles r
     where c.relrowsecurity and not c.relforcerowsecurity and pg_has_role(current_user, c.relowner, 'MEMBER')))`;
 const ConnectionCheckSchema = z.object({ bypasses: z.boolean() });
 type ConnectionCheck = z.output<typeof ConnectionCheckSchema>;
-/** Shared by one client's sessions: every pooled connection logs in with the same credentials. */
 interface ConnectionState {
   verified: boolean;
 }
@@ -51,7 +50,6 @@ interface SessionState {
   subject: Principal;
   connection: ConnectionState;
 }
-// Keep the database handle outside the public Session object, including at runtime.
 const sessions = new WeakMap<Session, SessionState>();
 function state(session: Session): SessionState {
   const value = sessions.get(session);
@@ -85,7 +83,6 @@ export class Session<D extends Database = Database> {
       }
       // SAFETY: D's own transaction method created tx, so it has D's driver and relations.
       const result = await run(tx as TransactionOf<D>);
-      // Only a savepoint outlives this call, so only then is the principal cleared explicitly.
       if (nested)
         await tx.execute(
           sql`select set_config(${principalKindSetting}, '', true), set_config(${principalIdSetting}, '', true)`
@@ -137,7 +134,6 @@ interface ScopeRow {
   id: string;
   parentId: string | null;
 }
-/** Report each removed grant, and how many there were. */
 function revoked(assignments: Assignment[], observe: Observer): number {
   for (const assignment of assignments) observe({ change: 'revoked', assignment });
   return assignments.length;
@@ -152,12 +148,10 @@ export class AccessAt<S extends ScopeRef> {
     private readonly scope: S,
     private readonly observe: Observer = unobserved
   ) {}
-  /** Existing scope rows from this scope upward, with IDs in their stored form. */
   private async path(inherited: boolean): Promise<StoredScope[]> {
     const path: StoredScope[] = [];
     let current: ScopeRef = this.scope;
     while (current.name !== root.name) {
-      // Each step reads one scope row; a missing row fails rather than reporting a partial path.
       const node = this.schema.scopes.get(current.name)!;
       const parent = parentBinding(node);
       const [row]: ScopeRow[] = await this.db
@@ -177,7 +171,6 @@ export class AccessAt<S extends ScopeRef> {
     return path;
   }
   async grant<R extends RoleRef>(options: ScopedGrant<S, R>): Promise<Assignment> {
-    // Validate the scope and time window before inserting or reusing the identical grant.
     const role = this.schema.role(options.role);
     if (!role.scopes.includes(this.scope.name)) throw new TypeError('Role cannot be assigned at this scope');
     const subject = principal(options.principal.kind, options.principal.id);
@@ -208,7 +201,6 @@ export class AccessAt<S extends ScopeRef> {
           roleAssignments.startsAt,
           roleAssignments.expiresAt
         ],
-        // Keep the stored ID and return it atomically, including for concurrent duplicate calls.
         set: { id: sql`${roleAssignments.id}` }
       })
       // A row this statement inserted has no xmax; one it only touched on conflict has its transaction's.
@@ -325,7 +317,6 @@ export function defineAuthorization(options: AuthorizationOptions): Authorizatio
   const schema = new AccessSchema(options.schema, options.roles);
   const clock = options.clock ?? (() => new Date());
   const definitions = buildCatalog(schema);
-  // One verification per connection object, shared by every session over it.
   const connections = new WeakMap<Database, ConnectionState>();
   const connection = (app: Database): ConnectionState => {
     let state = connections.get(app);
@@ -342,7 +333,6 @@ export function defineAuthorization(options: AuthorizationOptions): Authorizatio
   };
 }
 
-/** Both connections bound up front: `defineAuthorization` with `as` and `access` already connected. */
 export function withAuthorization<D extends AuthorizationDatabases>(databases: D, options: AuthorizationOptions) {
   const authorization = defineAuthorization(options);
   return {

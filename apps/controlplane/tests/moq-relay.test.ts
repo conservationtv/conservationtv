@@ -5,15 +5,10 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { type GatekeeperServer, startGatekeeper } from './support/gatekeeper.ts';
 import { type StartedRelay, startMoqRelay, startMoqPeers } from './support/relays.ts';
 
-// moq-relay asks gatekeeper about every session. Its one-shot HTTP routes (`/announced`) are sessions too, so a plain
-// HTTP client drives the full callout: relay → gatekeeper → grant or refusal → relay's answer to the client.
-
-/** The example grant's root, as the credential names it: beneath the consumer's namespace. */
 const ROOM = `${CONSUMER_NAMESPACE}/app-a/t_92/room_71`;
 
 const gatekeeper: GatekeeperServer = await startGatekeeper();
 const relay: StartedRelay = await startMoqRelay(gatekeeper);
-/** A relay presenting the wrong relay key on its callbacks. */
 const impostor: StartedRelay = await startMoqRelay(gatekeeper, 'f'.repeat(64));
 afterAll(async () => {
   await impostor.stop();
@@ -43,7 +38,6 @@ describe('moq-relay auth callout', () => {
     const response = await announced(ROOM, credentials.moq?.token);
     expect(response.status).toBe(200);
     expect(connects()).toEqual([expect.objectContaining({ path: '/relays/moq/admission', status: 200 })]);
-    // The key travels as auth URL userinfo, which the relay sends as Basic credentials rather than in the URL.
     expect(connects()[0]?.headers.get('authorization')).toMatch(/^Basic /);
     expect(JSON.parse(connects()[0]?.body ?? '{}')).toMatchObject({ transport: 'http', path: `/${ROOM}` });
   });
@@ -71,7 +65,6 @@ describe('moq-relay auth callout', () => {
   it('refuses a path outside the token root', async () => {
     const { credentials } = await issueGrant();
     expect((await announced('app-b/room', credentials.moq?.token)).status).toBe(401);
-    // The requested root itself is outside the consumer's namespace.
     expect((await announced('app-a/t_92/room_71', credentials.moq?.token)).status).toBe(401);
   });
 

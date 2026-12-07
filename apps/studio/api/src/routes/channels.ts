@@ -57,10 +57,8 @@ export type StreamKey = z.output<typeof StreamKeySchema>;
 /** How long a Twitch connection may take between leaving the studio and coming back to the callback. */
 export const CONNECT_STATE_SECONDS = 600;
 
-/** The cache key a Twitch connection's state is kept under until its callback. */
 export const connectStateKey = (state: string) => `channel-connect:twitch:${state}`;
 
-/** What a Twitch connection's state remembers: who started it, for which organisation. */
 export const ConnectStateSchema = z.object({ organisationId: z.uuid(), userId: z.string() });
 export type ConnectState = z.output<typeof ConnectStateSchema>;
 
@@ -266,10 +264,8 @@ export default new Hono()
     validator('param', ChannelParamsSchema),
     async c => {
       const { id, channelId } = c.req.valid('param');
-      // Only a device asks for an ingest: administrators can read credentials too, but the studio never shows them.
       const principal = usePrincipal();
       if (principal.kind !== 'device') throw new ApiFailure('forbidden');
-      // Row-level security: only a `channelBroadcaster` of the organisation reads the channel's credentials.
       const channel = await transaction(() => getChannelCredentials(id, channelId));
       if (!channel) throw new ApiFailure('not_found');
       const { credentials } = channel;
@@ -309,10 +305,8 @@ export default new Hono()
     validator('param', ChannelParamsSchema),
     async c => {
       const { id, channelId } = c.req.valid('param');
-      // Only a device asks, as for an ingest: the studio reads what the output reported instead.
       const principal = usePrincipal();
       if (principal.kind !== 'device') throw new ApiFailure('forbidden');
-      // Row-level security: only a `channelBroadcaster` of the organisation reads the channel's credentials.
       const channel = await transaction(() => getChannelCredentials(id, channelId));
       if (!channel) throw new ApiFailure('not_found');
       const { credentials } = channel;

@@ -26,7 +26,6 @@ import type { RouteHandle } from '@/lib/page-prefetch';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Devices · conservation.tv studio' }];
 
-/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
 export const handle = {
   prefetch: ({ queryClient, params }) => {
     const { organisationId } = params;
@@ -35,11 +34,6 @@ export const handle = {
   }
 } satisfies RouteHandle<Route.ComponentProps['params']>;
 
-/**
- * Every device in the organisation, of every kind: the identities its agents, cameras and members' browsers act as.
- * Everyone reads them; administrators rename them and move cameras between networks. Agents and cameras are added and
- * removed on their own pages, and a browser is added when a member signs in on it.
- */
 const DevicesRoute: FC = () => {
   return (
     <>
@@ -59,14 +53,12 @@ const DevicesRoute: FC = () => {
   );
 };
 
-/** The devices, under a tab for each kind with its count. */
 const DeviceTabs: FC = () => {
   const organisationId = useOrganisationId();
   const [devicesQuery, networksQuery] = useSuspenseQueries({
     queries: [deviceListQueryOptions(organisationId), networkListQueryOptions(organisationId)]
   });
   const devices = devicesQuery.data;
-  // The kind the list is narrowed to, as `?kind=`; every kind when it is absent.
   const tabs = useTabsQuery('kind', ['all', ...DEVICE_KINDS.map(({ kind }) => kind)]);
   return (
     <>
@@ -107,15 +99,9 @@ interface DeviceTableProps {
   networks: Network[];
 }
 
-// Columns that drop out as the table narrows, beside a phone's sidebar or on a phone, leaving each device's name and
-// what can be done with it. Everything they show is in the device's details too.
-
-/** Shown while the table has room for everything (42rem): its network, public ID and age. */
 const WIDE = '@max-2xl/table:hidden';
-/** Shown until the table is too narrow for more than the name (28rem): its kind, which its icon also says. */
 const ROOMY = '@max-md/table:hidden';
 
-/** The devices as a table, one row each; an empty state when there are none. */
 const DeviceTable: FC<DeviceTableProps> = ({ devices, networks }) => {
   if (devices.length === 0) {
     return (
@@ -166,7 +152,6 @@ interface DeviceRowProps {
   networks: Network[];
 }
 
-/** A device: its name (linking to its agent's or camera's page), kind, network, public ID and age. */
 const DeviceRow: FC<DeviceRowProps> = ({ device, networks }) => {
   const administrator = useIsAdministrator();
   const networkName = networkNameOf(networks, device.networkId);
@@ -208,10 +193,6 @@ interface DeviceNameProps {
   device: Device;
 }
 
-/**
- * A device's name, cut to fit with the whole of it on hover: a browser is named after its user agent, which runs long.
- * An agent's or camera's links to its page.
- */
 const DeviceName: FC<DeviceNameProps> = ({ device }) => {
   const organisationId = useOrganisationId();
   const path = devicePathOf(organisationId, device);

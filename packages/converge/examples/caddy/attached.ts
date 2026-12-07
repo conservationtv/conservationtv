@@ -52,7 +52,6 @@ export class AttachedCaddyRuntime {
     return this.process.stop();
   }
 
-  /** The agent is stopping, and Caddy goes with it. */
   dispose(): void {
     this.watching.unsubscribe();
     this.process.dispose();

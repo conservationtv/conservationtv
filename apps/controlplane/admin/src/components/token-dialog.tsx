@@ -25,7 +25,6 @@ function generateToken(): string {
 export interface TokenDialogProps {
   /** The consumer whose token is replaced; absent to create one, whose namespace is asked for. */
   namespace?: string;
-  /** The label of the button opening it: a primary button to create, a quiet one in a row to replace. */
   children: ReactNode;
 }
 
@@ -44,7 +43,6 @@ export const TokenDialog: FC<TokenDialogProps> = ({ namespace, children }) => {
   const openChange = (next: boolean) => {
     setOpen(next);
     if (next) return;
-    // Closed: start again next time, with nothing of the token kept.
     setToken('');
     setChanged(undefined);
     set.reset();

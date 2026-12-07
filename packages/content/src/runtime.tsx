@@ -1,14 +1,6 @@
 import { createContext, createElement, use, type ComponentType, type FC, type ReactNode } from 'react';
 import type { ContentNode, PartChildren, PartComponents } from './parts.ts';
 
-// Renders a document's parts with the app's components. The app sets its components once, around every page that
-// shows documents, and each page places the document's pieces (summary, main, side) where it wants them:
-//
-//   <ContentComponents components={docParts}>
-//     …
-//     <Content nodes={document.main} />
-//   </ContentComponents>
-
 const ComponentsContext = createContext<PartComponents | null>(null);
 
 export interface ContentComponentsProps {
@@ -35,7 +27,6 @@ export interface ContentProps {
   readonly nodes: readonly ContentNode[];
 }
 
-/** A run of parts, rendered with the components ContentComponents set. */
 export const Content: FC<ContentProps> = ({ nodes }) => {
   const components = use(ComponentsContext);
   if (!components) throw new Error('Content renders inside ContentComponents, which gives it the components to use');

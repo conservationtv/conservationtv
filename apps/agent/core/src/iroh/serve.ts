@@ -20,7 +20,6 @@ export interface Served {
   system: AgentSystem;
   identity: DeviceIdentity;
   cameras: CameraControl;
-  /** The agent's latest log lines. */
   logs: LogTail;
   /** Who the agent serves: a peer not among them is refused, over the relay before the handshake and anywhere after. */
   peers: PeerList;
@@ -48,7 +47,6 @@ export async function serveOverIroh(config: AgentConfiguration, served: Served):
   const server = serve(
     endpoint,
     async (request, peer) => {
-      // A peer that dialled the agent's address directly was admitted unseen (admission.ts): it is checked here.
       if (!(await peers.admits(peer.endpointId))) return new Response(null, { status: 403 });
       const bindings = { peer: peer.endpointId, identity };
       return withSystem(system, () =>

@@ -3,9 +3,6 @@ import type { InvitationAcceptParams, InvitationDeclineParams } from '@conservat
 
 import { api } from '@/lib/api';
 
-// Invitations as the person invited sees them (apps/studio/api/src/routes/invitations.ts): those waiting for the
-// signed-in account, and the one an emailed link opens. An organisation's own list is in src/queries/members.ts.
-
 /** The open invitations to the signed-in account, oldest first. */
 export const ownInvitationListQueryOptions = () =>
   queryOptions({
@@ -17,7 +14,6 @@ export const ownInvitationListQueryOptions = () =>
     }
   });
 
-/** The invitation a link opens: the organisation it is for, and whether accepting it needs the link's code. */
 export const invitationQueryOptions = (invitationId: string) =>
   queryOptions({
     queryKey: ['invitations', 'detail', invitationId] as const,
@@ -28,7 +24,6 @@ export const invitationQueryOptions = (invitationId: string) =>
     }
   });
 
-/** Join the organisation, going by `displayName` there; an emailed invitation needs its link's `code`. */
 export function useAcceptInvitation() {
   const client = useQueryClient();
   return useMutation({
@@ -45,7 +40,6 @@ export function useAcceptInvitation() {
   });
 }
 
-/** Turn an invitation down. */
 export function useDeclineInvitation() {
   const client = useQueryClient();
   return useMutation({

@@ -10,12 +10,6 @@ import type { Scenario } from '../world/scenarios.ts';
 import type { Page } from './pages.ts';
 import type { Thumbnailer } from './thumbnails.ts';
 
-// One screenshot: a page of a scenario's world, in a theme, at a viewport size. Each gets a browser context of its own
-// (nothing cached or stored carries over from the last), its clock fixed at the world's now, motion reduced and
-// animations stopped, and is left to settle before it is captured. What went wrong on the way is recorded beside it:
-// errors in the console and the page, API calls that failed, what the mock couldn't answer, an error boundary shown,
-// the page wider than the window.
-
 export const VIEWPORTS = {
   desktop: { width: 1440, height: 900 },
   mobile: { width: 390, height: 844 }
@@ -23,7 +17,6 @@ export const VIEWPORTS = {
 export type Viewport = keyof typeof VIEWPORTS;
 export type Theme = 'light' | 'dark';
 
-/** The tallest a capture grows to fit its page. */
 const MAX_HEIGHT = 8000;
 
 export interface Shot {
@@ -37,11 +30,9 @@ export interface Shot {
   viewport: Viewport;
   /** Relative to the report's directory. */
   file: string;
-  /** Its first screen, small (src/capture/thumbnails.ts), for the report's card. */
   thumb: string;
   /** The page's accessibility snapshot (Playwright's, as YAML), relative to the report; null when it couldn't be taken. */
   aria: string | null;
-  /** Where the app ended up, when it isn't where it was sent. */
   redirectedTo: string | null;
   /** Whether the network went quiet before the capture; a page waiting on a hung call never does. */
   settled: boolean;
@@ -53,13 +44,9 @@ export interface Shot {
   durationMs: number;
   consoleErrors: string[];
   pageErrors: string[];
-  /** Calls to the mock API that failed, other than faults the scenario injects. */
   apiFailures: string[];
-  /** What the mock noted for this page's requests. */
   ledger: LedgerEntry[];
-  /** An error boundary's "Something went wrong" was on screen. */
   errorBoundary: boolean;
-  /** The page is wider than the window, so it scrolls sideways. */
   overflow: boolean;
 }
 
@@ -70,7 +57,6 @@ export interface CaptureTask {
   viewport: Viewport;
 }
 
-/** A page of a scenario at a viewport, taken in each of its themes from one load of it. */
 export interface CaptureGroup {
   scenario: Scenario;
   page: Page;
@@ -88,7 +74,6 @@ export function shotKey(task: ShotKeyParts): string {
   return `${task.scenario}/${task.page}/${task.theme}-${task.viewport}`;
 }
 
-/** Freezes what moves, so the same page renders the same pixels every time. */
 const STILL = `
 *, *::before, *::after {
   animation-duration: 0s !important;
@@ -100,7 +85,6 @@ const STILL = `
 
 let tags = 0;
 
-/** What went wrong on a page as it loaded, as it happened. */
 interface Problems {
   consoleErrors: string[];
   pageErrors: string[];
@@ -117,7 +101,6 @@ const EXPECTED_CONSOLE = [
   /Injected by the [a-z0-9-]+ scenario/u
 ];
 
-/** Errors in the console and the page, and API calls that failed other than as the scenario means them to. */
 function watchProblems(page: BrowserPage): Problems {
   const problems: Problems = { consoleErrors: [], pageErrors: [], apiFailures: [] };
   page.on('console', (message: ConsoleMessage) => {
@@ -129,7 +112,6 @@ function watchProblems(page: BrowserPage): Problems {
   page.on('response', response => {
     const url = new URL(response.url());
     if (!url.pathname.startsWith('/w/') || response.status() < 400) return;
-    // Faults the scenario injects and live connections it refuses are the scenario working as meant: the mock marks them.
     if (response.headers()[SCENARIO_HEADER]) return;
     problems.apiFailures.push(
       `${response.status()} ${response.request().method()} ${url.pathname.replace(/^\/w\/[^/]+/u, '')}`
@@ -138,16 +120,12 @@ function watchProblems(page: BrowserPage): Problems {
   return problems;
 }
 
-/** A page's network activity, as settling reads it. */
 interface Activity {
-  /** Requests not yet finished, but for those the scenario hangs on purpose. */
   inFlight: Set<Request>;
   lastActivity: number;
-  /** A server error answered since the clock last moved on: the app may have a retry waiting on a timer. */
   sawServerError: boolean;
 }
 
-/** Whether a request is to an operation the scenario never answers. */
 function isHung(request: Request, hung: Set<string>): boolean {
   const url = new URL(request.url());
   if (!url.pathname.startsWith('/w/')) return false;
@@ -178,7 +156,6 @@ function watchActivity(page: BrowserPage, scenario: Scenario): Activity {
   return activity;
 }
 
-/** How long nothing may start before a page counts as quiet. */
 const QUIET_MS = 400;
 /** A beat for anything that renders after the last response: suspense boundaries resolving, charts laying out. */
 const BEAT_MS = 100;
@@ -200,16 +177,13 @@ async function settle(page: BrowserPage, url: string, activity: Activity, settle
   const deadline = Date.now() + settleMs;
   try {
     await page.goto(url, { waitUntil: 'load', timeout: settleMs });
-    // Poll until quiet, giving up at the deadline.
     while (true) {
-      // Quiet first, so a page that settles right at the deadline still counts as settled.
       const quiet = activity.inFlight.size === 0 && Date.now() - activity.lastActivity >= QUIET_MS;
       if (quiet && !activity.sawServerError) return true;
       if (Date.now() > deadline) return false;
       if (quiet) {
         activity.sawServerError = false;
         await page.clock.runFor(RETRY_WAIT_MS);
-        // A retry's request is reported a moment after its timer fires: quiet is counted again from the jump.
         activity.lastActivity = Date.now();
         continue;
       }
@@ -246,7 +220,6 @@ async function fitToContent(page: BrowserPage, viewport: Viewport) {
   }
 }
 
-/** What the page shows that a screenshot alone wouldn't flag. */
 interface PageChecks {
   errorBoundary: boolean;
   overflow: boolean;
@@ -261,7 +234,6 @@ function checksOf(page: BrowserPage): Promise<PageChecks> {
     .catch(() => ({ errorBoundary: false, overflow: false }));
 }
 
-/** A browser context of the group's own, its viewport, first theme and clock set, pointed at its scenario by the cookie. */
 async function openPage(browser: Browser, origin: string, group: CaptureGroup, tag: string) {
   const context = await browser.newContext({
     viewport: VIEWPORTS[group.viewport],
@@ -304,7 +276,6 @@ async function loadFontsFirst(page: BrowserPage) {
   });
 }
 
-/** The page's accessibility snapshot, written beside the shots: what a comparison reads to say what changed in words. */
 async function ariaSnapshotOf(page: BrowserPage, outDir: string, file: string): Promise<string | null> {
   const snapshot = await page
     .locator('body')
@@ -317,7 +288,6 @@ async function ariaSnapshotOf(page: BrowserPage, outDir: string, file: string): 
   return aria;
 }
 
-/** The web app's files a page asks for, by path: everything from its origin but the API's calls and the session's. */
 function watchLoaded(page: BrowserPage, origin: string): Set<string> {
   const loaded = new Set<string>();
   page.on('request', request => {
@@ -328,15 +298,10 @@ function watchLoaded(page: BrowserPage, origin: string): Set<string> {
   return loaded;
 }
 
-/** Where a shot of the group in a theme is written, relative to the report. */
 function fileOf(group: CaptureGroup, theme: Theme): string {
   return join('shots', group.scenario.id, `${group.page.id.replaceAll('/', '__')}--${theme}-${group.viewport}.png`);
 }
 
-/**
- * The page in one theme, as it stands: switched to the theme when it isn't the one it loaded in (the app follows the
- * colour scheme as it changes), grown to fit, checked, shot, and its accessibility snapshot kept.
- */
 async function shoot(page: BrowserPage, outDir: string, group: CaptureGroup, theme: Theme, first: boolean) {
   if (!first) {
     await page.setViewportSize(VIEWPORTS[group.viewport]);

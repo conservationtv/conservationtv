@@ -9,32 +9,15 @@ import { type Health, mostActive, type ReportedFinding, worstHealth } from './he
 import { subjectMetrics } from './metrics.ts';
 import { pokeOrganisationShows } from '../shows/pokes.ts';
 
-// The state consumer: after a batch is stored (src/reports/ingest.ts), each subject its metrics are about is judged
-// again by its kind's evaluator (src/health/evaluators.ts), as the reporter's opinion of it, and the opinions of all
-// its reporters are combined into its state. It judges from what is stored, not from the batch, so judging a subject
-// again is harmless: a failed evaluation is put right by the next batch, and one of a late batch, older than the
-// opinion it would replace, is skipped.
-//
-// Each subject is judged in a trusted transaction of its own, holding a lock on the subject for the transaction, so
-// two reporters' batches about one subject combine one after the other. A subject whose kind isn't judged by its own
-// reports, or that names something outside the topology, is left alone. Each judgement is a `health.evaluate` span in
-// the request's trace, with the subject, and what the reporter's opinion and the subject's state became. A batch that
-// recorded a transition pokes the organisation's shows once it has committed, since a show's cards are chosen by its
-// streams' states (src/shows/resolve.ts).
-
-/** A judgement skipped: the reporter's opinion already rests on newer reports. */
 interface LateEvaluation {
   late: true;
 }
 
-/** A judgement made: the reporter's opinion before and now, and the subject's state now. */
 interface FormedEvaluation {
   late: false;
   previous?: Health;
   opinion: Health;
-  /** Undefined only if no opinion of the subject was there to combine. */
   state?: Health;
-  /** Whether the subject's state changed, so a transition was recorded. */
   transitioned: boolean;
 }
 
@@ -48,11 +31,6 @@ export interface Reported {
   subjects: Map<string, Date>;
 }
 
-/**
- * Judge each reported subject again, and combine its state. A subject that fails to is logged, and the rest go on.
- * Once any recorded a transition, the organisation's shows are poked to look again (src/shows/pokes.ts): a card may
- * have changed.
- */
 export async function evaluateReported({ organisationId, reporterId, subjects }: Reported) {
   let transitioned = false;
   for (const [subjectId, at] of subjects) {
@@ -108,7 +86,6 @@ async function evaluateSubject(evaluator: Evaluator, subject: Subject): Promise<
         eq(reporterOpinions.reporterId, reporterId)
       )
     );
-  // A late batch: the opinion already rests on newer reports.
   if (previous !== undefined && previous.observedAt > at) return { late: true };
 
   const context = await evaluator.context(subject);
@@ -125,18 +102,11 @@ async function evaluateSubject(evaluator: Evaluator, subject: Subject): Promise<
   return { late: false, previous: previous?.health, opinion: opinion.health, state, transitioned };
 }
 
-/** A subject's state as its opinions combine to, and whether it changed, so a transition was recorded. */
 interface Combined {
   state: Health;
   transitioned: boolean;
 }
 
-/**
- * The subject's state from its reporters' opinions: of those still fresh, the most active's activity, and the worst
- * health of those that judged it (the `active` ones), with their findings. When none is fresh, the subject keeps what
- * it had, and goes stale with the newest of them. A state that differs in health or activity from the one before is a
- * transition, kept (`subject_transition`).
- */
 async function combine(organisationId: string, subjectId: string): Promise<Combined | undefined> {
   const db = useDB({ trusted: true });
   const environment = useEnvironment();
@@ -157,11 +127,9 @@ async function combine(organisationId: string, subjectId: string): Promise<Combi
 
   const fresh = opinions.filter(opinion => opinion.expiresAt > now);
   const reporting = fresh.length > 0 ? fresh : opinions;
-  // One reporter that is asked for it judges it, whatever another finds idle: only those opinions are of its health.
   const activity = mostActive(reporting.map(opinion => opinion.activity));
   const contributing = reporting.filter(opinion => opinion.activity === activity);
   const health = worstHealth(contributing.map(opinion => opinion.health));
-  // What couldn't be judged, such as a relay that isn't published to, only says something when nothing could be.
   const findings: ReportedFinding[] = contributing.flatMap(({ reporterId, state }) =>
     state.findings
       .filter(finding => health === 'unknown' || finding.health !== 'unknown')
@@ -185,7 +153,6 @@ async function combine(organisationId: string, subjectId: string): Promise<Combi
     .where(and(eq(subjectStates.organisationId, organisationId), eq(subjectStates.subjectId, subjectId)));
   const transitioned = before === undefined || before.health !== health || before.activity !== activity;
   if (transitioned) {
-    // A first state, or one that differs in health or activity from the one before, is a transition.
     await db.insert(subjectTransitions).values({
       organisationId,
       subjectId,

@@ -41,11 +41,9 @@ const reviewVerbs = {
 interface EntryProps {
   entry: ConversationEntry;
   number: number;
-  /** The pull request is open, so an agent can still act on a comment. */
   open: boolean;
 }
 
-/** A review's verdict, at a glance, on its border. */
 const reviewBorders = {
   APPROVED: 'border-(--success)/50',
   CHANGES_REQUESTED: 'border-destructive/50',
@@ -167,7 +165,6 @@ const MergeControls: FC<ChecksProps> = ({ review }) => {
   );
 };
 
-/** A comment on the pull request as the signed-in reviewer, or a way to sign in to write one. */
 const CommentForm: FC<ChecksProps> = ({ review }) => {
   const session = useSession();
   const queryClient = useQueryClient();
@@ -204,7 +201,6 @@ interface SidebarCardProps {
   children: ReactNode;
 }
 
-/** One of the sidebar's cards: a title, then what it holds. */
 const SidebarCard: FC<SidebarCardProps> = ({ title, children }) => (
   <Card size="sm" className="gap-2 text-[13px]">
     <CardHeader>
@@ -214,7 +210,6 @@ const SidebarCard: FC<SidebarCardProps> = ({ title, children }) => (
   </Card>
 );
 
-/** A heading within a sidebar card. */
 interface CardSubheadingProps {
   children: ReactNode;
   className?: string;
@@ -224,7 +219,6 @@ const CardSubheading: FC<CardSubheadingProps> = ({ children, className }) => (
   <h4 className={cn('mt-2 text-xs font-semibold text-muted-foreground', className)}>{children}</h4>
 );
 
-/** A signoff's state: its commit status's, else failed when its uploaded run did, else not given yet. */
 function signoffState(check: Check | undefined, run: RunResult | undefined): CheckState {
   if (check) return check.state;
   return run?.state === 'failure' ? 'failure' : 'pending';
@@ -236,24 +230,18 @@ interface SignoffDetailProps {
   run: RunResult | undefined;
 }
 
-/** Why a run failed, else what its status says, else the script that gives it. */
 const SignoffDetail: FC<SignoffDetailProps> = ({ signoff, check, run }) => (
   <>{run?.reason ?? check?.description ?? <code>pnpm signoff {signoff.name}</code>}</>
 );
 
 interface SignoffRowProps {
   number: number;
-  /** An agent can be started on it: the pull request is open. */
   open: boolean;
   signoff: Signoff;
   check: Check | undefined;
   run: RunResult | undefined;
 }
 
-/**
- * A signoff: given or not, as its commit status says, and its run at the head commit when one was uploaded, which
- * says why it failed. One not yet given shows the script that gives it.
- */
 const SignoffRow: FC<SignoffRowProps> = ({ number, open, signoff, check, run }) => {
   const state = signoffState(check, run);
   return (
@@ -275,7 +263,6 @@ const SignoffRow: FC<SignoffRowProps> = ({ number, open, signoff, check, run }) 
   );
 };
 
-/** Merging, then each signoff with its run and, for an operator, an agent to give it; then the other checks. */
 const MergeBox: FC<ChecksProps> = ({ review }) => {
   const byName = new Map(review.checks.map(check => [check.name, check]));
   const others = review.checks.filter(check => check.kind !== 'signoff');
@@ -335,7 +322,6 @@ const contractKinds = {
   removed: 'Removed'
 } satisfies Record<ContractChange['kind'], string>;
 
-/** `apps/studio/api/contracts/openapi.json` names the studio API. */
 function apiName(document: string): string {
   const [, app, api] = document.match(/^apps\/([^/]+)\/([^/]+)\//) ?? [];
   return app ? `${app} ${api}` : document;
@@ -377,7 +363,6 @@ const ContractsBox: FC<ContractsBoxProps> = ({ number, contracts }) => {
   );
 };
 
-/** The review topic by topic: what each is, how much it changes and its open threads, and a way in. */
 const TopicsBox: FC<ChecksProps> = ({ review }) => {
   const topics = useTopics(review);
   const generated = review.checks.find(check => check.name === GENERATED_SIGNOFF);

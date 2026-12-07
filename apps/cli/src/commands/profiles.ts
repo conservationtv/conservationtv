@@ -5,10 +5,6 @@ import { profileName, readCredentials, requireProfile, writeCredentials, type Cr
 import { LoginError } from '../errors.js';
 import { choose, listOrganisations, registerDevice, summarise } from '../organisations.js';
 
-// A profile is a signed-in session's browser device in one organisation, so it has an environment, an account and an
-// organisation. `login` makes a session and its first profile; `profiles add` registers the current profile's session
-// in another organisation; `profiles use` switches which profile commands act as, across every login.
-
 function list() {
   const credentials = readCredentials();
   const names = Object.keys(credentials.profiles);
@@ -16,7 +12,6 @@ function list() {
   return { profiles };
 }
 
-/** Register the current profile's session in another organisation, and switch to it. */
 async function add(requested: string | undefined) {
   const credentials = readCredentials();
   const active = requireProfile(credentials);
@@ -42,7 +37,6 @@ async function add(requested: string | undefined) {
   return summarise(name, updated);
 }
 
-/** Switch the profile commands act as, by name. */
 async function use(requested: string | undefined) {
   const credentials = readCredentials();
   const entries = Object.entries(credentials.profiles);

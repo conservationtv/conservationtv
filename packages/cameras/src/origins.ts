@@ -1,11 +1,5 @@
 import type { AxisSettings, CameraCredentials, CameraSettings, Resolution, RtspSettings } from './settings.ts';
 
-// Where a camera's stream is pulled from, by its driver: the camera's own picture, which every driver has, and a
-// smaller one where the camera can encode it itself. A delivery carries the camera's picture, and, where its protocol
-// can, smaller ones beside it, which the system decides from what the source can do (docs/shows.md, Delivery):
-// nothing asks for a smaller one yet. The agent that reaches the camera builds these from its settings and
-// credentials; the studio API still does for agents built before they did.
-
 /** A smaller picture than the camera's own: the largest it has within a width, at most a bitrate. */
 export interface CameraRung {
   maxWidth: number;
@@ -20,10 +14,6 @@ function withCredentials(url: URL, credentials: CameraCredentials | undefined) {
   return url.href;
 }
 
-/**
- * The largest of the camera's resolutions within the width, in the aspect ratio of its largest (Axis lists 4:3 and
- * 16:9 alike), or its smallest in that ratio when none is within it.
- */
 function axisResolution(resolutions: Resolution[], maxWidth: number) {
   const sizes = resolutions.map(resolution => {
     const [width = 0, height = 0] = resolution.split('x').map(Number);
@@ -31,7 +21,6 @@ function axisResolution(resolutions: Resolution[], maxWidth: number) {
   });
   const bySize = sizes.toSorted((a, b) => b.width - a.width);
   const largest = bySize[0]!;
-  // Only the largest's aspect ratio, so a smaller picture is never letterboxed apart from the camera's.
   const matching = bySize.filter(size => size.width * largest.height === largest.width * size.height);
   const chosen = matching.find(size => size.width <= maxWidth) ?? matching.at(-1)!;
   return `${chosen.width}x${chosen.height}`;
@@ -58,7 +47,6 @@ function axisOrigin(settings: AxisSettings, credentials: CameraCredentials | und
   return withCredentials(url, credentials);
 }
 
-/** A plain RTSP camera's one stream, as it is. */
 function rtspOrigin(settings: RtspSettings, credentials: CameraCredentials | undefined) {
   return withCredentials(new URL(settings.url), credentials);
 }

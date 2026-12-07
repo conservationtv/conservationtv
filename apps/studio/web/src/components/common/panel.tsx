@@ -4,7 +4,6 @@ import { cn } from '@conservationtv/ui/lib/utils';
 
 import { AnimateHeight } from '@/components/common/animate-height';
 
-/** A centred card for the account page and the error screen. The sign-in screens use SignInFrame instead. */
 export const Panel: FC<PanelBodyProps> = body => {
   return (
     <PanelColumn>
@@ -31,7 +30,6 @@ export const PanelColumn: FC<PanelColumnProps> = ({ children }) => {
 };
 
 export interface PanelCardProps {
-  /** The card's contents: usually a PanelBody. */
   children: ReactNode;
   className?: string;
 }
@@ -70,7 +68,6 @@ export interface PanelHeaderProps {
   description?: ReactNode;
 }
 
-/** A panel card's title and optional description. */
 export const PanelHeader: FC<PanelHeaderProps> = ({ title, description }) => {
   return (
     <CardHeader>
@@ -84,7 +81,6 @@ export interface PanelContentProps {
   children: ReactNode;
 }
 
-/** A panel card's contents, under its header. */
 export const PanelContent: FC<PanelContentProps> = ({ children }) => {
   return <CardContent className="flex flex-col gap-6">{children}</CardContent>;
 };

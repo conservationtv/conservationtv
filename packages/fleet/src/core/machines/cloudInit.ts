@@ -20,11 +20,9 @@ interface RenderedCloudInitFile extends Omit<CloudInitFile, 'content'> {
   content: string;
 }
 
-/** Additions to the base profile (Docker, sshd on the fleet port with key-only auth, root's authorized_keys). */
 export interface MachineCloudInit {
   packages?: string[];
   files?: CloudInitFile[];
-  /** Run after Docker is installed and sshd is restarted. */
   commands?: pulumi.Input<string>[];
 }
 
@@ -45,7 +43,6 @@ interface CloudInitArgs extends MachineCloudInit {
   sshAuthorizedKeys: pulumi.Input<string>[];
 }
 
-/** The machine's `#cloud-config` user data. */
 export function renderCloudInit(args: CloudInitArgs): pulumi.Output<string> {
   const files = args.files ?? [];
   for (const file of files) {
@@ -71,7 +68,6 @@ export function renderCloudInit(args: CloudInitArgs): pulumi.Output<string> {
     );
 }
 
-/** sshd on the fleet's port, taking keys only. */
 export function sshdConfig(port: number): string {
   return dedent`
     Port ${port}

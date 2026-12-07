@@ -20,19 +20,8 @@ import { withStudio } from './studio.ts';
 import { startSystem, type AgentControllers, type AgentSystem } from './system/system.ts';
 import { installWebTransport } from './web-transport.ts';
 
-// The agent, as the runner starts and stops it:
-//
-//   1. its identity, and the studio API signed as it (studio.ts);
-//   2. the services every runtime shares, in scope from then on: the studio API, the gateway MediaMTX's control API
-//      (gateway/), one metric reporter, and the journal of what the agent does and says (reporting/);
-//   3. its system, converging each key's runtime to what the studio configuration says (system/);
-//   4. the agent API (api/), served over iroh (iroh/).
-//
-// Stopping undoes it in reverse, withdrawing the gateway's endpoints while the server closes.
-
 const logger = getLogger(['agent']);
 
-/** Where the agent is in starting and stopping. */
 export type AgentState = 'stopped' | 'starting' | 'running' | 'stopping';
 
 /** What a host can show of the agent: where it is in starting and stopping, and its runtimes' status while it runs. */
@@ -40,7 +29,6 @@ export interface AgentStatus {
   state: AgentState;
   /** Each runtime's status, once the system has started and every key has one; `null` otherwise. */
   system: SystemStatus<AgentControllers> | null;
-  /** Why the system's status stopped, when a runtime's status errored; the system's own stop reports it too. */
   error: string | null;
 }
 
@@ -49,7 +37,6 @@ interface Lifecycle {
   system: AgentSystem | undefined;
 }
 
-/** The agent: the app, served as HTTP over iroh on an endpoint whose identity is the configured secret key. */
 export class Agent {
   private server: IrohHttpServer | undefined = undefined;
   private lease: IrohLeaseRenewal | undefined = undefined;
@@ -123,12 +110,10 @@ export class Agent {
     const studio = new Client({ baseUrl: config.studioUrl, auth: deviceSignature(identity) });
     const gateway = gatewaySetup(config.mediamtx, studio);
     this.gateway = gateway;
-    // One reporter for every monitor, so the studio API is asked who the device is once.
     const reporter = new MetricReporter(config);
     const journal = new Journal(reporter);
     this.journal = journal;
     const reach = new RelayReach();
-    // Before anything dials a relay: what does looks for it as it connects.
     await installWebTransport();
     try {
       await withStudio(studio, () =>
@@ -143,10 +128,6 @@ export class Agent {
     }
   }
 
-  /**
-   * Converge the runtimes and serve on the endpoint, with the studio and MediaMTX APIs, and the agent's reporter, in
-   * scope for both.
-   */
   private async serve(config: ConservationTvConfiguration, identity: DeviceIdentity, gateway: GatewaySetup) {
     const journal = this.journal;
     journal?.start();
@@ -158,7 +139,6 @@ export class Agent {
     this.system = await startSystem({ config, identity, gateway, cameras, peers, dialler });
     this.moveTo('starting');
     if (journal !== undefined) this.journalled = journalSystem(this.system.status$, journal);
-    // A failure from here is stopped by `start`, which undoes all of this.
     const serving = await serveOverIroh(config, {
       system: this.system,
       identity,
@@ -198,7 +178,6 @@ export class Agent {
     await Promise.all([registration?.close(), server?.[Symbol.asyncDispose]()]);
     const system = this.system;
     this.system = undefined;
-    // What stopping the runtimes does to them isn't news: the agent stopping is.
     this.journalled?.unsubscribe();
     this.journalled = undefined;
     await system?.stop();

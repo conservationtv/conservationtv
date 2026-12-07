@@ -36,8 +36,6 @@ const InvitationCodeSchema = z
   .describe("The one-time code from an emailed invitation's link.");
 export type InvitationCode = z.output<typeof InvitationCodeSchema>;
 
-// The invitee's side of invitations, all trusted code (src/services/invitations.ts): an emailed invitation belongs to
-// no account until someone signs in and presents its code.
 export default new Hono()
   .get(
     '/',
@@ -121,7 +119,6 @@ export default new Hono()
       const { id } = c.req.valid('param');
       const body = c.req.valid('json');
       const principal = useUser();
-      // Joins as the user, using the invitation up.
       const membership = await trustedTransaction(async () => {
         const invitation = await lockRedeemableInvitation(id, principal.id, { code: body.code });
         const joined = await addMember(invitation.organisationId, principal.id, { displayName: body.displayName });

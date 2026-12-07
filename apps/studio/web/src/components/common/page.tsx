@@ -3,25 +3,6 @@ import { CaretLeftIcon } from '@phosphor-icons/react';
 import { Link } from 'react-router';
 import { cn } from '@conservationtv/ui/lib/utils';
 
-// A page's parts, composed where they're used. Every page under the organisation layout is a Page: a centred column
-// with a header (its title, a line about it, and its actions) over its sections.
-//
-//   <Page>
-//     <PageHeader>
-//       <PageHeading>
-//         <PageTitle>Networks</PageTitle>
-//         <PageDescription>The sites your cameras and agents are on.</PageDescription>
-//       </PageHeading>
-//       <PageActions>…</PageActions>
-//     </PageHeader>
-//     <Section>
-//       <SectionHeader>
-//         <SectionTitle>…</SectionTitle>
-//       </SectionHeader>
-//       …
-//     </Section>
-//   </Page>
-
 /**
  * The page's column: as wide as the overview's (`max-w-5xl`, overview-page.tsx), so the pages share one edge; pass a
  * wider class for the pages that need the room, such as grids of pictures. Its margins follow the room the page has,
@@ -42,10 +23,6 @@ export const Page: FC<ComponentProps<'div'>> = ({ className, ...props }) => {
   );
 };
 
-/**
- * The way back from a detail page to the list it belongs to, above its header, named for where it goes:
- * `<BackLink to=".." relative="path">Streams</BackLink>`.
- */
 export const BackLink: FC<ComponentProps<typeof Link>> = ({ className, children, ...props }) => {
   return (
     <Link
@@ -69,7 +46,6 @@ export const PageHeader: FC<ComponentProps<'header'>> = ({ className, ...props }
   return <header className={cn('flex flex-wrap items-start justify-between gap-x-6 gap-y-4', className)} {...props} />;
 };
 
-/** Takes what's left beside the actions, down to 16rem; narrower than that, the actions wrap beneath it. */
 export const PageHeading: FC<ComponentProps<'div'>> = ({ className, ...props }) => {
   return <div className={cn('flex min-w-0 flex-[1_1_16rem] flex-col gap-2', className)} {...props} />;
 };
@@ -91,12 +67,10 @@ export const PageActions: FC<ComponentProps<'div'>> = ({ className, ...props }) 
   return <div className={cn('flex shrink-0 flex-wrap items-center gap-2', className)} {...props} />;
 };
 
-/** One part of a page, under its own heading. */
 export const Section: FC<ComponentProps<'section'>> = ({ className, ...props }) => {
   return <section className={cn('flex flex-col gap-4', className)} {...props} />;
 };
 
-/** A section's title and description on the left, anything it offers (an Add button) on the right. */
 export const SectionHeader: FC<ComponentProps<'div'>> = ({ className, ...props }) => {
   return <div className={cn('flex flex-wrap items-end justify-between gap-x-6 gap-y-2', className)} {...props} />;
 };
@@ -114,7 +88,6 @@ export const SectionDescription: FC<ComponentProps<'p'>> = ({ className, ...prop
   return <p className={cn('max-w-2xl text-custom-13 text-custom-text-secondary', className)} {...props} />;
 };
 
-/** A label over a value, for a resource's facts: its ID, when it was made, where it is. Lay several out in a Facts. */
 export const Fact: FC<ComponentProps<'div'>> = ({ className, ...props }) => {
   return <div className={cn('flex min-w-0 flex-col gap-1', className)} {...props} />;
 };
@@ -127,7 +100,6 @@ export const FactValue: FC<ComponentProps<'dd'>> = ({ className, ...props }) => 
   return <dd className={cn('min-w-0 truncate text-custom-13 text-foreground', className)} {...props} />;
 };
 
-/** Facts, as many to a row as fit. */
 export const Facts: FC<ComponentProps<'dl'>> = ({ className, ...props }) => {
   return (
     <dl

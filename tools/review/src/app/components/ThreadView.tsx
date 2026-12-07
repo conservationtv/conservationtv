@@ -15,10 +15,6 @@ interface ThreadViewProps {
   thread: Thread;
 }
 
-/**
- * A line comment and its replies, and a reply as the signed-in reviewer; on GitHub for anyone else. A resolved thread
- * folds to one line, as it needs nothing more.
- */
 export const ThreadView: FC<ThreadViewProps> = ({ number, thread }) => {
   const [open, setOpen] = useState(thread.resolved !== true);
   const [first] = thread.comments;
@@ -31,7 +27,6 @@ export const ThreadView: FC<ThreadViewProps> = ({ number, thread }) => {
             <CommentView
               key={comment.id}
               comment={comment}
-              // An agent can take the thread on from its first comment, while it is unresolved.
               agent={comment === first && !thread.resolved ? number : null}
             />
           ))}
@@ -49,7 +44,6 @@ interface ThreadBarProps {
   onOpen(open: boolean): void;
 }
 
-/** What state the thread is in, and folding it or resolving it; nothing when there is none of that to show. */
 const ThreadBar: FC<ThreadBarProps> = ({ number, thread, open, onOpen }) => {
   const session = useSession();
   const canResolve = Boolean(session?.viewer) && thread.id !== null;
@@ -69,7 +63,6 @@ interface ResolvedFoldProps {
   onOpen(open: boolean): void;
 }
 
-/** A resolved thread: marked so, its first line while folded, and a way to show it whole. */
 const ResolvedFold: FC<ResolvedFoldProps> = ({ thread, open, onOpen }) => {
   const [first] = thread.comments;
   return (
@@ -91,7 +84,6 @@ interface ResolveButtonProps {
   onOpen(open: boolean): void;
 }
 
-/** Resolving the thread as the signed-in reviewer, or opening it again; folded once resolved. */
 const ResolveButton: FC<ResolveButtonProps> = ({ number, thread, onOpen }) => {
   const queryClient = useQueryClient();
   const [resolving, setResolving] = useState(false);
@@ -129,11 +121,9 @@ const ResolveButton: FC<ResolveButtonProps> = ({ number, thread, onOpen }) => {
 
 interface CommentViewProps {
   comment: ThreadComment;
-  /** The pull request an agent could fix this comment's thread on; null where it can't. */
   agent: number | null;
 }
 
-/** One comment in a thread; a review bot's by its name, marked as a bot. */
 const CommentView: FC<CommentViewProps> = ({ comment, agent }) => (
   <article className="thread-comment">
     <header>
@@ -158,7 +148,6 @@ interface ThreadReplyProps {
   thread: Thread;
 }
 
-/** A reply as the signed-in reviewer, or a way to reply on GitHub. */
 const ThreadReply: FC<ThreadReplyProps> = ({ number, thread }) => {
   const session = useSession();
   const queryClient = useQueryClient();

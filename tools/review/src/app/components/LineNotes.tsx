@@ -81,7 +81,6 @@ interface NoteViewProps {
   onCloseComposer(): void;
 }
 
-/** A thread, a comment waiting for its review to be submitted, or the comment being written. */
 export const NoteView: FC<NoteViewProps> = ({ pull, note, drafts, written, onWrite, onCloseComposer }) => {
   if (note.kind === 'thread') return <ThreadView number={pull.number} thread={note.thread} />;
   if (note.kind === 'composer') {

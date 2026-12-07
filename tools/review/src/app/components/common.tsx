@@ -37,7 +37,6 @@ const stateColours = {
 
 interface StateBadgeProps {
   state: PullState;
-  /** A dot, where there is room only for the colour. */
   compact?: boolean;
   className?: string;
 }
@@ -66,7 +65,6 @@ const units: [Intl.RelativeTimeFormatUnit, number][] = [
 ];
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
 
-// One clock for every relative time on the page, read to the minute so a render always sees the same value.
 function subscribeToClock(onTick: () => void): () => void {
   const timer = setInterval(onTick, 30_000);
   return () => clearInterval(timer);
@@ -92,7 +90,6 @@ export const RelativeTime: FC<RelativeTimeProps> = ({ iso }) => {
   );
 };
 
-/** How a check result is drawn. */
 interface CheckLook {
   icon: Icon;
   colour: string;
@@ -121,7 +118,6 @@ export const CheckMark: FC<CheckMarkProps> = ({ state }) => {
   );
 };
 
-/** A contract change's kind, by how far it reaches: new is safe, changed and removed break clients. */
 const contractColours = {
   added: 'text-(--success)',
   changed: 'text-(--warning)',

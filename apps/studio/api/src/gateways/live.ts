@@ -7,13 +7,6 @@ import { usePrincipal } from '../middleware/principal.ts';
 import { BUILTIN_GATEWAYS, gatewayProvider, isBuiltinGateway } from './index.ts';
 import type { GatewayProvider, LiveDeliveries } from './provider.ts';
 
-// Which of an organisation's exposures are live now (docs/shows.md, Going live), each answered by its gateway's own
-// source of truth, through its provider (src/gateways/provider.ts): the relay's announcements for conservation.tv,
-// what the agent running a MediaMTX gateway last said of its paths. Each gateway is asked once for all of the
-// organisation's exposures there, and its answer is kept for a few seconds in the cache, so a page that asks every few
-// seconds asks the gateway no more often than that. A gateway that cannot be asked, or fails to answer, leaves its
-// exposures unknown (`live: null`) without failing the rest.
-
 /** How long a gateway's answer stands for everyone who asks. */
 const LIVE_SECONDS = 5;
 
@@ -24,22 +17,18 @@ const KeptLiveSchema = z.object({
 });
 type KeptLive = z.output<typeof KeptLiveSchema>;
 
-/** Where a gateway's answer about an organisation is kept. */
 const liveKey = (organisationId: string, gatewayId: string) => `live:${organisationId}:${gatewayId}`;
 
-/** A gateway's answer about some of the organisation's exposures, and when it was had: null when it could not say. */
 interface GatewayAnswer {
   checkedAt: number | null;
   live: LiveDeliveries;
 }
 
-/** One of the organisation's own gateways, and its kind. */
 interface OwnGateway {
   id: string;
   kind: string;
 }
 
-/** The organisation's exposures, and its own gateways' kinds, as the caller sees them. */
 async function selectExposures(organisationId: string) {
   const db = useDB();
   const rows = await db
@@ -54,7 +43,6 @@ async function selectExposures(organisationId: string) {
   return { rows, own };
 }
 
-/** The answer kept for the gateway, while it is fresh and says of every exposure asked of; none otherwise. */
 async function keptAnswer(key: string, deliveryIds: readonly string[], now: number): Promise<KeptLive | undefined> {
   const environment = useEnvironment();
   try {
@@ -68,7 +56,6 @@ async function keptAnswer(key: string, deliveryIds: readonly string[], now: numb
   }
 }
 
-/** Keep the gateway's answer; a cache that cannot keep it only means the gateway is asked again sooner. */
 async function keepAnswer(key: string, answer: KeptLive): Promise<void> {
   const environment = useEnvironment();
   try {
@@ -78,7 +65,6 @@ async function keepAnswer(key: string, answer: KeptLive): Promise<void> {
   }
 }
 
-/** One gateway, and the organisation's exposures at it, asked of for a caller. */
 export interface GatewayAsk {
   organisationId: string;
   gatewayId: string;
@@ -87,7 +73,6 @@ export interface GatewayAsk {
   subject: string;
 }
 
-/** How a gateway says what is live on it: none for a gateway that cannot, or a kind with no provider. */
 function liveOf(gatewayId: string, kind: string): GatewayProvider['live'] {
   try {
     return gatewayProvider(gatewayId, kind).live;
@@ -140,11 +125,9 @@ export async function liveExposures(organisationId: string) {
       return at.map(row => ({ ...row, live: answer.live[row.id] ?? null, checkedAt }));
     })
   );
-  // Oldest first, as they were read: their IDs are UUIDv7s.
   return answered.flat().sort((a, b) => a.id.localeCompare(b.id));
 }
 
-/** A gateway's kind: a built-in one's own, or the organisation's gateway's; none for one it does not have. */
 function kindOf(gatewayId: string, own: readonly OwnGateway[]): string {
   if (isBuiltinGateway(gatewayId)) return BUILTIN_GATEWAYS[gatewayId].kind;
   return own.find(gateway => gateway.id === gatewayId)?.kind ?? '';

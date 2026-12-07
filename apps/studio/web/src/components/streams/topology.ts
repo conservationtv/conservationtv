@@ -1,17 +1,5 @@
-// What the studio draws as a topology: nodes, each fed by its parent, placed in delivery order (depth first, so each
-// branch follows what feeds it) and grouped into sections, the network they're on or the internet, each drawn as a
-// tree. A stream's is its source device, then each exposure along the chain it publishes from (`layoutTopology`); an
-// output's is its agent, its programme, then its forwards and previews (components/outputs/output-detail.ts). Each
-// node's status is its subject's as the organisation's status judges it (`organisations.status.get`, read through
-// `subjectStatusesOf`): what it reports, a failure upstream of it, which makes it affected, or nothing set to report
-// about it, which makes it off. A subject that status does not list is unknown.
-
 import type { Status } from '@conservationtv/studio-sdk';
 
-/**
- * What a node is, which decides its icon: a stream's camera, server or cloud gateway; an output's programme or
- * channel.
- */
 export type NodeKind = 'camera' | 'server' | 'cloud' | 'programme' | 'twitch' | 'channel';
 
 /**
@@ -30,9 +18,7 @@ export interface TopologyNode {
   /** The network it is on, or null for the internet. */
   networkId: string | null;
   parentId: string | null;
-  /** How many steps it is from the start of its section: how far its row is indented. */
   indent: number;
-  /** Whether a recorder records it. */
   recording: boolean;
   /** Whether it is switched off, as an output's forward can be: it stays in place, but nothing is sent to it. */
   off: boolean;
@@ -48,11 +34,9 @@ export interface TopologySection {
 export interface Topology {
   /** Every node, in delivery order. */
   nodes: TopologyNode[];
-  /** In the order delivery reaches them. */
   sections: TopologySection[];
 }
 
-/** The parts of the API's resources the layout reads. */
 interface ExposureInput {
   id: string;
   gatewayId: string;
@@ -89,7 +73,6 @@ export interface TopologyInputs {
   networks: NetworkInput[];
 }
 
-/** A node before it has a place in the delivery. */
 export type UnplacedNode = Omit<TopologyNode, 'indent'>;
 
 const SOURCE_ID = 'source';
@@ -107,7 +90,6 @@ export function layoutTopology({ stream, devices, gateways, networks }: Topology
  * group them into sections by the network they're on. A node whose parent isn't among them isn't placed.
  */
 export function placeTopology(unplaced: UnplacedNode[], networks: NetworkInput[]): Topology {
-  // Depth first, so each branch follows what feeds it. A node fed from another section starts its own section's tree.
   const nodes: TopologyNode[] = [];
   const place = (parent: TopologyNode | undefined) => {
     for (const node of unplaced.filter(candidate => candidate.parentId === (parent?.id ?? null))) {
@@ -135,7 +117,6 @@ function sourceNode(source: DeviceInput): UnplacedNode {
   };
 }
 
-/** An exposure, named for its gateway, fed by its upstream if the stream has it, else by the source if there is one. */
 function exposureNode(
   stream: StreamInput,
   exposure: ExposureInput,
@@ -158,7 +139,6 @@ function exposureNode(
   };
 }
 
-/** The nodes grouped by the network they're on, or the internet, in the order delivery first reaches each. */
 function sectionsOf(nodes: TopologyNode[], networks: NetworkInput[]): TopologySection[] {
   const sections: TopologySection[] = [];
   for (const node of nodes) {
@@ -167,7 +147,6 @@ function sectionsOf(nodes: TopologyNode[], networks: NetworkInput[]): TopologySe
       existing.nodes.push(node);
       continue;
     }
-    // The first node on a network opens its section.
     const network = networks.find(candidate => candidate.id === node.networkId);
     const label = node.networkId === null ? 'Internet' : (network?.name ?? 'Network');
     sections.push({ networkId: node.networkId, label, nodes: [node] });
@@ -175,7 +154,6 @@ function sectionsOf(nodes: TopologyNode[], networks: NetworkInput[]): TopologySe
   return sections;
 }
 
-/** What each status says beside a part's name: a delivery's, or an output's forward or preview. */
 export const statusLabels = {
   ok: 'Healthy',
   unknown: 'No reports',
@@ -199,7 +177,6 @@ export interface SubjectStatuses {
   reasons: ReadonlyMap<string, readonly string[]>;
 }
 
-/** A status as the organisation's status says it, in the topology's words. */
 function nodeStatusOf(status: StatusSubject['status']): NodeStatus {
   return status === 'healthy' ? 'ok' : status;
 }
@@ -227,10 +204,6 @@ export function nodeStatusesOf(nodes: readonly TopologyNode[], statuses: Subject
   return new Map(nodes.map(node => [node.id, statusOfSubject(statuses.status, node.subjectId)]));
 }
 
-// What each status means, as tables rather than comparisons, so a status added to `NodeStatus` doesn't compile until
-// each says where it stands.
-
-/** Whether a node is down: failing itself, or fed by something that is. What it feeds is then affected. */
 const DOWN = {
   ok: false,
   unknown: false,
@@ -241,7 +214,6 @@ const DOWN = {
   off: false
 } satisfies Record<NodeStatus, boolean>;
 
-/** Whether a node is going out: working, if not as it should. */
 const GOING_OUT = {
   ok: true,
   unknown: false,
@@ -264,7 +236,6 @@ export function isGoingOut(status: NodeStatus): boolean {
 /** A whole stream's or show's status: a failure upstream of a part is the whole's own failure. */
 export type OverallStatus = Exclude<NodeStatus, 'affected'>;
 
-/** What a whole is when no part of it is down, by the first of these any part is. */
 const OVERALL_ORDER = ['degraded', 'ok', 'idle', 'off'] as const satisfies OverallStatus[];
 
 /**

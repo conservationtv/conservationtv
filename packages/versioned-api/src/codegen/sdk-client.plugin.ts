@@ -5,7 +5,6 @@ import { CURRENT, type Operations, type OperationVersion, type SpecEntry } from 
 interface SdkClientOptions {
   name: 'sdk-client';
   operations: Operations;
-  /** Where the generated Client imports its runtime (`ClientCore`, `operation`) from. */
   runtimeModule: string;
 }
 interface SdkClientUserOptions {
@@ -45,13 +44,11 @@ export const sdkClient = definePluginConfig<SdkClientPlugin['Types']>({
     const mergeHeaders = plugin.symbolFactory.register('mergeHeaders', { external: './client/index.js' });
     const buildClientParams = plugin.symbolFactory.register('buildClientParams', { external: './client/index.js' });
 
-    // This job's operations by operationId, as its own `flatParams` names their types.
     const parsed = new Map<string, string>();
     plugin.forEach('operation', ({ operation }) => {
       const operationId = operationIdOf(operation);
       if (operationId) parsed.set(operationId, operation.id);
     });
-    /** An operation's Input or Output: this job's for the current spec, its contract folder's otherwise. */
     const typeOf = (entry: SpecEntry, role: 'input' | 'output') => {
       if (entry.source !== CURRENT) {
         const name = `${paramsBase(entry.operationId)}V${entry.version}${role === 'input' ? 'Input' : 'Output'}`;
@@ -70,7 +67,6 @@ export const sdkClient = definePluginConfig<SdkClientPlugin['Types']>({
       if (!symbol) throw new Error(`sdk-client requires flat-params' ${role} type: ${entry.operationId}`);
       return symbol;
     };
-    /** `operation<Output, Input>({ method, url, fields })`, without Input or fields when a call takes no parameters. */
     const descriptor = (entry: SpecEntry) => {
       const described = $.object().prop('method', $.literal(entry.method)).prop('url', $.literal(entry.path));
       const call = $(describe).call(described).generic(typeOf(entry, 'output'));
@@ -92,7 +88,6 @@ export const sdkClient = definePluginConfig<SdkClientPlugin['Types']>({
       }
       return node;
     };
-    // Create the current spec's operations first, so members follow its order.
     for (const operationId of plugin.config.operations.order) leaf(operationId);
     for (const operation of plugin.config.operations.versioned) {
       const branch = leaf(operation.operationId);
@@ -117,7 +112,6 @@ export const sdkClient = definePluginConfig<SdkClientPlugin['Types']>({
       | ReturnType<typeof operationCall>
       | ReturnType<typeof versionlessCall>;
     const toExpression = (operationId: string, branch: Branch): Expression => {
-      // A leaf is an operation (versioned or not); anything else is a namespace object of its children.
       if (branch.versions || branch.versionless) {
         if (branch.children.size) throw new Error(`operationId is also a namespace: ${operationId}`);
         return branch.versions ? operationCall(operationId, branch.versions) : versionlessCall(branch.versionless!);

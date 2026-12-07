@@ -2,10 +2,6 @@ import { queryOptions } from '@tanstack/react-query';
 
 import { askAgent } from '@/lib/agent-connection';
 
-// What an agent says about itself, asked of the agent directly: HTTP over iroh from this browser, as its own device
-// in the organisation (src/lib/agent-connection.ts). The studio API only names the relay; it never sees the answers.
-
-/** How often a reachable agent is asked again, and one that didn't answer is tried again. */
 const LIVE_MS = 5_000;
 const UNREACHABLE_RETRY_MS = 20_000;
 
@@ -27,7 +23,6 @@ export const agentSystemQueryOptions = (organisationId: string, agentPublicId: s
       }
     },
     staleTime: 0,
-    // Not kept between visits: a page opening on a minute-old answer would call a stopped agent running.
     gcTime: 0,
     refetchInterval: query => (query.state.data && 'failure' in query.state.data ? UNREACHABLE_RETRY_MS : LIVE_MS)
   });

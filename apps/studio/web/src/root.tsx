@@ -77,9 +77,7 @@ const App: FC = () => {
         <TooltipProvider>
           {/* Animations drop their movement for anyone who has asked their system for reduced motion. */}
           <MotionConfig reducedMotion="user">
-            {/* Pages suspend while their queries load; a page wanting its own placeholder sets a boundary inside. */}
             <Suspense fallback={<HydrateFallback />}>
-              {/* Tabs and other ways of looking at a page keep their state in its query string, through nuqs. */}
               <NuqsAdapter>
                 <Outlet />
               </NuqsAdapter>
@@ -101,7 +99,6 @@ export default App;
  */
 export const HydrateFallback: FC = () => {
   return (
-    // On the app's warm canvas, like the sign-in screens it usually hands over to.
     <main className="flex min-h-svh items-center justify-center bg-linear-to-b from-custom-canvas-top to-custom-canvas-bottom">
       <Spinner className="size-6 text-muted-foreground" />
     </main>

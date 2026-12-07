@@ -1,7 +1,6 @@
 import type { Client } from '@conservationtv/studio-sdk';
 import { createStore } from '@conservationtv/store';
 
-/** The studio API, signed as the agent's device. The agent supplies it on start; runtimes read it with `useStudio()`. */
 export const [withStudio, useStudio] = createStore<Client>('studio');
 
 /**
@@ -16,64 +15,43 @@ type NegotiatingMediamtx = NonNullable<NegotiatingConfiguration['mediamtx']>;
 /** A publisher as version 5 gives it. */
 type NegotiatingPublisher = NegotiatingMediamtx['publishers'][number];
 
-/**
- * A `connect` ask as the agent works from it: version 5's, which the agent asks with every protocol it can send; or, as
- * versions before it gave it, with the one protocol it is to be published by.
- */
 interface Asked {
   protocol?: string;
 }
 
-/** A publisher's `connect` ask, as the agent works from it. */
 export type PublisherAsk = NegotiatingPublisher['connect'] & Asked;
 
-/**
- * A publisher as the agent works from it: as version 5 gives it, but for its ask; from earlier versions, at a gateway
- * they don't name (`''`), and with credentials they say nothing of (`none`).
- */
 export interface AgentPublisher extends Omit<NegotiatingPublisher, 'connect'> {
   connect: PublisherAsk;
 }
 
-/** The `obs` section as version 5 gives it. */
 type NegotiatingObs = NonNullable<NegotiatingConfiguration['obs']>;
 
-/** A preview as version 5 gives it. */
 type NegotiatingPreview = NegotiatingObs['previews'][number];
 
-/** A preview's `connect` ask, as the agent works from it. */
 export type PreviewAsk = NegotiatingPreview['connect'] & Asked;
 
-/** A preview as the agent works from it: as version 5 gives it, but for its ask. */
 export interface AgentPreview extends Omit<NegotiatingPreview, 'connect'> {
   connect: PreviewAsk;
 }
 
-/** The `obs` section as the agent works from it. */
 export interface ObsSection extends Omit<NegotiatingObs, 'previews'> {
   previews: AgentPreview[];
 }
 
-/** Where a path is pulled from while it is read: a URL, credentials included, such as a camera's. */
 export interface UrlSource {
   url: string;
 }
 
-/** Another path of the same MediaMTX, which a path is read from while it is read. */
 export interface PathSource {
   path: string;
 }
 
-/**
- * A path as the gateway works from it: with the URL to pull, or another of its paths; or none, a pushed stream's
- * ingest, which its publisher pushes to, an encoder admitted by the stream's key whose digest is `keySha256`.
- */
 export interface PulledPath extends Omit<NegotiatingMediamtx['paths'][number], 'source'> {
   source?: UrlSource | PathSource;
   keySha256?: string;
 }
 
-/** A camera to probe, as the probes work from it: the URL to ask for a stream description, credentials included. */
 export interface UrlProbe {
   subjectId: string;
   url: string;
@@ -113,13 +91,8 @@ export interface DeviceConfiguration extends Reach {
   obs?: ObsSection;
 }
 
-/** The configuration as version 4 returns it, which names a protocol for each publisher and preview. */
 export type DeliveringConfiguration = Exclude<Awaited<ReturnType<Client['deviceConfiguration']['get']['v4']>>, Error>;
 
-/**
- * How long before a credential the studio API hands out expires it is asked for again: longer than the configuration's
- * interval (system/configuration.ts), so one ask always catches it.
- */
 const RENEW_BEFORE_MS = 10 * 60_000;
 
 /** A credential the studio API hands out: valid until `expiresAt` when it says, for good when it doesn't. */

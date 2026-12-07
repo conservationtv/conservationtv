@@ -8,22 +8,15 @@ import type { OutputControl } from '../../topology/output-recorder-kinds.ts';
 import { RenditionSchema, type Rendition } from '../../topology/renditions.ts';
 import type { Settings } from '../../topology/settings.ts';
 
-// The shapes of a device's planned configuration (src/configuration/plan/index.ts), which mirror what the agent runs:
-// MediaMTX paths and MoQ publishers reading them, OBS sending an output out, and the show driving it. Versions 1 to 3
-// of `deviceConfiguration.get` name the rendition each path and publisher delivers, always `default`
-// (src/topology/renditions.ts): from version 4 an exposure is one path, and one publisher reading it.
-
 /** A URL MediaMTX pulls a path from while it is read, such as a camera's, credentials included. */
 export interface UrlSource {
   url: string;
 }
 
-/** Another path of the same MediaMTX, which a path is read from while it is read. */
 export interface LocalSource {
   path: string;
 }
 
-/** Where a path gets its media. */
 export type PathSource = UrlSource | LocalSource;
 
 /** A path the agent's MediaMTX serves, as versions 1 and 2 say it: delivering an exposure's `default` rendition. */
@@ -43,17 +36,11 @@ export interface PlannedPreviewPath {
   previewId: string;
 }
 
-/**
- * A camera the agent probes, whether or not anything reads its streams, since it is otherwise pulled from only while
- * read: the URL to ask for a stream description (RTSP `DESCRIBE`), credentials included, and the subject to report
- * what it finds about (`camera.reachable`), the camera's device.
- */
 export interface PlannedProbe {
   subjectId: string;
   url: string;
 }
 
-/** The `connect` ask (`organisations.streams.exposures.connect`) for where a publisher publishes, and its token. */
 export const PublisherConnectSchema = z
   .object({
     id: z.string(),
@@ -96,10 +83,6 @@ export const ExposurePublisherSchema = z
   .meta({ id: 'ExposurePublisher' });
 export type ExposurePublisher = z.output<typeof ExposurePublisherSchema>;
 
-/**
- * The `stats.connect` ask (`organisations.gateways.stats.connect`) for where to read what a gateway's relays carry of
- * the organisation's broadcasts: one for each gateway the agent publishes to that publishes stats.
- */
 export const StatsConnectSchema = z.object({ id: z.string(), gatewayId: z.string() }).meta({ id: 'StatsConnect' });
 export type StatsConnect = z.output<typeof StatsConnectSchema>;
 
@@ -107,7 +90,6 @@ export type StatsConnect = z.output<typeof StatsConnectSchema>;
 export const MediamtxAuthSchema = z.object({ issuer: z.string(), audience: z.string() }).meta({ id: 'MediamtxAuth' });
 export type MediamtxAuth = z.output<typeof MediamtxAuthSchema>;
 
-/** The hostname the gateway is reached at on its network, and the certificate its MediaMTX serves TLS with. */
 export const MediamtxTlsSchema = z
   .object({
     hostname: z.string().describe('The hostname the certificate is for, which clients on the network use.'),
@@ -130,7 +112,6 @@ export interface MediamtxConfiguration {
   tls?: MediamtxTls;
   paths: PlannedPath[];
   publishers: PlannedPublisher[];
-  /** Where to read the traffic stats of the gateways it publishes to, for those that publish them. */
   stats: StatsConnect[];
   /**
    * The outputs' previews delivered to its gateway, each a path publishers push to. Agents built from earlier releases
@@ -151,11 +132,6 @@ export interface ProbingMediamtxConfiguration extends MediamtxConfiguration {
 export interface ObsOutput {
   id: string;
   organisationId: string;
-  /**
-   * `show`: the `show` runtime drives the scenes, while the output follows a show, in a scene collection of the agent's
-   * own. `external`: something outside the studio does, in a collection of its own, reading any of the organisation's
-   * exposures through the agent; the agent leaves scenes alone.
-   */
   control: OutputControl;
 }
 
@@ -168,13 +144,10 @@ export interface ObsConfiguration {
   output: ObsOutput;
   /** What OBS encodes the programme as, which the programme's fallback slate is encoded as too. */
   encoding: ObsEncoding;
-  /** Where the programme goes out to: each channel the output has an enabled forward to. */
   forwards: ObsForward[];
   /** Where the programme is published to be read from, as an exposure is: each of the output's previews. */
   previews: ObsPreview[];
-  /** How the programme is recorded alongside streaming it, when the output has a recorder. */
   recording?: ObsRecording;
-  /** What the agent reports about the programme against. */
   program: ObsProgram;
 }
 
@@ -249,7 +222,6 @@ export interface ObsRecording {
   params: Settings;
 }
 
-/** The programme as a subject of reports: `program:<outputId>`. */
 export interface ObsProgram {
   subjectId: string;
 }
@@ -298,7 +270,6 @@ export interface PathReference {
 /** Where a path gets its media, from version 3: a camera of the configuration's, or another of its paths. */
 export type CameraPathSource = CameraSource | PathReference;
 
-/** A path the agent's MediaMTX serves, in version 3: delivering an exposure's `default` rendition. */
 export interface CameraPlannedPath {
   name: string;
   exposureId: string;
@@ -306,7 +277,6 @@ export interface CameraPlannedPath {
   source: CameraPathSource;
 }
 
-/** A camera the agent probes, from version 3: one of the configuration's `cameras`, reported about `subjectId`. */
 export interface CameraProbe {
   subjectId: string;
   cameraId: string;
@@ -318,7 +288,6 @@ export interface CameraMediamtxConfiguration extends Omit<MediamtxConfiguration,
   probes: CameraProbe[];
 }
 
-/** A camera the agent reaches, as it is registered: what its driver reads, and how to authenticate to it. */
 export interface PlannedCamera {
   id: string;
   settings: CameraSettings;
@@ -327,15 +296,10 @@ export interface PlannedCamera {
   state: CameraState;
 }
 
-/** Who signs the grants that admit commands to the agent's cameras: this API, as the agent, for the agent. */
 export interface CameraGrantIssuer {
   issuer: string;
 }
 
-/**
- * The `cameras` runtime, for a network's active agent: the cameras on its network, which it controls for whoever
- * presents a grant this API signed (src/cameras/grants.ts), and those its streams are pulled from.
- */
 export interface CamerasConfiguration {
   cameras: PlannedCamera[];
   grants: CameraGrantIssuer;
@@ -348,10 +312,6 @@ export interface ChatChannel {
   login: string;
 }
 
-/**
- * A command the agent listens for: its word, and who may use it and how long it rests, so the agent need not tell this
- * API of a use that would come to nothing. This API decides both again when told.
- */
 export interface ListenedCommand {
   id: string;
   name: string;
@@ -383,24 +343,16 @@ export interface ListenedStandardCommand {
   target: StandardTarget;
 }
 
-/**
- * The `chat` runtime, from version 4: as version 3 says it, with the `standard` commands the organisation has on, and
- * for an output's agent whenever the output listens to a Twitch channel's chat, whatever commands there are. A use of
- * any is told by its word (`organisations.chatCommands.uses.create`).
- */
 export interface StandardChatConfiguration extends ChatConfiguration {
   standard: ListenedStandardCommand[];
 }
 
-/** How a peer may connect to the agent. */
 export interface PeerAllowance {
   /** Through the relay, without learning the agent's IP addresses. */
   relayed: boolean;
-  /** Holepunching to the agent, learning its IP addresses. */
   direct: boolean;
 }
 
-/** A device the agent serves over iroh: its endpoint ID, and how it may connect. */
 export interface PlannedPeer {
   endpointId: string;
   allow: PeerAllowance;
@@ -419,9 +371,6 @@ export interface ControllingConfiguration {
   peers: PlannedPeer[];
 }
 
-// From version 4 a path delivers an exposure, and names no rendition.
-
-/** Who may push to a path, beside a holder of a token this API signs as the agent for the path (docs/shows.md, Going live). */
 export interface PathPush {
   /**
    * An encoder presenting the stream's key whose SHA-256, in lowercase hex, this is: the digest alone, never the key.
@@ -502,10 +451,6 @@ export interface RelaysConfiguration {
   pages?: RelayPage[];
 }
 
-/**
- * What a device runs, from version 4 of `deviceConfiguration.get`: as in version 3, with its `mediamtx` as above, and
- * `relays` for an agent that covers exposures there.
- */
 export interface DeliveringConfiguration extends Omit<ControllingConfiguration, 'mediamtx' | 'chat'> {
   mediamtx?: DeliveringMediamtxConfiguration;
   relays?: RelaysConfiguration;
@@ -517,7 +462,6 @@ export interface DeliveringConfiguration extends Omit<ControllingConfiguration, 
  * with the stats asks versions before it are told.
  */
 export interface MoqMediamtxConfiguration extends DeliveringMediamtxConfiguration {
-  /** The gateways it publishes to whose relays publish stats: what versions 1 to 3 follow, for its publishers alone. */
   stats: StatsConnect[];
 }
 
@@ -525,9 +469,6 @@ export interface MoqMediamtxConfiguration extends DeliveringMediamtxConfiguratio
 export interface MoqDeviceConfiguration extends Omit<DeliveringConfiguration, 'mediamtx'> {
   mediamtx?: MoqMediamtxConfiguration;
 }
-
-// From version 5 the plan says what to publish and where, never by which protocol: the agent asks `connect` with the
-// protocols it can send, and the gateway's provider settles on one (src/gateways/provider.ts).
 
 /**
  * The `connect` ask (`organisations.streams.exposures.connect`, version 3) for where a publisher publishes, from
@@ -560,16 +501,11 @@ export interface NegotiatingMediamtxConfiguration extends Omit<DeliveringMediamt
   publishers: DeliveryPublisher[];
 }
 
-/**
- * The `connect` ask (`organisations.outputs.previews.connect`, version 3) for where an output's agent publishes a
- * preview of its programme, from version 5: the agent adds the protocols it can send.
- */
 export const PreviewPublishConnectSchema = z
   .object({ id: z.string(), outputId: z.string(), previewId: z.string(), action: z.literal('publish') })
   .meta({ id: 'PreviewPublishConnect' });
 export type PreviewPublishConnect = z.output<typeof PreviewPublishConnectSchema>;
 
-/** A preview the programme is published to, from version 5: as version 3's, by the `connect` ask without a protocol. */
 export interface NegotiatingObsPreview extends Omit<SignedObsPreview, 'connect'> {
   connect: PreviewPublishConnect;
 }
@@ -579,7 +515,6 @@ export interface NegotiatingObsConfiguration extends Omit<SignedObsConfiguration
   previews: NegotiatingObsPreview[];
 }
 
-/** What a device runs, from version 5 of `deviceConfiguration.get`: as in version 4, with its publishers negotiating. */
 export interface NegotiatingConfiguration extends Omit<DeliveringConfiguration, 'mediamtx' | 'obs'> {
   mediamtx?: NegotiatingMediamtxConfiguration;
   obs?: NegotiatingObsConfiguration;
@@ -594,25 +529,20 @@ export interface GatewayIngest {
   ingest: readonly Protocol[];
 }
 
-/** A publisher as planned: as version 5 says it, with its gateway's ingest. */
 export interface PlannedDeliveryPublisher extends DeliveryPublisher, GatewayIngest {}
 
-/** A preview as planned: as version 5 says it, with its gateway's ingest. */
 export interface PlannedObsPreview extends NegotiatingObsPreview, GatewayIngest {}
 
 /** The `mediamtx` runtime as planned: as version 5 says it, with the stats asks versions before 4 are told. */
 export interface PlannedMediamtxConfiguration extends Omit<NegotiatingMediamtxConfiguration, 'publishers'> {
   publishers: PlannedDeliveryPublisher[];
-  /** The gateways it publishes to whose relays publish stats: what versions 1 to 3 follow, for its publishers alone. */
   stats: StatsConnect[];
 }
 
-/** The `obs` runtime as planned. */
 export interface PlannedObsConfiguration extends Omit<NegotiatingObsConfiguration, 'previews'> {
   previews: PlannedObsPreview[];
 }
 
-/** A device's configuration as planned, which each version says its own way. */
 export interface PlannedDeviceConfiguration extends Omit<NegotiatingConfiguration, 'mediamtx' | 'obs'> {
   mediamtx?: PlannedMediamtxConfiguration;
   obs?: PlannedObsConfiguration;
@@ -624,7 +554,6 @@ export interface DutyAdmission {
   keySha256: string | null;
 }
 
-/** A duty as an agent is told it, from version 6: the plan's own, with what admits its stream. */
 export interface AgentDuty extends CarriedDuty {
   admission: DutyAdmission;
 }
@@ -639,16 +568,10 @@ export interface GatewayDutiesConfiguration {
   auth: MediamtxAuth;
   tls?: MediamtxTls;
   duties: AgentDuty[];
-  /** The cameras its duties come from, to probe. */
   cameraIds: string[];
-  /** The previews of outputs' programmes delivered to its gateway, which it holds for whoever publishes them. */
   previewIds: string[];
 }
 
-/**
- * A device's configuration from version 6: what the plan has it do, with nothing named for what it runs. `gateway` is
- * what `mediamtx` was, as duties; `output` is what `obs` was, unchanged.
- */
 export interface DutiesConfiguration extends Omit<NegotiatingConfiguration, 'mediamtx' | 'obs'> {
   gateway?: GatewayDutiesConfiguration;
   output?: NegotiatingObsConfiguration;

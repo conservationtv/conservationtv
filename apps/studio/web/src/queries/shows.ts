@@ -10,11 +10,6 @@ import type {
 
 import { api } from '@/lib/api';
 
-// An organisation's shows (apps/studio/api/src/routes/shows.ts, docs/shows.md): what is on screen, each composed by an
-// object of its own from what is in the database and followed by name, with the outputs following it. Any member
-// operates one: its layout, its lineup's order, its sound and its takeover. How a show goes out is each of those
-// outputs' (src/queries/outputs.ts).
-
 /** A show as the organisation's list has it: how it is operated, and the outputs following it, without its lineup. */
 export type ListedShow = ShowListOutput['shows'][number];
 
@@ -30,16 +25,13 @@ export type LineupStream = OperatedShow['lineup'][number];
 /** What operating a show changes: its layout, its own mix, its takeover. Only the fields given change. */
 export type ShowControls = Omit<ControlUpdateParams, 'id' | 'showId'>;
 
-/** How the show mixes one stream's sound. Only the fields given change. */
 export type StreamMix = Omit<StreamMixParams, 'id' | 'showId'>;
 
-/** Two streams to exchange places in the lineup, by ID. */
 export interface LineupSwap {
   a: string;
   b: string;
 }
 
-/** A stream that could be added to a show's lineup, and what it would be. */
 export type AddableStream = OperatedShow['addable'][number];
 
 /** The organisation's shows, oldest first, each with the outputs following it. */
@@ -65,9 +57,6 @@ export const showQueryOptions = (organisationId: string, showId: string) =>
       const asked = Date.now();
       const result = await api.organisations.shows.get.v2({ id: organisationId, showId });
       if (result instanceof Error) throw result;
-      // A read asked before the API answered an operation from here (one on the half-minute, on focus, or after
-      // another operation) may not have it: answering with it would undo the change shown at once, until the
-      // operation's own read afterwards. The change as shown stands instead.
       if (unansweredSince(client, organisationId, showId, asked)) {
         return client.getQueryData<OperatedShow>(queryKey) ?? result;
       }
@@ -80,22 +69,15 @@ export const showQueryOptions = (organisationId: string, showId: string) =>
 export const showOperationMutationKey = (organisationId: string, showId: string) =>
   ['shows', organisationId, 'operate', showId] as const;
 
-/**
- * The show's read as it was before an optimistic change, to put back if the change is refused; and once the API has
- * answered the change, when, so a read asked before then is known to maybe lack it. Kept by the mutation as its
- * context, which the show's read finds it by.
- */
 interface ShowRollback {
   previous: OperatedShow | undefined;
   answeredAt?: number;
 }
 
-/** Notes that the API answered the change, whether it took it or not. */
 function answered(rollback: ShowRollback | undefined) {
   if (rollback) rollback.answeredAt = Date.now();
 }
 
-/** Whether an operation of the show from here is in flight that the API had not answered by `time`. */
 function unansweredSince(client: QueryClient, organisationId: string, showId: string, time: number): boolean {
   const operations = client.getMutationCache().findAll({
     mutationKey: showOperationMutationKey(organisationId, showId),
@@ -108,11 +90,6 @@ function unansweredSince(client: QueryClient, organisationId: string, showId: st
   });
 }
 
-/**
- * Shows a change to the show at once, in its cached read, before the API has it: drag and drop should feel immediate.
- * The cache stays the source of truth: any read in flight is cancelled so it can't overwrite the change, a read asked
- * before the API answers keeps it (`showQueryOptions`), and the read as it was is kept to put back.
- */
 async function changeOptimistically(
   client: QueryClient,
   organisationId: string,
@@ -126,22 +103,16 @@ async function changeOptimistically(
   return { previous };
 }
 
-/** Puts the show's read back as it was before a refused change. */
 function rollBack(client: QueryClient, organisationId: string, showId: string, rollback: ShowRollback | undefined) {
   if (!rollback?.previous) return;
   client.setQueryData(showQueryOptions(organisationId, showId).queryKey, rollback.previous);
 }
 
-/**
- * Reads the organisation's shows again once the last operation of this show in flight has settled (this one still
- * counts while it settles), so the answer to an earlier one never shows over a later optimistic change.
- */
 async function readAgainWhenSettled(client: QueryClient, organisationId: string, showId: string) {
   if (client.isMutating({ mutationKey: showOperationMutationKey(organisationId, showId) }) > 1) return;
   await client.invalidateQueries({ queryKey: ['shows', organisationId] });
 }
 
-/** Operate a show: its layout, its own mix, or its takeover. Any member; shown at once. */
 export function useUpdateShowControls(organisationId: string, showId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -171,10 +142,6 @@ function controlled(show: OperatedShow, controls: ShowControls): OperatedShow {
   return next.takeoverStreamId === null ? { ...next, takeoverLive: false, takeoverMix } : { ...next, takeoverMix };
 }
 
-/**
- * Exchange two streams' places in the show's lineup, by ID: both on screen, or one off it, which is how a stream is
- * brought on. Any member; shown at once.
- */
 export function useSwapLineup(organisationId: string, showId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -245,7 +212,6 @@ export function useRemoveFromLineup(organisationId: string, showId: string) {
   });
 }
 
-/** The lineup without a stream, the rest moved up: positions counted again over those that have one. */
 function without(lineup: LineupStream[], streamId: string): LineupStream[] {
   let position = 0;
   return lineup
@@ -253,7 +219,6 @@ function without(lineup: LineupStream[], streamId: string): LineupStream[] {
     .map(stream => (stream.position === null ? stream : { ...stream, position: ++position }));
 }
 
-/** The lineup with two of its streams' positions exchanged, in position order; as it was if either is out of it. */
 function swapped(lineup: LineupStream[], a: string, b: string): LineupStream[] {
   const first = lineup.find(stream => stream.streamId === a)?.position ?? null;
   const second = lineup.find(stream => stream.streamId === b)?.position ?? null;
@@ -263,14 +228,12 @@ function swapped(lineup: LineupStream[], a: string, b: string): LineupStream[] {
     if (stream.streamId === b) return { ...stream, position: first };
     return stream;
   });
-  // Those in the lineup by position, then those out of it as they were: the order `get` answers in.
   const placed = exchanged.filter(stream => stream.position !== null);
   const absent = exchanged.filter(stream => stream.position === null);
   placed.sort((x, y) => (x.position ?? 0) - (y.position ?? 0));
   return [...placed, ...absent];
 }
 
-/** Set how the show mixes one stream's sound: its level, or whether it is muted. Any member; shown at once. */
 export function useMixShowStream(organisationId: string, showId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -295,7 +258,6 @@ export function useMixShowStream(organisationId: string, showId: string) {
   });
 }
 
-/** Make a show, by name. Administrators only. */
 export function useCreateShow(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -308,7 +270,6 @@ export function useCreateShow(organisationId: string) {
   });
 }
 
-/** Rename a show. */
 export function useUpdateShow(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -321,7 +282,6 @@ export function useUpdateShow(organisationId: string) {
   });
 }
 
-/** Delete a show. The outputs following it follow nothing until given another, so they are read again too. */
 export function useDeleteShow(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -329,7 +289,6 @@ export function useDeleteShow(organisationId: string) {
       const result = await api.organisations.shows.delete.v1({ id: organisationId, showId });
       if (result instanceof Error) throw result;
     },
-    // Not waited on: the page that deleted it leaves at once, instead of showing "not found" while its list is read.
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ['shows', organisationId] });
       void client.invalidateQueries({ queryKey: ['outputs', organisationId] });

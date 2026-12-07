@@ -19,10 +19,6 @@ const subjects = {
 
 const isCodePurpose = (type: string): type is CodePurpose => Object.hasOwn(subjects, type);
 
-/**
- * How sign-in and verification codes reach people: emailed by the mailer (src/email/mailer.ts), or logged in local
- * development. Better Auth's `forget-password` codes are never sent, as there are no passwords.
- */
 export function otpDelivery(mail: Mailer): OtpDelivery {
   return async ({ email, otp, type }) => {
     if (!isCodePurpose(type)) throw new Error(`No email for one-time codes of type ${type}`);

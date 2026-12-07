@@ -27,10 +27,6 @@ import { networkListQueryOptions } from '@/queries/networks';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Add a gateway · conservation.tv studio' }];
 
-/**
- * Adding a MediaMTX gateway on a network, as a dialog over the gateways page at `gateways/new`, closing back to the
- * list once it is made.
- */
 const GatewayNewRoute: FC = () => {
   const organisationId = useOrganisationId();
   const { data: networks } = useSuspenseQuery(networkListQueryOptions(organisationId));
@@ -62,7 +58,6 @@ const GatewayNewRoute: FC = () => {
             <form.Field name="name">
               {field => <TextField field={field} label="Name" placeholder="On-site gateway" autoComplete="off" />}
             </form.Field>
-            {/* Most organisations have one network, which the gateway is then on: there is nothing to choose. */}
             {networks.length > 1 && (
               <form.Field name="networkId">
                 {field => (

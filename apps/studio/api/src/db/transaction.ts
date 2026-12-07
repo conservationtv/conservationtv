@@ -18,7 +18,6 @@ import type { Database } from './client.ts';
 // where it does something other than its operation's own work (`audit.write`, `device.lookup`).
 
 export interface TransactionOptions {
-  /** What the transaction is for, as its span is named; `transaction` by default. */
   name?: string;
 }
 

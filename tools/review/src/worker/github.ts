@@ -64,12 +64,10 @@ export function createGitHub(options: GitHubOptions): GitHub {
   // Anonymously, a revalidation's 304 still counts against the 60 requests an hour, so cached copies serve for longer.
   const patience = options.token ? 1 : 10;
 
-  /** How long a cached copy serves as is, in milliseconds: not at all for a live one asked for fresh. */
   function servedFor(freshness: Freshness): number {
     return options.fresh && freshness === 'live' ? 0 : freshnessSeconds[freshness] * patience * 1000;
   }
 
-  /** A fresh cached copy as is; a stale one revalidated with its ETag; otherwise fetched and cached. */
   async function cached(url: string, freshness: Freshness, accept: string): Promise<string> {
     const cache = caches.default;
     const key = new Request(url, { headers: { accept } });
@@ -100,7 +98,6 @@ export function createGitHub(options: GitHubOptions): GitHub {
     options.waitUntil(caches.default.put(key, new Response(body, { headers: stored })));
   }
 
-  /** A GraphQL request answered: its errors, if any, as a failure with `status`, else its data. */
   async function postGraphQL(body: string, status: FailureStatus): Promise<GraphQLResponse> {
     const request = new Headers(headers);
     request.set('content-type', 'application/json');
@@ -176,7 +173,6 @@ const GitHubFailureSchema = z.object({
 });
 type GitHubFailure = z.output<typeof GitHubFailureSchema>;
 
-/** GitHub's message, then the first error's, joined; nothing when GitHub said neither. */
 async function explanation(response: Response): Promise<string | undefined> {
   const parsed = GitHubFailureSchema.safeParse(await response.json().catch(() => null));
   if (!parsed.success) return undefined;

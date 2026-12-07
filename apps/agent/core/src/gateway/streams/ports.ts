@@ -23,22 +23,17 @@ const MEDIAMTX_PORT_FIELDS = {
   rtsp: PortSchema,
   rtp: PortSchema,
   rtcp: PortSchema,
-  /** RTSPS, and its SRTP and SRTCP over UDP, served beside RTSP once the gateway has a certificate. */
   rtsps: PortSchema,
   srtp: PortSchema,
   srtcp: PortSchema,
   rtmp: PortSchema,
-  /** RTMPS, served beside RTMP once the gateway has a certificate. */
   rtmps: PortSchema,
-  /** HLS, over HTTP, or HTTPS once the gateway has a certificate. */
   hls: PortSchema,
   /** WebRTC's HTTP server, for WHIP and WHEP, HTTPS once the gateway has a certificate, and its ICE over UDP. */
   webrtc: PortSchema,
   webrtcUdp: PortSchema,
   srt: PortSchema,
-  /** The control API, on loopback. */
   api: PortSchema,
-  /** The metrics page, on loopback. */
   metrics: PortSchema,
   /** Where the agent answers MediaMTX's authentication requests, on loopback. */
   auth: PortSchema
@@ -46,19 +41,16 @@ const MEDIAMTX_PORT_FIELDS = {
 
 type Ports = Partial<Record<keyof typeof MEDIAMTX_PORT_FIELDS, number>>;
 
-/** Whether no two of the ports given are the same. */
 const distinct = (ports: Ports) => {
   const given = Object.values(ports).filter(port => port !== undefined);
   return new Set(given).size === given.length;
 };
 
-/** Whether a pair's ports, if either is given, are an even port and the next. */
 const paired = (first: number | undefined, second: number | undefined) =>
   first === undefined && second === undefined
     ? true
     : first !== undefined && second !== undefined && first % 2 === 0 && second === first + 1;
 
-/** Every port MediaMTX listens on. */
 export const MediamtxPortsSchema = z
   .strictObject(MEDIAMTX_PORT_FIELDS)
   .refine(distinct, { message: 'Each port may be used once' })
@@ -75,7 +67,6 @@ export const MediamtxPortPinsSchema = z
   .refine(ports => paired(ports.srtp, ports.srtcp), { message: 'SRTP needs an even port, and SRTCP the next' });
 export type MediamtxPortPins = z.output<typeof MediamtxPortPinsSchema>;
 
-/** MediaMTX's own ports. */
 export const DEFAULT_MEDIAMTX_PORTS: MediamtxPorts = {
   rtsp: 8554,
   rtp: 8000,
@@ -114,10 +105,8 @@ export const PORT_USES = {
   auth: { transport: 'tcp', scope: 'loopback' }
 } as const satisfies Record<Exclude<keyof MediamtxPorts, 'rtcp' | 'srtcp'>, PortUse>;
 
-/** A port chosen on its own: all but RTCP and SRTCP. */
 export type PortRole = keyof typeof PORT_USES;
 
-/** Every port chosen on its own, in the order they are chosen. */
 export const PORT_ROLES: readonly PortRole[] = [
   'rtsp',
   'rtp',
@@ -134,5 +123,4 @@ export const PORT_ROLES: readonly PortRole[] = [
   'auth'
 ];
 
-/** Where on this machine a loopback-only server listens. */
 export const loopback = (port: number) => `127.0.0.1:${port}`;

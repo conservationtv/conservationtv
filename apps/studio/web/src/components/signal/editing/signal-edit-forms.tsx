@@ -37,13 +37,10 @@ import {
 import { useSignalSystem } from '@/components/signal/signal-context';
 import { PLATFORM_NAMES } from '@/components/signal/signal-system';
 
-// The signal's forms, one for each thing that can be edited or added. Made-up values; nothing saves.
-
 interface ExistingProps {
   id: string;
 }
 
-/** Save, Cancel and Remove: the foot of a form for something there already is. */
 const SaveFooter: FC = () => {
   return (
     <SignalFormFooter>
@@ -246,7 +243,6 @@ const IngestForm: FC<ExistingProps> = ({ id }) => {
   );
 };
 
-/** What kind of source to add; choosing goes on to that kind's form. */
 const AddSourceForm: FC = () => {
   const system = useSignalSystem();
   const go = useOpenSignalForm();
@@ -371,7 +367,6 @@ interface FormForProps {
   target: SignalTarget;
 }
 
-/** The form for a thing there already is, by what it is. */
 const ExistingForm: FC<FormForProps> = ({ target }) => {
   switch (target.kind) {
     case 'channel':
@@ -391,7 +386,6 @@ const ExistingForm: FC<FormForProps> = ({ target }) => {
   }
 };
 
-/** The form for something to add, by what it is. */
 const NewForm: FC<FormForProps> = ({ target }) => {
   switch (target.kind) {
     case 'add-channel':
@@ -411,7 +405,6 @@ const NewForm: FC<FormForProps> = ({ target }) => {
   }
 };
 
-/** The form for whatever has been taken up to edit or add. Put it in a SignalFormSurface, which says what that is. */
 export const SignalEditForms: FC = () => {
   const target = useSignalFormTarget();
   if (target === null) return null;

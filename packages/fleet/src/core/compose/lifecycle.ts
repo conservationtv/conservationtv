@@ -20,11 +20,9 @@ interface ManagedFile {
   onChange: FileChangePolicy;
 }
 
-/** Everything the managed lifecycle will do for an app, decided at plan time. */
 interface ComposePlan {
   name: string;
   dir: string;
-  /** The compose file, the systemd unit, then the app's own files. */
   files: ManagedFile[];
   containerNames: string[];
   warnings: string[];
@@ -35,7 +33,6 @@ interface ComposePlan {
 interface RemoteTarget {
   connection: pulumi.Input<commandTypes.input.remote.ConnectionArgs>;
   sudo: boolean;
-  /** The machine's `installation`: every command runs again when it changes. */
   installation?: pulumi.Input<string>;
 }
 
@@ -63,7 +60,6 @@ export function planComposeApp(app: ComposeApp): ComposePlan {
   };
 }
 
-/** The app's absolute directory (default `/opt/<name>`), after checking the name is already sanitized. */
 function appDir(app: ComposeApp): string {
   if (!app.name || sanitizeName(app.name) !== app.name) {
     throw new Error(`Compose app name "${app.name}" must already be a sanitized name.`);
@@ -75,7 +71,6 @@ function appDir(app: ComposeApp): string {
   return dir;
 }
 
-// The compose file and unit come first so they are always redeploy triggers; app paths resolve against `dir`.
 function managedFiles(app: ComposeApp, dir: string): ManagedFile[] {
   const compose = pulumi
     .output({ name: app.name, services: app.services, volumes: app.volumes })
@@ -145,7 +140,6 @@ export function deployComposePlan(
         connection: target.connection,
         create: remoteScript,
         update: remoteScript,
-        // A machine without an installation keeps the digest it always had.
         triggers: digest(target.installation === undefined ? triggers : [...triggers, target.installation])
       },
       after(...deps)
@@ -215,8 +209,6 @@ WantedBy=multi-user.target
 `;
 }
 
-// One script for every file, so a redeploy never observes a partially written app. umask keeps
-// secret files private until chmod sets their final mode.
 function fileManifest(files: readonly ManagedFile[]): pulumi.Output<string> {
   return pulumi
     .all(files.map(file => file.content))
@@ -267,7 +259,6 @@ function asRemoteScript(script: string, sudo: boolean): string {
 /** Service and volume names must be compose keys and their definitions mappings. */
 function assertComposeNames(app: string, kind: string, record: Record<string, ComposeMapping>): void {
   for (const [name, value] of Object.entries(record)) {
-    // Values are typed as mappings, but a stack may build them from untyped config; fail here, not on the host.
     if (!COMPOSE_NAME.test(name)) throw new Error(`Compose app "${app}" ${kind} name "${name}" is invalid.`);
     // eslint-disable-next-line anti-slop/no-runtime-typeof -- guards untyped callers; the contract says mapping.
     if (value === null || typeof value !== 'object' || Array.isArray(value)) {

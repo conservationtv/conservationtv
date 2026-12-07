@@ -1,6 +1,5 @@
 import { type MoqPath, MoqPathSchema } from '../grants/identifiers.ts';
 
-/** Why a session can't be granted anything at the path it dialed. */
 export class ScopeError extends Error {}
 
 /** Subtree patterns as tokens carry them: `**`, or a canonical path followed by `/**`. */
@@ -17,10 +16,6 @@ const segmentsOf = (pattern: string) => (pattern === '**' ? [] : pattern.slice(0
 const startsWith = (path: string[], prefix: string[]) => prefix.every((segment, index) => path[index] === segment);
 const subtree = (segments: string[]) => (segments.length ? `${segments.join('/')}/**` : '**');
 
-/**
- * Re-express one subtree pattern below `suffix`, the part of the dialed path past the token root: unchanged in reach
- * if the suffix is inside it, narrowed if the pattern lies deeper, dropped if the two diverge.
- */
 function rebase(pattern: string, suffix: string[]): string[] {
   const segments = segmentsOf(pattern);
   if (startsWith(suffix, segments)) return ['**'];
@@ -28,7 +23,6 @@ function rebase(pattern: string, suffix: string[]): string[] {
   return [];
 }
 
-/** The dialed path's segments. A dialed path is never normalised: an ambiguous one has no grant. */
 function dialedSegments(dialed: string): string[] {
   const path = dialed.replace(/^\/+|\/+$/g, '');
   if (path === '') return [];
@@ -36,7 +30,6 @@ function dialedSegments(dialed: string): string[] {
   return path.split('/');
 }
 
-/** How each pattern is re-expressed at the dialed path, or a refusal when the path is beside the root. */
 function scoperFor(path: string[], root: string[]): (pattern: string) => string[] {
   if (startsWith(path, root)) {
     const suffix = path.slice(root.length);

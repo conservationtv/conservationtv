@@ -39,20 +39,16 @@ export interface RouteHandle<TParams> {
   prefetch: (context: PagePrefetchContext<TParams>) => void;
 }
 
-/** What the framework knows of the app's routes: their modules' URLs, and the modules loaded so far. */
 type FrameworkContextValue = NonNullable<ContextType<typeof UNSAFE_FrameworkContext>>;
 
-/** A route module, as far as prefetching needs it: its `handle`, which routes keep untyped, and may use otherwise. */
 interface RouteModule {
   handle?: unknown;
 }
 
-/** A handle that declares a prefetch, read from a route module before it is called, with the params a link matched. */
 const PageHandleSchema = z.object({
   prefetch: z.custom<RouteHandle<Params>['prefetch']>(value => value instanceof Function)
 });
 
-/** A route module's handle once read: a prefetch, given the params a link matched. */
 type PageHandle = z.output<typeof PageHandleSchema>;
 
 /**
@@ -70,10 +66,8 @@ export function usePagePrefetch(to: To): () => void {
   };
 }
 
-/** What the data router knows of the app: its route tree. */
 type DataRouter = NonNullable<ContextType<typeof UNSAFE_DataRouterContext>>['router'];
 
-/** Matches the href as the router would, and runs the prefetch of each route on the way to it. */
 function prefetchPage(href: string, router: DataRouter, framework: FrameworkContextValue, queryClient: QueryClient) {
   const matches = matchRoutes(router.routes, href) ?? [];
   for (const match of matches) {
@@ -81,7 +75,6 @@ function prefetchPage(href: string, router: DataRouter, framework: FrameworkCont
   }
 }
 
-/** Runs one matched route's prefetch, once its module is at hand; nothing for a route that declares none. */
 async function prefetchRoute(
   routeId: string,
   params: Params,

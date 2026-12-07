@@ -11,25 +11,20 @@ const appUrl = `https://${apiDomain}`;
 const webDomain = config.require('webDomain');
 // The web app's origin: the API trusts it, and hosts the device approval page there.
 const webOrigin = `https://${webDomain}`;
-// Account-wide names: prod keeps the bare names, other stacks (staging, preview) are suffixed with their name.
 const accountNameOf = (owner: string, name: string) => (owner === 'prod' ? name : `${name}-${owner}`);
 const accountName = (name: string) => accountNameOf(stack, name);
 const apiWorkerName = accountName('studio-api');
 const webWorkerName = accountName('studio-web');
 const accountId = cloudflare.getZoneOutput({ zoneId }).account.id;
 
-// A stack may be a clone of another (`cloneOf`): the preview stack clones staging. A clone shares that stack's
-// controlplane and secrets, and its database is a branch of that stack's, restored from it as of `restorePoint`.
 const cloneOf = config.get('cloneOf');
 
-// This stack's own last outputs, which an unset `apiVersion`, `webVersion` or `restorePoint` falls back to.
 const previousOutputs = new pulumi.StackReference(`${pulumi.getOrganization()}/${pulumi.getProject()}/${stack}`);
 // SAFETY: callers name one of this stack's own outputs, exported below with the shape they read it as (or absent
 // before the first update).
 const previousOutput = async <T>(output: string) =>
   (await previousOutputs.getOutputDetails(output)).value as T | undefined;
 
-/** What this stack reads of the controlplane stack's `gatekeeper` output. */
 interface ControlplaneGatekeeper {
   domain: string;
 }
@@ -50,18 +45,12 @@ const gatekeeperToken = gatekeeperTokens.apply(tokens => {
   return token;
 });
 
-// The studio API's Worker and the resources its versions bind. Versions are uploaded from the API's build; this stack
-// routes traffic to the one tagged `apiVersion` once that is set.
 const apiWorker = new cloudflare.Worker('studio-api', {
   accountId,
   name: apiWorkerName,
-  // Traces as well as logs: the runtime's spans, with the API's own attributes on each request's and a span for each
-  // transaction (../api/src/tracing/trace.ts). Kept in Workers Observability; audit entries name their trace.
   observability: { enabled: true, traces: { enabled: true, persist: true } },
   subdomain: { enabled: false }
 });
-// The web app's Worker. Its versions carry the app's build as static assets and serve the configuration it reads at
-// runtime (`web` below) as /config.js; they are uploaded from ../web/worker, and deployed, like the API's.
 const webWorker = new cloudflare.Worker('studio-web', {
   accountId,
   name: webWorkerName,
@@ -72,13 +61,11 @@ const cache = new cloudflare.WorkersKvNamespace('studio-api-cache', {
   accountId,
   title: accountName('studio-api-cache')
 });
-// The files the studio API keeps: camera presets' thumbnails. Read and written only through the API's `MEDIA` binding.
 const media = new cloudflare.R2Bucket('studio-api-media', {
   accountId,
   name: accountName('studio-api-media')
 });
 
-/** What this stack reads of its own `database` output. */
 interface DeployedDatabase {
   restorePoint?: string;
 }
@@ -143,10 +130,6 @@ const databaseRole = (name: string, inheritedRoles: string[]) =>
     },
     { replaceWith: [databaseBranch] }
   );
-// Umbrella needs two roles. The owning role runs migrations, so it owns every table, and serves Better Auth and grants.
-// Request sessions log in as the application role, which holds nothing of its own: after migrating, the release makes
-// it a member of `studio_app`, which the migrations create and grant to, so row-level security applies to everything it
-// does.
 const adminRole = databaseRole('studio', ['postgres']);
 const appRole = databaseRole('studio_app', []);
 
@@ -171,7 +154,6 @@ const hyperdrive = (name: string, role: planetscale.PostgresBranchRole) =>
 const adminHyperdrive = hyperdrive('admin', adminRole);
 const appHyperdrive = hyperdrive('app', appRole);
 
-/** The secrets a stack generates for itself, and a clone shares with its source. */
 interface OwnSecrets {
   BETTER_AUTH_SECRET: string;
   FIELD_KEY: string;
@@ -179,11 +161,9 @@ interface OwnSecrets {
 
 const generateSecrets = (): pulumi.Output<OwnSecrets> => {
   const betterAuthSecret = new random.RandomBytes('better-auth-secret', { length: 32 });
-  // Every encrypted column is sealed under this key, and nothing re-seals them yet: replacing it loses that data.
   const fieldKey = new random.RandomBytes('field-key', { length: 32 }, { protect: true });
   return pulumi.output({ BETTER_AUTH_SECRET: betterAuthSecret.base64, FIELD_KEY: fieldKey.base64 });
 };
-// A clone's data is its source's, so it needs the source's `FIELD_KEY`: that stack's `pulumi up` must have run first.
 const cloneSource = cloneOf
   ? new pulumi.StackReference(`${pulumi.getOrganization()}/${pulumi.getProject()}/${cloneOf}`)
   : undefined;
@@ -197,7 +177,6 @@ const ownSecrets = cloneSource
     )
   : generateSecrets();
 
-/** What a clone reads of its source's `api` output, and of its `apiSecrets`. */
 interface SourceApi {
   twitchClientId: string;
 }
@@ -230,10 +209,8 @@ interface DeployedWorker {
 // Worker's first upload, which needs the Worker and the bindings above to exist.
 const deployedTag = async (output: 'api' | 'web') => (await previousOutput<DeployedWorker>(output))?.versionTag;
 
-/** Routes all of `worker`'s traffic to its version tagged `tag`, serves it on `hostname`, and returns the version's id. */
 const deploy = (name: string, worker: cloudflare.Worker, hostname: string, tag: string) => {
   const versionId = cloudflare.getWorkerVersionsOutput({ accountId, workerId: worker.name }).results.apply(versions => {
-    // A tag can be uploaded more than once; the latest upload wins.
     const [latest] = versions.filter(v => v.annotations.workersTag === tag).sort((a, b) => b.number - a.number);
     if (!latest) throw new Error(`No ${name} version is tagged ${tag}; upload it first`);
     return latest.id;
@@ -259,7 +236,6 @@ const apiVersionId = apiVersion ? deploy('studio-api', apiWorker, apiDomain, api
 const webVersion = config.get('webVersion') ?? (await deployedTag('web'));
 const webVersionId = webVersion ? deploy('studio-web', webWorker, webDomain, webVersion) : undefined;
 
-/** The studio API's build settings, read from STACK_OUTPUT_JSON. */
 export const api = {
   workerName: apiWorkerName,
   versionTag: apiVersion,
@@ -288,15 +264,12 @@ export const apiSecrets = pulumi.secret(
     TWITCH_CLIENT_SECRET: twitch
   }))
 );
-/** The database's PlanetScale name and branch, and a clone's restore point. */
 export const database = {
   name: databaseBranch.database,
   branch: databaseBranch.name,
   restorePoint
 };
-/** The PostgreSQL role the application role logs in as, which the release makes a member of `studio_app`. */
 export const databaseAppRole = appRole.baseUsername;
-/** The owning role's `DATABASE_URL`, for `pnpm db:migrate` and making the application role a member of `studio_app`. */
 export const databaseMigrationUrl = pulumi
   .all([adminRole.username, adminRole.password, adminRole.accessHostUrl, adminRole.databaseName])
   .apply(([user, password, host, database]) => {

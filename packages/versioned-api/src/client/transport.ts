@@ -33,24 +33,20 @@ export interface CallOptions extends Omit<ClientConfig, 'auth'> {
 
 type HttpMethod = 'GET' | 'PUT' | 'POST' | 'DELETE' | 'PATCH' | 'OPTIONS' | 'HEAD' | 'TRACE';
 
-/** A member of a call's parameters sent in one part of the request, under `map` when its name there differs. */
 interface PlacedField {
   in: 'headers' | 'path' | 'query' | 'body';
   key: string;
   map?: string;
 }
-/** A member of a call's parameters that is the request's whole body. */
 interface BodyField {
   key: string;
   map: 'body';
 }
-/** Where one member of a call's flat parameters goes in the request, as Hey API's `buildClientParams` reads it. */
 export type OperationField = PlacedField | BodyField;
 
 /** One operation as a contract defines it: all the generated Client holds of it at runtime. */
 export interface OperationDescriptor {
   method: HttpMethod;
-  /** The path template, such as `/organisations/{id}`. */
   url: string;
   /** Absent when a call takes no parameters, only its options. */
   fields?: readonly OperationField[];
@@ -74,12 +70,9 @@ export function operation<Output, Input = never>(descriptor: OperationDescriptor
   return descriptor;
 }
 
-// The members of one part of a request, by the names the request has for them. Their values are a caller's, typed by
-// the contract's Input and serialised by the fetch client.
 const MembersSchema = z.record(z.string(), z.unknown());
 type Members = z.output<typeof MembersSchema>;
 
-/** A request's parts, as `buildClientParams` sorts a call's parameters into them. Empty parts are left out. */
 interface RequestParts {
   body?: unknown;
   headers?: Members;
@@ -89,7 +82,6 @@ interface RequestParts {
 interface FieldGroup {
   args: readonly OperationField[];
 }
-/** The address of a request: the URL template, with the path and query parameters to fill it with. */
 interface UrlRequest {
   url: string;
   path?: Members;
@@ -119,7 +111,6 @@ interface RequestInterceptors {
 interface HttpInterceptors {
   request: RequestInterceptors;
 }
-/** What the facade uses of a Hey API fetch client. */
 export interface HttpClient {
   get(options: PublishedRequest): Promise<RawResult>;
   request(options: HttpRequest): Promise<RawResult>;
@@ -132,7 +123,6 @@ interface FixedSettings {
   throwOnError: false;
   parseAs: 'auto';
 }
-/** The generated fetch client's module, which each generated Client supplies as its `http` field. */
 export interface HttpRuntime {
   createClient(config: Omit<ClientConfig, 'auth'> & FixedSettings): HttpClient;
   mergeHeaders(...sources: Array<HeaderSource | Members | undefined>): Headers;
@@ -164,7 +154,6 @@ export interface Sent {
   result: OperationOutcome;
 }
 
-/** Unwrap Hey API's `fields` result: HTTP failures become HttpErrors, transport failures stay Errors. */
 function outcome(raw: RawResult): OperationOutcome {
   if (!raw.response) return asError(raw.error);
   if (!raw.response.ok) return httpError(raw.response, ResponseBodySchema.safeParse(raw.error).data);
@@ -239,12 +228,10 @@ export abstract class ClientTransport {
     return Object.fromEntries(headers);
   }
 
-  /** Capture the protocol rejection before unwrapping, so version negotiation can refresh and retry safely. */
   protected async send(described: OperationDescriptor, args: unknown[], version?: number): Promise<Sent> {
     let mismatched = false;
     try {
       const fields = described.fields ?? [];
-      // A call takes its parameters first only when its contract has any; its options are always last.
       const [parameters, given] = fields.length ? args : [undefined, args[0]];
       // SAFETY: the last positional parameter of every call is its optional request options.
       const options = given as CallOptions | undefined;

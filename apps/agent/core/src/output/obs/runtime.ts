@@ -33,7 +33,6 @@ import type { RelayReach } from '../../relays.ts';
 
 const logger = getLogger(['agent', 'obs']);
 
-/** What the programme is encoded as, as the studio API plans it. */
 const EncodingSchema = z.object({
   width: z.number().int().positive(),
   height: z.number().int().positive(),
@@ -43,19 +42,9 @@ const EncodingSchema = z.object({
 });
 export type Encoding = z.output<typeof EncodingSchema>;
 
-/**
- * Who drives OBS's scenes: `show`, the agent's `show` key (output/show/), in the agent's own scene collection, or
- * `external`, something outside the studio, in a collection of its own the agent never touches.
- */
 const ControlSchema = z.enum(['show', 'external']);
 export type Control = z.output<typeof ControlSchema>;
 
-/**
- * The output to send out (src/configuration in the studio API): the output, its organisation, and who drives its
- * scenes; how to encode its programme, the channels to forward it to, whose ingests the agent asks for, the previews
- * to publish it to, the recorder recording it, and the subject its reports are about. What the channels' platforms say
- * of them is the `channels` key's to report (output/channels/); following a show is the `show` key's (output/show/).
- */
 export const ObsSpecSchema = z.object({
   output: z.object({ id: z.string(), organisationId: z.string(), control: ControlSchema }),
   encoding: EncodingSchema,
@@ -71,49 +60,33 @@ const COLLECTIONS = { show: 'vignette', external: 'external' } as const satisfie
 
 /** How often to ask for the channels' ingests again: a stream key reset on Twitch is picked up within this. */
 const INGEST_REFRESH_MS = 30 * 60_000;
-/** How soon to ask again when an ingest could not be read, or how to reach OBS could not be reported. */
 const RETRY_MS = 60_000;
 
-/** The room the runtime is given, and the releases it runs. */
 export interface ObsRuntimeOptions {
-  /** A directory of its own: binaries under `binaries/`, OBS's log and pidfile, its macOS home, and relays. */
   directory: string;
   /** The OBS release to run. */
   binary: ObsManifest;
   /** The moq CLI release streams delivered by MoQ are relayed by. */
   moq: MoqManifest;
-  /** The MediaMTX release the programme and the streams go through, and streams delivered by URL are pulled by. */
   mediamtx: MediamtxManifest;
-  /** Binaries installed ahead of time, looked in before downloading any. */
   binaryCache?: string;
-  /** Where the program MediaMTX listens, on loopback. */
   programPorts: ProgramPorts;
-  /** The port obs-websocket serves on, on this machine. */
   websocketPort: number;
-  /** How the program MediaMTX runs the input relays' launcher. */
   node: NodeCommand;
-  /** The studio API, as the agent's device, for read sessions, the channels' ingests, and reporting control. */
   studio: Client;
-  /** Which relays answer, for the input relays to read from one that does. */
   reach: RelayReach;
 }
 
 export interface ObsStatus extends ProcessStatus {
-  /** The version of OBS running, or being started. */
   version: string | null;
-  /** Whether a binary is being downloaded and checked. */
   installing: boolean;
-  /** The output being sent out, who drives its scenes, and the scene collection OBS runs for it. */
   output: string | null;
   control: Control | null;
   collection: string | null;
   /** Whether OBS is streaming the programme. */
   streaming: StreamingState;
-  /** Whether OBS is recording the programme, while the output has a recorder. */
   recording: RecordingState | null;
-  /** The program MediaMTX, and the channels and previews it sends to. */
   program: ProgramStatus | null;
-  /** The streams relayed for OBS to play. */
   inputs: InputsStatus;
   /** The programme's reports. */
   reports: ProgramMetricsStatus | null;
@@ -136,19 +109,16 @@ const STOPPED: ObsStatus = {
 /** OBS's executable name, as `ps` reports it. */
 const PROCESS_NAME = process.platform === 'win32' ? 'obs64' : 'OBS';
 
-/** The only recorder kind there is: OBS recording the programme alongside streaming it. */
 const OBS_RECORDER = 'obs';
 
 /** A first start scans plugins, and macOS checks a new app: OBS may take a while to answer. */
 const READY_TIMEOUT_MS = 60_000;
 
-/** Where obs-websocket answers on this machine, and its password. */
 export interface ObsWebsocket {
   url: string;
   password: string;
 }
 
-/** What the agent reports of how to drive OBS from outside (`organisations.outputs.control.report`). */
 interface ControlReport {
   id: string;
   outputId: string;
@@ -182,7 +152,6 @@ export class ObsRuntime {
   private programScene: ProgramScene | undefined = undefined;
   private forwards: ObsSpec['forwards'] = [];
   private refresh: ReturnType<typeof setTimeout> | undefined = undefined;
-  /** What was last reported of how to drive OBS, and when to try reporting again after a failure. */
   private reported: string | undefined = undefined;
   private reporting: ReturnType<typeof setTimeout> | undefined = undefined;
 
@@ -210,12 +179,10 @@ export class ObsRuntime {
     ];
   }
 
-  /** Where vignette's OBS target keeps the files OBS loads for its sources. */
   get vignetteDirectory(): string {
     return join(this.options.directory, 'vignette');
   }
 
-  /** Where obs-websocket answers on this machine, and its password. */
   async websocket(): Promise<ObsWebsocket> {
     const password = await websocketPassword(this.options.directory);
     return { url: `ws://127.0.0.1:${String(this.options.websocketPort)}`, password };
@@ -326,7 +293,6 @@ export class ObsRuntime {
     this.reported = text;
   }
 
-  /** The watchdog keeping OBS streaming, made once with the password it connects with. */
   private watch(password: string): StreamingWatchdog {
     if (this.watchdog !== undefined) return this.watchdog;
     const url = `ws://127.0.0.1:${String(this.options.websocketPort)}`;
@@ -352,7 +318,6 @@ export class ObsRuntime {
     return { recorderId, directory: join(this.options.directory, 'recordings', recorderId) };
   }
 
-  /** The install of `manifest`, downloading it if need be. */
   private async installed(
     binary: typeof obsBinary | typeof moqBinary | typeof mediamtxBinary,
     manifest: ObsManifest | MoqManifest | MediamtxManifest,
@@ -368,7 +333,6 @@ export class ObsRuntime {
     }
   }
 
-  /** The key is absent: stop watching and relaying, and stop OBS, then the program MediaMTX. */
   async finalize(): Promise<void> {
     clearTimeout(this.refresh);
     clearTimeout(this.reporting);
@@ -382,7 +346,6 @@ export class ObsRuntime {
     this.update({ program: null, output: null, control: null, collection: null });
   }
 
-  /** The agent is stopping, and OBS and the program MediaMTX go with it. */
   dispose(): void {
     clearTimeout(this.refresh);
     clearTimeout(this.reporting);
@@ -399,7 +362,6 @@ export class ObsRuntime {
   }
 }
 
-/** Logs a channel's ingest failing, for a promise's `catch`: the forward keeps the ingest it last had. */
 function logIngestFailure(channelId: string) {
   return (error: Error): undefined => {
     logger.error('The ingest for channel {channelId} is unavailable: {error}', { channelId, error });

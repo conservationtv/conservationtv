@@ -31,19 +31,6 @@ import {
 export const OrganisationParamsSchema = z.object({ id: z.uuid().describe('The organisation.') });
 export type OrganisationParams = z.output<typeof OrganisationParamsSchema>;
 
-// An organisation's whole topology in one read: everything its lists have, as they had it before shows had controls,
-// streams short codes and exposures one picture (src/topology/renditions.ts), beside what each show places, resolved
-// from the database as its object composes it (src/shows/resolve.ts). For a view of how the signal runs from the
-// cameras through the shows and outputs to the channels, read whole and refreshed together, rather than as nine
-// lists, all in one transaction as the caller.
-//
-// A show places streams, and each reader reads whichever delivery suits it (src/gateways/delivery.ts), so what a show
-// `placed` is, as these versions say it in exposures, is every exposure of each stream it places, in its order.
-
-/**
- * The organisation's lists and states, read together as the caller, with what each show places: `placed`, the
- * exposures, for the topology, and `placedStreams`, by show ID, for the status (src/routes/status.ts).
- */
 async function readTopology(id: string) {
   const topology = await transaction(async () => {
     const organisation = await getOrganisation(id);
@@ -104,7 +91,6 @@ export default new Hono()
       const { id } = c.req.valid('param');
       const topology = await readTopology(id);
       const { networks, devices, gateways, streams, shows, outputs, channels } = topology;
-      // As they were before activity was kept.
       const states = topology.states.map(listedStateV1);
       c.header('Cache-Control', 'no-store');
       return c.json({ shows, networks, devices, gateways, streams, outputs, channels, states }, 200);
@@ -136,5 +122,4 @@ export default new Hono()
     }
   );
 
-/** The organisation's topology as its status is worked out from (src/routes/status.ts). */
 export { readTopology };

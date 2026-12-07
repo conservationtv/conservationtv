@@ -3,7 +3,6 @@ import { planShowSwap, planShowTakeover } from '../../src/chat/shows.ts';
 import type { NamedCamera } from '../../src/chat/resolve.ts';
 import type { ShowFacts, StreamFact } from '../../src/shows/resolve.ts';
 
-/** A camera's stream, delivered by conservation.tv. */
 function cameraStream(id: string, name: string): StreamFact {
   return {
     id,
@@ -17,13 +16,11 @@ function cameraStream(id: string, name: string): StreamFact {
 const streams = [cameraStream('a', 'Serval'), cameraStream('b', 'Fox'), cameraStream('c', 'Otter')];
 const phone: StreamFact = { id: 'phone', name: 'Keeper phone', code: 'KP', sourceDeviceId: null, exposures: [] };
 
-/** What a test changes of the show: Otter's lock, and the stream taking it over. */
 interface FactOptions {
   otter?: string;
   takeoverStreamId?: string | null;
 }
 
-/** The show over three cameras, ranked Serval, Fox, Otter; Otter's camera can be locked. */
 function facts(options: FactOptions = {}): ShowFacts {
   return {
     show: {
@@ -53,7 +50,6 @@ function facts(options: FactOptions = {}): ShowFacts {
   };
 }
 
-/** The cameras as chat names them: Fox also answers to `vulpes`. */
 const cameras: NamedCamera[] = [
   { id: 'a-camera', name: 'Serval', aliases: [], state: 'enabled', presets: [] },
   { id: 'b-camera', name: 'Fox', aliases: ['vulpes'], state: 'enabled', presets: [] },
@@ -92,7 +88,6 @@ describe('!swap', () => {
   });
 
   it('says why it cannot swap', () => {
-    // Planned or not, a swap always says something in chat.
     const reply = (show: ShowFacts, words: string[]) => planShowSwap(show, words, cameras).reply;
     expect(reply(facts(), ['1'])).toBe('Say which two cameras to swap.');
     expect(reply(facts(), ['1', '9'])).toBe('There is no camera at that position.');

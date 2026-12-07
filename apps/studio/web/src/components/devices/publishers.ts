@@ -3,20 +3,14 @@ import type { Device, Exposure, Stream } from '@conservationtv/studio-sdk';
 import { exposureSubjectId } from '@/components/devices/subjects';
 import type { ListedGateway } from '@/components/gateways/gateways';
 
-// What is publishing what, to where: each delivery of a stream (an exposure) that names the device publishing it,
-// grouped by that device. Derived from the organisation's lists alone.
-
-/** One stream a device publishes to one gateway. */
 export interface Publication {
   stream: Stream;
   exposure: Exposure;
   /** Where it is published: undefined if the gateway is gone. */
   gateway: ListedGateway | undefined;
-  /** What reports about the delivery are filed under, for its health. */
   subjectId: string;
 }
 
-/** A device and everything it publishes. */
 export interface Publisher {
   deviceId: string;
   /** Undefined if the device is gone. */

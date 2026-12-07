@@ -21,19 +21,6 @@ import { useSignOutOfStudio } from '@/hooks/use-sign-out-of-studio';
 import { appHomePath } from '@/lib/route-guards';
 import { pinListQueryOptions } from '@/queries/this-device';
 
-// The bar across the top of a phone's screen, where neither the app's rail nor an organisation's sidebar fits beside
-// the page. Each pane layout composes its own above its page, as shadcn's SidebarInset header does: an organisation's
-// with a button sliding out its sidebar, and its name opening its overview; the pages outside one without. Between
-// them, its parts carry what the rail does on a wider screen: home, the pins, the account and signing out.
-//
-//   <AppBar>
-//     <AppBarSidebarTrigger />
-//     <AppBarHome />
-//     <AppBarTitle to="/organisations/…">Serval Reserve</AppBarTitle>
-//     <AppBarAccount />
-//   </AppBar>
-
-/** The bar: only below the width the rail and sidebars need (`md`, where useIsMobile turns them into sheets). */
 export const AppBar: FC<ComponentProps<'header'>> = ({ className, ...props }) => {
   return (
     <header
@@ -46,7 +33,6 @@ export const AppBar: FC<ComponentProps<'header'>> = ({ className, ...props }) =>
   );
 };
 
-/** Slides out the sidebar of the SidebarProvider it is under, and says whether it is out. */
 export const AppBarSidebarTrigger: FC = () => {
   const sidebar = useSidebar();
   return (
@@ -63,7 +49,6 @@ export const AppBarSidebarTrigger: FC = () => {
   );
 };
 
-/** The brand mark, home: the rail's first link. */
 export const AppBarHome: FC = () => {
   return (
     <NavLink
@@ -77,7 +62,6 @@ export const AppBarHome: FC = () => {
   );
 };
 
-/** What the bar is over, in a line, cut to fit, opening its page: the organisation, say. Takes the room between the ends. */
 export const AppBarTitle: FC<ComponentProps<typeof Link>> = ({ className, ...props }) => {
   return (
     <Link
@@ -90,10 +74,6 @@ export const AppBarTitle: FC<ComponentProps<typeof Link>> = ({ className, ...pro
   );
 };
 
-/**
- * The account, at the bar's end: a menu of this browser's pins, the account's page and signing out, which the rail
- * holds as icons on a wider screen.
- */
 export const AppBarAccount: FC = () => {
   const signOut = useSignOutOfStudio();
   return (
@@ -123,7 +103,6 @@ export const AppBarAccount: FC = () => {
   );
 };
 
-/** The pages pinned on this browser, under their own heading; nothing at all while there are none. */
 const AppBarPins: FC = () => {
   const pinsQuery = useSuspenseQuery(pinListQueryOptions());
   if (pinsQuery.data.length === 0) return null;

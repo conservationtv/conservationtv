@@ -49,7 +49,6 @@ import { organisationQueryOptions, useDeleteOrganisation, useRenameOrganisation 
 import type { RouteHandle } from '@/lib/page-prefetch';
 import type { Route } from './+types/settings-general';
 
-/** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
 export const handle = {
   prefetch: ({ queryClient, params }) => {
     const { organisationId } = params;
@@ -59,10 +58,6 @@ export const handle = {
   }
 } satisfies RouteHandle<Route.ComponentProps['params']>;
 
-/**
- * The organisation's general settings: its name, the name the signed-in account goes by in it, the facts about it, and
- * leaving or deleting it. Everyone sees them; only administrators rename it or are offered deleting it.
- */
 const SettingsGeneralRoute: FC = () => {
   const organisationId = useOrganisationId();
   const [organisationQuery, membersQuery, accountQuery] = useSuspenseQueries({
@@ -83,7 +78,6 @@ const SettingsGeneralRoute: FC = () => {
             </SectionDescription>
           </SectionHeading>
         </SectionHeader>
-        {/* Keyed so the form starts from the stored name again after a save. */}
         <DisplayNameForm key={displayName} displayName={displayName} />
       </Section>
       <Section>
@@ -117,7 +111,6 @@ interface OrganisationProps {
   organisation: Organisation;
 }
 
-/** The organisation's name: a form for administrators, the name itself for everyone else. */
 const OrganisationNameSection: FC<OrganisationProps> = ({ organisation }) => {
   const administrator = useIsAdministrator();
   return (
@@ -133,7 +126,6 @@ const OrganisationNameSection: FC<OrganisationProps> = ({ organisation }) => {
         </SectionHeading>
       </SectionHeader>
       {administrator ? (
-        // Keyed so the form starts from the stored name again after a save.
         <RenameOrganisationForm key={organisation.name} organisation={organisation} />
       ) : (
         <p className="text-custom-13 text-foreground">{organisation.name}</p>
@@ -142,7 +134,6 @@ const OrganisationNameSection: FC<OrganisationProps> = ({ organisation }) => {
   );
 };
 
-/** Renames the organisation. Save stays off until the name has changed. */
 const RenameOrganisationForm: FC<OrganisationProps> = ({ organisation }) => {
   const rename = useRenameOrganisation(organisation.id);
   const defaultValues: NameInput = { name: organisation.name };
@@ -179,11 +170,9 @@ const RenameOrganisationForm: FC<OrganisationProps> = ({ organisation }) => {
 };
 
 interface DisplayNameFormProps {
-  /** The name the signed-in account goes by here now; empty if it has none. */
   displayName: string;
 }
 
-/** Changes the name the signed-in account goes by in this organisation. Save stays off until it has changed. */
 const DisplayNameForm: FC<DisplayNameFormProps> = ({ displayName }) => {
   const organisationId = useOrganisationId();
   const update = useUpdateOwnMembership(organisationId);
@@ -220,7 +209,6 @@ const DisplayNameForm: FC<DisplayNameFormProps> = ({ displayName }) => {
   );
 };
 
-/** Leaving the organisation, for everyone, and deleting it, offered to administrators. */
 const LeaveOrDeleteSection: FC<OrganisationProps> = ({ organisation }) => {
   const administrator = useIsAdministrator();
   return (

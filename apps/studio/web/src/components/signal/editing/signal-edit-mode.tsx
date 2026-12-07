@@ -17,17 +17,10 @@ import { SignalStoreContext, useSignalColumnGap } from '@/components/signal/sign
 import { spring } from '@/components/signal/signal-motion';
 import { Appear, Reveal, Swap } from '@/components/signal/signal-presence';
 
-// Editing as a mode: a page that's read until it's switched into editing. A layer of its own, and only that: whether
-// the page is being edited, the control that switches it, and pieces that show what they hold only while it is. What
-// shows while editing, and where, is the page's to compose; so is what a press does then (<SignalEditPress>, which
-// opens a thing's form, is one choice). Forms are their own layer (signal-forms.tsx), which this knows nothing of
-// except through <SignalEditPress>.
-
 export interface SignalEditModeProps {
   children: ReactNode;
 }
 
-/** Keeps whether the page is being edited, for everything of the mode's inside. */
 export const SignalEditMode: FC<SignalEditModeProps> = ({ children }) => {
   const store = useStore(signalEditModeStoreConfig);
   return <SignalEditModeContext value={store}>{children}</SignalEditModeContext>;

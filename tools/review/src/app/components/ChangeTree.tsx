@@ -27,7 +27,6 @@ interface ChangeTreeProps {
   onOpen(path: string): void;
 }
 
-/** The changed files as a tree, generated ones dimmed; choosing one scrolls the diffs to it. */
 export const ChangeTree: FC<ChangeTreeProps> = ({ files, onOpen }) => {
   const categoryOf = useRef(new Map<string, Category>());
   const { model } = useFileTree({
@@ -54,7 +53,6 @@ export const ChangeTree: FC<ChangeTreeProps> = ({ files, onOpen }) => {
     model.setGitStatus(
       files.map(file => ({
         path: file.path,
-        // Generated files show as ignored: dimmed, as they are not what to read.
         status: file.category === 'generated' || file.category === 'lockfile' ? 'ignored' : treeStatuses[file.status]
       }))
     );

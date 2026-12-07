@@ -12,7 +12,6 @@ import { requestIrohSession } from './lease.ts';
 //
 // The session's lease admits the endpoint to the relay, and is renewed for as long as the agent serves (lease.ts).
 //
-// TODO: Fail over when the relay stops working. iroh reports each home relay's connection state
 //   (`Endpoint::home_relay_status`), but the Node binding's `watchHomeRelay` passes only the URLs, dropping
 //   `is_connected`; expose it (upstream, or in a fork). Then, disconnected for longer than a threshold, report it
 //   through `reports.submit` and ask for a new session. On a new relay, swap it in place with `insertRelay` and
@@ -21,10 +20,6 @@ import { requestIrohSession } from './lease.ts';
 /** How long the relay gets to accept the endpoint before starting fails: an unreachable relay never says so. */
 const ONLINE_TIMEOUT_MS = 15_000;
 
-/**
- * The endpoint's builder, the relays it will use, as errors name them, and the one relay other devices are found on,
- * with the session that leases the endpoint there.
- */
 interface Plan {
   builder: EndpointBuilder;
   relays: string;
@@ -42,7 +37,6 @@ export interface BoundEndpoint {
   session: IrohSession | undefined;
 }
 
-/** A conservation.tv agent's endpoint, on its session's relay alone; a direct agent's, with n0's defaults. */
 async function plan(config: AgentConfiguration): Promise<Plan> {
   const builder = Endpoint.builder();
   if (config.type === 'direct') {
@@ -59,7 +53,6 @@ async function plan(config: AgentConfiguration): Promise<Plan> {
   return { builder, relays: `The relay ${relay.url}`, relayUrl: relay.url, session };
 }
 
-/** Start an iroh session, and bind the agent's endpoint, accepting HTTP over iroh. */
 export async function createEndpoint(config: AgentConfiguration): Promise<BoundEndpoint> {
   const { builder, relayUrl, session } = await plan(config);
   builder.secretKey(Array.from(config.secretKey));
@@ -78,7 +71,6 @@ export async function connectWithEndpoint(endpoint: Endpoint): Promise<Endpoint>
   }
 }
 
-/** Resolve once the endpoint is connected to a relay, so it can be dialled; fail if that takes too long. */
 async function waitUntilOnline(endpoint: Endpoint) {
   const timeout = new AbortController();
   const expired = sleep(ONLINE_TIMEOUT_MS, undefined, { signal: timeout.signal }).then(() => {

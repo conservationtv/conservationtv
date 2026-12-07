@@ -7,56 +7,43 @@ import type { Target } from './sink.ts';
 // actually cost an encoder. Each change is held a while before it is made, longer going up than down, so
 // a moment's dip neither restarts an encoder nor bounces the picture.
 
-/** How loaded the CPU is, as the Compute Pressure API says. */
 export type PressureState = 'nominal' | 'fair' | 'serious' | 'critical';
 
-/** How long a lower ceiling must last before the bitrate follows it down, in milliseconds. */
 const DOWN_AFTER_MS = 1_500;
 
-/** How long a higher ceiling (or easier pressure) must last before going back up. */
 const UP_AFTER_MS = 10_000;
 
-/** The share of a ceiling to encode at, leaving room for the frames a VBR encoder bursts past its average. */
 const HEADROOM = 0.85;
 
-/** The least a rendition is ever encoded at, as a share of its quality's bitrate: below it, a frame is mud. */
 const FLOOR = 0.2;
 
-/** A change smaller than this share of the current bitrate is not worth restarting an encoder for. */
 const DEADBAND = 0.2;
 
-/** What a rendition keeps under pressure: shares of its frame rate and of each side. */
 interface Relief {
   frameRate: number;
   scale: number;
 }
 
-/** What pressure takes from a rendition: of its frame rate and of each side, by what it shows. */
 function relief(state: PressureState, content: ResolvedVideo['content']): Relief {
-  // Motion keeps its frame rate as long as it can and gives up detail; a screen keeps its detail and gives up frames.
   if (state === 'serious') return content === 'motion' ? { frameRate: 1, scale: 0.75 } : { frameRate: 0.5, scale: 1 };
   if (state === 'critical')
     return content === 'motion' ? { frameRate: 0.5, scale: 0.5 } : { frameRate: 0.34, scale: 0.75 };
   return { frameRate: 1, scale: 1 };
 }
 
-/** A target's bitrate for comparing: the quality's own (no explicit bitrate) is the most it can be. */
 function rate(target: Target): number {
   return target.bitrate ?? Number.POSITIVE_INFINITY;
 }
 
-/** Whether `next` is less than `current` in anything. */
 function lower(next: Target, current: Target): boolean {
   return rate(next) < rate(current) || next.frameRate < current.frameRate || next.scale < current.scale;
 }
 
-/** Whether two bitrates differ enough to restart an encoder for: by the deadband, or one limited and one not. */
 function bitratesDiffer(next: number | undefined, current: number | undefined): boolean {
   if (next === undefined || current === undefined) return next !== current;
   return Math.abs(next - current) > DEADBAND * current;
 }
 
-/** Whether `next` differs from `current` enough to act on. */
 function differs(next: Target, current: Target): boolean {
   return (
     bitratesDiffer(next.bitrate, current.bitrate) ||
@@ -65,15 +52,10 @@ function differs(next: Target, current: Target): boolean {
   );
 }
 
-/**
- * One rendition's target, from its resolved settings, its sinks' ceiling, and the CPU's pressure: `changed` is told
- * each target that has held long enough to act on.
- */
 export class Governor {
   private readonly rendition: ResolvedVideo;
   private readonly onChange: (target: Target) => void;
   private ceilingBitrate: number | undefined = undefined;
-  /** The quality's own bitrate at the rendition's full size, once its encoder has said. */
   private qualityBitrate: number | undefined = undefined;
   private pressureState: PressureState = 'nominal';
   private current: Target;
@@ -86,7 +68,6 @@ export class Governor {
     this.current = { bitrate: rendition.bitrate, frameRate: rendition.frameRate, scale: 1 };
   }
 
-  /** The bitrate the rendition's quality comes to at its full size, as its encoder was configured. */
   known(bitrate: number): void {
     if (this.qualityBitrate === bitrate) return;
     this.qualityBitrate = bitrate;
@@ -132,7 +113,6 @@ export class Governor {
     return target;
   }
 
-  /** Hold a change until it has lasted, then make it; one that goes away meanwhile is forgotten. */
   private review(): void {
     const next = this.wanted();
     if (!differs(next, this.current)) {
@@ -142,7 +122,6 @@ export class Governor {
       return;
     }
     const down = lower(next, this.current);
-    // A pending change in the same direction keeps its clock, taking the newer target; a reversal starts afresh.
     if (this.pending !== undefined && lower(this.pending, this.current) === down) {
       this.pending = next;
       return;

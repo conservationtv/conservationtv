@@ -10,7 +10,6 @@ interface StackBarProps {
   tab: Tab;
 }
 
-/** The stack this pull request is part of, bottom first: each one is reviewed against the branch below it. */
 export const StackBar: FC<StackBarProps> = ({ stack, current, tab }) => {
   if (!stack.length) return null;
   return (

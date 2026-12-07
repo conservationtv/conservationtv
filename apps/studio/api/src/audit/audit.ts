@@ -10,32 +10,12 @@ import { organisationScope } from '../services/organisations.ts';
 import { pokeOrganisationShows, pokeShow } from '../shows/pokes.ts';
 import { currentTraceId } from '../tracing/trace.ts';
 
-// The audit log: an operation that is worth keeping says so where it is routed, with `audited(category)` after it
-// authenticates, and is kept from what it did once it has been handled. Operations that change nothing anyone needs to
-// know about later (people's own profiles, devices reporting, sessions and connections being opened) simply don't.
-//
-// An entry is kept for an operation that succeeded, and for one refused as `forbidden` to someone in the organisation
-// (a member, or one of its devices), which is someone trying what they may not; not for anyone else's refusal, which
-// would let any account write into an organisation's log, nor for any other failure, which changed nothing. It is written after the operation, in its own trusted
-// transaction, before the response is sent. A failure to write it is logged rather than failing the request, whose
-// change has already committed: the log can miss an entry, but never keeps one for a change that did not happen.
-//
-// A configuration change that succeeded may change what the organisation's shows are composed from (a camera locked,
-// an exposure added, a stream renamed), so its shows are poked to look again, in the background (src/shows/pokes.ts):
-// the one show an operation on a show's own path acts on (`showId`: operating, renaming or deleting it), and each of
-// the organisation's for any other. This is the one place every such change passes. The poke starts once the entry is
-// written: finding the organisation's shows is a transaction on the request's connection too, and a transaction
-// begun on a connection already in one is a savepoint of it, so the two would commit or roll back together.
-
-/** What kind of change an audited operation is: who may do what, credentials, or what the organisation runs. */
 export type AuditCategory = 'access' | 'secrets' | 'configuration';
 
 type NewAuditEntry = typeof auditEntries.$inferInsert;
 
-/** A JSON body: an entry names its fields. */
 type AuditedBody = Record<string, Json>;
 
-/** What the validators after `audited` give it: the JSON body, when the operation takes one. */
 interface AuditedOutput {
   json?: AuditedBody;
 }
@@ -44,14 +24,12 @@ interface AuditedInput {
   out: AuditedOutput;
 }
 
-/** `succeeded`, `forbidden`, or undefined for an outcome not kept. */
 function auditOutcome(status: number, failure: RequestFailureCode | undefined) {
   if (status < 400) return 'succeeded';
   if (failure === 'forbidden') return 'forbidden';
   return undefined;
 }
 
-/** The entry for a handled operation, from its record; undefined if it is not kept. */
 function auditEntry(
   category: AuditCategory,
   record: RequestRecord,
@@ -61,7 +39,6 @@ function auditEntry(
   const { operation, actor, organisationId, failure } = record;
   const outcome = auditOutcome(status, failure);
   if (!operation || !actor || !outcome) return undefined;
-  // Every audited operation acts in an organisation; one that doesn't say which is a missing `recordOrganisation`.
   if (organisationId === undefined) {
     console.warn(JSON.stringify({ event: 'audit_without_organisation', operation: operation.id }));
     return undefined;
@@ -91,7 +68,6 @@ function auditEntry(
   };
 }
 
-/** Whether the actor holds a role in effect at the entry's organisation: a member, or one of its devices. */
 async function inOrganisation(entry: NewAuditEntry) {
   const db = useDB({ trusted: true });
   const scope = organisationScope(entry.organisationId);
@@ -113,7 +89,6 @@ async function inOrganisation(entry: NewAuditEntry) {
   return held !== undefined;
 }
 
-/** Keep `entry`; a refusal only when the actor is in the organisation (see the top of this file). */
 async function insertAuditEntry(entry: NewAuditEntry) {
   if (entry.outcome === 'forbidden') {
     const inside = await inOrganisation(entry);
@@ -148,7 +123,6 @@ export function audited(category: AuditCategory) {
   });
 }
 
-/** Poke the shows a configuration change may have changed (see the top of this file). */
 function pokeShows(entry: NewAuditEntry) {
   const showId = entry.targets?.showId;
   if (showId === undefined) pokeOrganisationShows(entry.organisationId);

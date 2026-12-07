@@ -39,10 +39,6 @@ import {
   versionMismatch
 } from './openapi.ts';
 
-// The administrators' API, beneath /admin/api: behind Cloudflare Access, for any namespace. The admin UI (/admin) and
-// the CLI call it, and Pulumi sets each stack's consumers through it with an Access service token.
-
-/** A failure response an operation adds to the common ones, by status. */
 type ExtraResponses = Record<number, DescribedResponse>;
 
 const responses = (description: string, extra: ExtraResponses = {}) => ({

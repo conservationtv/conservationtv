@@ -29,16 +29,6 @@ import { AdministratorsOnly, PublishersOnly } from '@/components/app/organisatio
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { useConnectTwitch } from '@/queries/channels';
 
-// The overview's header actions: the ways to what the signal map can't show — going live, and making something new.
-// The organisation's settings are in its sidebar. Each is relative to the organisation, and placed in the
-// overview's PageActions:
-//
-//   <PageActions>
-//     <OverviewGoLive />
-//     <OverviewNew />
-//   </PageActions>
-
-/** Going live from this browser: only for those who may. Waits on the organisations list, alone. */
 export const OverviewGoLive: FC = () => {
   return (
     <Suspense fallback={null}>
@@ -52,11 +42,6 @@ export const OverviewGoLive: FC = () => {
   );
 };
 
-/**
- * Making anything new, in a menu: everyone may add a channel, and administrators anything else. Each item opens the
- * dialog that adds it, routed over its list, so closing it leaves that list open. Connecting Twitch leaves for Twitch
- * instead, and comes back to the channels.
- */
 export const OverviewNew: FC = () => {
   return (
     <DropdownMenu>
@@ -66,7 +51,6 @@ export const OverviewNew: FC = () => {
         <CaretDownIcon />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-52">
-        {/* Only the channels are anyone's to add; the rest wait on the organisations list, as their list pages do. */}
         <Suspense fallback={null}>
           <DropdownMenuGroup>
             <DropdownMenuLabel>On air</DropdownMenuLabel>
@@ -114,7 +98,6 @@ export const OverviewNew: FC = () => {
 };
 
 interface NewItemProps {
-  /** Where its dialog is, relative to the organisation. */
   to: string;
   icon: ReactNode;
   children: ReactNode;

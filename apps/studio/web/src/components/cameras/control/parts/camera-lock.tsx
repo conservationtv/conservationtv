@@ -10,12 +10,7 @@ import { useOrganisationId } from '@/hooks/use-organisation';
 import { shortPublicId } from '@/lib/format';
 import { deviceListQueryOptions } from '@/queries/devices';
 
-// The lock on a camera someone else is controlling, where the controls are. A camera is held by whoever last moved
-// it, for a little while after; while that is another device, this browser sends the camera nothing (camera-store.ts),
-// and these parts say who has it and offer to take it over. For parts under a control session.
-
 export interface HolderNameProps {
-  /** The public ID of the device holding the camera. */
   peer: string;
 }
 
@@ -28,7 +23,6 @@ export const HolderName: FC<HolderNameProps> = ({ peer }) => {
   const nameQuery = useSuspenseQuery({
     ...deviceListQueryOptions(organisationId),
     select: devices => {
-      // A browser is named for its member, never for itself: what it is called is only what kind of browser it is.
       const device = devices.find(candidate => candidate.publicId === peer);
       if (device === undefined) return shortPublicId(peer);
       if (device.kind === 'browser') return device.memberName ?? 'Another member';
@@ -38,7 +32,6 @@ export const HolderName: FC<HolderNameProps> = ({ peer }) => {
   return nameQuery.data;
 };
 
-/** Who has the camera, as a few words: "James is controlling". */
 const LockedBy: FC<HolderNameProps> = ({ peer }) => {
   return (
     <>
@@ -51,11 +44,9 @@ const LockedBy: FC<HolderNameProps> = ({ peer }) => {
 };
 
 interface TakeControlButtonProps extends ButtonProps {
-  /** The device the camera is taken over from. */
   peer: string;
 }
 
-/** Takes the camera over from whoever has it: the controls here work again, and the next thing they do moves it. */
 const TakeControlButton: FC<TakeControlButtonProps> = ({ peer, ...props }) => {
   const store = useCameraStore();
   return (
@@ -65,10 +56,6 @@ const TakeControlButton: FC<TakeControlButtonProps> = ({ peer, ...props }) => {
   );
 };
 
-/**
- * Says who is controlling the camera, while it is locked by them, and offers to take it over. Nothing while the
- * camera is free to move from here.
- */
 export const CameraLockNotice: FC = () => {
   const peer = useCameraLock();
   if (peer === null) return null;
@@ -89,10 +76,6 @@ export const CameraLockNotice: FC = () => {
   );
 };
 
-/**
- * The same, over the camera's picture, in place of what moves the camera on it: who is controlling it, and the way
- * to take it over. Nothing while the camera is free to move from here.
- */
 export const CameraLockOverlay: FC = () => {
   const peer = useCameraLock();
   if (peer === null) return null;

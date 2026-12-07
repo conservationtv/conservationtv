@@ -8,7 +8,6 @@ const START_CODE = new Uint8Array([0, 0, 0, 1]);
 /** An `avcC` record's parameter sets and NAL length size. */
 export interface AvcParameters {
   lengthSize: number;
-  /** The SPS and PPS NAL units, in order. */
   parameterSets: Uint8Array[];
 }
 
@@ -31,7 +30,6 @@ export function parseAvcC(description: AllowSharedBufferSource): AvcParameters |
   let offset = 5;
   // The SPS count is the low five bits of byte 5; the PPS count is a whole byte after them.
   for (const countMask of [0b1_1111, 0xff]) {
-    // A count, then that many units of a two-byte length and its bytes; a list past the end is no record.
     if (offset >= bytes.length) return undefined;
     const count = bytes[offset]! & countMask;
     offset += 1;

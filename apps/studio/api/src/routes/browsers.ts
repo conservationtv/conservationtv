@@ -20,8 +20,6 @@ import {
 const OrganisationParamsSchema = z.object({ id: z.uuid().describe('The organisation.') });
 export type OrganisationParams = z.output<typeof OrganisationParamsSchema>;
 
-// The signed-in browser's own device in an organisation (src/services/browsers.ts), made on first asking: trusted code,
-// since it is returned with its private key, for members only.
 export default new Hono().put(
   '/',
   describeRoute({

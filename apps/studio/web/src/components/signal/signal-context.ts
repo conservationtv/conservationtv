@@ -6,12 +6,6 @@ import type { SignalStore } from '@/components/signal/signal-store';
 import type { SignalSystem } from '@/components/signal/signal-system';
 import { NO_FOCUS, type SignalFocus, type SignalTopology } from '@/components/signal/signal-topology';
 
-// What the signal view's parts read instead of being handed it: the store, what's wired to what, what's picked, and
-// the few things one part gives the parts inside it (a map its nodes' places, a group whether it's open).
-
-// ---------------------------------------------------------------------------------------------------------------------
-// The view: <Signal> provides these.
-
 export const SignalStoreContext = createContext<SignalStore | null>(null);
 export const SignalTopologyContext = createContext<SignalTopology | null>(null);
 export const SignalFocusContext = createContext<SignalFocus>(NO_FOCUS);
@@ -38,10 +32,8 @@ export function useSignalFocus(): SignalFocus {
   return use(SignalFocusContext);
 }
 
-/** How one thing stands to what's picked. */
 export interface SignalStanding {
   picked: boolean;
-  /** Off the picked thing's path, and fading back. */
   dimmed: boolean;
 }
 
@@ -51,10 +43,6 @@ export function useSignalStanding(id: string | undefined): SignalStanding {
   return { picked: focus.picked === id, dimmed: focus.lit !== null && !focus.lit.has(id) };
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// Wide enough for the map; narrower gets the stack. The canvas decides, by its own width (SignalCanvas), so whatever
-// else follows the layout (where editing's forms show) agrees with what is on show.
-
 export type SignalLayout = 'map' | 'stack';
 
 export function useSignalLayout(): SignalLayout {
@@ -63,16 +51,12 @@ export function useSignalLayout(): SignalLayout {
   return wide ? 'map' : 'stack';
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// The map: where its nodes are, for the links drawn between them.
-
 export interface SignalMapContextValue {
   /** A ref for whatever links name by `id`: a node, a rail's line, a group's join. It cleans up after itself. */
   anchor: (id: string) => (element: HTMLElement | null) => (() => void) | undefined;
   /** What has registered, by id. Read after layout, never while rendering. */
   anchors: Map<string, HTMLElement>;
   container: RefObject<HTMLDivElement | null>;
-  /** Counts up as anchors come and go: something to measure again by. */
   version: number;
   /** The first draw is over: what arrives from now on comes in quicker. */
   settled: boolean;
@@ -86,7 +70,6 @@ export function useSignalMap(): SignalMapContextValue {
   return map;
 }
 
-/** A ref that gives this thing a place on the map; nothing, outside one (the stack has no links to draw). */
 export function useSignalAnchor(id: string) {
   const map = use(SignalMapContext);
   return map?.anchor(id);
@@ -102,22 +85,16 @@ export function useSettled(): boolean {
   return settled;
 }
 
-/** The gap between a column's nodes, in pixels: for something arriving among them to take back while it's shut. */
 export const SignalColumnGapContext = createContext(0);
 
 export function useSignalColumnGap(): number {
   return use(SignalColumnGapContext);
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// A group: a network, or a subgroup inside one.
-
 export interface SignalGroupContextValue {
   id: string;
-  /** 0 for a network, 1 for a subgroup in one. */
   depth: number;
   open: boolean;
-  /** Opens or shuts it; nothing, for a group that's always open. */
   toggle: (() => void) | undefined;
 }
 

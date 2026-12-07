@@ -35,7 +35,6 @@ import { Relay, RESTART_SPACING_MS, RETRY_MS, StudioTooOldError } from './relay.
 // until it is updated, so nothing is asked for `RETRY_MS` after it said so (each relay that asked logs why it failed),
 // rather than again on every reader OBS sends.
 
-/** How long a stream is relayed after the last reader goes. */
 const RELEASE_AFTER_MS = 30_000;
 
 /**
@@ -44,7 +43,6 @@ const RELEASE_AFTER_MS = 30_000;
  */
 export interface InputRelaysOptions {
   studio: Client;
-  /** Which relays answer (relays.ts). */
   reach: RelayReach;
   program: ProgramMediamtx;
   /** The Node executable; whatever else it needs is in the program MediaMTX's environment, which it inherits. */
@@ -52,35 +50,26 @@ export interface InputRelaysOptions {
   directory: string;
 }
 
-/** What is relayed: for each stream's path, how many read it now. */
 export interface InputsStatus {
   reading: Record<string, number>;
 }
 
-/** The CLIs the relays run: an installed moq CLI and MediaMTX. */
 export interface RelayBinaries {
   moq: string;
   mediamtx: string;
 }
 
-/** One stream being relayed: the relay, how many read it, and when it is let go of when none does. */
 interface Wanted {
   relay: Relay;
   readers: number;
   release: ReturnType<typeof setTimeout> | undefined;
 }
 
-/**
- * The streams OBS plays, relayed into the program MediaMTX while they are read, for the organisation `serve` names.
- * Its hold server listens on loopback from `serve` until `stop` or `dispose`.
- */
 export class InputRelays {
   readonly status$ = new BehaviorSubject<InputsStatus>({ reading: {} });
   private readonly holds = new PathHolds(path => this.held(path));
   private readonly wanted = new Map<string, Wanted>();
-  /** When each stream's relay restarts next, as booked: kept `RESTART_SPACING_MS` apart. */
   private readonly restarts = new Map<string, number>();
-  /** Each stream's relays stopping, by the stream, until they have: its next relay starts after. */
   private readonly stopping = new Map<string, Promise<void>>();
   /** Until when (epoch milliseconds) nothing is relayed, the studio API having said it is too old to ask. */
   private unsupportedUntil = 0;
@@ -89,10 +78,6 @@ export class InputRelays {
 
   constructor(private readonly options: InputRelaysOptions) {}
 
-  /**
-   * Relay the organisation's streams, by the CLIs installed at `binaries`: the hold server listening, the launcher
-   * written, and the program MediaMTX told to run it.
-   */
   async serve(organisationId: string, binaries: RelayBinaries): Promise<void> {
     if (this.organisationId !== undefined && this.organisationId !== organisationId) this.releaseAll();
     this.organisationId = organisationId;
@@ -102,12 +87,10 @@ export class InputRelays {
     await this.options.program.setDemand(command);
   }
 
-  /** Where OBS reads the stream, at the program MediaMTX. */
   url(streamId: string): string {
     return this.options.program.pathUrl(inputPath(streamId));
   }
 
-  /** Stop relaying anything, and stop listening. */
   async stop(): Promise<void> {
     this.releaseAll();
     await this.options.program.setDemand(undefined);
@@ -127,7 +110,6 @@ export class InputRelays {
     return () => this.release(path);
   }
 
-  /** One more reader of the stream: its relay started if it isn't running, once the stream's last has stopped. */
   private acquire(path: string, streamId: string): void {
     const { binaries, organisationId } = this;
     if (binaries === undefined || organisationId === undefined) return;
@@ -142,7 +124,6 @@ export class InputRelays {
       this.wanted.set(path, wanted);
       const stopping = this.stopping.get(streamId);
       const started = stopping === undefined ? relay.start() : stopping.then(() => relay.start());
-      // One that cannot start is let go of now, for the next reader to try afresh.
       started.catch((error: Error) => {
         if (error instanceof StudioTooOldError) this.unsupported();
         if (this.wanted.get(path)?.relay === relay) this.drop(path);
@@ -159,7 +140,6 @@ export class InputRelays {
     this.unsupportedUntil = Date.now() + RETRY_MS;
   }
 
-  /** One reader fewer: with none, the relay is stopped once none has come back for a while. */
   private release(path: string): void {
     const wanted = this.wanted.get(path);
     if (wanted === undefined) return;
@@ -194,7 +174,6 @@ export class InputRelays {
     this.report();
   }
 
-  /** The stream's relays stopping, `stopped` among them, until all have: forgotten once they have. */
   private stopped(streamId: string, stopped: Promise<void>): void {
     const earlier = this.stopping.get(streamId);
     const all = Promise.all([earlier, stopped]).then(

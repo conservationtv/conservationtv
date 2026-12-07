@@ -4,7 +4,6 @@ import { createContext, useContext } from 'react';
 
 export type Theme = 'dark' | 'light' | 'system';
 
-/** Where ThemeProvider keeps the choice; the root route's pre-paint script reads the same key. */
 export const THEME_STORAGE_KEY = 'theme';
 
 /**

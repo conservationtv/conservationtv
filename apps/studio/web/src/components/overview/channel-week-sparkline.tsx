@@ -13,34 +13,24 @@ import {
   type WeekRun
 } from '@/components/overview/channel-week';
 
-// A channel's week as a sparkline: its viewers as a line over a faint fill, on a scale of its own that fits its
-// highest quarter hour (the peak beside it says what that is), above a rule that is solid while it was on air. A
-// channel whose platform counts nobody has the rule alone. Drawn in the text's ink, as one series needs no colour.
-
-/** The drawing's box: stretched to the width it is given, so strokes are kept from scaling. */
 const WIDTH = 1000;
 const HEIGHT = 40;
-/** Where the viewers' line may reach, and where it stands. */
 const PLOT_TOP = 3;
 const PLOT_BASE = 30;
-/** The rule that says when it was on air. */
 const RULE_TOP = 35;
 const RULE_HEIGHT = 3;
 
-/** A bucket's viewers, where there is something to draw: counted, and either watched or on air. */
 function drawnViewers(bucket: WeekBucket): number | undefined {
   if (bucket.viewers === undefined) return undefined;
   return bucket.viewers > 0 || bucket.live > 0 ? bucket.viewers : undefined;
 }
 
-/** A bucket's time on air, where it had any. */
 function drawnLive(bucket: WeekBucket): number | undefined {
   return bucket.live > 0 ? bucket.live : undefined;
 }
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
-/** A run of viewers as steps, a bucket wide each: the line along their tops. */
 function linePath(run: WeekRun, bucketWidth: number, top: number): string {
   return run.values
     .map((value, index) => {
@@ -52,12 +42,10 @@ function linePath(run: WeekRun, bucketWidth: number, top: number): string {
     .join('');
 }
 
-/** The run's line, closed down to where it stands: what is filled beneath it. */
 function areaPath(run: WeekRun, bucketWidth: number, top: number): string {
   return `${linePath(run, bucketWidth, top)}V${PLOT_BASE}H${round(run.start * WIDTH)}Z`;
 }
 
-/** What a moment of the week says, under the pointer. */
 function readingOf(bucket: WeekBucket | undefined): string {
   if (bucket === undefined) return 'Nothing reported';
   if (bucket.live === 0) return 'Off air';
@@ -71,16 +59,13 @@ export interface ChannelWeekSparklineProps {
   className?: string;
 }
 
-/** A channel's week: its viewers over when it was on air. Resting the pointer on it reads the quarter hour beneath. */
 export const ChannelWeekSparkline: FC<ChannelWeekSparklineProps> = ({ weeks, week, className }) => {
-  // Where the pointer is across it, from 0 to 1.
   const [pointer, setPointer] = useState<number | undefined>(undefined);
   const span = weeks.to - weeks.from;
   const bucketWidth = ((weeks.step * 1000) / span) * WIDTH;
   const viewerRuns = weekRunsOf(weeks, week.buckets, drawnViewers);
   const liveRuns = weekRunsOf(weeks, week.buckets, drawnLive);
   const top = Math.max(1, ...viewerRuns.flatMap(run => run.values));
-  // The days' edges within the week: the first day starts where the week does, which isn't drawn.
   const midnights = weekDaysOf(weeks.from, weeks.to)
     .slice(1)
     .map(day => day.start);
@@ -173,7 +158,6 @@ export interface ChannelWeekDaysProps {
   className?: string;
 }
 
-/** The week's days, named over where each falls in the sparklines beneath; a part day too short for its name has none. */
 export const ChannelWeekDays: FC<ChannelWeekDaysProps> = ({ weeks, className }) => {
   const days = weekDaysOf(weeks.from, weeks.to);
   return (

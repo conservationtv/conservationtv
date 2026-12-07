@@ -26,7 +26,6 @@ export interface StreamChanges {
   sourceDeviceId?: string | null;
 }
 
-/** What a stream is read with from the versions that have short codes, which earlier versions leave out. */
 interface CodedStream {
   code: string | null;
 }
@@ -90,7 +89,6 @@ export function listStreams(organisationId: string) {
   });
 }
 
-/** The stream, if it is visible. */
 export async function getStream(organisationId: string, streamId: string) {
   const db = useDB();
   const [row] = await db
@@ -116,7 +114,6 @@ export function listSourceStreams(organisationId: string, deviceId: string) {
     .orderBy(streams.id);
 }
 
-/** Refuses a source, already written, that is not a camera (`invalid_reference`): only a camera is one so far. */
 async function checkSource(organisationId: string, deviceId: string) {
   const db = useDB();
   const [source] = await db
@@ -191,7 +188,6 @@ export async function updateStream(organisationId: string, streamId: string, cha
       code: streams.code,
       sourceDeviceId: streams.sourceDeviceId,
       createdAt: streams.createdAt,
-      // What it came from before this change, which the statement itself says (`old`, PostgreSQL 18).
       previousSourceDeviceId: sql<string | null>`old.source_device_id`
     });
   if (!changed) throw await unchanged(streams.id, streamId);
@@ -305,9 +301,7 @@ export async function updateExposure(
     });
   if (!row) throw await unchanged(exposures.id, exposureId);
   checkImmutable(changes.gatewayId, row.gatewayId);
-  // The chain before the gateway: the order going live takes their locks in (src/gateways/publish.ts).
   if (changes.upstreamExposureId) await checkChain(streamId, exposureId);
-  // What feeds it changed: the plan says whether it can still run as it now is.
   const fed = changes.publisherDeviceId !== undefined || changes.upstreamExposureId !== undefined;
   if (fed) await checkPlanned(organisationId, row.gatewayId, row.id);
   return row;

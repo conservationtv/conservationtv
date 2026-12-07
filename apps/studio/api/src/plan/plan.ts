@@ -19,30 +19,6 @@ export { handledBy };
 
 export type * from './schemas.ts';
 
-// The plan: every movement of every signal in an organisation, and why each one that cannot run cannot. Pure: made
-// from the facts alone (src/plan/facts.ts), with no database, environment, clock or kind of gateway in it, so the same
-// facts make the same plan, and it is tested as a function (test/plan). Everything that asks who carries a delivery,
-// who watches it, or what an agent should be running reads the plan: an agent's configuration is the plan's legs that
-// are its own (src/plan/project.ts), a connection is admitted by the leg it is for (src/gateways/connect.ts), and the
-// studio draws it as it is (`organisations.plan.get`).
-//
-// A signal is a stream, or an output's programme. A delivery is a signal at a gateway. A leg is one movement into a
-// delivery: from the signal's origin or another delivery, by a carrier, watched by an observer.
-//
-//   carrier   who moves it. A pinned device, if one was pinned. A publisher's stream with nothing feeding it is carried
-//             by whoever publishes it (`external`): a person's browser, an encoder, a backpack. A camera's is carried
-//             by the agent running the gateway it arrives at. A copy follows what it copies: the agent running the
-//             gateway it is fed from, before the one running the gateway it arrives at, and of the two the first that
-//             has the feed itself. A programme is carried by its output's agent. Nobody, otherwise.
-//   held      whether it arrives at a gateway its carrier runs, or one its publisher pushes to that an agent runs,
-//             where it is served, rather than being sent on to someone else's.
-//   runs      whether anything stops it: each reason says what.
-//   observer  who reports whether it is arriving. The agent running its gateway, for a gateway watched that way. For
-//             one watched by its relays' stats or a stats page: the agent carrying it, when that agent runs a gateway,
-//             and otherwise the organisation's oldest active agent, chosen from the facts alone so every agent works
-//             it out the same. Nobody, for a gateway nothing can watch.
-
-/** The gateway each active agent runs: the oldest of those on its network that an agent runs at all. */
 export function hostedGateways(facts: Facts): Map<string, string> {
   const hosted = new Map<string, string>();
   for (const agent of facts.agents.filter(candidate => candidate.active)) {
@@ -53,26 +29,16 @@ export function hostedGateways(facts: Facts): Map<string, string> {
   return hosted;
 }
 
-/** What planning looks things up in, worked out once. */
 interface Lookups {
   gateways: Map<string, GatewayFact>;
-  /** The gateway each active agent runs, by agent. */
   hosted: Map<string, string>;
-  /** The agent running each gateway that one runs, by gateway. */
   hosts: Map<string, string>;
   agentIds: Set<string>;
   cameraIds: Set<string>;
-  /** The organisation's oldest active agent: who watches what nobody else is placed to. */
   fallback: string | null;
-  /** The delivery that has the place at each gateway that holds one at a time: the oldest there, of any stream. */
   holders: Map<string, string>;
 }
 
-/**
- * Every delivery, oldest first, whichever stream it belongs to. IDs are made in time order, so a delivery's ID is its
- * age; the facts' own order is by stream, which would let an old stream's new delivery pass a newer stream's old one.
- * A proposed delivery has no ID of its own yet and is newer than all that are made.
- */
 function oldestFirst(facts: Facts): DeliveryFact[] {
   const deliveries = facts.streams.flatMap(stream => stream.deliveries);
   const made = deliveries.filter(delivery => delivery.proposed !== true);
@@ -81,7 +47,6 @@ function oldestFirst(facts: Facts): DeliveryFact[] {
 }
 
 function lookups(facts: Facts): Lookups {
-  // Beside the plain lookups: who has the place at each gateway that holds one delivery at a time, the oldest there.
   const hosted = hostedGateways(facts);
   const single = new Set(
     facts.gateways.filter(gateway => gateway.record.capacity === 'one').map(gateway => gateway.id)
@@ -102,7 +67,6 @@ function lookups(facts: Facts): Lookups {
   };
 }
 
-/** The plan of an organisation's topology. */
 export function plan(facts: Facts): Plan {
   const found = lookups(facts);
   const streams = facts.streams.flatMap(stream => streamLegs(stream, found));
@@ -112,11 +76,9 @@ export function plan(facts: Facts): Plan {
   return { organisationId: facts.organisationId, revision, legs };
 }
 
-/** A stream's delivery being planned, with what it is looked up against. */
 interface Planning {
   stream: StreamFact;
   delivery: DeliveryFact;
-  /** The leg into what feeds it: null for one fed by the stream's origin, or by a delivery that is not there. */
   feed: Leg | null;
   found: Lookups;
 }
@@ -127,7 +89,6 @@ function sourceOf(stream: StreamFact, delivery: DeliveryFact): LegSource {
   return { kind: 'publisher', id: null };
 }
 
-/** Why the leg's start stops it: its feed, for a copy, or the stream's origin. */
 function sourceReasons({ stream, delivery, feed, found }: Planning, carrierAgentId: string | null): Reason[] {
   if (delivery.feedDeliveryId !== null) {
     const feedGateway = feed === null ? undefined : found.gateways.get(feed.gatewayId);
@@ -144,11 +105,8 @@ function sourceReasons({ stream, delivery, feed, found }: Planning, carrierAgent
   });
 }
 
-/** Why the delivery is not one its gateway or its pinned device can take (`reasons.fit`). */
 function fitReasons({ stream, delivery, found }: Planning): Reason[] {
   const pinned = delivery.pinnedDeviceId;
-  // What a gateway that takes one stream at a time has a place for: what a publisher sends straight to it, or a copy
-  // of another delivery, which the agent holding that one pushes there as it would to any gateway.
   const fromPublisher = stream.origin.kind === 'publisher' && delivery.feedDeliveryId === null;
   const copied = delivery.feedDeliveryId !== null;
   return FitReasonsRule({
@@ -159,7 +117,6 @@ function fitReasons({ stream, delivery, found }: Planning): Reason[] {
   });
 }
 
-/** A leg as it is first made: nobody carrying it yet, and not running. */
 function unfinishedLeg(stream: StreamFact, delivery: DeliveryFact, found: Lookups): Leg {
   return {
     id: delivery.id,
@@ -177,17 +134,12 @@ function unfinishedLeg(stream: StreamFact, delivery: DeliveryFact, found: Lookup
   };
 }
 
-/**
- * Fills in a leg once its feed is planned: its carrier, whether it is held, who watches it, and what stops it, each
- * decided by a rule (src/plan/rules.ts) and recorded on the leg.
- */
 function finish(leg: Leg, planning: Planning): void {
   const { stream, delivery, feed, found } = planning;
   const gateway = found.gateways.get(delivery.gatewayId);
   const { hostAgentId, gatewayId } = leg;
   const pinned = delivery.pinnedDeviceId;
   const { decisions } = recording(() => {
-    // Each decision in the order it depends on the last: the carrier, whether it is held, who watches, what stops it.
     leg.carrier = CarrierRule({
       pinned: pinned === null ? null : { deviceId: pinned, isAgent: found.agentIds.has(pinned) },
       fedByDelivery: delivery.feedDeliveryId !== null,
@@ -221,14 +173,11 @@ function finish(leg: Leg, planning: Planning): void {
   leg.decisions = decisions;
 }
 
-/** A stream's legs: one for each of its deliveries, a delivery's feed before it. */
 function streamLegs(stream: StreamFact, found: Lookups): Leg[] {
   const deliveries = new Map(stream.deliveries.map(delivery => [delivery.id, delivery]));
   const planned = new Map<string, Leg>();
   const legs: Leg[] = [];
 
-  // A leg is remembered unfinished before its feed is planned, so a chain that loops meets a leg that does not run
-  // rather than never ending.
   const legOf = (delivery: DeliveryFact): Leg => {
     const done = planned.get(delivery.id);
     if (done !== undefined) return done;
@@ -244,22 +193,18 @@ function streamLegs(stream: StreamFact, found: Lookups): Leg[] {
   return legs;
 }
 
-/** What every leg of an output's programme shares: where it starts, and who carries and watches it. */
 type ProgrammeLeg = Pick<Leg, 'signal' | 'from' | 'carrier' | 'observer' | 'held'>;
 
-/** An output's legs: its programme to each preview's gateway, and to each channel it forwards to that is on. */
 function programmeLegs(output: OutputFact, found: Lookups): Leg[] {
   const { id: outputId, agentId } = output;
   const shared: ProgrammeLeg = {
     signal: { kind: 'programme', id: outputId },
     from: { kind: 'programme', id: outputId },
     carrier: agentId === null ? null : { kind: 'agent', id: agentId },
-    // Whatever goes out of an output is reported by the agent that sends it.
     observer: { means: 'carrier', agentId },
     held: false
   };
   const previews = output.previews.map((preview): Leg => {
-    // What stands at the preview's gateway, then what the rule makes of it.
     const { gatewayId } = preview;
     const gateway = found.gateways.get(gatewayId);
     const accepts = [...(gateway?.record.accepts ?? [])];
@@ -278,7 +223,6 @@ function programmeLegs(output: OutputFact, found: Lookups): Leg[] {
   });
   const on = output.forwards.filter(forward => forward.enabled);
   const forwards = on.map((forward): Leg => {
-    // A channel is no gateway of the plan's: nothing is known of it but that the output sends there.
     const standing = { gatewayId: forward.channelId, gatewayThere: true, gatewayAccepts: true, publishersOnly: false };
     const { result: reasons, decisions } = recording(() =>
       ProgrammeReasonsRule({ outputId, agentId, to: 'channel', ...standing })

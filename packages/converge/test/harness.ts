@@ -14,7 +14,6 @@ import {
 } from '../src/index.ts';
 import { revisionOf } from '../src/revision.ts';
 
-/** The spec every fake runtime takes: which version of something to run. */
 export const AppSpecSchema = z.object({ image: z.string(), version: z.number().int() });
 export type AppSpec = z.output<typeof AppSpecSchema>;
 
@@ -22,12 +21,10 @@ export function app(version: number): AppSpec {
   return { image: 'app', version };
 }
 
-/** What a fake runtime is really running. Tests compare it with the desired spec to judge convergence. */
 export interface Running {
   spec: AppSpec | undefined;
 }
 
-/** One call the system made into a runtime, held open until the test (or a driver) settles it. */
 export interface Call {
   kind: 'execute' | 'finalize';
   spec: AppSpec | undefined;
@@ -37,7 +34,6 @@ export interface Call {
   fail(message: string): void;
 }
 
-/** Decides how each call ends, for runtimes that run without a test driving them call by call. */
 export type Driver = (call: Call) => void;
 
 /**
@@ -46,9 +42,7 @@ export type Driver = (call: Call) => void;
  */
 export class FakeRuntime {
   readonly running = new BehaviorSubject<Running>({ spec: undefined });
-  /** Every call the system made, in order. */
   readonly calls: Call[] = [];
-  /** The most calls that were ever in flight at once. The system promises one. */
   maxInFlight = 0;
   private inFlight = 0;
   private unseen: Call[] = [];
@@ -134,14 +128,12 @@ export function succeedAfter(latencyMs: number): Driver {
   };
 }
 
-/** Whole-key changes, made through a mutator the way an API's routes would. */
 export interface Changes<R extends Controllers> {
   set<K extends keyof R>(key: K, spec: SystemSpec<R>[K]): Promise<void>;
   remove(key: keyof R): Promise<void>;
   replace(spec: SystemSpec<R>): Promise<void>;
 }
 
-/** Sets, removes and replaces keys through `handle`, each as one recipe. */
 export function changes<R extends Controllers>(handle: MutatorContext<R>): Changes<R> {
   return {
     set: (key, spec) =>
@@ -160,7 +152,6 @@ export function changes<R extends Controllers>(handle: MutatorContext<R>): Chang
   };
 }
 
-/** A running convergence, its mutator's context, and the changes the test makes through that context. */
 export interface TestSystem<R extends Controllers> extends Convergence<R>, Changes<R> {
   context: MutatorContext<R>;
 }

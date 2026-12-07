@@ -8,7 +8,6 @@ import { GatekeeperError } from '../errors.ts';
 /** The administrator a request acts as: an Access user's email, or an Access service token's client ID. */
 export interface Administrator {
   identity: string;
-  /** How Access authenticated them: a person signed in, or a service token (Pulumi, CI, the CLI). */
   kind: 'user' | 'service' | 'development';
 }
 
@@ -33,13 +32,11 @@ function teamKeys(teamDomain: string): JWTVerifyGetKey {
   return keys;
 }
 
-/** The Access JWT: the header Access adds to every request it lets through, or its cookie on the UI's own requests. */
 function accessToken(header: string | undefined, cookie: string | undefined): string | undefined {
   if (header) return header;
   return /(?:^|;\s*)CF_Authorization=([^;]+)/u.exec(cookie ?? '')?.[1];
 }
 
-/** The claims of an Access JWT signed by the team's keys, for this application, and unexpired. */
 async function verifiedClaims(token: string, teamDomain: string, audience: string): Promise<AccessClaims> {
   try {
     const { payload } = await jwtVerify(token, teamKeys(teamDomain), {
@@ -69,7 +66,6 @@ export const requireAdministrator = createMiddleware(async (c, next) => {
   const token = accessToken(c.req.header('cf-access-jwt-assertion'), c.req.header('cookie'));
   if (token === undefined) throw new GatekeeperError('access_denied');
   const claims = await verifiedClaims(token, ACCESS_TEAM_DOMAIN, ACCESS_AUD);
-  // A person's token names their email; a service token's names its client ID as `common_name`.
   if (claims.email !== undefined) await withAdministrator({ identity: claims.email, kind: 'user' }, next);
   else if (claims.common_name !== undefined) {
     await withAdministrator({ identity: claims.common_name, kind: 'service' }, next);

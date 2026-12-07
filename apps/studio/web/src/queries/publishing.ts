@@ -92,11 +92,6 @@ export async function askToPublish(
   return result;
 }
 
-/**
- * What an encoder publishes one delivery of a pushed stream with, as it stands: whether its gateway takes encoders,
- * how it admits one, the stream's key if it has one, and what to paste by protocol. Reading it makes nothing, and each
- * read is recorded, so it is asked for on a press and never kept: it holds the stream's key.
- */
 export const deliveryPublishingQueryOptions = (organisationId: string, streamId: string, exposureId: string) =>
   queryOptions({
     queryKey: ['publishing', organisationId, streamId, exposureId] as const,
@@ -110,7 +105,6 @@ export const deliveryPublishingQueryOptions = (organisationId: string, streamId:
     gcTime: 0
   });
 
-/** What a delivery is published with, as the API gives it. */
 export type DeliveryPublishing = PublishingGetV1Output;
 
 /** Replace the stream's key: an encoder with the old one is refused from its next connection on. */

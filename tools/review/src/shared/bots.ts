@@ -1,9 +1,5 @@
 import type { ConversationEntry, Thread } from './review.ts';
 
-/**
- * The agents that review pull requests here, by GitHub login. Their reviews come on every push, so they are read for
- * their verdict and what is still open rather than in full.
- */
 export const reviewBots = new Map([['pullfrog[bot]', 'Pullfrog']]);
 
 export function isReviewBot(login: string): boolean {
@@ -42,7 +38,6 @@ export function verdictOf(body: string): Verdict | null {
   return { tone: 'notes', summary: text.replace(/^ℹ️\s*/, '') };
 }
 
-/** A review bot's review of one commit, with the line threads it opened. */
 export interface BotReview {
   entry: ConversationEntry;
   verdict: Verdict | null;
@@ -72,7 +67,6 @@ export function botReports(conversation: readonly ConversationEntry[], threads: 
   });
 }
 
-/** `suggestion` blocks in a comment: what a reviewer offers to put in place of the lines it is on. */
 export function hasSuggestion(body: string): boolean {
   return /^```suggestion\b/m.test(body);
 }

@@ -1,6 +1,5 @@
 import { index, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 
-/** Reuse the assignment layout for typed query results without copying its columns. */
 export function assignmentColumns() {
   return {
     id: uuid().primaryKey().defaultRandom(),
@@ -15,7 +14,6 @@ export function assignmentColumns() {
   };
 }
 
-/** Include this table in your normal Drizzle migration schema. */
 export const roleAssignments = pgTable('authz_role_assignments', assignmentColumns(), table => [
   unique('authz_unique_grant')
     .on(

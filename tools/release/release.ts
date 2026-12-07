@@ -1,15 +1,3 @@
-// One version for the whole repository: every API's contracts, the `ctv` CLI on npm and the agent image release
-// together as `vX.Y.Z`, tagged by a GitHub release whose notes are the shared changelog. Run with Node, which strips
-// the types:
-//
-//   node tools/release/release.ts prepare [major|minor|patch|X.Y.Z]
-//     Snapshots each API whose contracts changed since the last release and sets the version, for a release PR.
-//     Without a bump, it picks one from the contracts: major when an operation version is removed, minor when one is
-//     added, patch otherwise.
-//   node tools/release/release.ts verify <tag>
-//     The release workflow's first check: the tag is the prepared version, on main.
-//   node tools/release/release.ts notes <tag>
-//     The contract changes a release makes, as Markdown for its release notes.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -59,7 +47,6 @@ function versionOf(file: string): string {
   return JSON.parse(readFileSync(join(root, file), 'utf8')).version;
 }
 
-/** Rewrite only the version line, so each file keeps its formatting. */
 function setVersion(file: string, version: string): void {
   const path = join(root, file);
   const text = readFileSync(path, 'utf8');
@@ -68,7 +55,6 @@ function setVersion(file: string, version: string): void {
   writeFileSync(path, next);
 }
 
-/** The latest release tag reachable from HEAD, if any. */
 function lastRelease(): string | undefined {
   const tags = git('tag', '--merged', 'HEAD', '--list', 'v*')
     .split('\n')
@@ -76,7 +62,6 @@ function lastRelease(): string | undefined {
   return tags.sort(compare).at(-1);
 }
 
-/** Every API with contracts: each directory holding a contracts.config.ts. */
 function apis(): Api[] {
   return git('ls-files', '*contracts.config.ts')
     .split('\n')
@@ -102,7 +87,6 @@ function isBump(value: string): value is Bump {
   return BUMPS.has(value);
 }
 
-/** The bump the contracts call for: major when an operation version is removed, minor when one is added. */
 function suggestedBump(all: Changes[]): Bump {
   const changed = all.flatMap(changes => changes.changed);
   if (changed.length) {
@@ -113,7 +97,6 @@ function suggestedBump(all: Changes[]): Bump {
   return 'patch';
 }
 
-/** The version asked for, or the last release bumped as asked or as suggested. */
 function requestedVersion(requested: string | undefined, last: string | undefined, suggested: Bump): string {
   if (requested !== undefined && !isBump(requested)) return parse(requested).join('.');
   if (!last) {
@@ -122,7 +105,6 @@ function requestedVersion(requested: string | undefined, last: string | undefine
   return bumped(last, requested ?? suggested);
 }
 
-/** The next version: never one older than the last release, and a warning when the contracts call for more. */
 function nextVersion(requested: string | undefined, last: string | undefined, suggested: Bump): string {
   const version = requestedVersion(requested, last, suggested);
   if (last && compare(version, last) <= 0) throw new Error(`${version} is not newer than ${last}`);
@@ -139,7 +121,6 @@ function prepare(requested: string | undefined): void {
   const version = nextVersion(requested, last, suggested);
   const tag = `v${version}`;
   for (const api of all) {
-    // Typecheck first, as CI does: it generates the Worker types the bundle is generated with.
     execFileSync('pnpm', ['-s', 'run', 'typecheck'], { cwd: api.dir, stdio: 'ignore' });
     const result = contracts(api, 'snapshot', tag).trim().split('\n').at(-1);
     console.log(`${api.name}: ${result}`);
@@ -153,7 +134,6 @@ merge commit, which tags it and runs the release workflow:
   gh release create ${tag} --target <merge commit> --generate-notes`);
 }
 
-/** The tag is a version, every versioned package.json has it, and its commit is on main. */
 function verify(tag: string | undefined): void {
   if (!tag || !tag.startsWith('v')) throw new Error('Pass the release tag, for example v1.0.0');
   const version = parse(tag).join('.');
@@ -172,11 +152,9 @@ function bullets(operations: string[]): string[] {
   return operations.map(operation => `- \`${operation}\``);
 }
 
-/** One API's section of the notes: what the release adds and removes, or nothing when it did not change. */
 function section(api: Api, tag: string): string[] {
   const { previous, added, removed } = changesOf(api, tag);
   if (!added.length && !removed.length) return [];
-  // A first release adds everything, so it is summed up, with the list folded away.
   if (!previous) {
     const count = `${added.length} operation version${added.length === 1 ? '' : 's'}`;
     const list = ['<details><summary>Operation versions</summary>', '', ...bullets(added), '', '</details>'];

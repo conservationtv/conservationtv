@@ -4,17 +4,12 @@ import { useDB } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
 import { unchanged } from '../topology/transaction.ts';
 
-// An organisation's agents (src/db/schemas/agents.ts): each a device that serves the network it is on, sharing its
-// device's ID. The agent's row is created and removed beside its device (src/services/devices.ts), in the same
-// transaction.
-
 export interface AgentFilter {
   /** Only agents on this network. */
   networkId?: string;
 }
 
 export interface NewAgent {
-  /** The network the agent is on and serves: its device's. */
   networkId: string;
   priority: number;
 }
@@ -53,7 +48,6 @@ export function getAgent(organisationId: string, agentId: string) {
   });
 }
 
-/** Make the device an agent, as a standby. */
 export async function createAgent(organisationId: string, agentId: string, payload: NewAgent) {
   const db = useDB();
   await db

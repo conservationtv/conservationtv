@@ -16,16 +16,10 @@ import { theme } from '../../highlighting.ts';
 import { FileBlock, FileGroups } from './FileBlock.tsx';
 import { AgentNote, ChangeBadge } from './parts.tsx';
 
-// A page's database stage: each migration in the order it runs, then the schema the code declares, which they were
-// generated from. A migration is drawn as what it does: the tables it creates or alters, column by column, from the snapshot Drizzle wrote beside
-// it; the statements that touch rows or drop something, called out; and, for the access policies, which are written
-// whole every time, only what differs from the ones they replace.
-
 interface ColumnRowProps {
   column: ColumnChange;
 }
 
-/** A column as a migration leaves it: its type, whether it may be null, its default, and what an altered one was. */
 const ColumnRow: FC<ColumnRowProps> = ({ column }) => {
   // A dropped or altered column says only its name: the snapshot keeps what a column is only where it is created.
   const nullability = column.notNull ? 'not null' : 'nullable';
@@ -48,7 +42,6 @@ interface TableCardProps {
   table: TableChange;
 }
 
-/** A table a migration touches: its columns and constraints as they change, and the changed code that names it. */
 const TableCard: FC<TableCardProps> = ({ table }) => (
   <div className="guide-table">
     <div className="guide-table-head">
@@ -105,7 +98,6 @@ interface FlaggedProps {
   statements: readonly Statement[];
 }
 
-/** The statements of a migration that change or delete rows, or drop something: what a schema diff doesn't show. */
 const Flagged: FC<FlaggedProps> = ({ statements }) => {
   const flagged = statements.filter(statement => statement.flag !== null);
   if (!flagged.length) return null;
@@ -129,7 +121,6 @@ const Flagged: FC<FlaggedProps> = ({ statements }) => {
   );
 };
 
-/** What a migration does, counted: `3 tables · 5 foreign keys · 1 index`. */
 function tally(migration: MigrationGuide): string {
   const kinds = migration.tables.flatMap(table => table.constraints.map(constraint => constraint.kind));
   const counts = Map.groupBy(kinds, kind => kind);
@@ -149,7 +140,6 @@ interface AgainstProps {
   migration: MigrationGuide;
 }
 
-/** A migration written whole each time, as only what differs from the one it replaces. */
 const Against: FC<AgainstProps> = ({ migration }) => {
   const { against } = migration;
   if (!against) return null;
@@ -177,11 +167,9 @@ const Against: FC<AgainstProps> = ({ migration }) => {
 
 interface MigrationCardProps {
   migration: MigrationGuide;
-  /** Its own files: the SQL, and the snapshot beside it. */
   files: readonly GuideFile[];
 }
 
-/** One migration: what it does to the schema and to rows, then its SQL to read and its snapshot folded. */
 const MigrationCard: FC<MigrationCardProps> = ({ migration, files }) => {
   const reading = useGuide();
   const [stamp, ...name] = migration.name.split('_');

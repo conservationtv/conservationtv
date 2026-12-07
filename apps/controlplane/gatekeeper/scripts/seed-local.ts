@@ -3,10 +3,6 @@ import { consumers } from '../src/db/schema.ts';
 import { LOCAL_DATABASE_URL } from '../src/db/local.ts';
 import { tokenDigest } from '../src/secrets.ts';
 
-// The local environment's one consumer, as an administrator would set it: the local studio API presents
-// `local-consumer-token` as its GATEKEEPER_TOKEN (its .dev.vars.example), and its MoQ roots are placed beneath `local`.
-// Deployed stacks' consumers are set by Pulumi through the admin API instead. Safe to run again.
-
 const LOCAL_CONSUMER = { namespace: 'local', token: 'local-consumer-token' };
 
 const pool = createPool(process.env.DATABASE_URL ?? LOCAL_DATABASE_URL);

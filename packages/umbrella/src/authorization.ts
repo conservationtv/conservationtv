@@ -20,7 +20,6 @@ import { columnType, typedParam } from './values.js';
 
 export type ColumnSQL = (column: AnyPgColumn) => SQL;
 
-/** Who is asking and when; policies read these from transaction-local session settings. */
 export interface Subject {
   readonly kind: SQL;
   readonly id: SQL;
@@ -35,7 +34,6 @@ export function principalSQL(subject: Principal | undefined): SQL | undefined {
   const valid = principal(subject.kind, subject.id);
   return and(eq(roleAssignments.principalKind, valid.kind), eq(roleAssignments.principalId, String(valid.id)));
 }
-/** Inspection matches the same grant identity and assignable scope level as enforcement. */
 export function grantSQL(
   resource: string | SQLWrapper,
   role: string | SQLWrapper,
@@ -61,7 +59,6 @@ interface PlanContext {
   readonly grants: ReadonlyMap<string, readonly PermissionContribution[]>;
 }
 
-/** Roles that grant the operation's permission, grouped by the scope level they are assigned at. */
 function grantsByScope(access: OperationAccess): Map<string, PermissionContribution[]> {
   const grants = new Map<string, PermissionContribution[]>();
   for (const row of access.contributions) {
@@ -83,7 +80,6 @@ function globalSQL(context: PlanContext): SQL | undefined {
   const roles = context.grants.get(root.name);
   return roles && sql`exists (select 1 from ${roleAssignments} where ${assignedAt(context, root.name, roles)})`;
 }
-/** Keys granted directly at this scope level. CASE keeps the cast away from other levels' IDs. */
 function directKeys(context: PlanContext, scope: AnyScope): SQL | undefined {
   const roles = context.grants.get(scope.name);
   if (!roles) return undefined;
@@ -91,7 +87,6 @@ function directKeys(context: PlanContext, scope: AnyScope): SQL | undefined {
     then ${roleAssignments.scopeId}::${sql.raw(columnType(scope.key))} end`;
   return sql`select ${key} from ${roleAssignments} where ${assignedAt(context, scope.name, roles)}`;
 }
-/** Keys of every scope row the subject reaches directly or through an ancestor, resolved from the top down. */
 function reachableKeys(context: PlanContext, scope: AnyScope, depth: number): SQL | undefined {
   const parts: SQL[] = [];
   const direct = directKeys(context, scope);
@@ -105,10 +100,8 @@ function reachableKeys(context: PlanContext, scope: AnyScope, depth: number): SQ
   }
   return parts.length ? sql.join(parts, sql` union all `) : undefined;
 }
-/** A scope-defining row matches its own grants by key, and inherited grants by its parent link. */
 function ownScopeChecks(context: PlanContext, scope: AnyScope, insert: boolean): AccessCheck[] {
   const checks: AccessCheck[] = [];
-  // A row being inserted cannot hold grants yet, even if stale grants name its future key.
   const own = insert ? undefined : directKeys(context, scope);
   if (own) checks.push({ column: scope.key, key: scope.key, keys: own });
   const parent = parentBinding(scope);
@@ -146,7 +139,6 @@ export function scopeIdSQL(schema: AccessSchema, ref: ScopeRef): SQL {
   return sql`(${typedParam(schema.scopes.get(scope.name)!.key, scope.id)})::text`;
 }
 const rootMatch = sql`(${roleAssignments.scopeName} = ${root.name} and ${roleAssignments.scopeId} = '')`;
-/** Grants at one known scope row or any of its ancestors, following actual parent links upward. */
 function ancestorSQL(scope: AnyScope, id: SQL, depth: number): SQL {
   const own = sql`(${roleAssignments.scopeName} = ${scope.name} and ${roleAssignments.scopeId} = (${id})::text)`;
   const parent = parentBinding(scope);

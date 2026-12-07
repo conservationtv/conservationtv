@@ -1,9 +1,3 @@
-// What a show comes to, by the API's own pure code (apps/studio/api/src/shows/resolve.ts, and packages/shows for what a
-// state places), imported rather than copied, as the status rule is: the lineup, its positions, what is not placed and
-// why, the cards, and what an output may read all come from the same functions the show's object and its reads use.
-// Only the facts are made here, from the world, as src/shows/lineup.ts reads them from the database. Which streams an
-// output following a show cannot reach is the API's too (src/shows/reach.ts), from where each output's agent reads, as
-// src/gateways/connect.ts reads it.
 import { placedStreams } from '../../../../../packages/shows/src/state.ts';
 import { unreachableStreams, type OutputReach, type OutputReader } from '../../../api/src/shows/reach.ts';
 import { resolveShow, type MemberFact, type ShowFacts } from '../../../api/src/shows/resolve.ts';
@@ -14,12 +8,10 @@ export interface ShowSources {
   organisationId: string;
   streams: readonly StreamRow[];
   cameras: readonly CameraRow[];
-  /** Each show's `show_stream` rows, by show ID. */
   showStreams: Record<string, MemberFact[]>;
   states: readonly StateRow[];
 }
 
-/** Anything with an ID. */
 interface Identified {
   id: string;
 }
@@ -71,10 +63,6 @@ export function showReadersOf(sources: ReaderSources, show: ShowRow): OutputRead
   });
 }
 
-/**
- * Which of the streams the show needs each of those outputs cannot reach (`unreachableStreams`), given each gateway's
- * network, built in or the organisation's.
- */
 export function unreachableOf(
   sources: ShowSources,
   outputs: ReaderSources,

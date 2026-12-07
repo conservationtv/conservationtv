@@ -259,9 +259,7 @@ describe('what stops a leg', () => {
       ]
     });
     const refused = forbids('gateway_takes_publishers_only', relay.id);
-    // A copy is sent on by the agent holding what it copies, as to any gateway.
     expect(legOf(topology, 'copy').runs).toBe(true);
-    // The second there is also refused the place the first has.
     expect(legOf(topology, 'pinned').reasons).toEqual([forbids('gateway_holds_another', relay.id), refused]);
   });
 

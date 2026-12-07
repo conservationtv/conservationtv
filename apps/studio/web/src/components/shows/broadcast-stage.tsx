@@ -51,7 +51,6 @@ export const BroadcastStage: FC<BroadcastStageProps> = ({ showId }) => {
   );
 };
 
-/** Where the stage is with the stream: still connecting, caught up, or why it isn't. */
 const BroadcastStatus: FC = () => {
   const status = useStreamStatus();
   const settled = status.revision.settled;
@@ -98,11 +97,6 @@ interface ShowReadRefreshProps {
   showId: string;
 }
 
-/**
- * Reads the show's controls again whenever its broadcast is composed again, which is how anything that changed it
- * elsewhere (chat, a camera locked, another member) reaches them; left alone while an operation from here is in
- * flight, which reads them again itself once it settles. Renders nothing.
- */
 const ShowReadRefresh: FC<ShowReadRefreshProps> = ({ showId }) => {
   const organisationId = useOrganisationId();
   const client = useQueryClient();

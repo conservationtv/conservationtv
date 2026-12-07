@@ -165,7 +165,6 @@ export const noPrincipalNoRows: Guarantee = {
   }
 };
 
-/** Runs a guarantee end to end in one mode. */
 export async function assertHolds(guarantee: Guarantee, h: Harness): Promise<void> {
   await guarantee.given(h);
   await guarantee.verify(h);

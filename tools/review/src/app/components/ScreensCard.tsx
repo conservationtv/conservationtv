@@ -6,10 +6,6 @@ import type { Review } from '../../shared/review.ts';
 import { scenarioFile, scenariosQuery } from '../api.ts';
 import { Link } from './Link.tsx';
 
-// The scenarios report beside the conversation: how many shots changed from the merge base, and how many have issues,
-// with the three that changed most, each opening the screens.
-
-/** How far a shot changed from the merge base: 0 when it didn't, or wasn't compared. */
 function ratioOf(shot: ScenarioShot): number {
   return shot.difference?.ratio ?? 0;
 }
@@ -18,7 +14,6 @@ interface ScreensCardProps {
   review: Review;
 }
 
-/** Nothing without a scenarios report at the head; else its counts and the most changed shots. */
 export const ScreensCard: FC<ScreensCardProps> = ({ review }) => {
   const { data: report } = useQuery(scenariosQuery(review.pull.headSha));
   if (!report) return null;

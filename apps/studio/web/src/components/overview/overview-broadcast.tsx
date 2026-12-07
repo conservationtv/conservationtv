@@ -17,14 +17,6 @@ import { shortCodeOf } from '@/components/streams/short-code';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { showQueryOptions, type LineupStream } from '@/queries/shows';
 
-// What the overview puts in a broadcast's card on the signal map (SignalBroadcastLayer): its show and its own page,
-// as icons in its header; and, for one the studio drives, its show's layout (chosen here) as it's on screen, each
-// stream by its short code, with the rest of the show's lineup in a popover under it. A stream's code there drags onto
-// a slot to swap them, as the slots do with each other (lineup-drag.ts). An output driven from outside the studio has no show to draw.
-//
-// Each show is read on its own, as its page reads it: one request a show, every half minute.
-
-/** The broadcast's show (for one the studio drives) and its output's page, as icons. */
 export const OverviewBroadcastActions: FC<SignalBroadcastPartProps> = ({ broadcast }) => {
   return (
     <div className="-my-1 -mr-1.5 flex shrink-0 items-center">
@@ -54,15 +46,9 @@ export const OverviewBroadcastActions: FC<SignalBroadcastPartProps> = ({ broadca
   );
 };
 
-/**
- * The broadcast's show's layout and the rest of its lineup, for one the studio drives (nothing otherwise): its slots,
- * under the layout's dropdown, then the rest of the lineup.
- */
 export const OverviewBroadcastShow: FC<SignalBroadcastPartProps> = ({ broadcast }) => {
   if (!broadcast.showId) return null;
   return (
-    // Its own boundary: a broadcast that picks up a show on the topology's poll holds its card's place while the show
-    // loads, rather than the whole map's.
     <Suspense fallback={<Skeleton className="aspect-video w-full rounded-md" />}>
       <ShowLineupDrag showId={broadcast.showId}>
         <div className="flex flex-col gap-2 whitespace-normal">
@@ -81,10 +67,6 @@ interface OtherSourcesProps {
   showId: string;
 }
 
-/**
- * The show's lineup that isn't on screen, in a popover: the streams waiting after the layout's slots, and the cameras
- * that are locked, skipped where they stand. Always there, so it says so when all of it is on screen.
- */
 const OtherSources: FC<OtherSourcesProps> = ({ showId }) => {
   const organisationId = useOrganisationId();
   const showQuery = useSuspenseQuery(showQueryOptions(organisationId, showId));
@@ -138,15 +120,9 @@ const OtherSources: FC<OtherSourcesProps> = ({ showId }) => {
 interface OtherSourceProps {
   lineupDrag: LineupDrag;
   stream: LineupStream;
-  /** The streams on screen, any of which this one may take the place of. */
   onScreen: LineupStream[];
 }
 
-/**
- * One of the lineup off screen: its code (or its name's first letters), which drags onto a slot to swap them but is
- * never dropped on itself; and what it's to take the place of, chosen from what's on screen. A locked camera is
- * greyed and can't be moved until it's unlocked.
- */
 const OtherSource: FC<OtherSourceProps> = ({ lineupDrag, stream, onScreen }) => {
   const locked = stream.position === null;
   return (
@@ -190,7 +166,6 @@ interface SourceHandleProps {
   stream: LineupStream;
 }
 
-/** The coloured end of a source's row: what's dragged, or pressed and then a slot (useLineupSource). */
 const SourceHandle: FC<SourceHandleProps> = ({ lineupDrag, stream }) => {
   const handle = useLineupSource(lineupDrag, stream);
   return (

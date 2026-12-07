@@ -32,20 +32,17 @@ const logger = getLogger(['agent', 'mediamtx', 'pushed']);
 // A replaced stream key changes no config either: keys are checked by the agent's answers (auth.ts), which refuse the
 // old key from the next configuration on, while an encoder already publishing with it carries on until it reconnects.
 
-/** The processes' run, as its publisher and the CLI say: a changed one, as a renewed token is, is a new process. */
 function runOf(publisher: MoqPublisher, moq: string, rtmp: string): Run {
   const args = moqPublishArgs(publisher.broadcast, `${rtmp}/${publisher.path}`);
   const env = { NO_COLOR: '1', MOQ_CONNECT: publisher.connect };
   const key = createHash('sha256')
     .update(JSON.stringify([moq, args, publisher.connect]))
     .digest('hex');
-  // Whatever the CLI says of the relay URL, its log says nothing of the token in it.
   const redactor = new Redactor();
   redactor.set([publisher.connect]);
   return { key, binary: moq, args, env, redact: redactor.redact };
 }
 
-/** What the publishers are run with: the CLI. */
 export interface PushedPublishing {
   moq: string;
   publishers: MoqPublisher[];
@@ -57,7 +54,6 @@ export interface PushedPublishing {
  */
 export class PushedPublishers {
   private readonly holds = new PathHolds(path => this.held(path));
-  /** The publishers wanted, by the path each reads. */
   private wanted = new Map<string, MoqPublisher>();
   private publishing: Omit<PushedPublishing, 'publishers'> | undefined = undefined;
   /** How many hold each path now: MediaMTX may start a launcher before the last one's request has closed. */
@@ -114,7 +110,6 @@ export class PushedPublishers {
     };
   }
 
-  /** Each exposure's process running what it is wanted to while its path is published, and stopped otherwise. */
   private sync(): void {
     const running = new Map<string, Run>();
     const { publishing } = this;
@@ -125,7 +120,6 @@ export class PushedPublishers {
     }
     for (const [exposureId, process] of this.processes) {
       if (running.has(exposureId)) continue;
-      // Forgotten once stopped, unless it is wanted again meanwhile: then it runs again, after the stop.
       void process.stop().then(() => {
         if (this.processes.get(exposureId) === process && !this.wants(exposureId)) this.processes.delete(exposureId);
       });

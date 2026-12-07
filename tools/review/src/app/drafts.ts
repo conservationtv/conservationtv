@@ -3,9 +3,6 @@ import { z } from 'zod';
 import { LineCommentSchema, type LineComment } from '../shared/actions.ts';
 import type { Review } from '../shared/review.ts';
 
-// Line comments written but not yet sent, kept in this browser per pull request until the review they belong to is
-// submitted: a reload or a closed tab loses none of them.
-
 export const DraftSchema = LineCommentSchema.extend({ id: z.string() });
 export type Draft = z.output<typeof DraftSchema>;
 const DraftListSchema = z.array(DraftSchema);

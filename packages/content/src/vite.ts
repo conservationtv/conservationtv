@@ -4,19 +4,8 @@ import { compileDocuments, documentPaths, summariesOf, type Compilation } from '
 
 export { documentPaths };
 
-// The Vite plugin: compiles the content folder's documents at build time and serves them as virtual modules.
-//
-//   virtual:docs                  `documents`, every document's summary, and `loadDocument(id)`
-//   virtual:docs/document/<id>    one document's parts, as its default export, loaded on demand
-//
-// Each document is its own module, so a page bundles only the one it shows. Types for both are in src/virtual.d.ts.
-// Started from content-vault's plugin (~/Developer/blog/packages/vite): its shell and dev reloading are kept; its
-// parser, its per-document components and its generated declarations are replaced by the build-time parts tree.
-
 export interface ContentOptions {
-  /** The content folder, absolute or relative to Vite's root. */
   readonly root: string;
-  /** Where documents live in the app, without a trailing slash: `/docs`. */
   readonly base: string;
 }
 
@@ -58,7 +47,6 @@ function documentModule(compilation: Compilation, id: string): string {
 export function content(options: ContentOptions): Plugin {
   let root = '';
   let isBuild = false;
-  // The latest compilation, shared by every module that asks until a document changes; undefined until then.
   let compilation: Promise<Compilation> | undefined = undefined;
 
   const compile = (): Promise<Compilation> => {
@@ -98,7 +86,6 @@ export function content(options: ContentOptions): Plugin {
       if (isInside(root, path.resolve(id))) compilation = undefined;
     },
 
-    /** A document changed: compile again, and reload the page, as a changed link can affect any document. */
     hotUpdate(context) {
       const file = path.resolve(context.file);
       if (!isInside(root, file) || !file.endsWith('.md')) return undefined;

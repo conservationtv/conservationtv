@@ -15,17 +15,7 @@ import {
 } from './contract.ts';
 import { ApiError, PROJECTIONS, type Call, type ProjectedResponse, type Projection } from './projections.ts';
 
-// The mock studio API: every scenario's world served under its own prefix, `/w/<scenario>/…`, so the web app is
-// pointed at a world by its API URL alone (`API_URL=http://localhost:6431/w/typical`) and needs no change of its own.
-// A prefix may carry a tag after `~` (`/w/typical~3/…`), which the capture uses to tell one page's requests from
-// another's in the ledger.
-//
-// It answers what the web app reads: the handshake's manifest, the session, and each read operation's projection of
-// the world, checked against the contract as it goes. Writes, and live connections to relays and agents, aren't
-// simulated; they answer errors, and anything unanswered is noted in the ledger, for the report.
-
 export interface LedgerEntry {
-  /** What happened: an operation nothing projects, a response the contract refuses, a fault injected, a live connection refused. */
   kind: 'unmocked' | 'contract' | 'fault' | 'unsimulated';
   method: string;
   path: string;
@@ -33,7 +23,6 @@ export interface LedgerEntry {
   detail: string;
 }
 
-/** What each prefix (scenario and tag) was asked that the mock couldn't answer as the API would. */
 export const ledger = new Map<string, LedgerEntry[]>();
 
 function note(prefix: string, entry: LedgerEntry) {
@@ -87,14 +76,12 @@ function sessionOf(scenario: Scenario) {
   };
 }
 
-/** A status the mock answers a failure with. */
 function failureStatus(status: number): ContentfulStatusCode {
   // SAFETY: every failure the mock answers is a 4xx or 5xx: an API error's status or a scenario's injected one, which
   // the specs only set to such statuses. Each of those carries a body.
   return status as ContentfulStatusCode;
 }
 
-/** One request to a scenario's world: which, where, and how. */
 interface Asked {
   prefix: string;
   scenario: Scenario;
@@ -103,7 +90,6 @@ interface Asked {
   url: URL;
 }
 
-/** CORS preflight, as the API answers it. */
 function preflight(c: Context) {
   c.header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
   c.header('Access-Control-Allow-Headers', c.req.header('Access-Control-Request-Headers') ?? '*');
@@ -111,14 +97,12 @@ function preflight(c: Context) {
   return c.body(null, 204);
 }
 
-/** The SDK's handshake: the operation manifest, conditionally. */
 function handshake(c: Context) {
   c.header('ETag', MANIFEST_ETAG);
   if (c.req.header('If-None-Match') === MANIFEST_ETAG) return c.body(null, 304);
   return c.body(OPERATION_MANIFEST, 200, { 'Content-Type': 'application/json' });
 }
 
-/** Better Auth: always signed in as the world's account, with no passkeys; anything else isn't simulated. */
 function auth(c: Context, asked: Asked) {
   const { method, path } = asked;
   if (method === 'GET' && path === '/auth/get-session') return c.json(sessionOf(asked.scenario));
@@ -127,14 +111,12 @@ function auth(c: Context, asked: Asked) {
   return c.json(errorBody('not_simulated', 'Not simulated in scenarios'), 501);
 }
 
-/** The version a call asks for in its header; the latest served when it names none, and 0 for a versionless one. */
 function versionOf(operation: Operation, header: string | undefined): number {
   if (operation.versions.length === 0) return 0;
   const requested = Number(header);
   return Number.isInteger(requested) && requested > 0 ? requested : Math.max(...operation.versions);
 }
 
-/** Apply the scenario's fault for the operation, if it has one: late, never, or an error status. */
 async function injectFault(c: Context, asked: Asked, operationId: string) {
   const fault = asked.scenario.spec.faults[operationId];
   if (!fault) return undefined;
@@ -155,7 +137,6 @@ async function injectFault(c: Context, asked: Asked, operationId: string) {
   );
 }
 
-/** The projection's response, or the API error it answers with instead. */
 function project(projection: Projection, call: Call): ProjectedResponse | ApiError {
   try {
     return projection(call);
@@ -165,13 +146,11 @@ function project(projection: Projection, call: Call): ProjectedResponse | ApiErr
   }
 }
 
-/** The request's JSON body, for a method that has one. */
 async function bodyOf(c: Context, method: string): Promise<JSONValue | undefined> {
   if (method === 'GET' || method === 'DELETE') return undefined;
   return c.req.json().catch(() => undefined);
 }
 
-/** An API error, noting a refused live connection, which the scenario means, as such. */
 function answerError(c: Context, asked: Asked, key: string, error: ApiError) {
   if (error.status === 503 && error.error === 'unavailable') {
     note(asked.prefix, {
@@ -186,7 +165,6 @@ function answerError(c: Context, asked: Asked, key: string, error: ApiError) {
   return c.json(errorBody(error.error, error.description), failureStatus(error.status));
 }
 
-/** Why a response breaks the contract, in a line: its first few issues. */
 function violations(error: ZodError): string {
   return error.issues
     .slice(0, 5)
@@ -194,7 +172,6 @@ function violations(error: ZodError): string {
     .join('; ');
 }
 
-/** An operation's response: its projection of the world, checked against the contract's schema for its version. */
 async function answer(c: Context, asked: Asked, matched: Matched) {
   const { operation, params } = matched;
   const version = versionOf(operation, c.req.header(OPERATION_VERSION_HEADER));
@@ -237,7 +214,6 @@ export function mockApi() {
   );
 
   app.all('/w/:prefix/*', async c => {
-    // A request to a scenario's world: preflight, the handshake, Better Auth, or one of the contract's operations.
     allowOrigin(c);
     const prefix = c.req.param('prefix');
     const scenarioId = prefix.split('~')[0] ?? '';

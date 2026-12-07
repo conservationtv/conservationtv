@@ -10,8 +10,6 @@ import type { MediamtxPath } from '../paths.ts';
  * direct agent. Each show's preview has a path too, which its output pushes the program to.
  */
 export const paths = new MediamtxConfigBuilder<MediamtxListening & MediamtxServing>((serving, config) => {
-  // Any path when the spec names none and admits anyone; otherwise each it names, pulled from its source while it is
-  // read, or (with none) pushed to by its publisher.
   if (serving.paths.length === 0 && serving.auth === undefined) config.paths.all_others = {};
   for (const path of serving.paths) {
     if (path.source === undefined) config.paths[path.name] = pushedPath(serving.available);

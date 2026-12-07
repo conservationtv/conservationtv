@@ -12,10 +12,8 @@ import type {
 import type { ContractChange } from '../../shared/review.ts';
 import { constraints, fieldsOf, markOf, objectVariants, signature, typeLabel, type Mark } from '../schemas.ts';
 
-/** Both sides of whatever is being compared; one is missing where it was added or removed. */
 type Pair<T> = [before: T | undefined, after: T | undefined];
 
-/** Every key on either side: the current order first, then what was removed. */
 function union<T>(before: readonly T[], after: readonly T[], key: (item: T) => string): [string, Pair<T>][] {
   const old = new Map(before.map(item => [key(item), item]));
   const current = after.map((item): [string, Pair<T>] => [key(item), [old.get(key(item)), item]]);
@@ -34,25 +32,21 @@ function differs<T>([before, after]: Pair<T>): boolean {
   return signature(before) !== signature(after);
 }
 
-/** How the docs are read: a changed operation is compared, and can show only what changed. */
 interface Reading {
   compare: boolean;
   onlyChanges: boolean;
 }
 
-/** Whether a row is shown: always, unless only changes are, and it did not change. */
 function shown<T>(pair: Pair<T>, reading: Reading): boolean {
   return !reading.onlyChanges || differs(pair);
 }
 
-/** New or gone, where things are compared; a thing on both sides is marked by what it holds instead. */
 function presence<T>([before, after]: Pair<T>, reading: Reading): Mark {
   if (!reading.compare) return null;
   if (!before) return 'added';
   return after ? null : 'removed';
 }
 
-/** What is inside something new or gone is new or gone with it, so it is not marked again. */
 function within(reading: Reading, mark: Mark): Reading {
   return { ...reading, compare: reading.compare && (mark === null || mark === 'changed') };
 }
@@ -81,13 +75,11 @@ interface FieldProps {
   name: string;
   pair: Pair<SchemaNode>;
   required: [boolean, boolean];
-  /** A parameter's own description, which says more than its schema's. */
   description?: string | null;
   reading: Reading;
   depth: number;
 }
 
-/** What a changed field was: its type, whether it was required, and its limits. */
 const FieldWas: FC<FieldProps> = ({ pair: [before], required }) => {
   if (!before) return null;
   const limits = constraints(before);
@@ -107,7 +99,6 @@ interface FieldPartProps extends FieldProps {
   mark: Mark;
 }
 
-/** A field's name, whether it is required, its type, how it changed, and what it was. */
 const FieldHead: FC<FieldPartProps> = props => {
   const { name, pair, required, node, mark } = props;
   const isRequired = pair[1] ? required[1] : required[0];
@@ -124,7 +115,6 @@ const FieldHead: FC<FieldPartProps> = props => {
   );
 };
 
-/** A field's description and limits. */
 const FieldBody: FC<FieldPartProps> = ({ node, description }) => {
   const limits = constraints(node);
   return (
@@ -141,7 +131,6 @@ interface NestedProps {
   depth: number;
 }
 
-/** The fields of the object a field is or holds, open near the top or where something inside changed. */
 const FieldNested: FC<NestedProps> = ({ pair: [before, after], reading, depth }) => {
   const inner: Pair<SchemaNode> = [fieldsOf(before), fieldsOf(after)];
   const nested = either(inner);
@@ -157,7 +146,6 @@ const FieldNested: FC<NestedProps> = ({ pair: [before, after], reading, depth })
   );
 };
 
-/** One field: its name, whether it is required, its type and limits, its description, and its own fields. */
 const Field: FC<FieldProps> = props => {
   const { pair, required, reading, depth } = props;
   const node = either(pair);
@@ -194,10 +182,6 @@ const Variant: FC<VariantProps> = ({ label, pair, reading, depth }) => {
   );
 };
 
-/**
- * A value that is one of several objects, such as camera settings by driver: each variant and its fields, matched to
- * the same variant before by its label, so a variant that changed is compared with what it was.
- */
 const Variants: FC<NestedProps> = ({ pair: [before, after], reading, depth }) => {
   const count = objectVariants(after ?? before).length;
   const choices = union(objectVariants(before), objectVariants(after), typeLabel).filter(([, variant]) =>
@@ -214,21 +198,17 @@ const Variants: FC<NestedProps> = ({ pair: [before, after], reading, depth }) =>
   );
 };
 
-/** A field on both sides, and whether it was and is required. */
 type FieldRow = [name: string, pair: Pair<SchemaNode>, required: [boolean, boolean]];
 
-/** Every field on either side, with its schema and whether it is required on each. */
 function fieldRows([before, after]: Pair<SchemaNode>): FieldRow[] {
   const names = union(Object.keys(before?.properties ?? {}), Object.keys(after?.properties ?? {}), name => name);
   return names.map(([name]) => [
-    // Missing on the side the field was added to or removed from.
     name,
     [before?.properties?.[name], after?.properties?.[name]],
     [Boolean(before?.required?.includes(name)), Boolean(after?.required?.includes(name))]
   ]);
 }
 
-/** An object's fields, as they are and as they were; only those that changed, when that is all that is shown. */
 const Fields: FC<NestedProps> = ({ pair, reading, depth }) => {
   const rows = fieldRows(pair).filter(([, fields, required]) => shown(fields, reading) || required[0] !== required[1]);
   if (!rows.length) return null;
@@ -273,7 +253,6 @@ const locations = [
   ['cookie', 'Cookies']
 ] as const;
 
-/** A parameter's schema on each side it is on; one without a schema is still a value. */
 function parameterSchemas([was, is]: Pair<ParameterDoc>): Pair<SchemaNode> {
   return [was && (was.schema ?? {}), is && (is.schema ?? {})];
 }
@@ -298,7 +277,6 @@ const ParameterField: FC<ParameterFieldProps> = ({ pair, reading }) => {
   );
 };
 
-/** Path, query and header parameters, each with its type, limits and description. */
 const Parameters: FC<SectionProps> = ({ pair: [before, after], reading }) => {
   const rows = union(before?.parameters ?? [], after?.parameters ?? [], p => `${p.in}:${p.name}`)
     .map(([, pair]) => pair)
@@ -324,7 +302,6 @@ const Parameters: FC<SectionProps> = ({ pair: [before, after], reading }) => {
   );
 };
 
-/** The request body, when the operation takes one. */
 const RequestBody: FC<SectionProps> = ({ pair: [before, after], reading }) => {
   const bodies: Pair<NonNullable<OperationDoc['requestBody']>> = [
     before?.requestBody ?? undefined,
@@ -346,7 +323,6 @@ interface ResponseItemProps {
   reading: Reading;
 }
 
-/** One status: what it means and what it returns; successes open, errors folded. */
 const ResponseItem: FC<ResponseItemProps> = ({ pair, reading }) => {
   const response = either(pair);
   if (!response) return null;
@@ -364,7 +340,6 @@ const ResponseItem: FC<ResponseItemProps> = ({ pair, reading }) => {
   );
 };
 
-/** Every status on either side, by status; only those that changed, when that is all that is shown. */
 const Responses: FC<SectionProps> = ({ pair: [before, after], reading }) => {
   const rows = union(before?.responses ?? [], after?.responses ?? [], response => response.status)
     .map(([, pair]) => pair)
@@ -385,7 +360,6 @@ interface OperationDocsViewProps {
   kind: ContractChange['kind'];
 }
 
-/** An operation as API reference; for a changed one, what changed, field by field, unless everything is asked for. */
 export const OperationDocsView: FC<OperationDocsViewProps> = ({ docs, kind }) => {
   const compare = kind === 'changed';
   const [onlyChanges, setOnlyChanges] = useState(compare);

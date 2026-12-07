@@ -29,7 +29,6 @@ import { STATS_READER_GRANT } from './traffic.ts';
  */
 export const MOQ_CLUSTER_GRANT_SECONDS = 24 * 60 * 60;
 
-/** moq-transport Token Type 0: an opaque cluster secret or consumer JWT negotiated out of band. */
 const OUT_OF_BAND_TOKEN = 0;
 
 // The parts of moq-auth's `Request` (moq-relay 0.17) this callout reads. The relay may add fields; they're ignored.
@@ -44,7 +43,6 @@ const MoqAuthRequestSchema = z.object({
   path: z.string(),
   query: z.string().nullish(),
   token: SetupTokenSchema.nullish(),
-  // `end` only: why the session closed, how long it was admitted, and what it moved (zero where uncounted).
   reason: z.unknown().optional(),
   duration: z.number().nonnegative().optional(),
   bytes: z.object({ sent: z.number().nonnegative(), received: z.number().nonnegative() }).optional()
@@ -91,7 +89,6 @@ export type MoqAdmission = MoqGranted | MoqRefused | MoqNoted;
 
 class Refusal extends Error {}
 
-/** The password in HTTP Basic credentials, or undefined if they are absent or malformed. */
 function basicPassword(authorization: string | undefined): string | undefined {
   const encoded = /^Basic ([A-Za-z0-9+/]+=*)$/.exec(authorization ?? '')?.[1];
   if (!encoded) return undefined;
@@ -105,11 +102,9 @@ function basicPassword(authorization: string | undefined): string | undefined {
   }
 }
 
-/** moq-relay sends its auth URL's userinfo as HTTP Basic credentials; the password is the shared relay key. */
 const isRelayToken = (authorization: string | undefined) =>
   matchesSecret(basicPassword(authorization), useEnvironment().variables.MOQ_RELAY_TOKEN);
 
-/** The body as a moq-auth request, or undefined if it isn't strict JSON of that shape. */
 function moqAuthRequest(body: string): MoqAuthRequest | undefined {
   try {
     return MoqAuthRequestSchema.parse(parseStrictJson(body));
@@ -126,10 +121,6 @@ function queryToken(query: string | null | undefined): string | undefined {
     .at(-1);
 }
 
-/**
- * The credential a session presents: in its SETUP (type 0 only) or as `?jwt=`. Both may be present only if they agree, so a
- * session can't be judged on one credential while presenting another.
- */
 function sessionToken(request: MoqAuthRequest): string {
   const query = queryToken(request.query);
   if (!request.token) {
@@ -150,7 +141,6 @@ function decodeSetupToken(value: string): string {
   }
 }
 
-/** A token gatekeeper signed, with any key still in the keyring, that has not expired. */
 async function verifiedClaims(token: string): Promise<MoqTokenClaims> {
   try {
     const { kid } = decodeProtectedHeader(token);
@@ -167,7 +157,6 @@ async function verifiedClaims(token: string): Promise<MoqTokenClaims> {
   }
 }
 
-/** The grant behind the token, which must still stand: recorded, unrevoked and unexpired. */
 async function standingGrant(claims: MoqTokenClaims) {
   const db = await useEnvironment().database();
   const [grant] = await db
@@ -186,7 +175,6 @@ async function standingGrant(claims: MoqTokenClaims) {
   return grant;
 }
 
-/** Shared cluster credentials grant only root peer sessions, never public HTTP or scoped consumer sessions. */
 function clusterGrant(request: MoqAuthRequest): MoqGrant {
   if (request.path !== '/' || !['quic', 'websocket'].includes(request.transport))
     throw new Refusal('cluster credentials require a root peer session');
@@ -200,23 +188,17 @@ function clusterGrant(request: MoqAuthRequest): MoqGrant {
   };
 }
 
-/** A decision on a session: the grant the relay applies and what the ledger records the session as. */
 interface Decision {
   grant: MoqGrant;
   /** Absent for gatekeeper's own stats reads, which the ledger does not keep. */
   admitted?: AdmittedSession;
 }
 
-/**
- * Whether a consumer session may start or keep running against its tenant's quotas and, at connect, its relay's hard
- * budget. A revalidation is never refused for the budget: placement protects the sessions already running.
- */
 async function assertAdmissible(request: MoqAuthRequest, admitted: AdmittedSession): Promise<void> {
   const environment = useEnvironment();
   const db = await environment.database();
   const at = moment();
   if (admitted.tenant !== undefined) {
-    // At revalidation, only sessions older than this one count, so a lowered limit closes the newest first.
     const connectedBefore = request.event === 'revalidate' ? await connectedAt(request.node, request.id) : undefined;
     const breach = await quotaBreach(db, admitted.tenant, admitted.kind, at, {
       node: request.node,
@@ -227,12 +209,10 @@ async function assertAdmissible(request: MoqAuthRequest, admitted: AdmittedSessi
   }
   if (request.event !== 'connect' || admitted.weightKbps === 0) return;
   const standing = (await relayStandings(db, at, admitted.grantId)).find(entry => entry.relay.node === request.node);
-  // A relay gatekeeper does not place on has no budget it knows of.
   if (standing === undefined) return;
   if (standing.load + admitted.weightKbps > standing.hard) throw new Refusal('the relay is over its hard budget');
 }
 
-/** When the ledger has a session connecting, or undefined if it has none. */
 async function connectedAt(node: string, id: string): Promise<Date | undefined> {
   const db = await useEnvironment().database();
   const [session] = await db
@@ -243,7 +223,6 @@ async function connectedAt(node: string, id: string): Promise<Date | undefined> 
   return session?.connectedAt;
 }
 
-/** The token's permissions, relative to the path the session dialed: refused outside its root. */
 function scopedPermissions(claims: MoqTokenClaims, path: string) {
   try {
     return scopeToDialedPath(claims.root, claims, path);
@@ -252,10 +231,6 @@ function scopedPermissions(claims: MoqTokenClaims, path: string) {
   }
 }
 
-/**
- * What a session is expected to carry: at its connect, what the relays measured of the broadcasts on the path it
- * dialed; otherwise what its grant was placed with, or its kind's default.
- */
 async function expectedKbps(request: MoqAuthRequest, kind: SessionKind, placed: number | null): Promise<number> {
   const fallback = placed ?? weightOf(kind);
   if (request.event !== 'connect') return fallback;
@@ -263,10 +238,6 @@ async function expectedKbps(request: MoqAuthRequest, kind: SessionKind, placed: 
   return (await measuredKbps(db, request.path, kind)) ?? fallback;
 }
 
-/**
- * Gatekeeper's own read of a relay's stats (traffic.ts): a token it signed for itself, with no grant behind it, good
- * only for the relay's one-shot HTTP routes.
- */
 function statsReaderGrant(request: MoqAuthRequest, claims: MoqTokenClaims): MoqGrant {
   if (request.transport !== 'http') throw new Refusal('the stats reader reads over HTTP only');
   return {
@@ -276,7 +247,6 @@ function statsReaderGrant(request: MoqAuthRequest, claims: MoqTokenClaims): MoqG
   };
 }
 
-// The shared secret authorizes cluster peers; consumer JWTs retain their recorded, scoped grants.
 async function decide(request: MoqAuthRequest): Promise<Decision> {
   const token = sessionToken(request);
   if (await matchesSecret(token, useEnvironment().variables.MOQ_CLUSTER_TOKEN)) {
@@ -286,7 +256,6 @@ async function decide(request: MoqAuthRequest): Promise<Decision> {
   if (claims.jti === STATS_READER_GRANT) return { grant: statsReaderGrant(request, claims) };
   const grant = await standingGrant(claims);
   const permissions = scopedPermissions(claims, request.path);
-  // Grants from before the ledger carry no kind: they are weighed by what they may do.
   const kind: SessionKind = grant.moqKind ?? (claims.publish.length > 0 ? 'publisher' : 'viewer');
   const weightKbps = holdsLoad(request.transport) ? await expectedKbps(request, kind, grant.moqWeightKbps) : 0;
   const admitted: AdmittedSession = {
@@ -301,14 +270,12 @@ async function decide(request: MoqAuthRequest): Promise<Decision> {
     grant: {
       ...permissions,
       expires: claims.exp,
-      // No tier: the relay counts the session in its default one, whose stats tracks its HTTP routes can serve.
       revalidate: useEnvironment().variables.MOQ_REVALIDATE_SECONDS
     },
     admitted
   };
 }
 
-/** How an ended session ended, with what the relay left unreported (bytes on uncounted transports) as nothing. */
 function endOf(request: MoqAuthRequest): EndedSession {
   return {
     reason: String(request.reason ?? 'unknown'),

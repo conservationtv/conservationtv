@@ -15,9 +15,6 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@c
 import type { AgentIdentity, DesktopState, LogLine, RuntimeView } from '../shared/bridge.ts';
 import { desktop, useDesktopState, useLogLines } from './desktop.ts';
 
-// The window: the agent this computer runs as, whether it runs and what its runtimes are doing, and its latest log
-// lines; or, before it is set up, how to set it up from the studio.
-
 export const App: FC = () => {
   const state = useDesktopState();
   return (

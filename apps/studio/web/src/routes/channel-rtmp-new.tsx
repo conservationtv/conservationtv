@@ -20,10 +20,6 @@ import { useCreateRtmpChannel } from '@/queries/channels';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Add an RTMP destination · conservation.tv studio' }];
 
-/**
- * Adding any RTMP(S) destination by hand (YouTube, a second Twitch account, a restreaming service), as a dialog over
- * the channels page at `channels/rtmp/new`, closing back to it once it is made.
- */
 const ChannelRtmpNewRoute: FC<Route.ComponentProps> = ({ params }) => {
   const { organisationId } = params;
   const create = useCreateRtmpChannel(organisationId);

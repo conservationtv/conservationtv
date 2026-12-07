@@ -23,7 +23,6 @@ import { GrantRefused, verifyGrant } from './grants.ts';
 
 const logger = getLogger(['agent', 'cameras']);
 
-/** A command for a camera, as the studio API resolved it: where to take it, and what admits it there. */
 export interface CarriedCommand {
   agent: ServingAgent;
   cameraId: string;
@@ -31,37 +30,30 @@ export interface CarriedCommand {
   grant: string;
 }
 
-/** The agent that reaches a camera. */
 interface ServingAgent {
-  /** Its endpoint ID. */
   publicId: string;
 }
 
-/** The agent that reaches the camera answered. */
 interface Answered {
   kind: 'response';
   response: Response;
   body: string;
 }
 
-/** Carrying it threw: here, what the camera's control turned it away with; over iroh, the dial or the request. */
 interface Thrown {
   kind: 'thrown';
   error: unknown;
   remote: boolean;
 }
 
-/** It was given up on before it ended. */
 interface Abandoned {
   kind: 'abandoned';
 }
 
-/** It was carried out here. */
 interface Done {
   kind: 'done';
 }
 
-/** What carrying a command can come up against, before what came of it is read (`resultOf`). */
 type Carrying = Answered | Thrown | Abandoned | Done;
 
 /** Carries resolved camera commands to the agent that serves each camera. */
@@ -70,11 +62,9 @@ export interface Courier {
   carry: (carried: CarriedCommand, signal: AbortSignal) => Promise<CarryResult>;
 }
 
-/** The agent API's error body, as far as it is read here: its code. */
 const ErrorBodySchema = z.object({ error: z.string() });
 type ErrorBody = z.output<typeof ErrorBodySchema>;
 
-/** The code an agent API error body names, if it is one. */
 function codeOf(body: string): ErrorBody['error'] | undefined {
   try {
     const json: unknown = JSON.parse(body);
@@ -94,7 +84,6 @@ function thrownResult({ error, remote }: Thrown): CarryResult {
   return remote ? 'unreachable' : 'failed';
 }
 
-/** What came of it when the agent that reaches the camera answered. */
 function answeredResult({ response, body }: Answered): CarryResult {
   if (response.ok) return 'carried';
   if (response.status === 409 && codeOf(body) === 'camera_held') return 'held';
@@ -102,13 +91,11 @@ function answeredResult({ response, body }: Answered): CarryResult {
   return 'failed';
 }
 
-/** What came of carrying a command, from what it came up against: the one place a failure is given its name. */
 export function resultOf(carrying: Carrying): CarryResult {
   switch (carrying.kind) {
     case 'done':
       return 'carried';
     case 'abandoned':
-      // Whatever reaches the camera didn't answer in time.
       return 'unreachable';
     case 'thrown':
       return thrownResult(carrying);
@@ -117,7 +104,6 @@ export function resultOf(carrying: Carrying): CarryResult {
   }
 }
 
-/** Takes resolved camera commands to the agent that serves each camera. */
 export class CameraCourier implements Courier {
   constructor(
     private readonly identity: DeviceIdentity,
@@ -147,7 +133,6 @@ export class CameraCourier implements Courier {
     return result;
   }
 
-  /** Run the command here, checking its grant as the agent API's route would. */
   private async runHere({ cameraId, command, grant }: CarriedCommand): Promise<Carrying> {
     const { identity, control } = this;
     const check = { issuer: control.grantIssuer, identity, peer: identity.publicId };
@@ -160,7 +145,6 @@ export class CameraCourier implements Courier {
     }
   }
 
-  /** Send the command to the agent that reaches the camera, over iroh. */
   private async takeThere(carried: CarriedCommand, signal: AbortSignal): Promise<Carrying> {
     const { agent, cameraId, command, grant } = carried;
     try {

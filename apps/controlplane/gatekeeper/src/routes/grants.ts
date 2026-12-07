@@ -18,16 +18,13 @@ import {
   versionMismatch
 } from './openapi.ts';
 
-/** Version 1's MoQ credential, which named only its relay's URL. */
 type MoqCredentialV1 = Omit<MoqCredential, 'node' | 'fallbacks'>;
 
-/** Version 1's credentials. */
 interface CredentialsV1 {
   moq?: MoqCredentialV1;
   iroh?: IrohCredential;
 }
 
-/** Version 1's result: its credentials named only their relay's URL. */
 function v1Result(result: GrantExchangeResult) {
   const { moq, iroh } = result.credentials;
   const credentials: CredentialsV1 = {};
@@ -48,7 +45,6 @@ async function exchangeV1(grant: GrantV1): Promise<GrantExchangeResult> {
   }
 }
 
-// Versions belong to individual operations. Keep their declarations together.
 export default new Hono()
   .post(
     '/exchange',

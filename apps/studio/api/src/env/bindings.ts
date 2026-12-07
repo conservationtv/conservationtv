@@ -38,7 +38,6 @@ export function workerEnvironment(env: Env, context: WorkerContext) {
     mail: env.MAIL
   });
   const drained = async () => {
-    // A task may hand on more; each round waits for what has been handed so far.
     while (tasks.length > 0) await Promise.allSettled(tasks.splice(0));
     await close();
   };

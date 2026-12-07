@@ -2,9 +2,7 @@ import { useId, type CSSProperties, type FC, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 
 export interface FramePosition {
-  /** 0 = left edge, 1 = right edge */
   x: number;
-  /** 0 = top edge, 1 = bottom edge */
   y: number;
 }
 
@@ -25,12 +23,10 @@ export interface FrameProps {
   size: FrameSize;
   /** The corner brackets' size and offset, in pixels. */
   corner: number;
-  /** A soft shadow on the ground beneath the frame. */
   shadow?: boolean;
   children?: ReactNode;
 }
 
-/** The brackets, clockwise from the top left: the sides each one sits against, and its turn from the first. */
 const CORNERS = [
   { vertical: 'top', horizontal: 'left', rotate: '0deg' },
   { vertical: 'top', horizontal: 'right', rotate: '90deg' },
@@ -58,7 +54,6 @@ const CornerBracket: FC<CornerBracketProps> = ({ corner, rotate, style }) => (
 );
 
 const FrameShadow: FC = () => {
-  // Each frame's shadow has its own filter, so the ids stay unique on the page.
   const filterId = useId();
   return (
     <svg
@@ -88,7 +83,6 @@ const FrameShadow: FC = () => {
   );
 };
 
-/** A camera's viewfinder over the illustration: white corner brackets around a faint border, brightening on hover. */
 export const Frame: FC<FrameProps> = ({ position, size, corner, shadow, children }) => (
   <motion.div
     whileHover={{ backgroundColor: 'rgba(255, 255, 255, 0.1)', scale: 1.02 }}
@@ -101,7 +95,6 @@ export const Frame: FC<FrameProps> = ({ position, size, corner, shadow, children
     }}
   >
     {children}
-    {/* Each bracket sits out from its corner by its own size. */}
     {CORNERS.map(({ vertical, horizontal, rotate }) => (
       <CornerBracket
         key={`${vertical}-${horizontal}`}

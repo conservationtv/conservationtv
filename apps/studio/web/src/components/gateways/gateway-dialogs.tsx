@@ -48,16 +48,10 @@ import { conflictAs } from '@/lib/conflict';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { useDeleteGateway, useUpdateGateway } from '@/queries/gateways';
 
-// Changing and removing the organisation's own gateways (adding one is its own route: gateway-new, gateway-new-relay
-// and gateway-new-cloudflare-moq): MediaMTX servers its agents run, IRLrelays relays, and Cloudflare MoQ relays. The
-// built-in gateway is never changed.
-
 export interface GatewayUrlFieldsProps {
-  /** A field for each protocol. */
   children: ReactNode;
 }
 
-/** The URL overrides, two to a row, under what they are for. */
 export const GatewayUrlFields: FC<GatewayUrlFieldsProps> = ({ children }) => {
   return (
     <FieldSet>
@@ -72,11 +66,9 @@ export const GatewayUrlFields: FC<GatewayUrlFieldsProps> = ({ children }) => {
 };
 
 export interface RelayFieldsProps {
-  /** A field for each of what the relay's dashboard gives. */
   children: ReactNode;
 }
 
-/** What a relay's dashboard gives, under what it is for. */
 export const RelayFields: FC<RelayFieldsProps> = ({ children }) => {
   return (
     <FieldSet>
@@ -105,7 +97,6 @@ export const RelayProtocolOptions: FC = () => {
 };
 
 export interface CloudflareTokenFieldsProps {
-  /** A field for each of the relay's connection tokens. */
   children: ReactNode;
 }
 
@@ -160,7 +151,6 @@ export const EditGatewayDialog: FC<EditGatewayDialogProps> = ({ gateway, network
           </DialogHeader>
           <FieldGroup className="py-4">
             <form.Field name="name">{field => <TextField field={field} label="Name" autoComplete="off" />}</form.Field>
-            {/* Most organisations have one network, which the gateway is then on: there is nothing to choose. */}
             {networks.length > 1 && (
               <form.Field name="networkId">
                 {field => (

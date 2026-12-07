@@ -7,9 +7,6 @@ import { organisationMemberships, organisations } from './organisations.ts';
 import { PERSONAL_DEVICES, type PersonalDevice } from '../../topology/personal-devices.ts';
 import { streams } from './streams.ts';
 
-// Going live (docs/shows.md): what a pushed stream, one with no source device, is published with. Its exposures are
-// plumbing the API makes when someone publishes (src/gateways/publish.ts); what is kept here is what lasts.
-
 /**
  * The key an encoder that only takes a URL (OBS, a phone's streaming app) publishes a pushed stream with: one per
  * stream, replaceable, encrypted at rest. Members, who read the streams, never read it: only `streamPublisher` does,

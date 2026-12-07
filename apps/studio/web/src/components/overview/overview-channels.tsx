@@ -20,17 +20,10 @@ import { useOrganisationId } from '@/hooks/use-organisation';
 import { channelWeekQueryOptions } from '@/queries/channels';
 import { topologyQueryOptions } from '@/queries/topology';
 
-// The overview's channels: the organisation as its audience has it, a channel at a time. One row a
-// channel: who it is, its week as a sparkline (viewers over when it was on air), and the week in three figures: time on
-// air, the most that watched, and the mean while on air. Rows share one set of columns, so the weeks line up under the
-// days named above them. Where there's no room for columns, a row stacks, and its figures carry their own labels.
-
-/** The columns every row keeps to, where the page has room for them. */
 const COLUMNS = '@2xl/page:grid-cols-[13rem_minmax(0,1fr)_14rem] @2xl/page:items-center';
 /** The figures' columns, within theirs. */
 const FIGURES = '@2xl/page:grid @2xl/page:grid-cols-[5.5rem_1fr_1fr] @2xl/page:gap-x-2';
 
-/** The organisation's channels' weeks, under the signal map; nothing without channels. */
 export const OverviewChannels: FC = () => {
   const organisationId = useOrganisationId();
   const channelsQuery = useSuspenseQuery({ ...topologyQueryOptions(organisationId), select: weekChannelsOf });
@@ -42,7 +35,6 @@ interface ChannelWeeksSectionProps {
   channels: WeekChannel[];
 }
 
-/** The channels' weeks, read together. */
 const ChannelWeeksSection: FC<ChannelWeeksSectionProps> = ({ channels }) => {
   const organisationId = useOrganisationId();
   const weeksQuery = useSuspenseQuery({
@@ -96,7 +88,6 @@ interface ChannelWeekRowProps {
   week: ChannelWeek;
 }
 
-/** A channel's week at a glance, opening where the channel is sent from. */
 const ChannelWeekRow: FC<ChannelWeekRowProps> = ({ weeks, week }) => {
   const organisationId = useOrganisationId();
   const { channel } = week;
@@ -153,7 +144,6 @@ interface ChannelStandingProps {
   week: ChannelWeek;
 }
 
-/** Under a channel's name: that it is live, and to how many; otherwise where it is, or why its week is empty. */
 const ChannelStanding: FC<ChannelStandingProps> = ({ week }) => {
   const { channel } = week;
   if (week.liveNow) {
@@ -180,7 +170,6 @@ interface FigureProps extends ComponentProps<'div'> {
   label: string;
 }
 
-/** One of the week's figures: labelled in place where rows stack, and by the column's heading where they don't. */
 const Figure: FC<FigureProps> = ({ label, children, className, ...props }) => {
   return (
     <div className={cn('flex items-baseline gap-1.5 @2xl/page:justify-end', className)} {...props}>
@@ -195,13 +184,11 @@ const Nothing: FC = () => {
   return <span className="font-normal text-custom-text-secondary">—</span>;
 };
 
-/** A share of the week: "19%"; under one, said so rather than as none. */
 function formatShare(share: number): string {
   const percent = Math.round(share * 100);
   return percent < 1 ? '<1%' : `${percent}%`;
 }
 
-/** A channel's week in a sentence, for what can't see its sparkline. */
 function summaryOf(week: ChannelWeek): string {
   if (week.onAirSeconds < 60) return 'not on air in the last seven days';
   const onAir = `on air ${formatOnAir(week.onAirSeconds)} of the last seven days`;

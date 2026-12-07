@@ -8,14 +8,12 @@ export interface SshConfigOptions {
   identityFile?: string;
 }
 
-/** An OpenSSH config with one `Host` block per machine, using each machine's deployment connection. */
 export function renderSshConfig(machines: readonly Machine[], options: SshConfigOptions = {}): pulumi.Output<string> {
   const identityFile = options.identityFile ?? './fleet-ssh.key';
   const aliases = machines.map(machine => (options.aliasPrefix ? `${options.aliasPrefix}-${machine.id}` : machine.id));
   const duplicate = aliases.find((alias, index) => aliases.indexOf(alias) !== index);
   if (duplicate) throw new Error(`SSH config alias "${duplicate}" is used by more than one machine.`);
 
-  // The connection is secret because it carries the private key; only non-secret fields are kept.
   const hosts = machines.map(machine =>
     pulumi.unsecret(
       pulumi.output(machine.connection).apply(({ host, port, user }) => ({ host, port: port ?? 22, user }))

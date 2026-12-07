@@ -27,7 +27,6 @@ export class GatewayListening {
     return this.current.reach;
   }
 
-  /** Where MediaMTX listens from its next start on. */
   set(ports: MediamtxPorts): void {
     this.current = { ports, reach: localReach(ports) };
     this.client.setConfig({ baseUrl: this.current.reach.api });

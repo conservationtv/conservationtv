@@ -31,7 +31,6 @@ export interface PinIconProps {
   kind: PinKind;
 }
 
-/** The icon a pinned page goes by on the rail: what it is about. */
 export const PinIcon: FC<PinIconProps> = ({ kind }) => {
   return kindIcons[kind];
 };

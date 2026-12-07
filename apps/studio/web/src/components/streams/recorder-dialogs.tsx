@@ -40,12 +40,8 @@ import { useDialog } from '@/hooks/use-dialog';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { useCreateRecorder, useDeleteRecorder, useUpdateRecorder } from '@/queries/streams';
 
-// Adding, changing and removing a stream's recorders: each records one of its deliveries, the largest picture it
-// carries, by the kind it was made as. Nothing acts on a recorder yet, which the page says where it lists them.
-
 export interface AddRecorderDialogProps {
   streamId: string;
-  /** The stream's deliveries, any of which can be recorded. */
   deliveries: Delivery[];
 }
 
@@ -93,10 +89,6 @@ export interface RecorderDialogProps {
   deliveries: Delivery[];
 }
 
-/**
- * Changes which delivery a recorder records; the form starts from what is stored each time the dialog opens. Its kind
- * is what it was made as: for another, it is removed and one added.
- */
 export const EditRecorderDialog: FC<RecorderDialogProps> = ({ streamId, recorder, deliveries }) => {
   const organisationId = useOrganisationId();
   const update = useUpdateRecorder(organisationId);
@@ -150,7 +142,6 @@ export interface DeleteRecorderDialogProps {
   recorder: StreamRecorder;
 }
 
-/** Removes the recorder once confirmed. */
 export const DeleteRecorderDialog: FC<DeleteRecorderDialogProps> = ({ streamId, recorder }) => {
   const organisationId = useOrganisationId();
   const remove = useDeleteRecorder(organisationId);
@@ -183,7 +174,6 @@ interface DeliveryOptionsProps {
   deliveries: Delivery[];
 }
 
-/** The stream's deliveries, as a select's options: what a recorder can record. */
 const DeliveryOptions: FC<DeliveryOptionsProps> = ({ deliveries }) => {
   return deliveries.map(delivery => (
     <NativeSelectOption key={delivery.exposure.id} value={delivery.exposure.id}>
@@ -196,11 +186,9 @@ interface RecorderFormProps {
   deliveries: Delivery[];
   defaultValues: RecorderInput;
   onSubmit: (recorder: Recorder) => void;
-  /** What follows the fields: the dialog's error and footer. */
   children: ReactNode;
 }
 
-/** A new recorder's fields: the delivery it records, and the kind it is made as. */
 const RecorderForm: FC<RecorderFormProps> = ({ deliveries, defaultValues, onSubmit, children }) => {
   const form = useForm({
     defaultValues,

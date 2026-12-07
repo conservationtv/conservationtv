@@ -4,7 +4,6 @@ import { index, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-o
 import { organisationAdmin } from '../roles.ts';
 import { organisations } from './organisations.ts';
 
-/** A grant an audited operation stored or removed, as umbrella stores it. */
 export interface AuditedAccessChange {
   change: 'granted' | 'revoked';
   principalKind: string;
@@ -36,26 +35,16 @@ export const auditEntries = withAccess(
         .notNull()
         .references(() => organisations.id),
       occurredAt: timestamp('occurred_at').defaultNow().notNull(),
-      /** The operation, as the API names it: `organisations.members.grantAdmin`. */
       operationId: text('operation_id').notNull(),
-      /** Absent for a versionless operation. */
       operationVersion: integer('operation_version'),
-      /** What kind of change it is: access, secrets or configuration. */
       category: text('category').notNull(),
-      /** `succeeded`, or `forbidden` when the actor, a member or device of the organisation, was refused. */
       outcome: text('outcome').notNull(),
-      /** The umbrella principal that made the request: `user` or `device`, and its ID. */
       actorKind: text('actor_kind').notNull(),
       actorId: text('actor_id').notNull(),
-      /** The sign-in session a user presented. Not a reference: it outlives the session. */
       sessionId: text('session_id'),
-      /** The kind of the device that signed the request. */
       deviceKind: text('device_kind'),
-      /** What the operation acted on: its path parameters besides the organisation, e.g. `{ "deviceId": "…" }`. */
       targets: jsonb('targets').$type<Record<string, string>>().default({}).notNull(),
-      /** The fields a request body set, by name, without their values. */
       fields: text('fields').array().default([]).notNull(),
-      /** The grants the operation stored or removed. */
       accessChanges: jsonb('access_changes').$type<AuditedAccessChange[]>().default([]).notNull(),
       /**
        * The request's trace (src/tracing/trace.ts), and the invocation's logs. The trace may not have been kept (sampled

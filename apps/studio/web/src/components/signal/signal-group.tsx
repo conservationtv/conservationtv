@@ -17,19 +17,12 @@ import { Appear, Caret, Swap } from '@/components/signal/signal-presence';
 import { PRESSABLE, pressable } from '@/components/signal/signal-press';
 import type { SignalThingProps } from '@/components/signal/signal-things';
 
-// A group of sources that opens and shuts: a network, or a subgroup inside one (the same parts, nested). One at each
-// level is open at a time. The map and the stack draw it differently and share these: the group, what's pressed to
-// open it, and its members coming in under it one after another.
-
 export interface SignalGroupProps extends HTMLMotionProps<'div'> {
-  /** What the page's open groups name it by. */
   id: string;
-  /** Open (or shut) whatever is pressed: for a group that's always listed, and has no label to press. */
   open?: boolean;
   children?: ReactNode;
 }
 
-/** A group: its label, then its members. Nest one inside another's content for a group within a group. */
 export const SignalGroup: FC<SignalGroupProps> = ({ id, open: fixed, className, children, ...props }) => {
   const parent = use(SignalGroupContext);
   const depth = parent ? parent.depth + 1 : 0;
@@ -59,25 +52,21 @@ export const SignalGroup: FC<SignalGroupProps> = ({ id, open: fixed, className, 
   );
 };
 
-/** What a group's trigger gives whatever it renders: something for a press to do, and whether it's open. */
 interface SignalGroupTriggerTarget {
   onClick?: () => void;
   'aria-expanded'?: boolean | 'true' | 'false';
 }
 
 export interface SignalGroupTriggerProps {
-  /** What's pressed: a SignalNode on the map, a SignalListItem in the stack. */
   render: ReactElement<SignalGroupTriggerTarget>;
   children: ReactNode;
 }
 
-/** The group's label, pressed to open it and again to shut it. */
 export const SignalGroupTrigger: FC<SignalGroupTriggerProps> = ({ render, children }) => {
   const group = useSignalGroup();
   return cloneElement(render, { onClick: group.toggle, 'aria-expanded': group.open }, children);
 };
 
-/** The group's caret, turning as it opens. */
 export const SignalGroupCaret: FC = () => {
   const group = useSignalGroup();
   return <Caret open={group.open} />;
@@ -88,7 +77,6 @@ export interface SignalGroupShutProps {
   children: ReactNode;
 }
 
-/** Something that's only there while the group is shut: its members at a glance, say. */
 export const SignalGroupShut: FC<SignalGroupShutProps> = ({ className, children }) => {
   const group = useSignalGroup();
   return (
@@ -104,11 +92,6 @@ export interface SignalGroupNoteProps extends SignalThingProps {
   children: string;
 }
 
-/**
- * A line under the group's label, not beside it, so the label's line has room for the dots whatever the column's
- * width. It fades back with the label when something off the group is picked. Takes a thing's props (useSignalThing),
- * and is pressable while they have a click to do: the network's agent, say.
- */
 export const SignalGroupNote: FC<SignalGroupNoteProps> = ({
   tone = 'default',
   children,
@@ -139,10 +122,6 @@ export const SignalGroupNote: FC<SignalGroupNoteProps> = ({
 };
 
 export interface SignalGroupContentProps {
-  /**
-   * Plain rows; or raised cards, whose shadows the clip would cut: it's made wider and deeper than them by their
-   * shadows, and the depth is taken back by a margin that opens with it.
-   */
   variant?: 'plain' | 'raised';
   className?: string;
   children: ReactNode;
@@ -152,7 +131,6 @@ interface MembersProps extends SignalGroupContentProps {
   shown: boolean;
 }
 
-/** Members, there while `shown`: their height opens on a spring and they come in one after another. */
 const Members: FC<MembersProps> = ({ shown, variant = 'plain', className, children }) => {
   const raised = variant === 'raised';
   return (
@@ -181,7 +159,6 @@ const Members: FC<MembersProps> = ({ shown, variant = 'plain', className, childr
   );
 };
 
-/** The group's members, there while it's open. */
 export const SignalGroupContent: FC<SignalGroupContentProps> = props => {
   const group = useSignalGroup();
   return <Members shown={group.open} {...props} />;
@@ -198,16 +175,10 @@ export const SignalGroupShutContent: FC<SignalGroupContentProps> = props => {
   return <Members shown={!group.open && Children.count(props.children) > 0} {...props} />;
 };
 
-/** The room between one member and the next, and above the first, in pixels. */
 const MemberGapContext = createContext(0);
 
 const memberGaps = { plain: 0, raised: 6 } satisfies Record<NonNullable<SignalGroupContentProps['variant']>, number>;
 
-/**
- * The group's own members, each coming and going by itself (SignalGroupMember), rather than all at once as its
- * content does: so one that's on show either way (a stopped camera) stays put, the same element, while the rest open
- * in around it. Put it after the group's content.
- */
 export const SignalGroupMembers: FC<SignalGroupContentProps> = ({ variant = 'plain', className, children }) => {
   return (
     <MemberGapContext value={memberGaps[variant]}>
@@ -218,7 +189,6 @@ export const SignalGroupMembers: FC<SignalGroupContentProps> = ({ variant = 'pla
   );
 };
 
-/** A member as it comes and goes: its height opens, and the room above it with it; clipped only while it moves. */
 const member: Variants = {
   shut: { height: 0, opacity: 0, marginTop: 0, overflow: 'clip' },
   open: (gap: number) => ({
@@ -245,7 +215,6 @@ export const SignalGroupMember: FC<SignalGroupMemberProps> = ({ kept = false, ch
       {(group.open || kept) && (
         <motion.div
           key="member"
-          // Room for a raised card's shadow, while it's clipped.
           className="-mx-2 px-2"
           transition={spring}
           custom={gap}

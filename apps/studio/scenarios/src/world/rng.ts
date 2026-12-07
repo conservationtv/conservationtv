@@ -1,9 +1,5 @@
 import { createHash } from 'node:crypto';
 
-// Randomness keyed by where it is used, not by how much was drawn before. Each entity draws from a stream of its own,
-// seeded from the world's seed and its path (`seed/network/2/camera/0`), so generating one more of something, or a new
-// field on it, leaves every other entity as it was: its ID, name and health, and so its screenshot.
-
 /** An inclusive range to draw a count from. */
 export type Range = readonly [min: number, max: number];
 

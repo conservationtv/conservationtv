@@ -7,11 +7,6 @@ import { channelBroadcaster, organisationAdmin } from '../roles.ts';
 import { organisations } from './organisations.ts';
 import { topologyActions, topologyRoles } from './topology-access.ts';
 
-/**
- * Somewhere an organisation's outputs go out to, such as a Twitch channel (src/channels). An output's agent forwards
- * its programme to each channel the output has an enabled forward to (`output_forward`, apps/agent/core/src/output/obs).
- * What reaches it, its stream key or OAuth tokens, is kept apart in `channel_credential`, under a role of its own.
- */
 export const channels = withAccess(
   pgTable(
     'channel',
@@ -24,7 +19,6 @@ export const channels = withAccess(
         .references(() => organisations.id, { onDelete: 'cascade' }),
       kind: text('kind').$type<ChannelKind>().notNull(),
       name: text('name').notNull(),
-      /** The account on the other side, such as the Twitch broadcaster's ID and login; null for a plain RTMP URL. */
       externalId: text('external_id'),
       externalLogin: text('external_login'),
       /**
@@ -37,7 +31,6 @@ export const channels = withAccess(
     },
     t => [
       unique('channel_organisation_id').on(t.organisationId, t.id),
-      // One connection per account per organisation: connecting it again refreshes it.
       unique('channel_organisation_external').on(t.organisationId, t.kind, t.externalId),
       check('channel_kind', sql.raw(`kind in (${CHANNEL_KINDS.map(kind => `'${kind}'`).join(', ')})`)),
       index('channel_organisation_idx').on(t.organisationId)
@@ -50,7 +43,6 @@ export const channels = withAccess(
     actions: topologyActions,
     roles: {
       ...topologyRoles,
-      // The output agent reads which channels there are, to ask for their ingests.
       broadcaster: {
         label: 'Broadcaster',
         permissions: ['read'],
@@ -78,7 +70,6 @@ export const channelCredentials = withAccess(
       updatedAt: timestamp('updated_at').defaultNow().notNull()
     },
     t => [
-      // The channel's, in its organisation, and gone with it.
       foreignKey({
         name: 'channel_credential_channel_fk',
         columns: [t.organisationId, t.channelId],

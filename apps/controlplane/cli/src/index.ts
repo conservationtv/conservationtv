@@ -15,11 +15,9 @@ const cli = Cli.create('gatekeeper', {
   format: 'json'
 });
 cli.use(async (context, next) => {
-  // Map every failure the SDK returns (and the generated commands throw) to a structured error and a failing exit code.
   try {
     await next();
   } catch (error) {
-    // Most specific first: version negotiation, then handshake, then HTTP status, then any other Error.
     if (error instanceof OperationVersionUnavailableError || error instanceof OperationVersionChangedError) {
       return context.error({ code: 'OPERATION_VERSION_UNAVAILABLE', message: error.message });
     }

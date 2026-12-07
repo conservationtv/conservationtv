@@ -37,8 +37,6 @@ export type StandardChanges = z.output<typeof StandardChangesSchema>;
 const LISTED =
   'Each with its `name` and the `aliases` it is also used by, its `group` (`camera`, `layout` or `audio`), the `target` it rests per (a `camera`, or the `show` the output follows), its `usage` and `description`, and as the organisation has it: whether it is `enabled`, its `audience` and its `cooldownSeconds`, and when the organisation last changed it (`changedAt`, null while it is as it comes).';
 
-// The standard chat commands (`@conservationtv/chat`), which every organisation has for every camera, with nothing to
-// register: members read how the organisation has them, administrators change them, or put them back as they come.
 export default new Hono()
   .get(
     '/',

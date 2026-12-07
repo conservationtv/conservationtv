@@ -23,9 +23,6 @@ import { AgentProse } from './parts.tsx';
 import { RoutesStage } from './RoutesStage.tsx';
 import { ExportsStage, PackagesStage, ScreensStage } from './SurfaceStages.tsx';
 
-// One page of the guide: a project of the workspace, read from top to bottom. Its header says what the project is and
-// how much of it changed; then each stage in turn, under a heading that stays in view while the stage is read.
-
 const layoutNames = { api: 'API', web: 'Web app', library: 'Package', repository: 'Workspace' } satisfies Record<
   Page['layout'],
   string
@@ -35,7 +32,6 @@ interface StageBodyProps {
   stage: Stage;
 }
 
-/** What a stage shows, by its kind; a stage of plain code is its files. */
 const StageBody: FC<StageBodyProps> = ({ stage }) => {
   if (stage.kind === 'packages') return <PackagesStage stage={stage} />;
   if (stage.kind === 'operations') return <OperationsStage stage={stage} />;
@@ -48,11 +44,9 @@ const StageBody: FC<StageBodyProps> = ({ stage }) => {
 
 interface StageSectionProps {
   stage: Stage;
-  /** Where it is among the page's stages, from 1. */
   number: number;
 }
 
-/** A stage: its heading, kept in view while it is read, what it is for, an agent's word on it, then what it holds. */
 const StageSection: FC<StageSectionProps> = ({ stage, number }) => {
   const reading = useGuide();
   const [viewed, total] = useProgress(stageFiles(stage));
@@ -92,7 +86,6 @@ const Stat: FC<StatProps> = ({ label, children }) => (
   </div>
 );
 
-/** The top of a page: which project, what it is, how much changed, what to read before it, and its stages. */
 const PageHeader: FC = () => {
   const { review, guide, page, notes } = useGuide();
   const files = pageFiles(page);
@@ -146,7 +139,6 @@ const PageHeader: FC = () => {
   );
 };
 
-/** The foot of a page: on to the next project, or the end of the pull request. */
 const PageFooter: FC = () => {
   const { review, guide, page } = useGuide();
   const next = guide.pages[guide.pages.indexOf(page) + 1];

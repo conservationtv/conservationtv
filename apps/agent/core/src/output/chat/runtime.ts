@@ -34,14 +34,10 @@ export {
 } from './uses.ts';
 
 export interface ChatStatus {
-  /** Whether the connection to the channels' chat is open. */
   connected: boolean;
   channels: number;
-  /** How many commands are listened for: the standard ones and the organisation's own. */
   commands: number;
-  /** How many uses of a command were told to the studio API since the agent started. */
   triggered: number;
-  /** ISO 8601: when a command was last used. */
   lastTriggeredAt: string | null;
 }
 
@@ -52,20 +48,17 @@ export interface ChatRuntimeOptions {
   studio?: ChatStudio;
 }
 
-/** The studio API's chat use calls, on the agent's client. */
 function agentStudio(): ChatStudio {
   const client = useStudio();
   return studioOf(client);
 }
 
-/** Listens to the spec's channels for the spec's commands, and tells the studio API when one is used. */
 export class ChatRuntime {
   readonly status$: BehaviorSubject<ChatStatus>;
   private readonly time: Time;
   private readonly twitch: TwitchChat;
   private readonly uses: UsesStore;
   private readonly alarms: Alarms;
-  /** Calls off everything in flight, when the runtime is disposed of. */
   private readonly ends = new AbortController();
 
   constructor(courier: Courier, options: ChatRuntimeOptions = {}) {
@@ -121,7 +114,6 @@ export class ChatRuntime {
   private statusOf(): ChatStatus {
     const { context } = this.uses.getSnapshot();
     const { life, triggered, lastTriggeredAt } = context;
-    // Zeroes while there is no spec.
     const spec = life.status === 'listening' ? life.spec : undefined;
     const commands = spec === undefined ? 0 : spec.commands.length + spec.standard.length;
     return {
@@ -133,7 +125,6 @@ export class ChatRuntime {
     };
   }
 
-  /** Publish the status when it changed. */
   private derive(): void {
     const status = this.statusOf();
     const current = this.status$.getValue();

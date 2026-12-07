@@ -6,19 +6,12 @@ import { asOperationCall, type FoundCall } from './operations.ts';
 import type { Project } from './projects.ts';
 import { descendants, linesOf, stringOf, syntaxOf } from './syntax.ts';
 
-// A web app's screens stage: its route table (React Router's `routes.ts`: `route(path, module, children)`,
-// `index(module)`, `layout(module, children)`) read on both sides, so each URL whose route is new, gone, or drawn by a
-// module the pull request changed is listed with the layouts around it; and the API operations each screen asks for,
-// found by following what its module imports, name by name, to the queries that call them.
-
-/** A URL of the app and the module that draws it. */
 interface Routed {
   path: string;
   file: string;
   layouts: string[];
 }
 
-/** Where a route table's entries are resolved from, and the URL and layouts they are under. */
 interface Under {
   dir: string;
   path: string;
@@ -29,20 +22,17 @@ function resolve(dir: string, module: string): string {
   return new URL(module, `file:///${dir}/`).pathname.slice(1);
 }
 
-/** `index(module)`: the URL its entries are under, drawn by the module. */
 function indexEntry(call: CallExpression, under: Under): Routed[] {
   const module = stringOf(call.arguments[0]);
   return module ? [{ path: under.path || '/', file: resolve(under.dir, module), layouts: under.layouts }] : [];
 }
 
-/** `layout(module, children)`: no URL of its own, its children's entries with the module around them. */
 function layoutEntries(call: CallExpression, under: Under): Routed[] {
   const module = stringOf(call.arguments[0]);
   const layouts = module ? [...under.layouts, resolve(under.dir, module)] : under.layouts;
   return entriesOf(call.arguments[1], { ...under, layouts });
 }
 
-/** `route(path, module, children)`: its own URL, and around its children as their layout. */
 function routeEntries(call: CallExpression, under: Under): Routed[] {
   const [first, second, third] = call.arguments;
   const [segment, module] = [stringOf(first), stringOf(second)];
@@ -55,11 +45,9 @@ function routeEntries(call: CallExpression, under: Under): Routed[] {
   ];
 }
 
-/** The entries of a list of route calls, each with the entries under it. */
 function entriesOf(list: Node | undefined, under: Under): Routed[] {
   if (list?.type !== 'ArrayExpression') return [];
   return list.elements.flatMap((element): Routed[] => {
-    // Each element is a call of one of the route helpers, by name; anything else declares no entry.
     if (element?.type !== 'CallExpression' || element.callee.type !== 'Identifier') return [];
     const kind = element.callee.name;
     if (kind === 'index') return indexEntry(element, under);
@@ -68,7 +56,6 @@ function entriesOf(list: Node | undefined, under: Under): Routed[] {
   });
 }
 
-/** Every route a table declares; none when there is no table, or it doesn't parse. */
 function routesIn(key: string, file: string, text: string | null): Routed[] {
   const tree = text === null ? null : syntaxOf(key, file, text);
   if (!tree) return [];
@@ -83,19 +70,16 @@ function routesIn(key: string, file: string, text: string | null): Routed[] {
   return [];
 }
 
-/** The names a declaration gives: each plain binding of a `const`, or its own. */
 function namesOf(node: Node): string[] {
   const ids =
     node.type === 'VariableDeclaration' ? node.declarations.map(each => each.id) : ['id' in node ? node.id : null];
   return ids.flatMap(id => (id?.type === 'Identifier' ? [id.name] : []));
 }
 
-/** The top-level declarations of a file, exported or not, by name. */
 function declarations(tree: Node): Map<string, Lines> {
   const found = new Map<string, Lines>();
   if (tree.type !== 'Program') return found;
   for (const statement of tree.body) {
-    // What the statement declares: itself, or what it exports.
     const exported = statement.type === 'ExportNamedDeclaration' || statement.type === 'ExportDefaultDeclaration';
     const node = exported ? statement.declaration : statement;
     if (!node) continue;
@@ -104,11 +88,9 @@ function declarations(tree: Node): Map<string, Lines> {
   return found;
 }
 
-/** What a file imports from its own project, by the name each import has in the file: the module, and the name there. */
 function imports(tree: Node, file: string, project: Project): Map<string, [string, string]> {
   const found = new Map<string, [string, string]>();
   for (const node of tree.type === 'Program' ? tree.body : []) {
-    // Named imports of the project's own modules: by its `@/` alias for `src/`, or relative to the file.
     if (node.type !== 'ImportDeclaration') continue;
     const source = node.source.value;
     const target = source.startsWith('@/')
@@ -126,7 +108,6 @@ function imports(tree: Node, file: string, project: Project): Map<string, [strin
   return found;
 }
 
-/** How far imports are followed from a screen: its module, what that renders, and the queries behind those. */
 const MAX_DEPTH = 4;
 
 interface Context {
@@ -143,11 +124,9 @@ function moduleFile(checkout: Checkout, target: string): string | null {
   );
 }
 
-/** The modules some lines of a file name of what it imports, each with the names those lines want of it. */
 function followedFrom(context: Context, tree: Node, file: string, body: string): Map<string, string[]> {
   const followed = new Map<string, string[]>();
   for (const [local, [target, original]] of imports(tree, file, context.project)) {
-    // Only what these declarations name is followed, each import to the declaration it names.
     if (!new RegExp(`\\b${local}\\b`).test(body)) continue;
     const module = moduleFile(context.checkout, target);
     if (module) followed.set(module, [...(followed.get(module) ?? []), original]);
@@ -155,10 +134,6 @@ function followedFrom(context: Context, tree: Node, file: string, body: string):
   return followed;
 }
 
-/**
- * The calls reachable from some declarations of a file (all of it, when `names` is null): those within them, and
- * those reachable from whatever they name of what the file imports.
- */
 function reach(
   context: Context,
   file: string,
@@ -183,14 +158,12 @@ function reach(
   return [...own, ...beyond];
 }
 
-/** The operations a screen's module reaches, each once, changed ones first. */
 function callsOf(context: Context, file: string): OperationCall[] {
   const found = reach(context, file, null, new Set(), 0).map(asOperationCall);
   const unique = [...new Map(found.map(call => [`${call.page} ${call.operation}`, call])).values()];
   return unique.toSorted((a, b) => Number(b.changed) - Number(a.changed) || a.operation.localeCompare(b.operation));
 }
 
-/** The screens of a web app the pull request touches: a new or removed route, or one whose module changed. */
 export function screenGuides(context: Context): ScreenGuide[] {
   const { checkout, project } = context;
   const table = `${project.dir}/src/routes.ts`;

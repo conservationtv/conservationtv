@@ -46,47 +46,32 @@ import { soundFrom, soundSources, type BroadcastCard, type BroadcastState, type 
 // between them, so it holds no state and starts nothing (the lint rules for `*.show.tsx` refuse hooks and timers); the
 // clock keeps time in its own page.
 
-/** The broadcast's frame, and each stream's. */
 const CANVAS = { width: 1920, height: 1080 };
 
-/** One unit of the layouts' grid: 320 by 180, the canvas's shape a sixth the size. */
 const UNIT = { width: CANVAS.width / GRID_UNITS, height: CANVAS.height / GRID_UNITS };
 
 const FILL = { position: 'absolute', width: '100%', height: '100%' } as const;
 
-/** The font the broadcast's text is set in: an asset of the show's bundle. */
 const FONT = 'fonts/Nunito.woff2';
 
-/** The zone the clock reads, Central Time. */
 const CLOCK_TIME_ZONE = 'America/Chicago';
 
-/** The clock's source, declared once for the show and placed by both scenes' overlay. */
 const CLOCK_SOURCE = 'clock';
 
-/**
- * Where the clock's page sits: over the whole canvas. The clock is one source both scenes place, and vignette lays a
- * shared source out at the canvas's size, so a smaller layer would squash its page; the page puts the time in its own
- * top right corner (clock.frame.tsx).
- */
 const CLOCK_PLACEMENT = { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' } as const;
 
-/** A label's height, type size, outline width and inset in a 2×2 slot; other slots scale them (`scaleOf`). */
 const LABEL_HEIGHT = 48;
 const LABEL_FONT_SIZE = 26;
 const LABEL_OUTLINE = 2;
 const LABEL_INSET = 16;
 
-/** A card's type size in a 2×2 slot. */
 const CARD_FONT_SIZE = 32;
 
-/** The scenes: the grid, and a takeover. */
 const MAIN = 'main';
 const TAKEOVER = 'takeover';
 
-/** What a card is: a stream's health (`BroadcastCard`), or an empty slot. */
 type CardKind = BroadcastCard | 'empty';
 
-/** Each card's colour, and what it says, if anything. */
 const CARDS = {
   loading: { color: '#101010', text: 'Loading' },
   offline: { color: '#1a1a1a', text: 'Offline' },
@@ -98,16 +83,10 @@ interface CardLook {
   text: string | undefined;
 }
 
-/**
- * What a slot's boundary does when its stream is swapped for one not drawn yet: keeps the old picture until the new
- * one draws, unless the new one is judged offline. A hold has no timeout of its own, so this is what ends one for a
- * stream that will not draw: its verdict recomposes the show without the hold, and the old picture, and its sound, go.
- */
 function holdOf(stream: BroadcastStream): PendingProps['hold'] {
   return stream.card === 'offline' ? 'none' : 'previous';
 }
 
-/** Where a slot sits on the canvas. */
 function placement([column, row, width, height]: SlotRect) {
   return {
     position: 'absolute',
@@ -118,19 +97,16 @@ function placement([column, row, width, height]: SlotRect) {
   } as const;
 }
 
-/** How much a slot scales its label and card text by: 1 for a 2×2 slot, by its shorter side. */
 function scaleOf([, , width, height]: SlotRect): number {
   return Math.min(width, height) / 2;
 }
 
-/** The whole canvas, as a slot: what a takeover fills. */
 const WHOLE: SlotRect = [0, 0, GRID_UNITS, GRID_UNITS];
 
 export interface BroadcastProps {
   state: BroadcastState;
 }
 
-/** The broadcast: the grid and the takeover, on whichever the takeover says, each under the overlay. */
 export const Broadcast: FC<BroadcastProps> = ({ state }) => {
   const live = state.takeover?.live ?? false;
   const grid = live ? [] : state.cameras;
@@ -160,7 +136,6 @@ export const Broadcast: FC<BroadcastProps> = ({ state }) => {
   );
 };
 
-/** A stream that can be heard, as vignette mixes it: its own channel, muted while the whole show is. */
 function heardChannel(state: BroadcastState, streamId: string): AudioChannelInput {
   const channel = state.audio[streamId];
   if (channel === undefined) return { muted: state.mix.muted };
@@ -168,20 +143,16 @@ function heardChannel(state: BroadcastState, streamId: string): AudioChannelInpu
   return { volumeDb, muted: channel.muted || state.mix.muted, syncOffsetMs };
 }
 
-/** The channel a stream placed with its picture is heard through: none when its sound comes from another stream. */
 function pictureChannel(state: BroadcastState, streamId: string): AudioChannelInput | false {
   return soundFrom(state.audio, streamId) === undefined ? heardChannel(state, streamId) : false;
 }
 
 interface SoundsProps {
   state: BroadcastState;
-  /** The streams the scene places with their pictures. */
   pictured: readonly BroadcastStream[];
-  /** What the scene's sound sources' IDs begin with, so no two scenes share one. */
   prefix: string;
 }
 
-/** The streams a scene places for their sound alone (`soundSources`): each taking no space, heard as its own. */
 const Sounds: FC<SoundsProps> = ({ state, pictured, prefix }) => {
   const [first] = pictured;
   if (first === undefined) return null;
@@ -211,7 +182,6 @@ interface GridProps {
   state: BroadcastState;
 }
 
-/** The layout's positions in order, each a camera, or the empty card past the last camera. */
 const Grid: FC<GridProps> = ({ state }) => {
   const rects = layoutOf(state.slots);
   return rects.map((rect, index) => {
@@ -227,16 +197,9 @@ interface CameraSlotProps {
   state: BroadcastState;
   camera: BroadcastStream;
   rect: SlotRect;
-  /** The slot's position, from 1. */
   position: number;
 }
 
-/**
- * One camera in its slot: its card, its video over it, and its name across its top. The slot's layers are named for
- * its position, so the video's boundary is the same one when the slot's stream is swapped (`holdOf`). The video's layer
- * and source are named for its stream, so a stream that moves to another slot keeps playing where it moved, at its new
- * size, rather than its player being replaced. The video is cropped to fill the slot, centred.
- */
 const CameraSlot: FC<CameraSlotProps> = ({ state, camera, rect, position }) => {
   const slot = `slot-${String(position)}`;
   const id = `camera-${camera.streamId}`;
@@ -266,7 +229,6 @@ interface EmptySlotProps {
   position: number;
 }
 
-/** A position with no camera: the empty card. */
 const EmptySlot: FC<EmptySlotProps> = ({ rect, position }) => {
   return (
     <Layer id={`empty-${String(position)}`} style={placement(rect)}>
@@ -280,11 +242,6 @@ interface TakeoverProps {
   stream: BroadcastStream;
 }
 
-/**
- * The takeover's stream, fitted whole over its card; a source of its own, apart from the grid's. Its slot is one layer
- * whichever stream it is, so a takeover switched to another stream holds the old picture until the new one draws, as a
- * grid slot does (`holdOf`).
- */
 const Takeover: FC<TakeoverProps> = ({ state, stream }) => {
   const id = `takeover-${stream.streamId}`;
   return (
@@ -312,7 +269,6 @@ interface CardProps {
   scale: number;
 }
 
-/** A card filling its slot: its colour, and what it says centred over it. */
 const Card: FC<CardProps> = ({ id, kind, scale }) => {
   const look = CARDS[kind];
   return (
@@ -348,7 +304,6 @@ interface LabelProps {
   scale: number;
 }
 
-/** A name centred across the top of its slot, white with a black outline, sized for the slot. */
 const Label: FC<LabelProps> = ({ id, text, scale }) => {
   const inset = LABEL_INSET * scale;
   return (
@@ -372,7 +327,6 @@ const Label: FC<LabelProps> = ({ id, text, scale }) => {
   );
 };
 
-/** The show's own layers, over either scene: the clock. */
 const Overlay: FC = () => {
   return (
     <Layer id="clock" style={CLOCK_PLACEMENT}>

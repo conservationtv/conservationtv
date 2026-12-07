@@ -24,11 +24,9 @@ import { useUpdateCamera } from '@/queries/cameras';
 
 export interface CameraAliasesDialogProps {
   camera: Camera;
-  /** What the camera is called: chat matches it too. */
   name: string;
 }
 
-/** The aliases typed so far, as they would be kept: the same split the form's schema makes, without its checks. */
 function typedAliases(list: string): string[] {
   return list
     .split(/[,\n]+/u)

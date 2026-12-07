@@ -12,14 +12,10 @@ import { unreachingOutputsOf } from '@/components/shows/unreachable';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { showQueryOptions, useUpdateShowControls, type LineupStream } from '@/queries/shows';
 
-// A show's layout, as its controls operate it: how many slots it has, and what is in each. Both are drawn from the
-// layout table in packages/shows, which the broadcast is composed from.
-
 export interface ShowLayoutProps {
   showId: string;
 }
 
-/** Chooses the show's layout, from none to six slots, each drawn as it is laid out, under a "Layout" label. Any member. */
 export const ShowLayoutPicker: FC<ShowLayoutProps> = ({ showId }) => {
   return (
     <div className="flex items-center justify-between gap-2">
@@ -31,7 +27,6 @@ export const ShowLayoutPicker: FC<ShowLayoutProps> = ({ showId }) => {
   );
 };
 
-/** The layout's dropdown alone, named to assistive technology, for where there's no room for a label. Any member. */
 export const ShowLayoutSelect: FC<ShowLayoutProps> = ({ showId }) => {
   const organisationId = useOrganisationId();
   const update = useUpdateShowControls(organisationId, showId);
@@ -67,14 +62,9 @@ export const ShowLayoutSelect: FC<ShowLayoutProps> = ({ showId }) => {
 };
 
 interface LayoutThumbnailProps {
-  /** The layout's positions, from the layout table. */
   rects: readonly SlotRect[];
 }
 
-/**
- * A layout drawn small, for choosing it: its positions as cells, tinted for the one chosen (under a `group/layout`
- * item); an empty frame, dashed, for none.
- */
 const LayoutThumbnail: FC<LayoutThumbnailProps> = ({ rects }) => {
   if (rects.length === 0) {
     return <span aria-hidden className="aspect-video w-12 shrink-0 rounded-[3px] border border-dashed border-border" />;
@@ -92,7 +82,6 @@ const LayoutThumbnail: FC<LayoutThumbnailProps> = ({ rects }) => {
   );
 };
 
-/** What a layout is called, by its slot count: "6 cam", or "No cameras" for none. */
 function layoutName(slots: number): string {
   return slots === 0 ? 'No cameras' : `${String(slots)} cam`;
 }
@@ -159,20 +148,12 @@ export const ShowLayoutMap: FC<ShowLayoutMapProps> = ({ showId, label = codeOrNa
 
 interface MapSlotProps extends LayoutCellProps {
   lineupDrag: LineupDrag;
-  /** Its position in the lineup, from 1. */
   position: number;
-  /** The stream in it, or none for an empty slot. */
   stream: LineupStream | undefined;
-  /** What it says. */
   label: string;
-  /** The outputs following the show that cannot reach its stream, by name: the lineup below says why. */
   unreaching: string[];
 }
 
-/**
- * One slot of the map: its stream's code (or name), or empty, marked when an output cannot reach it. A handle
- * (useLineupSlot), styled by its marks and `data-empty`.
- */
 const MapSlot: FC<MapSlotProps> = ({ lineupDrag, position, stream, label, unreaching, className, ...props }) => {
   const handle = useLineupSlot(lineupDrag, stream);
   return (

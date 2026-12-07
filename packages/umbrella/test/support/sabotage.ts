@@ -3,7 +3,6 @@ import { roleAssignments } from '../../src/index.js';
 import type { Harness } from './harness.js';
 import { VAULT } from './schema.js';
 
-/** A deliberate fault in the database: weakened policies, dropped protections, or corrupt authorization data. */
 export interface Sabotage {
   readonly name: string;
   apply(h: Harness): Promise<void>;
@@ -57,7 +56,6 @@ export const expiryCleared = statement(
   `update authz_role_assignments set expires_at = null;`
 );
 
-/** A grant written straight into the assignments table, bypassing the administration API. */
 function strayGrant(name: string, role: string, scopeName: string, scopeId: string): Sabotage {
   return {
     name,

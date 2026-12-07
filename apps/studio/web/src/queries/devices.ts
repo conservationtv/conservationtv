@@ -3,11 +3,6 @@ import type { DeviceUpdateParams } from '@conservationtv/studio-sdk';
 
 import { api } from '@/lib/api';
 
-// An organisation's devices, of every kind: agents, cameras and members' browsers each have one, which is their
-// identity (apps/studio/api/src/routes/devices.ts). Agents and cameras are made and removed as what they are
-// (src/queries/agents.ts, src/queries/cameras.ts); here a device is read, renamed and moved between networks.
-
-/** The organisation's devices, of every kind. */
 export const deviceListQueryOptions = (organisationId: string) =>
   queryOptions({
     queryKey: ['devices', organisationId, 'list'] as const,
@@ -18,7 +13,6 @@ export const deviceListQueryOptions = (organisationId: string) =>
     }
   });
 
-/** Where a device last said it can be reached on its own network, as it found on its interfaces. */
 export const deviceAddressListQueryOptions = (organisationId: string, deviceId: string) =>
   queryOptions({
     queryKey: ['devices', organisationId, 'addresses', deviceId] as const,

@@ -10,11 +10,6 @@ import { type Check, windowOf } from './evaluator.ts';
 import { type Evidence, FINDINGS_LOCALE, type Finding, type Health } from './health.ts';
 import type { Reading } from './metrics.ts';
 
-// Checks evaluators are made of (src/health/evaluators.ts): each reads one metric over a window and judges it against
-// thresholds. A metric can have several series about one subject, told apart by their dimensions; a check judges the
-// worst of them and cites it. A metric with no points in the window can't be judged: the finding is `unknown`,
-// which never outweighs a judgement.
-
 /** Which of a summary's values a check judges. */
 export type Statistic = keyof Omit<MetricSummary, 'count'>;
 
@@ -49,12 +44,7 @@ export function share(metric: MetricDefinition, options: ShareOptions): Check<un
 }
 
 export interface ThresholdOptions {
-  /** Seconds back to judge. */
   over: number;
-  /**
-   * Judge all of `over` even while the subject is recovering: for what should hold it down until it has left the
-   * window, such as a reconnection.
-   */
   whole?: boolean;
   /** Which of the window's values to judge: its mean by default. */
   of?: Statistic;
@@ -66,7 +56,6 @@ export interface CeilingOptions extends ThresholdOptions {
   unhealthyAbove?: number;
 }
 
-/** A metric that should stay low, such as dropped frames: judged by the series that went highest. */
 export function ceiling(metric: MetricDefinition, options: CeilingOptions): Check<unknown> {
   const { of = 'avg', degradedAbove, unhealthyAbove, dimensions } = options;
   return async input => {
@@ -90,7 +79,6 @@ export interface FloorOptions extends ThresholdOptions {
   unhealthyBelow?: number;
 }
 
-/** A metric that should stay high, such as a bitrate: judged by the series that went lowest. */
 export function floor(metric: MetricDefinition, options: FloorOptions): Check<unknown> {
   const { of = 'avg', degradedBelow, unhealthyBelow, dimensions } = options;
   return async input => {
@@ -109,7 +97,6 @@ export function floor(metric: MetricDefinition, options: FloorOptions): Check<un
   };
 }
 
-/** A finding of nothing to judge `metric` by in the window. */
 export function nothingIn(metric: MetricDefinition, over: number): Finding {
   return {
     check: metric.name,
@@ -135,21 +122,18 @@ export function evidenceOf({ seriesId, dimensions }: Reading, value: number): Ev
   return { seriesId, dimensions, value };
 }
 
-// The worse threshold first: below both is unhealthy, below only the milder degraded, and either may be unset.
 function below(value: number, unhealthyBelow: number | undefined, degradedBelow: number | undefined): Health {
   if (unhealthyBelow !== undefined && value < unhealthyBelow) return 'unhealthy';
   if (degradedBelow !== undefined && value < degradedBelow) return 'degraded';
   return 'healthy';
 }
 
-// The worse threshold first: above both is unhealthy, above only the milder degraded, and either may be unset.
 function above(value: number, unhealthyAbove: number | undefined, degradedAbove: number | undefined): Health {
   if (unhealthyAbove !== undefined && value > unhealthyAbove) return 'unhealthy';
   if (degradedAbove !== undefined && value > degradedAbove) return 'degraded';
   return 'healthy';
 }
 
-/** `Ingest bitrate 2.4 Mb/s (mean of the last 2 min)`. */
 function described(metric: MetricDefinition, of: Statistic, value: number, over: number) {
   const formatted = formatMetric(value, metric.unit, FINDINGS_LOCALE);
   return `${metric.label} ${formatted} (${STATISTIC_WORDS[of]} of the last ${period(over)})`;

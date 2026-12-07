@@ -17,16 +17,13 @@ import { shellQuote, writeFileScript } from '../shell';
 
 /** The base ruleset: Ubuntu's `nftables.service` loads this path. */
 export const HOST_FIREWALL_PATH = '/etc/nftables.conf';
-/** Where each deployment's rules are written, one file each. */
 export const HOST_FIREWALL_DIR = '/etc/fleet/firewall.d';
 
-/** Loads the base ruleset and every deployment's rules. */
 export const LOAD_HOST_FIREWALL = `nft -f ${HOST_FIREWALL_PATH}`;
 
 const ALL_IPV4 = '0.0.0.0/0';
 const ALL_IPV6 = '::/0';
 
-/** What a rule matches besides its source: `tcp dport 443`, or the ICMP of the address family it is for. */
 function matchOf(rule: FirewallRule, family: 'ip' | 'ip6' | undefined): string {
   if (rule.protocol !== 'icmp') {
     const port = portText(rule);
@@ -53,7 +50,6 @@ export function hostFirewallStatements(rule: FirewallRule): string[] {
   return statements;
 }
 
-/** The base ruleset: default-deny for what arrives, with the fleet's SSH port open to its allowed sources. */
 export function renderHostFirewall(ssh: SshAccess): string {
   const sshRules = hostFirewallStatements({ protocol: 'tcp', port: ssh.port, sourceCidrs: ssh.allowedCidrs });
   return `#!/usr/sbin/nft -f
@@ -78,7 +74,6 @@ include "${HOST_FIREWALL_DIR}/*.nft"
 `;
 }
 
-/** A deployment's rules, as a file the base ruleset includes. */
 export function renderHostIngress(rules: readonly FirewallRule[]): string {
   const statements = rules.flatMap(hostFirewallStatements);
   return `${statements.map(statement => `add rule inet fleet input ${statement}`).join('\n')}\n`;
@@ -97,7 +92,6 @@ export function createHostIngress(
   const path = `${HOST_FIREWALL_DIR}/${sanitizeName(name)}.nft`;
   const content = renderHostIngress(rules);
   const write = ['set -eu', writeFileScript(path, content), LOAD_HOST_FIREWALL].join('\n');
-  // The base ruleset is gone with a machine that was reinstalled, and there is then nothing to reload.
   const remove = `rm -f ${shellQuote(path)}\nif [ -f ${HOST_FIREWALL_PATH} ]; then ${LOAD_HOST_FIREWALL}; fi`;
   return new remote.Command(
     name,
@@ -108,7 +102,6 @@ export function createHostIngress(
       delete: remove,
       triggers: [createHash('sha256').update(content).digest('hex'), firewall.installation]
     },
-    // Replacing in the default order would remove the file the replacement had just written.
     { parent, dependsOn: [firewall.ready], deleteBeforeReplace: true }
   );
 }

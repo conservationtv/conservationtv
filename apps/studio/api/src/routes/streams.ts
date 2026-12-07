@@ -182,7 +182,6 @@ export type RecorderKind = z.output<typeof RecorderKindSchema>;
 // (which may be built in) and its upstream chain, each write checks (src/services/streams.ts). The first versions of
 // the operations that spoke of renditions answer as if every exposure offered `default` alone (src/topology/renditions.ts).
 
-/** What `organisations.streams.connect` did that its audit entry is kept for: publishing, and making exposures doing so. */
 interface PublishOutcome {
   publishing: boolean;
   made: boolean;
@@ -192,10 +191,6 @@ const [withPublishOutcome, usePublishOutcome] = createStore<PublishOutcome>('pub
 
 const auditedConfiguration = audited('configuration');
 
-/**
- * `audited('configuration')` for `organisations.streams.connect` when it publishes, and then only for the change it
- * made (a pushed stream's exposures) or a refusal: a read, or a publish to a chain that stands, changes nothing.
- */
 const auditedPublish = createMiddleware(async (c, next) => {
   const outcome: PublishOutcome = { publishing: false, made: false };
   await withPublishOutcome(outcome, next);
@@ -258,7 +253,6 @@ export default new Hono()
       return c.json({ streams: rows }, 200);
     }
   )
-  // Before `/:streamId`, which would otherwise take `live` for a stream's ID.
   .get(
     '/live',
     describeRoute({
@@ -349,14 +343,12 @@ export default new Hono()
       const { id } = c.req.valid('param');
       const { gatewayIds, publisherDeviceId, ...stream } = c.req.valid('json');
       const ask = { sourceDeviceId: stream.sourceDeviceId, gatewayIds, publisherDeviceId };
-      // What it is made with is decided from the whole topology before anything is written: the write is the member's.
       const deliveries = gatewayIds.length === 0 ? [] : (await proposeFor(id, ask)).deliveries;
       const row = await transaction(() => createStreamDelivered(id, stream, deliveries));
       c.header('Cache-Control', 'no-store');
       return c.json(row, 201);
     }
   )
-  // Before `/:streamId`'s routes, which would otherwise take `personal` for a stream's ID.
   .put(
     '/personal/:device',
     describeRoute({
@@ -927,7 +919,6 @@ export default new Hono()
       const { rendition, action, protocol } = c.req.valid('json');
       const location = { organisationId: id, streamId, exposureId };
       const connection = await connectExposure(location, { action, protocols: [protocol] });
-      // After whatever refuses the connection otherwise, as when the exposure listed what it offered.
       checkOffered(rendition);
       c.header('Cache-Control', 'no-store');
       return c.json(withRenditions(withoutFallbacks(connection)), 200);
@@ -1030,7 +1021,6 @@ export default new Hono()
         const stream = await getStream(id, streamId);
         if (!stream) throw new ApiFailure('not_found');
         const recorder = await createRecorder(id, streamId, body);
-        // After the write, as when the exposure listed what it offered: refused, it is undone.
         checkOffered(rendition);
         return recorder;
       });
@@ -1118,7 +1108,6 @@ export default new Hono()
       const { rendition, ...body } = c.req.valid('json');
       const row = await transaction(async () => {
         const recorder = await updateRecorder(id, streamId, recorderId, body);
-        // After the write, as when the exposure listed what it offered: refused, it is undone.
         checkOffered(rendition);
         return recorder;
       });

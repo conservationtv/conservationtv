@@ -23,7 +23,6 @@ import { organisations } from './organisations.ts';
 import { observationAccess } from './report-access.ts';
 import { topologyActions, topologyRoles } from './topology-access.ts';
 
-/** `column in ('a', 'b')`, for a check constraint on a closed vocabulary. */
 const oneOf = (column: string, values: readonly string[]) =>
   sql.raw(`${column} in (${values.map(value => `'${value}'`).join(', ')})`);
 
@@ -53,7 +52,6 @@ export const chatCommands = withAccess(
       createdAt: timestamp('created_at').defaultNow().notNull()
     },
     t => [
-      // One command per word in an organisation.
       unique('chat_command_organisation_name').on(t.organisationId, t.name),
       check('chat_command_audience', oneOf('audience', CHAT_AUDIENCES)),
       check('chat_command_cooldown', sql`${t.cooldownSeconds} >= 0`)

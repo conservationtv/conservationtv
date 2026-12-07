@@ -4,9 +4,7 @@ import type { ServiceEndpoint } from '../core/contracts';
 
 /** What every relay directory lists about one relay, in rollout order. */
 export interface RelayDirectoryEntry {
-  /** Machine id. */
   id: string;
-  /** Machine display name. */
   region: string;
   providerRegion: string;
   priority: number;

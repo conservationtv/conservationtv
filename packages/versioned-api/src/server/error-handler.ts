@@ -22,15 +22,12 @@ export const handleNotFound = (c: Context) => apiError(c, 'not_found', 'Route no
 /** An API's own failures, rendered before the common ones. Return nothing to fall through. */
 export type ErrorRenderer = (error: Error, c: Context) => Response | undefined;
 
-/** The failures the handler renders itself, when the API's renderer falls through. */
 export type CommonFailureCode = 'not_found' | 'operation_version_mismatch' | 'invalid_request' | 'server_error';
 
 export interface ErrorHandlerOptions {
-  /** Told the code of each common failure as it is rendered; the API's renderer knows its own. */
   onRender?(code: CommonFailureCode): void;
 }
 
-/** A common failure's code, description, status and headers. */
 interface CommonFailure {
   code: CommonFailureCode;
   description: string;
@@ -38,7 +35,6 @@ interface CommonFailure {
   headers?: Record<string, string>;
 }
 
-/** Routing and version selection, then validation (Hono's 400s), and finally an opaque 500 logged with its cause. */
 function commonFailure(error: Error): CommonFailure {
   if (error instanceof NotFoundError) return { code: 'not_found', description: error.message, status: 404 };
   if (error instanceof OperationVersionMismatchError) {

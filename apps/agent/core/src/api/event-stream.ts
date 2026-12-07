@@ -6,14 +6,11 @@ import { type Observable, Subscription } from 'rxjs';
 // peer stops reading, or its connection closes), and that stops everything here: what is followed is followed only
 // while someone reads it.
 
-/** How often a quiet stream says it is still there. */
 const HEARTBEAT_MS = 15_000;
-/** How long a stream lasts before its reader is to ask again. */
 const LIFETIME_MS = 10 * 60_000;
 
 const encoder = new TextEncoder();
 
-/** One event of a stream: what it is called, and its data, on one line. */
 export interface ServerSentEvent {
   event: string;
   data: string;

@@ -158,7 +158,6 @@ const InputGatewaySchema = GatewayIdSchema.nullable().describe(
 );
 export type InputGateway = z.output<typeof InputGatewaySchema>;
 
-/** Every encoding field, each optional. */
 const EncodingFields = {
   width: WidthSchema.optional(),
   height: HeightSchema.optional(),
@@ -167,22 +166,13 @@ const EncodingFields = {
   keyframeSeconds: KeyframeSchema.optional()
 };
 
-/** Who drives an output and the show it follows, as a body may give them. */
 interface OutputDriving {
   control?: OutputControl;
   showId?: OutputShow;
 }
 
-/** Whether a body names no show under `external` control, which follows none. */
 const noShowWhenExternal = (body: OutputDriving) =>
   body.control !== 'external' || body.showId === undefined || body.showId === null;
-
-// An organisation's outputs (src/services/outputs.ts): each one OBS on one agent, with the forwards that send its
-// programme to channels, the previews that publish it to gateways to be read, and the recorders that record it, in the
-// principal's request session: members read them, administrators manage them. What is on screen is driven by the show
-// it follows (src/routes/shows.ts) or, under `external` control, by something outside the studio, which reads how to
-// reach OBS from `organisations.outputs.control.get`, as the agent reported it. An output's agent is granted
-// `channelBroadcaster` while it is one (`syncBroadcasters`), to read its channels' ingests.
 
 const PREVIEW_CONNECT_DESCRIPTION =
   "Where to read or publish the output's programme at the preview's gateway by one of its protocols, with the short-lived credential that admits the caller there, as `organisations.streams.exposures.connect` gives for an exposure: a MoQ relay, path and token, or a URL and a token. The programme is one encoding, so a preview carries that one picture. Ask again before `expiresAt`. Members read, signed in. The agent the output runs on publishes, signed as its device (an RFC 9421 HTTP Message Signature by its own identity, as for `reports.submit`).";
@@ -209,7 +199,6 @@ export default new Hono()
     async c => {
       const { id } = c.req.valid('param');
       const rows = await transaction(() => listOutputs(id));
-      // As they were before outputs had an input gateway.
       const listed = rows.map(withoutInputGateway);
       c.header('Cache-Control', 'no-store');
       return c.json({ outputs: listed }, 200);
@@ -933,7 +922,6 @@ export default new Hono()
         { organisationId: id, outputId, previewId },
         { action, protocols: [protocol] }
       );
-      // After whatever refuses the connection otherwise, as when a preview listed what it offered.
       checkOffered(rendition);
       c.header('Cache-Control', 'no-store');
       return c.json(withRenditions(withoutFallbacks(connection)), 200);

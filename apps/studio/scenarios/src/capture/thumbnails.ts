@@ -2,14 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Browser, Page } from 'playwright';
 
-// Thumbnails for the report's cards: the top of each screenshot (its first screen, not the whole of a page that may
-// run to thousands of pixels), small and as WebP, so a report of hundreds of shots opens without loading the full
-// images; those load only when a shot is opened. The browser the capture already runs encodes them, on a canvas, so
-// this needs no image library.
-
-/** How wide a thumbnail is: enough for a card on a high-density screen. */
 export const THUMBNAIL_WIDTH = 480;
-/** Height over width: a landscape screen's first view. */
 export const THUMBNAIL_ASPECT = 0.625;
 const QUALITY = 0.8;
 
@@ -21,7 +14,6 @@ export function thumbnailPath(file: string): string {
 export class Thumbnailer {
   private constructor(private readonly page: Page) {}
 
-  /** A tab to make thumbnails in, from a blank page so nothing else runs there. */
   static async open(browser: Browser): Promise<Thumbnailer> {
     const page = await browser.newPage();
     await page.setContent('<!doctype html><title>thumbnails</title>');

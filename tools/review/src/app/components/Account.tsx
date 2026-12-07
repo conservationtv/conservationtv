@@ -6,7 +6,6 @@ import { useState, type FC } from 'react';
 import { send, sessionQuery } from '../api.ts';
 import { signInHref, useSession } from '../session.ts';
 
-/** Who is signed in and a way out, or a way in; nothing when signing in is not set up. */
 export const Account: FC = () => {
   const session = useSession();
   const queryClient = useQueryClient();

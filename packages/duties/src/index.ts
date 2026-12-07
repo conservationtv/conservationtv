@@ -1,16 +1,6 @@
 import { rule } from '@conservationtv/rules';
 import { z } from 'zod';
 
-// An agent's duties, and what its gateway serves to do them.
-//
-// The plan (apps/studio/api/src/plan) says what each agent does for each delivery that is its business, in its own
-// words: it holds the delivery at the gateway it runs, or sends it to a gateway someone else runs, from a camera it
-// pulls, a publisher that pushes to it, or another delivery it already has. Nothing in a duty names what an agent runs.
-//
-// What an agent runs to do them is decided once, here (`ServeDutiesRule`): the places its gateway serves, and the
-// sendings that read them. The studio API uses it to say the released configurations, which name paths and
-// publishers; the agent uses it on the duties themselves. So the two cannot come to differ.
-
 export const DutySourceSchema = z
   .object({
     kind: z
@@ -21,7 +11,6 @@ export const DutySourceSchema = z
     id: z.string().nullable().describe("The camera's device ID, or the delivery it reads: null for a publisher.")
   })
   .meta({ id: 'PlanDutySource' });
-/** What an agent takes a signal from, to do its duty by a leg. */
 export type DutySource = z.output<typeof DutySourceSchema>;
 
 export const CarriedDutySchema = z.object({
@@ -51,7 +40,6 @@ export const ServedPlaceSchema = z.object({
     z.object({ kind: z.literal('push') }).describe("Pushed to by the stream's publisher.")
   ])
 });
-/** A place a gateway serves a delivery at, and what fills it. */
 export type ServedPlace = z.output<typeof ServedPlaceSchema>;
 
 export const SendingSchema = z.object({
@@ -60,17 +48,14 @@ export const SendingSchema = z.object({
   gatewayId: z.string().describe('The gateway it is sent to.'),
   reads: z.string().describe('The place on its own gateway the agent reads to send it.')
 });
-/** A delivery an agent sends to a gateway someone else runs, read from a place on its own. */
 export type Sending = z.output<typeof SendingSchema>;
 
 export const ServedDutiesSchema = z.object({
   places: z.array(ServedPlaceSchema),
   sendings: z.array(SendingSchema)
 });
-/** What a gateway serves, and what its agent sends on, to do its duties. */
 export type ServedDuties = z.output<typeof ServedDutiesSchema>;
 
-/** What fills the place a duty is served at. */
 function filledBy({ source }: CarriedDuty): ServedPlace['source'] {
   if (source.kind === 'camera') return { kind: 'camera', cameraId: source.id ?? '' };
   if (source.kind === 'delivery') return { kind: 'place', name: placeOf(source.id ?? '') };
@@ -85,11 +70,9 @@ export const ServeDutiesRule = rule({
   input: z.object({ duties: z.array(CarriedDutySchema) }),
   output: ServedDutiesSchema,
   run: ({ duties }) => {
-    // A place for what it holds, and for what it sends straight from its origin; a sending for all it does not hold.
     const places: ServedPlace[] = [];
     const sendings: Sending[] = [];
     for (const duty of duties) {
-      // A copy only sent on reads the place of what it copies, and has none of its own.
       const { deliveryId, streamId, gatewayId, source } = duty;
       const copied = source.kind === 'delivery';
       if (duty.does === 'hold' || !copied) {

@@ -29,9 +29,6 @@ export type AgentParams = z.output<typeof AgentParamsSchema>;
 const PrioritySchema = z.int().min(-1000).max(1000).describe('Standby preference; higher is preferred.');
 export type Priority = z.output<typeof PrioritySchema>;
 
-// An organisation's agents, in the principal's request session: members read them,
-// administrators manage them. An agent is a device that serves the network it is on (src/db/schemas/agents.ts): it is
-// created and removed with its device, and its device's name is edited under /devices, with the same ID.
 export default new Hono()
   .get(
     '/',
@@ -92,7 +89,6 @@ export default new Hono()
       const { id } = c.req.valid('param');
       const body = c.req.valid('json');
       const principal = useUser();
-      // Trusted, so the device's principal grant is made with it (src/services/devices.ts).
       const row = await trustedTransaction(async () => {
         await requireDevicePermission(id, principal.id, 'create');
         const device = await createDevice(id, { kind: 'agent', name: body.name, networkId: body.networkId });
@@ -188,7 +184,6 @@ export default new Hono()
     async c => {
       const { id, agentId } = c.req.valid('param');
       const principal = useUser();
-      // Trusted, so the device's principal grant is revoked with it (src/services/devices.ts).
       await trustedTransaction(async () => {
         await requireDevicePermission(id, principal.id, 'remove');
         await deleteAgent(id, agentId);

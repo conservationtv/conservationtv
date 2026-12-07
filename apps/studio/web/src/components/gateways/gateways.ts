@@ -5,25 +5,14 @@ import { z } from 'zod';
 import type { CloudflareMoqGatewayInput, GatewayInput, RelayGatewayInput } from '@/forms/schemas';
 import type { GatewayName } from '@/components/streams/local-read';
 
-// What the studio knows about gateways, in words: their kinds, the protocols a MediaMTX gateway serves, and the URL
-// overrides its settings keep (apps/studio/api/src/gateways/). What a protocol is called is the protocol vocabulary's
-// (`@conservationtv/protocols`).
-
 export { protocolLabelOf } from '@conservationtv/protocols';
 
-/** The built-in gateway every organisation has, by its slug: the only one readers reach over MoQ. */
 export const CONSERVATIONTV_GATEWAY = 'conservationtv';
 
-/**
- * A gateway as the organisation's list carries it, at the version the studio reads it by and as the topology carries
- * it: a built-in one, or one of its own.
- */
 export type ListedGateway = GatewayListV1Output['gateways'][number];
 
-/** The protocols a MediaMTX gateway is published to and read by, whose servers its settings may override. */
 const MEDIAMTX_PROTOCOLS = ['webrtc', 'rtsp', 'rtsps', 'rtmp', 'rtmps', 'hls'] as const satisfies readonly Protocol[];
 
-/** A protocol a MediaMTX gateway serves, and what it is called. */
 interface GatewayProtocol<P extends Protocol> {
   protocol: P;
   label: string;
@@ -54,7 +43,6 @@ export function isRelayGateway(gateway: ListedGateway): boolean {
   return gateway.kind === IRLRELAYS_KIND;
 }
 
-/** The kind of a Cloudflare MoQ relay: one in the organisation's own Cloudflare account, read over MoQ. */
 export const CLOUDFLARE_MOQ_KIND = 'cloudflare/moq';
 
 /** Why the API refuses a Cloudflare relay's tokens (`conflict`): one relay is one gateway. */
@@ -65,7 +53,6 @@ export function isCloudflareMoqGateway(gateway: ListedGateway): boolean {
   return gateway.kind === CLOUDFLARE_MOQ_KIND;
 }
 
-/** The kinds of gateway read over MoQ: conservation.tv's relays, and a Cloudflare MoQ relay. */
 const MOQ_KINDS: readonly string[] = ['moq-relay', CLOUDFLARE_MOQ_KIND];
 
 /** Whether the gateway is read over MoQ, so a delivery there is watched with the MoQ player. */
@@ -73,7 +60,6 @@ export function isReadByMoq(gateway: ListedGateway | undefined): boolean {
   return gateway !== undefined && MOQ_KINDS.includes(gateway.kind);
 }
 
-/** What a kind of gateway is called. */
 export function gatewayKindLabelOf(kind: string): string {
   if (kind === 'mediamtx') return 'MediaMTX';
   if (kind === 'moq-relay') return 'MoQ relay';
@@ -82,7 +68,6 @@ export function gatewayKindLabelOf(kind: string): string {
   return kind;
 }
 
-/** A MediaMTX gateway's settings, as far as the studio reads them: its URL overrides by protocol. */
 const MediamtxSettingsSchema = z
   .object({
     urls: z
@@ -135,7 +120,6 @@ export function gatewayInputOf(gateway: ListedGateway): GatewayInput {
   };
 }
 
-/** One of what a relay's dashboard gives, as its form asks for it. */
 interface RelayField {
   name: Exclude<keyof RelayGatewayInput, 'name' | 'protocol'>;
   label: string;
@@ -156,7 +140,6 @@ export const RELAY_FIELDS = [
   { name: 'stats', label: 'NOALBS stats URL', placeholder: 'https://…' }
 ] as const satisfies readonly RelayField[];
 
-/** The pairs a relay can be used by, as its form offers them. */
 export const RELAY_PROTOCOLS = [
   { protocol: 'srt', label: 'SRT (published by SRT or SRTLA)' },
   { protocol: 'rtmp', label: 'RTMP' }
@@ -175,11 +158,9 @@ export const EMPTY_RELAY: RelayGatewayInput = {
   stats: ''
 };
 
-/** What a relay's settings say: the pair it is used by. */
 const RelaySettingsSchema = z.object({ protocol: z.enum(['srt', 'rtmp']) });
 type RelaySettings = z.output<typeof RelaySettingsSchema>;
 
-/** The pair a relay is used by, as its settings say: SRT's for one registered before it said. */
 export function relayProtocolOf(gateway: ListedGateway): RelaySettings['protocol'] {
   const parsed = RelaySettingsSchema.safeParse(gateway.settings);
   return parsed.success ? parsed.data.protocol : 'srt';

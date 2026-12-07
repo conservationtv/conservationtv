@@ -30,7 +30,6 @@ function unescape(segment: string): string {
   return segment.replace(/~1/g, '/').replace(/~0/g, '~');
 }
 
-/** The component a `$ref` names, among the document's components of one kind. */
 function referenced<Component>(
   components: Record<string, Component> | undefined,
   kind: string,
@@ -43,13 +42,11 @@ function referenced<Component>(
   return found;
 }
 
-/** A parameter itself, where the spec only refers to it. */
 function parameterOf(document: SpecDocument, parameter: Parameter): Parameter {
   if (parameter.$ref === undefined) return parameter;
   return referenced(document.components?.parameters, 'parameters', parameter.$ref);
 }
 
-/** The header, path and query parameters, the operation's own replacing its path's of the same name and place. */
 function parameterMembers(document: SpecDocument, item: PathItem, operation: SpecOperation): Member[] {
   const parameters = new Map<string, Member>();
   for (const listed of [...(item.parameters ?? []), ...(operation.parameters ?? [])]) {
@@ -76,13 +73,11 @@ function bodySchema(document: SpecDocument, id: string, listed: RequestBody | un
   return json[1].schema ?? {};
 }
 
-/** Whether a body is an inline object, whose properties are the call's parameters rather than the body whole. */
 function flattens(schema: BodySchema): boolean {
   const combined = schema.allOf ?? schema.anyOf ?? schema.oneOf;
   return schema.type === 'object' && schema.properties !== undefined && !combined && !schema.nullable;
 }
 
-/** An inline object body's properties; any other body whole, under its schema's name or `body`. */
 function bodyMembers(schema: BodySchema): Member[] {
   if (flattens(schema)) return Object.keys(schema.properties ?? {}).map(key => ({ location: 'body', key }));
   const name = schema.$ref?.split('/').pop();
@@ -90,7 +85,6 @@ function bodyMembers(schema: BodySchema): Member[] {
   return [{ location: 'body', key, whole: true }];
 }
 
-/** A member's name in a call: its own, or told apart by its place (`path_id`) when another member shares it. */
 function nameOf(member: Member, members: Member[]): string {
   const shared = members.filter(other => other.key === member.key).length > 1;
   // A whole body without a schema name is always `body`, as Hey API has it.
@@ -98,7 +92,6 @@ function nameOf(member: Member, members: Member[]): string {
   return shared && !anonymous ? `${member.location}_${member.key}` : member.key;
 }
 
-/** A member as a field: the whole body, or a place in the request and the name it has there when a call's differs. */
 function fieldOf(member: Member, key: string): OperationField {
   if (member.whole) return { key, map: 'body' };
   const place = member.location === 'header' ? 'headers' : member.location;
@@ -110,7 +103,6 @@ export function named(members: Member[]): OperationField[] {
   return members.map(member => fieldOf(member, nameOf(member, members)));
 }
 
-/** The fields of an operation: a call's flat parameters, placed in the request. */
 export function operationFields(
   document: SpecDocument,
   item: PathItem,

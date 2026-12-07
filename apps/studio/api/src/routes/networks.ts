@@ -33,8 +33,6 @@ export type OrganisationParams = z.output<typeof OrganisationParamsSchema>;
 const NetworkParamsSchema = OrganisationParamsSchema.extend({ networkId: z.uuid().describe('The network.') });
 export type NetworkParams = z.output<typeof NetworkParamsSchema>;
 
-// An organisation's managed networks, in the principal's request session: members read them, administrators manage
-// them. Agents are under /organisations/{id}/agents.
 export default new Hono()
   .get(
     '/',
@@ -214,7 +212,6 @@ export default new Hono()
       const row = await transaction(async () => {
         const network = await getNetwork(id, networkId);
         if (!network) throw new ApiFailure('not_found');
-        // Stand the current agent down first: the network has one active agent at most.
         await standDownActiveAgent(id, networkId);
         if (agentId !== null) await activateAgent(id, networkId, agentId);
         const changed = await getNetwork(id, networkId);

@@ -34,10 +34,8 @@ export interface MoqRelayDirectoryEntry extends RelayDirectoryEntry {
   publicHealthUrl: string;
 }
 
-/** MoQ relays with an explicit peer topology, deployed as one Compose workload. */
 export class MoqRelayCluster extends pulumi.ComponentResource {
   public readonly directory: pulumi.Output<MoqRelayDirectoryEntry[]>;
-  /** In rollout order. */
   public readonly clusterNodeUrls: string[];
   public readonly clusterPeersByNodeUrl: Record<string, string[]>;
   public readonly summary: pulumi.Output<DeploymentSummary[]>;
@@ -90,14 +88,12 @@ export class MoqRelayCluster extends pulumi.ComponentResource {
   }
 }
 
-// Peers must be other members of this cluster, each listed once, so every dialled URL is a relay we deploy.
 function readRelayHostnames(relays: readonly MoqRelay[]): Map<Machine, string> {
   const hostnames = new Map<Machine, string>();
   for (const { machine, hostname } of relays) {
     hostnames.set(machine, readHostname(hostname, `MoQ relay "${machine.id}" hostname`));
   }
   for (const { machine, peers = [] } of relays) {
-    // Each peer must be another relay in this cluster, listed once.
     for (const peer of peers) {
       if (peer === machine) throw new Error(`MoQ relay "${machine.id}" lists itself as a peer.`);
       if (!hostnames.has(peer)) throw new Error(`MoQ relay "${machine.id}" peer "${peer.id}" is not in this cluster.`);

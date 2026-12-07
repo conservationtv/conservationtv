@@ -9,9 +9,6 @@ import { deploysQuery } from '../api.ts';
 import { formatCount } from '../format.ts';
 import { CheckMark, RelativeTime } from './common.tsx';
 
-// Where a merged pull request went: each environment's first deploy that carried it, and how each traced service did
-// in the hour before it finished and the hour after, from Grafana Cloud.
-
 const deployStates = new Map<string, CheckState>([
   ['success', 'success'],
   ['failure', 'failure'],
@@ -31,7 +28,6 @@ interface ChangeProps {
   label: string;
   before: string;
   after: string;
-  /** The after is worse: more failures, or slower. */
   worse: boolean;
 }
 
@@ -47,10 +43,8 @@ interface HealthProps {
   health: ServiceHealth;
 }
 
-/** A service an hour either side of the deploy: requests, 5xx, exceptions and p95, and what it newly threw. */
 const Health: FC<HealthProps> = ({ health }) => {
   const { before, after } = health;
-  // An hour after can be shorter than one before, while it is still under way: failures compare as shares.
   const share = (count: number, window: Window) => (window.requests ? count / window.requests : 0);
   return (
     <div className="flex flex-col gap-1 rounded-md border border-border p-2 text-xs">
@@ -106,7 +100,6 @@ interface DeployRowProps {
   deploy: Deploy;
 }
 
-/** A deploy: its state, environment, workflow and commit, then each traced service's hour either side. */
 const DeployRow: FC<DeployRowProps> = ({ deploy }) => (
   <li className="flex flex-col gap-1.5">
     <p className="flex flex-wrap items-center gap-1.5">
@@ -134,8 +127,6 @@ interface DeploysCardProps {
   review: Review;
 }
 
-/** Nothing until the pull request is merged; then where it went, as each deploy carrying it is found. */
-// Unmerged, nothing; then loading, failing, nowhere yet, or each deploy found.
 export const DeploysCard: FC<DeploysCardProps> = ({ review }) => {
   const merged = review.pull.state === 'merged';
   const { data, error, isPending } = useQuery({ ...deploysQuery(review.pull.number), enabled: merged });

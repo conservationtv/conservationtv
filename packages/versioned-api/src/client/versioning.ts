@@ -9,11 +9,6 @@ import {
 } from './transport.js';
 import { asError } from './errors.js';
 
-// The runtime behind the generated Client. A versioned operation exposes every version this client was
-// generated with (`v1`, `v2`, ...) and the version negotiated with the server (`version`). The server can serve multiple versions
-// of each; `handshake` reads which from the operation manifest it publishes. A versionless operation, one the spec gives
-// no version, is the plain call: no handshake, no header, and no compatibility guarantees.
-
 export const OPERATION_VERSION_HEADER = 'Operation-Version';
 
 /** Where the API publishes its operation manifest: every version it serves of each versioned operation. */
@@ -57,7 +52,6 @@ export type { ClientConfig, HttpRuntime } from './transport.js';
 
 type VersionKey = `v${number}`;
 
-/** An operation's versions, each described from the contract that defines it. */
 export type OperationVersions = Partial<Record<VersionKey, Operation>>;
 
 type VersionNumber<Key> = Key extends `v${infer N extends number}` ? N : never;
@@ -67,7 +61,6 @@ export interface VersionTag<Version extends number> {
   readonly version: Version;
 }
 
-/** One version of an operation: its call, tagged with its version. */
 export type VersionedCall<Method, Version extends number> = Method & VersionTag<Version>;
 
 type CallFor<Versions, Key> =
@@ -150,7 +143,6 @@ export abstract class ClientCore extends ClientTransport {
    * Versionless operations don't need it.
    */
   handshake(): Promise<void> {
-    // Concurrent calls that hit a version mismatch share one handshake.
     if (this.pendingHandshake == null) {
       this.pendingHandshake = this.readManifest()
         .catch(error => {
@@ -163,7 +155,6 @@ export abstract class ClientCore extends ClientTransport {
     return this.pendingHandshake;
   }
 
-  /** Registers a versioned operation's versions. The generated Client calls this once per operation. */
   protected versioned<const Id extends string, const Versions extends OperationVersions>(
     operationId: Id,
     versions: Versions
@@ -248,14 +239,12 @@ export abstract class ClientCore extends ClientTransport {
     return Object.assign(call, { version });
   }
 
-  /** Refresh after a protocol rejection; retry only the same requested version, once. */
   private async invoke(
     operationId: string,
     version: number,
     described: OperationDescriptor,
     args: unknown[]
   ): Promise<OperationOutcome> {
-    // Until one succeeds, every call handshakes, joining one in flight; its HandshakeError becomes this call's result.
     if (!this.negotiated) await this.handshake();
     const negotiated = this.versionOf(operationId);
     if (!this.available.get(operationId)?.includes(version))
@@ -271,20 +260,17 @@ export abstract class ClientCore extends ClientTransport {
   }
 }
 
-/** Where a negotiation read from, and the entity tag it was served with. */
 interface Validator {
   url: string;
   etag: string;
 }
 
-/** A manifest as fetched, with where it came from and the response that carried it. */
 interface Fetched {
   url: string;
   manifest: OperationManifest;
   response: Response | undefined;
 }
 
-/** A successful response's body, validated, or HandshakeError naming the request that failed. */
 function parse<Output>(url: string, result: RawResult, schema: z.ZodType<Output>): Output {
   const parsed = schema.safeParse(result.data);
   if (parsed.success) return parsed.data;
@@ -292,12 +278,10 @@ function parse<Output>(url: string, result: RawResult, schema: z.ZodType<Output>
   throw new HandshakeError(`GET ${url} failed (${status})`, { cause: result.error ?? parsed.error });
 }
 
-/** LEGACY: the manifest a published document describes, checked as the old handshake checked the document. */
 function manifestFromDocument(document: PublishedDocument): OperationManifest {
   const operations = Object.values(document.paths).flatMap((item: PublishedPathItem) => Object.values(item));
   const manifest: Record<string, Version[]> = {};
   const seen = new Set<string>();
-  // Every operationId once, versionless ones included; only versioned ones enter the manifest.
   for (const operation of operations) {
     if (!operation) continue;
     if (seen.has(operation.operationId)) throw new HandshakeError(`Duplicate operationId: ${operation.operationId}`);
@@ -308,7 +292,6 @@ function manifestFromDocument(document: PublishedDocument): OperationManifest {
   return { operations: manifest };
 }
 
-/** LEGACY: an operation's advertised set; an older document advertises only its described version. */
 function servedVersions(operation: PublishedOperation): Version[] | undefined {
   const described = operation['x-operation-version'];
   const served = operation['x-operation-versions'] ?? (described === undefined ? undefined : [described]);
@@ -318,13 +301,11 @@ function servedVersions(operation: PublishedOperation): Version[] | undefined {
   return served;
 }
 
-/** Negotiate each operation independently, retaining all shared versions for explicit vN calls. */
 function negotiate(manifest: OperationManifest, supported: Map<string, number[]>) {
   const negotiated = new Map<string, number>();
   const available = new Map<string, number[]>();
   for (const [operationId, served] of Object.entries(manifest.operations)) {
     if (new Set(served).size !== served.length) throw new HandshakeError(`Invalid served versions for ${operationId}`);
-    // Preserve every shared version, and choose the highest as the default.
     const ours = supported.get(operationId);
     const shared = served.filter(version => ours?.includes(version)).sort((a, b) => a - b);
     available.set(operationId, shared);

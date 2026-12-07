@@ -14,7 +14,6 @@ export class SpecConflict extends Error {
   }
 }
 
-/** What each failure of the camera routes is answered as: its code, and its status. */
 const CAMERA_FAILURES = [
   [UnknownCamera, 'not_found', 404],
   [GrantRefused, 'grant_refused', 403],
@@ -29,7 +28,6 @@ const CAMERA_FAILURES = [
  * is a change that would leave it invalid.
  */
 export const handleError = createErrorHandler((error, c) => {
-  // The agent's own failures, each by its class; anything else is the common handler's.
   if (error instanceof NotMutating)
     return apiError(c, 'not_configurable', 'This agent is configured by the studio, not over this API.', 409);
   if (error instanceof SpecConflict) return apiError(c, 'conflict', error.message, 409);

@@ -34,7 +34,6 @@ import { reportedDeliveries } from './reported.ts';
  */
 const RELAY = 'https://draft-16.cloudflare.mediaoverquic.com';
 
-/** What a connection token says of itself, as far as this API reads it: its relay, what it may do, and its expiry. */
 const ClaimsSchema = z.object({
   sub: z.string().min(1),
   operations: z.array(z.string()),
@@ -58,12 +57,9 @@ const TokenSchema = z
   .refine(token => claimsOf(token) !== null, 'Expected a connection token from the relay’s page in Cloudflare');
 type Token = z.output<typeof TokenSchema>;
 
-/** A relay's two connection tokens, as its page in Cloudflare gives them. */
 const CloudflareMoqCredentialsSchema = z
   .strictObject({
-    /** The token that publishes and subscribes: a publishing agent reads its own broadcast back with it. */
     publish: TokenSchema,
-    /** The token that only subscribes, which every reader is given. */
     subscribe: TokenSchema
   })
   .superRefine((credentials, context) => {
@@ -82,7 +78,6 @@ const CloudflareMoqCredentialsSchema = z
     if (!subscribes(subscribe)) {
       context.addIssue({ code: 'custom', path: ['subscribe'], message: 'Expected a token that subscribes' });
     }
-    // Every reader is given it: one that publishes would let any of them replace a stream.
     if (publishes(subscribe)) {
       context.addIssue({ code: 'custom', path: ['subscribe'], message: 'Expected a token that only subscribes' });
     }
@@ -98,7 +93,6 @@ interface GatewayAt {
   gatewayId: string;
 }
 
-/** The relay's tokens, read by trusted code: `gateway_unavailable` for a gateway registered with none fit. */
 async function credentialsOf(request: GatewayAt): Promise<CloudflareMoqCredentials> {
   const stored = await selectGatewayCredentials(request.organisationId, request.gatewayId);
   const parsed = CloudflareMoqCredentialsSchema.safeParse(stored);
@@ -110,7 +104,6 @@ export const cloudflareMoq = provider.organisation({
   name: 'Cloudflare MoQ',
   ingest: ['moq'],
   egress: ['moq'],
-  // Nothing it reads is not secret: a relay is its tokens.
   settings: z.strictObject({}),
   credentials: CloudflareMoqCredentialsSchema,
   hosted: true,
@@ -141,7 +134,6 @@ export const cloudflareMoq = provider.organisation({
     return {
       protocol: 'moq',
       relay: RELAY,
-      // The relay is the organisation's alone, so a delivery's broadcast is named for it, beneath nothing.
       path: '',
       broadcast: `${request.delivery.id}/${HANG_BROADCAST}`,
       token,

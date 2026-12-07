@@ -1,19 +1,3 @@
-// Signs a commit off on this machine: `pnpm signoff [name…]` makes each report (src/reports.ts) and runs each signoff
-// (src/signoffs.ts) at the checked-out commit, uploads what it found to the review tool, and gives the signoffs that
-// passed with `gh signoff`, linking each status to its result there. With no names, every report and signoff runs.
-//
-//   pnpm signoff                    every signoff
-//   pnpm signoff lint typecheck     some
-//   pnpm signoff --no-upload        give them without uploading anything
-//   pnpm signoff --no-signoff       run and upload, without giving any
-//   pnpm signoff calls --pr 157     make a report for any pull request, from a worktree of its head
-//   pnpm signoff guide --pr 157     the guide, laid out for reading (made from the calls report)
-//   pnpm signoff guide --notes      and an agent's notes on it (optional: the guide is whole without them)
-//   pnpm signoff guide --no-screens without shooting the web app's changed screens
-//   pnpm signoff scenarios          screenshot the web app at the merge base and the head (made anyway when named)
-//   pnpm signoff guide --out out    also keep what the reports wrote, under out/<commit>/<report>/
-//   REVIEW_URL=http://localhost:6423 pnpm signoff test   upload to a local review tool
-
 import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -37,23 +21,19 @@ const PullRefsSchema = z.object({ headRefOid: z.string(), baseRefOid: z.string()
 type PullRefs = z.output<typeof PullRefsSchema>;
 
 const REVIEW_URL = process.env.REVIEW_URL ?? 'https://review.tools.conservation.tv';
-// Escape sequences for colour and cursor movement: kept on the terminal, left out of the uploaded log.
 // oxlint-disable-next-line no-control-regex -- ANSI escapes start with the escape character.
 const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
 
-/** A command's output, as text, failing loudly: these are git and gh, which the rest relies on. */
 function output(command: string, args: readonly string[]): string {
   const result = spawnSync(command, args, { encoding: 'utf8' });
   if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} failed: ${result.stderr.trim()}`);
   return result.stdout.trim();
 }
 
-/** Files the commit has that the working tree changed, or that are new to it. */
 function changedFiles(): string[] {
   return output('git', ['status', '--porcelain']).split('\n').filter(Boolean);
 }
 
-/** One command, streamed to the terminal as it runs and kept for the log; resolves with its exit code. */
 function run(command: string, log: string[]): Promise<number> {
   log.push(`$ ${command}\n`);
   process.stdout.write(`\n\u001b[1m$ ${command}\u001b[0m\n`);
@@ -75,22 +55,17 @@ function run(command: string, log: string[]): Promise<number> {
 interface Outcome {
   result: RunResult;
   log: string;
-  /** Files a report wrote, uploaded before its result. */
   uploads?: Upload[];
-  /** Removes what the report left on disk, once it is uploaded. */
   cleanup?: () => void;
-  /** Why `gh signoff` would not give a run that passed. */
   refusal?: string | null;
 }
 
-/** Runs a signoff's commands in order, stopping at the first that fails; a run that changes files fails too. */
 async function runSignoff(signoff: Signoff, sha: string): Promise<Outcome> {
   const started = Date.now();
   const log: string[] = [];
   let reason: string | null = null;
   for (const command of signoff.commands) {
     const code = await run(command, log);
-    // The first failing command decides: the ones after it would only repeat or hide it.
     if (code !== 0) {
       reason = `\`${command}\` exited with ${code}.`;
       break;
@@ -108,14 +83,12 @@ async function runSignoff(signoff: Signoff, sha: string): Promise<Outcome> {
     reason,
     startedAt: new Date(started).toISOString(),
     durationMs: Date.now() - started,
-    // The review tool sets this from the token it checked.
     ranBy: '',
     files: []
   };
   return { result, log: log.join('') };
 }
 
-/** Where a signoff's result is read in the review tool: what its commit status links to. */
 function resultUrl(sha: string, signoff: string): string {
   return `${REVIEW_URL}/results/${sha}/${signoff}`;
 }
@@ -125,7 +98,6 @@ interface Chosen {
   signoffs: Signoff[];
 }
 
-/** The reports and signoffs named on the command line, in their own order; all of them when none are named. */
 function chosen(names: readonly string[]): Chosen {
   const all = [...reports, ...signoffs].map(each => each.name);
   const unknown = names.filter(name => !all.includes(name));
@@ -135,26 +107,21 @@ function chosen(names: readonly string[]): Chosen {
   return { reports: named(reports), signoffs: named(signoffs) };
 }
 
-/** Where the pull request left its base branch: `gh` names the base, else it is main. */
 function mergeBase(): string {
   const pull = spawnSync('gh', ['pr', 'view', '--json', 'baseRefName', '--jq', '.baseRefName'], { encoding: 'utf8' });
   const branch = pull.status === 0 && pull.stdout.trim() ? pull.stdout.trim() : 'main';
   return output('git', ['merge-base', `origin/${branch}`, 'HEAD']);
 }
 
-/** Where a report is made: a checkout, and the merge base it is diffed against. */
 interface Where {
   root: string;
   base: string;
 }
 
-/** What making a report gives: a line for its log, the files it wrote, and how to remove them from disk. */
 type Made = Pick<Outcome, 'log' | 'uploads' | 'cleanup'>;
 
-/** Makes one report at a checkout, against the merge base. */
 type Maker = (root: string, sha: string, base: string) => Promise<Made>;
 
-/** The calls report of a commit, kept once made: the guide is built from it too. */
 const madeCalls = new Map<string, Promise<CallsReport>>();
 
 function callsAt(root: string, sha: string, base: string): Promise<CallsReport> {
@@ -163,7 +130,6 @@ function callsAt(root: string, sha: string, base: string): Promise<CallsReport> 
   return made;
 }
 
-/** The calls report: the changed units and every use of them, as calls.json. */
 async function makeCalls(root: string, sha: string, base: string): Promise<Made> {
   const calls = await callsAt(root, sha, base);
   const log = `Against ${base.slice(0, 7)}: ${calls.units.length} changed units, ${calls.calls.length} uses.\n`;
@@ -182,10 +148,6 @@ function aboutPull(sha: string): About {
   return pulls[0] ?? { title: '', body: '' };
 }
 
-/**
- * The guide with its changed screens shot, when they can be; as it was, and why not, when they can't: a failed shot
- * leaves the guide whole.
- */
 function withScreens(root: string, sha: string, guide: GuideReport): Shot {
   try {
     return screenShots(root, sha, guide);
@@ -195,14 +157,8 @@ function withScreens(root: string, sha: string, guide: GuideReport): Shot {
   }
 }
 
-/**
- * Makes the guide report: every changed file in a stage of a page, as guide.json, with its changed screens shot in
- * one world unless told not to; and, when notes are asked for, an agent's notes on it beside it, which the guide is
- * whole without.
- */
 function guideMaker(notes: boolean, screens: boolean): Maker {
   return async (root, sha, base) => {
-    // The guide, then its screens shot onto it, then the notes on it: each a step the guide is whole without.
     const made = await guideReport(root, sha, base, await callsAt(root, sha, base));
     const shot = screens ? withScreens(root, sha, made) : null;
     const guide = shot?.guide ?? made;
@@ -231,21 +187,18 @@ async function makeScenarios(root: string, sha: string, base: string): Promise<M
   };
 }
 
-/** How each report is made, by name. */
 const makers = new Map<string, Maker>([
   ['calls', makeCalls],
   ['guide', guideMaker(false, true)],
   ['scenarios', makeScenarios]
 ]);
 
-/** Whether a report is worth making for a change: it touches one of the paths the report watches. */
 function relevant(report: Report, root: string, base: string): boolean {
   if (!report.paths) return true;
   const changed = output('git', ['-C', root, 'diff', '--name-only', base, 'HEAD']).split('\n');
   return changed.some(file => report.paths?.some(prefix => file.startsWith(prefix)));
 }
 
-/** Makes a report: what it wrote, and a log that sums it up; failed only when it could not be made. */
 async function makeReport(report: Report, sha: string, where: () => Where): Promise<Outcome> {
   const started = Date.now();
   const result: RunResult = {
@@ -270,13 +223,11 @@ async function makeReport(report: Report, sha: string, where: () => Where): Prom
   }
 }
 
-/** Keeps what a report wrote in memory on disk too, under `<dir>/<commit>/<report>/`, when `--out` names a directory. */
 function keep(dir: string | undefined, outcome: Outcome): void {
   if (!dir) return;
   const folder = path.join(dir, outcome.result.sha, outcome.result.signoff);
   mkdirSync(folder, { recursive: true });
   for (const upload of outcome.uploads ?? []) {
-    // What a report held in memory is written; what it wrote to disk (a screen's shot) is copied beside it.
     const to = path.join(folder, upload.name);
     mkdirSync(path.dirname(to), { recursive: true });
     if ('body' in upload) writeFileSync(to, upload.body);
@@ -284,10 +235,6 @@ function keep(dir: string | undefined, outcome: Outcome): void {
   }
 }
 
-/**
- * Uploads a run's log, then the files a report wrote (images by content, only those the review tool hasn't got), then
- * its result, which marks it complete; a failed upload is said, not fatal.
- */
 async function share(token: string | null, outcome: Outcome): Promise<boolean> {
   const { result, log } = outcome;
   if (!token) return false;
@@ -310,7 +257,6 @@ async function share(token: string | null, outcome: Outcome): Promise<boolean> {
 interface Sharing {
   token: string | null;
   give: boolean;
-  /** A directory to keep the reports' files in as well. */
   out?: string;
 }
 
@@ -324,7 +270,6 @@ function give(signoff: Signoff, sha: string, shared: boolean): string | null {
   return given.status === 0 ? null : `gh signoff refused: ${given.stderr.trim()}`;
 }
 
-/** Runs a signoff, shares its result, and gives it when it passed. */
 async function signOff(signoff: Signoff, sha: string, sharing: Sharing): Promise<Outcome> {
   const outcome = await runSignoff(signoff, sha);
   const shared = await share(sharing.token, outcome);
@@ -332,7 +277,6 @@ async function signOff(signoff: Signoff, sha: string, sharing: Sharing): Promise
   return outcome;
 }
 
-/** A run in a line, for the summary at the end. */
 function summary(signoff: Signoff | Report, { result, refusal }: Outcome): string {
   const seconds = Math.round(result.durationMs / 1000);
   const mark = result.state === 'success' ? '✓' : '✕';
@@ -340,7 +284,6 @@ function summary(signoff: Signoff | Report, { result, refusal }: Outcome): strin
   return `${mark} ${signoff.label} (${seconds}s)${why ? `: ${why}` : ''}`;
 }
 
-/** A pull request's checkout to make reports in: its head, and the merge base it is diffed against. */
 interface PullCheckout extends Where {
   head: string;
 }
@@ -354,10 +297,6 @@ function pullRefs(number: number): PullCheckout {
   return { root: process.cwd(), head, base: output('git', ['merge-base', baseRefOid, head]) };
 }
 
-/**
- * Makes the reports for any pull request, from a worktree of its head: signoffs are given only from a checkout of
- * the commit, so only reports are made this way.
- */
 async function reportPull(
   number: number,
   chosenReports: readonly Report[],
@@ -368,8 +307,6 @@ async function reportPull(
   const { root, head, base } = pullRefs(number);
   const dir = worktreeAt(root, head);
   try {
-    // Each report made in the worktree and shared, then the lot summed up; unless named, a report whose paths the pull
-    // request doesn't touch is skipped, as at a checkout.
     const lines: string[] = [];
     for (const report of chosenReports) {
       if (!named && !relevant(report, dir, base)) {
@@ -389,7 +326,6 @@ async function reportPull(
   }
 }
 
-/** `--pr`: a pull request's reports. Signoffs are given only from a checkout of the commit, so naming one is refused. */
 function fromPull(number: number, names: readonly string[], choice: Chosen, sharing: Sharing): Promise<number> {
   if (names.some(name => signoffs.some(signoff => signoff.name === name))) {
     console.error('--pr makes reports only: sign a pull request off from a checkout of it.');
@@ -398,10 +334,6 @@ function fromPull(number: number, names: readonly string[], choice: Chosen, shar
   return reportPull(number, choice.reports, sharing, names.length > 0);
 }
 
-/**
- * Makes the reports at the checkout, against the merge base, and shares each. Asked for every report, those whose
- * paths the change doesn't touch are skipped; named, they are made.
- */
 async function makeReports(
   chosenReports: readonly Report[],
   named: boolean,
@@ -424,10 +356,6 @@ async function makeReports(
   return lines;
 }
 
-/**
- * Refuses a working tree with changes, as a signoff is of a commit; then runs each chosen signoff and sums them up,
- * failing when any did.
- */
 async function main(): Promise<number> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -455,11 +383,8 @@ async function main(): Promise<number> {
   const sha = output('git', ['rev-parse', 'HEAD']);
   const lines: string[] = [];
   let failed = false;
-  // Reports first: they read the commit and change nothing.
   lines.push(...(await makeReports(choice.reports, positionals.length > 0, sha, sharing)));
   for (const signoff of choice.signoffs) {
-    // One at a time, in the listed order: a signoff that leaves the tree changed stops the rest, as they would no
-    // longer be of the commit.
     const outcome = await signOff(signoff, sha, sharing);
     lines.push(summary(signoff, outcome));
     failed ||= outcome.result.state === 'failure';

@@ -6,11 +6,6 @@ import { useEnvironment } from '../env/env.ts';
 import { ApiFailure } from '../errors.ts';
 import { invitationDelivery } from '../organisations/delivery.tsx';
 
-// Invitations to organisations. Administrators' side runs in their request session: creating and cancelling one
-// changes no grants, so row-level security alone decides who may. The invitee's side is trusted code, because an
-// emailed invitation belongs to no account until someone presents its code.
-
-/** How long an invitation stays open. */
 const INVITATION_LIFETIME_MS = 14 * 24 * 60 * 60 * 1000;
 
 export interface EmailRecipient {
@@ -33,11 +28,9 @@ export interface InvitationProof {
   code?: string;
 }
 
-/** Where an emailed invitation is sent, and what it says. */
 export interface InvitationLetter {
   email: string;
   organisationName: string;
-  /** The inviting administrator's name in the organisation, if they have a profile there. */
   invitedBy: string | undefined;
   code: string;
   expiresAt: Date;

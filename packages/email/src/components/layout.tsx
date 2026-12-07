@@ -56,7 +56,6 @@ export const EmailLayout: FC<EmailLayoutProps> = ({ preview, children }) => {
   );
 };
 
-/** The conservation.tv mark and wordmark, side by side at the top of the letter. */
 export const EmailHeader: FC = () => {
   const logo = useAsset('logo.png');
   return (
@@ -79,17 +78,14 @@ export interface EmailMessageProps {
   children: ReactNode;
 }
 
-/** The message itself, under the header. */
 export const EmailMessage: FC<EmailMessageProps> = ({ children }) => {
   return <Section>{children}</Section>;
 };
 
 export interface EmailFooterProps {
-  /** Why this person received the email. */
   children: ReactNode;
 }
 
-/** Small print under a hairline: why the email was sent. */
 export const EmailFooter: FC<EmailFooterProps> = ({ children }) => {
   return (
     <Section>

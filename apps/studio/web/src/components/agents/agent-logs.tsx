@@ -38,7 +38,6 @@ export interface AgentLogsProps {
   children: React.ReactNode;
 }
 
-/** Follows the agent's logs while it is rendered, for the parts inside it to show. */
 export const AgentLogs: FC<AgentLogsProps> = ({ publicId, children }) => {
   const organisationId = useOrganisationId();
   const store = useStore(agentLogsStoreConfig);
@@ -50,7 +49,6 @@ export const AgentLogs: FC<AgentLogsProps> = ({ publicId, children }) => {
   return <AgentLogsStoreContext value={store}>{children}</AgentLogsStoreContext>;
 };
 
-/** Whether the logs are being heard, and why not when they aren't. */
 export const AgentLogsLink: FC<ComponentProps<'span'>> = props => {
   const store = useAgentLogsStore();
   const link = useSelector(store, state => state.context.link);
@@ -76,7 +74,6 @@ export const AgentLogsLink: FC<ComponentProps<'span'>> = props => {
   );
 };
 
-/** Whether every line is shown, or only warnings and errors. */
 export const AgentLogsFilter: FC<Omit<ComponentProps<typeof ToggleGroup>, 'value' | 'onValueChange'>> = props => {
   const store = useAgentLogsStore();
   const showing = useSelector(store, state => state.context.showing);
@@ -85,7 +82,6 @@ export const AgentLogsFilter: FC<Omit<ComponentProps<typeof ToggleGroup>, 'value
       aria-label="Which lines to show"
       value={[showing]}
       onValueChange={values => {
-        // Pressing the one that is on would leave none: it stays.
         const next = values[0];
         if (next === 'all' || next === 'problems') store.trigger.show({ showing: next });
       }}
@@ -99,7 +95,6 @@ export const AgentLogsFilter: FC<Omit<ComponentProps<typeof ToggleGroup>, 'value
   );
 };
 
-/** The levels shown when only problems are. */
 const PROBLEMS = new Set<AgentLogLine['level']>(['warning', 'error', 'fatal']);
 
 function shownLines(lines: AgentLogLine[], showing: AgentLogsShowing): AgentLogLine[] {
@@ -107,10 +102,6 @@ function shownLines(lines: AgentLogLine[], showing: AgentLogsShowing): AgentLogL
   return lines.filter(line => PROBLEMS.has(line.level));
 }
 
-/**
- * The lines heard, oldest first, kept scrolled to the newest while the reader is there; scrolling up stays put, with a
- * button back down.
- */
 export const AgentLogsLines: FC<ComponentProps<'div'>> = ({ className, ...props }) => {
   const store = useAgentLogsStore();
   const lines = useSelector(store, state => state.context.lines);
@@ -166,7 +157,6 @@ interface AgentLogLineRowProps {
   line: AgentLogLine;
 }
 
-/** One line: when, how bad, where from, and what it said. */
 const AgentLogLineRow: FC<AgentLogLineRowProps> = ({ line }) => {
   const at = new Date(line.timestamp);
   return (

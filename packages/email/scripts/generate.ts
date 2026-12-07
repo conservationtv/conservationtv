@@ -21,12 +21,10 @@ const ROOT_FONT_SIZE = 16;
 const output = fileURLToPath(new URL('../src/generated/ui-theme.ts', import.meta.url));
 const entry = fileURLToPath(import.meta.resolve('@conservationtv/ui/globals.css'));
 
-/** The top-level nodes of a stylesheet and of the local stylesheets it imports, in order. */
 function nodesOf(file: string): CssNode[] {
   const sheet = parse(readFileSync(file, 'utf8'), { positions: false });
   return topLevel(sheet).flatMap(node => {
     const target = importTarget(node);
-    // Package stylesheets (tailwindcss, shadcn, fonts) are not part of the theme.
     if (target === undefined) return [node];
     return target.startsWith('.') ? nodesOf(resolve(dirname(file), target)) : [];
   });
@@ -36,14 +34,12 @@ function topLevel(sheet: CssNode): CssNode[] {
   return sheet.type === 'StyleSheet' ? (sheet satisfies StyleSheet).children.toArray() : [];
 }
 
-/** The light theme: `@theme` blocks and `:root` rules (of `:root, .dark { … }`, the light half). */
 function lightPart(node: CssNode): string[] {
   if (node.type === 'Atrule' && node.name === 'theme') return [generate(node)];
   if (node.type === 'Rule' && selectorsOf(node).includes(':root')) return [`:root${generate(node.block)}`];
   return [];
 }
 
-/** The variables `.dark` alone redefines, by name. */
 function darkVariables(nodes: CssNode[]): Map<string, string> {
   const declarations = nodes
     .filter(node => node.type === 'Rule' && selectorsOf(node).join(',') === '.dark')
@@ -55,7 +51,6 @@ function darkVariables(nodes: CssNode[]): Map<string, string> {
   );
 }
 
-/** A `dark-` theme colour for each theme colour drawn from a variable `.dark` redefines. */
 function darkTheme(light: string, dark: Map<string, string>): string {
   const colours = [...light.matchAll(/--color-([\w-]+):\s*var\((--[\w-]+)\)/g)].flatMap(([, name, variable]) => {
     const value = dark.get(variable ?? '');
@@ -78,7 +73,6 @@ function selectorsOf(node: CssNode): string[] {
     .map(selector => selector.trim());
 }
 
-/** One declaration per line, so a change to the theme reads as a change to its lines. */
 function lines(css: string): string {
   return css
     .replace(/\{/g, ' {\n  ')

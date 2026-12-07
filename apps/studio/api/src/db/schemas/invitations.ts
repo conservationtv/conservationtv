@@ -33,7 +33,6 @@ export const organisationInvitations = withAccess(
       expiresAt: timestamp('expires_at').notNull()
     },
     t => [
-      // Exactly one recipient, and a code exactly when the recipient is an email address.
       check('organisation_invitation_recipient', sql`(${t.userId} is null) <> (${t.email} is null)`),
       check('organisation_invitation_code', sql`(${t.email} is null) = (${t.codeHash} is null)`),
       uniqueIndex('organisation_invitation_organisation_user').on(t.organisationId, t.userId),
@@ -44,7 +43,6 @@ export const organisationInvitations = withAccess(
   t => ({
     name: 'organisationInvitations',
     scope: organisations.$access.scope.via(t.organisationId),
-    // Only trusted code compares the code hash: request sessions write it and never read it back.
     hidden: [t.codeHash],
     actions: { read: ['select'], create: ['insert'], cancel: ['delete'] },
     roles: {

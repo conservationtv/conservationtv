@@ -27,7 +27,6 @@ interface Published {
   etag: string;
 }
 
-/** Hash once per isolate; the document is part of the deployed code, so it cannot change underneath. */
 async function publish(document: PublishedDocument | OperationManifest): Promise<Published> {
   const body = JSON.stringify(document);
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body));

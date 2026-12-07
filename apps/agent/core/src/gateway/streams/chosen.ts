@@ -11,10 +11,6 @@ import {
   type PortRole
 } from './ports.ts';
 
-// The gateway MediaMTX's ports, chosen before each start of it as ports.ts says: pinned ones as given, the rest as last
-// time if they are free, else MediaMTX's own, else any free, and remembered in the gateway's directory for the next.
-
-/** Where the ports chosen last time are kept. */
 const REMEMBERED_FILE = 'ports.json';
 
 /** Who pins a port, as a failure to have it says. */
@@ -31,11 +27,9 @@ const STARTING_LOG_BYTES = 64 * 1024;
 
 export interface ChosenPorts {
   ports: MediamtxPorts;
-  /** The roles not on the port they wanted: last time's, or MediaMTX's own. */
   moved: PortMove<PortRole>[];
 }
 
-/** The ports chosen last time, as far as they can still be read. */
 export async function rememberedPorts(directory: string): Promise<MediamtxPortPins> {
   const text = await readFile(join(directory, REMEMBERED_FILE), 'utf8').catch(() => undefined);
   if (text === undefined) return {};
@@ -86,7 +80,6 @@ export async function chooseMediamtxPorts(
   return { ports: chosen, moved };
 }
 
-/** Where a log ends now: where what a process started next says begins. */
 export async function logEnd(log: string): Promise<number> {
   const stats = await stat(log).catch(() => undefined);
   return stats?.size ?? 0;

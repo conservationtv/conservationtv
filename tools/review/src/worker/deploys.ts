@@ -13,10 +13,6 @@ import {
 import { healthAround, tracedServices, type GrafanaConfig } from './grafana.ts';
 import type { AppEnv } from './session.ts';
 
-// Where a merged pull request went: for each environment GitHub records deploys to, the first deploy of a commit that
-// contains its merge commit, with its workflow, its state and its run; and, where Grafana is set up, how each service of
-// that environment did in the hour either side of it.
-
 type Deployment = Deployments[number];
 
 /** Whether `sha` contains `merge`: GitHub's comparison says so, and a commit's history never changes. */
@@ -26,27 +22,20 @@ async function contains(sha: string, merge: string): Promise<boolean> {
   return compare.status === 'ahead' || compare.status === 'identical';
 }
 
-/** A candidate deploy, with what ran it and how it ended. */
 interface Candidate {
   deployment: Deployment;
   workflow: string | null;
   statuses: DeploymentStatuses;
 }
 
-/** How many deploys after the merge are looked through: enough for a few days of releases. */
 const MAX_CANDIDATES = 40;
 
-/** A deploy's statuses, newest first, and the workflow its run belongs to. */
 async function candidateOf(deployment: Deployment): Promise<Candidate> {
   const github = useGitHub();
   const statuses = await github.api(`deployments/${deployment.id}/statuses`, DeploymentStatusesSchema, 'recent');
   return { deployment, workflow: await workflowOf(statuses[0]?.log_url), statuses };
 }
 
-/**
- * Each environment's and workflow's first successful deploy, after the merge, of a commit containing it; or, where
- * none succeeded yet, its first attempt. An environment two workflows deploy to (staging) is told apart by them.
- */
 async function firstDeploys(merge: string, mergedAt: string): Promise<Candidate[]> {
   const github = useGitHub();
   const recent = await github.api('deployments?per_page=100', DeploymentsSchema, 'recent');
@@ -56,7 +45,6 @@ async function firstDeploys(merge: string, mergedAt: string): Promise<Candidate[
     .slice(0, MAX_CANDIDATES);
   const found = new Map<string, Candidate>();
   for (const deployment of after) {
-    // Oldest first: a key's first deploy carrying the merge is kept until one of them succeeds, which is final.
     const candidate = await candidateOf(deployment);
     const key = `${deployment.environment}:${candidate.workflow}`;
     const kept = found.get(key);
@@ -66,7 +54,6 @@ async function firstDeploys(merge: string, mergedAt: string): Promise<Candidate[
   return [...found.values()];
 }
 
-/** The workflow a deploy's run belongs to, from its log's run id. */
 async function workflowOf(url: string | null | undefined): Promise<string | null> {
   const run = url?.match(/\/actions\/runs\/(\d+)/)?.[1];
   if (!run) return null;
@@ -91,7 +78,6 @@ function healthOf(grafana: GrafanaConfig | null, services: string[], candidate: 
   return Promise.all(shipped.map(service => healthAround(grafana, service, at)));
 }
 
-/** A deploy as the review shows it: its latest status, workflow and, with Grafana, each shipped service's health. */
 async function deployOf(candidate: Candidate, grafana: GrafanaConfig | null, services: string[]): Promise<Deploy> {
   const { deployment, statuses, workflow } = candidate;
   const [latest] = statuses;

@@ -7,7 +7,6 @@ import { activeIrohRelay } from './iroh-active.ts';
 
 export type RelayAdmission = 'allow' | 'deny' | 'unauthenticated';
 
-/** iroh-relay sends its `access.http.bearer_token` as a standard bearer credential. */
 const isRelayToken = (authorization: string | undefined) =>
   matchesSecret(/^Bearer (.+)$/.exec(authorization ?? '')?.[1], useEnvironment().variables.IROH_RELAY_TOKEN);
 

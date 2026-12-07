@@ -1,7 +1,6 @@
 import { isIP } from 'node:net';
 import type { SshAccess } from './contracts';
 
-/** Every IPv4 and IPv6 source. */
 export const ANYWHERE: readonly string[] = ['0.0.0.0/0', '::/0'];
 
 const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
@@ -56,7 +55,6 @@ const ADDRESS_BITS = new Map([
   [6, 128]
 ]);
 
-/** An address with a decimal prefix no longer than the address family allows. */
 function readCidr(value: string, what: string): string {
   rejectPlaceholder(value, what);
   const cidr = value.trim();

@@ -3,28 +3,17 @@ import type { Topology } from '@conservationtv/studio-sdk';
 import { PLATFORM_NAMES, type SignalPlatform } from '@/components/signal/signal-system';
 import type { ChannelWeekRead, WeekMetricSeries } from '@/queries/channels';
 
-// A channel's week, as its audience had it: how many watched, and when it was on air, over the last seven days. Read
-// from what the outputs report (@conservationtv/reports): about a channel (`channel:<id>`), what its platform says of
-// it, which only Twitch does; about each forward to it (`forward:<id>`), whether it was connected and sending. Read in
-// quarter hours (channelWeekQueryOptions): fine enough that time on air is within a few minutes, and a sparkline has
-// more buckets than pixels.
-
 const CHANNEL_LIVE = 'channel.live';
 const CHANNEL_VIEWERS = 'channel.viewers';
 const FORWARD_CONNECTED = 'forward.connected';
 
-/** How long after its last report a channel still counts as live now: a few report intervals. */
 const NOW_GRACE_MS = 3 * 60_000;
 
-/** A channel the organisation goes out to, with what is needed to read its week and to open it. */
 export interface WeekChannel {
   id: string;
   platform: SignalPlatform;
-  /** The platform's name: "Twitch", "RTMP". */
   platformName: string;
-  /** How its audience knows it: a Twitch channel's `/login`, or the name it was given. */
   handle: string;
-  /** Every output's forward to it. */
   forwardIds: string[];
   /** Its page, under the organisation: the first output forwarded to it, or the channels when none is. */
   page: string;
@@ -49,7 +38,6 @@ export function weekChannelsOf(topology: Topology): WeekChannel[] {
   });
 }
 
-/** A quarter hour of a channel's week that something was reported in. */
 export interface WeekBucket {
   /** When it starts, in milliseconds. */
   at: number;
@@ -59,41 +47,32 @@ export interface WeekBucket {
   viewers: number | undefined;
 }
 
-/** A channel's week. */
 export interface ChannelWeek {
   channel: WeekChannel;
   /** The buckets something was reported in, oldest first: a gap is a time nothing was. */
   buckets: WeekBucket[];
-  /** How long it was on air. */
   onAirSeconds: number;
   /** The most that watched at once; none where the platform doesn't count them. */
   peak: number | undefined;
   /** The mean that watched while it was on air; none where the platform doesn't count them, or it never was. */
   average: number | undefined;
-  /** Whether it is on air as the week was read. */
   liveNow: boolean;
-  /** How many watch as the week was read, while it is on air. */
   viewersNow: number | undefined;
 }
 
-/** Every channel's week, and the span they were read over. */
 export interface ChannelWeeks {
-  /** In milliseconds. */
   from: number;
   to: number;
-  /** Seconds per bucket, as the API bucketed them. */
   step: number;
   weeks: ChannelWeek[];
 }
 
-/** A metric's bucket about a channel, whichever reporters reported in it. */
 interface MergedPoint {
   avg: number;
   max: number;
   last: number;
 }
 
-/** Each channel's week, from the week read (channelWeekQueryOptions). */
 export function channelWeeksOf(read: ChannelWeekRead, channels: WeekChannel[]): ChannelWeeks {
   const range: WeekRange = { from: read.from, to: read.to, step: read.step };
   return { ...range, weeks: channels.map(channel => weekOf(channel, read.series, range)) };
@@ -107,7 +86,6 @@ export function weekSubjectsOf(channels: WeekChannel[]): string[] {
   ]);
 }
 
-/** The span a week was read over, and its buckets' seconds. */
 interface WeekRange {
   from: number;
   to: number;
@@ -148,7 +126,6 @@ function weekOf(channel: WeekChannel, series: WeekMetricSeries[], range: WeekRan
   };
 }
 
-/** How long the buckets were on air between them: the bucket now is in has only run so far. */
 function onAirSecondsOf(buckets: WeekBucket[], range: WeekRange): number {
   return buckets.reduce(
     (total, bucket) => total + bucket.live * Math.min(range.step, (range.to - bucket.at) / 1000),
@@ -164,7 +141,6 @@ function averageOf(buckets: WeekBucket[], peak: number | undefined): number | un
   let watched = 0;
   let aired = 0;
   for (const bucket of buckets) {
-    // Only the buckets it was on air in, and counted in.
     if (bucket.viewers === undefined || bucket.live === 0) continue;
     watched += bucket.viewers;
     aired += bucket.live;
@@ -173,10 +149,6 @@ function averageOf(buckets: WeekBucket[], peak: number | undefined): number | un
   return Math.min(watched / aired, peak ?? Infinity);
 }
 
-/**
- * The metric's buckets about any of the subjects, by when each starts: where several series reported in one (an output
- * replaced since, or two outputs forwarding to one channel), the greatest of them.
- */
 function mergedPoints(series: WeekMetricSeries[], subjectIds: Set<string>, name: string): Map<number, MergedPoint> {
   const merged = new Map<number, MergedPoint>();
   const points = series
@@ -191,7 +163,6 @@ function mergedPoints(series: WeekMetricSeries[], subjectIds: Set<string>, name:
 
 const NO_POINT: MergedPoint = { avg: 0, max: 0, last: 0 };
 
-/** The greater of two reports of one bucket, figure by figure. */
 function greaterOf(one: MergedPoint, other: MergedPoint): MergedPoint {
   return {
     avg: Math.max(one.avg, other.avg),
@@ -200,9 +171,7 @@ function greaterOf(one: MergedPoint, other: MergedPoint): MergedPoint {
   };
 }
 
-/** A day of the week read, as far as it is within it. */
 export interface WeekDay {
-  /** Its name, short: "Tue". */
   label: string;
   /** Where it starts and ends within the week, from 0 to 1. */
   start: number;
@@ -246,17 +215,14 @@ export function formatOnAir(totalSeconds: number): string {
 
 const countFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 
-/** A count of viewers: "1,284". */
 export function formatViewers(viewers: number): string {
   return countFormat.format(Math.round(viewers));
 }
 
 /** A run of the sparkline: a stretch on air, or of viewers, with no gap in it. */
 export interface WeekRun {
-  /** Where it starts and ends within the week, from 0 to 1. */
   start: number;
   end: number;
-  /** Its buckets' values, oldest first, each as wide as the others. */
   values: number[];
 }
 
@@ -275,8 +241,6 @@ export function weekRunsOf(
   let open: WeekRun | undefined = undefined;
   let previous: number | undefined = undefined;
   for (const bucket of buckets) {
-    // A bucket with a value carries on the run before it when it starts where that ended; otherwise it starts one.
-    // A bucket without a value ends the run.
     const value = valueOf(bucket);
     if (value === undefined) {
       open = undefined;

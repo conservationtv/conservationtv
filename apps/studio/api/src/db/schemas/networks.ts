@@ -4,7 +4,6 @@ import { pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 import { organisations } from './organisations.ts';
 import { topologyActions, topologyRoles } from './topology-access.ts';
 
-/** A managed network: one or more agents serve it, one of them active at a time. */
 export const networks = withAccess(
   pgTable(
     'network',

@@ -28,12 +28,8 @@ import { PageTabsActions, PageTabsBar, PageTabsList, PageTabsTrigger } from '@/c
 import { CTVMoQPreview } from '@/components/streams/ctv-moq-preview';
 import { useIsAdministrator } from '@/hooks/use-organisation';
 
-// A camera's deck: its picture and, in the same card, what is done with it. The camera's own page sets it down among
-// what else there is to know of the camera; the control view (src/routes/controls.tsx) gives it the whole screen.
-
 interface CameraOperationProps {
   cameraId: string;
-  /** The camera's picture and controls. They render whether or not the camera is controlled here. */
   children: ReactNode;
 }
 
@@ -62,22 +58,14 @@ export const CameraOperated: FC<CameraOperationProps> = ({ cameraId, children })
   return <CameraControl cameraId={cameraId}>{children}</CameraControl>;
 };
 
-/** The tabs under the camera's picture. */
 type DeckTab = 'controls' | 'camera';
 
 interface CameraDeckProps {
   camera: Camera;
-  /** What the camera is called, shown over its picture. */
   name: string;
-  /** The stream the picture is played from: the first the camera feeds, if it feeds any. */
   stream: Stream | undefined;
 }
 
-/**
- * The camera's picture and, beneath it in one card, what is done with the camera: the deck as the camera's own page
- * sets it down, as wide as the page. A view that sizes the picture itself composes `CameraDeckPicture` and
- * `CameraDeckPanel` in a card of its own.
- */
 export const CameraDeck: FC<CameraDeckProps> = ({ camera, name, stream }) => {
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-card">
@@ -88,20 +76,13 @@ export const CameraDeck: FC<CameraDeckProps> = ({ camera, name, stream }) => {
 };
 
 interface CameraDeckPictureProps {
-  /** What the camera is called, shown over its picture. */
   name: string;
-  /** The stream the picture is played from: the first the camera feeds, if it feeds any. */
   stream: Stream | undefined;
 }
 
-/**
- * The camera's picture, at 16:9 across whatever holds it, with its name over it, steered on while the camera is
- * controlled here.
- */
 export const CameraDeckPicture: FC<CameraDeckPictureProps> = ({ name, stream }) => {
   return (
     <CameraSurface>
-      {/* The video's own corners are squared off: whatever holds it rounds them, and the panel meets its foot. */}
       <div className="*:rounded-none">
         {stream ? (
           <CTVMoQPreview stream={stream.id} />
@@ -120,18 +101,11 @@ interface CameraDeckPanelProps {
   camera: Camera;
 }
 
-/**
- * What is done with the camera, under its picture. Under Controls, what drives it by hand beside its presets; under
- * Camera, what it has to set and to run, and where it points. What moves the camera is the control layer's, which
- * sets down nothing outside a control session: then the panel is the presets, to look at. Why the camera can't be
- * controlled, when it can't, is said under the tabs, whichever is open.
- */
 export const CameraDeckPanel: FC<CameraDeckPanelProps> = ({ camera }) => {
   const administrator = useIsAdministrator();
   const control = useCameraControl();
   const [tab, setTab] = useState<DeckTab>('controls');
   return (
-    // The Camera tab goes with the control session: if the session ends while it is open, Controls is shown.
     <Tabs
       value={control ? tab : 'controls'}
       onValueChange={next => setTab(next === 'camera' ? 'camera' : 'controls')}
@@ -175,23 +149,16 @@ export const CameraDeckPanel: FC<CameraDeckPanelProps> = ({ camera }) => {
   );
 };
 
-/** How tall the presets are, with any or none: two rows of tiles and the space around them. */
 const PRESETS_HEIGHT = 'h-40';
 
 interface CameraPresetsProps {
   camera: Camera;
 }
 
-/**
- * The camera's presets, oldest first, as tiles. In a control session a tile points the camera at its preset; an
- * administrator's has a menu to rename it, set it to where the camera points now, remove its picture, or delete it.
- */
 const CameraPresets: FC<CameraPresetsProps> = ({ camera }) => {
   const administrator = useIsAdministrator();
   if (camera.presets.length === 0) {
     return (
-      // The same height as two rows of tiles, so the panel doesn't jump when the first preset is saved, or between
-      // a camera with presets and one without.
       <Empty className={cn(PRESETS_HEIGHT, 'min-w-0 flex-1 justify-center gap-1 p-3')}>
         <EmptyHeader className="gap-1">
           <EmptyTitle className="text-custom-13">No presets yet</EmptyTitle>

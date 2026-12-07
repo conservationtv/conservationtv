@@ -16,7 +16,6 @@ function parseEndpointId(agent: string) {
   }
 }
 
-/** An iroh session's endpoint, and the relay every device in it is reached through, if there is one. */
 interface Session {
   endpoint: Endpoint;
   relayUrl: string | undefined;
@@ -51,12 +50,10 @@ async function directSession(identity: DeviceIdentity): Promise<Session> {
   return { endpoint, relayUrl: undefined };
 }
 
-/** A direct agent, found through n0 rather than on the studio's relay. */
 export interface DirectAgent {
   direct: true;
 }
 
-/** An agent on the relay of the studio API at `apiUrl`. */
 export interface StudioAgent {
   direct: false;
   apiUrl: string;
@@ -74,7 +71,6 @@ export async function connectAgent(
   options: ConnectOptions
 ): Promise<AgentConnection> {
   const id = parseEndpointId(agent);
-  // Closed here if connecting fails; handed to the connection if it succeeds.
   await using opened = new AsyncDisposableStack();
   const session = options.direct ? directSession(identity) : studioSession(identity, options.apiUrl);
   const { endpoint, relayUrl } = await session;
@@ -84,7 +80,6 @@ export async function connectAgent(
   opened.defer(() => client.close());
   const owned = opened.move();
   return {
-    // The origin the client gives relative targets, so requests built from it go to the same peer.
     baseUrl: `http://${client.peer.endpointId}${ORIGIN_SUFFIX}`,
     fetch: (input, init) => client.fetch(input, init),
     [Symbol.asyncDispose]: () => owned.disposeAsync()

@@ -3,11 +3,6 @@ import { trustedTransaction } from '../db/transaction.ts';
 import { latestPoints } from '../services/subjects.ts';
 import type { LiveDeliveries } from './provider.ts';
 
-// Which deliveries are live by what an agent last reported of them, for a gateway whose own source of truth is an
-// agent's reports: a MediaMTX gateway's paths, as the agent running it says they are, and a relay's stats page, as the
-// agent covering it reads it. Read by trusted code, for deliveries the caller has already seen.
-
-/** How recent a report must be to say whether a delivery is live: a few report intervals. */
 const REPORT_SECONDS = 45;
 
 /**

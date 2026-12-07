@@ -42,26 +42,10 @@ import { useOrganisationId } from '@/hooks/use-organisation';
 import { conflictAs } from '@/lib/conflict';
 import { presetActionMutationKey, useDeletePreset, useRemovePresetPicture, useUpdatePreset } from '@/queries/cameras';
 
-// A camera's presets: positions saved under a name, which chat commands and the camera's controls point it at, each
-// with a picture of what the camera saw from it where one was kept. What is here only reads and manages what the
-// studio keeps: the presets as a grid of tiles, and renaming one, deleting it or removing its picture. Going to a
-// preset, or saving where the camera points now, needs the camera itself, and belongs to its control layer
-// (control/camera-preset-controls.tsx), whose parts are set down inside these:
-//
-//   <PresetGrid>
-//     <PresetTile preset={preset}>
-//       <PresetPicture cameraId={camera.id} preset={preset} />
-//       <PresetGo preset={preset} />
-//       <PresetMenu cameraId={camera.id} preset={preset}>…</PresetMenu>
-//     </PresetTile>
-//   </PresetGrid>
-
 export type CameraPreset = Camera['presets'][number];
 
-/** What a failed save says when the camera already has a preset of the name. */
 export const PRESET_NAME_TAKEN = 'This camera already has a preset called that.';
 
-/** The presets as tiles in two rows, in a scroll area that goes sideways once there are more than fit. */
 export const PresetGrid: FC<ComponentProps<'div'>> = ({ className, ...props }) => {
   return (
     <ScrollArea className={className}>
@@ -74,10 +58,6 @@ export interface PresetTileProps extends ComponentProps<'div'> {
   preset: CameraPreset;
 }
 
-/**
- * A preset as a tile: its picture, and over it whatever the page offers to do with it. What it is called, and the
- * position saved under it, show on hover.
- */
 export const PresetTile: FC<PresetTileProps> = ({ preset, className, children, ...props }) => {
   return (
     <Tooltip>
@@ -104,11 +84,9 @@ export interface PresetPictureProps {
   preset: CameraPreset;
 }
 
-/** A preset's thumbnail, filling its tile; its name on a plain ground when it has none, or it can't be shown. */
 export const PresetPicture: FC<PresetPictureProps> = ({ cameraId, preset }) => {
   const organisationId = useOrganisationId();
   const url = presetThumbnailUrlOf(organisationId, cameraId, preset);
-  // Keyed by its address, so a picture that failed to load is tried again once it is replaced.
   if (url !== undefined) return <PresetImage key={url} url={url} name={preset.name} />;
   return <PresetPlaceholder>{preset.name}</PresetPlaceholder>;
 };
@@ -150,11 +128,6 @@ export interface PresetNoticeProps extends ComponentProps<'p'> {
   cameraId: string;
 }
 
-/**
- * Why the last thing done to the camera's presets from their tiles didn't work, if it didn't: going to one, or
- * keeping or removing its picture. None of them has a dialog to say so in, so each goes by one key, and the last is
- * read here from the mutation cache. Nothing once the next one works.
- */
 export const PresetNotice: FC<PresetNoticeProps> = ({ cameraId, className, ...props }) => {
   const organisationId = useOrganisationId();
   const states = useMutationState({
@@ -170,21 +143,14 @@ export const PresetNotice: FC<PresetNoticeProps> = ({ cameraId, className, ...pr
   );
 };
 
-/** Which of a preset's dialogs its menu has open. */
 type PresetDialog = 'rename' | 'delete';
 
 export interface PresetMenuProps {
   cameraId: string;
   preset: CameraPreset;
-  /** More to do with the preset, as menu items, ahead of what the studio itself offers. */
   children?: ReactNode;
 }
 
-/**
- * What an administrator does with a preset, behind a small button at its tile's corner so the grid stays pictures:
- * rename it, remove its picture, delete it, and whatever the page adds. The dialogs are set beside the menu rather
- * than in it, since the menu's items go when it closes.
- */
 export const PresetMenu: FC<PresetMenuProps> = ({ cameraId, preset, children }) => {
   const organisationId = useOrganisationId();
   const removePicture = useRemovePresetPicture(organisationId, cameraId);
@@ -266,7 +232,6 @@ export const RenamePresetDialog: FC<PresetDialogProps> = ({ cameraId, preset, op
       open={open}
       onOpenChange={next => {
         onOpenChange(next);
-        // It was opened from outside, so it is as it closes that it is made ready to open clean.
         if (next) return;
         update.reset();
         form.reset();
@@ -300,7 +265,6 @@ export const RenamePresetDialog: FC<PresetDialogProps> = ({ cameraId, preset, op
   );
 };
 
-/** Removes a preset, once confirmed. */
 export const DeletePresetDialog: FC<PresetDialogProps> = ({ cameraId, preset, open, onOpenChange }) => {
   const organisationId = useOrganisationId();
   const remove = useDeletePreset(organisationId);

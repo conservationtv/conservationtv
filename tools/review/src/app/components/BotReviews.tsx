@@ -18,9 +18,6 @@ import { useTopics } from '../use-topics.ts';
 import { Avatar, MarkdownBody, RelativeTime } from './common.tsx';
 import { Link } from './Link.tsx';
 
-// What the review bots (src/shared/bots.ts) have said, read for the verdict and what is still open: a card beside the
-// conversation, and each of their reviews folded to its verdict in it.
-
 interface ToneLook {
   label: string;
   icon: Icon;
@@ -52,7 +49,6 @@ interface CommitRefProps {
   head: string;
 }
 
-/** The commit a review was of, and whether the branch has moved on since. */
 const CommitRef: FC<CommitRefProps> = ({ sha, head }) => {
   if (!sha) return <span className="text-muted-foreground">a commit since rewritten</span>;
   return (
@@ -63,7 +59,6 @@ const CommitRef: FC<CommitRefProps> = ({ sha, head }) => {
   );
 };
 
-/** Where a thread is: its file and line, or that the code it was on has changed. */
 function threadPlace(thread: Thread): string {
   const file = thread.path.split('/').at(-1) ?? thread.path;
   return thread.line === null ? `${file}, outdated` : `${file}:${thread.line}`;
@@ -112,7 +107,6 @@ interface VerdictHistoryProps {
   head: string;
 }
 
-/** A bot's verdict push by push, oldest first. */
 const VerdictHistory: FC<VerdictHistoryProps> = ({ reviews, head }) => (
   <>
     <h4 className="mt-1 text-xs font-semibold text-muted-foreground">Push by push</h4>
@@ -138,7 +132,6 @@ function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
-/** How many threads are open and resolved; only how many there are when GraphQL couldn't say. */
 function threadCount(threads: readonly Thread[], open: readonly Thread[]): string {
   const known = threads.every(thread => thread.resolved !== null);
   if (!known) return plural(threads.length, 'thread');
@@ -150,10 +143,6 @@ interface BotCardProps {
   report: BotReport;
 }
 
-/**
- * A review bot at a glance: its latest verdict and the commit it was of, the threads it opened that are still open, and
- * how its verdict went push by push.
- */
 export const BotCard: FC<BotCardProps> = ({ review, report }) => {
   const history = report.reviews.filter(entry => entry.verdict !== null);
   const latest = history.at(-1);
@@ -193,10 +182,6 @@ interface BotEntryProps {
   head: string;
 }
 
-/**
- * A review bot's review in the conversation, folded to its verdict: it reviews every push, and the detail matters
- * only until the next one.
- */
 export const BotEntry: FC<BotEntryProps> = ({ entry, head }) => {
   const verdict = verdictOf(entry.body);
   const name = reviewBots.get(entry.author.login) ?? entry.author.login;

@@ -7,7 +7,6 @@ import { clearCookie, readAttempt, readSession, signInEnabled, writeCookie, type
 // Signing in with GitHub through an OAuth app that holds no permissions of its own: the reviewer grants a token that
 // acts as them, on public repositories, and every change this tool makes is theirs.
 
-/** Enough to comment, review and merge on a public repository. */
 const SCOPE = 'public_repo';
 
 const TokenSchema = z.union([
@@ -31,7 +30,6 @@ function random(): string {
   return [...crypto.getRandomValues(new Uint8Array(32))].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-/** The code GitHub sent back, exchanged for a token acting as whoever signed in. */
 async function exchange(c: Context<AppEnv>, code: string): Promise<string> {
   const response = await fetch('https://github.com/login/oauth/access_token', {
     method: 'POST',
@@ -60,7 +58,6 @@ async function whoIs(token: string): Promise<GitHubUser> {
   return GitHubUserSchema.parse(await response.json());
 }
 
-/** Gives up the token, so signing out also takes away what it could do. */
 async function revoke(env: Env, token: string): Promise<void> {
   await fetch(`https://api.github.com/applications/${env.GITHUB_CLIENT_ID}/token`, {
     method: 'DELETE',
@@ -84,13 +81,11 @@ export async function asReviewer(c: Context<AppEnv>): Promise<GitHub> {
   });
 }
 
-/** Whether a GitHub login may start agents (`AGENT_OPERATORS`); each also needs its hook set up. */
 export function isOperator(env: Env, login: string): boolean {
   const operators = (env.AGENT_OPERATORS ?? '').split(',').map(each => each.trim().toLowerCase());
   return operators.includes(login.toLowerCase());
 }
 
-/** The agents a login may start: an operator's, where their hooks are set up. */
 function agentsFor(env: Env, login: string | undefined): Session['agents'] {
   const operator = login !== undefined && isOperator(env, login);
   return {
@@ -127,7 +122,6 @@ export const auth = new Hono<AppEnv>()
     const attempt = await readAttempt(c);
     clearCookie(c, 'attempt');
     const code = c.req.query('code');
-    // A state that does not match is a sign-in this browser did not start.
     if (!attempt || !code || c.req.query('state') !== attempt.state) {
       return c.json({ error: 'That sign-in was not started here, or took too long. Try again.' }, 400);
     }

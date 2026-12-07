@@ -31,13 +31,8 @@ import { Link } from '../Link.tsx';
 import { ReviewSubmit } from '../ReviewSubmit.tsx';
 import { GuidePage } from './GuidePage.tsx';
 
-// The guide tab: the pull request a page per project, in the order the projects build on each other. A rail lists the
-// pages and, under the one being read, its stages; the page itself is one long scroll.
-
-/** The class of the element a page scrolls in, which the rail watches to know which stage is being read. */
 const SCROLLER = 'guide-scroll';
 
-/** The stage being read: the last one whose heading has passed the top of the page's scroller. */
 function useCurrentStage(page: Page): string | null {
   const [current, setCurrent] = useState<string | null>(null);
   useEffect(() => {
@@ -63,7 +58,6 @@ interface StageItemProps {
   current: boolean;
 }
 
-/** A stage of the page being read, in the rail: its number, name, how much it holds and how much of it is viewed. */
 const StageItem: FC<StageItemProps> = ({ stage, number, current }) => {
   const [viewed, total] = useProgress(stageFiles(stage));
   const empty = isEmpty(stage);
@@ -90,7 +84,6 @@ interface PageItemProps {
   stage: string | null;
 }
 
-/** A page in the rail: its project, how much of it is viewed, the threads open on it; and its stages when it is read. */
 const PageItem: FC<PageItemProps> = ({ page, current, stage }) => {
   const { review } = useGuide();
   const files = pageFiles(page);
@@ -117,7 +110,6 @@ const PageItem: FC<PageItemProps> = ({ page, current, stage }) => {
   );
 };
 
-/** The pages in reading order, the one being read opened onto its stages. */
 const GuideRail: FC = () => {
   const { guide, page } = useGuide();
   const stage = useCurrentStage(page);
@@ -136,7 +128,6 @@ interface NoGuideProps {
   review: Review;
 }
 
-/** No guide at the head: what one is, and the command that makes it. */
 const NoGuide: FC<NoGuideProps> = ({ review }) => (
   <main className="page narrow flex flex-col gap-2 text-[13px]">
     <p className="font-medium">No guide at {review.pull.headSha.slice(0, 7)}</p>
@@ -152,7 +143,6 @@ const NoGuide: FC<NoGuideProps> = ({ review }) => (
 
 interface GuideViewProps {
   review: Review;
-  /** The page asked for, by its id; the first page when none is. */
   pageId: string | undefined;
 }
 
@@ -160,7 +150,6 @@ interface LoadedGuideProps extends GuideViewProps {
   guide: GuideReport;
 }
 
-/** The guide, once read: its rail, and the page asked for in a scroller of its own. */
 const LoadedGuide: FC<LoadedGuideProps> = ({ review, guide, pageId }) => {
   const viewed = useViewed(review);
   const drafts = useDrafts(review);
@@ -206,7 +195,6 @@ const LoadedGuide: FC<LoadedGuideProps> = ({ review, guide, pageId }) => {
         </nav>
         <div className="guide-body">
           <GuideRail />
-          {/* Keyed by page: each starts at its top, with its own diffs. */}
           <Virtualizer key={page.id} className={SCROLLER} contentClassName="guide-page">
             <GuidePage />
           </Virtualizer>
@@ -216,7 +204,6 @@ const LoadedGuide: FC<LoadedGuideProps> = ({ review, guide, pageId }) => {
   );
 };
 
-/** The guide tab: the guide once it has loaded, or how to make one. */
 export const GuideView: FC<GuideViewProps> = ({ review, pageId }) => {
   const guide = useQuery(guideQuery(review.pull.headSha));
   if (guide.isPending) {

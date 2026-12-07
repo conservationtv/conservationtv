@@ -1,6 +1,5 @@
 import { errorResponse } from '@conservationtv/versioned-api/server';
 
-// Gatekeeper's descriptions of the family's shared failure responses.
 export { operationVersion, strictJsonBody, validator, versionMismatch } from '@conservationtv/versioned-api/server';
 
 export const invalidRequest = errorResponse('The request or its grant is malformed');

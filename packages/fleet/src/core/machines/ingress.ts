@@ -10,12 +10,10 @@ export interface MachineIngressArgs {
   rules: FirewallRule[];
 }
 
-/** Extra inbound rules on an existing machine, owned by whoever creates this component. */
 export class MachineIngress extends pulumi.ComponentResource {
   public constructor(name: string, args: MachineIngressArgs, opts?: pulumi.ComponentResourceOptions) {
     super('fleet:core:MachineIngress', name, {}, opts);
     const { firewall, rules } = args;
-    // Each kind of firewall takes the rules its own way; none is created when there are no rules.
     if (rules.length) {
       switch (firewall.kind) {
         case 'digitalocean':

@@ -13,13 +13,11 @@ import { deleteSessionBrowsers } from '../services/browsers.ts';
 import type { Background } from '../env/env.ts';
 import { OTP_LIFETIME_SECONDS, type OtpDelivery } from './otp.tsx';
 
-/** The device-flow clients this API issues sessions to. */
 const DEVICE_CLIENTS = new Set(['studio-cli']);
 
 export interface AuthDependencies {
   /** The admin connection: Better Auth owns its tables. */
   database: Database;
-  /** The management API over the same owning connection, for provisioning grants. */
   access: Access;
   variables: Variables;
   deliverOtp: OtpDelivery;
@@ -55,8 +53,6 @@ export function createAuth({ database, access, variables, deliverOtp, background
     // Work Better Auth defers past the response (sending codes, cleanup) must outlive the request on Workers.
     advanced: { backgroundTasks: { handler: background } },
     databaseHooks: {
-      // Provisioning: the account owns itself, which reaches every table bound to the user scope. The grant is an
-      // idempotent upsert, so it is also ensured at every sign-in: an account whose creation hook failed heals itself.
       user: { create: { after: created => ensureSelfGrant(created.id) } },
       session: {
         create: { after: session => ensureSelfGrant(session.userId) },

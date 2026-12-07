@@ -22,16 +22,11 @@ export function nameByPath(_method: string, _path: string, operation: NamedOpera
   delete operation.operationId;
 }
 
-/** An operation's operationId, wherever `nameByPath` left it. */
 export function operationIdOf(operation: IR.OperationObject): string | undefined {
   const moved = z.string().safeParse(operation[OperationId]);
   return moved.data ?? operation.operationId;
 }
 
-/**
- * The leading segment of an administrators' operation (`admin.sessions.list`), which keeps its name in its Params
- * exports so they never collide with the same resource's ordinary operation (`sessions.list`).
- */
 const ADMIN_SEGMENT = 'admin';
 
 /**
@@ -59,7 +54,6 @@ export interface ParamField {
   whole?: boolean;
 }
 
-/** A member with the name a call gives it, and where the request takes it from. */
 export interface NamedField extends ParamField {
   name: string;
   field: OperationField;
@@ -83,7 +77,6 @@ function parameterFields(operation: IR.OperationObject): ParamField[] {
   );
 }
 
-/** Inline object bodies flatten into their properties; nullable or read-scoped wrappers can't, so fail instead. */
 function propertyFields(id: string, schema: IR.SchemaObject): ParamField[] | undefined {
   const properties = schema.properties;
   if (schema.logicalOperator || schema.type !== 'object' || !properties) return undefined;
@@ -99,7 +92,6 @@ function propertyFields(id: string, schema: IR.SchemaObject): ParamField[] | und
   }));
 }
 
-/** An inline object body flattens into its properties; anything else is passed whole under one key. */
 function bodyFields(id: string, body: IR.BodyObject): ParamField[] {
   const schema = body.schema;
   const properties = propertyFields(id, schema);
@@ -117,7 +109,6 @@ function bodyFields(id: string, body: IR.BodyObject): ParamField[] {
   ];
 }
 
-/** Shared naming and field contract for the client and CLI generation jobs. */
 export function operationParams(operation: IR.OperationObject): OperationParams {
   const id = operationIdOf(operation);
   if (!id) throw new Error(`Missing operationId: ${operation.id}`);

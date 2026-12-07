@@ -2,26 +2,10 @@ import { ChooseDeliveryRule, ChooseIngestRule, reachable } from '../plan/rules.t
 
 export { reachable };
 
-// Which delivery of a stream a reader reads (docs/shows.md, Delivery): what delivers a stream is never a show's
-// business, so each reader asks for the stream (`organisations.streams.connect`) by the protocols it can play, and is
-// given one of its exposures. Pure: from the stream's exposures and their gateways and health, read first
-// (src/gateways/connect.ts).
-//
-//   1. Candidates: the exposures on gateways the caller reaches. A gateway on no network is on the internet, reached by
-//      everyone; one on a network is reached by a device on that network, and by nobody else.
-//   2. Of those, the ones read by a protocol the caller named: each by the first of them its gateway speaks.
-//   3. An output's input gateway, when it names one, leaves only that gateway.
-//   4. Preferred in this order: on the caller's own network, then conservation.tv, then any other internet gateway;
-//      those whose health is failing last, and after them any its gateway says is not live (asked only for a pushed
-//      stream); then by the caller's order of protocols, then the oldest exposure.
-
-/** One exposure of the stream, with what its gateway is and how it is doing. */
 export interface DeliveryCandidate {
   exposureId: string;
   gatewayId: string;
-  /** The gateway's network: null on the internet. */
   networkId: string | null;
-  /** The protocols the gateway is read by. */
   egress: readonly string[];
   /** Whether the exposure is failing by its own state. */
   failing: boolean;
@@ -42,16 +26,12 @@ export interface DeliveryReader {
   protocols: readonly string[];
 }
 
-/** A gateway a publisher could deliver a pushed stream to, with what it is. */
 export interface IngestCandidate {
   gatewayId: string;
-  /** The gateway's network: null on the internet. */
   networkId: string | null;
-  /** The protocols the gateway is published to. */
   ingest: readonly string[];
 }
 
-/** Who is publishing, and how. */
 export interface IngestPublisher {
   /**
    * The network the publisher is on, as the person going live says ("on site"): null for the internet. The API cannot

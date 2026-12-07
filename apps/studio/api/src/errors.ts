@@ -5,7 +5,6 @@ interface ErrorCategory {
   description: string;
 }
 
-/** Failure categories and their fixed public descriptions. Diagnostics belong in `cause`, which is only logged. */
 const categories = {
   unauthenticated: { status: 401, description: 'Sign in to use this operation.' },
   forbidden: { status: 403, description: 'Your access does not allow this operation.' },
@@ -35,7 +34,6 @@ const categories = {
     status: 409,
     description: 'The stream comes from a source of its own: only a stream with none is published to.'
   },
-  // Only the operation versions that name renditions refuse one (src/topology/renditions.ts).
   rendition_not_offered: { status: 422, description: 'The exposure does not offer that rendition.' },
   invalid_settings: {
     status: 422,

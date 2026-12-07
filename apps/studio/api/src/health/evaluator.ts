@@ -10,34 +10,17 @@ import {
 } from './health.ts';
 import type { SubjectMetrics } from './metrics.ts';
 
-// How a reporter's opinion of a subject is formed, for one kind of subject (src/health/evaluators.ts registers one per
-// kind). Each evaluation runs in three steps:
-//
-//   1. `context`: what the subject is meant to be doing, from the topology, such as whether a forward is switched on.
-//      Metrics alone can't tell an outage from something that is off.
-//   2. `evaluate`: a verdict from the reporter's metrics, which it reads as it needs them (src/health/metrics.ts), and
-//      the opinion as last saved. Usually the worst of a few checks (`allOf`, src/health/checks.ts), but it can be any
-//      judgement, such as not reading OBS's frame stats while the offline segment plays.
-//   3. `settle`: whether to take the verdict yet, from the opinion as last saved, so a subject doesn't flap between
-//      healthy and not on every report (`hysteresis`).
-//
-// Loading the context is the only step that reads the topology, so the rest (`judge`, then `formOpinion`) is a function
-// of the context, the metrics and the previous opinion alone, and can be exercised with neither.
-
 /** One subject being judged, from one reporter's reports, as of the newest of them. */
 export interface Subject {
   organisationId: string;
   subjectId: string;
-  /** The subject's ID after its kind: `exposure:<id>`'s `<id>`. */
   entityId: string;
   reporterId: string;
   at: Date;
 }
 
-/** A reporter's opinion of a subject as last saved, if it has one. */
 export interface PreviousOpinion {
   health: Health;
-  /** `active` for an opinion saved before activity was kept. */
   activity?: Activity;
   state: OpinionState;
   observedAt: Date;
@@ -55,7 +38,6 @@ export interface EvaluationInput<Context> {
   window?: number;
 }
 
-/** A window to judge over: at most `window` seconds, when the evaluation has one. */
 interface Windowed {
   window?: number;
 }
@@ -79,7 +61,6 @@ export interface Settled {
   pending: PendingHealth | null;
 }
 
-/** Whether to take a verdict yet, from the opinion as last saved. */
 export type Settle = (verdict: Verdict, previous: PreviousOpinion | undefined, at: Date) => Settled;
 
 /** One check of a subject: a finding, or undefined when it doesn't apply, such as to something switched off. */
@@ -94,7 +75,6 @@ export interface EvaluatorDefinition<Context> {
   /** What the subject is meant to be doing. Undefined when it no longer exists, as a deleted forward. */
   context?: (subject: Subject) => Promise<Context | undefined>;
   evaluate: (input: EvaluationInput<Context>) => Promise<Verdict>;
-  /** `hysteresis()` by default. */
   settle?: Settle;
 }
 
@@ -120,7 +100,6 @@ export interface Evaluator<Context = unknown> {
   settle: Settle;
 }
 
-/** A reporter's opinion of a subject, as it is saved. */
 export interface Opinion {
   health: Health;
   activity: Activity;
@@ -129,16 +108,12 @@ export interface Opinion {
   expiresAt: Date;
 }
 
-/** Judge, settle and keep why: the reporter's opinion of the subject, from what the evaluation read. */
 export async function formOpinion<Context>(
   evaluator: Evaluator<Context>,
   judging: Judging<Context>,
   consulted: Consulted[]
 ): Promise<Opinion> {
   const { subject, previous } = judging;
-  // Going idle or off, or coming back, is a fact about the subject, not a judgement that might flap: taken at once,
-  // and what follows is settled as a first opinion. So is a recovery: it is judged over a short window of its own,
-  // which is the time it has held for.
   const wasActive = previous !== undefined && (previous.activity ?? 'active') === 'active';
   const recovered = wasActive ? await recovery(evaluator, judging) : undefined;
   const verdict = recovered ?? (await evaluator.judge({ ...judging, window: establishedWindow(judging) }));
@@ -156,19 +131,10 @@ export async function formOpinion<Context>(
   return { health: settled.health, activity: verdict.activity, state, observedAt: subject.at, expiresAt };
 }
 
-/**
- * Seconds a subject must have been well for to have recovered: three of an agent's reports. Judging a recovery over
- * the evaluators' whole window would keep a subject down for as long again as it was, however soon it came back.
- */
 export const RECOVERY_WINDOW = 45;
 
 const WELL = { healthy: true, degraded: true, unhealthy: false, unknown: false } satisfies Record<Health, boolean>;
 
-/**
- * The verdict of a subject that was unwell and has been better for the recovery window: judged over that alone.
- * Undefined when it wasn't unwell, isn't better over it, or said too little in it to tell, as a reporter that reports
- * less often than the window is long does: then it is judged as ever.
- */
 async function recovery<Context>(
   evaluator: Evaluator<Context>,
   judging: Judging<Context>
@@ -180,19 +146,12 @@ async function recovery<Context>(
   return better ? recent : undefined;
 }
 
-/**
- * The most seconds back an opinion is judged over: as long as it has held its health, and the recovery window before
- * that, which is what it was last taken on. What came before is what it changed from, and has been judged already: a
- * subject taken as recovered would otherwise be found unwell again by the same outage, for as long as that stayed in
- * a check's window. Undefined for a first opinion, judged over all a check asks for.
- */
 function establishedWindow<Context>({ previous, subject }: Judging<Context>): number | undefined {
   if (previous === undefined) return undefined;
   const since = new Date(previous.state.since);
   return (subject.at.getTime() - since.getTime()) / 1000 + RECOVERY_WINDOW;
 }
 
-/** A verdict taken as it is: since now, unless the opinion already held just that. */
 function firstOpinion(verdict: Verdict, previous: PreviousOpinion | undefined, at: Date): Settled {
   const same =
     previous !== undefined &&
@@ -242,10 +201,6 @@ export function verdictOf(findings: Finding[]): Verdict {
   return { health, activity: 'active', findings };
 }
 
-/**
- * A verdict of something that isn't judged, and why: `idle` when nothing is asking for it, `off` when it is switched
- * off in the topology.
- */
 export function inactive(activity: Exclude<Activity, 'active'>, check: string, summary: string): Verdict {
   return { health: 'unknown', activity, findings: [unknownFinding(check, summary)] };
 }
@@ -269,9 +224,6 @@ export interface HysteresisOptions {
  */
 export function hysteresis({ worsenAfter = 0, recoverAfter = 60 }: HysteresisOptions = {}): Settle {
   return (verdict, previous, at) => {
-    // The same health as before holds, and clears any change seen. A different one is pending from when a change in
-    // the same direction was first seen (unhealthy to degraded, then healthy, is one recovery), or from now; once
-    // pending for long enough in its direction, it is taken.
     if (previous === undefined || verdict.health === previous.health)
       return { health: verdict.health, since: previous ? new Date(previous.state.since) : at, pending: null };
     const worsening = isWorse(verdict.health, previous.health);

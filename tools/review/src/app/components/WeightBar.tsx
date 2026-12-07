@@ -7,7 +7,6 @@ interface WeightBarProps {
   weights: readonly CategoryWeight[];
 }
 
-/** How the changed lines divide between what is read and what is generated from it. */
 export const WeightBar: FC<WeightBarProps> = ({ weights }) => {
   const total = weights.reduce((sum, weight) => sum + weight.additions + weight.deletions, 0) || 1;
   const read = weights

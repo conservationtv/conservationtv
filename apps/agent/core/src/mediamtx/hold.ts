@@ -16,7 +16,6 @@ import { mediamtxCommand } from './command.ts';
 // The command's text is the same for every path and for as long as the server listens: the agent's own state, such as
 // a renewed token, never reaches MediaMTX's config through it, so a path whose hook it is never changes for it.
 
-/** The launcher MediaMTX runs: one request to the hold server, held open until it is stopped. */
 const LAUNCHER = `import { request } from 'node:http';
 // Written by the conservation.tv agent (mediamtx/hold.ts): tells it, for as long as this runs, that MediaMTX's
 // path MTX_PATH is held, and stops once MediaMTX, its parent, is gone.
@@ -57,10 +56,6 @@ export class PathHolds {
 
   constructor(private readonly hold: Hold) {}
 
-  /**
-   * The command MediaMTX is to run for a held path: `node` running the launcher, written to `launcher`, which asks
-   * this server. The same for as long as the server listens.
-   */
   async command(node: string, launcher: string): Promise<string> {
     const port = await this.listen();
     await mkdir(dirname(launcher), { recursive: true });
@@ -87,7 +82,6 @@ export class PathHolds {
     this.server = undefined;
   }
 
-  /** The server, started once. */
   private async listen(): Promise<number> {
     if (this.server === undefined) {
       const server = createServer((request, response) => this.held(request, response));

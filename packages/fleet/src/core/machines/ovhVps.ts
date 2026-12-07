@@ -17,7 +17,6 @@ export interface OvhVpsMachineArgs extends MachineArgsBase {
    * paid up front and often wait on stock. The first deploy reinstalls it, erasing everything on it.
    */
   serviceName: string;
-  /** OVH's datacentre for the VPS, such as `UK` or `GRA`: shown in directories and summaries. */
   region: string;
   /** The image to install, by OVH's name for it. Defaults to `Ubuntu 24.04`. Changing it reinstalls the VPS. */
   image?: string;
@@ -47,14 +46,12 @@ export function ovhFirstBootScript(ssh: SshAccess, publicKey: string): string {
   `;
 }
 
-/** A file `cloudInit` adds, with its content resolved. */
 interface SetupFile {
   path: string;
   content: string;
   permissions?: string;
 }
 
-/** What `cloudInit` adds to the machine's setup, with every content resolved. */
 interface SetupAdditions {
   packages: string[];
   files: SetupFile[];
@@ -86,7 +83,6 @@ export function ovhSetupScript(hostname: string, ssh: SshAccess, additions: Setu
 /** The stack's additions once their contents are known. Files are written as root, so none may name another owner. */
 function resolveAdditions(cloudInit: MachineCloudInit = {}): pulumi.Output<SetupAdditions> {
   const files = cloudInit.files ?? [];
-  // Checked here, at plan time, rather than failing on the machine.
   for (const file of files) {
     if (!file.path.startsWith('/')) throw new Error(`Machine file path "${file.path}" must be absolute.`);
     if (file.owner !== undefined && file.owner !== 'root:root') {
@@ -163,7 +159,6 @@ export class OvhVpsMachine extends pulumi.ComponentResource implements Machine {
         },
         triggers: [args.serviceName, image, fleet.publicKeyOpenSsh]
       },
-      // The first-boot script only matters to an install, so a change to it alone reinstalls nothing.
       { parent: this, ignoreChanges: ['environment.FLEET_OVH_FIRST_BOOT'] }
     );
     // SAFETY: ovhVpsInstall prints one JSON `Installed` on stdout, or exits non-zero and fails the command.

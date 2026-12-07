@@ -19,31 +19,20 @@ const logger = getLogger(['agent', 'mediamtx', 'relay-check']);
 // which is closed once the new one has the broadcast, or the old one has lost it (as when its token runs out): until
 // then the relay has the exposure if either says so, so a renewal is never taken for the broadcast going.
 
-/** The track every hang broadcast describes itself on. */
 const CATALOG_TRACK = 'catalog.json';
 
-/** How long to wait before subscribing to the catalog again, after a subscription failed or ended. */
 const RESUBSCRIBE_MS = 1_000;
 
-/**
- * A broadcast to check on the relay: the exposure it is of, the URL to dial, carrying a token as `?jwt=` (a publisher's
- * own, or a read token for one the agent watches), and the broadcast under it.
- */
 export interface CheckedBroadcast {
   exposureId: string;
   connect: string;
   broadcast: string;
 }
 
-/** Whether the relay has the broadcast to give: announced there, and a catalog read back since it was. */
 interface Announced {
   there: boolean;
 }
 
-/**
- * Follows the broadcast's catalog through the relay until the effect closes, keeping `announced` as it comes and goes.
- * A subscription that fails or ends, as when the publisher restarts, is made again after `RESUBSCRIBE_MS`.
- */
 function followCatalog(
   effect: Moq.Signals.Effect,
   consumed: Moq.Origin.Producer,
@@ -56,7 +45,6 @@ function followCatalog(
     announced.there = false;
   });
   effect.run(following => {
-    // Each announcement of the broadcast is read anew: the relay has it once a catalog has come back from this one.
     announced.there = false;
     const active = following.get(request.active);
     if (active === undefined) return;
@@ -65,7 +53,6 @@ function followCatalog(
         await readCatalogs(following, active, () => {
           announced.there = true;
         });
-        // Torn down while waiting (the check closed, or the broadcast went): stop; otherwise subscribe again.
         const waited = await following.race(
           new Promise<true>(resolve => setTimeout(() => resolve(true), RESUBSCRIBE_MS))
         );
@@ -75,7 +62,6 @@ function followCatalog(
   });
 }
 
-/** Reads one subscription to a broadcast's catalog, calling `read` for each group, a version, until it fails or ends. */
 async function readCatalogs(
   following: Moq.Signals.Effect,
   broadcast: Moq.Broadcast.Consumer,
@@ -93,10 +79,6 @@ async function readCatalogs(
   }
 }
 
-/**
- * Checks one exposure's broadcast on the relay, on a connection of its own, reconnecting if it drops, until the
- * returned function closes it.
- */
 function checkBroadcast(publisher: CheckedBroadcast, announced: Announced): () => void {
   const effect = new Moq.Signals.Effect();
   const consumed = new Moq.Origin.Producer();
@@ -115,16 +97,11 @@ function checkBroadcast(publisher: CheckedBroadcast, announced: Announced): () =
   return () => effect.close();
 }
 
-/** One connection checking a broadcast: whether the relay has it, as read there, and how to close it. */
 interface Reading {
   announced: Announced;
   close(): void;
 }
 
-/**
- * A checked broadcast: the exposure it is of, the URL it is read at now, as `connect`, and the connection reading it
- * there; and the one it replaced, while that is kept.
- */
 interface Checked {
   exposureId: string;
   connect: string;
@@ -132,7 +109,6 @@ interface Checked {
   previous: Reading | undefined;
 }
 
-/** What tells one check from another: the exposure and its broadcast, not the token it is read with. */
 function checkKey({ exposureId, broadcast }: CheckedBroadcast): string {
   return JSON.stringify([exposureId, broadcast]);
 }
@@ -142,7 +118,6 @@ function reading(publisher: CheckedBroadcast): Reading {
   return { announced, close: checkBroadcast(publisher, announced) };
 }
 
-/** Whether the relay has the broadcast, by either connection; the replaced one closed once it no longer matters. */
 function settle(check: Checked): boolean {
   const { current, previous } = check;
   if (previous !== undefined && (current.announced.there || !previous.announced.there)) {
@@ -157,7 +132,6 @@ function closeChecked(check: Checked): void {
   check.previous?.close();
 }
 
-/** How often each exposure is sampled for whether the relay has it; summarised every `REPORT_INTERVAL_MS`. */
 const SAMPLE_MS = 5_000;
 
 /**
@@ -165,11 +139,9 @@ const SAMPLE_MS = 5_000;
  * MediaMTX publishes (streams/runtime.ts), and those the agent watches (relay-traffic/runtime.ts).
  */
 export class RelayCheck {
-  /** Each check, by its exposure and broadcast (`checkKey`). */
   private readonly checked = new Map<string, Checked>();
   private readonly sampler: Sampler<object>;
   private readonly journal: Journal;
-  /** The exposures the relay had at the last sample: what a change is told from. */
   private had = new Set<string>();
 
   constructor() {
@@ -181,10 +153,6 @@ export class RelayCheck {
     });
   }
 
-  /**
-   * Checks each broadcast, and no other. One read at a new URL, as with a renewed token, is read there beside the old
-   * until it is clear what the new one says.
-   */
   set(publishers: CheckedBroadcast[]): void {
     const wanted = new Map(publishers.map(publisher => [checkKey(publisher), publisher]));
     for (const [key, check] of this.checked) {
@@ -212,13 +180,11 @@ export class RelayCheck {
     this.set([]);
   }
 
-  /** Stop the timer for good when the agent stops, and close every check. */
   dispose(): void {
     this.close();
     this.sampler.dispose();
   }
 
-  /** Sample while there is anything checked, and not otherwise. */
   private report(): void {
     const checking = this.checked.size > 0;
     if (checking && !this.sampler.running) this.sampler.start({ sampleMs: SAMPLE_MS, reportMs: REPORT_INTERVAL_MS });
@@ -226,11 +192,9 @@ export class RelayCheck {
     if (!checking) this.had = new Set();
   }
 
-  /** Sample whether the relay has each exposure, and say which came onto it or went since the last sample. */
   private sample(samples: IntervalSamples): void {
     const has = new Set<string>();
     for (const check of this.checked.values()) {
-      // Each exposure's sample, kept in `has` when the relay has it, and an event when that has changed.
       const { exposureId } = check;
       const there = settle(check);
       samples.add(exposureId, relayMetrics.announced, there ? 1 : 0);

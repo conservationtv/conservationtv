@@ -26,10 +26,6 @@ import { useSidebar } from '@conservationtv/ui/hooks/use-sidebar';
 
 import { identityQueryOptions } from '@/queries/identity';
 
-/**
- * The admin UI's navigation, under who is signed in: what is live first, then who may use the control plane and how much. Beside the pages, a
- * column; on a phone, a sheet the bar over the page slides out, put away again as one of its pages is opened.
- */
 export const AdminSidebar: FC = () => {
   return (
     <Sidebar collapsible="peek" className="border-r border-border">
@@ -94,13 +90,10 @@ export const AdminSidebar: FC = () => {
 };
 
 interface SidebarNavItemProps {
-  /** Relative to /admin/: `relays`. */
   to: string;
-  /** An icon, then the label in a span. */
   children: ReactNode;
 }
 
-/** A sidebar entry for one of the pages, current while it is open. Following it puts the phone's sheet away. */
 const SidebarNavItem: FC<SidebarNavItemProps> = ({ to, children }) => {
   const sidebar = useSidebar();
   const path = useResolvedPath(to);
@@ -117,7 +110,6 @@ const SidebarNavItem: FC<SidebarNavItemProps> = ({ to, children }) => {
   );
 };
 
-/** Who Cloudflare Access admitted this browser as, and how. Suspends until it is known. */
 export const AdminIdentity: FC = () => {
   const identityQuery = useSuspenseQuery(identityQueryOptions());
   const { identity, kind } = identityQuery.data;

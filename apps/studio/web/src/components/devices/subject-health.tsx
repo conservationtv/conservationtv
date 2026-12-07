@@ -7,7 +7,6 @@ import { useOrganisationId } from '@/hooks/use-organisation';
 import { organisationStatusQueryOptions } from '@/queries/organisations';
 
 export interface SubjectHealthProps {
-  /** What reports about it are filed under: `device:<id>`, `exposure:<id>` (components/devices/subjects.ts). */
   subjectId: string;
 }
 

@@ -27,7 +27,6 @@ function githubComment(comment: LineComment) {
     body: comment.body,
     line: comment.line,
     side: githubSides[comment.side],
-    // Left out of the JSON for a single line.
     start_line: comment.start?.line,
     start_side: comment.start ? githubSides[comment.start.side] : undefined
   };
@@ -38,19 +37,16 @@ const UNRESOLVE = `mutation ($thread: ID!) { unresolveReviewThread(input: { thre
 
 const signoffNames = new Set(signoffs.map(signoff => signoff.name));
 
-/** What the signoff agent's hook takes: the pull request, and the signoffs to run when not every one. */
 interface AgentHookBody {
   pr: number;
   signoffs?: string[];
 }
 
-/** What the comment agent's hook takes: the pull request, and the comment as its github.com URL. */
 interface CommentHookBody {
   pr: number;
   comment: string;
 }
 
-/** The signed-in operator, or a refusal: agents run on the owner's machine and push. */
 async function operator(c: Context<AppEnv>): Promise<string> {
   const signedIn = await readSession(c);
   if (!signedIn) throw new GitHubError(401, 'Sign in with GitHub first.');
@@ -58,7 +54,6 @@ async function operator(c: Context<AppEnv>): Promise<string> {
   return signedIn.login;
 }
 
-/** Calls an agent's hook, whose URL never leaves the Worker; 202 once it has taken the request. */
 async function callHook(c: Context<AppEnv>, url: string, body: AgentHookBody | CommentHookBody): Promise<Response> {
   if (!url) return c.json({ error: 'That agent is not set up.' }, 404);
   const response = await fetch(url, {
@@ -70,7 +65,6 @@ async function callHook(c: Context<AppEnv>, url: string, body: AgentHookBody | C
   return c.body(null, 202);
 }
 
-/** Starts an agent signing a pull request off, with the signoffs named, when they are all known; else every one. */
 async function startAgent(c: Context<AppEnv>, number: number): Promise<Response> {
   const input = AgentRequestSchema.parse(await c.req.json());
   await operator(c);
@@ -81,10 +75,6 @@ async function startAgent(c: Context<AppEnv>, number: number): Promise<Response>
   return callHook(c, c.env.AGENT_HOOK_URL, body);
 }
 
-/**
- * Starts an agent on one comment. Its URL is made here, from the repository, the pull request and the comment's id,
- * so the agent reads the comment from GitHub and nothing the browser sent.
- */
 async function startCommentAgent(c: Context<AppEnv>, number: number, comment: number): Promise<Response> {
   const { kind } = CommentAgentRequestSchema.parse(await c.req.json());
   await operator(c);
@@ -94,13 +84,10 @@ async function startCommentAgent(c: Context<AppEnv>, number: number, comment: nu
 }
 
 export const actions = new Hono<AppEnv>()
-  // An agent signing the pull request off on the owner's machine, through the T3 task's webhook: operators only.
   .post('/pulls/:number{[0-9]+}/agent', async c => startAgent(c, Number(c.req.param('number'))))
-  // An agent fixing the code one comment points at, and replying on its thread: operators only.
   .post('/pulls/:number{[0-9]+}/comments/:comment{[0-9]+}/agent', async c =>
     startCommentAgent(c, Number(c.req.param('number')), Number(c.req.param('comment')))
   )
-  // A thread by its GraphQL id (`PRRT_…`), as the review lists it.
   .post('/pulls/:number{[0-9]+}/threads/:thread{[A-Za-z0-9_-]+}/resolve', async c => {
     const input = ResolveRequestSchema.parse(await c.req.json());
     const github = await asReviewer(c);

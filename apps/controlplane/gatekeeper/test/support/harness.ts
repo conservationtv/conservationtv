@@ -12,11 +12,8 @@ import { consumers } from '../../src/db/schema.ts';
 import { tokenDigest } from '../../src/secrets.ts';
 
 export const CONSUMER_TOKEN = 'consumer-test-token';
-/** The namespace gatekeeper places the test consumer's MoQ roots beneath. */
 export const CONSUMER_NAMESPACE = 'test';
-/** Another consumer sharing the environment's relays. */
 export const OTHER_CONSUMER = { namespace: 'other', token: 'other-consumer-test-token' };
-/** The consumers every test starts with, as an administrator would set them. */
 const CONSUMERS = [{ namespace: CONSUMER_NAMESPACE, token: CONSUMER_TOKEN }, OTHER_CONSUMER];
 export const RELAY_TOKEN = 'relay-test-token';
 export const MOQ_RELAY_TOKEN = 'e'.repeat(64);
@@ -57,7 +54,6 @@ export function connectTestDatabase(connectionString: string): TestDatabase {
   };
 }
 
-// Test-owned credentials supplied as secrets, with public-key verification independent of Worker internals.
 const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true });
 const signingKeys = JSON.stringify({
   active_kid: MOQ_KEY_ID,
@@ -82,20 +78,16 @@ interface AssetsLocation {
   hasUserWorker: boolean;
 }
 type ServedAssets = NonNullable<typeof assets> & AssetsLocation;
-/** The bundle's modules, read into memory. */
 interface BuiltManifest {
   mainModule: string;
   modules: typeof modules;
 }
-/** What Miniflare needs of the build beyond its settings. */
 interface BuiltParts {
   assets?: ServedAssets;
   manifest: BuiltManifest;
 }
-/** The built Worker, as Miniflare runs it. */
 type BuiltWorker = typeof settings & BuiltParts;
 const built: BuiltWorker = { ...settings, manifest: { mainModule: manifest.mainModule, modules } };
-// The admin UI's static assets.
 if (assets && assetsDir) built.assets = { ...assets, directory: assetsDir, hasUserWorker: true };
 
 export interface TestWorker {
@@ -114,15 +106,12 @@ export interface TestWorker {
 }
 
 export interface WorkerOptions {
-  /** Undefined retains the built deployment's value; an explicit string replaces it. */
   bindings?: Record<string, string | undefined>;
-  /** The Postgres the Worker's Hyperdrive binding reaches: the run's test database (`inject('databaseUrl')`). */
   connectionString: string;
 }
 
 /** Boot the unmodified production bundle. Only deployment inputs are controlled. */
 export async function startWorker(options: WorkerOptions): Promise<TestWorker> {
-  // Apply deployment overrides to the build, connect local Postgres, and clean up if runtime startup fails.
   const start = async (overrides: WorkerOptions['bindings']) => {
     const env = { ...built.env };
     const hyperdrive = env.HYPERDRIVE;

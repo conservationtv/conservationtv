@@ -35,56 +35,42 @@ const logger = getLogger(['agent', 'mediamtx']);
 /** How long asking MediaMTX whether it is serving, or which version it is, may take. */
 const SERVING_PROBE_TIMEOUT_MS = 2_000;
 
-/** The streams to serve, who may read and publish them, and the exposures to publish from them. */
 export const StreamsSpecSchema = z.object({
-  /** The gateway MediaMTX serves as, whose endpoints are registered with the studio API while it serves. */
   gatewayId: z.string().optional(),
-  /** The paths to serve, each delivering an exposure. None, without `auth`, serves any path. */
   paths: MediamtxPathsSchema.default([]),
-  /** The paths shows' outputs publish their previews to, by token, for readers to read. */
   previews: z.array(MediamtxPreviewPathSchema).default([]),
-  /** Admit readers and publishers on this machine, and others only by tokens the studio API signs as this agent for this gateway; without it, anyone. */
   auth: MediamtxAuthSchema.optional(),
-  /** Exposures to publish to MoQ relays from what is served: each a moq CLI MediaMTX runs, checked on the relay by the agent. */
   publishers: z.array(MoqPublisherSchema).default([]),
   /** Exposures to push to gateways by URL from what is served: each forwarded by MediaMTX itself. */
   forwards: z.array(MediamtxForwardSchema).default([]),
-  /** The certificate to serve TLS with, for the gateway's hostname; without it, everything is served in the clear. */
   tls: MediamtxTlsSchema.optional()
 });
 export type StreamsSpec = z.output<typeof StreamsSpecSchema>;
 
-/** The room the runtime is given to run MediaMTX in, and the releases it runs. */
 export interface MediamtxRuntimeOptions {
-  /** The ports pinned for MediaMTX, used as given (ports.ts). */
   pins: MediamtxPortPins;
   /** Where MediaMTX listens, set here before each start of it, and read by everything that reaches it. */
   listening: GatewayListening;
-  /** A directory of its own: vendored binaries under `binaries/`, certificates under `tls/`, and MediaMTX's config, log and pidfile. */
   directory: string;
   /** The MediaMTX release to run. */
   binary: MediamtxManifest;
   /** The moq CLI release the publishers run, installed beside MediaMTX while there are any. */
   moq: MoqManifest;
-  /** Binaries installed ahead of time, looked in before downloading either. */
   binaryCache?: string;
   /** The agent's identity, which the tokens MediaMTX admits by are signed as. */
   identity: DeviceIdentity;
-  /** Where the gateway's endpoints are registered with the studio API while MediaMTX serves it (endpoints.ts). */
   registration: EndpointRegistration;
   /** How to run the hook a pushed path runs while it is published (pushed.ts); its `env` is MediaMTX's, which it inherits. */
   node: NodeCommand;
 }
 
 export interface MediamtxStatus extends ProcessStatus {
-  /** The version of MediaMTX running, or being started. */
   version: string | null;
   /**
    * The version the MediaMTX serving says it is, once it serves: `version`, unless what answers is another release,
    * whose config the agent's may not fit.
    */
   servingVersion: string | null;
-  /** Whether a binary is being downloaded and checked. */
   installing: boolean;
 }
 
@@ -132,16 +118,13 @@ export class MediamtxRuntime {
   private readonly configFile: string;
   private readonly tlsDirectory: string;
   private answering: AuthAnswering | undefined;
-  /** Each pushed path's key digest, as the spec served now names them, which the answers read at every ask. */
   private keyDigests: ReadonlyMap<string, string> = new Map();
   private readonly relayCheck = new RelayCheck();
   private readonly pushed: PushedPublishers;
   private readonly journal: Journal;
   /** What the latest spec has MediaMTX serve; none before the first. */
   private serving: Serving | undefined = undefined;
-  /** Whether the ports chosen last time have been read, for an orphaned MediaMTX to be found on. */
   private recalled = false;
-  /** Where in its log the MediaMTX started last began, to read why it failed from. */
   private startedAt: number | undefined = undefined;
 
   constructor(private readonly options: MediamtxRuntimeOptions) {
@@ -180,7 +163,6 @@ export class MediamtxRuntime {
     const available = await this.pushed.command(node.path);
     const tls = await this.writeTls(spec);
     this.serving = { spec, moq, available, tls };
-    // What its forwards and publishers carry is a secret: kept out of its log from before it is given them on.
     const urls = [
       ...spec.forwards.map(forward => forward.dest),
       ...spec.publishers.map(publisher => publisher.connect)
@@ -200,7 +182,6 @@ export class MediamtxRuntime {
       redact: this.redactor.redact
     };
     await this.process.ensure(run, signal).catch((error: Error) => this.explain(error));
-    // Running, on the ports it was started on: whatever changed since is answered and reloaded in place on them.
     await this.answer(spec.auth);
     await this.applyConfig(await this.render());
     await this.checkVersion(installed.version, signal);
@@ -225,7 +206,6 @@ export class MediamtxRuntime {
     for (const [port, said] of unbound) {
       logger.warn('MediaMTX could not listen on port {port} as it started: {said}', { port, said });
     }
-    // Nothing asks while no MediaMTX runs, and the answers' port is chosen with the rest.
     await this.stopAnswering();
     const { ports, moved } = await chooseMediamtxPorts(directory, pins, new Set(unbound.keys()));
     for (const move of moved) this.moved(move);
@@ -235,7 +215,6 @@ export class MediamtxRuntime {
     this.startedAt = await logEnd(this.process.log);
   }
 
-  /** Says a port moved: a warning and an event for one readers use, only a note for one on loopback. */
   private moved({ role, wanted, chosen }: PortMove<PortRole>): void {
     if (PORT_USES[role].scope === 'loopback') {
       logger.info('MediaMTX {role} port {wanted} is unavailable, so it is on {chosen}', { role, wanted, chosen });
@@ -257,13 +236,11 @@ export class MediamtxRuntime {
     listening.set({ ...listening.ports, ...remembered, ...pins });
   }
 
-  /** The ports MediaMTX said it could not listen on as it was last started, and what it said. */
   private unbound(): Promise<Map<number, string>> {
     if (this.startedAt === undefined) return Promise.resolve(new Map());
     return bindFailures(this.process.log, this.startedAt);
   }
 
-  /** A failed start, with what MediaMTX said of the ports it could not listen on. */
   private async explain(error: Error): Promise<never> {
     const unbound = await this.unbound();
     if (unbound.size === 0) throw error;
@@ -289,7 +266,6 @@ export class MediamtxRuntime {
     await answering?.close();
   }
 
-  /** The moq CLI, installed if the spec has publishers for it to run. */
   private async installMoq(spec: StreamsSpec, signal: AbortSignal): Promise<Installed | undefined> {
     if (spec.publishers.length === 0) return undefined;
     const { moq } = this.options;
@@ -324,7 +300,6 @@ export class MediamtxRuntime {
     }
   }
 
-  /** The agent is stopping, and MediaMTX goes with it, along with the checking and answering. */
   dispose(): void {
     for (const subscription of this.watching) subscription.unsubscribe();
     this.relayCheck.dispose();
@@ -368,7 +343,6 @@ export class MediamtxRuntime {
     return isMediamtxAlive(signal).catch(() => false);
   }
 
-  /** Downloads and checks the release the options name, which the status reports while it lasts. */
   private install(signal: AbortSignal): Promise<Installed> {
     this.update({ installing: true });
     const { binary } = this.options;
@@ -412,7 +386,6 @@ export class MediamtxRuntime {
   }
 }
 
-/** The publishers reading a pushed path (no source), which the agent runs itself (pushed.ts). */
 function pushedPublishers(spec: StreamsSpec) {
   const pushed = new Set(spec.paths.filter(path => path.source === undefined).map(path => path.name));
   return spec.publishers.filter(publisher => pushed.has(publisher.path));

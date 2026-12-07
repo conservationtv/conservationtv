@@ -3,7 +3,6 @@ import { MEDIAMTX_MANIFEST, mediamtxBinary } from './mediamtx.ts';
 import { MOQ_MANIFEST, moqBinary } from './moq.ts';
 import { OBS_MANIFEST, obsBinary } from './obs.ts';
 
-/** A binary the agent runs, with the release it runs. */
 interface Release {
   binary: Binary;
   manifest: Manifest;
@@ -34,10 +33,8 @@ export function isBinaryVariant(name: string): name is BinaryVariant {
   return Object.hasOwn(BINARY_VARIANTS, name);
 }
 
-/** What seeding a cache did: each binary as `name version`. */
 export interface Seeded {
   installed: string[];
-  /** Those with no release for this platform. */
   skipped: string[];
 }
 

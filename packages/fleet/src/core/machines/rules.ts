@@ -21,7 +21,6 @@ export function toDigitalOceanOutbound(rule: FirewallRule): digitalocean.types.i
 type RuleDirection = 'ingress' | 'egress';
 
 interface OpenStackRuleSpec {
-  /** Stable by content (protocol, ports, CIDR), so reordering rules or CIDRs never replaces one. */
   key: string;
   direction: RuleDirection;
   ethertype: 'IPv4' | 'IPv6';
@@ -38,7 +37,6 @@ interface OpenStackRuleSpec {
 export function expandOpenStackRules(direction: RuleDirection, rules: readonly FirewallRule[]): OpenStackRuleSpec[] {
   const specs = new Map<string, OpenStackRuleSpec>();
   for (const rule of rules) {
-    // Port-less rules (ICMP, or every port) carry no range.
     const range = rule.port === undefined ? undefined : portRange(rule.port);
     for (const cidr of rule.sourceCidrs) {
       // IPv4 never contains "--", while compressed IPv6 always does, so the slug stays unambiguous.

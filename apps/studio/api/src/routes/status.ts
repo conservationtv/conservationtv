@@ -22,9 +22,6 @@ import { readTopology } from './topology.ts';
 const OrganisationParamsSchema = z.object({ id: z.uuid().describe('The organisation.') });
 export type OrganisationParams = z.output<typeof OrganisationParamsSchema>;
 
-// What an organisation's subjects' states add up to (src/health/status.ts), worked out from its topology as
-// `organisations.topology.get` reads it: one answer to whether it is working, and what is wrong if not, for the studio
-// and the CLI alike, rather than each working it out from the states.
 export default new Hono().get(
   '/',
   describeRoute({
@@ -47,15 +44,11 @@ export default new Hono().get(
   async c => {
     const { id } = c.req.valid('param');
     const topology = await readTopology(id);
-    // Which cameras are switched off: one that is feeds nothing, and nothing probes it.
     const cameras = await transaction(() => listCameras(id));
-    // Each show is the streams its state places, as its object composes it.
     const shows = topology.shows.map(({ id: showId, name }) => {
       const streams = topology.placedStreams.get(showId) ?? [];
       return { id: showId, name, streams };
     });
-    // Which delivery runs, who watches it and which cameras are probed is the organisation's plan (src/plan), read
-    // whole by trusted code, as an agent's is.
     const { deliveries, probedCameraIds } = await trustedTransaction(
       async () => {
         const { facts } = await loadFacts(id);

@@ -19,23 +19,14 @@ import { PinIcon } from '@/components/app/pins';
 import { useAccountMenu } from '@/hooks/use-account-menu';
 import { appHomePath } from '@/lib/route-guards';
 
-// The public site's header parts, which site-layout.tsx puts in the one header every public page shares.
-
-/** The app rail's icon links, here floating over the sky. */
 const navLinkClassName =
   'flex size-9 shrink-0 items-center justify-center rounded-lg text-sidebar-foreground hover:bg-interaction-hover focus-visible:outline-2 focus-visible:outline-ring [&_svg]:size-4';
 
-/** Links styled as the sidebar's menu items, which need a SidebarProvider these pages don't have. */
 const sidebarItemClassName =
   'flex h-8 items-center gap-2 rounded-[calc(var(--radius-sm)+2px)] p-2 text-xs text-sidebar-foreground ring-custom-focus-ring outline-hidden hover:bg-interaction-hover hover:text-sidebar-accent-foreground focus-visible:ring-2 [&_svg]:size-4 [&_svg]:shrink-0';
 
-/** The header's links: the sidebar item's look, scaled up to suit the page, in medium weight. */
 const headerLinkClassName = cn(sidebarItemClassName, 'h-9 px-3 text-sm font-medium');
 
-/**
- * The account menu fades in from just off to the right once it's known what it shows, the same quick ease-out the
- * sign-in screens use.
- */
 const menuEntrance: Transition = { duration: 0.5, ease: [0.22, 1, 0.36, 1] };
 
 /**
@@ -124,7 +115,6 @@ export const AccountMenu: FC = () => {
   );
 };
 
-/** The site's sections, folded into a menu on a phone, where they don't fit beside the logo and the account menu. */
 const SectionsMenu: FC = () => {
   return (
     <DropdownMenu>
@@ -142,10 +132,6 @@ const SectionsMenu: FC = () => {
   );
 };
 
-/**
- * The logo, home to the about page, and the site's sections beside it; on a phone the sections fold into a menu
- * before the logo. Case studies is a placeholder.
- */
 export const SiteNav: FC = () => {
   return (
     <div className="flex items-center gap-2 md:gap-6">

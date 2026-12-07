@@ -30,7 +30,6 @@ export async function writeTlsFiles(directory: string, tls: MediamtxTls): Promis
   return { hostname: tls.hostname, certificate, key };
 }
 
-/** Removes every certificate written. */
 export function removeTlsFiles(directory: string): Promise<void> {
   return rm(directory, { recursive: true, force: true });
 }

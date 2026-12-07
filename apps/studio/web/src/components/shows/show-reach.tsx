@@ -8,10 +8,6 @@ import { useOrganisationId } from '@/hooks/use-organisation';
 import { gatewayListQueryOptions } from '@/queries/gateways';
 import { showQueryOptions } from '@/queries/shows';
 
-// What the show's controls warn of where a stream is placed (docs/shows.md, Decisions: "A cam an output cannot
-// reach"): an output following the show whose agent reaches none of that stream's deliveries. The API works it out
-// (`unreachable` on `organisations.shows.get`); the output still places the stream, so its card shows there.
-
 export interface StreamReachWarningProps extends ComponentProps<'ul'> {
   showId: string;
   streamId: string;
@@ -27,7 +23,6 @@ export const StreamReachWarning: FC<StreamReachWarningProps> = ({ showId, stream
     ...showQueryOptions(organisationId, showId),
     select: show => ({
       outputs: unreachingOutputsOf(show, streamId),
-      // The lineup lists every camera stream of the organisation: any other stream is a phone's, a PC's or OBS's.
       camera: show.lineup.some(stream => stream.streamId === streamId)
     })
   });
@@ -63,7 +58,6 @@ interface GatewayNameProps {
   gatewayId: string;
 }
 
-/** What a gateway is called, from the organisation's list; "its input gateway" for one it no longer has. */
 const GatewayName: FC<GatewayNameProps> = ({ gatewayId }) => {
   const organisationId = useOrganisationId();
   const nameQuery = useSuspenseQuery({

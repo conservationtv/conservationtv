@@ -25,7 +25,6 @@ const isOpen = (at: Moment) => and(isNull(moqSessions.endedAt), gte(moqSessions.
 const ofTenant = (tenant: Tenant) =>
   and(eq(moqSessions.namespace, tenant.namespace), eq(moqSessions.organisation, tenant.organisation));
 
-/** Bytes a second at a weight in kbit/s. */
 export const BYTES_PER_KBPS_SECOND = 1000 / 8;
 
 /**
@@ -56,7 +55,6 @@ export async function monthlyBytes(db: Database, tenant: Tenant, at: Moment): Pr
   return (reported?.bytes ?? 0) + (estimated?.bytes ?? 0);
 }
 
-/** Which session to leave out of a count: one being re-admitted, or one whose standing among older ones is asked. */
 export interface CountedSession {
   node: string;
   id: string;

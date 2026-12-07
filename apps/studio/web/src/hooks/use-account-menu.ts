@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-// The public site's account menu doesn't suspend, so the page never waits on the session (approved exception).
 // oxlint-disable-next-line no-restricted-imports
 import { useQuery } from '@tanstack/react-query';
 
@@ -28,7 +27,6 @@ export interface OfflineMenu {
 
 export interface SignedInMenu {
   status: 'signed-in';
-  /** The pages pinned to the app's rail on this browser. */
   pins: Pins;
 }
 

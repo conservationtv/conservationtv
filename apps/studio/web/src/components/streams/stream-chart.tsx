@@ -17,19 +17,15 @@ import {
   type BitrateRow
 } from '@/components/streams/stream-charts';
 
-/** Headroom above the highest point, before the scale's top is rounded up to a tidy value. */
 const HEADROOM = 1.2;
-/** The axes' labels, smaller than the card's text. */
 const AXIS_TICK = { fontSize: 10 };
 
-/** How each style is stroked: its dashes, width and ends. */
 const lineStrokes = {
   area: { strokeDasharray: undefined, strokeWidth: 1, strokeLinecap: undefined },
   dotted: { strokeDasharray: '1 3', strokeWidth: 1.5, strokeLinecap: 'round' },
   dashed: { strokeDasharray: '5 3', strokeWidth: 1.75, strokeLinecap: undefined }
 } as const satisfies Record<BitrateLineStyle, LineStroke>;
 
-/** How a line's stroke is drawn. */
 interface LineStroke {
   strokeDasharray: string | undefined;
   strokeWidth: number;
@@ -41,14 +37,11 @@ export interface BitrateChartProps {
   rows: BitrateRow[];
   from: number;
   to: number;
-  /** Its size, where a card's sparkline height isn't right: a stream's own page draws it taller. */
   className?: string;
 }
 
-/** Bitrates over time as a sparkline: each line drawn in its style, over a scale that fits the highest point. */
 export const BitrateChart: FC<BitrateChartProps> = ({ lines, rows, from, to, className }) => {
   const highest = rows.reduce((most, row) => Math.max(most, ...lines.map(line => row[line.key] ?? 0)), 0);
-  // A flat line sits low rather than in the middle when nothing has been reported.
   const top = highest > 0 ? tidyCeiling(highest * HEADROOM) : 1e6;
   const config: ChartConfig = Object.fromEntries(
     lines.map(line => [line.key, { label: line.label, color: line.colour }])
@@ -131,14 +124,9 @@ export const BitrateChart: FC<BitrateChartProps> = ({ lines, rows, from, to, cla
 
 export interface BitrateChartPlaceholderProps {
   lines: BitrateLine[];
-  /** Its size, as the chart it stands in for is sized. */
   className?: string;
 }
 
-/**
- * A chart's frame while its series load, as a Suspense fallback: its grid and axes over the window it will show,
- * empty and faded, so the chart draws into it rather than in place of a block.
- */
 export const BitrateChartPlaceholder: FC<BitrateChartPlaceholderProps> = ({ lines, className }) => {
   const chartWindow = useChartWindow();
   return (
@@ -152,7 +140,6 @@ export interface BitrateChartLegendProps extends ComponentProps<'ul'> {
   lines: BitrateLine[];
 }
 
-/** What each of a chart's lines is, drawn as it is drawn in the chart, for where the chart stands without a card. */
 export const BitrateChartLegend: FC<BitrateChartLegendProps> = ({ lines, className, ...props }) => {
   return (
     <ul
@@ -188,7 +175,6 @@ function lineLabel(lines: BitrateLine[], name: string | number | undefined): str
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 
-/** Every whole hour in the window, or every half hour when that would leave fewer than three. */
 function timeTicks(from: number, to: number): number[] {
   const hour = 60 * 60 * 1000;
   const step = to - from < 3 * hour ? hour / 2 : hour;
@@ -201,14 +187,12 @@ function formatTick(at: number): string {
   return timeFormat.format(at);
 }
 
-/** The smallest of 1, 2, 2.5 or 5 times a power of ten at or above `value`, so the scale's labels read cleanly. */
 function tidyCeiling(value: number): number {
   const magnitude = 10 ** Math.floor(Math.log10(value));
   const tidy = [1, 2, 2.5, 5, 10].find(step => step * magnitude >= value) ?? 10;
   return tidy * magnitude;
 }
 
-/** A scale label: bits a second, as the tooltip writes them, but a bare zero at the foot. */
 function formatBitrateTick(bits: number): string {
   if (bits === 0) return '0';
   return formatBitrate(bits);
