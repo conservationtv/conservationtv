@@ -36,11 +36,13 @@ import {
   RenditionSchema,
   RenditionsSchema,
   withRendition,
+  withoutSizes,
   withRenditions,
   withStreamRenditions
 } from '../topology/renditions.ts';
 import { PERSONAL_DEVICES } from '../topology/personal-devices.ts';
 import { ExposureParamsSchema, SettingsSchema } from '../topology/settings.ts';
+import { ExposureSizesSchema } from '../topology/sizes.ts';
 import { GatewayIdSchema } from './gateways.ts';
 import { ProposedGatewaysSchema, proposeFor } from './plan.ts';
 import {
@@ -736,7 +738,7 @@ export default new Hono()
         return createExposure(id, streamId, body);
       });
       c.header('Cache-Control', 'no-store');
-      return c.json(withRenditions(row), 201);
+      return c.json(withRenditions(withoutSizes(row)), 201);
     }
   )
   .post(
@@ -746,7 +748,7 @@ export default new Hono()
       ...operationVersion(2),
       summary: 'Expose a stream',
       description:
-        "Administrators only. Declares how the stream is delivered: to which gateway, and by which publisher from which upstream. The gateway decides the protocols it is read by. It carries the picture its source gives, and smaller ones where its protocol can and its source can make them, which the system decides. A pinned publisher is an agent or a browser, never a camera (`invalid_reference`). A gateway that holds one stream, as an `irlrelays` relay does, takes only a pushed stream's exposure with no upstream and no pinned publisher, and nothing is published from one there (`unsupported_delivery`).",
+        "Administrators only. Declares how the stream is delivered: to which gateway, and by which publisher from which upstream. The gateway decides the protocols it is read by. It carries the picture its source gives, and the smaller `sizes` chosen for it, which only a gateway published to by MoQ carries (`sizes_not_carried` otherwise). A pinned publisher is an agent or a browser, never a camera (`invalid_reference`). A gateway that holds one stream, as an `irlrelays` relay does, takes only a pushed stream's exposure with no upstream and no pinned publisher, and nothing is published from one there (`unsupported_delivery`).",
       responses: {
         201: { description: 'The new exposure' },
         400: invalidRequest,
@@ -768,7 +770,8 @@ export default new Hono()
         gatewayId: GatewaySchema,
         publisherDeviceId: PublisherDeviceSchema.default(null),
         upstreamExposureId: UpstreamExposureSchema.default(null),
-        params: ExposureParamsSchema.default({})
+        params: ExposureParamsSchema.default({}),
+        sizes: ExposureSizesSchema.default([])
       })
     ),
     async c => {
@@ -823,7 +826,7 @@ export default new Hono()
       const { renditions: _renditions, ...body } = c.req.valid('json');
       const row = await transaction(() => updateExposure(id, streamId, exposureId, body));
       c.header('Cache-Control', 'no-store');
-      return c.json(withRenditions(row), 200);
+      return c.json(withRenditions(withoutSizes(row)), 200);
     }
   )
   .patch(
@@ -833,7 +836,7 @@ export default new Hono()
       ...operationVersion(2),
       summary: 'Update an exposure',
       description:
-        'Administrators only. Changes only the fields given; `params` is replaced whole. Refused if its upstream would lead back to it. Its gateway is what it was made at and cannot be changed: remove the exposure and make another. A pinned publisher is an agent or a browser, never a camera (`invalid_reference`), and nothing is published from an exposure at a gateway that holds one stream (`unsupported_delivery`).',
+        'Administrators only. Changes only the fields given; `params` and `sizes` are replaced whole. Refused if its upstream would lead back to it. Only a gateway published to by MoQ carries `sizes` (`sizes_not_carried`). Its gateway is what it was made at and cannot be changed: remove the exposure and make another. A pinned publisher is an agent or a browser, never a camera (`invalid_reference`), and nothing is published from an exposure at a gateway that holds one stream (`unsupported_delivery`).',
       responses: {
         200: { description: 'The updated exposure' },
         400: invalidRequest,
@@ -855,7 +858,8 @@ export default new Hono()
         .strictObject({
           publisherDeviceId: PublisherDeviceSchema.optional(),
           upstreamExposureId: UpstreamExposureSchema.optional(),
-          params: ExposureParamsSchema.optional()
+          params: ExposureParamsSchema.optional(),
+          sizes: ExposureSizesSchema.optional()
         })
         .refine(changes => Object.keys(changes).length > 0, 'Provide at least one field to change')
     ),

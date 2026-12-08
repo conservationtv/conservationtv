@@ -10,6 +10,7 @@ import { server } from './builders/server.ts';
 import { tls } from './builders/tls.ts';
 import type { MediamtxPaths, MediamtxPreviewPath } from './paths.ts';
 import type { MediamtxPorts } from './ports.ts';
+import { SizesSchema } from './sizes.ts';
 import type { MediamtxReach } from './reach.ts';
 import type { TlsFiles } from './tls.ts';
 
@@ -24,9 +25,10 @@ export interface MediamtxListening {
 }
 
 /**
- * An exposure the agent publishes to a MoQ relay, from the path its own MediaMTX serves it at: the moq CLI pulls the
- * path over RTMP from MediaMTX itself (`reach.rtmp`) and publishes it as the one broadcast readers watch under the
- * exposure's path, with a catalog of its own saying what it carries. The agent reads that back through the relay
+ * An exposure the agent publishes to a MoQ relay, from the path its own MediaMTX serves it at: its publisher (the moq
+ * CLI) reads the path from MediaMTX itself, through a path of its own pulling it
+ * (builders/publishers.ts), and publishes it as the one broadcast readers watch under the exposure's path, with a
+ * catalog of its own saying what it carries. The agent reads that back through the relay
  * (relay-check.ts). `connect` carries its token as `?jwt=`, so new credentials restart the CLI: MediaMTX runs it for a
  * path with a source, from a path of its own whose config they change; the agent runs it for a pushed path (pushed.ts),
  * whose config they must not.
@@ -39,7 +41,12 @@ export const MoqPublisherSchema = z
     /** The relay URL to dial, with the exposure's path and token, in place of the `connect` ask it came from. */
     connect: z.url(),
     /** The broadcast under it, which readers watch. */
-    broadcast: z.string().min(1)
+    broadcast: z.string().min(1),
+    /**
+     * The smaller pictures it carries beside its source's own (sizes.ts), each made by the camera or by the publisher.
+     * None, and it carries its source's picture alone.
+     */
+    sizes: SizesSchema.optional()
   })
   .strict();
 export type MoqPublisher = z.output<typeof MoqPublisherSchema>;
@@ -61,7 +68,7 @@ export const MediamtxForwardSchema = z
   .strict();
 export type MediamtxForward = z.output<typeof MediamtxForwardSchema>;
 
-/** The exposures MediaMTX publishes, and the moq CLI, installed, that they run. */
+/** The exposures MediaMTX publishes, and the moq CLI they run, installed (or the build the agent is given). */
 export interface MoqPublishing {
   moq: string;
   publishers: MoqPublisher[];

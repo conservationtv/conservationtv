@@ -29,6 +29,19 @@ export type System = {
             path: string;
             connect: string;
             broadcast: string;
+            sizes?: {
+                camera: Array<{
+                    shortSide: number;
+                    width: number;
+                    height: number;
+                    bitrate: number;
+                    url: string;
+                }>;
+                transcoded: Array<{
+                    shortSide: number;
+                    bitrate: number;
+                }>;
+            };
         }>;
         forwards: Array<{
             exposureId: string;

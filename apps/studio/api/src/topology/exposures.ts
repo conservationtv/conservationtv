@@ -6,6 +6,7 @@ import { isBuiltinGateway, isSingularGateway } from '../gateways/index.ts';
 import { loadTopology } from '../plan/load.ts';
 import { legInto, plan } from '../plan/plan.ts';
 import { RefusalRule } from '../plan/rules.ts';
+import { takesSizes } from './sizes.ts';
 
 // What the database cannot check about exposures and previews on its own. Two kinds of check.
 //
@@ -102,4 +103,15 @@ export async function checkChain(streamId: string, exposureId: string) {
     select 1 from chain where id = ${exposureId} limit 1
   `);
   if (rows.length > 0) throw new ApiFailure('exposure_cycle');
+}
+
+/**
+ * Refuses sizes, already written, at a gateway that carries one picture (`sizes_not_carried`): any but one published
+ * to by MoQ (src/topology/sizes.ts). None are always taken.
+ */
+export async function checkSizes(organisationId: string, gatewayId: string, sizes: readonly number[]) {
+  if (sizes.length === 0) return;
+  const facts = await loadTopology(organisationId);
+  const gateway = facts.gateways.find(candidate => candidate.id === gatewayId);
+  if (gateway === undefined || !takesSizes(gateway.record.accepts)) throw new ApiFailure('sizes_not_carried');
 }

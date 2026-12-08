@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FC } from 'react';
 import type { Net, Player, Signals, Video } from '@moq/watch';
+import { useMoqPlaybackAttach, type MoqPlaybackHandle } from '@/components/streams/moq-playback-context';
 
 export interface MoqPlayerProps {
   /** The relay URL to dial, carrying its credential as `?jwt=`. */
@@ -34,7 +35,8 @@ export interface MoqPlayerProps {
  * The canvas is marked `data-picture` while it shows a picture: the broadcast is announced, a frame has been drawn and
  * frames are still arriving. Otherwise the player paints it black, so a caller that wants whatever is beneath to show
  * through hides it without the mark (`opacity-0 data-picture:opacity-100`). It asks for the picture in the broadcast's
- * catalog closest to the size it is drawn at, in device pixels, as that changes.
+ * catalog closest to the size it is drawn at, in device pixels, as that changes, unless a part beside it chose one
+ * (within a `MoqPlayback`, moq-playback-context.ts, which it hands its running player up to).
  */
 export const MoqPlayer: FC<MoqPlayerProps> = props => {
   const { url, fallbacks, broadcast, className, ref, video = true, onAudio, onPicture } = props;
@@ -48,6 +50,18 @@ export const MoqPlayer: FC<MoqPlayerProps> = props => {
   const urlRef = useRef(url);
   const onAudioRef = useRef(onAudio);
   const takerRef = useRef<Signals.Signal<AudioTaker | undefined> | null>(null);
+  // Whoever above wants the running player (a `MoqPlayback`): a player loaded later hands itself to whoever it is
+  // then, and the running one moves to whoever it becomes.
+  const attach = useMoqPlaybackAttach();
+  const attachRef = useRef(attach);
+  const handleRef = useRef<MoqPlaybackHandle | null>(null);
+  useEffect(() => {
+    attachRef.current = attach;
+    const handle = handleRef.current;
+    if (attach === undefined || handle === null) return;
+    attach(handle);
+    return () => attach(undefined);
+  }, [attach]);
   // Every relay it may dial, the one it was placed on first: what a running player moves on through.
   const relaysRef = useRef([url, ...(fallbacks ?? [])]);
   useEffect(() => {
@@ -71,7 +85,12 @@ export const MoqPlayer: FC<MoqPlayerProps> = props => {
     void import('@moq/watch').then(Watch => {
       if (unmounted) return;
       const connection = new Watch.Net.Connection({ url: new URL(urlRef.current), enabled: true });
-      const target = new Watch.Signals.Signal<Video.Target | undefined>(undefined);
+      // The size it is drawn at, and a picture chosen over it by a part beside it: the chosen one is played by name.
+      const drawn = new Watch.Signals.Signal<Video.Target | undefined>(undefined);
+      const chosen = new Watch.Signals.Signal<string | undefined>(undefined);
+      const target = new Watch.Signals.Derived([drawn, chosen], (size, name) =>
+        name === undefined ? size : { ...size, name }
+      );
       const taker = new Watch.Signals.Signal<AudioTaker | undefined>(onAudioRef.current);
       // Sound is fetched and decoded only while someone takes it.
       const muted = new Watch.Signals.Derived([taker], take => take === undefined);
@@ -95,10 +114,15 @@ export const MoqPlayer: FC<MoqPlayerProps> = props => {
         if (take !== undefined) handOverAudio(effect, player, take);
       });
       watching.run(effect => moveOnWhileUnreached(effect, connection, () => relaysRef.current));
-      const stopSizing = canvas ? followDrawnSize(canvas, target) : undefined;
+      const stopSizing = canvas ? followDrawnSize(canvas, drawn) : undefined;
       connectionRef.current = connection;
       takerRef.current = taker;
+      const handle = { player, chosen };
+      handleRef.current = handle;
+      attachRef.current?.(handle);
       release = () => {
+        handleRef.current = null;
+        attachRef.current?.(undefined);
         connectionRef.current = null;
         takerRef.current = null;
         stopSizing?.();
@@ -114,11 +138,11 @@ export const MoqPlayer: FC<MoqPlayerProps> = props => {
     };
   }, [broadcast, video]);
   if (!video) return null;
-  const attach = (canvas: HTMLCanvasElement | null) => {
+  const attachCanvas = (canvas: HTMLCanvasElement | null) => {
     canvasRef.current = canvas;
     ref?.(canvas);
   };
-  return <canvas ref={attach} className={className} data-picture={picture ? '' : undefined} />;
+  return <canvas ref={attachCanvas} className={className} data-picture={picture ? '' : undefined} />;
 };
 
 /** Whether the player shows a picture: the broadcast is announced, a frame is drawn, and frames are still arriving. */

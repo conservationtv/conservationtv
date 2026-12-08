@@ -12,6 +12,7 @@ import {
   type SamplerStatus,
   type SeriesTarget
 } from '../../reporting/sampler.ts';
+import { publishedFrom } from '../streams/builders/publishers.ts';
 import { type PathIndex, PathAttributionsSchema, pathIndexOf } from '../streams/paths.ts';
 
 // The `metrics` key, fulfilled by MediaMTX's metrics, shipped to the studio API per path. On one timer, every few
@@ -22,9 +23,10 @@ import { type PathIndex, PathAttributionsSchema, pathIndexOf } from '../streams/
 // not ready with nothing flowing, so one that stops mid-interval shows in that interval's summary; one missing for a
 // whole interval is not reported.
 //
-// What a path sends is split by who reads it. The agent's MoQ publishers read each path they publish over RTMP from
-// loopback (streams/builders/publishers.ts), all of it for as long as they run, so those readers' bytes are its publisher
-// egress, and everything else it sends, to any other reader, its LAN egress. What actually reaches the relay is the
+// What a path sends is split by who reads it. Each of the agent's MoQ publishers reads a path of its own pulling the path
+// it publishes (`publishPath`, streams/builders/publishers.ts), all of it for as long as it runs, so what those paths'
+// readers read is the published path's publisher egress, and everything else it sends, to any other reader, its LAN
+// egress. (A publisher's own path is not one the spec names, so it is not reported itself.) What actually reaches the relay is the
 // relay's to count (relay-traffic/). Per-session and per-protocol samples are not shipped.
 //
 // A path is pulled from its source only while it is read, so whether it is ready means nothing without whether it was
@@ -189,7 +191,7 @@ export class MediamtxMetricsRuntime {
 
   /** Read the metrics page into each path's samples. A failed read throws, for the status, and is skipped. */
   private async sample(samples: IntervalSamples): Promise<void> {
-    const page = await readMetricsPage(this.url());
+    const page = await readMetricsPage(this.url(), publishedFrom);
     this.record(samples, page.read);
     const at = new Date(page.read.at);
     this.sampler.update({ lastScrapedAt: at.toISOString(), samples: page.samples });

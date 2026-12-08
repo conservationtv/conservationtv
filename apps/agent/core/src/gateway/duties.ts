@@ -33,6 +33,8 @@ export interface ServedGateway extends Omit<NegotiatingMediamtx, 'publishers'> {
 export function servedGateway(gateway: GatewayDuties): ServedGateway {
   const { gatewayId, organisationId, auth, tls, duties, cameraIds, previewIds } = gateway;
   const admissions = new Map(duties.map(duty => [duty.deliveryId, duty.admission]));
+  // An API from before duties named their sizes names none.
+  const sized = new Map(duties.map(duty => [duty.deliveryId, duty.sizes ?? []]));
   const { places, sendings } = ServeDutiesRule({ duties });
 
   const paths = places.map(({ name, deliveryId, source }): NegotiatingMediamtx['paths'][number] => {
@@ -47,7 +49,8 @@ export function servedGateway(gateway: GatewayDuties): ServedGateway {
     gatewayId: to,
     connect: { id: organisationId, streamId, exposureId: deliveryId, action: 'publish' },
     path: reads,
-    credentials: admissions.get(deliveryId)?.revision ?? 'none'
+    credentials: admissions.get(deliveryId)?.revision ?? 'none',
+    sizes: sized.get(deliveryId) ?? []
   }));
   const probes = cameraIds.map(cameraId => ({ subjectId: deviceSubject(cameraId), cameraId }));
   const previews = previewIds.map(previewId => ({ name: placeOf(previewId), previewId }));

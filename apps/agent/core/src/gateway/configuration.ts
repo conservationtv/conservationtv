@@ -118,8 +118,17 @@ export async function gatewaySpecs(
     try {
       await forgetFailedPush(leases, exposureId);
       const connection = await publishLease(studio, leases.publish, publisher);
-      if ('relay' in connection) publishers.push({ exposureId, path, ...moqTarget(connection) });
+      const { made } = publisher;
+      if ('relay' in connection)
+        publishers.push({ exposureId, path, ...moqTarget(connection), ...(made && { sizes: made }) });
       else forwards.push({ exposureId, path, ...pushTarget(exposureId, connection) });
+      // A path carries one picture: its sizes are only a MoQ broadcast's (the studio API refuses them elsewhere).
+      if (!('relay' in connection) && made !== undefined) {
+        logger.warn('Exposure {exposureId} is pushed by {protocol}, which carries none of its sizes', {
+          exposureId,
+          protocol: connection.protocol
+        });
+      }
     } catch (error) {
       logger.error('Publisher {exposureId} is unavailable: {error}', { exposureId, error });
     }

@@ -16,7 +16,7 @@ export interface PathReading {
   framesInError: number;
 }
 
-/** One of the agent's MoQ publishers reading a path: the path, and the bytes sent it so far on this connection. */
+/** One of the agent's MoQ publishers reading: the path it publishes, and the bytes sent it so far on this connection. */
 export interface PublisherReading {
   path: string;
   outboundBytes: number;
@@ -71,25 +71,27 @@ export function readingsOf(samples: PrometheusSample[]): Map<string, PathReading
 }
 
 /**
- * Whether a reading RTMP connection is one of the agent's MoQ publishers rather than a reader on the network. The
- * publishers are the only RTMP readers on MediaMTX's own machine (gateway/streams/builders/publishers.ts), so for now that is told by
- * the connection coming from loopback. This is the one place that says so: telling them apart some other way only
- * changes this.
+ * Which paths only the agent's MoQ publishers read, each by the path the reading is counted to: given a path a reader
+ * reads, the path its publisher publishes, or undefined for a path anyone else may read. Told by the path's name, which
+ * the MediaMTX's config gives each publisher a path of its own under (the gateway's: gateway/streams/builders/publishers.ts;
+ * the program's: output/obs/program.ts), since nothing else in a read says who a reader is.
  */
-function isAgentPublisher(remoteAddr: string | undefined): boolean {
-  return remoteAddr !== undefined && (remoteAddr.startsWith('127.') || remoteAddr.startsWith('[::1]'));
-}
+export type PublisherPaths = (path: string) => string | undefined;
 
-/** Each of the agent's MoQ publishers' connections (`isAgentPublisher`), by connection ID. */
-function publishersOf(samples: PrometheusSample[]): Map<string, PublisherReading> {
+/** The readings of a path's readers, whichever protocol they read it by: one per connection or session. */
+const READER_OUTBOUND = new Set(['rtmp_conns_outbound_bytes', 'rtsp_sessions_outbound_bytes']);
+
+/** Each of the agent's MoQ publishers' connections (`publisherPaths`), by connection or session ID. */
+function publishersOf(samples: PrometheusSample[], publisherPaths: PublisherPaths): Map<string, PublisherReading> {
   const publishers = new Map<string, PublisherReading>();
   for (const sample of samples) {
-    // A reading RTMP connection that is one of the agent's publishers counts as publisher egress; every other
-    // connection is a reader on the network, counted with the path's total.
-    const { id, path, remoteAddr, state } = sample.labels;
-    if (sample.deprecated || sample.name !== 'rtmp_conns_outbound_bytes' || state !== 'read') continue;
-    if (id === undefined || path === undefined || !isAgentPublisher(remoteAddr)) continue;
-    publishers.set(id, { path, outboundBytes: sample.value });
+    // A reader of a path only a publisher reads counts as publisher egress of the path it publishes; every other
+    // reader is one on the network, counted with the path's total.
+    const { id, path, state } = sample.labels;
+    if (sample.deprecated || !READER_OUTBOUND.has(sample.name) || state !== 'read') continue;
+    const published = path === undefined ? undefined : publisherPaths(path);
+    if (id === undefined || published === undefined) continue;
+    publishers.set(id, { path: published, outboundBytes: sample.value });
   }
   return publishers;
 }
@@ -126,8 +128,11 @@ export interface MetricsPage {
   samples: number;
 }
 
-/** Reads MediaMTX's metrics page at `url`, as of now. Throws if it doesn't answer, or answers with an error. */
-export async function readMetricsPage(url: string): Promise<MetricsPage> {
+/**
+ * Reads MediaMTX's metrics page at `url`, as of now, its publishers known by `publisherPaths`. Throws if it doesn't
+ * answer, or answers with an error.
+ */
+export async function readMetricsPage(url: string, publisherPaths: PublisherPaths): Promise<MetricsPage> {
   const response = await fetch(url, { signal: AbortSignal.timeout(SCRAPE_TIMEOUT_MS) });
   if (!response.ok) throw new Error(`MediaMTX's metrics page answered ${response.status}`);
   const text = await response.text();
@@ -135,7 +140,7 @@ export async function readMetricsPage(url: string): Promise<MetricsPage> {
   const read: Read = {
     at: Date.now(),
     paths: readingsOf(samples),
-    publishers: publishersOf(samples),
+    publishers: publishersOf(samples, publisherPaths),
     forwards: forwardsOf(samples),
     rtmpPublished: rtmpPublishedOf(samples)
   };

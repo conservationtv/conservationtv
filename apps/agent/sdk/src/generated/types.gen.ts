@@ -11,6 +11,11 @@ export type Error = {
 
 export type Status = {
     status: 'ok';
+    warnings: Array<{
+        code: 'software_encoding';
+        message: string;
+        exposureIds: Array<string>;
+    }>;
 };
 
 export type System = {
@@ -458,6 +463,19 @@ export type GetSystemSpecResponses = {
                 path: string;
                 connect: string;
                 broadcast: string;
+                sizes?: {
+                    camera: Array<{
+                        shortSide: number;
+                        width: number;
+                        height: number;
+                        bitrate: number;
+                        url: string;
+                    }>;
+                    transcoded: Array<{
+                        shortSide: number;
+                        bitrate: number;
+                    }>;
+                };
             }>;
             forwards: Array<{
                 exposureId: string;

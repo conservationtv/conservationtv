@@ -13,6 +13,7 @@ import { BehaviorSubject, type Subscription } from 'rxjs';
 import { z } from 'zod';
 import { lanAddresses } from '../../machine/addresses.ts';
 import { type MediamtxManifest, mediamtxBinary } from '../../binaries/mediamtx.ts';
+import type { EncoderProbe } from '../../binaries/encoder.ts';
 import { type MoqManifest, moqBinary } from '../../binaries/moq.ts';
 import type { NodeCommand } from '../../config.ts';
 import type { PortMove } from '../../machine/ports.ts';
@@ -66,6 +67,10 @@ export interface MediamtxRuntimeOptions {
   binary: MediamtxManifest;
   /** The moq CLI release the publishers run, installed beside MediaMTX while there are any. */
   moq: MoqManifest;
+  /** A moq CLI to run in place of the release, such as a build of conservationtv/moq before it is released. */
+  moqBuild?: string;
+  /** Asks the moq CLI run which encoder it makes sizes with, for the agent's status. */
+  encoder: EncoderProbe;
   /** Binaries installed ahead of time, looked in before downloading either. */
   binaryCache?: string;
   /** The agent's identity, which the tokens MediaMTX admits by are signed as. */
@@ -96,10 +101,17 @@ interface AuthAnswering {
   close: () => Promise<void>;
 }
 
+/** The moq CLI the publishers run: the release, installed, or a build the agent is given, which is never pruned. */
+interface MoqInstall {
+  path: string;
+  installed: Installed | undefined;
+}
+
 /** What the latest spec has MediaMTX serve, which each start of it, and each reload, is configured from. */
 interface Serving {
   spec: StreamsSpec;
-  moq: Installed | undefined;
+  /** The moq CLI the publishers run; none without any. */
+  moq: MoqInstall | undefined;
   /** The hook every pushed path runs (pushed.ts). */
   available: string;
   tls: TlsFiles | undefined;
@@ -147,7 +159,7 @@ export class MediamtxRuntime {
   constructor(private readonly options: MediamtxRuntimeOptions) {
     this.binaries = new BinaryStore({ directory: join(options.directory, 'binaries'), cache: options.binaryCache });
     const { listening } = options;
-    this.pushed = new PushedPublishers(join(options.directory, 'pushed'), listening.api, () => listening.reach.rtmp);
+    this.pushed = new PushedPublishers(join(options.directory, 'pushed'), listening.api, () => listening.reach);
     this.journal = useJournal();
     this.process = new AttachedProcess(options.directory, { name: 'mediamtx', probe: isMediamtxAlive });
     this.watching = [
@@ -208,7 +220,7 @@ export class MediamtxRuntime {
     this.relayCheck.set(spec.publishers);
     await this.register(spec);
     await this.binaries.prune(installed, { spare: 1 });
-    if (moq !== undefined) await this.binaries.prune(moq, { spare: 1 });
+    if (moq?.installed !== undefined) await this.binaries.prune(moq.installed, { spare: 1 });
   }
 
   /**
@@ -289,11 +301,20 @@ export class MediamtxRuntime {
     await answering?.close();
   }
 
-  /** The moq CLI, installed if the spec has publishers for it to run. */
-  private async installMoq(spec: StreamsSpec, signal: AbortSignal): Promise<Installed | undefined> {
+  /**
+   * The moq CLI, if the spec has publishers for it to run: the build the options name, or the release, installed. Which
+   * encoder it makes sizes with is asked once, for the agent's status.
+   */
+  private async installMoq(spec: StreamsSpec, signal: AbortSignal): Promise<MoqInstall | undefined> {
     if (spec.publishers.length === 0) return undefined;
-    const { moq } = this.options;
-    return (await this.binaries.find(moq)) ?? (await this.binaries.install(moqBinary, moq, signal));
+    const { moq, moqBuild, encoder } = this.options;
+    const installed =
+      moqBuild === undefined
+        ? ((await this.binaries.find(moq)) ?? (await this.binaries.install(moqBinary, moq, signal)))
+        : undefined;
+    const path = moqBuild ?? installed!.path;
+    if (spec.publishers.some(publisher => (publisher.sizes?.transcoded.length ?? 0) > 0)) void encoder.probe(path);
+    return { path, installed };
   }
 
   /**
