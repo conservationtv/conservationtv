@@ -21,8 +21,8 @@ const logger = getLogger(['agent', 'obs', 'program']);
 //
 //   inputs/<stream>
 //                  each stream OBS plays, by whoever drives its scenes, whatever delivers it, so an input never changes
-//                  when its delivery does: pushed in by a relay the agent starts when OBS first reads the path, and
-//                  stops once nothing has for a while (inputs.ts): `moq export` for MoQ, or a MediaMTX of the relay's
+//                  when its delivery does: pushed in by a relay the agent runs for as long as the path's demand
+//                  launcher holds it, from when OBS first reads the path until nothing has for a while (inputs.ts): `moq export` for MoQ, or a MediaMTX of the relay's
 //                  own pulling a gateway's RTSP or RTMP (relay.ts, pull.ts). Any such path is read on demand: its
 //                  `runOnDemand` tells the agent it is wanted. No offline segment: the relay's tracks pass through as
 //                  the camera sends them, and while it is down OBS has nothing to play.
@@ -60,8 +60,11 @@ const PROGRAM_TRACKS: AlwaysAvailableTrack[] = [
 
 /** How long a reader waits for an input's relay to start: asking for a session and starting `moq` take a few seconds. */
 const INPUT_START_TIMEOUT = '30s';
-/** How long an input read on demand is wanted after its last reader goes. */
-const INPUT_CLOSE_AFTER = '10s';
+/**
+ * How long an input read on demand is wanted after its last reader goes: its relay with it, so a camera OBS stops
+ * showing for a moment, as a scene changes, is still there when it comes back.
+ */
+const INPUT_CLOSE_AFTER = '40s';
 
 /** Where the program MediaMTX listens, on loopback. */
 export interface ProgramPorts {

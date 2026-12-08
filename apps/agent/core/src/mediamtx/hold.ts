@@ -42,9 +42,10 @@ setInterval(() => {
 
 /**
  * A path held: how to let go of it once its launcher's request closes; or `undefined` to refuse a path that is not
- * the agent's to hold.
+ * the agent's to hold. `end` ends the launcher's request from the agent's side, and with it the launcher: MediaMTX
+ * runs it again while its path is still wanted.
  */
-export type Hold = (path: string) => (() => void) | undefined;
+export type Hold = (path: string, end: () => void) => (() => void) | undefined;
 
 /**
  * The hold server: each launcher's request holds its path, through `hold`, until it closes. Listens on loopback, on a
@@ -105,7 +106,7 @@ export class PathHolds {
   private held(request: IncomingMessage, response: ServerResponse): void {
     const prefix = `/${this.secret}/`;
     const path = request.url?.startsWith(prefix) ? request.url.slice(prefix.length) : undefined;
-    const release = path === undefined ? undefined : this.hold(path);
+    const release = path === undefined ? undefined : this.hold(path, () => response.end());
     if (release === undefined) {
       response.writeHead(404).end();
       return;

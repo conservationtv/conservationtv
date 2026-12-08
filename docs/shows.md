@@ -321,6 +321,25 @@ The fork is upstream's CLI at the relay's crate generation (moq-cli 0.14.20, rel
 transcoding built in. The agent pins each platform's build by checksum (binaries/moq.ts). A build to run before a
 release is the runner's `AGENT_MOQ`, which the gateway and the OBS output both use.
 
+### The size OBS reads
+
+The OBS agent's relay for a stream read by MoQ sends the rendition that suits the size the show draws it at, and
+switches it mid-stream, so OBS's input never changes or reconnects. The agent works each stream's size out from the
+show's snapshot: the largest any of its pictures is drawn in the scene on programme, the whole picture as fitted, in
+canvas pixels (output/show/ctv-stream.ts). A stream placed but not drawn there gets the smallest rendition. The agent
+serves the sizes as Server-Sent Events from loopback (output/obs/drawn-sizes.ts), and the relay follows them with
+`moq export rtmp --control <url>`:
+
+- The relay sends the smallest rendition at least that large, or the largest when none is. A stream no show places
+  gets the best.
+- A larger size is sent at once, and a smaller one only once it has held for 10 s.
+- A switch happens at the new rendition's first keyframe after what was sent, so it waits up to a keyframe interval.
+  Its parameter sets go in band, which FFmpeg, and so OBS's media source, follows. Vignette fits a stream into its
+  frame by OBS's bounds, so a picture of another size still fills the same place.
+
+So a stream that goes on programme larger is soft until its next keyframe. Checked against OBS on macOS (VideoToolbox
+decoding), not yet against the Windows OBS agent's hardware decoding.
+
 Not checked yet: how `@moq/watch` takes a size whose catalog entry changes when its first frames arrive, or a relay
 serving a re-subscriber the last group it cached of a size nobody watched since; and two exposures of one camera each
 decode its picture for the sizes they make.
