@@ -18,6 +18,7 @@ import {
   LimitSchema,
   listGrants,
   listQuotas,
+  listIrohRelays,
   listRelays,
   listSessions,
   MonthSchema,
@@ -298,8 +299,20 @@ export default new Hono()
       ...operationVersion(1),
       summary: 'List the MoQ relays',
       description:
-        'Each relay gatekeeper places on: its capacity and budgets, its expected load from the session ledger, its live sessions, and whether it has gone silent (stopped revalidating its sessions), which keeps it out of placement.',
+        'Each relay gatekeeper places on: its capacity and budgets, its expected load from the session ledger, its live sessions, and whether it has gone silent (stopped revalidating its sessions), which keeps it out of placement. Also what its machine was last read to be using of its CPU and memory, as fractions, against their soft and hard limits: a relay over a soft limit is passed over, and nothing is placed on or admitted to one over a hard limit.',
       responses: responses('The relays')
     }),
     async c => c.json({ relays: await listRelays() }, 200, noStore)
+  )
+  .get(
+    '/iroh',
+    describeRoute({
+      operationId: 'admin.iroh.list',
+      ...operationVersion(1),
+      summary: 'List the Iroh relays',
+      description:
+        'The URL every endpoint is given, how many leases admit an endpoint to it now, and each relay behind it: whether it is the one in use (the others stand by, and admit nobody), the endpoints connected to it and what it carries, and what its machine was last read to be using of its CPU and memory.',
+      responses: responses('The Iroh relays')
+    }),
+    async c => c.json(await listIrohRelays(), 200, noStore)
   );

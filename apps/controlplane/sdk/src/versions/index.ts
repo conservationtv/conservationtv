@@ -20,3 +20,4 @@ export * from './admin.quotas.list-v1/index.js';
 export * from './admin.quotas.set-v1/index.js';
 export * from './admin.quotas.delete-v1/index.js';
 export * from './admin.relays.list-v1/index.js';
+export * from './admin.iroh.list-v1/index.js';

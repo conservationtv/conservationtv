@@ -124,7 +124,51 @@ export const RelaySchema = z.object({
             'over_hard',
             'over_soft',
             'ok'
-        ])
+        ]),
+        limited_by: z.enum([
+            'cpu',
+            'memory',
+            'budget'
+        ]).nullable(),
+        machine: z.object({
+            cpu: z.number(),
+            memory: z.number(),
+            memory_total_mb: z.number().nullable(),
+            load1: z.number().nullable(),
+            read_at: z.string()
+        }).nullable(),
+        resource_limits: z.object({
+            cpu: z.object({
+                soft: z.number(),
+                hard: z.number()
+            }),
+            memory: z.object({
+                soft: z.number(),
+                hard: z.number()
+            })
+        })
+    }))
+});
+
+export const IrohSchema = z.object({
+    url: z.string(),
+    leases: z.number(),
+    relays: z.array(z.object({
+        machine: z.object({
+            cpu: z.number(),
+            memory: z.number(),
+            memory_total_mb: z.number().nullable(),
+            load1: z.number().nullable(),
+            read_at: z.string()
+        }).nullable(),
+        clients: z.number().nullable(),
+        kbps: z.number().nullable(),
+        read_at: z.string().nullable(),
+        node: z.string(),
+        url: z.string(),
+        address: z.string(),
+        in_use: z.boolean(),
+        in_use_since: z.string().nullable()
     }))
 });
 
@@ -443,3 +487,8 @@ export const PutAdminApiQuotasByNamespaceByOrganisationResponseSchema = z.object
  * The relays
  */
 export const GetAdminApiRelaysResponseSchema = RelaySchema;
+
+/**
+ * The Iroh relays
+ */
+export const GetAdminApiIrohResponseSchema = IrohSchema;

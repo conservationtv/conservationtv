@@ -25,7 +25,7 @@ Fleet ──▶ DigitalOceanMachine / OpenStackMachine      one VPS, base firewa
           ComposeWorkload                              one app on many machines, parallel or serial rollout
              ▲
           MoqRelayCluster · IrohRelayCluster           relay apps + directories
-          NetdataAgent · CloudflareMeshConnector       per-machine node services
+     NetdataAgent · CloudflareTunnel · CloudflareMeshConnector   per-machine node services
 ```
 
 `AcmeAccount` and `AcmeCertificate` produce TLS material that relay clusters take as `tls`. Several deployments may share

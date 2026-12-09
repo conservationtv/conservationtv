@@ -6,6 +6,7 @@ import {
   GaugeIcon,
   KeyIcon,
   PlugsConnectedIcon,
+  ShareNetworkIcon,
   ShieldCheckIcon,
   TicketIcon,
   UserCircleIcon
@@ -54,6 +55,10 @@ export const AdminSidebar: FC = () => {
               <SidebarNavItem to="sessions">
                 <PlugsConnectedIcon />
                 <span>Sessions</span>
+              </SidebarNavItem>
+              <SidebarNavItem to="iroh">
+                <ShareNetworkIcon />
+                <span>Iroh relays</span>
               </SidebarNavItem>
             </SidebarMenu>
           </SidebarGroupContent>

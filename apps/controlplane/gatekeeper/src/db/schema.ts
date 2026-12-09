@@ -163,6 +163,29 @@ export const relayNodes = pgTable('relay_nodes', {
 });
 
 /**
+ * What each relay machine was last read to be doing, by its node name: the machine itself, from its Netdata, and the
+ * Iroh relay on it, from the relay's metrics. Read by the scheduled run through the machine's tunnel
+ * (src/relays/machines.ts). The two are read apart, so each half has its own time, and keeps what it last read when
+ * a run cannot read it: whoever uses a reading checks how old it is.
+ */
+export const relayMachines = pgTable('relay_machines', {
+  node: text('node').primaryKey(),
+  /** The share of every core in use, averaged over the minute before `machineAt`, as a fraction. */
+  cpu: doublePrecision('cpu'),
+  /** The share of memory in use, not counting what the kernel caches, as a fraction. */
+  memory: doublePrecision('memory'),
+  memoryTotalMb: integer('memory_total_mb'),
+  load1: doublePrecision('load1'),
+  machineAt: instant('machine_at'),
+  /** Endpoints connected to the Iroh relay: those it has accepted, less those that have left. */
+  irohClients: integer('iroh_clients'),
+  /** Every byte the Iroh relay has received and sent since it started, and the rate between the last two readings. */
+  irohBytes: bigint('iroh_bytes', { mode: 'number' }),
+  irohKbps: integer('iroh_kbps'),
+  irohAt: instant('iroh_at')
+});
+
+/**
  * What each relay node has carried of each broadcast, as the node's own stats count it: cumulative bytes it received
  * (from the broadcast's publisher) and sent (to its viewers), and the rates between the last two samples. Sampled by
  * the scheduled run (src/relays/traffic.ts); a broadcast no longer sampled keeps its row for a while, so the next

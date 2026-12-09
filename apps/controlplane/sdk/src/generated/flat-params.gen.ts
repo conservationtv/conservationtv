@@ -2,7 +2,7 @@
 
 import * as z from 'zod';
 
-import type { DeleteAdminApiConsumersByNamespaceResponse, DeleteAdminApiQuotasByNamespaceByOrganisationResponse, GetAdminApiConsumersResponse, GetAdminApiGrantsResponse, GetAdminApiIdentityResponse, GetAdminApiQuotasResponse, GetAdminApiRelaysResponse, GetAdminApiSessionsResponse, GetAdminApiUsageResponse, GetHealthResponse, GetQuotasResponse, GetSessionsResponse, GetUsageResponse, PatchAdminApiConsumersByNamespaceResponse, PostAdminApiGrantsByIdRevokeResponse, PostAdminApiGrantsRevokeResponse, PostGrantsExchangeResponse, PutAdminApiConsumersByNamespaceResponse, PutAdminApiQuotasByNamespaceByOrganisationResponse, PutQuotasByOrganisationResponse } from './types.gen.js';
+import type { DeleteAdminApiConsumersByNamespaceResponse, DeleteAdminApiQuotasByNamespaceByOrganisationResponse, GetAdminApiConsumersResponse, GetAdminApiGrantsResponse, GetAdminApiIdentityResponse, GetAdminApiIrohResponse, GetAdminApiQuotasResponse, GetAdminApiRelaysResponse, GetAdminApiSessionsResponse, GetAdminApiUsageResponse, GetHealthResponse, GetQuotasResponse, GetSessionsResponse, GetUsageResponse, PatchAdminApiConsumersByNamespaceResponse, PostAdminApiGrantsByIdRevokeResponse, PostAdminApiGrantsRevokeResponse, PostGrantsExchangeResponse, PutAdminApiConsumersByNamespaceResponse, PutAdminApiQuotasByNamespaceByOrganisationResponse, PutQuotasByOrganisationResponse } from './types.gen.js';
 import { DeleteAdminApiConsumersByNamespacePathSchema, DeleteAdminApiQuotasByNamespaceByOrganisationPathSchema, GetAdminApiGrantsQuerySchema, GetAdminApiQuotasQuerySchema, GetAdminApiSessionsQuerySchema, GetAdminApiUsageQuerySchema, GetSessionsQuerySchema, GetUsageQuerySchema, PatchAdminApiConsumersByNamespaceBodySchema, PatchAdminApiConsumersByNamespacePathSchema, PostAdminApiGrantsByIdRevokePathSchema, PostAdminApiGrantsRevokeBodySchema, PostGrantsExchangeBodySchema, PutAdminApiConsumersByNamespaceBodySchema, PutAdminApiConsumersByNamespacePathSchema, PutAdminApiQuotasByNamespaceByOrganisationBodySchema, PutAdminApiQuotasByNamespaceByOrganisationPathSchema, PutQuotasByOrganisationBodySchema, PutQuotasByOrganisationPathSchema } from './zod.gen.js';
 
 export const HealthGetParamsSchema = z.object({});
@@ -282,3 +282,9 @@ export const AdminRelayListParamsSchema = z.object({});
 export type AdminRelayListParams = z.infer<typeof AdminRelayListParamsSchema>;
 
 export type AdminRelayListOutput = GetAdminApiRelaysResponse;
+
+export const AdminIrohListParamsSchema = z.object({});
+
+export type AdminIrohListParams = z.infer<typeof AdminIrohListParamsSchema>;
+
+export type AdminIrohListOutput = GetAdminApiIrohResponse;

@@ -202,6 +202,15 @@ new connections but does not end an admitted session.
 `{ machines, image? }`. Netdata in host network and PID mode on each machine (`/opt/netdata`), with a private
 `netdata.http` endpoint on TCP 19999. `image` defaults to `netdata/netdata:stable`. Output: `summary`.
 
+### `CloudflareTunnel`
+
+`{ machines, accountId, image? }`. A remotely managed Cloudflare Tunnel on each machine (`cloudflared`, on the host's
+network, `/opt/cloudflare-tunnel`), with nothing published through it. `httpService({ machine, service, port })` makes a
+Workers VPC service for a plain HTTP listener on that machine's loopback and returns its ID, which a Worker's VPC
+service binding names: only that host and port are reachable through it. Workers VPC needs cloudflared 2025.7.0 or
+later and outbound UDP 7844. Output: `tunnelIds`, by machine ID. This is not the Mesh connector below, which backs no
+VPC service.
+
 ### `CloudflareMeshConnector`
 
 | Arg                | Meaning                                                                                        |

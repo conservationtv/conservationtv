@@ -4,7 +4,8 @@ import type { MoqRelay } from '../env/config.ts';
 import { useEnvironment } from '../env/env.ts';
 import { GatekeeperError } from '../errors.ts';
 import type { Location } from '../grants/grant.ts';
-import { moment, publisherNodes, relayLoads, silentNodes, type Moment } from './load.ts';
+import { machineStandings, type MachineStanding } from '../relays/machines.ts';
+import { MEASURED_FRESH_MS, moment, publisherNodes, relayLoads, silentNodes, type Moment } from './load.ts';
 import type { SessionKind } from './weights.ts';
 
 /** What is being placed: a MoQ credential's root beneath its namespace, what its sessions carry, and its holder. */
@@ -24,6 +25,26 @@ export interface RelayStanding {
   soft: number;
   hard: number;
   silent: boolean;
+  /** What its machine was lately read to be using of its CPU and memory; absent without a recent reading. */
+  machine?: MachineStanding;
+}
+
+/** Which of a relay's limits it is at or over: its budget of traffic, or its machine's CPU or memory. */
+export type Limited = 'budget' | 'cpu' | 'memory';
+
+/**
+ * The limit that keeps `weightKbps` more off a relay, if any: its soft or hard budget, which the weight would take it
+ * over, or its machine's CPU or memory, which is over its own soft or hard limit already. A machine with no recent
+ * reading is held to its budget alone.
+ */
+export function limitedBy(standing: RelayStanding, limit: 'soft' | 'hard', weightKbps = 0): Limited | undefined {
+  if (standing.load + weightKbps > standing[limit]) return 'budget';
+  const { machine } = standing;
+  if (machine === undefined) return undefined;
+  const limits = useEnvironment().variables.MOQ_RESOURCE_LIMITS;
+  if (machine.cpu > limits.cpu[limit]) return 'cpu';
+  if (machine.memory > limits.memory[limit]) return 'memory';
+  return undefined;
 }
 
 /** Where a credential is placed: the relay to dial, and the others, in the order to try them if it cannot be reached. */
@@ -45,16 +66,21 @@ export function distanceKm(from: Location, to: Location): number {
   return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
-/** Every configured relay with its budgets, load and health now. */
+/** Every configured relay with its budgets, load, health and its machine's CPU and memory now. */
 export async function relayStandings(db: Database, at: Moment, excludeGrant?: string): Promise<RelayStanding[]> {
   const { MOQ_RELAYS, MOQ_BUDGET } = useEnvironment().variables;
-  const [loads, silent] = await Promise.all([relayLoads(db, at, excludeGrant), silentNodes(db, at)]);
+  const [loads, silent, machines] = await Promise.all([
+    relayLoads(db, at, excludeGrant),
+    silentNodes(db, at),
+    machineStandings(db, new Date(at.now.getTime() - MEASURED_FRESH_MS))
+  ]);
   return MOQ_RELAYS.map(relay => ({
     relay,
     load: loads.get(relay.node) ?? 0,
     soft: relay.capacity_kbps * MOQ_BUDGET.soft,
     hard: relay.capacity_kbps * MOQ_BUDGET.hard,
-    silent: silent.has(relay.node)
+    silent: silent.has(relay.node),
+    machine: machines.get(relay.node)
   }));
 }
 
@@ -62,6 +88,10 @@ export async function relayStandings(db: Database, at: Moment, excludeGrant?: st
  * Choose the relay for a credential:
  *
  * 1. Silent relays are passed over (unless every relay is silent: then gatekeeper cannot tell, and places anyway).
+ *
+ * A relay is within a limit, soft or hard, while this credential keeps its traffic within that budget and its machine's
+ * CPU and memory are within theirs (`limitedBy`).
+ *
  * 2. A viewer goes to a relay already carrying its broadcast's publisher, nearest first, while that relay stays within
  *    its soft budget: a broadcast crosses to another relay once however many viewers it has there, but every viewer
  *    placed with it saves that crossing.
@@ -81,8 +111,8 @@ export function chooseRelay(standings: RelayStanding[], request: PlacementReques
     request.location === undefined
       ? byLoad(a, b)
       : distanceKm(request.location, a.relay) - distanceKm(request.location, b.relay) || byLoad(a, b);
-  const within = (standing: RelayStanding, budget: 'soft' | 'hard') =>
-    standing.load + request.weightKbps <= standing[budget];
+  const within = (standing: RelayStanding, limit: 'soft' | 'hard') =>
+    limitedBy(standing, limit, request.weightKbps) === undefined;
   const ordered = pool.toSorted(nearest);
   const chosen =
     (request.kind === 'viewer'
@@ -93,7 +123,7 @@ export function chooseRelay(standings: RelayStanding[], request: PlacementReques
   if (chosen === undefined) {
     throw new GatekeeperError('relay_busy', {
       retryAfter: useEnvironment().variables.MOQ_BUSY_RETRY_SECONDS,
-      cause: `No relay has ${request.weightKbps} kbit/s within its hard budget`
+      cause: `No relay has ${request.weightKbps} kbit/s within its hard budget and its machine's hard limits`
     });
   }
   const rest = standings.filter(standing => standing !== chosen);
