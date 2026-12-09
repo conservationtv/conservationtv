@@ -1,18 +1,16 @@
 import type { LogRecord, Sink } from '@logtape/logtape';
 import { createStore } from '@conservationtv/store';
 import { z } from 'zod';
-import type { MetricReporter, PendingReport } from './reporter.ts';
+import type { PendingReport, ReportSource } from './reporter.ts';
 
 // What the agent did and said, reported to the studio API beside what it measured: events (a process started or died,
 // a spec was applied, a publisher dropped, a camera stopped answering) and its own warnings and errors as logs. Metrics
 // say how much flowed; these say why it stopped, on the same timeline. About the agent's device unless said otherwise.
 //
-// Entries are kept and submitted every few seconds through the agent's reporter. A submission that fails is retried
-// with the next, the oldest dropped beyond `MAX_PENDING`. The same log line said again before it is submitted is
-// counted on the first rather than sent again, so an error in a loop is one report that says how often.
-
-/** How often what is pending is submitted. */
-const FLUSH_MS = 5_000;
+// Entries are kept for the agent's reporter, which sends them with everything else the agent reports the next time
+// it looks (reporter.ts): an entry is news, so it never waits for a quiet interval to pass. A batch that fails is
+// sent again with the next, the oldest entries dropped beyond `MAX_PENDING`. The same log line said again before it is
+// sent is counted on the first rather than sent again, so an error in a loop is one report that says how often.
 
 /** The most entries kept for the next submission. */
 const MAX_PENDING = 500;
@@ -59,21 +57,10 @@ function templateOf({ rawMessage }: LogRecord): string {
   return Array.isArray(rawMessage) ? rawMessage.join('{}') : String(rawMessage);
 }
 
-/** The agent's events and logs, pending submission. */
-export class Journal {
+/** The agent's events and logs, held for its reporter to send. */
+export class Journal implements ReportSource {
   private pending: PendingReport[] = [];
   private readonly repeated = new Map<string, Repeated>();
-  private timer: ReturnType<typeof setInterval> | undefined = undefined;
-  private flushing: Promise<void> | undefined = undefined;
-
-  constructor(private readonly reporter: MetricReporter) {}
-
-  /** Start submitting what is pending every few seconds. */
-  start(): void {
-    if (this.timer !== undefined) return;
-    this.timer = setInterval(() => void this.flush(), FLUSH_MS);
-    this.timer.unref();
-  }
 
   /** Something the agent did or saw happen, now: about `subjectId`, or the agent's device without one. */
   event(type: string, data: EventData = {}, subjectId?: string): void {
@@ -106,35 +93,22 @@ export class Journal {
     this.add(report);
   };
 
-  /** Submit what is pending. A failure keeps it for the next time; it never throws. */
-  flush(): Promise<void> {
-    if (this.flushing === undefined) this.flushing = this.submit().finally(() => (this.flushing = undefined));
-    return this.flushing;
-  }
-
-  /** Stop the timer, and submit what is pending one last time. */
-  async stop(): Promise<void> {
-    clearInterval(this.timer);
-    this.timer = undefined;
-    await this.flush();
-  }
-
   private add(report: PendingReport): void {
     this.pending = [...this.pending, report].slice(-MAX_PENDING);
   }
 
-  private async submit(): Promise<void> {
-    if (this.pending.length === 0) return;
-    const sent = new Set(this.pending);
-    // Lines said again from here on are new reports: these are on their way.
+  /** What is pending, on its way: a line said again from here on is a new report. */
+  held(): PendingReport[] {
     this.repeated.clear();
-    try {
-      await this.reporter.send([...sent]);
-      this.pending = this.pending.filter(report => !sent.has(report));
-    } catch {
-      // Kept for the next submission. Not logged: a failing studio API would otherwise fill the journal with itself.
-    }
+    return this.pending;
   }
+
+  accepted(sent: ReadonlySet<PendingReport>): void {
+    this.pending = this.pending.filter(report => !sent.has(report));
+  }
+
+  /** Kept for the next batch. Not logged: a failing studio API would otherwise fill the journal with itself. */
+  failed(): void {}
 }
 
 /** The agent's journal. The agent supplies it on start; its runtimes write to it with `useJournal()`. */

@@ -145,7 +145,7 @@ const STANDARD_MEMBER: Omit<MemberFact, 'streamId'> = {
   audioStreamId: null
 };
 
-/** Whether a pushed stream is being published: a delivery of it is active, by a fresh state (src/health/exposure.ts). */
+/** Whether a pushed stream is being published: a delivery of it is active, by a fresh state (@conservationtv/health, exposure.ts). */
 export function published(stream: StreamFact, states: readonly StateInput[]): boolean {
   const subjects = new Set(stream.exposures.map(exposure => exposureSubject(exposure.id)));
   return states.some(

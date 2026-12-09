@@ -473,31 +473,45 @@ organisations.
 
 ### Health
 
-The state consumer (`src/health/`) judges each subject from what its reporters send, as `reporter_opinion` (one per
-reporter) and `subject_state` (all of them combined) rows, which `…/state` and `…/states` read. Health is `healthy`,
-`degraded` (working, but not as it should), `unhealthy` or `unknown` (nothing to judge by); whether a subject still
-reports at all is its freshness, evaluated when read, so it goes stale without a job.
+Health is judged in two kinds of Durable Object, and written to Postgres as `reporter_opinion` (one per reporter) and
+`subject_state` (all of them combined) rows, with a `subject_transition` for each change of health or activity, which
+`…/state`, `…/states` and `…/transitions` read. Health is `healthy`, `degraded` (working, but not as it should),
+`unhealthy` or `unknown` (nothing to judge by); whether a subject still reports at all is its freshness, evaluated
+when read against the state's expiry.
 
-After a batch is stored, ingestion judges each subject its metrics are about, before responding: the request's
-connections close once the response is sent. A subject that fails to be judged is logged, and the batch stays stored.
-Each subject is judged in a trusted transaction of its own, under a lock on the subject, from what is stored rather
-than from the batch, so a failure is put right by the next batch, and a late batch, older than the opinion, is skipped.
+- **A reporter's object** (`ReporterHost`, `src/health/reporter-host.ts`), one per reporting device. Ingestion stores
+  a batch, then hands it the metric points it stored, and waits for it to judge them before responding; a batch it
+  fails to judge is logged, and stays stored. It keeps the last five minutes of its device's points
+  (`src/health/windows.ts`) and its last opinion of each subject, so it judges from those rather than reading them
+  back from Postgres; the one thing it reads is what the topology expects of each subject (`src/health/contexts.ts`),
+  at most every thirty seconds. It stores them a batch to a row (`src/health/reporter-storage.ts`), three rows written
+  a batch however large, since its memory doesn't last between batches and its storage bills by the row. An opinion is
+  sent on only when it is news (`src/health/judge.ts`): the first, one whose activity, health, any check's health or
+  pending change differs from the last sent, or one whose last-sent expiry is half spent. A batch older than an
+  opinion is skipped. An object with nothing stored takes what Postgres has of its reporter first.
+- **An organisation's object** (`OrganisationHealthHost`, `src/health/organisation-host.ts`), one per organisation,
+  through which its opinions reach Postgres, one batch at a time: it writes them, combines each subject's state from
+  what Postgres then has (`src/health/combine.ts`), and writes the states and transitions, in one transaction
+  (`src/health/states.ts`). It keeps nothing of health itself, only when it next has something to do. Its alarm wakes
+  when the next opinion lapses, so a reporter that stops reporting is noticed then, not when someone next reads; a
+  subject left with no fresh opinion is not combined again, only noticed. Whenever a state's health or activity
+  changes, or a subject goes quiet or comes back, it pokes the organisation's shows beside what it takes in turn, so
+  that never holds up reports.
 
-One evaluator per subject kind (`src/health/evaluators.ts`; a kind that isn't judged by its own reports, such as a
+One evaluator per subject kind (`@conservationtv/health`, which agents judge their own metrics with too; a kind that isn't judged by its own reports, such as a
 stream, is `null`, and the studio rolls it up from its parts) forms the reporter's opinion in three steps:
 
 1. `context`: what the subject is meant to be doing, from the topology, such as whether a forward is switched on.
 2. `evaluate`: a verdict and its findings, from the reporter's metrics, which it reads as it needs them through a
-   client scoped to the subject, the reporter and the newest report's time (`src/health/metrics.ts`: `over(seconds)`,
+   client scoped to the subject, the reporter and the newest report's time (`src/health/windows.ts`: `over(seconds)`,
    an hour back at most, so each finding says what window it judged). Usually the worst of a few checks (`allOf` of
-   `share`, `floor` and `ceiling` in `src/health/checks.ts`), each judging the worst series of its metric, and citing
-   it.
+   `share`, `floor` and `ceiling`), each judging the worst series of its metric, and citing it.
 3. `settle`: whether to take the verdict yet (`hysteresis`, by time: worse at once, better after a minute, unless the
    evaluator says otherwise), so a subject doesn't flap.
 
 The opinion keeps its findings (`Ready 62% of the last 2 min`), what it read, since when it has held its health, and a
 change it is waiting to take. It holds for its evaluator's `ttl`, three of the slowest report intervals (agents report
-every 15 seconds, and a channel every minute). The subject's state is the worst of its fresh opinions, with their
+every 15 seconds while something is changing and every minute while nothing is, and a channel every minute). The subject's state is the worst of its fresh opinions, with their
 findings; with none fresh, it keeps the health it had, and is stale. The thresholds are a first opinion, to be tuned
 against what the fleet reports.
 

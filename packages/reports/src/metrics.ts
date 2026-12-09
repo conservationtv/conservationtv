@@ -37,6 +37,23 @@ export function summarise(samples: number[]): MetricSummary {
   return { min, max, avg, last, count };
 }
 
+/**
+ * Summaries of one series over intervals that follow each other, in order, as one summary of them all: the least and
+ * greatest of any, the mean weighted by samples, the last's last value, and every sample counted. Throws when there are
+ * none.
+ */
+export function mergeSummaries(summaries: MetricSummary[]): MetricSummary {
+  const final = summaries.at(-1);
+  if (final === undefined) throw new Error('No summaries to merge');
+  const count = summaries.reduce((sum, summary) => sum + summary.count, 0);
+  const total = summaries.reduce((sum, summary) => sum + summary.avg * summary.count, 0);
+  const min = Math.min(...summaries.map(summary => summary.min));
+  const max = Math.max(...summaries.map(summary => summary.max));
+  // As in `summarise`: a mean can land a rounding error outside its samples.
+  const avg = Math.min(max, Math.max(min, total / count));
+  return { min, max, avg, last: final.last, count };
+}
+
 /** A metric a reporter ships: the name and unit its series are stored under, and what to call it. */
 export interface MetricDefinition {
   name: string;

@@ -1,0 +1,1 @@
+CREATE INDEX "reporter_opinion_expiry_idx" ON "reporter_opinion" ("organisation_id","expires_at");

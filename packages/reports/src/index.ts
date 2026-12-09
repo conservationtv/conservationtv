@@ -6,6 +6,7 @@ export {
   channelMetrics,
   forwardMetrics,
   machineMetrics,
+  mergeSummaries,
   pathMetrics,
   previewMetrics,
   programMetrics,

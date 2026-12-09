@@ -10,6 +10,7 @@ import type { Media } from '../media/media.ts';
 import { connectLazily } from '../db/client.ts';
 import { mailer, type MailBinding } from '../email/mailer.ts';
 import { certificateIssuer, type CertificateIssuer } from '../gateways/certificates.ts';
+import type { HealthObjects } from '../health/objects.ts';
 import type { Broadcasts } from '../shows/broadcast.ts';
 import type { Tracer } from '../tracing/trace.ts';
 import type { Background, Clock, Environment } from './env.ts';
@@ -84,6 +85,11 @@ export interface Bindings {
   media: Media;
   /** Each show's object, by the show's ID: the Worker's own `ShowHost` objects, through `ctx.exports` (src/shows/host.tsx). */
   broadcasts: Broadcasts;
+  /**
+   * The health objects: each reporting device's and each organisation's, the Worker's own `ReporterHost` and
+   * `OrganisationHealthHost` objects, through `ctx.exports` (src/health/objects.ts).
+   */
+  health: HealthObjects;
   background: Background;
   /** The Worker's static assets: the published OpenAPI document. */
   assets: StaticAssets;
@@ -165,6 +171,7 @@ export const services = (variables: Variables, bindings: Bindings) => {
     media: bindings.media,
     assets: bindings.assets,
     broadcasts: bindings.broadcasts,
+    health: bindings.health,
     tracing: bindings.tracing,
     mail,
     gatekeeper,

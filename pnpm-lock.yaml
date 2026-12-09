@@ -303,6 +303,9 @@ importers:
       '@conservationtv/duties':
         specifier: workspace:*
         version: link:../../../packages/duties
+      '@conservationtv/health':
+        specifier: workspace:*
+        version: link:../../../packages/health
       '@conservationtv/mediamtx':
         specifier: workspace:*
         version: link:../../../packages/mediamtx
@@ -853,6 +856,9 @@ importers:
       '@conservationtv/email':
         specifier: workspace:*
         version: link:../../../packages/email
+      '@conservationtv/health':
+        specifier: workspace:*
+        version: link:../../../packages/health
       '@conservationtv/protocols':
         specifier: workspace:*
         version: link:../../../packages/protocols
@@ -1437,6 +1443,16 @@ importers:
       vitest:
         specifier: 3.2.6
         version: 3.2.6(@types/debug@4.1.13)(@types/node@24.0.6)(jiti@2.7.0)(lightningcss@1.33.0)(supports-color@10.2.2)(tsx@4.23.15)(yaml@2.9.0)
+
+  packages/health:
+    dependencies:
+      '@conservationtv/reports':
+        specifier: workspace:*
+        version: link:../reports
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
 
   packages/mediamtx:
     dependencies:

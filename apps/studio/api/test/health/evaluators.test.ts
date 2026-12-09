@@ -9,8 +9,7 @@ import {
   relayMetrics
 } from '@conservationtv/reports';
 import { describe, expect, it } from 'vitest';
-import { evaluators } from '../../src/health/evaluators.ts';
-import type { ExposureContext } from '../../src/health/exposure.ts';
+import { evaluators, type ExposureContext } from '@conservationtv/health';
 import { about, findingOf, report, reportSamples, reporter } from './harness.ts';
 
 const GB = 1024 ** 3;

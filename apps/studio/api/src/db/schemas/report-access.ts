@@ -6,7 +6,8 @@ import { organisationAdmin, organisationMember } from '../roles.ts';
 // given, and stay when the device or entity they name is deleted. Records go only with their organisation.
 //
 // Accepted reports are written by trusted ingestion code after their signatures are verified, and opinions and
-// subject state by the state consumer, so request sessions only read: the application role has `select` alone.
+// subject state by the health objects (src/health), so request sessions only read: the application role has `select`
+// alone.
 
 export const observationAccess = {
   actions: { read: ['select'] },

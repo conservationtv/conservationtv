@@ -12,7 +12,7 @@ import { ApiFailure } from '../errors.ts';
 import { trustedTransaction, useDB } from '../db/transaction.ts';
 import type { AuthenticatedDevice } from '../middleware/device.ts';
 import { useEnvironment } from '../env/env.ts';
-import { evaluateReported, type Reported } from '../health/consumer.ts';
+import type { WindowPoint } from '../health/windows.ts';
 import { SettingsSchema } from '../topology/settings.ts';
 
 // Report ingestion: trusted code on the owning connection, because the device's signature, not a session,
@@ -23,9 +23,9 @@ import { SettingsSchema } from '../topology/settings.ts';
 // malformed report or one observed in the future. Everything else is stored as given. Events and logs are cheap
 // operational signals, so nothing deduplicates them: a retried or replayed batch may be stored twice. A metric point is
 // keyed by its series and time, so a retried one is skipped. Ordering, late reports and their effect on state are the
-// state consumer's concern (src/health/consumer.ts), which judges the subjects a batch's metrics are about once the
-// batch is stored. It runs before the response rather than in the background, since the request's connections close
-// once the response is sent; a subject it fails to judge is logged, never refusing the stored batch.
+// reporter's health object's concern (src/health/reporter-host.ts), which is handed the batch's metric points once they
+// are stored and judges the subjects they are about. It is waited for before the response, so a reporter's batches
+// are judged at the pace it sends them; a batch it fails to judge is logged, never refusing the stored batch.
 
 /** How far ahead of the control plane's clock a report's observation time may be. */
 const MAX_CLOCK_SKEW_MS = 5 * 60 * 1000;
@@ -99,24 +99,23 @@ export const BatchSchema = z.strictObject({
 });
 export type Batch = z.output<typeof BatchSchema>;
 
-/** Store every report in the batch, as the device that signed it, then judge the subjects its metrics are about. */
+/** Store every report in the batch, as the device that signed it, then have its metrics judged. */
 export async function ingestBatch(device: AuthenticatedDevice, batch: Batch) {
-  const accepted = await storeBatch(device, batch);
-  const reported = reportedOf(device, batch);
-  await evaluateReported(reported);
-  return accepted;
+  const { accepted, points } = await storeBatch(device, batch);
+  if (points.length > 0) await judge(device, points);
+  return { accepted };
 }
 
-/** The subjects the batch reports metrics about, each as of its newest metric. */
-function reportedOf(device: AuthenticatedDevice, batch: Batch): Reported {
-  const subjects = new Map<string, Date>();
-  for (const report of batch.reports) {
-    if (report.kind !== 'metric') continue;
-    const observedAt = new Date(report.observedAt);
-    const newest = subjects.get(report.subjectId);
-    if (newest === undefined || observedAt > newest) subjects.set(report.subjectId, observedAt);
+/** Hand the batch's points to the reporter's health object to judge; a failure is logged. */
+async function judge(device: AuthenticatedDevice, points: WindowPoint[]) {
+  const environment = useEnvironment();
+  const organisationId = device.organisationId;
+  const reporterId = deviceSubject(device.id);
+  try {
+    await environment.health.reporter(device.id).judge({ organisationId, reporterId, points });
+  } catch (error) {
+    console.warn(JSON.stringify({ event: 'batch_judgement_failed', reporterId, cause: String(error) }));
   }
-  return { organisationId: device.organisationId, reporterId: deviceSubject(device.id), subjects };
 }
 
 /** The series a batch's metrics belong to, as it names them: one per metric, repeats and all. */
@@ -154,13 +153,30 @@ async function storeSeries(device: AuthenticatedDevice, batch: Batch) {
   );
 }
 
+/**
+ * Store the batch. A reporter names the same series batch after batch, so the batch is stored at once when they all
+ * exist, as they nearly always do; only when one doesn't are they made first (`storeSeries`), and the batch stored
+ * then.
+ */
 async function storeBatch(device: AuthenticatedDevice, batch: Batch) {
   // Refuse the whole batch if any report is from the future, before anything of it is stored.
   const environment = useEnvironment();
   const now = environment.clock();
   if (batch.reports.some(report => Date.parse(report.observedAt) > now + MAX_CLOCK_SKEW_MS))
     throw new ApiFailure('invalid_report');
+  const stored = await storeReports(device, batch);
+  if (stored !== undefined) return stored;
   await storeSeries(device, batch);
+  const storedWithSeries = await storeReports(device, batch);
+  if (storedWithSeries === undefined) throw new Error('A series the batch names was not made');
+  return storedWithSeries;
+}
+
+/**
+ * Store every report in the batch in one transaction, with the metric points stored, or nothing, and undefined, if a
+ * series it names doesn't exist.
+ */
+function storeReports(device: AuthenticatedDevice, batch: Batch) {
   return trustedTransaction(
     async () => {
       const db = useDB({ trusted: true });
@@ -175,14 +191,10 @@ async function storeBatch(device: AuthenticatedDevice, batch: Batch) {
       const events = batch.reports.filter(report => report.kind === 'event');
       const metrics = batch.reports.filter(report => report.kind === 'metric');
       const logs = batch.reports.filter(report => report.kind === 'log');
-      if (events.length > 0)
-        await db
-          .insert(observations)
-          .values(
-            events.map(report => ({ ...reported(report), type: report.payload.type, data: report.payload.data }))
-          );
+      const points: WindowPoint[] = [];
+      // The points first, since they are what may not be storable yet.
       if (metrics.length > 0) {
-        // Look up every series the batch names: each exists by now (`storeSeries`), made by this batch or another.
+        // Look up every series the batch names.
         const organisationId = device.organisationId;
         const reporterId = deviceSubject(device.id);
         const series = seriesOf(device, batch);
@@ -206,16 +218,29 @@ async function storeBatch(device: AuthenticatedDevice, batch: Batch) {
             )
           );
         const ids = new Map(known.map(row => [seriesKey(row.subjectId, row), row.id]));
-        const points = metrics.map(({ subjectId, observedAt, payload }) => {
+        for (const { subjectId, observedAt, payload } of metrics) {
           const seriesId = ids.get(seriesKey(subjectId, payload));
-          if (seriesId === undefined) throw new Error(`No series for ${payload.name} about ${subjectId}`);
-          return { seriesId, organisationId, observedAt: new Date(observedAt), ...summaryOf(payload) };
-        });
-        await db.insert(metricPoints).values(points).onConflictDoNothing();
+          if (seriesId === undefined) return undefined;
+          const { name, unit, dimensions } = payload;
+          const summary = summaryOf(payload);
+          points.push({ seriesId, subjectId, name, unit, dimensions, observedAt: new Date(observedAt), summary });
+        }
+        await db
+          .insert(metricPoints)
+          .values(
+            points.map(({ seriesId, observedAt, summary }) => ({ seriesId, organisationId, observedAt, ...summary }))
+          )
+          .onConflictDoNothing();
       }
+      if (events.length > 0)
+        await db
+          .insert(observations)
+          .values(
+            events.map(report => ({ ...reported(report), type: report.payload.type, data: report.payload.data }))
+          );
       if (logs.length > 0)
         await db.insert(logRecords).values(logs.map(report => ({ ...reported(report), ...report.payload })));
-      return { accepted: batch.reports.length };
+      return { accepted: batch.reports.length, points };
     },
     { name: 'reports.store' }
   );

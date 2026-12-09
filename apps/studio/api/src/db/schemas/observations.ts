@@ -9,7 +9,7 @@ import {
   type OpinionState,
   type ReportedFinding,
   type SubjectHealthState
-} from '../../health/health.ts';
+} from '@conservationtv/health';
 import type { Settings } from '../../topology/settings.ts';
 import { organisations } from './organisations.ts';
 import { observationAccess } from './report-access.ts';
@@ -48,8 +48,8 @@ export const observations = withAccess(
 );
 
 /**
- * One reporter's current opinion about one subject, formed by the state consumer (src/health/consumer.ts) from the
- * reporter's metrics, and why (`state`). Each expires on its own: another reporter's evidence never renews it. Expiry
+ * One reporter's current opinion about one subject, formed by its reporter's health object (src/health/judge.ts) from
+ * the reporter's metrics, and why (`state`), and written when it is news or due renewing (src/health/states.ts). Each expires on its own: another reporter's evidence never renews it. Expiry
  * leaves `health` as last observed.
  */
 export const reporterOpinions = withAccess(
@@ -71,6 +71,8 @@ export const reporterOpinions = withAccess(
     },
     t => [
       primaryKey({ columns: [t.subjectId, t.reporterId] }),
+      // The organisation's health object finds what lapses, and when next, by expiry (src/health/states.ts).
+      index('reporter_opinion_expiry_idx').on(t.organisationId, t.expiresAt),
       check('reporter_opinion_health', healthCheck(t.health)),
       check('reporter_opinion_activity', activityCheck(t.activity))
     ]
@@ -79,8 +81,9 @@ export const reporterOpinions = withAccess(
 );
 
 /**
- * The state consumer's combined opinion about a subject, from its reporters' opinions, with their findings. Freshness is evaluated against
- * `expires_at` when read, so a subject goes stale (unreachable) without a new report, and keeps its last health.
+ * The organisation's health object's combined opinion about a subject, from its reporters' opinions, with their
+ * findings. Freshness is evaluated against `expires_at` when read, so a subject goes stale (unreachable) without a new
+ * report, and keeps its last health.
  */
 export const subjectStates = withAccess(
   pgTable(
@@ -110,10 +113,11 @@ export const subjectStates = withAccess(
 );
 
 /**
- * Each change of a subject's combined state, appended by the state consumer as it derives one that differs in health or
- * activity from the one before: what the subject became, what it was, and the findings it became it for. The history
- * `subject_state` overwrites, for a timeline of what happened. A subject going stale is not a change the consumer
- * sees, since freshness is evaluated when read: the transition after a silence says how long it was by its `at`.
+ * Each change of a subject's combined state, appended by the organisation's health object as it derives one that
+ * differs in health or activity from the one before: what the subject became, what it was, and the findings it became
+ * it for. The history `subject_state` overwrites, for a timeline of what happened. A subject going stale is noticed by
+ * the object when its last opinion lapses, but is not recorded here, since freshness is evaluated when read: the
+ * transition after a silence says how long it was by its `at`.
  */
 export const subjectTransitions = withAccess(
   pgTable(
