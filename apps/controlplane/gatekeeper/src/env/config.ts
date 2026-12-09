@@ -36,6 +36,23 @@ const IrohRelaySchema = z.strictObject({
 });
 export type IrohRelay = z.output<typeof IrohRelaySchema>;
 
+/** A machine's private listeners, each by the name of the Worker binding that reaches it; absent where it has none. */
+const MachineServicesSchema = z.strictObject({
+  /** The machine's node name: its MoQ relay's, and its Iroh relay's. */
+  node: z.string().min(1).max(64),
+  /** Its Netdata, which measures the machine. */
+  netdata: z.string().min(1).optional(),
+  /** Its Iroh relay's metrics. */
+  iroh: z.string().min(1).optional()
+});
+export type MachineServices = z.output<typeof MachineServicesSchema>;
+
+/** A soft and a hard limit on a share of a machine, as fractions of the whole. */
+const LimitSchema = z
+  .strictObject({ soft: z.number().gt(0).max(1), hard: z.number().gt(0).max(1) })
+  .refine(limit => limit.soft <= limit.hard, { message: 'The soft limit must not exceed the hard limit' });
+export type Limit = z.output<typeof LimitSchema>;
+
 /** A session kind's weight, in kbit/s. */
 const WeightSchema = z.int().min(0).max(1_000_000);
 export type Weight = z.output<typeof WeightSchema>;
@@ -67,6 +84,14 @@ export const config = {
   MOQ_BUDGET: z
     .strictObject({ soft: z.number().gt(0).max(1), hard: z.number().gt(0).max(1) })
     .refine(budget => budget.soft <= budget.hard, { message: 'The soft budget must not exceed the hard budget' }),
+  /**
+   * Each relay machine's limits beside its budgets, on the CPU and the memory it was last read to be using
+   * (src/relays/machines.ts): placement passes over a relay whose machine is above `soft`, and nothing is placed on or
+   * admitted to one above `hard`. A machine with no recent reading has no such limits.
+   */
+  MOQ_RESOURCE_LIMITS: z.strictObject({ cpu: LimitSchema, memory: LimitSchema }),
+  /** Each relay machine's private listeners, as a JSON array: the bindings the scheduled run reads them through. */
+  MACHINE_SERVICES: z.array(MachineServicesSchema),
   /** The load each kind of session is expected to put on its relay, in kbit/s. */
   MOQ_SESSION_WEIGHTS: z.strictObject({
     publisher: WeightSchema,
@@ -140,6 +165,13 @@ export interface Bindings {
   database: string;
   /** The Worker's static assets (the admin UI), absent where none were built. */
   assets?: StaticAssets;
+  /** The private service bound as `name` (`MACHINE_SERVICES`), or undefined where nothing is: local development. */
+  privateService?: (name: string) => PrivateService | undefined;
+}
+
+/** A private listener as a VPC service binding reaches it: only the path and query of the URL choose anything. */
+export interface PrivateService {
+  fetch(url: string, init?: RequestInit): Promise<Response>;
 }
 
 /** Static assets as the `ASSETS` binding serves them: a request in, the matching file out. */
@@ -175,6 +207,7 @@ export const services = (variables: Variables, bindings: Bindings) => {
     clock,
     moqKeys,
     assets: bindings.assets,
+    privateService: (name: string) => bindings.privateService?.(name),
     close: connection.close
   };
 };

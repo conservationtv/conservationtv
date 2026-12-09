@@ -112,6 +112,46 @@ export type Relay = {
         sessions: number;
         silent: boolean;
         state: 'silent' | 'over_hard' | 'over_soft' | 'ok';
+        limited_by: 'cpu' | 'memory' | 'budget' | null;
+        machine: {
+            cpu: number;
+            memory: number;
+            memory_total_mb: number | null;
+            load1: number | null;
+            read_at: string;
+        } | null;
+        resource_limits: {
+            cpu: {
+                soft: number;
+                hard: number;
+            };
+            memory: {
+                soft: number;
+                hard: number;
+            };
+        };
+    }>;
+};
+
+export type Iroh = {
+    url: string;
+    leases: number;
+    relays: Array<{
+        machine: {
+            cpu: number;
+            memory: number;
+            memory_total_mb: number | null;
+            load1: number | null;
+            read_at: string;
+        } | null;
+        clients: number | null;
+        kbps: number | null;
+        read_at: string | null;
+        node: string;
+        url: string;
+        address: string;
+        in_use: boolean;
+        in_use_since: string | null;
     }>;
 };
 
@@ -1021,3 +1061,40 @@ export type GetAdminApiRelaysResponses = {
 };
 
 export type GetAdminApiRelaysResponse = GetAdminApiRelaysResponses[keyof GetAdminApiRelaysResponses];
+
+export type GetAdminApiIrohData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/admin/api/iroh';
+};
+
+export type GetAdminApiIrohErrors = {
+    /**
+     * The request or its grant is malformed
+     */
+    400: Error;
+    /**
+     * Cloudflare Access has not admitted the request
+     */
+    401: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * A dependency required to decide the request is unavailable
+     */
+    503: Error;
+};
+
+export type GetAdminApiIrohError = GetAdminApiIrohErrors[keyof GetAdminApiIrohErrors];
+
+export type GetAdminApiIrohResponses = {
+    /**
+     * The Iroh relays
+     */
+    200: Iroh;
+};
+
+export type GetAdminApiIrohResponse = GetAdminApiIrohResponses[keyof GetAdminApiIrohResponses];

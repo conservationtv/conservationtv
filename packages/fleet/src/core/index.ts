@@ -26,6 +26,7 @@ export {
   type CloudflareMeshConnectorArgs,
   type CloudflareMeshNode
 } from './services/cloudflareMesh';
+export { CloudflareTunnel, type CloudflareTunnelArgs, type PrivateHttpServiceArgs } from './services/cloudflareTunnel';
 
 export { icmp, tcp, udp } from './firewall';
 export { ANYWHERE, readCidrs, readHostname, readHttpsUrl } from './validate';

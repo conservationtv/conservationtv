@@ -8,6 +8,7 @@ import type { AdminGrantListV1Input, AdminGrantListV1Output } from '../versions/
 import type { AdminGrantRevokeV1Input, AdminGrantRevokeV1Output } from '../versions/admin.grants.revoke-v1/flat-params.gen.js';
 import type { AdminGrantRevokeMatchingV1Input, AdminGrantRevokeMatchingV1Output } from '../versions/admin.grants.revokeMatching-v1/flat-params.gen.js';
 import type { AdminIdentityGetV1Output } from '../versions/admin.identity.get-v1/flat-params.gen.js';
+import type { AdminIrohListV1Output } from '../versions/admin.iroh.list-v1/flat-params.gen.js';
 import type { AdminQuotaDeleteV1Input, AdminQuotaDeleteV1Output } from '../versions/admin.quotas.delete-v1/flat-params.gen.js';
 import type { AdminQuotaListV1Input, AdminQuotaListV1Output } from '../versions/admin.quotas.list-v1/flat-params.gen.js';
 import type { AdminQuotaSetV1Input, AdminQuotaSetV1Output } from '../versions/admin.quotas.set-v1/flat-params.gen.js';
@@ -180,6 +181,9 @@ export class Client extends ClientCore {
         },
         relays: {
             list: this.versioned('admin.relays.list', { v1: operation<AdminRelayListV1Output>({ method: 'GET', url: '/admin/api/relays' }) })
+        },
+        iroh: {
+            list: this.versioned('admin.iroh.list', { v1: operation<AdminIrohListV1Output>({ method: 'GET', url: '/admin/api/iroh' }) })
         }
     };
 }

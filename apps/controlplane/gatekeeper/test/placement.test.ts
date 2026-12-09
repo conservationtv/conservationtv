@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { moqSessions, relayNodes, relayTraffic } from '../src/db/schema.ts';
+import { moqSessions, relayMachines, relayNodes, relayTraffic } from '../src/db/schema.ts';
 import { connectTestDatabase, startWorker } from './support/harness.ts';
 import {
   exchanged,
@@ -68,6 +68,24 @@ interface RelayState {
   node: string;
   load_kbps: number;
   state: string;
+  limited_by: string | null;
+  machine: MachineState | null;
+}
+
+/** A relay's machine as `admin.relays.list` gives its reading. */
+interface MachineState {
+  cpu: number;
+  memory: number;
+}
+
+/** Record what `node`'s machine was read to be using of its CPU and memory, as of `secondsAgo`. */
+async function machineReads(node: string, cpu: number, memory: number, secondsAgo = 0) {
+  const machineAt = new Date(Date.now() - secondsAgo * 1000);
+  const reading = { cpu, memory, memoryTotalMb: 12_000, load1: 1, machineAt };
+  await database.database
+    .insert(relayMachines)
+    .values({ node, ...reading })
+    .onConflictDoUpdate({ target: relayMachines.node, set: reading });
 }
 
 /** What `admin.relays.list` answers. */
@@ -264,6 +282,38 @@ describe('placement', () => {
     const elsewhere = { node: 'ldn', id: sessionId(), path: `/${moq.root}`, token: moq.token };
     expect(await relays.connect(elsewhere)).toBe(403);
     expect(await relays.connect({ ...elsewhere, node: 'nyc' })).toBe(200);
+  });
+
+  it('passes over a relay whose machine is over a soft limit, and places nothing on one over a hard limit', async () => {
+    // London's CPU is over its soft 0.7; Amsterdam's memory is over its hard 0.9. Both carry nothing.
+    await machineReads('ldn', 0.75, 0.3);
+    await machineReads('ams', 0.2, 0.95);
+    expect(await nodeFor('org-a/a', { publish: true, location: LONDON })).toBe('nyc');
+    expect(await stateOf('ldn')).toMatchObject({ state: 'over_soft', limited_by: 'cpu', machine: { cpu: 0.75 } });
+    expect(await stateOf('ams')).toMatchObject({ state: 'over_hard', limited_by: 'memory' });
+    // New York over its soft limit too: London is the only one within its hard limits, wherever the holder is.
+    await machineReads('nyc', 0.8, 0.3);
+    expect(await nodeFor('org-a/b', { publish: true, location: AMSTERDAM })).toBe('ldn');
+    await machineReads('ldn', 0.95, 0.3);
+    await machineReads('nyc', 0.95, 0.3);
+    expect(await place('org-a/c', { publish: true })).toMatchObject({ status: 503, body: { error: 'relay_busy' } });
+  });
+
+  it("holds a relay to its machine's limits only while its reading is recent", async () => {
+    await machineReads('ldn', 0.99, 0.99, 600);
+    expect(await nodeFor('org-a/a', { publish: true, location: LONDON })).toBe('ldn');
+    expect(await stateOf('ldn')).toMatchObject({ state: 'ok', limited_by: null, machine: null });
+  });
+
+  it('refuses a session on a relay whose machine is over a hard limit, and keeps the ones running', async () => {
+    const camera = await publish('org-a/camera', LONDON);
+    const { body } = await place('org-a/next', { publish: true, location: LONDON });
+    const moq = body.credentials!.moq!;
+    await machineReads('ldn', 0.95, 0.3);
+    const next = { node: 'ldn', id: sessionId(), path: `/${moq.root}`, token: moq.token };
+    expect(await relays.connect(next)).toBe(403);
+    expect(await relays.connect({ ...next, node: 'ams' })).toBe(200);
+    expect(await relays.revalidate(camera)).toBe(200);
   });
 
   it("never closes a running session for its relay's budget", async () => {

@@ -22,6 +22,24 @@ export type Relay = {
         sessions: number;
         silent: boolean;
         state: 'silent' | 'over_hard' | 'over_soft' | 'ok';
+        limited_by: 'cpu' | 'memory' | 'budget' | null;
+        machine: {
+            cpu: number;
+            memory: number;
+            memory_total_mb: number | null;
+            load1: number | null;
+            read_at: string;
+        } | null;
+        resource_limits: {
+            cpu: {
+                soft: number;
+                hard: number;
+            };
+            memory: {
+                soft: number;
+                hard: number;
+            };
+        };
     }>;
 };
 

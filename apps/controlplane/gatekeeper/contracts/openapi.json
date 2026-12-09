@@ -477,6 +477,108 @@
                     "over_soft",
                     "ok"
                   ]
+                },
+                "limited_by": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "cpu",
+                        "memory",
+                        "budget"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "machine": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "cpu": {
+                          "type": "number"
+                        },
+                        "memory": {
+                          "type": "number"
+                        },
+                        "memory_total_mb": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "load1": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "read_at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "cpu",
+                        "memory",
+                        "memory_total_mb",
+                        "load1",
+                        "read_at"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "resource_limits": {
+                  "type": "object",
+                  "properties": {
+                    "cpu": {
+                      "type": "object",
+                      "properties": {
+                        "soft": {
+                          "type": "number"
+                        },
+                        "hard": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "soft",
+                        "hard"
+                      ]
+                    },
+                    "memory": {
+                      "type": "object",
+                      "properties": {
+                        "soft": {
+                          "type": "number"
+                        },
+                        "hard": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "soft",
+                        "hard"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "cpu",
+                    "memory"
+                  ]
                 }
               },
               "required": [
@@ -490,12 +592,150 @@
                 "load_kbps",
                 "sessions",
                 "silent",
-                "state"
+                "state",
+                "limited_by",
+                "machine",
+                "resource_limits"
               ]
             }
           }
         },
         "required": [
+          "relays"
+        ]
+      },
+      "Iroh": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "leases": {
+            "type": "number"
+          },
+          "relays": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "machine": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "cpu": {
+                          "type": "number"
+                        },
+                        "memory": {
+                          "type": "number"
+                        },
+                        "memory_total_mb": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "load1": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "read_at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "cpu",
+                        "memory",
+                        "memory_total_mb",
+                        "load1",
+                        "read_at"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "clients": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "kbps": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "read_at": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "node": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "address": {
+                  "type": "string"
+                },
+                "in_use": {
+                  "type": "boolean"
+                },
+                "in_use_since": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "machine",
+                "clients",
+                "kbps",
+                "read_at",
+                "node",
+                "url",
+                "address",
+                "in_use",
+                "in_use_since"
+              ]
+            }
+          }
+        },
+        "required": [
+          "url",
+          "leases",
           "relays"
         ]
       }
@@ -2648,7 +2888,7 @@
         "operationId": "admin.relays.list",
         "x-operation-version": 1,
         "summary": "List the MoQ relays",
-        "description": "Each relay gatekeeper places on: its capacity and budgets, its expected load from the session ledger, its live sessions, and whether it has gone silent (stopped revalidating its sessions), which keeps it out of placement.",
+        "description": "Each relay gatekeeper places on: its capacity and budgets, its expected load from the session ledger, its live sessions, and whether it has gone silent (stopped revalidating its sessions), which keeps it out of placement. Also what its machine was last read to be using of its CPU and memory, as fractions, against their soft and hard limits: a relay over a soft limit is passed over, and nothing is placed on or admitted to one over a hard limit.",
         "responses": {
           "200": {
             "description": "The relays",
@@ -2656,6 +2896,69 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Relay"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request or its grant is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Cloudflare Access has not admitted the request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The selected operation version is not served",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency required to decide the request is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-operation-versions": [
+          1
+        ]
+      }
+    },
+    "/admin/api/iroh": {
+      "get": {
+        "operationId": "admin.iroh.list",
+        "x-operation-version": 1,
+        "summary": "List the Iroh relays",
+        "description": "The URL every endpoint is given, how many leases admit an endpoint to it now, and each relay behind it: whether it is the one in use (the others stand by, and admit nobody), the endpoints connected to it and what it carries, and what its machine was last read to be using of its CPU and memory.",
+        "responses": {
+          "200": {
+            "description": "The Iroh relays",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Iroh"
                 }
               }
             }
@@ -6728,6 +7031,108 @@
                         "over_soft",
                         "ok"
                       ]
+                    },
+                    "limited_by": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "cpu",
+                            "memory",
+                            "budget"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "machine": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "cpu": {
+                              "type": "number"
+                            },
+                            "memory": {
+                              "type": "number"
+                            },
+                            "memory_total_mb": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "load1": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "read_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "cpu",
+                            "memory",
+                            "memory_total_mb",
+                            "load1",
+                            "read_at"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "resource_limits": {
+                      "type": "object",
+                      "properties": {
+                        "cpu": {
+                          "type": "object",
+                          "properties": {
+                            "soft": {
+                              "type": "number"
+                            },
+                            "hard": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "soft",
+                            "hard"
+                          ]
+                        },
+                        "memory": {
+                          "type": "object",
+                          "properties": {
+                            "soft": {
+                              "type": "number"
+                            },
+                            "hard": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "soft",
+                            "hard"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "cpu",
+                        "memory"
+                      ]
                     }
                   },
                   "required": [
@@ -6741,7 +7146,10 @@
                     "load_kbps",
                     "sessions",
                     "silent",
-                    "state"
+                    "state",
+                    "limited_by",
+                    "machine",
+                    "resource_limits"
                   ]
                 }
               }
@@ -6758,7 +7166,7 @@
             "operationId": "admin.relays.list",
             "x-operation-version": 1,
             "summary": "List the MoQ relays",
-            "description": "Each relay gatekeeper places on: its capacity and budgets, its expected load from the session ledger, its live sessions, and whether it has gone silent (stopped revalidating its sessions), which keeps it out of placement.",
+            "description": "Each relay gatekeeper places on: its capacity and budgets, its expected load from the session ledger, its live sessions, and whether it has gone silent (stopped revalidating its sessions), which keeps it out of placement. Also what its machine was last read to be using of its CPU and memory, as fractions, against their soft and hard limits: a relay over a soft limit is passed over, and nothing is placed on or admitted to one over a hard limit.",
             "responses": {
               "200": {
                 "description": "The relays",
@@ -6766,6 +7174,254 @@
                   "application/json": {
                     "schema": {
                       "$ref": "#/components/schemas/Relay"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request or its grant is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "Cloudflare Access has not admitted the request",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "A dependency required to decide the request is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "1"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Gatekeeper",
+        "description": "The conservation.stream control plane: a relay capability broker that exchanges its environment's consumer's grants for MoQ and Iroh relay credentials.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "Iroh": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string"
+              },
+              "leases": {
+                "type": "number"
+              },
+              "relays": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "machine": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "cpu": {
+                              "type": "number"
+                            },
+                            "memory": {
+                              "type": "number"
+                            },
+                            "memory_total_mb": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "load1": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "read_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "cpu",
+                            "memory",
+                            "memory_total_mb",
+                            "load1",
+                            "read_at"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "clients": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "kbps": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "read_at": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "node": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "address": {
+                      "type": "string"
+                    },
+                    "in_use": {
+                      "type": "boolean"
+                    },
+                    "in_use_since": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "machine",
+                    "clients",
+                    "kbps",
+                    "read_at",
+                    "node",
+                    "url",
+                    "address",
+                    "in_use",
+                    "in_use_since"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "url",
+              "leases",
+              "relays"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/admin/api/iroh": {
+          "get": {
+            "operationId": "admin.iroh.list",
+            "x-operation-version": 1,
+            "summary": "List the Iroh relays",
+            "description": "The URL every endpoint is given, how many leases admit an endpoint to it now, and each relay behind it: whether it is the one in use (the others stand by, and admit nobody), the endpoints connected to it and what it carries, and what its machine was last read to be using of its CPU and memory.",
+            "responses": {
+              "200": {
+                "description": "The Iroh relays",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Iroh"
                     }
                   }
                 }

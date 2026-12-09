@@ -3,6 +3,7 @@ import { irohLeases } from './db/schema.ts';
 import { useEnvironment } from './env/env.ts';
 import { sweepLostSessions } from './ledger/sessions.ts';
 import { keepIrohRelayAnswering } from './relays/iroh-active.ts';
+import { sampleMachines } from './relays/machines.ts';
 import { sampleRelayTraffic } from './relays/traffic.ts';
 
 /** How long expired leases are kept for investigation. Grants, the audit record, are kept. */
@@ -22,7 +23,7 @@ export async function purgeExpiredState(): Promise<void> {
 export async function maintain(): Promise<void> {
   const lost = await sweepLostSessions();
   if (lost > 0) console.info(JSON.stringify({ event: 'moq_sessions_lost', count: lost }));
-  await sampleRelayTraffic();
+  await Promise.all([sampleRelayTraffic(), sampleMachines()]);
   await keepIrohRelayAnswering();
   await purgeExpiredState();
 }

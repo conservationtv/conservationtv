@@ -8,7 +8,9 @@ import {
   ANYWHERE,
   AcmeAccount,
   AcmeCertificate,
+  CloudflareTunnel,
   Fleet,
+  NetdataAgent,
   OvhVpsMachine,
   renderSshConfig,
   type MachineCloudInit
@@ -371,6 +373,17 @@ if (gatekeeperVersionId) {
   }
 }
 
+// What gatekeeper reads of each machine beside its relays' own stats: Netdata's measure of the machine (CPU, memory),
+// and the Iroh relay's metrics. Neither listens to the internet: each machine runs a Cloudflare Tunnel, and gatekeeper
+// binds to those two listeners on its loopback through it, as VPC services, and to nothing else there.
+const netdata = new NetdataAgent('netdata', { machines: relayMachines });
+const tunnel = new CloudflareTunnel('tunnel', { machines: relayMachines, accountId }, { dependsOn: [netdata] });
+const machineServices = relayMachines.map(machine => ({
+  node: machine.id,
+  netdata: tunnel.httpService({ machine, service: 'netdata', port: 19999 }),
+  iroh: tunnel.httpService({ machine, service: 'iroh-metrics', port: 9090 })
+}));
+
 /** Gatekeeper's build settings, read from STACK_OUTPUT_JSON. */
 export const gatekeeper = {
   workerName: gatekeeperName,
@@ -395,6 +408,8 @@ export const gatekeeper = {
   })),
   /** The record the URL's hostname resolves by, which gatekeeper rewrites. */
   irohDns: { zoneId, name: irohSharedHostname },
+  /** Each machine's VPC services, by its node name: what gatekeeper binds to, to read the machine and its Iroh relay. */
+  machineServices,
   /** Who may use /admin: the Access team gatekeeper verifies JWTs against, and the admin application's audience. */
   accessTeamDomain,
   accessAud: adminApplication.aud

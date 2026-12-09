@@ -57,6 +57,9 @@
     ],
     "admin.relays.list": [
       1
+    ],
+    "admin.iroh.list": [
+      1
     ]
   }
 }

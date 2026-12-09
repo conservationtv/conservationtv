@@ -8,7 +8,7 @@ import {
 } from '../ledger/sessions.ts';
 import { moment } from '../placement/load.ts';
 import { measuredKbps } from '../placement/measured.ts';
-import { relayStandings } from '../placement/place.ts';
+import { limitedBy, relayStandings } from '../placement/place.ts';
 import { holdsLoad, weightOf, type SessionKind } from '../placement/weights.ts';
 import { quotaBreach } from '../tenants/quotas.ts';
 import { tenantOf } from '../tenants/tenant.ts';
@@ -209,7 +209,7 @@ interface Decision {
 
 /**
  * Whether a consumer session may start or keep running against its tenant's quotas and, at connect, its relay's hard
- * budget. A revalidation is never refused for the budget: placement protects the sessions already running.
+ * budget and its machine's hard limits. A revalidation is never refused for the budget: placement protects the sessions already running.
  */
 async function assertAdmissible(request: MoqAuthRequest, admitted: AdmittedSession): Promise<void> {
   const environment = useEnvironment();
@@ -229,7 +229,9 @@ async function assertAdmissible(request: MoqAuthRequest, admitted: AdmittedSessi
   const standing = (await relayStandings(db, at, admitted.grantId)).find(entry => entry.relay.node === request.node);
   // A relay gatekeeper does not place on has no budget it knows of.
   if (standing === undefined) return;
-  if (standing.load + admitted.weightKbps > standing.hard) throw new Refusal('the relay is over its hard budget');
+  const limited = limitedBy(standing, 'hard', admitted.weightKbps);
+  if (limited === 'budget') throw new Refusal('the relay is over its hard budget');
+  if (limited !== undefined) throw new Refusal(`the relay's machine is over its hard ${limited} limit`);
 }
 
 /** When the ledger has a session connecting, or undefined if it has none. */

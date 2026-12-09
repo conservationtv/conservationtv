@@ -16,8 +16,11 @@ export function moment(): Moment {
   return { now: new Date(now), freshSince: new Date(now - environment.variables.MOQ_SILENCE_SECONDS * 1000) };
 }
 
-/** How old a relay's traffic sample may be and still be its load: a few scheduled runs, each a minute apart. */
-const MEASURED_FRESH_MS = 3 * 60 * 1000;
+/**
+ * How old a relay's traffic sample may be and still be its load, or its machine's reading and still be its CPU and
+ * memory: a few scheduled runs, each a minute apart.
+ */
+export const MEASURED_FRESH_MS = 3 * 60 * 1000;
 
 /** How far behind a sample its rates look: sessions connected since are not in them yet, so their weights are added. */
 const MEASURED_LAG_MS = 2 * 60 * 1000;

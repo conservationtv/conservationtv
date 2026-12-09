@@ -132,8 +132,15 @@ relay recovers, which would be a second gap. For each MoQ credential (`src/place
 5. **Otherwise refused**, `relay_busy` with `Retry-After: MOQ_BUSY_RETRY_SECONDS`, so existing streams keep their
    headroom rather than everything degrading together.
 
+A relay is within a limit, soft or hard, while the credential keeps its traffic within that budget and its machine is
+within its own limits. The scheduled run reads each relay machine's Netdata every minute (`src/relays/machines.ts`):
+the share of its CPU in use, averaged over that minute, and the share of its memory in use, not counting what the
+kernel caches. Each has a soft and a hard limit (`MOQ_RESOURCE_LIMITS`: CPU 0.7 and 0.9, memory 0.8 and 0.9 by
+default), and a machine over one counts as its relay over the budget of the same name, whatever traffic it carries.
+A machine with no reading in the last three minutes, or none at all, is held to its budget alone.
+
 At a relay's `connect` callback, a session that would take that relay over its hard budget is refused too, wherever
-its credential was placed. A revalidation is never refused for a budget: placement protects the sessions already
+its credential was placed, and so is one for a relay whose machine is over a hard limit. A revalidation is never refused for a budget: placement protects the sessions already
 running. Live sessions cannot be moved off a busy relay (that needs a relay of our own), only drained with the whole
 relay.
 
@@ -161,7 +168,7 @@ gives each organisation its own broadcast, and the relays' own peering is a tier
 ## Admin API and UI
 
 `/admin/api/*` (`admin.identity.get`, `admin.consumers.{list,set,update,delete}`, `admin.grants.{list,revoke,
-revokeMatching}`, `admin.sessions.list`, `admin.usage.get`, `admin.quotas.{list,set,delete}`, `admin.relays.list`)
+revokeMatching}`, `admin.sessions.list`, `admin.usage.get`, `admin.quotas.{list,set,delete}`, `admin.relays.list`, `admin.iroh.list`)
 and the admin UI at `/admin/` (`../admin`, built into the Worker's static assets by `pnpm build` and `pnpm upload`)
 are behind a Cloudflare Access application on `<gatekeeperDomain>/admin`. Gatekeeper verifies the Access JWT itself
 (the `Cf-Access-Jwt-Assertion` header, or the `CF_Authorization` cookie): signed by the team's keys
@@ -279,6 +286,19 @@ the name to the first that answers.
 A run that finds the relay in use answering also checks the record points at it, and corrects it where it does not:
 the stack sets the record once and then leaves it, so reordering or removing sites would otherwise strand the name.
 
+### Reading the machines
+
+Neither a machine's Netdata nor its Iroh relay's metrics listens to the internet. Each relay machine runs a Cloudflare
+Tunnel, and the stack makes two VPC services on it: Netdata on the machine's loopback, port 19999, and the Iroh
+relay's metrics on 9090. Gatekeeper has a VPC service binding to each (`VPC_NETDATA_<n>`, `VPC_IROH_<n>`), named to it
+by machine in `MACHINE_SERVICES`, and can reach nothing else on the machine through them.
+
+Every minute the scheduled run reads both (`src/relays/machines.ts`) and keeps the latest in `relay_machines`: the
+machine's CPU, memory and load, and the Iroh relay's connected endpoints (those it has accepted, less those that have
+left) and what it carried since the reading before. The two are read apart, and one that cannot be read keeps what
+it last read: readings older than three minutes are not used. The admin UI shows the machine beside each relay, and
+the Iroh relays on a page of their own (`admin.iroh.list`): the one in use, since when, and those standing by.
+
 ## Configuration
 
 All bindings are declared by `config` in `src/env/config.ts` (ArkEnv over `process.env`) and parsed on the first
@@ -292,29 +312,32 @@ through a deployment/restart. Revocation options are:
   UI), which immediately stops Iroh admission for those grants' leases and closes their MoQ sessions at their next
   revalidation.
 
-| Binding                             | Kind              | Purpose                                                        |
-| ----------------------------------- | ----------------- | -------------------------------------------------------------- |
-| `DENIED_IROH_ENDPOINTS`             | text (JSON array) | Denied endpoint IDs; `[]` by default                           |
-| `HYPERDRIVE`                        | Hyperdrive        | PlanetScale Postgres, uncached; ID from the controlplane stack |
-| `MOQ_SIGNING_KEYS`                  | secret            | `{ active_kid, keys: [private ES256 JWK…] }`                   |
-| `IROH_RELAY_TOKEN`                  | secret            | shared with the Iroh relay's `access.http.bearer_token`        |
-| `MOQ_RELAY_TOKEN`                   | secret            | Pulumi-generated key MoQ relays present on admission callbacks |
-| `MOQ_CLUSTER_TOKEN`                 | secret            | Pulumi-generated opaque credential shared by MoQ peers         |
-| `MAX_CREDENTIAL_LIFETIME_SECONDS`   | text              | environment ceiling on credential lifetimes                    |
-| `MOQ_RELAYS`                        | text (JSON array) | `{ node, url, latitude, longitude, capacity_kbps }` per relay  |
-| `MOQ_BUDGET`                        | text (JSON)       | `{ soft, hard }` fractions of capacity; 0.7 and 0.9            |
-| `MOQ_SESSION_WEIGHTS`               | text (JSON)       | kbit/s per `publisher`, `viewer`, `monitor`, `stats`           |
-| `MOQ_REVALIDATE_SECONDS`            | text              | relays' revalidation cadence; 60                               |
-| `MOQ_SILENCE_SECONDS`               | text              | without a revalidation, a session no longer counts; 150        |
-| `MOQ_RESERVATION_SECONDS`           | text              | how long a placed credential holds its weight; 30              |
-| `MOQ_BUSY_RETRY_SECONDS`            | text              | `relay_busy`'s `Retry-After`; 15                               |
-| `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`  | text              | the Access team and admin application; from the stack          |
-| `ADMIN_DEV_IDENTITY`                | text              | local development only, refused alongside Access               |
-| `ASSETS`                            | static assets     | the admin UI                                                   |
-| `IROH_RELAY_URL`                    | text              | the Iroh relay leases name; from the controlplane stack        |
-| `IROH_RELAYS`                       | text (JSON array) | every relay behind that URL: `node`, `url`, `address`; `[]`    |
-| `IROH_DNS_ZONE_ID`, `IROH_DNS_NAME` | text              | the A record that URL's hostname resolves by                   |
-| `CLOUDFLARE_DNS_TOKEN`              | secret            | may edit that zone's DNS records; without it nothing moves     |
+| Binding                             | Kind              | Purpose                                                                 |
+| ----------------------------------- | ----------------- | ----------------------------------------------------------------------- |
+| `DENIED_IROH_ENDPOINTS`             | text (JSON array) | Denied endpoint IDs; `[]` by default                                    |
+| `HYPERDRIVE`                        | Hyperdrive        | PlanetScale Postgres, uncached; ID from the controlplane stack          |
+| `MOQ_SIGNING_KEYS`                  | secret            | `{ active_kid, keys: [private ES256 JWK…] }`                            |
+| `IROH_RELAY_TOKEN`                  | secret            | shared with the Iroh relay's `access.http.bearer_token`                 |
+| `MOQ_RELAY_TOKEN`                   | secret            | Pulumi-generated key MoQ relays present on admission callbacks          |
+| `MOQ_CLUSTER_TOKEN`                 | secret            | Pulumi-generated opaque credential shared by MoQ peers                  |
+| `MAX_CREDENTIAL_LIFETIME_SECONDS`   | text              | environment ceiling on credential lifetimes                             |
+| `MOQ_RELAYS`                        | text (JSON array) | `{ node, url, latitude, longitude, capacity_kbps }` per relay           |
+| `MOQ_BUDGET`                        | text (JSON)       | `{ soft, hard }` fractions of capacity; 0.7 and 0.9                     |
+| `MOQ_RESOURCE_LIMITS`               | text (JSON)       | `{ cpu, memory }`, each `{ soft, hard }` fractions of the machine       |
+| `MACHINE_SERVICES`                  | text (JSON array) | each machine's `node`, and its `netdata` and `iroh` binding names; `[]` |
+| `VPC_NETDATA_<n>`, `VPC_IROH_<n>`   | VPC service       | a machine's Netdata, and its Iroh relay's metrics; from the stack       |
+| `MOQ_SESSION_WEIGHTS`               | text (JSON)       | kbit/s per `publisher`, `viewer`, `monitor`, `stats`                    |
+| `MOQ_REVALIDATE_SECONDS`            | text              | relays' revalidation cadence; 60                                        |
+| `MOQ_SILENCE_SECONDS`               | text              | without a revalidation, a session no longer counts; 150                 |
+| `MOQ_RESERVATION_SECONDS`           | text              | how long a placed credential holds its weight; 30                       |
+| `MOQ_BUSY_RETRY_SECONDS`            | text              | `relay_busy`'s `Retry-After`; 15                                        |
+| `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`  | text              | the Access team and admin application; from the stack                   |
+| `ADMIN_DEV_IDENTITY`                | text              | local development only, refused alongside Access                        |
+| `ASSETS`                            | static assets     | the admin UI                                                            |
+| `IROH_RELAY_URL`                    | text              | the Iroh relay leases name; from the controlplane stack                 |
+| `IROH_RELAYS`                       | text (JSON array) | every relay behind that URL: `node`, `url`, `address`; `[]`             |
+| `IROH_DNS_ZONE_ID`, `IROH_DNS_NAME` | text              | the A record that URL's hostname resolves by                            |
+| `CLOUDFLARE_DNS_TOKEN`              | secret            | may edit that zone's DNS records; without it nothing moves              |
 
 Each controlplane Pulumi stack (`staging`, `prod`) owns its Worker, Hyperdrive config and every secret, including the
 signing keys, the consumer tokens (`pulumi stack output gatekeeperConsumerTokens --show-secrets`), which it applies

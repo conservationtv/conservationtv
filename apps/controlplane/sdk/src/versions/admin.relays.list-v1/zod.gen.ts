@@ -24,7 +24,29 @@ export const RelaySchema = z.object({
             'over_hard',
             'over_soft',
             'ok'
-        ])
+        ]),
+        limited_by: z.enum([
+            'cpu',
+            'memory',
+            'budget'
+        ]).nullable(),
+        machine: z.object({
+            cpu: z.number(),
+            memory: z.number(),
+            memory_total_mb: z.number().nullable(),
+            load1: z.number().nullable(),
+            read_at: z.string()
+        }).nullable(),
+        resource_limits: z.object({
+            cpu: z.object({
+                soft: z.number(),
+                hard: z.number()
+            }),
+            memory: z.object({
+                soft: z.number(),
+                hard: z.number()
+            })
+        })
     }))
 });
 

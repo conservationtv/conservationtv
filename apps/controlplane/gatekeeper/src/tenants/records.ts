@@ -1,10 +1,12 @@
-import { and, asc, desc, eq, gte, isNull, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, isNull, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { grants, irohLeases, moqSessions, quotas, usage } from '../db/schema.ts';
+import { grants, irohActiveRelay, irohLeases, moqSessions, quotas, relayMachines, usage } from '../db/schema.ts';
 import { useEnvironment } from '../env/env.ts';
 import { GatekeeperError } from '../errors.ts';
-import { moment } from '../placement/load.ts';
-import { relayStandings, type RelayStanding } from '../placement/place.ts';
+import { MEASURED_FRESH_MS, moment } from '../placement/load.ts';
+import { limitedBy, relayStandings, type RelayStanding } from '../placement/place.ts';
+import { activeIrohRelay } from '../relays/iroh-active.ts';
+import { machineStandings, type MachineStanding } from '../relays/machines.ts';
 import { liveSessions, monthlyBytes } from './quotas.ts';
 import { periodFromMonth, periodOf, type Tenant } from './tenant.ts';
 
@@ -285,15 +287,30 @@ export async function revokeGrants(target: RevocationTarget, by: string): Promis
   return revoked;
 }
 
-/** A relay's state: silent, over a budget (hard first), or within both. */
+/** A relay's state: silent, over a hard limit, over a soft one, or within them all. */
 function relayState(standing: RelayStanding) {
   if (standing.silent) return 'silent' as const;
-  if (standing.load > standing.hard) return 'over_hard' as const;
-  if (standing.load > standing.soft) return 'over_soft' as const;
+  if (limitedBy(standing, 'hard') !== undefined) return 'over_hard' as const;
+  if (limitedBy(standing, 'soft') !== undefined) return 'over_soft' as const;
   return 'ok' as const;
 }
 
-/** Every configured relay: its budgets, expected load and health, and how many sessions it carries. */
+/** A machine's reading as the admin operations give it: shares as fractions of the whole. */
+function machineOf(machine: MachineStanding | undefined) {
+  if (machine === undefined) return null;
+  return {
+    cpu: machine.cpu,
+    memory: machine.memory,
+    memory_total_mb: machine.memoryTotalMb,
+    load1: machine.load1,
+    read_at: timestamp(machine.at)
+  };
+}
+
+/**
+ * Every configured relay: its budgets, expected load and health, how many sessions it carries, and what its machine
+ * was lately read to be using of its CPU and memory, against their limits.
+ */
 export async function listRelays() {
   const db = await useEnvironment().database();
   const at = moment();
@@ -305,6 +322,7 @@ export async function listRelays() {
     .groupBy(moqSessions.node);
   const sessionsOn = new Map(counts.map(row => [row.node, row.sessions]));
   const sessionsOf = (node: string) => sessionsOn.get(node) ?? 0;
+  const limits = useEnvironment().variables.MOQ_RESOURCE_LIMITS;
   return standings.map(standing => ({
     node: standing.relay.node,
     url: standing.relay.url,
@@ -317,6 +335,70 @@ export async function listRelays() {
     sessions: sessionsOf(standing.relay.node),
     /** Silent relays have stopped revalidating their sessions and are passed over by placement. */
     silent: standing.silent,
-    state: relayState(standing)
+    state: relayState(standing),
+    /** Which limit the state is for: the budget of traffic, or the machine's CPU or memory. Null within them all. */
+    limited_by: limitedBy(standing, 'hard') ?? limitedBy(standing, 'soft') ?? null,
+    /** The machine's reading; null without one in the last few minutes, when only the budget limits the relay. */
+    machine: machineOf(standing.machine),
+    resource_limits: limits
   }));
+}
+
+/** An Iroh relay's reading as it was recorded. */
+interface IrohReadingRow {
+  clients: number | null;
+  kbps: number | null;
+  at: Date | null;
+}
+
+/** Endpoints connected, and what the relay carried between its last two readings: null without a recent reading. */
+function irohReadingOf(reading: IrohReadingRow | undefined) {
+  return {
+    clients: reading?.clients ?? null,
+    kbps: reading?.kbps ?? null,
+    read_at: optionalTimestamp(reading?.at ?? null)
+  };
+}
+
+/**
+ * The Iroh relays: the URL every endpoint is given, how many leases admit endpoints to it now, and each relay behind
+ * it, with whether it is the one in use, what it was lately read to be carrying, and its machine's reading.
+ */
+export async function listIrohRelays() {
+  const environment = useEnvironment();
+  const db = await environment.database();
+  const now = new Date(environment.clock());
+  const freshSince = new Date(now.getTime() - MEASURED_FRESH_MS);
+  const [active, machines] = await Promise.all([activeIrohRelay(db), machineStandings(db, freshSince)]);
+  const [moved] = await db.select({ node: irohActiveRelay.node, since: irohActiveRelay.since }).from(irohActiveRelay);
+  const [leased] = await db
+    .select({ leases: sql<number>`count(*)`.mapWith(Number) })
+    .from(irohLeases)
+    .where(and(eq(irohLeases.status, 'active'), gt(irohLeases.expiresAt, now)));
+  const readings = await db
+    .select({
+      node: relayMachines.node,
+      clients: relayMachines.irohClients,
+      kbps: relayMachines.irohKbps,
+      at: relayMachines.irohAt
+    })
+    .from(relayMachines)
+    .where(gte(relayMachines.irohAt, freshSince));
+  const readingOf = new Map(readings.map(reading => [reading.node, reading]));
+  return {
+    url: environment.variables.IROH_RELAY_URL,
+    /** Leases that admit an endpoint now: active and unexpired. */
+    leases: leased?.leases ?? 0,
+    relays: environment.variables.IROH_RELAYS.map(relay => ({
+      node: relay.node,
+      url: relay.url,
+      address: relay.address,
+      /** Whether the shared URL resolves to this relay, which alone admits endpoints. The others stand by. */
+      in_use: relay.node === active?.node,
+      /** When it took over from another; null for the first relay, in use from the start, and for one standing by. */
+      in_use_since: relay.node === active?.node && moved?.node === relay.node ? timestamp(moved.since) : null,
+      ...irohReadingOf(readingOf.get(relay.node)),
+      machine: machineOf(machines.get(relay.node))
+    }))
+  };
 }

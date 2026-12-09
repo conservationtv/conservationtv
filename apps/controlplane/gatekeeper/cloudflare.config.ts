@@ -16,6 +16,10 @@ const StackOutputsSchema = z.object({
     /** Every Iroh relay behind that URL, as IROH_RELAYS reads them, and the DNS record gatekeeper moves between them. */
     irohRelays: z.array(z.record(z.string(), z.unknown())),
     irohDns: z.object({ zoneId: z.string().min(1), name: z.string().min(1) }),
+    /** Each machine's VPC services, by node name: its Netdata and its Iroh relay's metrics. */
+    machineServices: z.array(
+      z.object({ node: z.string().min(1), netdata: z.string().min(1), iroh: z.string().min(1) })
+    ),
     /** The Access team and the admin application's audience, which admit administrators to /admin. */
     accessTeamDomain: z.url(),
     accessAud: z.string().min(1)
@@ -40,6 +44,26 @@ const administrators = stack
   ? { ACCESS_TEAM_DOMAIN: bindings.text(stack.accessTeamDomain), ACCESS_AUD: bindings.text(stack.accessAud) }
   : { ADMIN_DEV_IDENTITY: bindings.text(process.env.ADMIN_DEV_IDENTITY ?? 'developer@localhost') };
 
+/**
+ * Each machine's private listeners, bound as VPC services: `VPC_NETDATA_<n>` and `VPC_IROH_<n>`, in the stack's order,
+ * with `MACHINE_SERVICES` saying which machine each is. None locally, where no machine has a tunnel.
+ */
+const machines = (stack?.machineServices ?? []).map((machine, index) => ({
+  node: machine.node,
+  netdata: { name: `VPC_NETDATA_${String(index)}`, serviceId: machine.netdata },
+  iroh: { name: `VPC_IROH_${String(index)}`, serviceId: machine.iroh }
+}));
+const machineBindings = Object.fromEntries(
+  machines.flatMap(machine =>
+    [machine.netdata, machine.iroh].map(service => [service.name, bindings.vpcService({ id: service.serviceId })])
+  )
+);
+const machineServices = machines.map(machine => ({
+  node: machine.node,
+  netdata: machine.netdata.name,
+  iroh: machine.iroh.name
+}));
+
 export default defineConfig({
   worker: {
     /** Each stack's own Worker: `gatekeeper` for prod, `gatekeeper-<stack>` otherwise. */
@@ -57,6 +81,12 @@ export default defineConfig({
       ASSETS: bindings.assets(),
       MOQ_RELAYS: bindings.text(JSON.stringify(stack?.moqRelays ?? localRelays)),
       MOQ_BUDGET: bindings.text(JSON.stringify({ soft: 0.7, hard: 0.9 })),
+      /** CPU and memory limits beside the budgets: a machine above `soft` is passed over, above `hard` takes nothing. */
+      MOQ_RESOURCE_LIMITS: bindings.text(
+        JSON.stringify({ cpu: { soft: 0.7, hard: 0.9 }, memory: { soft: 0.8, hard: 0.9 } })
+      ),
+      MACHINE_SERVICES: bindings.text(JSON.stringify(machineServices)),
+      ...machineBindings,
       MOQ_SESSION_WEIGHTS: bindings.text(JSON.stringify({ publisher: 4000, viewer: 1500, monitor: 50, stats: 50 })),
       MOQ_REVALIDATE_SECONDS: bindings.text('60'),
       MOQ_SILENCE_SECONDS: bindings.text('150'),

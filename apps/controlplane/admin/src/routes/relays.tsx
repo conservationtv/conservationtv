@@ -17,6 +17,7 @@ import {
   TableFrame
 } from '@/components/page';
 import { QueryBoundary } from '@/components/query-boundary';
+import { ShareBar } from '@/components/share-bar';
 import { Status, type Standing } from '@/components/status';
 import { formatKbps, formatNumber } from '@/lib/format';
 import { relayListQueryOptions, type Relay } from '@/queries/relays';
@@ -25,11 +26,25 @@ export const meta: Route.MetaFunction = () => [{ title: 'Relays · Gatekeeper ad
 
 /** How each relay state reads, and its tone. */
 const STATES = {
-  ok: { tone: 'ok', label: 'Within budget' },
-  over_soft: { tone: 'warning', label: 'Over soft budget' },
-  over_hard: { tone: 'failing', label: 'Over hard budget' },
+  ok: { tone: 'ok', label: 'Within limits' },
+  over_soft: { tone: 'warning', label: 'Over soft' },
+  over_hard: { tone: 'failing', label: 'Over hard' },
   silent: { tone: 'quiet', label: 'Silent' }
 } satisfies Record<Relay['state'], Standing>;
+
+/** What each limit a relay can be over is called, after "Over soft" or "Over hard". */
+const LIMITS = {
+  budget: 'budget',
+  cpu: 'CPU limit',
+  memory: 'memory limit'
+} satisfies Record<NonNullable<Relay['limited_by']>, string>;
+
+/** A relay's state in words: which limit it is over, where it is over one. */
+const stateLabel = (relay: Relay) => {
+  const state = STATES[relay.state];
+  if (relay.state === 'silent' || relay.limited_by === null) return state.label;
+  return `${state.label} ${LIMITS[relay.limited_by]}`;
+};
 
 /** The MoQ relays gatekeeper places sessions on, read again every 10 seconds. */
 const RelaysRoute: FC = () => {
@@ -41,7 +56,9 @@ const RelaysRoute: FC = () => {
           <PageDescription>
             Each relay gatekeeper places sessions on: its capacity and budgets, the load it was last measured carrying
             (or, without a recent measure, what its open sessions are expected to), and whether it still revalidates
-            them. A silent relay is left out of placement.
+            them. A silent relay is left out of placement. Its machine&apos;s CPU and memory are read every minute and
+            held to limits of their own: a relay over a soft limit is passed over while another has room, and nothing
+            new goes to one over a hard limit.
           </PageDescription>
         </PageHeading>
       </PageHeader>
@@ -66,6 +83,8 @@ const RelayTable: FC = () => {
             <TableHead>Node</TableHead>
             <TableHead>State</TableHead>
             <TableHead>Load</TableHead>
+            <TableHead>CPU</TableHead>
+            <TableHead>Memory</TableHead>
             <TableHead className="text-right">Capacity</TableHead>
             <TableHead className="text-right">Soft</TableHead>
             <TableHead className="text-right">Hard</TableHead>
@@ -97,10 +116,24 @@ const RelayRow: FC<RelayRowProps> = ({ relay }) => {
         </div>
       </TableCell>
       <TableCell>
-        <Status tone={state.tone}>{state.label}</Status>
+        <Status tone={state.tone}>{stateLabel(relay)}</Status>
       </TableCell>
       <TableCell>
         <LoadBar relay={relay} />
+      </TableCell>
+      <TableCell>
+        {relay.machine === null ? (
+          <Muted>Not read</Muted>
+        ) : (
+          <ShareBar label="CPU" share={relay.machine.cpu} {...relay.resource_limits.cpu} />
+        )}
+      </TableCell>
+      <TableCell>
+        {relay.machine === null ? (
+          <Muted>Not read</Muted>
+        ) : (
+          <ShareBar label="Memory" share={relay.machine.memory} {...relay.resource_limits.memory} />
+        )}
       </TableCell>
       <TableCell className="text-right tabular-nums">{formatKbps(relay.capacity_kbps)}</TableCell>
       <TableCell className="text-right tabular-nums">{formatKbps(relay.soft_budget_kbps)}</TableCell>

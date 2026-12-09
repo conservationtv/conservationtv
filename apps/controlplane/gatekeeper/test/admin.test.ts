@@ -245,9 +245,13 @@ describe('sessions, usage, quotas and relays', () => {
         capacity_kbps: 100_000,
         soft_budget_kbps: 70_000,
         hard_budget_kbps: 90_000,
-        state: 'ok'
+        state: 'ok',
+        limited_by: null,
+        machine: null
       })
     ]);
+    // Local development has one Iroh relay, named by its URL alone: none to list, and nothing leased.
+    expect((await admin('/iroh')).body).toMatchObject({ url: 'http://localhost:3340/', leases: 0, relays: [] });
   });
 
   it('answers 404 for an unknown admin operation', async () => {
