@@ -4,8 +4,12 @@ import { ApiErrorSchema } from './schemas.ts';
 
 // The agent API's descriptions of its failure responses.
 export const invalidRequest = errorResponse('The request is malformed');
-export const unknownCamera = errorResponse('The agent controls no such camera: it is not one of its cameras, or not enabled');
-export const grantRefused = errorResponse('No grant was presented, or it does not admit this command to this camera from this peer');
+export const unknownCamera = errorResponse(
+  'The agent controls no such camera: it is not one of its cameras, or not enabled'
+);
+export const grantRefused = errorResponse(
+  'No grant was presented, or it does not admit this command to this camera from this peer'
+);
 export const cameraHeld = errorResponse("Someone else is at the camera's controls");
 export const unsupportedCommand = errorResponse('The camera cannot do that');
 export const cameraFailed = errorResponse('The camera did not answer, or refused');

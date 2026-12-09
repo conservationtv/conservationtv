@@ -1,10 +1,11 @@
 import { and, eq, inArray, ne } from 'drizzle-orm';
-import { agents, cameras, deviceAddresses, devices, gateways, organisations } from '../../db/schema.ts';
+import { agents, cameras, deviceAddresses, devices, exposures, gateways, organisations } from '../../db/schema.ts';
 import { useDB } from '../../db/transaction.ts';
 import { useEnvironment } from '../../env/env.ts';
 import { AGENT_GATEWAY_KINDS, gatewayStatsPage, PAGED_GATEWAY_KINDS } from '../../gateways/index.ts';
 import type { StatsPage } from '../../gateways/provider.ts';
 import type { AuthenticatedDevice } from '../../middleware/device.ts';
+import type { ExposureSize } from '../../topology/sizes.ts';
 import type { MediamtxAuth, PlannedCamera, PlannedPeer } from './types.ts';
 
 // The steps of planning a device's configuration (src/configuration/plan/index.ts).
@@ -184,4 +185,15 @@ export async function selectGatewayKinds(organisationId: string) {
 export function mediamtxAuth(gatewayId: string): MediamtxAuth {
   const environment = useEnvironment();
   return { issuer: environment.variables.APP_URL, audience: gatewayId };
+}
+
+/** The sizes each of these exposures carries beside its source's picture, by exposure: those with none left out. */
+export async function selectExposureSizes(exposureIds: readonly string[]): Promise<Map<string, ExposureSize[]>> {
+  if (exposureIds.length === 0) return new Map();
+  const db = useDB({ trusted: true });
+  const rows = await db
+    .select({ id: exposures.id, sizes: exposures.sizes })
+    .from(exposures)
+    .where(inArray(exposures.id, [...exposureIds]));
+  return new Map(rows.filter(row => row.sizes.length > 0).map(row => [row.id, row.sizes]));
 }

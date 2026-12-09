@@ -29,7 +29,20 @@ export const SystemSchema = z.object({
             exposureId: z.string(),
             path: z.string(),
             connect: z.string(),
-            broadcast: z.string()
+            broadcast: z.string(),
+            sizes: z.object({
+                camera: z.array(z.object({
+                    shortSide: z.number(),
+                    width: z.number(),
+                    height: z.number(),
+                    bitrate: z.number(),
+                    url: z.string()
+                })),
+                transcoded: z.array(z.object({
+                    shortSide: z.number(),
+                    bitrate: z.number()
+                }))
+            }).optional()
         })),
         forwards: z.array(z.object({
             exposureId: z.string(),

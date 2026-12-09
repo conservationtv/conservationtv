@@ -1,5 +1,6 @@
 import type { Client } from '@conservationtv/studio-sdk';
 import { createStore } from '@conservationtv/store';
+import type { Sizes } from './gateway/streams/sizes.ts';
 
 /** The studio API, signed as the agent's device. The agent supplies it on start; runtimes read it with `useStudio()`. */
 export const [withStudio, useStudio] = createStore<Client>('studio');
@@ -33,6 +34,13 @@ export type PublisherAsk = NegotiatingPublisher['connect'] & Asked;
  */
 export interface AgentPublisher extends Omit<NegotiatingPublisher, 'connect'> {
   connect: PublisherAsk;
+  /**
+   * The smaller pictures its delivery carries beside its source's own, by their shorter side, as version 6 names them
+   * on its duty: none from earlier versions.
+   */
+  sizes?: number[];
+  /** Who makes each of `sizes`, once the camera its picture comes from is known (system/configuration.ts). */
+  made?: Sizes;
 }
 
 /** The `obs` section as version 5 gives it. */

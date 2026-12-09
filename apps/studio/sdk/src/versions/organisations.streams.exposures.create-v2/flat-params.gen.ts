@@ -11,7 +11,8 @@ export const ExposureCreateV2ParamsSchema = z.object({
     gatewayId: PostOrganisationsByIdStreamsByStreamIdExposuresBodySchema.shape.gatewayId.nonoptional().describe('The gateway the stream is delivered to: built in, or the organisation\'s own.'),
     publisherDeviceId: PostOrganisationsByIdStreamsByStreamIdExposuresBodySchema.shape.publisherDeviceId.optional().describe('The device that publishes the exposure to its gateway, or null for whichever the system chooses.'),
     upstreamExposureId: PostOrganisationsByIdStreamsByStreamIdExposuresBodySchema.shape.upstreamExposureId.optional().describe('An exposure of the same stream to publish from, or null for the stream\'s source device.'),
-    params: PostOrganisationsByIdStreamsByStreamIdExposuresBodySchema.shape.params.optional()
+    params: PostOrganisationsByIdStreamsByStreamIdExposuresBodySchema.shape.params.optional(),
+    sizes: PostOrganisationsByIdStreamsByStreamIdExposuresBodySchema.shape.sizes.optional().describe('The smaller pictures it carries beside its source\'s own, each by its shorter side: made by the camera where it can, otherwise by the agent sending it. Only an exposure at a gateway published to by MoQ carries them (`sizes_not_carried`). One its source is no larger than is left out. Empty, the default, for the source\'s picture alone.')
 });
 
 export type ExposureCreateV2Params = z.infer<typeof ExposureCreateV2ParamsSchema>;
@@ -25,6 +26,7 @@ export type ExposureCreateV2Input = {
     params?: {
         [key: string]: Schema0;
     };
+    sizes?: Array<1080 | 720 | 540 | 360>;
 };
 
 export type ExposureCreateV2Output = PostOrganisationsByIdStreamsByStreamIdExposuresResponse;

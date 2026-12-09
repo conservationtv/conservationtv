@@ -274,6 +274,7 @@ export type Stream = {
         params: {
             [key: string]: unknown;
         };
+        sizes: Array<360 | 1080 | 720 | 540>;
         createdAt: string;
     }>;
     recorders: Array<{
@@ -342,6 +343,7 @@ export type Exposure = {
     params: {
         [key: string]: unknown;
     };
+    sizes: Array<360 | 1080 | 720 | 540>;
     createdAt: string;
 };
 
@@ -1067,6 +1069,7 @@ export type DeviceConfiguration = {
                 revision: string;
                 keySha256: string | null;
             };
+            sizes: Array<360 | 1080 | 720 | 540>;
             deliveryId: string;
             streamId: string;
             does: 'send' | 'hold';
@@ -4450,6 +4453,7 @@ export type GetOrganisationsByIdStreamsResponses = {
                 gatewayId: string;
                 publisherDeviceId: string | null;
                 upstreamExposureId: string | null;
+                sizes: Array<360 | 1080 | 720 | 540>;
             }>;
             recorders: Array<{
                 params: {
@@ -4545,6 +4549,7 @@ export type PostOrganisationsByIdStreamsResponses = {
             params: {
                 [key: string]: unknown;
             };
+            sizes: Array<360 | 1080 | 720 | 540>;
             createdAt: string;
         }>;
         id: string;
@@ -5118,6 +5123,10 @@ export type PostOrganisationsByIdStreamsByStreamIdExposuresData = {
         params?: {
             [key: string]: Schema0;
         };
+        /**
+         * The smaller pictures it carries beside its source's own, each by its shorter side: made by the camera where it can, otherwise by the agent sending it. Only an exposure at a gateway published to by MoQ carries them (`sizes_not_carried`). One its source is no larger than is left out. Empty, the default, for the source's picture alone.
+         */
+        sizes?: Array<1080 | 720 | 540 | 360>;
     };
     path: {
         /**
@@ -5254,6 +5263,10 @@ export type PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdData = {
         params?: {
             [key: string]: Schema0;
         };
+        /**
+         * The smaller pictures it carries beside its source's own, each by its shorter side: made by the camera where it can, otherwise by the agent sending it. Only an exposure at a gateway published to by MoQ carries them (`sizes_not_carried`). One its source is no larger than is left out. Empty, the default, for the source's picture alone.
+         */
+        sizes?: Array<1080 | 720 | 540 | 360>;
     };
     path: {
         /**

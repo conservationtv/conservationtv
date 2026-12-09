@@ -1,30 +1,101 @@
-import { MediamtxConfigBuilder } from '@conservationtv/mediamtx';
-import { moqPublishCommand } from '../../../binaries/moq.ts';
-import type { MediamtxListening, MediamtxServing, MoqPublisher } from '../config.ts';
+import { MediamtxConfigBuilder, type MediamtxConfigDraft } from '@conservationtv/mediamtx';
+import { moqPublishArgs, moqPublishCommand, type PublishedSizes } from '../../../binaries/moq.ts';
+import type { MediamtxListening, MediamtxServing, MoqPublisher, MoqPublishing } from '../config.ts';
+import type { MediamtxReach } from '../reach.ts';
+import { cameraSizePath, type Sizes } from '../sizes.ts';
 
 /**
- * An exposure's publisher: the moq CLI pulling its path from this MediaMTX over RTMP (`rtmp`, from reach.ts), as a
- * reader on the same machine, which needs no token (auth.ts), and publishing it as the broadcast readers watch.
+ * The path an exposure's publisher reads, and nothing else reads: MediaMTX pulls `from`, the path the exposure is read
+ * from, into it while the publisher reads it. So a read of it is the publisher's by its name alone (`publishedFrom`),
+ * however the publisher reads it and whatever else reads `from`, as a forward does (forwards.ts), from loopback too.
  */
-function publisherCommand(publisher: MoqPublisher, moq: string, rtmp: string) {
-  return moqPublishCommand(moq, publisher.connect, publisher.broadcast, `${rtmp}/${publisher.path}`);
+export function publishPath(exposureId: string, from: string): string {
+  return `_publish/${exposureId}/${from}`;
+}
+
+const PUBLISH_PATH = /^_publish\/[^/]+\/(.+)$/;
+
+/** The path a publisher's own (`publishPath`) is pulled from; undefined for any other path. */
+export function publishedFrom(path: string): string | undefined {
+  return PUBLISH_PATH.exec(path)?.[1];
 }
 
 /**
- * Each publisher, on a path of its own that runs it while MediaMTX runs, restarting it whenever it exits. Nobody reads
- * the path, and its name says whose it is. One reading a pushed path (no source: a pushed stream's ingest, docs/shows.md)
- * is the agent's to run instead, while the path is published (pushed.ts): nothing of it is in the config, so neither a
- * renewed token nor a publisher coming or going changes the pushed path's, which would have MediaMTX close the path and
- * make it again, cutting off its encoder.
+ * Each size the camera makes for the exposure, at the path of this MediaMTX the publisher reads it from: pulled from the
+ * camera only while it is read, as the exposure's own path is.
+ */
+function addSizePaths(paths: MediamtxConfigDraft['paths'], publisher: MoqPublisher): void {
+  for (const size of publisher.sizes?.camera ?? []) {
+    paths[cameraSizePath(publisher.exposureId, size.shortSide)] = { source: size.url, sourceOnDemand: true };
+  }
+}
+
+/** The sizes as the moq CLI is given them: each the camera makes by where it reads it, over RTMP. */
+function publishedSizes(
+  exposureId: string,
+  sizes: Sizes | undefined,
+  reach: MediamtxReach
+): PublishedSizes | undefined {
+  if (sizes === undefined) return undefined;
+  const camera = sizes.camera.map(({ width, height, bitrate, shortSide }) => {
+    return { width, height, bitrate, url: `${reach.rtmp}/${cameraSizePath(exposureId, shortSide)}` };
+  });
+  return { camera, transcoded: sizes.transcoded };
+}
+
+/** What runs an exposure's publisher. */
+export interface PublisherRun {
+  binary: string;
+  args: string[];
+}
+
+/**
+ * The publisher of an exposure, without where it publishes (`--connect`, or `MOQ_CONNECT` in its environment): the moq
+ * CLI reading its own path (`publishPath`), and the sizes the camera makes, over RTMP, from this MediaMTX as a reader on
+ * the same machine, which needs no token (auth.ts).
+ */
+export function publisherRun(
+  publisher: MoqPublisher,
+  publishing: Omit<MoqPublishing, 'publishers'>,
+  reach: MediamtxReach
+): PublisherRun {
+  const { sizes, exposureId, broadcast } = publisher;
+  const source = `${reach.rtmp}/${publishPath(exposureId, publisher.path)}`;
+  return { binary: publishing.moq, args: moqPublishArgs(broadcast, source, publishedSizes(exposureId, sizes, reach)) };
+}
+
+/** The publisher as MediaMTX runs it (`runOnInit`), publishing at its `connect`. */
+function publisherCommand(publisher: MoqPublisher, publishing: MoqPublishing, reach: MediamtxReach): string {
+  const { sizes, exposureId, connect, broadcast } = publisher;
+  const source = `${reach.rtmp}/${publishPath(exposureId, publisher.path)}`;
+  return moqPublishCommand(publishing.moq, connect, broadcast, source, publishedSizes(exposureId, sizes, reach));
+}
+
+/**
+ * Each publisher, on a path of its own (`publishPath`) that pulls the path it publishes while the publisher reads it,
+ * and runs it while MediaMTX runs, restarting it whenever it exits. Only the publisher reads the path, and its name
+ * says whose it is and what it pulls. One reading a pushed path (no source: a pushed stream's ingest, docs/shows.md)
+ * is the agent's to run instead, while the path is published (pushed.ts): its own path only pulls, and is a path
+ * apart from the pushed one, so neither a renewed token nor a publisher coming or going changes the pushed path's
+ * config, which would have MediaMTX close the path and make it again, cutting off its encoder. Each size the camera
+ * makes for an exposure has a path too, which its publisher reads while a reader watches that size.
  */
 export const publishers = new MediamtxConfigBuilder<MediamtxListening & MediamtxServing>((serving, config) => {
   if (serving.publishing === undefined) return;
-  const { moq } = serving.publishing;
-  const { rtmp } = serving.reach;
+  const { publishing, reach } = serving;
   const pushed = new Set(serving.paths.filter(path => path.source === undefined).map(path => path.name));
-  for (const publisher of serving.publishing.publishers) {
-    if (pushed.has(publisher.path)) continue;
-    const command = publisherCommand(publisher, moq, rtmp);
-    config.paths[`_publish/${publisher.exposureId}`] = { runOnInit: command, runOnInitRestart: true };
+  // Each publisher: the paths of the sizes its camera makes, which it reads; then its own path, pulling the one it
+  // publishes, and, unless the agent runs it for a pushed path, running it.
+  for (const publisher of publishing.publishers) {
+    addSizePaths(config.paths, publisher);
+    const name = publishPath(publisher.exposureId, publisher.path);
+    const pull = { source: `${reach.rtsp}/${publisher.path}`, sourceOnDemand: true, rtspTransport: 'tcp' as const };
+    if (pushed.has(publisher.path)) config.paths[name] = pull;
+    else
+      config.paths[name] = {
+        ...pull,
+        runOnInit: publisherCommand(publisher, publishing, reach),
+        runOnInitRestart: true
+      };
   }
 });

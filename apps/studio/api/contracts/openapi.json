@@ -1170,6 +1170,29 @@
                   "type": "object",
                   "additionalProperties": {}
                 },
+                "sizes": {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "const": 360
+                      },
+                      {
+                        "type": "number",
+                        "const": 1080
+                      },
+                      {
+                        "type": "number",
+                        "const": 720
+                      },
+                      {
+                        "type": "number",
+                        "const": 540
+                      }
+                    ]
+                  }
+                },
                 "createdAt": {
                   "type": "string"
                 }
@@ -1180,6 +1203,7 @@
                 "publisherDeviceId",
                 "upstreamExposureId",
                 "params",
+                "sizes",
                 "createdAt"
               ]
             }
@@ -1503,6 +1527,29 @@
             "type": "object",
             "additionalProperties": {}
           },
+          "sizes": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "const": 360
+                },
+                {
+                  "type": "number",
+                  "const": 1080
+                },
+                {
+                  "type": "number",
+                  "const": 720
+                },
+                {
+                  "type": "number",
+                  "const": 540
+                }
+              ]
+            }
+          },
           "createdAt": {
             "type": "string"
           }
@@ -1513,6 +1560,7 @@
           "publisherDeviceId",
           "upstreamExposureId",
           "params",
+          "sizes",
           "createdAt"
         ]
       },
@@ -5396,6 +5444,29 @@
                         "keySha256"
                       ]
                     },
+                    "sizes": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "const": 360
+                          },
+                          {
+                            "type": "number",
+                            "const": 1080
+                          },
+                          {
+                            "type": "number",
+                            "const": 720
+                          },
+                          {
+                            "type": "number",
+                            "const": 540
+                          }
+                        ]
+                      }
+                    },
                     "deliveryId": {
                       "type": "string"
                     },
@@ -5442,6 +5513,7 @@
                   },
                   "required": [
                     "admission",
+                    "sizes",
                     "deliveryId",
                     "streamId",
                     "does",
@@ -13228,6 +13300,29 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "sizes": {
+                                  "type": "array",
+                                  "items": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number",
+                                        "const": 360
+                                      },
+                                      {
+                                        "type": "number",
+                                        "const": 1080
+                                      },
+                                      {
+                                        "type": "number",
+                                        "const": 720
+                                      },
+                                      {
+                                        "type": "number",
+                                        "const": 540
+                                      }
+                                    ]
+                                  }
                                 }
                               },
                               "required": [
@@ -13236,7 +13331,8 @@
                                 "createdAt",
                                 "gatewayId",
                                 "publisherDeviceId",
-                                "upstreamExposureId"
+                                "upstreamExposureId",
+                                "sizes"
                               ]
                             }
                           },
@@ -13398,6 +13494,29 @@
                             "type": "object",
                             "additionalProperties": {}
                           },
+                          "sizes": {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "const": 360
+                                },
+                                {
+                                  "type": "number",
+                                  "const": 1080
+                                },
+                                {
+                                  "type": "number",
+                                  "const": 720
+                                },
+                                {
+                                  "type": "number",
+                                  "const": 540
+                                }
+                              ]
+                            }
+                          },
                           "createdAt": {
                             "type": "string"
                           }
@@ -13408,6 +13527,7 @@
                           "publisherDeviceId",
                           "upstreamExposureId",
                           "params",
+                          "sizes",
                           "createdAt"
                         ]
                       }
@@ -14813,7 +14933,7 @@
         "operationId": "organisations.streams.exposures.create",
         "x-operation-version": 2,
         "summary": "Expose a stream",
-        "description": "Administrators only. Declares how the stream is delivered: to which gateway, and by which publisher from which upstream. The gateway decides the protocols it is read by. It carries the picture its source gives, and smaller ones where its protocol can and its source can make them, which the system decides. A pinned publisher is an agent or a browser, never a camera (`invalid_reference`). A gateway that holds one stream, as an `irlrelays` relay does, takes only a pushed stream's exposure with no upstream and no pinned publisher, and nothing is published from one there (`unsupported_delivery`).",
+        "description": "Administrators only. Declares how the stream is delivered: to which gateway, and by which publisher from which upstream. The gateway decides the protocols it is read by. It carries the picture its source gives, and the smaller `sizes` chosen for it, which only a gateway published to by MoQ carries (`sizes_not_carried` otherwise). A pinned publisher is an agent or a browser, never a camera (`invalid_reference`). A gateway that holds one stream, as an `irlrelays` relay does, takes only a pushed stream's exposure with no upstream and no pinned publisher, and nothing is published from one there (`unsupported_delivery`).",
         "responses": {
           "201": {
             "description": "The new exposure",
@@ -14991,6 +15111,20 @@
                     "additionalProperties": {
                       "$ref": "#/components/schemas/__schema0"
                     }
+                  },
+                  "sizes": {
+                    "description": "The smaller pictures it carries beside its source's own, each by its shorter side: made by the camera where it can, otherwise by the agent sending it. Only an exposure at a gateway published to by MoQ carries them (`sizes_not_carried`). One its source is no larger than is left out. Empty, the default, for the source's picture alone.",
+                    "maxItems": 4,
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "enum": [
+                        1080,
+                        720,
+                        540,
+                        360
+                      ]
+                    }
                   }
                 },
                 "required": [
@@ -15012,7 +15146,7 @@
         "operationId": "organisations.streams.exposures.update",
         "x-operation-version": 2,
         "summary": "Update an exposure",
-        "description": "Administrators only. Changes only the fields given; `params` is replaced whole. Refused if its upstream would lead back to it. Its gateway is what it was made at and cannot be changed: remove the exposure and make another. A pinned publisher is an agent or a browser, never a camera (`invalid_reference`), and nothing is published from an exposure at a gateway that holds one stream (`unsupported_delivery`).",
+        "description": "Administrators only. Changes only the fields given; `params` and `sizes` are replaced whole. Refused if its upstream would lead back to it. Only a gateway published to by MoQ carries `sizes` (`sizes_not_carried`). Its gateway is what it was made at and cannot be changed: remove the exposure and make another. A pinned publisher is an agent or a browser, never a camera (`invalid_reference`), and nothing is published from an exposure at a gateway that holds one stream (`unsupported_delivery`).",
         "responses": {
           "200": {
             "description": "The updated exposure",
@@ -15181,6 +15315,20 @@
                     },
                     "additionalProperties": {
                       "$ref": "#/components/schemas/__schema0"
+                    }
+                  },
+                  "sizes": {
+                    "description": "The smaller pictures it carries beside its source's own, each by its shorter side: made by the camera where it can, otherwise by the agent sending it. Only an exposure at a gateway published to by MoQ carries them (`sizes_not_carried`). One its source is no larger than is left out. Empty, the default, for the source's picture alone.",
+                    "maxItems": 4,
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "enum": [
+                        1080,
+                        720,
+                        540,
+                        360
+                      ]
                     }
                   }
                 },
@@ -27424,7 +27572,7 @@
         "operationId": "deviceConfiguration.get",
         "x-operation-version": 6,
         "summary": "Read the signing device's configuration",
-        "description": "What the plan has the signing device do (`organisations.plan.get`), in the plan's words: a section for each part it has, and none for those it hasn't. Nothing here names what a device runs to do it: that is the device's own. `gateway`, for the agent that runs a gateway: the gateway, its organisation, how it checks readers' tokens (`auth`) and its certificate (`tls`), and its `duties`, one for each delivery that is its business. A duty says what it `does` (`hold`: serve the delivery at the gateway it runs; `send`: publish it to the gateway it is at, `gatewayId`, which someone else runs) and its `source` (a `camera` it pulls, a `publisher` that pushes to its gateway, or another `delivery` it already has), with what admits the stream (`admission`): the `revision` to ask for a credential again under when it changes, and the digest of the stream's key, if it has one, which admits its publisher. To send, it asks `organisations.streams.exposures.connect` (version 3, `action: publish`) with every protocol it can send. What a gateway serves to do its duties is one rule, `agent.serve` (`plan.rules.list`). `cameraIds`: the cameras its duties come from, to probe, each in `cameras`. `previewIds`: the previews of outputs' programmes delivered to its gateway, which it holds for whoever publishes them. `output`, for the agent an output runs on: the `output` and who drives its scenes, the `encoding`, the `forwards`, the `previews` it publishes the programme to, the `recording`, and the `program`'s subject, as version 5's `obs` says them. `relays`, `show`, `cameras`, `chat` and `peers` are as version 5 says them. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`, over an empty body.",
+        "description": "What the plan has the signing device do (`organisations.plan.get`), in the plan's words: a section for each part it has, and none for those it hasn't. Nothing here names what a device runs to do it: that is the device's own. `gateway`, for the agent that runs a gateway: the gateway, its organisation, how it checks readers' tokens (`auth`) and its certificate (`tls`), and its `duties`, one for each delivery that is its business. A duty says what it `does` (`hold`: serve the delivery at the gateway it runs; `send`: publish it to the gateway it is at, `gatewayId`, which someone else runs) and its `source` (a `camera` it pulls, a `publisher` that pushes to its gateway, or another `delivery` it already has), with what admits the stream (`admission`): the `revision` to ask for a credential again under when it changes, and the digest of the stream's key, if it has one, which admits its publisher; and for a `send`, the `sizes` its delivery carries beside its source's picture, each by its shorter side, largest first: made by the camera where its driver can, otherwise by the agent, and none when empty. To send, it asks `organisations.streams.exposures.connect` (version 3, `action: publish`) with every protocol it can send. What a gateway serves to do its duties is one rule, `agent.serve` (`plan.rules.list`). `cameraIds`: the cameras its duties come from, to probe, each in `cameras`. `previewIds`: the previews of outputs' programmes delivered to its gateway, which it holds for whoever publishes them. `output`, for the agent an output runs on: the `output` and who drives its scenes, the `encoding`, the `forwards`, the `previews` it publishes the programme to, the `recording`, and the `program`'s subject, as version 5's `obs` says them. `relays`, `show`, `cameras`, `chat` and `peers` are as version 5 says them. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`, over an empty body.",
         "responses": {
           "200": {
             "description": "The configuration",
@@ -42436,6 +42584,29 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "sizes": {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "const": 360
+                                },
+                                {
+                                  "type": "number",
+                                  "const": 1080
+                                },
+                                {
+                                  "type": "number",
+                                  "const": 720
+                                },
+                                {
+                                  "type": "number",
+                                  "const": 540
+                                }
+                              ]
+                            }
                           }
                         },
                         "required": [
@@ -42444,7 +42615,8 @@
                           "createdAt",
                           "gatewayId",
                           "publisherDeviceId",
-                          "upstreamExposureId"
+                          "upstreamExposureId",
+                          "sizes"
                         ]
                       }
                     },
@@ -43044,6 +43216,29 @@
                       "type": "object",
                       "additionalProperties": {}
                     },
+                    "sizes": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "const": 360
+                          },
+                          {
+                            "type": "number",
+                            "const": 1080
+                          },
+                          {
+                            "type": "number",
+                            "const": 720
+                          },
+                          {
+                            "type": "number",
+                            "const": 540
+                          }
+                        ]
+                      }
+                    },
                     "createdAt": {
                       "type": "string"
                     }
@@ -43054,6 +43249,7 @@
                     "publisherDeviceId",
                     "upstreamExposureId",
                     "params",
+                    "sizes",
                     "createdAt"
                   ]
                 }
@@ -43570,7 +43766,14 @@
                 "items": {
                   "type": "object",
                   "properties": {
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    },
                     "id": {
+                      "type": "string"
+                    },
+                    "createdAt": {
                       "type": "string"
                     },
                     "gatewayId": {
@@ -43596,13 +43799,6 @@
                         }
                       ]
                     },
-                    "params": {
-                      "type": "object",
-                      "additionalProperties": {}
-                    },
-                    "createdAt": {
-                      "type": "string"
-                    },
                     "renditions": {
                       "type": "array",
                       "items": {
@@ -43611,12 +43807,12 @@
                     }
                   },
                   "required": [
+                    "params",
                     "id",
+                    "createdAt",
                     "gatewayId",
                     "publisherDeviceId",
                     "upstreamExposureId",
-                    "params",
-                    "createdAt",
                     "renditions"
                   ]
                 }
@@ -43849,6 +44045,29 @@
                       "type": "object",
                       "additionalProperties": {}
                     },
+                    "sizes": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "const": 360
+                          },
+                          {
+                            "type": "number",
+                            "const": 1080
+                          },
+                          {
+                            "type": "number",
+                            "const": 720
+                          },
+                          {
+                            "type": "number",
+                            "const": 540
+                          }
+                        ]
+                      }
+                    },
                     "createdAt": {
                       "type": "string"
                     }
@@ -43859,6 +44078,7 @@
                     "publisherDeviceId",
                     "upstreamExposureId",
                     "params",
+                    "sizes",
                     "createdAt"
                   ]
                 }
@@ -45667,7 +45887,14 @@
           "Exposure": {
             "type": "object",
             "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": {}
+              },
               "id": {
+                "type": "string"
+              },
+              "createdAt": {
                 "type": "string"
               },
               "gatewayId": {
@@ -45693,13 +45920,6 @@
                   }
                 ]
               },
-              "params": {
-                "type": "object",
-                "additionalProperties": {}
-              },
-              "createdAt": {
-                "type": "string"
-              },
               "renditions": {
                 "type": "array",
                 "items": {
@@ -45708,12 +45928,12 @@
               }
             },
             "required": [
+              "params",
               "id",
+              "createdAt",
               "gatewayId",
               "publisherDeviceId",
               "upstreamExposureId",
-              "params",
-              "createdAt",
               "renditions"
             ]
           }
@@ -46028,6 +46248,29 @@
                 "type": "object",
                 "additionalProperties": {}
               },
+              "sizes": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "const": 360
+                    },
+                    {
+                      "type": "number",
+                      "const": 1080
+                    },
+                    {
+                      "type": "number",
+                      "const": 720
+                    },
+                    {
+                      "type": "number",
+                      "const": 540
+                    }
+                  ]
+                }
+              },
               "createdAt": {
                 "type": "string"
               }
@@ -46038,6 +46281,7 @@
               "publisherDeviceId",
               "upstreamExposureId",
               "params",
+              "sizes",
               "createdAt"
             ]
           }
@@ -46049,7 +46293,7 @@
             "operationId": "organisations.streams.exposures.create",
             "x-operation-version": 2,
             "summary": "Expose a stream",
-            "description": "Administrators only. Declares how the stream is delivered: to which gateway, and by which publisher from which upstream. The gateway decides the protocols it is read by. It carries the picture its source gives, and smaller ones where its protocol can and its source can make them, which the system decides. A pinned publisher is an agent or a browser, never a camera (`invalid_reference`). A gateway that holds one stream, as an `irlrelays` relay does, takes only a pushed stream's exposure with no upstream and no pinned publisher, and nothing is published from one there (`unsupported_delivery`).",
+            "description": "Administrators only. Declares how the stream is delivered: to which gateway, and by which publisher from which upstream. The gateway decides the protocols it is read by. It carries the picture its source gives, and the smaller `sizes` chosen for it, which only a gateway published to by MoQ carries (`sizes_not_carried` otherwise). A pinned publisher is an agent or a browser, never a camera (`invalid_reference`). A gateway that holds one stream, as an `irlrelays` relay does, takes only a pushed stream's exposure with no upstream and no pinned publisher, and nothing is published from one there (`unsupported_delivery`).",
             "responses": {
               "201": {
                 "description": "The new exposure",
@@ -46237,6 +46481,20 @@
                         "additionalProperties": {
                           "$ref": "#/components/schemas/__schema0"
                         }
+                      },
+                      "sizes": {
+                        "description": "The smaller pictures it carries beside its source's own, each by its shorter side: made by the camera where it can, otherwise by the agent sending it. Only an exposure at a gateway published to by MoQ carries them (`sizes_not_carried`). One its source is no larger than is left out. Empty, the default, for the source's picture alone.",
+                        "maxItems": 4,
+                        "type": "array",
+                        "items": {
+                          "type": "number",
+                          "enum": [
+                            1080,
+                            720,
+                            540,
+                            360
+                          ]
+                        }
                       }
                     },
                     "required": [
@@ -46331,7 +46589,14 @@
           "Exposure": {
             "type": "object",
             "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": {}
+              },
               "id": {
+                "type": "string"
+              },
+              "createdAt": {
                 "type": "string"
               },
               "gatewayId": {
@@ -46357,13 +46622,6 @@
                   }
                 ]
               },
-              "params": {
-                "type": "object",
-                "additionalProperties": {}
-              },
-              "createdAt": {
-                "type": "string"
-              },
               "renditions": {
                 "type": "array",
                 "items": {
@@ -46372,12 +46630,12 @@
               }
             },
             "required": [
+              "params",
               "id",
+              "createdAt",
               "gatewayId",
               "publisherDeviceId",
               "upstreamExposureId",
-              "params",
-              "createdAt",
               "renditions"
             ]
           }
@@ -46704,6 +46962,29 @@
                 "type": "object",
                 "additionalProperties": {}
               },
+              "sizes": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "const": 360
+                    },
+                    {
+                      "type": "number",
+                      "const": 1080
+                    },
+                    {
+                      "type": "number",
+                      "const": 720
+                    },
+                    {
+                      "type": "number",
+                      "const": 540
+                    }
+                  ]
+                }
+              },
               "createdAt": {
                 "type": "string"
               }
@@ -46714,6 +46995,7 @@
               "publisherDeviceId",
               "upstreamExposureId",
               "params",
+              "sizes",
               "createdAt"
             ]
           }
@@ -46725,7 +47007,7 @@
             "operationId": "organisations.streams.exposures.update",
             "x-operation-version": 2,
             "summary": "Update an exposure",
-            "description": "Administrators only. Changes only the fields given; `params` is replaced whole. Refused if its upstream would lead back to it. Its gateway is what it was made at and cannot be changed: remove the exposure and make another. A pinned publisher is an agent or a browser, never a camera (`invalid_reference`), and nothing is published from an exposure at a gateway that holds one stream (`unsupported_delivery`).",
+            "description": "Administrators only. Changes only the fields given; `params` and `sizes` are replaced whole. Refused if its upstream would lead back to it. Only a gateway published to by MoQ carries `sizes` (`sizes_not_carried`). Its gateway is what it was made at and cannot be changed: remove the exposure and make another. A pinned publisher is an agent or a browser, never a camera (`invalid_reference`), and nothing is published from an exposure at a gateway that holds one stream (`unsupported_delivery`).",
             "responses": {
               "200": {
                 "description": "The updated exposure",
@@ -46904,6 +47186,20 @@
                         },
                         "additionalProperties": {
                           "$ref": "#/components/schemas/__schema0"
+                        }
+                      },
+                      "sizes": {
+                        "description": "The smaller pictures it carries beside its source's own, each by its shorter side: made by the camera where it can, otherwise by the agent sending it. Only an exposure at a gateway published to by MoQ carries them (`sizes_not_carried`). One its source is no larger than is left out. Empty, the default, for the source's picture alone.",
+                        "maxItems": 4,
+                        "type": "array",
+                        "items": {
+                          "type": "number",
+                          "enum": [
+                            1080,
+                            720,
+                            540,
+                            360
+                          ]
                         }
                       }
                     },
@@ -76525,6 +76821,29 @@
                             "keySha256"
                           ]
                         },
+                        "sizes": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "const": 360
+                              },
+                              {
+                                "type": "number",
+                                "const": 1080
+                              },
+                              {
+                                "type": "number",
+                                "const": 720
+                              },
+                              {
+                                "type": "number",
+                                "const": 540
+                              }
+                            ]
+                          }
+                        },
                         "deliveryId": {
                           "type": "string"
                         },
@@ -76571,6 +76890,7 @@
                       },
                       "required": [
                         "admission",
+                        "sizes",
                         "deliveryId",
                         "streamId",
                         "does",
@@ -77080,7 +77400,7 @@
             "operationId": "deviceConfiguration.get",
             "x-operation-version": 6,
             "summary": "Read the signing device's configuration",
-            "description": "What the plan has the signing device do (`organisations.plan.get`), in the plan's words: a section for each part it has, and none for those it hasn't. Nothing here names what a device runs to do it: that is the device's own. `gateway`, for the agent that runs a gateway: the gateway, its organisation, how it checks readers' tokens (`auth`) and its certificate (`tls`), and its `duties`, one for each delivery that is its business. A duty says what it `does` (`hold`: serve the delivery at the gateway it runs; `send`: publish it to the gateway it is at, `gatewayId`, which someone else runs) and its `source` (a `camera` it pulls, a `publisher` that pushes to its gateway, or another `delivery` it already has), with what admits the stream (`admission`): the `revision` to ask for a credential again under when it changes, and the digest of the stream's key, if it has one, which admits its publisher. To send, it asks `organisations.streams.exposures.connect` (version 3, `action: publish`) with every protocol it can send. What a gateway serves to do its duties is one rule, `agent.serve` (`plan.rules.list`). `cameraIds`: the cameras its duties come from, to probe, each in `cameras`. `previewIds`: the previews of outputs' programmes delivered to its gateway, which it holds for whoever publishes them. `output`, for the agent an output runs on: the `output` and who drives its scenes, the `encoding`, the `forwards`, the `previews` it publishes the programme to, the `recording`, and the `program`'s subject, as version 5's `obs` says them. `relays`, `show`, `cameras`, `chat` and `peers` are as version 5 says them. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`, over an empty body.",
+            "description": "What the plan has the signing device do (`organisations.plan.get`), in the plan's words: a section for each part it has, and none for those it hasn't. Nothing here names what a device runs to do it: that is the device's own. `gateway`, for the agent that runs a gateway: the gateway, its organisation, how it checks readers' tokens (`auth`) and its certificate (`tls`), and its `duties`, one for each delivery that is its business. A duty says what it `does` (`hold`: serve the delivery at the gateway it runs; `send`: publish it to the gateway it is at, `gatewayId`, which someone else runs) and its `source` (a `camera` it pulls, a `publisher` that pushes to its gateway, or another `delivery` it already has), with what admits the stream (`admission`): the `revision` to ask for a credential again under when it changes, and the digest of the stream's key, if it has one, which admits its publisher; and for a `send`, the `sizes` its delivery carries beside its source's picture, each by its shorter side, largest first: made by the camera where its driver can, otherwise by the agent, and none when empty. To send, it asks `organisations.streams.exposures.connect` (version 3, `action: publish`) with every protocol it can send. What a gateway serves to do its duties is one rule, `agent.serve` (`plan.rules.list`). `cameraIds`: the cameras its duties come from, to probe, each in `cameras`. `previewIds`: the previews of outputs' programmes delivered to its gateway, which it holds for whoever publishes them. `output`, for the agent an output runs on: the `output` and who drives its scenes, the `encoding`, the `forwards`, the `previews` it publishes the programme to, the `recording`, and the `program`'s subject, as version 5's `obs` says them. `relays`, `show`, `cameras`, `chat` and `peers` are as version 5 says them. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`, over an empty body.",
             "responses": {
               "200": {
                 "description": "The configuration",

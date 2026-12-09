@@ -460,9 +460,19 @@ export type CloudflareMoqGatewayInput = z.input<typeof CloudflareMoqGatewaySchem
  * What can change about a delivery once it is made: what feeds it (another of the stream's exposures, or the empty
  * string for its source), and the device pinned to publish it (the empty string to let the system choose).
  */
+/** The smaller sizes a delivery may carry beside its source's picture, each by its shorter side, largest first. */
+export const EXPOSURE_SIZES = ['1080', '720', '540', '360'] as const;
+
 export const ExposureFeedSchema = z.object({
   upstreamExposureId: z.string().transform(id => id || null),
-  publisherDeviceId: z.string().transform(id => id || null)
+  publisherDeviceId: z.string().transform(id => id || null),
+  /** Chosen as the toggles name them; sent as numbers. */
+  sizes: z.array(
+    z
+      .enum(EXPOSURE_SIZES)
+      .pipe(z.coerce.number())
+      .pipe(z.literal([1080, 720, 540, 360]))
+  )
 });
 export type ExposureFeed = z.output<typeof ExposureFeedSchema>;
 export type ExposureFeedInput = z.input<typeof ExposureFeedSchema>;

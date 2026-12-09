@@ -127,7 +127,9 @@ export class ProgramMetrics {
     const subjects = this.subjects;
     if (subjects === undefined) return;
     this.sampleObs(samples, subjects);
-    const { read } = await readMetricsPage(this.source.metricsUrl);
+    // A MoQ preview's path is read by its CLI alone, which publishes it.
+    const previews = this.source.moqPreviews();
+    const { read } = await readMetricsPage(this.source.metricsUrl, path => (previews.has(path) ? path : undefined));
     const previous = this.previous;
     // Rates move between this read and the previous one, so there are none on the first.
     const seconds = previous === undefined ? 0 : (read.at - previous.at) / 1000;
@@ -152,7 +154,7 @@ export class ProgramMetrics {
     }
   }
 
-  /** Each preview published by MoQ: its CLI's read of the preview's path, from loopback. */
+  /** Each preview published by MoQ: its CLI's read of the preview's path. */
   private sampleMoqPreviews(samples: IntervalSamples, read: Read, since: Since | undefined): void {
     const rates = since === undefined ? undefined : publisherRates(read, since.previous, since.seconds);
     const reading = new Set<string>();

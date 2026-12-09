@@ -1,7 +1,16 @@
 import { Suspense, type FC, type ReactNode } from 'react';
 import { useSuspenseQuery } from '@tanstack/react-query';
 
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuGroup,
+  ContextMenuLabel,
+  ContextMenuTrigger
+} from '@conservationtv/ui/components/context-menu';
+import { MoqPlayback } from '@/components/streams/moq-playback';
 import { MoqPlayer } from '@/components/streams/moq-player';
+import { MoqRenditionChoice } from '@/components/streams/moq-rendition-choice';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { streamMoqReadQueryOptions } from '@/queries/streams';
 
@@ -33,13 +42,26 @@ const PreviewConnection: FC<PreviewConnectionProps> = ({ streamId }) => {
   const readQuery = useSuspenseQuery(streamMoqReadQueryOptions(organisationId, streamId));
   const read = readQuery.data;
   if ('failure' in read) return <PreviewNote>No preview: {read.failure}</PreviewNote>;
+  // Right-click to choose which of its pictures plays, over the one closest to the size it is drawn at.
   return (
-    <MoqPlayer
-      url={read.url}
-      fallbacks={read.fallbacks}
-      broadcast={read.broadcast}
-      className="aspect-video w-full rounded-lg bg-muted"
-    />
+    <MoqPlayback>
+      <ContextMenu>
+        <ContextMenuTrigger>
+          <MoqPlayer
+            url={read.url}
+            fallbacks={read.fallbacks}
+            broadcast={read.broadcast}
+            className="aspect-video w-full rounded-lg bg-muted"
+          />
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuGroup>
+            <ContextMenuLabel>Picture</ContextMenuLabel>
+            <MoqRenditionChoice />
+          </ContextMenuGroup>
+        </ContextMenuContent>
+      </ContextMenu>
+    </MoqPlayback>
   );
 };
 

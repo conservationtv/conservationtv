@@ -165,7 +165,8 @@ export class Agent {
       cameras,
       logs: this.logs,
       peers,
-      dialler
+      dialler,
+      encoder: gateway.encoder
     });
     this.server = serving.server;
     this.lease = serving.lease;

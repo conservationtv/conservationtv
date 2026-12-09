@@ -3,6 +3,7 @@ import { controller } from '@conservationtv/converge';
 import type { Client, DeviceIdentity } from '@conservationtv/studio-sdk';
 import type { MediamtxApi } from '@conservationtv/mediamtx/api';
 import { MEDIAMTX_MANIFEST } from '../binaries/mediamtx.ts';
+import { EncoderProbe } from '../binaries/encoder.ts';
 import { MOQ_MANIFEST } from '../binaries/moq.ts';
 import type { AgentConfiguration, MediamtxSettings } from '../config.ts';
 import { MediamtxMetricsRuntime, MetricsSpecSchema } from './metrics/runtime.ts';
@@ -48,6 +49,8 @@ export interface GatewaySetup {
   listening: GatewayListening;
   mediamtx: MediamtxApi;
   registration: EndpointRegistration;
+  /** Which encoder the publishers make sizes with, as the agent's status says. */
+  encoder: EncoderProbe;
 }
 
 /** MediaMTX as the agent's own child, on the ports pinned and others it chooses, reached on loopback. */
@@ -55,16 +58,19 @@ export function gatewaySetup(settings: MediamtxSettings | undefined, studio: Cli
   const pins = settings?.ports ?? {};
   const listening = new GatewayListening({ ...DEFAULT_MEDIAMTX_PORTS, ...pins });
   const registration = new EndpointRegistration(studio);
-  return { pins, listening, mediamtx: listening.api, registration };
+  const encoder = new EncoderProbe();
+  return { pins, listening, mediamtx: listening.api, registration, encoder };
 }
 
 /** The gateway's runtimes, by the key of the spec each converges to. */
 export function gatewayControllers(config: AgentConfiguration, identity: DeviceIdentity, setup: GatewaySetup) {
-  const { pins, listening, registration } = setup;
+  const { pins, listening, registration, encoder } = setup;
   const streams = new MediamtxRuntime({
     directory: join(config.directory, 'mediamtx'),
     binary: MEDIAMTX_MANIFEST,
     moq: MOQ_MANIFEST,
+    ...(config.moq && { moqBuild: config.moq }),
+    encoder,
     binaryCache: config.binaryCache,
     identity,
     pins,

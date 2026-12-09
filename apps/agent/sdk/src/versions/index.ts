@@ -10,6 +10,7 @@ export * from './cameras.list-v1/index.js';
 export * from './cameras.state.get-v1/index.js';
 export * from './cameras.commands.run-v1/index.js';
 export * from './cameras.events-v1/index.js';
+export * from './status.get-v2/index.js';
 export * from './system.spec-v3/index.js';
 export * from './logs.list-v1/index.js';
 export * from './logs.events-v1/index.js';

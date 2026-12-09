@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { cameraOrigin } from '@conservationtv/cameras';
+import { sizesOf } from '../gateway/streams/sizes.ts';
 import type { Client } from '@conservationtv/studio-sdk';
 import { getLogger } from '@logtape/logtape';
 import { servedGateway, type DutiesConfiguration } from '../gateway/duties.ts';
@@ -293,7 +294,28 @@ function withCameraUrls(configuration: UpgradedConfiguration): DeviceConfigurati
     const url = origin(cameraId);
     if (url !== undefined) probes.push({ subjectId, url });
   }
-  return { ...rest, mediamtx: { ...mediamtx, paths, probes } };
+  const sourceCamera = (path: string) => {
+    const cameraId = cameraOfPath(mediamtx.paths, path);
+    return cameraId === undefined ? undefined : cameras.get(cameraId);
+  };
+  const publishers = mediamtx.publishers.map(publisher => {
+    const made = sizesOf(publisher.sizes ?? [], sourceCamera(publisher.path));
+    return made === undefined ? publisher : { ...publisher, made };
+  });
+  return { ...rest, mediamtx: { ...mediamtx, paths, probes, publishers } };
+}
+
+/**
+ * The camera a path's picture comes from: its own source, or that of the path it is read from, and so on. None for a
+ * pushed path, or one whose chain loops or leaves the configuration.
+ */
+function cameraOfPath(paths: readonly DeliveringPath[], name: string, seen = new Set<string>()): string | undefined {
+  const path = paths.find(candidate => candidate.name === name);
+  if (path === undefined || seen.has(name)) return undefined;
+  const { source } = path;
+  if ('cameraId' in source) return source.cameraId;
+  if ('path' in source) return cameraOfPath(paths, source.path, seen.add(name));
+  return undefined;
 }
 
 /** A path as versions 4 and 5 give it. */

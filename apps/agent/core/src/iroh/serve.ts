@@ -2,6 +2,7 @@ import type { DeviceIdentity } from '@conservationtv/studio-sdk';
 import { getLogger } from '@logtape/logtape';
 import { serve, type Admission, type IncomingPeer, type IrohHttpServer } from '@strangecyan/iroh-http-node';
 import app from '../api/app.ts';
+import { type EncoderProbe, withEncoderProbe } from '../binaries/encoder.ts';
 import { type CameraControl, withCameraControl } from '../cameras/index.ts';
 import type { AgentConfiguration } from '../config.ts';
 import { type LogTail, withLogTail } from '../reporting/log-tail.ts';
@@ -26,6 +27,8 @@ export interface Served {
   peers: PeerList;
   /** Given the endpoint once it is up, to dial other agents from. */
   dialler: AgentDialler;
+  /** Which encoder sizes the agent makes are encoded with, which its status says. */
+  encoder: EncoderProbe;
 }
 
 /** The agent API being served over iroh, and what keeps its endpoint leased on the relay, when it has one. */
@@ -40,7 +43,7 @@ export interface Serving {
  * once the endpoint is online and requests are being accepted.
  */
 export async function serveOverIroh(config: AgentConfiguration, served: Served): Promise<Serving> {
-  const { system, identity, cameras, logs, peers, dialler } = served;
+  const { system, identity, cameras, logs, peers, dialler, encoder } = served;
   const { endpoint, relayUrl, session } = await createEndpoint(config);
   await connectWithEndpoint(endpoint);
   dialler.attach(endpoint, relayUrl);
@@ -52,7 +55,9 @@ export async function serveOverIroh(config: AgentConfiguration, served: Served):
       if (!(await peers.admits(peer.endpointId))) return new Response(null, { status: 403 });
       const bindings = { peer: peer.endpointId, identity };
       return withSystem(system, () =>
-        withCameraControl(cameras, () => withLogTail(logs, () => app.fetch(request, bindings)))
+        withCameraControl(cameras, () =>
+          withLogTail(logs, () => withEncoderProbe(encoder, () => app.fetch(request, bindings)))
+        )
       );
     },
     {

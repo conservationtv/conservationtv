@@ -259,76 +259,71 @@ cleared by the next sync, not in the transaction that locks it.
 
 ## Sizes
 
-A delivery carries one picture, the one its source gives. Where its protocol has a catalog, a MoQ broadcast's, it may
-carry smaller pictures beside it, each described by what it is (`codedWidth`, `codedHeight`, `bitrate`): a ladder, its
-rungs decided by the system from what the source can do, never configured per exposure. There are no named renditions
-anywhere: not on exposures, recorders, previews, connections, paths, tokens or metrics.
+A delivery carries the picture its source gives. Where its protocol has a catalog, a MoQ broadcast's, it may carry
+smaller pictures beside it, each described by what it is (`codedWidth`, `codedHeight`, `bitrate`): the `sizes` chosen
+for that exposure, from Go live's ladder (1080, 720, 540, 360, each a shorter side). None is the default. There are no
+named renditions anywhere: not on exposures, recorders, previews, connections, paths, tokens or metrics.
 
 The database still has `exposure.renditions` and `recorder.rendition`, deprecated, read by nothing and left at their
-defaults on new rows: the Worker still serving while a release's migrations run reads and writes them, and they keep
-which deliveries had been set to a smaller rendition, which a size cap may carry over. A later release drops them.
+defaults on new rows: the Worker still serving while a release's migrations run reads and writes them. A later
+release drops them.
 
 - **Readers say what size they need.** The studio's player sets `@moq/watch`'s `target: { width, height }` from the
   size it draws at (src/components/streams/moq-player.tsx), and the player picks the catalog's closest picture.
+- **Sizes are per exposure, and only where MoQ carries them.** An exposure at a gateway published to by MoQ alone (the
+  built-in relay, an organisation's Cloudflare MoQ) takes `sizes` (`organisations.streams.exposures.create` and
+  `update`, version 2); any other is refused them (`sizes_not_carried`), since a path carries one picture.
 - **Path protocols carry the one picture.** RTSP, RTMP, WebRTC and HLS on a MediaMTX gateway read one path per
   exposure, `<exposure>/live` (a preview's `<preview>/live`), as its MoQ broadcast is `<exposure>/live.hang`.
 - **Recorders record the largest picture.**
 - **One MoQ token covers the exposure's path**, so a reader changing size needs no new session.
-- **Slots want 1920, 1280, 960 and 640 wide** (the layouts above, at 320 a unit), so the rung that pays is 640 wide;
-  960 is optional. An Axis camera can encode a smaller picture itself (`cameraRungOrigin` in packages/cameras: VAPIX
-  `resolution`, `videomaxbitrate`); a plain RTSP camera has its one stream.
+- **Slots want 1920, 1280, 960 and 640 wide** (the layouts above, at 320 a unit), so the size that pays is 360 (640
+  wide); 540 is optional.
 
-### What readers get today
+### How an exposure's sizes are made
 
-The source alone. The agent's moq CLI pulls the exposure's MediaMTX path over RTMP and publishes it as the one
-broadcast readers watch, `<exposure>/live.hang`, whose catalog is the CLI's own: one video and, where the camera sends
-it, one audio track, with their sizes. The agent covering the exposure reads that catalog back through the relay to say
-whether the relay has the exposure (`relay.announced`, apps/agent/core/src/gateway/streams/relay-check.ts; see
-[Health and stats without an agent](TEMP-signal-plan.md)). Agents from before this
-published each rendition as a broadcast of its own and joined them into `live.hang` with a catalog pointing into
-them; the API tells them of one rendition, `default`, so they publish the same picture the same way.
+The agent sending the exposure is told its `sizes` on its duty (`deviceConfiguration.get` version 6) and publishes it
+with the moq CLI it runs for every MoQ job, conservation.tv's build of it (https://github.com/conservationtv/moq,
+CONSERVATIONTV.md there): `import rtmp` with `--camera-size` and `--size`. That makes one broadcast,
+`<exposure>/live.hang`, with one catalog in the shape Go live gives readers: `video/<short side>p` for each picture and
+`audio/source`. Each size is:
 
-MediaMTX paths were `<id>/default`, one per rendition, and are `<id>/live` now, whichever agent serves them, since
-agents serve the names they are told. A reader holding a URL, and a token, from before the change reads nothing at the
-old path until it asks again: an output's relay asks when its token is due, up to an hour later.
+- **The camera's own encode, where its driver can make it**: an Axis camera listing a resolution of that shorter side
+  in its own aspect ratio (`cameraSizeOrigin` in packages/cameras: VAPIX `resolution`, `videomaxbitrate`). The agent's
+  MediaMTX pulls it from the camera at `<exposure>/size-<short side>` only while it is read. The CLI reads that path
+  over RTMP only while a reader subscribes to the size, and for 10 seconds after the last one leaves. It costs the agent
+  nothing but the copy.
+- **Otherwise made by the CLI**, decoding the source's picture and encoding the size with moq-transcode, again only
+  while it is watched. It uses the machine's hardware encoder where it has one (VideoToolbox, Media Foundation, VA-API,
+  V4L2, NVENC), and openh264 in software where it has none, which costs about a core per size watched. A Raspberry Pi 5
+  has none. The agent's `status.get` (version 2) warns of it (`software_encoding`), from what `moq encoder` says.
 
-### Why there is no ladder yet
+Each size is listed in the catalog from the start, at the bitrate the agent gives it. Its entry is replaced by what its
+first frames say. The source is listed at the bitrate nominal for its size (720p at 3 Mb/s), since a player weighing
+bitrates against its bandwidth, as @moq/watch does, passes over a picture listed without one. A size the source is no
+larger than is left out. So is a made size too close in pixels to a larger picture (more than 0.6 of it), as Go live
+fits its own.
 
-Checked on 2026-11-26, against the pinned moq CLI (0.14.7), the newest release (0.14.18), MediaMTX 1.21.2 and ffmpeg
-8.1, each catalog read back with `moq fetch catalog.json` from a local `moq --listen-tcp-bind` (no browser):
+Every input is on the broadcast's one clock (moq-mux's `SourceMap`). Its first frame is live as it arrives, and it
+keeps its own spacing from there, so the camera's encodes stay in step with the source as they arrive in step. A size
+the CLI makes copies the source's timestamps. A player moves up to a picture only once that picture has caught up with
+the one it shows (within 100 ms, for @moq/watch), so a timeline behind the source's keeps it on a smaller size.
+MediaMTX's RTCP sender reports don't give the timeline: for a path pulled without `useAbsoluteTimestamp`, they carry
+the drift since the path started (1.4 s after a quarter of an hour, against the Axis simulator).
 
-| Route                                                            | Result                                                                                                                                                                                                                                                                        |
-| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A rung as a broadcast of its own, joined into one catalog        | Collides. A hang catalog keys each picture by the track to subscribe to, with no field to name it apart (`broadcast` only says where it is), and the CLI names every import's tracks alike (`0.flv-v`). Renaming means relaying media through the agent, doubling its uplink. |
-| `import ts`, MPEG-TS with two H.264 streams on stdin             | Works with stock tools: one broadcast, `0.avc3` 1280×720, `1.avc3` 640×360, `2.aac`, sizes and bitrates in the catalog. Needs ffmpeg (`-c copy`) to mux two encodes into one TS.                                                                                              |
-| `import flv`, enhanced-RTMP multitrack (as ffmpeg and OBS write) | Refused: `unknown format: FLV video FourCC [0, 97, 118, 99]`. moq-mux reads video multitrack as packet type 5; E-RTMP v2 has 6 (5 is `MPEG2TSSequenceStart`). Patched to 5, the same file gives `0.flv-v` and `1.flv-v` in one catalog. Unchanged on moq's `main`.            |
-| `import rtmp --connect` from a MediaMTX path with two videos     | One video: MediaMTX's RTMP reader skips the second (`skipping track 2 (H264)`). WebRTC (WHEP) does the same.                                                                                                                                                                  |
-| `import srt --connect` from MediaMTX                             | Refused by MediaMTX: `peer is older version than agent's minimum set`.                                                                                                                                                                                                        |
-| `transcode`, a ladder encoded only while watched                 | Not released: on moq's `main` only. On a Pi 5 it would be a software decode and openh264 encode per watched rung; the Pi has no H.264 encoder, so a few cameras at most.                                                                                                      |
+The catalog is withheld until the source's picture, and its sound if it has any, are known. The OBS agent's relay
+(`moq export rtmp`) takes its tracks from the first catalog it sees, so it never sees the sound without the picture.
+The timeline starts when the CLI starts, not in 1970: a reader exporting it to FLV (RTMP, as that relay does) takes
+milliseconds on 32 bits.
 
-Each working route needs a tool no agent carries yet, and none could be exercised with a real camera and player
-here, so the plumbing is ready and the ladder waits: readers already ask by size, the publisher's catalog is the one
-readers get, tokens cover every size, and `cameraRungOrigin` says what an Axis camera can make.
+The fork is upstream's CLI at the relay's crate generation (moq-cli 0.14.20, relay 0.17.18). It is released on a
+`v0.14.20-ctv.N` tag by its own workflow, for Linux (x86_64 and arm64), macOS (arm64) and Windows (x86_64), with
+transcoding built in. The agent pins each platform's build by checksum (binaries/moq.ts). A build to run before a
+release is the runner's `AGENT_MOQ`, which the gateway and the OBS output both use.
 
-### What adding one takes
-
-The rung for an Axis camera is a second encode from the camera, so it costs the agent nothing to make. One publisher
-must put both pictures in one broadcast with distinct track names. It plugs in at the publisher command
-(`moqPublishCommand`, apps/agent/core/src/binaries/moq.ts, run per exposure by builders/publishers.ts); the API plans
-the rung's path beside the exposure's (`planActiveAgent`, apps/studio/api/src/configuration/plan/index.ts) and names
-it to the publisher in a new version of `deviceConfiguration.get`. Nothing else changes.
-
-- **A small CLI** that imports several sources into one broadcast, each its own track. The owner's `cstream-moq`
-  (`publish --broadcast … --rendition --name … --source rtsp://…`, repeated) is that, with sources parked until
-  watched; it reads RTSP, which MediaMTX serves on loopback without a token. It needs a release per platform and a
-  check that its moq crates (hang 0.20, moq-mux 0.9) speak to the deployed relay. Track names are keys, not a
-  vocabulary: name them by size.
-- **Or a fix upstream** of moq-mux's video multitrack packet type, plus something that writes multitrack FLV from two
-  RTSP sources, which MediaMTX does not.
-- **Or ffmpeg** on every agent, muxing the two encodes into MPEG-TS for `moq import ts`: a new managed binary, and a
-  pipe, which MediaMTX's `runOnInit` cannot express without a shell.
-
-Whichever, check that the two encodes' timestamps are close enough for `@moq/watch` to switch between them cleanly.
+Not checked yet: how `@moq/watch` takes a size whose catalog entry changes when its first frames arrive, or a relay
+serving a re-subscriber the last group it cached of a size nobody watched since; and two exposures of one camera each
+decode its picture for the sizes they make.
 
 ## Operations
 

@@ -3,9 +3,10 @@ import { join } from 'node:path';
 import { AttachedProcess, type Run } from '@conservationtv/converge/process';
 import type { MediamtxApi } from '@conservationtv/mediamtx/api';
 import { getLogger } from '@logtape/logtape';
-import { moqPublishArgs } from '../../binaries/moq.ts';
 import { PathHolds } from '../../mediamtx/hold.ts';
+import { publisherRun } from './builders/publishers.ts';
 import type { MoqPublisher } from './config.ts';
+import type { MediamtxReach } from './reach.ts';
 import { Redactor } from './redact.ts';
 
 const logger = getLogger(['agent', 'mediamtx', 'pushed']);
@@ -21,7 +22,8 @@ const logger = getLogger(['agent', 'mediamtx', 'pushed']);
 //
 //   encoder publishes <id>/live  ─▶  MediaMTX runs the hold launcher, which holds a request to the agent open
 //                                      ▼
-//   the agent runs  moq --broadcast <name> import rtmp --connect rtmp://…/<id>/live      (MOQ_CONNECT=<relay?jwt=…>)
+//   the agent runs  moq import --broadcast <name> rtmp --connect rtmp://…/_publish/<exposure>/<id>/live [--size …]
+//                   (MOQ_CONNECT=<relay?jwt=…>), reading the path of its own that pulls <id>/live (builders/publishers.ts)
 //
 // and stops it once the request closes, as MediaMTX stops the launcher when the encoder goes. A renewed token, or a
 // publisher otherwise changed, restarts the CLI alone. The token is given in its environment, never on its command
@@ -32,20 +34,23 @@ const logger = getLogger(['agent', 'mediamtx', 'pushed']);
 // A replaced stream key changes no config either: keys are checked by the agent's answers (auth.ts), which refuse the
 // old key from the next configuration on, while an encoder already publishing with it carries on until it reconnects.
 
-/** The processes' run, as its publisher and the CLI say: a changed one, as a renewed token is, is a new process. */
-function runOf(publisher: MoqPublisher, moq: string, rtmp: string): Run {
-  const args = moqPublishArgs(publisher.broadcast, `${rtmp}/${publisher.path}`);
+/**
+ * The processes' run, as its publisher and the moq CLI say (builders/publishers.ts): a changed one, as a renewed token
+ * is, is a new process.
+ */
+function runOf(publisher: MoqPublisher, publishing: Omit<PushedPublishing, 'publishers'>, reach: MediamtxReach): Run {
+  const { binary, args } = publisherRun(publisher, publishing, reach);
   const env = { NO_COLOR: '1', MOQ_CONNECT: publisher.connect };
   const key = createHash('sha256')
-    .update(JSON.stringify([moq, args, publisher.connect]))
+    .update(JSON.stringify([binary, args, publisher.connect]))
     .digest('hex');
-  // Whatever the CLI says of the relay URL, its log says nothing of the token in it.
+  // Whatever the publisher says of the relay URL, its log says nothing of the token in it.
   const redactor = new Redactor();
   redactor.set([publisher.connect]);
-  return { key, binary: moq, args, env, redact: redactor.redact };
+  return { key, binary, args, env, redact: redactor.redact };
 }
 
-/** What the publishers are run with: the CLI. */
+/** What the publishers are run with: the moq CLI. */
 export interface PushedPublishing {
   moq: string;
   publishers: MoqPublisher[];
@@ -69,13 +74,13 @@ export class PushedPublishers {
   private readonly processes = new Map<string, AttachedProcess>();
 
   /**
-   * @param rtmp Where MediaMTX's RTMP server is reached on this machine now (`reach.rtmp`, listening.ts), asked as each
-   *   publisher starts: MediaMTX may have been started again on another port, which ends every publish there anyway.
+   * @param reach Where MediaMTX's servers are reached on this machine now (listening.ts), asked as each publisher
+   *   starts: MediaMTX may have been started again on other ports, which ends every publish there anyway.
    */
   constructor(
     private readonly directory: string,
     private readonly api: MediamtxApi,
-    private readonly rtmp: () => string
+    private readonly reach: () => MediamtxReach
   ) {}
 
   /** The hook every pushed path runs (`runOnAvailable`): the same until `close`, which comes with MediaMTX's stop. */
@@ -118,10 +123,10 @@ export class PushedPublishers {
   private sync(): void {
     const running = new Map<string, Run>();
     const { publishing } = this;
-    const rtmp = this.rtmp();
+    const reach = this.reach();
     for (const [path, publisher] of this.wanted) {
       if (publishing === undefined || !this.published.has(path)) continue;
-      running.set(publisher.exposureId, runOf(publisher, publishing.moq, rtmp));
+      running.set(publisher.exposureId, runOf(publisher, publishing, reach));
     }
     for (const [exposureId, process] of this.processes) {
       if (running.has(exposureId)) continue;

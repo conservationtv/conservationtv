@@ -46,11 +46,14 @@ function withoutKeyDigests({ paths, ...streams }: StreamsSpec) {
   return { ...streams, paths: spoken };
 }
 
-/** The `streams` spec as those versions say it: without the exposures it pushes by URL, which they never named. */
+/**
+ * The `streams` spec as those versions say it: without the exposures it pushes by URL, or the sizes a publisher
+ * carries, which they never named.
+ */
 function streamsWithRenditions(spec: StreamsSpec) {
   const { paths, publishers, forwards: _forwards, ...streams } = withoutKeyDigests(spec);
   const named: RenditionPath<SpokenPath>[] = paths;
-  const published = publishers.map(({ path, ...publisher }) => {
+  const published = publishers.map(({ path, sizes: _sizes, ...publisher }) => {
     const renditions: PublishedRendition[] = [{ rendition: 'default', path }];
     return { ...publisher, layout: 'tracks' as const, renditions };
   });
