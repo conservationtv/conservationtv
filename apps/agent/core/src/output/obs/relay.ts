@@ -2,7 +2,7 @@ import { AGENT_PLAYS, AGENT_PULLS, mediamtxUrlOf, withoutSecured } from '@conser
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { AttachedProcess, type Run } from '@conservationtv/converge/process';
+import { AttachedProcess, type ProcessStatus, type Run } from '@conservationtv/converge/process';
 import { type Client, HttpError, OperationVersionUnavailableError } from '@conservationtv/studio-sdk';
 import { getLogger } from '@logtape/logtape';
 import { createStore, type EnqueueObject, type ExtractEvents, type Store } from '@xstate/store';
@@ -14,7 +14,8 @@ import { Redactor } from '../../gateway/streams/redact.ts';
 import { PULL_SOURCE_VARIABLE, pullYaml } from './pull.ts';
 
 // One stream relayed into its input path of the program MediaMTX (`inputs/<stream>`, program.ts), by whatever
-// delivers it, for as long as OBS reads it (inputs.ts). The studio API says how to read the stream
+// delivers it, for as long as one demand launcher of MediaMTX's holds the path (inputs.ts). The studio API says how to
+// read the stream
 // (`organisations.streams.connect`), asked as the agent's device with every protocol the agent can play, in its order
 // of preference; the relay plays what it answers into the same path, so OBS's input never changes, even when the
 // delivery does:
@@ -28,43 +29,48 @@ import { PULL_SOURCE_VARIABLE, pullYaml } from './pull.ts';
 //                and never expires. A relay published by RTMP is read by RTMP, the same way: `rtmp` above, with no
 //                token.
 //
-// Every read is renewed `RENEW_BEFORE_MS` before it expires, and how the relay takes the new one depends on what it
-// reads by:
+// A relay runs one process, and never starts another in its place: MediaMTX ends a path's demand launcher as soon as
+// what publishes into the path goes, and runs it again only when a reader comes to a path nothing publishes. A process
+// restarted behind its back would publish before OBS came back, OBS's reader would find the path published, no
+// launcher would run for it, and the agent would take the input for unread. So whenever the process is to go (a read
+// it can't carry on with, its relay down), the relay ends, emitting `ended`: inputs.ts stops it and ends the launcher,
+// MediaMTX ends OBS's reader, OBS reconnects after its reconnect delay (1 s, ctv-stream.ts), and the next launcher's
+// relay starts with the latest read. A process that dies, or a pull whose source drops (its forward into the path goes
+// with it, checked against MediaMTX v1.21.2), ends the launcher the same way. Each process is the agent's child
+// (converge's AttachedProcess), so it goes with the agent.
 //
-//   - A pull of the same URL keeps running: a gateway checks a token only as a reader connects, so the pull reads on
-//     past its token's expiry. The new token is given to its process, for when it is started again. The one thing an
-//     old token can't do is reconnect: MediaMTX retries a dropped source with the URL it started with. So once the
-//     token a pull runs with has expired, the input's path is checked every `CHECK_EVERY_MS`, and a pull found not
-//     publishing is started again with the latest, at once: the input is dark anyway.
-//   - MoQ, or another delivery: the relay ends a MoQ session as its token expires, so `moq` is started again with the
-//     new one. That restart is a gap on air: OBS sees its input end, and reconnects after its reconnect delay (1 s,
-//     ctv-stream.ts). So restarts are spread out (`book`: inputs.ts keeps every relay's at least `RESTART_SPACING_MS`
-//     apart), so cameras that started together don't all blink together each hour. Starting the new one before
-//     stopping the old would not narrow the gap: MediaMTX ends every reader of a path when its publisher is replaced,
-//     and `moq` was publishing into MediaMTX about 0.1 s after it started, checked by hand against a local relay.
+// Every read is renewed `RENEW_BEFORE_MS` before it expires, and what the relay does with the new one depends on what
+// it reads by:
 //
-// The relay's state is one store; everything that changes it is an event, saying when it happened. Asking the API,
-// starting and stopping processes, and checking the path are effects; their outcomes come back as events numbered by
-// the ask (`asks`) or the run (`runs`) they are about, so a stale one is dropped. Its timers are read off its state
-// (`alarmsOf`).
+//   - A pull of the same URL reads on: a gateway checks a token only as a reader connects, so the pull reads on past
+//     its token's expiry. The one thing an old token can't do is reconnect, and a pull whose source drops ends its
+//     launcher: the next starts with the latest read.
+//   - MoQ, or another delivery: the relay ends a MoQ session as its token expires, so the relay ends, to be started
+//     again with the new read. That restart is a gap on air, so restarts are spread out (`book`: inputs.ts keeps every
+//     relay's at least `RESTART_SPACING_MS` apart), so cameras that started together don't all blink together each
+//     hour. Starting the new one before stopping the old would not narrow the gap: MediaMTX ends every reader of a
+//     path when its publisher is replaced, and `moq` was publishing into MediaMTX about 0.1 s after it started,
+//     checked by hand against a local relay.
+//
+// The relay's state is one store; everything that changes it is an event, saying when it happened. Asking the API and
+// starting the process are effects; their outcomes come back as events numbered by the ask (`asks`) or the run
+// (`runs`) they are about, so a stale one is dropped. Its timers are read off its state (`alarmsOf`).
 //
 //   ask      idle ─ started ─▶ asking(seq) ─ answered ─▶ holding(until) ─ until passes ─▶ asking
-//                                │                                                       ▲
-//                                └─ unanswered, or the run failed ─▶ waiting(until) ─────┘
+//                 │              │                                                       ▲
+//                 │              └─ unanswered ─▶ waiting(until) ────────────────────────┘
+//                 └─ started with a read still good ─▶ holding(until)
 //
-//   run      idle ─ an answer, or a replace that's due, or a pull found dark ─▶ starting(seq) ─ ran ─▶ running(seq)
-//              ▲                                                                   │
-//              └─────────────── run failed: the next answer starts it ◀────────────┘
+//   run      idle ─ the first read ─▶ starting(seq) ─ ran ─▶ running(seq)
 //
 //   replace  none ─ an answer the running process can't carry on with ─▶ booking ─ booked(at) ─▶ due(at)
 //              ▲                                                                                  │
-//              └────── at passes: run starts the latest; or an answer it can carry on with ───────┘
+//              └──────────────── an answer it can carry on with ◀─────────────── at passes: ended ┘
 //
-//   stopped, from any: ask stopped, run idle; the shell stops the processes
+//   ended, or stopped, from any: ask stopped; the shell stops the process
 //
-// A first start that fails (no read, or nothing published in time) is emitted as `failed`: the relay is let go of,
-// and the next reader tries afresh. Each process is the agent's child (converge's AttachedProcess), restarted if it
-// dies, with the latest read.
+// A start that fails (no read, or nothing published in time) is emitted as `failed`: the relay is let go of, and its
+// launcher ended, for MediaMTX to run again while OBS still wants the stream.
 
 const logger = getLogger(['agent', 'obs', 'inputs']);
 
@@ -73,8 +79,6 @@ export const RENEW_BEFORE_MS = 10 * 60_000;
 export const RETRY_MS = 60_000;
 /** How far apart the relays' restarts are kept. */
 export const RESTART_SPACING_MS = 15_000;
-/** How often a pull running on an expired token is checked for being dark. */
-export const CHECK_EVERY_MS = 5_000;
 /** How long a relay's process may take to publish into its path once started. */
 const READY_TIMEOUT_MS = 30_000;
 /** How long MediaMTX may take to let go of a stopped process's push. */
@@ -134,8 +138,8 @@ function withoutToken(url: string): string {
 }
 
 /**
- * Whether a process reading `running` reads on as well with `latest` as its credential: the same read, or a pull of
- * the same URL from the same exposure by the same protocol, whose token was only checked as it connected.
+ * Whether a process reading `running` reads on as well with `latest` as what it would be started with: the same read,
+ * or a pull of the same URL from the same exposure by the same protocol, whose token was only checked as it connected.
  */
 export function carriesOn(running: Delivery, latest: Delivery): boolean {
   if (running.exposureId !== latest.exposureId) return false;
@@ -143,6 +147,11 @@ export function carriesOn(running: Delivery, latest: Delivery): boolean {
     return latest.protocol === 'moq' && running.url === latest.url && running.broadcast === latest.broadcast;
   }
   return running.protocol === latest.protocol && withoutToken(running.url) === withoutToken(latest.url);
+}
+
+/** Whether `read` may start a relay at `at`, rather than one asked for afresh: not yet due to be renewed. */
+export function stillGood(read: Delivery, at: number): boolean {
+  return read.expiresAt - RENEW_BEFORE_MS > at;
 }
 
 interface AskIdle {
@@ -161,6 +170,7 @@ interface AskWaiting {
   until: number;
 }
 
+/** Asking nothing more: the relay stopped, ended or failed. */
 interface AskStopped {
   status: 'stopped';
 }
@@ -171,25 +181,14 @@ interface RunIdle {
   status: 'idle';
 }
 
-interface Starting {
-  status: 'starting';
+/** The process, starting or publishing into the path, and the read it was started with. */
+interface RunActive {
+  status: 'starting' | 'running';
   seq: number;
   delivery: Delivery;
 }
 
-interface Running {
-  status: 'running';
-  seq: number;
-  /** What the process was started with. */
-  delivery: Delivery;
-  /** The latest read the process has been given, for when it is started again. */
-  credential: Delivery;
-  /** When the path was last found published, while a pull runs on an expired token; and whether it is being checked. */
-  checkedAt: number | undefined;
-  checking: boolean;
-}
-
-type RunState = RunIdle | Starting | Running;
+type RunState = RunIdle | RunActive;
 
 interface ReplaceNone {
   status: 'none' | 'booking';
@@ -209,18 +208,23 @@ export interface RelayContext {
   asks: number;
   runs: number;
   ask: Ask;
-  /** The latest read the API answered with. */
+  /** The latest read: as the API answered it, moved on from a relay that is down, or the one started with. */
   latest: Delivery | undefined;
   run: RunState;
   /** Replacing what runs with the latest read. */
   replace: Replace;
-  /** Whether a process ever ran: until one has, a failure is the relay's end. */
+  /** Whether the process ever ran: until it has, a failure is the relay's failure to start. */
   ran: boolean;
 }
 
 interface AtEvent {
   /** Epoch milliseconds. */
   at: number;
+}
+
+interface StartedEvent extends AtEvent {
+  /** A read to start with if it is still good (`stillGood`), rather than asking: the last relay's. */
+  seed?: Delivery;
 }
 
 interface SeqEvent extends AtEvent {
@@ -235,17 +239,13 @@ interface FailedEvent extends SeqEvent {
   error: Error;
 }
 
-interface ProbedEvent extends SeqEvent {
-  publishing: boolean;
-}
-
 interface LostEvent extends AtEvent {
   url: string;
 }
 
 export type RelayEvents = {
-  /** Relay the stream: ask how to read it. */
-  started: AtEvent;
+  /** Relay the stream: start with the seed, or ask how to read it. */
+  started: StartedEvent;
   /** Relay nothing more, for good. */
   stopped: AtEvent;
   /** The API answered ask `seq`. */
@@ -260,12 +260,8 @@ export type RelayEvents = {
   replaceDue: AtEvent;
   /** Run `seq` publishes into the path. */
   ran: SeqEvent;
-  /** Run `seq` couldn't be started, or given the latest read. */
+  /** Run `seq` couldn't be started, or exited after it had. */
   runFailed: FailedEvent;
-  /** It is time to check a pull running on an expired token. */
-  checkDue: AtEvent;
-  /** Whether run `seq`'s path is published. */
-  probed: ProbedEvent;
   /** The relay the latest read is from, at `url`, stopped answering. */
   relayLost: LostEvent;
 };
@@ -274,9 +270,16 @@ interface FailureEvent {
   error: Error;
 }
 
+interface EndedEvent {
+  /** The read for the stream's next relay to start with, or `undefined` for it to ask afresh. */
+  read: Delivery | undefined;
+}
+
 export type RelayEmitted = {
   /** The relay could not start: none of it runs. */
   failed: FailureEvent;
+  /** What ran is to go, and the relay with it: the stream's next relay is to start in its place. */
+  ended: EndedEvent;
 };
 
 export type RelayStore = Store<RelayContext, RelayEvents, ExtractEvents<RelayEmitted>>;
@@ -288,34 +291,22 @@ export interface RelayIO {
   time: Time;
   /** How to read the stream now. */
   ask: () => Promise<Delivery>;
-  /** A new process reading `delivery` into the path, number `seq`: resolves once it publishes there. */
+  /** The process reading `delivery` into the path, number `seq`: resolves once it publishes there. */
   run: (seq: number, delivery: Delivery) => Promise<void>;
-  /** Run `seq`, if it is started again, starts with `delivery`. */
-  refresh: (seq: number, delivery: Delivery) => Promise<void>;
   /** When a restart wanted at `at` may happen, apart from every other relay's. */
   book: (at: number) => number;
-  /** Whether the path is published now. */
-  probe: () => Promise<boolean>;
 }
 
-type AlarmName = 'ask' | 'replace' | 'check';
+type AlarmName = 'ask' | 'replace';
 
 /** What the store is to be woken for, and when (epoch milliseconds). */
 export function alarmsOf(context: RelayContext): Map<AlarmName, number> {
   const alarms = new Map<AlarmName, number>();
-  const { ask, replace, run, latest } = context;
+  const { ask, replace } = context;
   if ((ask.status === 'holding' || ask.status === 'waiting') && Number.isFinite(ask.until))
     alarms.set('ask', ask.until);
   if (replace.status === 'due') alarms.set('replace', replace.at);
-  if (run.status === 'running' && !run.checking && latest !== undefined && stale(run, latest)) {
-    alarms.set('check', Math.max(run.delivery.expiresAt, (run.checkedAt ?? 0) + CHECK_EVERY_MS));
-  }
   return alarms;
-}
-
-/** Whether a pull runs on a token older than the latest, which it can't reconnect with once that has expired. */
-function stale(run: Running, latest: Delivery): boolean {
-  return run.delivery.protocol !== 'moq' && run.delivery !== latest && Number.isFinite(run.delivery.expiresAt);
 }
 
 /** The relay's store, its effects reaching what `io` does. */
@@ -333,6 +324,12 @@ export function relayStore(streamId: string, io: RelayIO): RelayStore {
     return { ...context, asks: seq, ask: { status: 'asking', seq } };
   }
 
+  /** The read held until it is due to be renewed, or for at least `RETRY_MS`. */
+  function holding(context: RelayContext, delivery: Delivery, at: number): RelayContext {
+    const until = Math.max(delivery.expiresAt - RENEW_BEFORE_MS, at + RETRY_MS);
+    return { ...context, latest: delivery, ask: { status: 'holding', until } };
+  }
+
   function start(context: RelayContext, delivery: Delivery, enq: Enqueue): RelayContext {
     const seq = context.runs + 1;
     const { exposureId, protocol } = delivery;
@@ -347,25 +344,28 @@ export function relayStore(streamId: string, io: RelayIO): RelayStore {
         (error: Error) => trigger.runFailed({ seq, error, at: time.now() })
       );
     });
-    return { ...context, runs: seq, run: { status: 'starting', seq, delivery }, replace: { status: 'none' } };
+    return { ...context, runs: seq, run: { status: 'starting', seq, delivery } };
+  }
+
+  /** The relay asks nothing more, and the shell stops its process. */
+  function finished(context: RelayContext): RelayContext {
+    return { ...context, ask: { status: 'stopped' }, run: { status: 'idle' }, replace: { status: 'none' } };
+  }
+
+  /** What ran goes, for the stream's next relay to start with `read`. */
+  function end(context: RelayContext, read: Delivery | undefined, enq: Enqueue): RelayContext {
+    enq.emit.ended({ read });
+    return finished(context);
   }
 
   /**
-   * What the running process does about the latest read: carry on, given it as its credential if it is new; or be
-   * replaced by it, at a time booked apart from the other relays'.
+   * What the running process does about the latest read: carry on; or go, at a time booked apart from the other
+   * relays', for the next relay to start with it.
    */
   function settle(context: RelayContext, enq: Enqueue): RelayContext {
     const { run, latest, replace } = context;
     if (run.status !== 'running' || latest === undefined) return context;
-    if (carriesOn(run.delivery, latest)) {
-      const next = { ...context, replace: { status: 'none' } as const };
-      if (run.credential === latest) return next;
-      const { seq } = run;
-      enq.effect(({ trigger }) => {
-        io.refresh(seq, latest).catch((error: Error) => trigger.runFailed({ seq, error, at: time.now() }));
-      });
-      return { ...next, run: { ...run, credential: latest } };
-    }
+    if (carriesOn(run.delivery, latest)) return { ...context, replace: { status: 'none' } };
     if (replace.status !== 'none') return context;
     enq.effect(({ trigger }) => trigger.booked({ at: io.book(time.now()) }));
     return { ...context, replace: { status: 'booking' } };
@@ -383,33 +383,32 @@ export function relayStore(streamId: string, io: RelayIO): RelayStore {
       ran: false
     },
     on: {
-      started: (context, _event, enq) => {
+      started: (context, event, enq) => {
         if (context.ask.status !== 'idle') return context;
-        return ask(context, enq);
+        const { seed, at } = event;
+        if (seed === undefined || !stillGood(seed, at)) return ask(context, enq);
+        return start(holding(context, seed, at), seed, enq);
       },
-      stopped: context => {
-        // The shell stops the processes (`Relay.stop`): a run starting meanwhile is aborted.
-        return { ...context, ask: { status: 'stopped' }, run: { status: 'idle' }, replace: { status: 'none' } };
-      },
+      // The shell stops the process (`Relay.stop`): a run starting meanwhile is aborted.
+      stopped: context => finished(context),
       answered: (context, event, enq) => {
         const { ask: asked, run } = context;
         if (asked.status !== 'asking' || asked.seq !== event.seq) return context;
         const { delivery, at } = event;
-        const until = Math.max(delivery.expiresAt - RENEW_BEFORE_MS, at + RETRY_MS);
-        const next: RelayContext = { ...context, latest: delivery, ask: { status: 'holding', until } };
+        const next = holding(context, delivery, at);
         if (run.status === 'idle') return start(next, delivery, enq);
         // A run still starting settles once it runs.
         return settle(next, enq);
       },
-      // A first ask failing, with nothing run yet, is the relay's end; any other is asked again later.
+      // A first ask failing, with nothing run yet, is the relay's failure; any other is asked again later.
       unanswered: (context, event, enq) => {
         const { ask: asked } = context;
         if (asked.status !== 'asking' || asked.seq !== event.seq) return context;
         const { error, at } = event;
         enq.effect(() => logger.error('Stream {streamId} cannot be relayed: {error}', { streamId, error }));
-        if (!context.ran && context.run.status === 'idle') {
+        if (context.run.status === 'idle') {
           enq.emit.failed({ error });
-          return { ...context, ask: { status: 'stopped' } };
+          return finished(context);
         }
         return { ...context, ask: { status: 'waiting', until: at + RETRY_MS } };
       },
@@ -423,79 +422,45 @@ export function relayStore(streamId: string, io: RelayIO): RelayStore {
         if (context.replace.status !== 'booking') return context;
         return { ...context, replace: { status: 'due', at: event.at } };
       },
-      // The booked time came: the latest read replaces what runs, unless nothing runs to replace.
+      // The booked time came: what runs goes, for the next relay to start with the latest read.
       replaceDue: (context, event, enq) => {
         const { replace, latest, run } = context;
         if (replace.status !== 'due' || replace.at > event.at) return context;
         if (latest === undefined || run.status !== 'running') return { ...context, replace: { status: 'none' } };
-        return start(context, latest, enq);
+        enq.effect(() => logger.info('Stream {streamId} is started again with its renewed read', { streamId }));
+        return end(context, latest, enq);
       },
       ran: (context, event, enq) => {
         const { run } = context;
         if (run.status !== 'starting' || run.seq !== event.seq) return context;
-        const { seq, delivery } = run;
-        const running: Running = {
-          status: 'running',
-          seq,
-          delivery,
-          credential: delivery,
-          checkedAt: undefined,
-          checking: false
-        };
-        return settle({ ...context, ran: true, run: running }, enq);
+        return settle({ ...context, ran: true, run: { ...run, status: 'running' } }, enq);
       },
+      // Failing to start is the relay's failure; exiting once it had run, its end: the next relay asks afresh, in case
+      // the read is what failed.
       runFailed: (context, event, enq) => {
-        const { run, ask: asked } = context;
+        const { run } = context;
         if (run.status === 'idle' || run.seq !== event.seq) return context;
-        const { error, at } = event;
+        const { error } = event;
         enq.effect(() => logger.error('Stream {streamId} cannot be relayed: {error}', { streamId, error }));
-        const next: RelayContext = { ...context, run: { status: 'idle' }, replace: { status: 'none' } };
         if (!context.ran) {
           enq.emit.failed({ error });
-          return { ...next, ask: { status: 'stopped' } };
+          return finished(context);
         }
-        // The next answer starts it again, with a read asked for afresh.
-        if (asked.status === 'asking') return next;
-        return { ...next, ask: { status: 'waiting', until: at + RETRY_MS } };
+        return end(context, undefined, enq);
       },
-      // A pull on an expired token, not being checked already and due: is its path published?
-      checkDue: (context, event, enq) => {
-        const { run, latest } = context;
-        if (run.status !== 'running' || run.checking || latest === undefined || !stale(run, latest)) return context;
-        if (Math.max(run.delivery.expiresAt, (run.checkedAt ?? 0) + CHECK_EVERY_MS) > event.at) return context;
-        const { seq } = run;
-        enq.effect(({ trigger }) => {
-          io.probe().then(
-            publishing => trigger.probed({ seq, publishing, at: time.now() }),
-            () => trigger.probed({ seq, publishing: true, at: time.now() })
-          );
-        });
-        return { ...context, run: { ...run, checking: true } };
-      },
-      // Published, or nothing newer to start with: checked again later. Dark: started again with the latest.
-      probed: (context, event, enq) => {
-        const { run, latest } = context;
-        if (run.status !== 'running' || run.seq !== event.seq) return context;
-        if (event.publishing || latest === undefined) {
-          return { ...context, run: { ...run, checking: false, checkedAt: event.at } };
-        }
-        enq.effect(() =>
-          logger.info('Stream {streamId} lost its source after its read expired: starting it again', { streamId })
-        );
-        return start(context, latest, enq);
-      },
-      // The relay read from is down: the read moves to the next that admits its token, and what runs is started
-      // again there at once, since the input is dark anyway. With no other relay it reads on, for when this one is back.
+      // The relay read from is down: the read moves to the next that admits its token, and what runs goes at once, for
+      // the next relay to start with it there, since the input is dark anyway. With no other relay it reads on, for
+      // when this one is back. One still starting settles once it runs, and goes then.
       relayLost: (context, event, enq) => {
         const { latest, run } = context;
+        if (context.ask.status === 'stopped') return context;
         if (latest?.protocol !== 'moq' || latest.url !== event.url) return context;
         const [next, ...rest] = latest.fallbacks;
         if (next === undefined) return context;
         const moved: Delivery = { ...latest, url: next, fallbacks: [...rest, latest.url] };
         enq.effect(() => logger.warn('Stream {streamId} is read from another relay: its own is down', { streamId }));
         const following: RelayContext = { ...context, latest: moved };
-        // One still starting settles once it runs, and is replaced then; with nothing running, the next answer starts.
-        return run.status === 'running' ? start(following, moved, enq) : following;
+        return run.status === 'running' ? end(following, moved, enq) : following;
       }
     }
   });
@@ -518,14 +483,16 @@ export interface RelayOptions {
   directory: string;
   /** When a restart wanted at `at` may happen, apart from every other relay's. */
   book: (at: number) => number;
+  /** Where a MoQ read hears how big the stream is drawn, to send the rendition that suits (drawn-sizes.ts). */
+  control: string;
   /** Which relays answer: a MoQ read is from one that does (relays.ts). */
   reach: RelayReach;
   time?: Time;
 }
 
 /**
- * One stream's relay into its path of the program MediaMTX: the shell around its store, running its effects with real
- * processes, and keeping its timers to what its state wants.
+ * One stream's relay into its path of the program MediaMTX: the shell around its store, running its effects with a
+ * real process, and keeping its timers to what its state wants.
  */
 export class Relay {
   readonly store: RelayStore;
@@ -535,7 +502,7 @@ export class Relay {
   private readonly pull: AttachedProcess;
   private readonly path: string;
   private readonly config: string;
-  /** Stops hearing which relays answer. */
+  /** Stops hearing which relays answer, and whether a process exited. */
   private readonly unwatch: () => void;
   /** The relays held asked, as one string, and what lets them go. */
   private heldKey = '';
@@ -558,9 +525,7 @@ export class Relay {
       time: this.time,
       ask: () => readDelivery(options.studio, options.reach, stream),
       run: (seq, delivery) => this.run(seq, delivery),
-      refresh: (seq, delivery) => this.refresh(seq, delivery),
-      book: at => options.book(at),
-      probe: () => program.publishing(path, AbortSignal.timeout(1_000))
+      book: at => options.book(at)
     });
     const wanted = () => {
       const snapshot = store.getSnapshot();
@@ -568,13 +533,36 @@ export class Relay {
     };
     const alarms = new Alarms<AlarmName>(this.time, wanted, (name, at) => {
       if (name === 'ask') store.trigger.askDue({ at });
-      else if (name === 'replace') store.trigger.replaceDue({ at });
-      else store.trigger.checkDue({ at });
+      else store.trigger.replaceDue({ at });
     });
     store.subscribe(() => alarms.sync());
     this.store = store;
-    this.unwatch = options.reach.onChange(() => this.leaveLostRelay());
+    const reach = options.reach.onChange(() => this.leaveLostRelay());
+    const exits = [this.moq, this.pull].map(process => process.status$.subscribe(status => this.exited(status)));
+    this.unwatch = () => {
+      reach();
+      for (const exit of exits) exit.unsubscribe();
+    };
     store.subscribe(() => this.holdRelays());
+  }
+
+  /** The latest read, for the stream's next relay to start with. */
+  get latest(): Delivery | undefined {
+    const snapshot = this.store.getSnapshot();
+    return snapshot.context.latest;
+  }
+
+  /**
+   * A process that exited once it had run: the relay ends, before converge's AttachedProcess starts it again behind
+   * MediaMTX's back (see the top of this file).
+   */
+  private exited(status: ProcessStatus): void {
+    if (status.state !== 'crashed') return;
+    const snapshot = this.store.getSnapshot();
+    const { run } = snapshot.context;
+    if (run.status !== 'running') return;
+    const error = new Error(`its process ${status.lastError ?? 'exited'}`);
+    this.store.trigger.runFailed({ seq: run.seq, error, at: this.time.now() });
   }
 
   /**
@@ -607,8 +595,11 @@ export class Relay {
     }
   }
 
-  /** Relay the stream: rejects if its first read can't be had, or nothing it starts publishes in time. */
-  start(): Promise<void> {
+  /**
+   * Relay the stream, starting with `seed` if it is still good: rejects if no read can be had, or nothing it starts
+   * publishes in time.
+   */
+  start(seed?: Delivery): Promise<void> {
     const done = new Promise<void>((resolve, reject) => {
       const failed = this.store.on('failed', ({ error }) => {
         failed.unsubscribe();
@@ -623,18 +614,14 @@ export class Relay {
       });
     });
     const at = this.time.now();
-    this.store.trigger.started({ at });
+    this.store.trigger.started({ at, seed });
     return done;
   }
 
+  /** Stop the process, and the path's report. Resolves once it has stopped: see `stopping` in inputs.ts. */
   async stop(): Promise<void> {
     const at = this.time.now();
     this.store.trigger.stopped({ at });
-    await this.halt();
-  }
-
-  /** Stop both processes, and the path's report. Before they have stopped: see `stop` in inputs.ts. */
-  private async halt(): Promise<void> {
     this.stopping.abort();
     this.unwatch();
     this.release();
@@ -643,14 +630,13 @@ export class Relay {
   }
 
   /**
-   * A new process for `delivery`, in place of whatever runs: that stopped first, and MediaMTX seen to have let go of
-   * its push, since a process is refused while something else publishes into its path.
+   * The process for `delivery`, once MediaMTX is seen to have let go of the push of the stream's relay before, since a
+   * process is refused while something else publishes into its path.
    */
   private async run(seq: number, delivery: Delivery): Promise<void> {
     const { program } = this.options;
     program.setInput(this.path);
     const process = delivery.protocol === 'moq' ? this.moq : this.pull;
-    await Promise.all([this.moq.stop(), this.pull.stop()]);
     await this.vacated();
     if (delivery.protocol !== 'moq') {
       const yaml = await pullYaml(program.pathUrl(this.path));
@@ -669,16 +655,9 @@ export class Relay {
     }
   }
 
-  /** Run `seq`'s process, if it is started again, starts with `delivery`: the same key, so it isn't restarted now. */
-  private async refresh(seq: number, delivery: Delivery): Promise<void> {
-    const process = delivery.protocol === 'moq' ? this.moq : this.pull;
-    await process.ensure(this.processRun(seq, delivery), this.stopping.signal);
-  }
-
   /**
-   * What run `seq` runs for `delivery`, keyed by the run, so each run is a new process. The read's URL is given in the
-   * environment, never on the command line: `moq` takes its relay as `MOQ_CONNECT`, a pull its source as MediaMTX's
-   * setting for its path (pull.ts).
+   * What run `seq` runs for `delivery`. The read's URL is given in the environment, never on the command line: `moq`
+   * takes its relay as `MOQ_CONNECT`, a pull its source as MediaMTX's setting for its path (pull.ts).
    */
   private processRun(seq: number, delivery: Delivery): Run {
     const key = String(seq);
@@ -691,7 +670,9 @@ export class Relay {
       return { key, binary: this.options.mediamtx, args: [this.config], env, redact };
     }
     const target = this.options.program.pathUrl(this.path);
-    const args = ['--broadcast', delivery.broadcast, 'export', 'rtmp', '--connect', target, '--max-age', MAX_AGE];
+    const { control } = this.options;
+    const args = ['--broadcast', delivery.broadcast, 'export', 'rtmp', '--connect', target];
+    args.push('--max-age', MAX_AGE, '--control', control);
     return { key, binary: this.options.moq, args, env: { NO_COLOR: '1', MOQ_CONNECT: delivery.url }, redact };
   }
 }

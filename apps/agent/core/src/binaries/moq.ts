@@ -7,12 +7,13 @@ import { mediamtxCommand } from '../mediamtx/command.ts';
  * at the generation our relays run, with transcoding built in, and the sizes of one camera published as one broadcast
  * (`import rtmp --camera-size`/`--size`). Released by that repository's workflow on a `v<version>` tag, as a tarball per
  * platform (a zip on Windows) with the executable at its top level, and `--version` reports the version. The agent runs
- * it for every MoQ job: publishing an exposure, and an OBS output's inputs and previews.
+ * it for every MoQ job: publishing an exposure, and an OBS output's inputs and previews, each input sending the
+ * rendition that suits the size the show draws it at (`export rtmp --control`, output/obs/drawn-sizes.ts).
  */
 export const moqBinary = defineBinary({ name: 'moq', checks: [reportsVersion()] });
 export type MoqManifest = z.output<typeof moqBinary.schema>;
 
-const VERSION = '0.14.20-ctv.1';
+const VERSION = '0.14.20-ctv.2';
 
 function release(target: string, extension: 'tar.gz' | 'zip') {
   return { url: `https://github.com/conservationtv/moq/releases/download/v${VERSION}/moq-${target}.${extension}` };
@@ -25,22 +26,22 @@ export const MOQ_MANIFEST: MoqManifest = {
   artifacts: {
     'darwin-arm64': {
       ...release('aarch64-apple-darwin', 'tar.gz'),
-      checksum: 'sha256:79aa0c7467f5b32df9e61832b4f8c23f6130becadbce778ef10962f89e9789ca',
+      checksum: 'sha256:0396270bfa4b4f9958141a8fd6229bc5d70b4d8429ec5f7d96e040decbcce5c6',
       format: 'tar'
     },
     'linux-x64': {
       ...release('x86_64-unknown-linux-gnu', 'tar.gz'),
-      checksum: 'sha256:1b7deb026cf263f6fd4dea4ca9ebe84d3bd9c86fcf2e4a0fe2f3530f37f58e0b',
+      checksum: 'sha256:8fa8b57805057087b30f09fb658d072b3e9a021a689638017518b19407bf2ab0',
       format: 'tar'
     },
     'linux-arm64': {
       ...release('aarch64-unknown-linux-gnu', 'tar.gz'),
-      checksum: 'sha256:a89c1cb02d703afe35ac375c55c51d2cb9c7ff6e99c35b6c641f9e4a89907a11',
+      checksum: 'sha256:d0cb826baad36749e6ece60250017c1eb5e733466c6fe75f7531db0482ea7973',
       format: 'tar'
     },
     'win32-x64': {
       ...release('x86_64-pc-windows-msvc', 'zip'),
-      checksum: 'sha256:4efe8248e9f3570510352866cb1c5b261701871e97e7fbadff01bec68a07f085',
+      checksum: 'sha256:0ad081db129f707a221c942450a3ca0746cc1396cf12c724d70b2fe951fce2b7',
       format: 'zip'
     }
   }

@@ -4,7 +4,7 @@ import { obsTarget } from '@strangecyan/vignette/obs';
 import { BehaviorSubject } from 'rxjs';
 import { z } from 'zod';
 import type { ObsRuntime } from '../obs/runtime.ts';
-import { ctvStreamObs } from './ctv-stream.ts';
+import { ctvStreamObs, drawnSizesOf } from './ctv-stream.ts';
 import { showStream } from './show-stream.ts';
 
 /**
@@ -61,6 +61,7 @@ export class ShowRuntime {
     const stream = showStream(spec.url, this.identity, snapshot => {
       const scene = programSceneOf(snapshot);
       this.obs.driveProgram(() => scene);
+      this.obs.inputs.draw(drawnSizesOf(snapshot, programmeOf(snapshot)));
     });
     const stop = target.follow(stream);
     const watching = target.subscribe(() => this.update({ phase: target.status.phase }));
@@ -85,6 +86,7 @@ export class ShowRuntime {
     following.stop();
     void following.target.dispose();
     this.obs.driveProgram(undefined);
+    this.obs.inputs.draw(undefined);
     this.update(STOPPED);
   }
 
@@ -98,6 +100,11 @@ export class ShowRuntime {
  * (`vignette/<show>/<scene>`, which `@strangecyan/vignette/obs` doesn't export). Undefined for a show with no scenes.
  */
 function programSceneOf(snapshot: Snapshot): string | undefined {
-  const scene = snapshot.activeScene ?? snapshot.scenes[0]?.id;
+  const scene = programmeOf(snapshot);
   return scene === undefined ? undefined : `vignette/${snapshot.id}/${scene}`;
+}
+
+/** The id of the scene a snapshot goes out on: its active scene, or its first when it names none. */
+function programmeOf(snapshot: Snapshot): string | undefined {
+  return snapshot.activeScene ?? snapshot.scenes[0]?.id;
 }
