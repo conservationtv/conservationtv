@@ -6,6 +6,7 @@ import {
   type NodeTraffic,
   PrefixSchema,
   rate,
+  staleShare,
   viewers
 } from '../src/gateway/relay-traffic/counters.ts';
 
@@ -41,11 +42,17 @@ describe("an organisation's prefix.json", () => {
       })
     );
     expect(children.get('d1')).toEqual({
-      sent: { bytes: 210, broadcasts_started: 7, broadcasts_ended: 4 },
-      received: { bytes: 100, broadcasts_started: 0, broadcasts_ended: 0 }
+      sent: { bytes: 210, frames: 0, broadcasts_started: 7, broadcasts_ended: 4, stale: { frames: 0 } },
+      received: { bytes: 100, frames: 0, broadcasts_started: 0, broadcasts_ended: 0, stale: { frames: 0 } }
     });
     // A side never moved is zero.
-    expect(children.get('d2')?.sent).toEqual({ bytes: 0, broadcasts_started: 0, broadcasts_ended: 0 });
+    expect(children.get('d2')?.sent).toEqual({
+      bytes: 0,
+      frames: 0,
+      broadcasts_started: 0,
+      broadcasts_ended: 0,
+      stale: { frames: 0 }
+    });
   });
 });
 
@@ -97,5 +104,55 @@ describe('rates between two samples', () => {
     const now = counters(['a', view({ t: { children: { d1: delivery(800, 800, 1) } } })]);
     expect(rate(now, before, 'sent', 'staging/org-b/d1/', 1)).toBe(0);
     expect(viewers(now, 'staging/org-b/d1/')).toBe(0);
+  });
+});
+
+describe('the share skipped for slow viewers', () => {
+  const counters = (...views: [string, NodeTraffic][]): Counters => new Map(views);
+  /** A delivery's egress, as one tier counts it: frames sent to viewers, and those skipped as they fell behind. */
+  const egress = (frames: number, stale?: number) => ({
+    publisher: stale === undefined ? { frames } : { frames, stale: { frames: stale, bytes: stale * 100 } }
+  });
+
+  it('is what was skipped of what the relays had for viewers, summed over the nodes at both samples', () => {
+    const before = counters(
+      ['a', view({ t: { children: { d1: egress(1_000, 10) } } })],
+      ['b', view({ t: { children: { d1: egress(500) } } })]
+    );
+    const now = counters(
+      // 90 sent and 10 skipped on a, 100 sent and none skipped on b (its `stale` left out while it is zero).
+      ['a', view({ t: { children: { d1: egress(1_090, 20) } } })],
+      ['b', view({ t: { children: { d1: egress(600) } } })],
+      // A node's first state says nothing yet.
+      ['c', view({ t: { children: { d1: egress(0, 9_999) } } })]
+    );
+    expect(staleShare(now, before, EXPOSURE)).toBeCloseTo(10 / 200);
+  });
+
+  it('is nothing at all while the relays had nothing for viewers', () => {
+    const before = counters(['a', view({ t: { children: { d1: egress(1_000, 10) } } })]);
+    expect(staleShare(before, before, EXPOSURE)).toBeUndefined();
+    expect(staleShare(counters(['a', view({ t: { children: {} } })]), before, EXPOSURE)).toBeUndefined();
+  });
+
+  it('counts a delivery new to a node from zero', () => {
+    const before = counters(['a', view({ t: { children: {} } })]);
+    const now = counters(['a', view({ t: { children: { d1: egress(30, 10) } } })]);
+    expect(staleShare(now, before, EXPOSURE)).toBe(0.25);
+  });
+
+  it('leaves out a node whose counts went back, and says nothing when it is the only one', () => {
+    const before = counters(
+      ['a', view({ t: { children: { d1: egress(5_000, 500) } } })],
+      ['b', view({ t: { children: { d1: egress(100, 0) } } })]
+    );
+    const restarted = counters(
+      ['a', view({ t: { children: { d1: egress(10, 900) } } })],
+      ['b', view({ t: { children: { d1: egress(190, 10) } } })]
+    );
+    expect(staleShare(restarted, before, EXPOSURE)).toBe(0.1);
+    // Frames went on, but the stale count went back: a fresh segment all the same.
+    const staleReset = counters(['a', view({ t: { children: { d1: egress(6_000, 3) } } })]);
+    expect(staleShare(staleReset, before, EXPOSURE)).toBeUndefined();
   });
 });

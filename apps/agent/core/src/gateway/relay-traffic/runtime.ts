@@ -3,7 +3,7 @@ import type { BehaviorSubject } from 'rxjs';
 import { z } from 'zod';
 import { type IntervalSamples, REPORT_INTERVAL_MS, Sampler, type SamplerStatus } from '../../reporting/sampler.ts';
 import { RelayCheck } from '../streams/relay-check.ts';
-import { type Counters, rate, viewers } from './counters.ts';
+import { type Counters, rate, staleShare, viewers } from './counters.ts';
 import { type Following, followStats } from './follow.ts';
 import { PolledPageSchema, RelayPages } from './pages.ts';
 
@@ -13,7 +13,8 @@ import { PolledPageSchema, RelayPages } from './pages.ts';
 // delivery beneath the root, by stats tier, which are summed. The agent follows every node's, samples every few
 // seconds how fast each exposure's delivery's counters moved, and each interval submits each exposure's summary
 // (reporting/sampler.ts): what the relays received of it, which is what actually left this agent for the internet, what
-// they sent on to its viewers, and how many watch.
+// they sent on to its viewers, how many watch, and of what they had for those viewers, the share they skipped because
+// the viewers could not take it in time (`relay.stale.share`).
 //
 // The spec says where to read the stats, each URL with its token beside it, and each exposure by the path its broadcasts
 // are beneath on the relay (gateway/configuration.ts, from the `streams` key's publishers and the exposures it
@@ -198,6 +199,8 @@ function addSamples(
   if (received !== undefined) samples.add(subject, relayMetrics.ingestBitrate, received);
   if (sent !== undefined) samples.add(subject, relayMetrics.egressBitrate, sent);
   if (sent !== undefined) samples.add(subject, relayMetrics.viewers, viewers(snapshot, path.prefix));
+  const stale = staleShare(snapshot, previous, path.prefix);
+  if (stale !== undefined) samples.add(subject, relayMetrics.staleShare, stale);
 }
 
 /** The counters as they are now: each node's view is replaced whole as states arrive, so a shallow copy holds. */

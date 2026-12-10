@@ -88,7 +88,13 @@ export const relayMetrics = {
    * only for what viewers take, so what it receives says how much is watched, not whether it works; this says whether
    * a viewer who asked would be served, whether or not anyone is.
    */
-  announced: { name: 'relay.announced', unit: 'boolean', label: 'On the relay' }
+  announced: { name: 'relay.announced', unit: 'boolean', label: 'On the relay' },
+  /**
+   * Of the frames the relay had for the exposure's viewers, the share it skipped because they could not take them in
+   * time (moq-relay 0.22's `stale` egress counters): `Δstale.frames / (Δframes + Δstale.frames)`. Only while the relay
+   * had any to send.
+   */
+  staleShare: { name: 'relay.stale.share', unit: 'share', label: 'Skipped for slow viewers' }
 } as const satisfies Record<string, MetricDefinition>;
 
 /**

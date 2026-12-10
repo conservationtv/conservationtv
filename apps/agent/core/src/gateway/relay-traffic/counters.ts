@@ -6,12 +6,15 @@ import { z } from 'zod';
 /**
  * What a node moved of a path, one way: `publisher` is what it sent (to viewers), `subscriber` what it received (from
  * publishers). Cumulative for as long as the node has been counting; the relay sends more counters, which are ignored,
- * and leaves out what has never moved, which is zero.
+ * and leaves out what has never moved, which is zero. `stale` is what it skipped rather than sent, because a
+ * subscriber had fallen behind its live join's budget: disjoint from what it sent.
  */
 const TrafficSchema = z.object({
   bytes: z.number().default(0),
+  frames: z.number().default(0),
   broadcasts_started: z.number().default(0),
-  broadcasts_ended: z.number().default(0)
+  broadcasts_ended: z.number().default(0),
+  stale: z.object({ frames: z.number().default(0) }).default({ frames: 0 })
 });
 export type Traffic = z.output<typeof TrafficSchema>;
 
@@ -40,13 +43,15 @@ export interface NodeTraffic {
 /** Each node's latest view, by the relay and node it is from. */
 export type Counters = Map<string, NodeTraffic>;
 
-const zero = (): Traffic => ({ bytes: 0, broadcasts_started: 0, broadcasts_ended: 0 });
+const zero = (): Traffic => ({ bytes: 0, frames: 0, broadcasts_started: 0, broadcasts_ended: 0, stale: { frames: 0 } });
 
 function add(into: Traffic, side: Traffic | undefined): void {
   if (side === undefined) return;
   into.bytes += side.bytes;
+  into.frames += side.frames;
   into.broadcasts_started += side.broadcasts_started;
   into.broadcasts_ended += side.broadcasts_ended;
+  into.stale.frames += side.stale.frames;
 }
 
 /** One tier's count of a child added to its sum: what the node received is the subscriber side, what it sent the publisher. */
@@ -134,4 +139,31 @@ export function viewers(snapshot: Counters, prefix: string): number {
     if (sent !== undefined) total += Math.max(0, sent.broadcasts_started - sent.broadcasts_ended);
   }
   return total;
+}
+
+/**
+ * Of the frames the delivery beneath `prefix` had for its viewers between two samples, the share the relays skipped
+ * because the viewers could not take them in time: `Δstale.frames / (Δframes + Δstale.frames)` of what they sent,
+ * summed over the nodes that had stats at both samples and whose counts did not go back. Undefined when none did, or
+ * when they had nothing to send.
+ */
+export function staleShare(snapshot: Counters, previous: Counters, prefix: string): number | undefined {
+  let sent = 0;
+  let stale = 0;
+  for (const [node, view] of snapshot) {
+    const before = previous.get(node);
+    if (before === undefined) continue;
+    // A delivery new to the node counts from zero, and one it no longer counts moved nothing, as for rates.
+    const now = trafficOf(view, prefix)?.sent;
+    if (now === undefined) continue;
+    const then = trafficOf(before, prefix)?.sent ?? zero();
+    const frames = now.frames - then.frames;
+    const skipped = now.stale.frames - then.stale.frames;
+    // A count that went back is a fresh segment, which says nothing of this sample.
+    if (frames < 0 || skipped < 0) continue;
+    sent += frames;
+    stale += skipped;
+  }
+  const offered = sent + stale;
+  return offered > 0 ? stale / offered : undefined;
 }
