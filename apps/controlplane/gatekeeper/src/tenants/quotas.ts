@@ -1,4 +1,4 @@
-import { and, countDistinct, eq, gte, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import type { Queryable as Database } from '../db/client.ts';
 import { grants, moqSessions, quotas, usage } from '../db/schema.ts';
 import type { Moment } from '../placement/load.ts';
@@ -56,30 +56,76 @@ export async function monthlyBytes(db: Database, tenant: Tenant, at: Moment): Pr
   return (reported?.bytes ?? 0) + (estimated?.bytes ?? 0);
 }
 
-/** Which session to leave out of a count: one being re-admitted, or one whose standing among older ones is asked. */
+/** The session being judged: one being admitted or re-admitted, counted as its tenant's newest. */
 export interface CountedSession {
   node: string;
   id: string;
   /** Count only sessions that connected before this, so the oldest within a lowered limit keep running. */
   connectedBefore?: Date;
   /**
-   * The session's chain of grants. The chain's other sessions are not counted: they are the same holder, on another relay
-   * (a dual-homed publisher or reader) or reconnecting to the same one while its old session drains (a relay handing off
-   * to its next generation), and the chain already holds its place in the count.
+   * The session's chain of grants. The chain's other sessions are the same holder, on another relay (a dual-homed
+   * publisher or reader) or reconnecting to the same one while its old session drains (a relay handing off to its next
+   * generation), and the chain holds one place in the count for them (`holderPlaces`).
    */
   lineage?: string;
 }
 
+/** A live session as the quota counts it: its holder (chain of grants, or itself without one) and its relay. */
+export interface HeldSession {
+  holder: string;
+  node: string;
+}
+
 /**
- * The tenant's live publishers and viewers that hold load: what its concurrent-session quota counts. A holder is one
- * chain of grants (lineage), however many sessions it runs: a dual-homed publisher on two relays, or one handing off,
- * counts once. A session without a grant counts by itself.
+ * How many dual-homed links a holder's one place covers: a primary and a standby relay. A link to a further relay is
+ * no longer a standby, and is counted (and weighed) as a session of its own.
+ */
+export const HOLDER_NODES = 2;
+
+/**
+ * How many of a holder's sessions on one relay its place covers: the live one and, while a relay hands off to its next
+ * generation, the one draining beside it. A further concurrent session on that relay counts as one of its own.
+ */
+export const HOLDER_SESSIONS_PER_NODE = 2;
+
+/**
+ * The places `sessions` hold against the concurrent-session quota, given oldest first. Each holder holds one place for
+ * its sessions on its first `HOLDER_NODES` relays, at most `HOLDER_SESSIONS_PER_NODE` on each: the real shape of a
+ * dual-homed holder mid-handoff. Every session beyond that holds a place of its own, so one credential cannot open
+ * sessions without bound while it counts once.
+ */
+export function holderPlaces(sessions: readonly HeldSession[]): number {
+  const holders = new Map<string, Map<string, number>>();
+  let places = 0;
+  for (const { holder, node } of sessions) {
+    // Oldest first: a holder's first session takes its place; one on a relay past its first two, or past two on one of
+    // those, takes another.
+    let nodes = holders.get(holder);
+    if (nodes === undefined) {
+      nodes = new Map();
+      holders.set(holder, nodes);
+      places += 1;
+    }
+    const onNode = nodes.get(node);
+    if (onNode === undefined && nodes.size >= HOLDER_NODES) {
+      places += 1;
+      continue;
+    }
+    const count = (onNode ?? 0) + 1;
+    nodes.set(node, count);
+    if (count > HOLDER_SESSIONS_PER_NODE) places += 1;
+  }
+  return places;
+}
+
+/**
+ * The tenant's live publishers and viewers that hold load: what its concurrent-session quota counts, as the places
+ * their holders hold (`holderPlaces`). With `except`, the places held beside that session, which is counted as the
+ * newest of them: under the limit, it may start or keep running.
  */
 export async function liveSessions(db: Database, tenant: Tenant, at: Moment, except?: CountedSession): Promise<number> {
-  const [row] = await db
-    .select({
-      sessions: countDistinct(sql`coalesce(${grants.lineage}, ${moqSessions.node} || '/' || ${moqSessions.id})`)
-    })
+  const rows = await db
+    .select({ node: moqSessions.node, id: moqSessions.id, lineage: grants.lineage })
     .from(moqSessions)
     .leftJoin(grants, eq(grants.id, moqSessions.grantId))
     .where(
@@ -89,11 +135,14 @@ export async function liveSessions(db: Database, tenant: Tenant, at: Moment, exc
         inArray(moqSessions.kind, [...COUNTED_KINDS]),
         ne(moqSessions.transport, 'http'),
         except === undefined ? undefined : or(ne(moqSessions.node, except.node), ne(moqSessions.id, except.id)),
-        except?.connectedBefore === undefined ? undefined : lt(moqSessions.connectedAt, except.connectedBefore),
-        except?.lineage === undefined ? undefined : or(isNull(grants.lineage), ne(grants.lineage, except.lineage))
+        except?.connectedBefore === undefined ? undefined : lt(moqSessions.connectedAt, except.connectedBefore)
       )
-    );
-  return row?.sessions ?? 0;
+    )
+    .orderBy(asc(moqSessions.connectedAt), asc(moqSessions.node), asc(moqSessions.id));
+  const sessions: HeldSession[] = rows.map(row => ({ holder: row.lineage ?? `${row.node}/${row.id}`, node: row.node }));
+  if (except === undefined) return holderPlaces(sessions);
+  sessions.push({ holder: except.lineage ?? `${except.node}/${except.id}`, node: except.node });
+  return holderPlaces(sessions) - 1;
 }
 
 /** Which quota a tenant is over, if any. */

@@ -486,6 +486,18 @@ describe('credentials attached in band', () => {
     expect((await admission({ ...session.request, event: 'revalidate', auth: 'a1' })).status).toBe(200);
   });
 
+  it("checks an attached credential against quotas as its session's kind, at its attach and revalidations", async () => {
+    const session = await connected();
+    // A monitor session, admitted over the monthly-bytes quota, renewed with a grant from before the ledger had kinds.
+    await database.database.update(moqSessions).set({ kind: 'monitor' }).where(eq(moqSessions.id, session.id));
+    await database.database.update(grants).set({ moqKind: null }).where(eq(grants.id, session.renewal.grant_id));
+    await database.database.execute(
+      sql`insert into quotas (namespace, organisation, max_monthly_bytes, updated_at, updated_by) values ('test', 'app-a', 0, now(), 'test')`
+    );
+    expect((await admission({ ...session.request, event: 'attach', auth: 'a1' })).status).toBe(200);
+    expect((await admission({ ...session.request, event: 'revalidate', auth: 'a1' })).status).toBe(200);
+  });
+
   it('closes the credentials of sessions swept as lost', async () => {
     const session = await connected();
     expect((await admission({ ...session.request, event: 'attach', auth: 'a1' })).status).toBe(200);

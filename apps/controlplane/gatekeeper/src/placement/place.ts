@@ -92,17 +92,14 @@ export function distanceKm(from: Location, to: Location): number {
  */
 export async function relayStandings(db: Database, at: Moment, excludeGrant?: string): Promise<RelayStanding[]> {
   const { MOQ_RELAYS, MOQ_BUDGET } = useEnvironment().variables;
-  const [loads, silent, machines, isolated, draining] = await Promise.all([
+  const nodes = MOQ_RELAYS.map(relay => relay.node);
+  const [loads, silent, machines, draining] = await Promise.all([
     relayLoads(db, at, excludeGrant),
     silentNodes(db, at),
     machineStandings(db, new Date(at.now.getTime() - MEASURED_FRESH_MS)),
-    isolatedNodes(
-      db,
-      at,
-      MOQ_RELAYS.map(relay => relay.node)
-    ),
     drainingNodes(db)
   ]);
+  const isolated = await isolatedNodes(db, at, nodes, silent);
   return MOQ_RELAYS.map(relay => ({
     relay,
     load: loads.get(relay.node) ?? 0,
@@ -119,13 +116,20 @@ export async function relayStandings(db: Database, at: Moment, excludeGrant?: st
 const down = (standing: RelayStanding) => standing.silent || standing.isolated;
 
 /**
+ * How far down a relay is, for choosing among relays that are: one that answers (0), one that answers but is cut off from
+ * the mesh (1), which still serves whoever is placed on it, ahead of a silent one (2), which may serve no one.
+ */
+const downness = (standing: RelayStanding) => (standing.silent ? 2 : standing.isolated ? 1 : 0);
+
+/**
  * Choose the relay for a credential:
  *
  * 0. A renewal stays on the relay its holder's live session at the root is on (`request.held`), whatever its load (the
  *    session is already counted there), unless that relay is no longer configured, is down or is being drained.
  * 1. Relays being drained are passed over (unless every relay is). So are silent relays, and relays cut off from the
- *    rest of the mesh, whose broadcasts reach no other relay (unless every other relay is one of those: then gatekeeper
- *    cannot tell, and places anyway).
+ *    rest of the mesh, whose broadcasts reach no other relay (unless every other relay is one of those: then a relay that
+ *    still answers, though cut off, is placed on ahead of a silent one, and with every relay silent gatekeeper cannot
+ *    tell, and places anyway).
  *
  * A relay is within a limit, soft or hard, while this credential keeps its traffic within that budget and its machine's
  * CPU and memory are within theirs (`limitedBy`).
@@ -138,13 +142,15 @@ const down = (standing: RelayStanding) => standing.silent || standing.isolated;
  * 5. Otherwise, `relay_busy`, with a retry: existing streams keep their headroom rather than everything degrading.
  *
  * And the relays to try if that one cannot be reached, which every one of them admits the credential to: the rest,
- * those not drained first, then those not silent or cut off, nearest first. Nothing is reserved on them: a session counts where it connects.
+ * those not drained first, then those that answer and are joined to the mesh, then those cut off, then the silent,
+ * nearest first. Nothing is reserved on them: a session counts where it connects.
  */
 export function chooseRelay(standings: RelayStanding[], request: PlacementRequest, publishers: Set<string>): Placement {
   const undrained = standings.filter(standing => standing.drainingSince === null);
   const candidates = undrained.length > 0 ? undrained : standings;
   const healthy = candidates.filter(standing => !down(standing));
-  const pool = healthy.length > 0 ? healthy : candidates;
+  const answering = candidates.filter(standing => !standing.silent);
+  const pool = healthy.length > 0 ? healthy : answering.length > 0 ? answering : candidates;
   const fraction = (standing: RelayStanding) => (standing.load + request.weightKbps) / standing.relay.capacity_kbps;
   const byLoad = (a: RelayStanding, b: RelayStanding) => fraction(a) - fraction(b);
   const nearest = (a: RelayStanding, b: RelayStanding) =>
@@ -172,9 +178,7 @@ export function chooseRelay(standings: RelayStanding[], request: PlacementReques
   }
   const rest = standings.filter(standing => standing !== chosen);
   const drained = (standing: RelayStanding) => Number(standing.drainingSince !== null);
-  const fallbacks = rest.toSorted(
-    (a, b) => drained(a) - drained(b) || Number(down(a)) - Number(down(b)) || nearest(a, b)
-  );
+  const fallbacks = rest.toSorted((a, b) => drained(a) - drained(b) || downness(a) - downness(b) || nearest(a, b));
   return { relay: chosen.relay, fallbacks: fallbacks.map(standing => standing.relay), held: chosen === held };
 }
 

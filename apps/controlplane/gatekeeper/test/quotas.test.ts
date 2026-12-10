@@ -186,6 +186,69 @@ describe('quotas', () => {
     expect(weights.get(other!.id)).toBe(4000);
   });
 
+  it("covers at most one draining session beside a holder's live one on a relay", async () => {
+    await setQuota('org-a', { max_sessions: 1, max_monthly_bytes: null });
+    const { session: first } = await credential('org-a/camera');
+    const draining = { ...first!, node: 'local' };
+    expect(await relays.connect(draining)).toBe(200);
+    // A relay handing off: the same node, a new session id, the same grant.
+    const handoff = { ...draining, id: sessionId() };
+    expect(await relays.connect(handoff)).toBe(200);
+    // A third concurrent session of the chain on that relay is no handoff: it counts apart, over the limit.
+    const third = { ...draining, id: sessionId() };
+    expect(await relays.connect(third)).toBe(403);
+    expect((await quotas())[0].used.sessions).toBe(1);
+    // Both covered sessions keep running at their revalidation.
+    for (const session of [draining, handoff]) expect(await relays.revalidate(session)).toBe(200);
+  });
+
+  it("covers a holder's links to two relays, but counts and weighs a link to a third apart", async () => {
+    const mesh = [
+      { node: 'local', url: 'https://local.example/', latitude: 0, longitude: 0, capacity_kbps: 100_000 },
+      { node: 'elsewhere', url: 'https://elsewhere.example/', latitude: 0, longitude: 1, capacity_kbps: 100_000 },
+      // Too small to carry a publisher within its hard budget, but enough for a standby, which weighs nothing.
+      { node: 'small', url: 'https://small.example/', latitude: 0, longitude: 2, capacity_kbps: 1_000 }
+    ];
+    await worker.restart({ MOQ_RELAYS: JSON.stringify(mesh) });
+    await setQuota('org-a', { max_sessions: 1, max_monthly_bytes: null });
+    const { session } = await credential('org-a/camera');
+    const primary = { ...session!, node: 'local' };
+    expect(await relays.connect(primary)).toBe(200);
+    const standby = { ...primary, node: 'small', id: sessionId() };
+    expect(await relays.connect(standby)).toBe(200);
+    expect((await quotas())[0].used.sessions).toBe(1);
+    // A third relay is no standby: it counts against the quota apart, and is refused at the limit.
+    const third = { ...primary, node: 'elsewhere', id: sessionId() };
+    expect(await relays.connect(third)).toBe(403);
+
+    // Without a session limit it is admitted, at full weight.
+    await setQuota('org-a', { max_sessions: null, max_monthly_bytes: null });
+    expect(await relays.connect(third)).toBe(200);
+    const weights = new Map(
+      (
+        await database.database.select({ id: moqSessions.id, weightKbps: moqSessions.weightKbps }).from(moqSessions)
+      ).map(row => [row.id, row.weightKbps])
+    );
+    expect(weights.get(standby.id)).toBe(0);
+    expect(weights.get(third.id)).toBe(4000);
+    expect((await quotas())[0].used.sessions).toBe(2);
+  });
+
+  it("checks a holder's link to a third relay against that relay's hard budget", async () => {
+    const mesh = [
+      { node: 'local', url: 'https://local.example/', latitude: 0, longitude: 0, capacity_kbps: 100_000 },
+      { node: 'elsewhere', url: 'https://elsewhere.example/', latitude: 0, longitude: 1, capacity_kbps: 100_000 },
+      { node: 'small', url: 'https://small.example/', latitude: 0, longitude: 2, capacity_kbps: 1_000 }
+    ];
+    await worker.restart({ MOQ_RELAYS: JSON.stringify(mesh) });
+    const { session } = await credential('org-a/camera');
+    const primary = { ...session!, node: 'local' };
+    expect(await relays.connect(primary)).toBe(200);
+    expect(await relays.connect({ ...primary, node: 'elsewhere', id: sessionId() })).toBe(200);
+    // On a third relay it weighs 4000, over the small relay's hard budget.
+    expect(await relays.connect({ ...primary, node: 'small', id: sessionId() })).toBe(403);
+  });
+
   it('closes the newest sessions over a lowered limit at their revalidation', async () => {
     const sessions: Session[] = [];
     for (const path of ['org-a/one', 'org-a/two', 'org-a/three']) {

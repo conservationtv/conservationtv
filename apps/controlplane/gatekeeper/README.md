@@ -167,7 +167,10 @@ its bytes in a calendar month (UTC): what ended sessions reported, plus what liv
 (their weight over the time since they connected), since bytes come only at the end. Gatekeeper enforces them at
 exchange (version 2), at connect, and every revalidation: a session over a lowered session limit is closed, newest
 first, and once a month's bytes are over, only monitors and stats readers are admitted. The relay can only close a
-live session, not narrow it: a narrower grant ends it.
+live session, not narrow it: a narrower grant ends it. A chain of grants holds one place for the shape of a dual-homed
+holder mid-handoff: its links to two relays (the second, its standby, weighed at nothing), and on each at most one
+session draining beside its live one. A link to a third relay, or a third concurrent session on one, counts (and
+weighs) as a session of its own.
 
 `sessions.list`, `usage.get`, `quotas.get` and `quotas.set` give a consumer these records for its own namespace; the
 `admin.*` operations give them for any. Usage suits billing totals rather than live meters, which are the relays'
@@ -264,7 +267,9 @@ The scheduled run reads each relay's internal `GET /nodes` (the links it dials a
 the machine's Cloudflare Tunnel as the `VPC_MOQ_<n>` binding (`127.0.0.1:9101`), and records each link's
 `connected`, `last_connected_at` and `observed_at` in `relay_links`. In a cluster of more than one, a relay whose
 links (those it dials and those dialed to it) were all observed in the last few minutes and none connected is
-`isolated`: placement passes over it as if silent, though it still admits sessions. `admin.relays.list` lists each
+`isolated`: placement passes over it as if silent, though it still admits sessions. A link to a silent relay is left
+out, so a relay that survives its only peer is not isolated; and when every relay is down, one that still answers,
+though cut off, is placed on (and fallen back to) ahead of a silent one. `admin.relays.list` lists each
 relay's links and whether it is isolated or draining.
 
 Deploy gatekeeper with the secret `MOQ_RELAY_TOKEN` (the relay key) before starting relays. It rotates by replacing

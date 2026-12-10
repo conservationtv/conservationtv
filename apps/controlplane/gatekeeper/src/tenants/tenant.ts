@@ -14,8 +14,11 @@ export function tenantOf(root: string): Tenant | undefined {
   return { namespace, organisation };
 }
 
-/** A segment of a relay stats tier: narrower than a path segment, which may also hold `~`. */
-const TIER_SEGMENT = /^[A-Za-z0-9._-]+$/u;
+/**
+ * A segment of a relay stats tier: narrower than a path segment, which may also hold `~`, and never starting with `.`,
+ * so a relay's own `.stats/<namespace>` broadcasts (a legacy token's root during a cutover) never read as a tenant.
+ */
+const TIER_SEGMENT = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/u;
 
 /**
  * The stats tier a tenant's sessions are counted under on the relays, `<namespace>/<organisation>`: what the relays'

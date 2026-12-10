@@ -14,7 +14,7 @@ import { moment } from '../placement/load.ts';
 import { measuredKbps } from '../placement/measured.ts';
 import { limitedBy, relayStandings } from '../placement/place.ts';
 import { holdsLoad, weightOf, type SessionKind } from '../placement/weights.ts';
-import { quotaBreach } from '../tenants/quotas.ts';
+import { HOLDER_NODES, quotaBreach } from '../tenants/quotas.ts';
 import { tenantOf, tierOf } from '../tenants/tenant.ts';
 import { base64url, decodeProtectedHeader, errors, jwtVerify, type JWTPayload } from 'jose';
 import { z } from 'zod';
@@ -331,11 +331,12 @@ async function expectedKbps(
 }
 
 /**
- * Whether a connecting session is its holder's second link: its chain of grants (`lineage`) already has a live session
- * on another relay, and none on this one. A dual-homed publisher or reader carries media over one link at a time, so
- * the standby is weighed at nothing rather than reserving its broadcast twice; whichever link carries the media shows
- * up in its relay's measured load within a couple of samples. A session of the chain on this relay makes the new one a
- * handoff to the relay's next generation, which replaces that session and is weighed as any other.
+ * Whether a connecting session is its holder's standby link: its chain of grants (`lineage`) already has live sessions
+ * on exactly one other relay, and none on this one. A dual-homed publisher or reader carries media over one link at a
+ * time, so the standby is weighed at nothing rather than reserving its broadcast twice; whichever link carries the
+ * media shows up in its relay's measured load within a couple of samples. A session of the chain on this relay makes
+ * the new one a handoff to the relay's next generation, which replaces that session and is weighed as any other; so is
+ * a link to a third relay (beyond `HOLDER_NODES`), which is no standby and also counts against the quota apart.
  */
 async function standsBy(db: Database, node: string, lineage: string): Promise<boolean> {
   const at = moment();
@@ -344,7 +345,8 @@ async function standsBy(db: Database, node: string, lineage: string): Promise<bo
     .from(moqSessions)
     .innerJoin(grants, eq(grants.id, moqSessions.grantId))
     .where(and(eq(grants.lineage, lineage), isNull(moqSessions.endedAt), gte(moqSessions.lastSeenAt, at.freshSince)));
-  return live.length > 0 && live.every(session => session.node !== node);
+  const nodes = live.map(session => session.node);
+  return nodes.length > 0 && nodes.length < HOLDER_NODES && !nodes.includes(node);
 }
 
 /**
@@ -441,6 +443,10 @@ async function consumerDecision(request: MoqAuthRequest, claims: MoqTokenClaims)
   }
 }
 
+/** What a grant's sessions are: grants from before the ledger carry no kind, and are weighed by what they may do. */
+const grantKind = (grant: StandingGrant, claims: MoqTokenClaims): SessionKind =>
+  grant.moqKind ?? (claims.publish.length > 0 ? 'publisher' : 'viewer');
+
 /**
  * A consumer session's grant, counted in its tenant's stats tier and labelled with its credential's root (one
  * delivery), so the relays keep each tenant's traffic, and each delivery's presence, apart. A tenant's tier never
@@ -454,10 +460,9 @@ async function consumerGrant(
 ): Promise<Decision> {
   const grant = await standingGrant(claims);
   const permissions = scopedPermissions(claims, request.path);
-  const attaching = request.event === 'attach';
-  const joined = attaching ? await joinedSession(request, claims, grant) : undefined;
-  // Grants from before the ledger carry no kind: they are weighed by what they may do.
-  const kind: SessionKind = joined?.kind ?? grant.moqKind ?? (claims.publish.length > 0 ? 'publisher' : 'viewer');
+  // A credential attached in band, at its attach and every revalidation of it, is judged as the session it joins.
+  const joined = attachedAuth(request) === undefined ? undefined : await joinedSession(request, claims, grant);
+  const kind: SessionKind = joined?.kind ?? grantKind(grant, claims);
   const weightKbps = holdsLoad(request.transport)
     ? await expectedKbps(request, kind, grant.moqWeightKbps, grant.lineage)
     : 0;
@@ -468,7 +473,7 @@ async function consumerGrant(
     kind,
     weightKbps: joined?.weightKbps ?? weightKbps
   };
-  await assertAdmissible(request, admitted, grant.lineage);
+  await assertAdmissible(request, admitted, joined?.lineage ?? grant.lineage);
   return {
     grant: {
       ...permissions,

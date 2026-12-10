@@ -360,6 +360,39 @@ describe('placement', () => {
     expect(await nodeFor('org-a/next', { publish: true, location: LONDON })).toBe('ldn');
   });
 
+  it('keeps a relay that survives its only peer in placement, ahead of the silent peer', async () => {
+    await worker.restart({ ...BINDINGS, MOQ_RELAYS: JSON.stringify(RELAYS.slice(0, 2)) });
+    const at = new Date();
+    await database.database
+      .insert(relayNodes)
+      .values({ node: 'ams', firstSeenAt: at, lastSeenAt: at, unreadSince: at });
+    // London's one link is to Amsterdam, which is down: that says nothing of London.
+    await database.database
+      .insert(relayLinks)
+      .values({ dialer: 'ldn', peer: 'ams', token: 't', tokenExpiresAt: at, connected: false, observedAt: at });
+    expect((await stateOf('ldn')).state).toBe('ok');
+    expect((await stateOf('ams')).state).toBe('silent');
+    const { body } = await place('org-a/camera', { publish: true, location: AMSTERDAM });
+    expect(body.credentials!.moq!.node).toBe('ldn');
+    expect(body.credentials!.moq!.fallbacks?.map(fallback => fallback.node)).toEqual(['ams']);
+  });
+
+  it('places on a relay cut off from the mesh ahead of a silent one, and falls back to it first', async () => {
+    const at = new Date();
+    await database.database
+      .insert(relayNodes)
+      .values({ node: 'ams', firstSeenAt: at, lastSeenAt: at, unreadSince: at });
+    // London and New York's link is down, and Amsterdam is silent: both are cut off, but both still answer.
+    await database.database
+      .insert(relayLinks)
+      .values({ dialer: 'ldn', peer: 'nyc', token: 't', tokenExpiresAt: at, connected: false, observedAt: at });
+    expect((await stateOf('ldn')).state).toBe('isolated');
+    expect((await stateOf('nyc')).state).toBe('isolated');
+    const { body } = await place('org-a/camera', { publish: true, location: AMSTERDAM });
+    expect(body.credentials!.moq!.node).toBe('ldn');
+    expect(body.credentials!.moq!.fallbacks?.map(fallback => fallback.node)).toEqual(['nyc', 'ams']);
+  });
+
   it('refuses a session that would take its relay over its hard budget, wherever it was placed', async () => {
     await publish('org-a/one', LONDON, 'ldn');
     await publish('org-a/two', LONDON, 'ams');

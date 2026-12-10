@@ -186,9 +186,16 @@ export async function drainingNodes(db: Database): Promise<Map<string, Date>> {
  * Relay nodes cut off from the rest of the mesh: in a cluster of more than one, those whose links were all lately
  * observed (src/relays/links.ts) and none of them connected. A link is one relay's dial of another, read from the
  * dialer's `/nodes`, and counts for both its ends: the relay last in name order dials nobody, so it is judged by the
- * links dialed to it. A relay with no fresh observation is not judged at all.
+ * links dialed to it. A link to a `silent` relay says nothing of the other end (the dead peer is the one cut off), so it
+ * is left out: in a cluster of two, the relay that survives its peer is not isolated. A relay with no fresh observation
+ * of a link to a live peer is not judged at all.
  */
-export async function isolatedNodes(db: Database, at: Moment, nodes: readonly string[]): Promise<Set<string>> {
+export async function isolatedNodes(
+  db: Database,
+  at: Moment,
+  nodes: readonly string[],
+  silent: ReadonlySet<string> = new Set()
+): Promise<Set<string>> {
   if (nodes.length <= 1) return new Set();
   const links = await db
     .select({ dialer: relayLinks.dialer, peer: relayLinks.peer, connected: relayLinks.connected })
@@ -198,7 +205,9 @@ export async function isolatedNodes(db: Database, at: Moment, nodes: readonly st
     );
   const isolated = new Set<string>();
   for (const node of nodes) {
-    const own = links.filter(link => link.dialer === node || link.peer === node);
+    const own = links.filter(
+      link => (link.dialer === node && !silent.has(link.peer)) || (link.peer === node && !silent.has(link.dialer))
+    );
     if (own.length > 0 && own.every(link => link.connected !== true)) isolated.add(node);
   }
   return isolated;
