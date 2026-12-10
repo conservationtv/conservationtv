@@ -7,7 +7,9 @@ import { getLogger } from '@logtape/logtape';
 // answers (`GET /health` on the relay's HTTP listener, which shares its address with QUIC), every `PROBE_EVERY_MS`, and
 // takes one that has not answered `DOWN_AFTER` times running to be down: what dials it is then given the next that
 // answers, and stays there until the connection is asked for again, rather than going back the moment the first
-// recovers, which would be a second gap. Whoever dials is told when a relay goes down or comes back (`onChange`).
+// recovers, which would be a second gap. Whoever dials is told when a relay goes down or comes back (`onChange`). A moq
+// CLI the agent runs holds two relays at once instead (`ranked`, gateway/streams/peers.ts), and is told the pair again
+// whenever one goes down or comes back, so it moves without restarting; `choose` is for what dials one URL.
 
 const logger = getLogger(['agent', 'relays']);
 
@@ -88,6 +90,17 @@ export class RelayReach {
     if (next === undefined) return current;
     this.moved.set(connection, next);
     return next;
+  }
+
+  /**
+   * The relays `connection` may dial, those that answer first, each in the order the connection names them: what a
+   * dual-homed moq CLI holds the first two of (gateway/streams/peers.ts). Each is asked from now on, as by `choose`, but
+   * nothing is kept: the order follows the relays as they go down and come back.
+   */
+  ranked(connection: Relayed): string[] {
+    const candidates = [connection.relay, ...(connection.fallbacks ?? [])];
+    for (const relay of candidates) this.want(relay);
+    return [...candidates.filter(relay => !this.down(relay)), ...candidates.filter(relay => this.down(relay))];
   }
 
   /**

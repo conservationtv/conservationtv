@@ -12,6 +12,7 @@ import { choosePorts, type PortUse, type PortWanted } from '../../machine/ports.
 import { common, renderYaml } from '../../mediamtx/config.ts';
 import { PortSchema } from '../../gateway/streams/ports.ts';
 import { Redactor } from '../../gateway/streams/redact.ts';
+import { peerEntries } from '../../gateway/streams/peers.ts';
 import { MoqSockets, type MoqStatus, type SocketUse } from '../../gateway/streams/sockets.ts';
 import type { RelayReach } from '../../relays.ts';
 import { listening } from './loopback.ts';
@@ -98,11 +99,15 @@ export interface ProgramForward {
   key: string;
 }
 
-/** A preview published by MoQ: to `connect`, the relay URL, admitted by `token`, as `broadcast`. */
+/**
+ * A preview published by MoQ: to `connect`, the relay URL, admitted by `token`, as `broadcast`; and to `standby`, the
+ * same at a second relay, held at once beside it (gateway/streams/peers.ts).
+ */
 const MoqPreviewPublishSchema = z.object({
   protocol: z.literal('moq'),
   connect: z.string(),
   token: z.string().optional(),
+  standby: z.string().optional(),
   broadcast: z.string()
 });
 export type MoqPreviewPublish = z.output<typeof MoqPreviewPublishSchema>;
@@ -459,16 +464,15 @@ export class ProgramMediamtx {
   }
 
   /**
-   * Each MoQ preview's sockets hosted, and no other's: its relays socket sending where it publishes now, with the token
-   * that admits it there, and its status socket heard. A relay refusing its token as expired has its credential asked
+   * Each MoQ preview's sockets hosted, and no other's: its relays socket sending where it publishes now and its standby,
+   * with the token that admits it there (a renewal, or a relay moved to, restarts nothing), and its status socket heard. A relay refusing its token as expired has its credential asked
    * for again at once (`RelayReach.expired`, by the preview).
    */
   private async hostSockets(): Promise<void> {
     const kept: [SocketUse, string][] = [];
     for (const { previewId, publish } of this.previews) {
       if (publish.protocol !== 'moq') continue;
-      const { connect: url, token = '' } = publish;
-      this.sockets.relays(previewId).set([{ url, cost: 1, token, upstream: true }]);
+      this.sockets.relays(previewId).set(peerEntries(publish));
       this.sockets.status(previewId, status => this.previewStatus(previewId, status));
       kept.push(['relays', previewId], ['status', previewId]);
     }

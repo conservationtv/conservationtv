@@ -42,6 +42,11 @@ export const MoqPublisherSchema = z
     connect: z.url(),
     /** What admits it there, presented at connect and in band on renewal; absent where `connect` carries it. */
     token: z.string().optional(),
+    /**
+     * The same exposure's URL at a second relay that admits `token`, held at once as its standby (peers.ts): where it
+     * publishes from the moment the first goes. None for a relay held alone.
+     */
+    standby: z.url().optional(),
     /** The broadcast under it, which readers watch. */
     broadcast: z.string().min(1),
     /**

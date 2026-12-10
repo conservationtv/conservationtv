@@ -7,7 +7,8 @@ import { type Client, HttpError, OperationVersionUnavailableError } from '@conse
 import { getLogger } from '@logtape/logtape';
 import { createStore, type EnqueueObject, type ExtractEvents, type Store } from '@xstate/store';
 import { MOQ_WIRE_ARGS, moqSocketsEnv } from '../../binaries/moq.ts';
-import type { MoqSockets, MoqStatus, RelayEntry } from '../../gateway/streams/sockets.ts';
+import { type PeerReach, readerPeers, relayAt } from '../../gateway/streams/peers.ts';
+import type { MoqSockets, MoqStatus, PushSocket, RelayEntry } from '../../gateway/streams/sockets.ts';
 import type { RelayReach } from '../../relays.ts';
 import { expiryOf, relayDial, withToken } from '../../studio.ts';
 import { Alarms, realTime, type Time } from '../../time.ts';
@@ -22,8 +23,9 @@ import { PULL_SOURCE_VARIABLE, pullYaml } from './pull.ts';
 // of preference; the relay plays what it answers into the same path, so OBS's input never changes, even when the
 // delivery does:
 //
-//   moq          `moq export rtmp`, pushing the broadcast into the path (MoQ: conservation.tv), holding the relay the
-//                agent sends on the stream's relays socket, with its token (gateway/streams/sockets.ts).
+//   moq          `moq export rtmp`, pushing the broadcast into the path (MoQ: conservation.tv), holding the two relays
+//                the agent sends on the stream's relays socket, with its token (gateway/streams/sockets.ts): the one
+//                it reads from, and a standby that resumes the read the moment that one goes (peers.ts).
 //   rtsps rtmps  a MediaMTX of the relay's own pulling the URL, forwarding it into the path (pull.ts): a MediaMTX
 //   rtsp  rtmp   gateway, on the agent's network or the internet. Secure first; a gateway without TLS has no
 //                secure servers, which the API cannot tell before choosing, so `gateway_unavailable` asks again
@@ -45,13 +47,15 @@ import { PULL_SOURCE_VARIABLE, pullYaml } from './pull.ts';
 // Every read is renewed `RENEW_BEFORE_MS` before it expires, or at once when the relay refuses it as expired (the
 // process says so on its status socket), and what the relay does with the new one depends on what it reads by:
 //
-//   - MoQ from the same relay, exposure and broadcast reads on: the new token is sent on the process's relays socket,
-//     and `moq` presents it in band on its live session (moq-lite-07 AUTH), so nothing on air notices the renewal.
+//   - MoQ of the same exposure and broadcast, with its token beside the URL, reads on, from the same relay or another:
+//     the relays are sent on the process's relays socket, and `moq` presents a new token in band on its live session
+//     (moq-lite-07 AUTH), or moves to a relay it is sent, so nothing on air notices the renewal or the move. A relay
+//     going down, or coming back, sends the pair again, the read moved off one that is down.
 //   - A pull of the same URL reads on: a gateway checks a token only as a reader connects, so the pull reads on past
 //     its token's expiry. The one thing an old token can't do is reconnect, and a pull whose source drops ends its
 //     launcher: the next starts with the latest read.
-//   - Another delivery (another exposure, protocol or URL, as a relay that reads its token from the URL's path gives
-//     with every renewal): the relay ends at once, to be started again with the new read. That is a gap on air.
+//   - Another delivery (another exposure, protocol or URL, or a MoQ relay that reads its token from the URL's path,
+//     which gives another URL with every renewal and is held alone): the relay ends at once, to be started again with the new read. That is a gap on air.
 //     Starting the new one before stopping the old would not narrow it: MediaMTX ends every reader of a path when its
 //     publisher is replaced, and `moq` was publishing into MediaMTX about 0.1 s after it started, checked by hand
 //     against a local relay.
@@ -67,7 +71,8 @@ import { PULL_SOURCE_VARIABLE, pullYaml } from './pull.ts';
 //
 //   run      idle ─ the first read ─▶ starting(seq) ─ ran ─▶ running(seq)
 //
-//   ended    once running, an answer it can't carry on with ends it; one it can is sent on its relays socket
+//   ended    once running, an answer it can't carry on with ends it; one it can is sent on its relays socket, as is a
+//            read moved off a relay that is down
 //
 //   ended, or stopped, from any: ask stopped; the shell stops the process
 //
@@ -143,14 +148,19 @@ function withoutToken(url: string): string {
 }
 
 /**
- * Whether a process reading `running` reads on as well with `latest` as what it would be started with: MoQ from the
- * same relay URL, exposure and broadcast, whose new token is sent on its relays socket and presented in band; or a pull
- * of the same URL from the same exposure by the same protocol, whose token was only checked as it connected.
+ * Whether a process reading `running` reads on as well with `latest` as what it would be started with: MoQ of the same
+ * exposure and broadcast, whose relays and token are sent on its relays socket, the token presented in band and a
+ * relay moved to dialed beside the one it reads from; or a pull of the same URL from the same exposure by the same
+ * protocol, whose token was only checked as it connected. A MoQ read whose token is in its URL (none beside it) reads
+ * on only from the same URL: it is held alone, and another URL is another credential.
  */
 export function carriesOn(running: Delivery, latest: Delivery): boolean {
   if (running.exposureId !== latest.exposureId) return false;
   if (running.protocol === 'moq') {
-    return latest.protocol === 'moq' && running.url === latest.url && running.broadcast === latest.broadcast;
+    // Another protocol or broadcast is another process; a token beside the URL lets the relays change under it.
+    if (latest.protocol !== 'moq' || running.broadcast !== latest.broadcast) return false;
+    const apart = running.token !== undefined && latest.token !== undefined;
+    return apart || running.url === latest.url;
   }
   return running.protocol === latest.protocol && withoutToken(running.url) === withoutToken(latest.url);
 }
@@ -426,22 +436,56 @@ export function relayStore(streamId: string, io: RelayIO): RelayStore {
         }
         return end(context, undefined, enq);
       },
-      // The relay read from is down: the read moves to the next that admits its token, and what runs goes at once, for
-      // the next relay to start with it there, since the input is dark anyway. With no other relay it reads on, for
-      // when this one is back. One still starting settles once it runs, and goes then.
+      // The relay read from is down: the read moves to the next that admits its token. What runs reads on from there
+      // (its standby already holds it, and the pair is sent again); one held alone, its token in its URL, goes at
+      // once, for the next relay to start with it there, since the input is dark anyway. With no other relay it reads
+      // on, for when this one is back. One still starting settles once it runs.
       relayLost: (context, event, enq) => {
-        const { latest, run } = context;
+        const { latest } = context;
         if (context.ask.status === 'stopped') return context;
         if (latest?.protocol !== 'moq' || latest.url !== event.url) return context;
         const [next, ...rest] = latest.fallbacks;
         if (next === undefined) return context;
         const moved: Delivery = { ...latest, url: next, fallbacks: [...rest, latest.url] };
         enq.effect(() => logger.warn('Stream {streamId} is read from another relay: its own is down', { streamId }));
-        const following: RelayContext = { ...context, latest: moved };
-        return run.status === 'running' ? end(following, moved, enq) : following;
+        return settle({ ...context, latest: moved }, enq);
       }
     }
   });
+}
+
+/**
+ * The relays a running `moq` holds: the latest read's pair (`readerPeers`), with its token, while the process carries on
+ * with it (a renewal, a relay moved to); the pair of the read it was started with otherwise, until it goes. None while
+ * nothing reads by MoQ.
+ */
+export function heldRelays(context: RelayContext, reach: PeerReach): RelayEntry[] | undefined {
+  const { run, latest } = context;
+  if (run.status === 'idle' || run.delivery.protocol !== 'moq') return undefined;
+  const read = latest !== undefined && carriesOn(run.delivery, latest) ? latest : run.delivery;
+  return read.protocol === 'moq' ? readerPeers(read, reach) : undefined;
+}
+
+/**
+ * Keeps `socket` sending the relays the relay's running `moq` holds (`heldRelays`): as its read is renewed or moved, and
+ * as relays go down or come back, so its standby is one that answers. The socket sends only a change. Until the
+ * returned function is called.
+ */
+export function followRelays(
+  store: RelayStore,
+  reach: PeerReach & Pick<RelayReach, 'onChange'>,
+  socket: Pick<PushSocket<RelayEntry[]>, 'set'>
+): () => void {
+  const send = () => {
+    const held = heldRelays(store.getSnapshot().context, reach);
+    if (held !== undefined) socket.set(held);
+  };
+  const subscription = store.subscribe(send);
+  const forget = reach.onChange(send);
+  return () => {
+    subscription.unsubscribe();
+    forget();
+  };
 }
 
 /** A stream, as its read is asked for. */
@@ -512,11 +556,12 @@ export class Relay {
     store.subscribe(() => alarms.sync());
     this.store = store;
     options.sockets.status(stream.streamId, status => this.heard(status));
-    store.subscribe(() => this.sendRelays());
     const reach = options.reach.onChange(() => this.leaveLostRelay());
+    const following = followRelays(store, options.reach, options.sockets.relays(stream.streamId));
     const exits = [this.moq, this.pull].map(process => process.status$.subscribe(status => this.exited(status)));
     this.unwatch = () => {
       reach();
+      following();
       for (const exit of exits) exit.unsubscribe();
     };
     store.subscribe(() => this.holdRelays());
@@ -532,18 +577,6 @@ export class Relay {
     if (status.state === 'refused') {
       logger.error('The relay refused stream {streamId}: {kind}', { streamId, kind: status.kind });
     }
-  }
-
-  /**
-   * The relay the running `moq` holds, sent on its relays socket: the latest read's, with its token, while the process
-   * carries on with it (a renewal); the one it was started with otherwise, until it goes.
-   */
-  private sendRelays(): void {
-    const { run, latest } = this.store.getSnapshot().context;
-    if (run.status === 'idle' || run.delivery.protocol !== 'moq') return;
-    const read = latest !== undefined && carriesOn(run.delivery, latest) ? latest : run.delivery;
-    if (read.protocol !== 'moq') return;
-    this.options.sockets.relays(this.stream.streamId).set(relayEntries(read));
   }
 
   /** The latest read, for the stream's next relay to start with. */
@@ -656,7 +689,7 @@ export class Relay {
   }
 
   /**
-   * What run `seq` runs for `delivery`. What admits the read is never on the command line: `moq` holds the relay and
+   * What run `seq` runs for `delivery`. What admits the read is never on the command line: `moq` holds the relays and
    * token sent on the stream's relays socket, which it, its status socket, its rendition selection socket and their
    * secret are named to in its environment; a pull takes its source as MediaMTX's setting for its path (pull.ts).
    */
@@ -675,7 +708,7 @@ export class Relay {
     const target = this.options.program.pathUrl(this.path);
     const { sockets, selection } = this.options;
     const { streamId } = this.stream;
-    sockets.relays(streamId).set(relayEntries(delivery));
+    sockets.relays(streamId).set(readerPeers(delivery, this.options.reach));
     const paths = {
       relays: sockets.pathOf('relays', streamId),
       status: sockets.pathOf('status', streamId),
@@ -725,11 +758,6 @@ function connectStream(studio: Client, stream: RelayedStream, protocols: readonl
 
 type Answer = Awaited<ReturnType<typeof connectStream>>;
 
-/** The relay a read's URL dials, as the studio API names it: the URL without its path or token. */
-function relayAt(url: string): string {
-  return new URL('/', url).href;
-}
-
 function deliveryOf(stream: RelayedStream, reach: RelayReach, answer: Answer): Delivery {
   if (answer instanceof Error) throw answer;
   const { connection, exposureId } = answer;
@@ -753,9 +781,4 @@ function deliveryOf(stream: RelayedStream, reach: RelayReach, answer: Answer): D
     throw new Error(`Stream ${stream.streamId} is delivered at a URL that can't be read`);
   const url = withToken(new URL(connection.url), connection.token);
   return { protocol, url, exposureId, expiresAt };
-}
-
-/** The relays `moq` holds for a MoQ read: the one it reads from, with its token (none where the URL carries it). */
-function relayEntries(read: MoqRead): RelayEntry[] {
-  return [{ url: read.url, cost: 1, token: read.token ?? '', upstream: true }];
 }

@@ -27,6 +27,7 @@ import { type EndpointRegistration, type RealisedEndpoint, realisedEndpoints } f
 import type { GatewayListening } from './listening.ts';
 import { keyDigestsOf, MediamtxPathsSchema, MediamtxPreviewPathSchema } from './paths.ts';
 import { type MediamtxPortPins, PORT_USES, type PortRole } from './ports.ts';
+import { peerEntries } from './peers.ts';
 import { PushedPublishers } from './pushed.ts';
 import { Redactor } from './redact.ts';
 import { RelayCheck } from './relay-check.ts';
@@ -464,11 +465,11 @@ function pushedPublishers(spec: StreamsSpec) {
 }
 
 /**
- * The relays a publisher's moq CLI holds, as its relays socket sends them: the one it publishes to now, with its token.
- * A relay that reads its token from the URL's path is sent none beside it.
+ * The relays a publisher's moq CLI holds, as its relays socket sends them: the one it publishes to now and its standby,
+ * with its token (peers.ts). A relay that reads its token from the URL's path is held alone, and sent none beside it.
  */
 function relayEntries(publisher: MoqPublisher): RelayEntry[] {
-  return [{ url: publisher.connect, cost: 1, token: publisher.token ?? '', upstream: true }];
+  return peerEntries(publisher);
 }
 
 /** What a publisher's moq CLI says of its session: a refusal as expired asks for its credential again at once. */

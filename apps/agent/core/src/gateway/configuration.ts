@@ -4,12 +4,13 @@ import { getLogger } from '@logtape/logtape';
 import { PUBLISH_PROTOCOLS } from '../binaries/mediamtx.ts';
 import { pushDestination, type PushDestination } from '../mediamtx/push.ts';
 import { REPORT_INTERVAL_MS } from '../reporting/sampler.ts';
-import { relayOf } from '../relays.ts';
+import { relayOf, useRelayReach } from '../relays.ts';
 import { type AgentPublisher, type DeviceConfiguration, keepLeases, leased, relayDial } from '../studio.ts';
 import type { MetricsSpec } from './metrics/runtime.ts';
 import type { RelayStatsSource, RelayTrafficSpec, WatchedBroadcast } from './relay-traffic/runtime.ts';
 import { forwardPath } from './streams/builders/forwards.ts';
 import type { MediamtxForward, MoqPublisher } from './streams/config.ts';
+import { peerDialing } from './streams/peers.ts';
 import { useMediamtxClient } from './streams/control.ts';
 import type { StreamsSpec } from './streams/runtime.ts';
 
@@ -306,9 +307,12 @@ type MoqConnection = Extract<Connection, Relayed>;
 /** A connection by URL. */
 type UrlConnection = Exclude<Connection, Relayed>;
 
-/** Where the moq CLI publishes: the relay URL at the exposure's path, its token apart, and the broadcast under it. */
+/**
+ * Where the moq CLI publishes: the relay URL at the exposure's path, its token apart, the standby relay's URL it holds
+ * beside it (peers.ts), and the broadcast under it.
+ */
 function moqTarget(connection: MoqConnection) {
-  return { ...relayDial(relayOf(connection), connection), broadcast: connection.broadcast };
+  return { ...peerDialing(connection, useRelayReach()), broadcast: connection.broadcast };
 }
 
 /**

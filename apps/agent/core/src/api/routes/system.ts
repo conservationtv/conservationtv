@@ -37,18 +37,19 @@ interface PublishedRendition {
 // No version says a pushed path's key digest (`keySha256`, gateway/streams/paths.ts): it admits nothing, but nothing
 // reading the spec needs it either, and the versions released before it never named it. Nor does any say a token the
 // spec carries beside a relay URL (a publisher's, a stats source's, a watched exposure's, a MoQ preview's): a
-// credential is never read back, and the versions released before tokens went beside their URLs never named one.
+// credential is never read back, and the versions released before tokens went beside their URLs never named one. Nor
+// a MoQ publisher's or preview's standby relay (gateway/streams/peers.ts), which goes with its token.
 
 /** A path as every version says it: without its key's digest. */
 type SpokenPath = Omit<StreamsSpec['paths'][number], 'keySha256'>;
 
-/** A publisher as every version says it: without its token. */
-type SpokenPublisher = Omit<StreamsSpec['publishers'][number], 'token'>;
+/** A publisher as every version says it: without its token or its standby. */
+type SpokenPublisher = Omit<StreamsSpec['publishers'][number], 'token' | 'standby'>;
 
-/** The `streams` spec without any path's key digest or any publisher's token. */
+/** The `streams` spec without any path's key digest or any publisher's token or standby. */
 function spokenStreams({ paths, publishers, ...streams }: StreamsSpec) {
   const spoken = paths.map(({ keySha256: _keySha256, ...path }): SpokenPath => path);
-  const tokenless = publishers.map(({ token: _token, ...publisher }): SpokenPublisher => publisher);
+  const tokenless = publishers.map(({ token: _token, standby: _standby, ...publisher }): SpokenPublisher => publisher);
   return { ...streams, paths: spoken, publishers: tokenless };
 }
 
@@ -68,16 +69,16 @@ function spokenRelayTraffic({ sources, watched, ...relayTraffic }: RelayTrafficS
 /** The `relayTraffic` spec as every version says it. */
 type SpokenRelayTraffic = ReturnType<typeof spokenRelayTraffic>;
 
-/** A preview published by MoQ, as every version says it: without its token. */
-type SpokenMoqPublish = Omit<MoqPreviewPublish, 'token'>;
+/** A preview published by MoQ, as every version says it: without its token or its standby. */
+type SpokenMoqPublish = Omit<MoqPreviewPublish, 'token' | 'standby'>;
 
-/** Each member of a union without its token, in the union's order (which the contract keeps). */
-type Tokenless<Publish> = Publish extends PreviewPublish ? Omit<Publish, 'token'> : never;
+/** Each member of a union without its token or standby, in the union's order (which the contract keeps). */
+type Tokenless<Publish> = Publish extends PreviewPublish ? Omit<Publish, 'token' | 'standby'> : never;
 
 /** A preview's publishing as every version says it: one by MoQ without its token. */
 function spokenPublish(publish: PreviewPublish): Tokenless<PreviewPublish> {
   if (publish.protocol !== 'moq') return publish;
-  const { token: _token, ...spoken } = publish;
+  const { token: _token, standby: _standby, ...spoken } = publish;
   return spoken;
 }
 

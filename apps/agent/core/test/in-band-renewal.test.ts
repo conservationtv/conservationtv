@@ -5,7 +5,8 @@ import { DEFAULT_MEDIAMTX_PORTS } from '../src/gateway/streams/ports.ts';
 import { localReach } from '../src/gateway/streams/reach.ts';
 import { MoqSockets } from '../src/gateway/streams/sockets.ts';
 import { DrawnSizes } from '../src/output/obs/drawn-sizes.ts';
-import { carriesOn, type Delivery, relayStore, type RelayStore } from '../src/output/obs/relay.ts';
+import { carriesOn, type Delivery, followRelays, relayStore, type RelayStore } from '../src/output/obs/relay.ts';
+import type { Relayed } from '../src/relays.ts';
 import type { Time } from '../src/time.ts';
 
 // What renewing a MoQ credential in band means for the agent's long-lived moq CLIs: the processes and the config that
@@ -76,12 +77,23 @@ function relay(time: Time, answers: Delivery[]) {
 const settled = () => new Promise(resolve => setTimeout(resolve, 0));
 
 describe("an OBS input's relay", () => {
-  it('carries on with a MoQ read from the same relay whatever its token, and not with another relay or exposure', () => {
+  it('carries on with a MoQ read of the same exposure and broadcast from any relay, its token beside the URL', () => {
     const running = moqRead('t1', 0);
     expect(carriesOn(running, moqRead('t2', 1))).toBe(true);
-    expect(carriesOn(running, moqRead('t2', 1, 'https://ams.example/test/org/e1'))).toBe(false);
+    expect(carriesOn(running, moqRead('t2', 1, 'https://ams.example/test/org/e1'))).toBe(true);
     expect(carriesOn(running, { ...moqRead('t2', 1), exposureId: 'e2' })).toBe(false);
     expect(carriesOn(running, { ...moqRead('t2', 1), broadcast: 'live.hang/transcode.hang' })).toBe(false);
+  });
+
+  it('carries on with a MoQ read whose token is in its URL only from the same URL', () => {
+    const inPath = (url: string): MoqDelivery => {
+      const { token: _token, ...read } = moqRead('', 0, url);
+      return read;
+    };
+    const running = inPath('https://gateway.example/test/e1/t1');
+    expect(carriesOn(running, inPath('https://gateway.example/test/e1/t1'))).toBe(true);
+    expect(carriesOn(running, inPath('https://gateway.example/test/e1/t2'))).toBe(false);
+    expect(carriesOn(running, moqRead('t2', 1, 'https://gateway.example/test/e1'))).toBe(false);
   });
 
   it('keeps its process across a renewed MoQ read, holding the renewal from then on', async () => {
@@ -107,10 +119,42 @@ describe("an OBS input's relay", () => {
     expect(run).toMatchObject({ status: 'running', seq: 1, delivery: first });
   });
 
-  it('ends at once for a read it cannot carry on with, for the next relay to start with it', async () => {
+  it('keeps its process across a renewal that moves it to another relay, holding the new one from then on', async () => {
     const time = clock();
     const first = moqRead('t1', time.at + 15 * MINUTE);
     const moved = moqRead('t2', time.at + 30 * MINUTE, 'https://ams.example/test/org/e1');
+    const { store, runs, ended } = relay(time, [first, moved]);
+    store.trigger.started({ at: time.now() });
+    await settled();
+    store.trigger.ran({ seq: 1, at: time.now() });
+    time.at = first.expiresAt - 3 * MINUTE;
+    store.trigger.askDue({ at: time.now() });
+    await settled();
+    expect(ended).toEqual([]);
+    expect(runs).toEqual([first]);
+    expect(store.getSnapshot().context.latest).toEqual(moved);
+  });
+
+  it('reads on when the relay it reads from goes down, moved to the next that admits its token', async () => {
+    const time = clock();
+    const first = { ...moqRead('t1', time.at + 15 * MINUTE), fallbacks: ['https://ams.example/test/org/e1'] };
+    const { store, runs, ended } = relay(time, [first]);
+    store.trigger.started({ at: time.now() });
+    await settled();
+    store.trigger.ran({ seq: 1, at: time.now() });
+    store.trigger.relayLost({ url: first.url, at: time.now() });
+    expect(ended).toEqual([]);
+    expect(runs).toEqual([first]);
+    expect(store.getSnapshot().context.latest).toMatchObject({
+      url: 'https://ams.example/test/org/e1',
+      fallbacks: [first.url]
+    });
+  });
+
+  it('ends at once for a read it cannot carry on with, for the next relay to start with it', async () => {
+    const time = clock();
+    const first = moqRead('t1', time.at + 15 * MINUTE);
+    const moved = { ...moqRead('t2', time.at + 30 * MINUTE), exposureId: 'e2' };
     const { store, ended } = relay(time, [first, moved]);
     store.trigger.started({ at: time.now() });
     await settled();
@@ -174,6 +218,84 @@ async function until(check: () => boolean): Promise<void> {
   }
 }
 
+/** Which relays answer, as the test says: `change` tells the listeners, as a probe that saw one go or come back does. */
+function reachOf(down: Set<string>) {
+  const listeners = new Set<() => void>();
+  return {
+    ranked({ relay, fallbacks = [] }: Relayed) {
+      const candidates = [relay, ...fallbacks];
+      return [...candidates.filter(one => !down.has(one)), ...candidates.filter(one => down.has(one))];
+    },
+    onChange(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    change() {
+      for (const listener of listeners) listener();
+    }
+  };
+}
+
+describe("an OBS input's relays socket", () => {
+  const LDN = 'https://ldn.example/test/org/e1';
+  const AMS = 'https://ams.example/test/org/e1';
+  const NYC = 'https://nyc.example/test/org/e1';
+  /** The line a pair of relays is sent as: the one read from, cheap, and its standby, dear. */
+  const pair = (token: string, primary: string, standby: string) =>
+    JSON.stringify([
+      { url: primary, cost: 1, token, upstream: true },
+      { url: standby, cost: 100, token, upstream: true }
+    ]);
+
+  it('sends the pair it reads from, again on a renewal, a relay moved to, and a relay going or coming back', async () => {
+    const sockets = host();
+    const socket = sockets.relays('s1');
+    await socket.listening;
+    const cli = await reader(socket.path, sockets.secret);
+    const time = clock();
+    const first = { ...moqRead('t1', time.at + 15 * MINUTE, LDN), fallbacks: [AMS, NYC] };
+    const renewed = { ...moqRead('t2', time.at + 30 * MINUTE, LDN), fallbacks: [AMS, NYC] };
+    const { store, runs, ended } = relay(time, [first, renewed]);
+    const down = new Set<string>();
+    const reach = reachOf(down);
+    const stop = followRelays(store, reach, socket);
+
+    store.trigger.started({ at: time.now() });
+    await settled();
+    store.trigger.ran({ seq: 1, at: time.now() });
+    await until(() => cli.lines.length === 1);
+    expect(cli.lines).toEqual([pair('t1', LDN, AMS)]);
+
+    // Renewed in band: the same pair, its new token.
+    time.at = first.expiresAt - 3 * MINUTE;
+    store.trigger.askDue({ at: time.now() });
+    await settled();
+    await until(() => cli.lines.length === 2);
+    expect(cli.lines[1]).toEqual(pair('t2', LDN, AMS));
+
+    // Its standby stops answering: the next that does stands by in its place.
+    down.add('https://ams.example/');
+    reach.change();
+    await until(() => cli.lines.length === 3);
+    expect(cli.lines[2]).toEqual(pair('t2', LDN, NYC));
+
+    // The relay it reads from goes too: the read moves on, and reads on from there.
+    down.add('https://ldn.example/');
+    store.trigger.relayLost({ url: LDN, at: time.now() });
+    reach.change();
+    await until(() => cli.lines.length === 4);
+    expect(cli.lines[3]).toEqual(pair('t2', NYC, AMS));
+    expect(ended).toEqual([]);
+    expect(runs).toEqual([first]);
+
+    // Nothing changed, nothing sent.
+    reach.change();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(cli.lines).toHaveLength(4);
+    stop();
+  });
+});
+
 describe('the sizes OBS draws its inputs at', () => {
   it("are sent on each stream's rendition selection socket: the latest as a relay connects, larger at once", async () => {
     const sockets = host();
@@ -200,6 +322,12 @@ describe('the sizes OBS draws its inputs at', () => {
   });
 });
 
+/** Where a publisher publishes, in place of the test's own relay: another, and a standby beside it. */
+interface PublisherRelays {
+  connect?: string;
+  standby?: string;
+}
+
 describe("an exposure's publisher, as MediaMTX runs it", () => {
   const ports = DEFAULT_MEDIAMTX_PORTS;
   const reach = localReach(ports);
@@ -207,13 +335,14 @@ describe("an exposure's publisher, as MediaMTX runs it", () => {
   const paths = [{ name: 'camera-1', exposureId, source: { url: 'rtsp://camera.local/stream' } }];
 
   /** MediaMTX's config publishing the exposure with `token`. */
-  function rendered(sockets: MoqSockets, token: string) {
+  function rendered(sockets: MoqSockets, token: string, relays: PublisherRelays = {}) {
     const publisher = {
       exposureId,
       path: 'camera-1',
       connect: 'https://ldn.example/test/org/delivery',
       token,
-      broadcast: 'live.hang'
+      broadcast: 'live.hang',
+      ...relays
     };
     const publishing = { moq: '/opt/moq', publishers: [publisher], sockets };
     return renderConfig({ ports, reach, paths, previews: [], publishing, forwards: [], available: 'hook' });
@@ -228,5 +357,16 @@ describe("an exposure's publisher, as MediaMTX runs it", () => {
     expect(first).not.toContain('ldn.example');
     expect(first).not.toContain(sockets.secret);
     expect(await rendered(sockets, 'renewed-token')).toBe(first);
+  });
+
+  it('leaves the config as it was when it moves to another relay, or holds a standby beside it', async () => {
+    const sockets = host();
+    const first = await rendered(sockets, 'first-token');
+    const moved = await rendered(sockets, 'first-token', {
+      connect: 'https://ams.example/test/org/delivery',
+      standby: 'https://nyc.example/test/org/delivery'
+    });
+    expect(moved).toBe(first);
+    expect(moved).not.toContain('nyc.example');
   });
 });
