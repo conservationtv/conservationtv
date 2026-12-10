@@ -9,7 +9,7 @@ import {
 } from '@conservationtv/broadcast';
 import type { Net, Signals } from '@moq/publish';
 
-import { relayUrl } from '@/lib/relay-url';
+import { relayDial } from '@/lib/relay-url';
 
 // Publishing from this browser (docs/shows.md, Going live): what it captures, whether it can send it, and sending it.
 // Plain I/O, like src/lib/agent-connection.ts; the page decides when (src/components/go-live).
@@ -142,7 +142,9 @@ export async function publishMoq(
   // Retry for as long as the session lasts: a phone between networks comes back. (`null` is unlimited; zero would
   // give up at the first failure.)
   const backoff: Net.Connection.Backoff = { timeout: null };
-  const connection = new Publish.Net.Connection({ url: relayUrl(target), enabled: true, backoff });
+  const dial = relayDial(target);
+  const tokens = new Publish.Signals.Signal<readonly string[]>(dial.tokens);
+  const connection = new Publish.Net.Connection({ url: dial.url, tokens, enabled: true, backoff });
   const broadcast = new Publish.Broadcast({
     origin: connection.origin,
     enabled: true,
@@ -151,10 +153,11 @@ export async function publishMoq(
   const disconnect = pipeline.connect(moqSink(broadcast, { bandwidth: connection.allocator }));
   const watching = new Publish.Signals.Effect();
   watching.run(effect => reportStatus(effect, connection, events));
-  // A renewed credential waits for the next dial. A new URL reconnects at once, so handing it over while connected
-  // would drop and re-announce the broadcast on every renewal; the relay checks a token when a session connects, so
-  // the session it admitted carries on. Once the connection is down (dropped, between retries, or refused for a
-  // credential that has since expired) the renewed URL is dialled straight away.
+  // A renewed credential for the same URL is presented in band on the live session (and carried by the next dial),
+  // so the broadcast stays announced. A new URL (placed on another relay once the session had gone, or a relay that
+  // reads its token from the URL) waits for the connection to be down: dialing it at once would drop and re-announce
+  // the broadcast. Once down (dropped, between retries, or refused for a credential that has since expired) it is
+  // dialed straight away; a connection a refusal stopped is restarted with the renewed credential.
   const renewed = new Publish.Signals.Signal<URL | undefined>(undefined);
   watching.run(effect => {
     const next = effect.get(renewed);
@@ -163,8 +166,17 @@ export async function publishMoq(
     connection.url.set(next);
   });
   return {
+    // Tokens are handed over at once; a new URL waits for the connection to be down; the same URL, stopped by a
+    // refusal, is dialed again with them.
     renew: next => {
-      if (next.protocol === 'moq' && 'relay' in next) renewed.set(relayUrl(next));
+      if (next.protocol !== 'moq' || !('relay' in next)) return;
+      const dialed = relayDial(next);
+      tokens.set(dialed.tokens);
+      if (dialed.url.href !== connection.url.peek()?.href) renewed.set(dialed.url);
+      else if (connection.error.peek() !== undefined) {
+        connection.enabled.set(false);
+        connection.enabled.set(true);
+      }
     },
     close: () => {
       watching.close();

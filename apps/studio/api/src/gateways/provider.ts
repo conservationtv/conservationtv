@@ -164,8 +164,18 @@ type ProviderRequest<Ingest extends Protocol, Egress extends Protocol, GatewaySe
 > &
   RegisteredSettings<GatewaySettings>;
 
-/** How long a connection's credentials admit it. Callers ask again before they expire. */
+/**
+ * How long a connection's credentials admit it, where a renewal means a new connection (a URL carrying its token, a
+ * gateway checking it only at connect). Callers ask again before they expire.
+ */
 export const CONNECTION_LIFETIME_SECONDS = 3_600;
+
+/**
+ * How long a conservation.tv relay's credentials admit a connection. Every holder presents its renewal in band on the
+ * live session (moq-lite-07 AUTH), so a short one costs no reconnects. Bounded below by the agent's configuration poll
+ * (a renewal must be asked for well inside it, apps/agent/core/src/studio.ts) and by gatekeeper's cost per exchange.
+ */
+export const MOQ_CONNECTION_LIFETIME_SECONDS = 900;
 
 /** How an encoder is admitted at a gateway: by the stream's key, or by secrets the provider makes of its own. */
 export type Admission = 'streamKey' | 'own';

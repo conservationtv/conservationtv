@@ -3,8 +3,15 @@ import type { Clock, Net, Player, Signals, Video } from '@moq/watch';
 import { useMoqPlaybackAttach, type MoqPlaybackHandle } from '@/components/streams/moq-playback-context';
 
 export interface MoqPlayerProps {
-  /** The relay URL to dial, carrying its credential as `?jwt=`. */
+  /** The relay URL to dial, without its credential (but for a relay that reads it from the URL's path). */
   url: string;
+  /** What admits it: presented at connect, and in band on the live session whenever it changes. */
+  tokens: string[];
+  /**
+   * Asked for a fresh credential at once, when the relay refuses the one it holds as expired: renewing ahead of time
+   * did not reach it in time (a laptop waking, say). Without it, it waits for its next renewal.
+   */
+  onExpired?: () => void;
   /**
    * The same at each other relay that admits the credential, in the order to try them: dialed in turn while the one
    * it is on cannot be reached.
@@ -27,10 +34,13 @@ export interface MoqPlayerProps {
 }
 
 /**
- * Plays a MoQ broadcast into a canvas, whether or not it's on screen, and never out loud. A renewed credential is a new
- * `url`, which is set on the open connection's signal: the player stays, and the connection redials. A different
+ * Plays a MoQ broadcast into a canvas, whether or not it's on screen, and never out loud. A renewed credential is new
+ * `tokens`, presented in band on the live session without a redial; only a new `url` (a renewal placed on another
+ * relay, once the session it renewed had gone, or a relay that reads its token from the URL) is dialed. A different
  * broadcast starts a new player. While the relay it dials has not connected for `MOVE_ON_AFTER_MS`, it dials the next
- * of `fallbacks`, round to `url` again, and stays on whichever connects until it is given a new `url`.
+ * of `fallbacks`, round to `url` again, and stays on whichever connects until it is given a new `url`. A relay's
+ * refusal stops it: one for an expired credential asks for another at once (`onExpired`), and any other waits for a new
+ * credential rather than trying the fallbacks with the same one.
  *
  * The canvas is marked `data-picture` while it shows a picture: the broadcast is announced, a frame has been drawn and
  * frames are still arriving. Otherwise the player paints it black, so a caller that wants whatever is beneath to show
@@ -39,15 +49,22 @@ export interface MoqPlayerProps {
  * (within a `MoqPlayback`, moq-playback-context.ts, which it hands its running player up to).
  */
 export const MoqPlayer: FC<MoqPlayerProps> = props => {
-  const { url, fallbacks, broadcast, className, ref, video = true, onAudio, onPicture } = props;
+  const { url, tokens, onExpired, fallbacks, broadcast, className, ref, video = true, onAudio, onPicture } = props;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const connectionRef = useRef<Net.Connection | null>(null);
   const [picture, setPicture] = useState(false);
   useEffect(() => {
     onPicture?.(picture);
   }, [onPicture, picture]);
-  // The URL, and who takes the sound, that a player loaded later starts from; then signals the running player follows.
+  // The URL, its tokens, and who takes the sound, that a player loaded later starts from; then signals the running
+  // player follows.
   const urlRef = useRef(url);
+  const tokensRef = useRef<readonly string[]>(tokens);
+  const heldRef = useRef<Signals.Signal<readonly string[]> | null>(null);
+  const onExpiredRef = useRef(onExpired);
+  useEffect(() => {
+    onExpiredRef.current = onExpired;
+  }, [onExpired]);
   const onAudioRef = useRef(onAudio);
   const takerRef = useRef<Signals.Signal<AudioTaker | undefined> | null>(null);
   // Whoever above wants the running player (a `MoqPlayback`): a player loaded later hands itself to whoever it is
@@ -72,6 +89,17 @@ export const MoqPlayer: FC<MoqPlayerProps> = props => {
     urlRef.current = url;
     connectionRef.current?.url.set(new URL(url));
   }, [url]);
+  // Renewed tokens are presented in band on the live session. A connection a refusal stopped dials again with them.
+  useEffect(() => {
+    tokensRef.current = tokens;
+    const held = heldRef.current;
+    const connection = connectionRef.current;
+    if (held === null || connection === null) return;
+    held.set(tokens);
+    if (connection.error.peek() === undefined) return;
+    connection.enabled.set(false);
+    connection.enabled.set(true);
+  }, [tokens]);
   // Who takes the sound changes without a new player: one taken from it, or handed to it, keeps its picture playing.
   useEffect(() => {
     onAudioRef.current = onAudio;
@@ -84,7 +112,8 @@ export const MoqPlayer: FC<MoqPlayerProps> = props => {
     let unmounted = false;
     void import('@moq/watch').then(Watch => {
       if (unmounted) return;
-      const connection = new Watch.Net.Connection({ url: new URL(urlRef.current), enabled: true });
+      const held = new Watch.Signals.Signal<readonly string[]>(tokensRef.current);
+      const connection = new Watch.Net.Connection({ url: new URL(urlRef.current), tokens: held, enabled: true });
       // The size it is drawn at, and a picture chosen over it by a part beside it: the chosen one is played by name.
       const drawn = new Watch.Signals.Signal<Video.Target | undefined>(undefined);
       const chosen = new Watch.Signals.Signal<string | undefined>(undefined);
@@ -115,11 +144,23 @@ export const MoqPlayer: FC<MoqPlayerProps> = props => {
         const take = effect.get(taker);
         if (take !== undefined) handOverAudio(effect, player, take);
       });
-      watching.run(effect =>
-        moveOnWhileUnreached(effect, connection, () => relaysRef.current, Watch.Clock.Duration.secs(LOOK_EVERY_SECONDS))
-      );
+      // A refusal stops the connection: an expired credential is renewed at once, and none is dialed elsewhere.
+      const refusal = new Watch.Signals.Derived([connection.error], error => refusalOf(Watch.Net, error));
+      watching.run(effect => {
+        if (effect.get(refusal) === 'expired') onExpiredRef.current?.();
+      });
+      watching.run(effect => {
+        if (effect.get(refusal) !== undefined) return;
+        moveOnWhileUnreached(
+          effect,
+          connection,
+          () => relaysRef.current,
+          Watch.Clock.Duration.secs(LOOK_EVERY_SECONDS)
+        );
+      });
       const stopSizing = canvas ? followDrawnSize(canvas, drawn) : undefined;
       connectionRef.current = connection;
+      heldRef.current = held;
       takerRef.current = taker;
       const handle = { player, chosen };
       handleRef.current = handle;
@@ -128,6 +169,7 @@ export const MoqPlayer: FC<MoqPlayerProps> = props => {
         handleRef.current = null;
         attachRef.current?.(undefined);
         connectionRef.current = null;
+        heldRef.current = null;
         takerRef.current = null;
         stopSizing?.();
         watching.close();
@@ -155,6 +197,27 @@ function showsPicture(effect: Signals.Effect, player: Player): boolean {
   const drawn = effect.get(player.renderer.out.timestamp) !== undefined;
   const stalled = effect.get(player.video.out.stalled);
   return live && drawn && !stalled;
+}
+
+/** How a relay refused the credential: renew it (`expired`), or not with this one (`refused`). */
+type Refusal = 'expired' | 'refused';
+
+/**
+ * Whether the error that stopped a connection is a relay's refusal of its credential, as `@moq/net` reports one: a
+ * session closed with an `Expired` code (renew and dial again), or an `Unauthorized` or `MalformedAuthToken` one (the
+ * same credential fails again, wherever it is dialed). Anything else is an outage, retried and moved on from as before.
+ */
+function refusalOf(net: typeof Net, error: Error | undefined): Refusal | undefined {
+  const refusals = new Map<number, Refusal>([
+    [net.SessionCode.Expired, 'expired'],
+    [net.SessionCode.Unauthorized, 'refused'],
+    [net.SessionCode.MalformedAuthToken, 'refused']
+  ]);
+  // The session's close may come wrapped in what the dial or the reconnect loop made of it: its causes are looked at.
+  for (let cause: unknown = error; cause instanceof Error; cause = cause.cause) {
+    if (cause instanceof net.Errors.Session) return refusals.get(cause.code);
+  }
+  return undefined;
 }
 
 /** How often the connection is looked at, and how many looks running it may be unconnected before the next is dialed. */

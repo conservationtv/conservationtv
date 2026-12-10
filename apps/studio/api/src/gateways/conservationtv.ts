@@ -1,5 +1,5 @@
 import { moqStatsToken, moqToken } from '../gatekeeper/grants.ts';
-import { CONNECTION_LIFETIME_SECONDS, HANG_BROADCAST, provider } from './provider.ts';
+import { HANG_BROADCAST, MOQ_CONNECTION_LIFETIME_SECONDS, provider } from './provider.ts';
 
 // The built-in conservation.tv gateway: the MoQ relay gatekeeper names, which admits a connection by a token from
 // gatekeeper (src/gatekeeper/grants.ts) scoped to the delivery's path.
@@ -68,7 +68,7 @@ export const conservationtv = provider.builtin({
     // beneath this deployment's namespace on the relay, so the credential's root is the path to dial.
     const path = `${request.organisationId}/${request.delivery.id}`;
     const kind = request.action === 'publish' ? 'publisher' : 'viewer';
-    const credential = await moqToken(request.subject, path, kind, CONNECTION_LIFETIME_SECONDS);
+    const credential = await moqToken(request.subject, path, kind, MOQ_CONNECTION_LIFETIME_SECONDS);
     return {
       protocol: 'moq',
       relay: credential.relay,
@@ -88,7 +88,7 @@ export const conservationtv = provider.builtin({
   },
   // The relays' stats for everything the organisation's exposures broadcast, beneath its path.
   stats: async request => {
-    const credential = await moqStatsToken(request.subject, request.organisationId, CONNECTION_LIFETIME_SECONDS);
+    const credential = await moqStatsToken(request.subject, request.organisationId, MOQ_CONNECTION_LIFETIME_SECONDS);
     return {
       protocol: 'moq',
       relay: credential.relay,
