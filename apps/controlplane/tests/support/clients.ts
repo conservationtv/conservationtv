@@ -28,6 +28,11 @@ export interface Dial {
   /** The credential's root: the path to dial. */
   root: string;
   token: string;
+  /**
+   * Credentials attached in band after it connects: the URL keeps `token` as `?jwt=`, so each of these rides its own
+   * AUTH stream (moq-lite-07), which the relay asks gatekeeper about as an `attach`.
+   */
+  renewals?: string[];
 }
 
 let clientCounter = 0;
@@ -60,6 +65,7 @@ function run(cluster: StartedMoqCluster, dial: Dial, stage: string[]): MoqClient
       url,
       '--connect-tls-root',
       '/etc/moq/test-ca.pem',
+      ...(dial.renewals ?? []).flatMap(renewal => ['--connect-token', renewal]),
       '--broadcast',
       BROADCAST,
       ...stage

@@ -27,6 +27,8 @@ export interface RelayCallout {
   status: number;
   headers: Headers;
   body: string;
+  /** What gatekeeper answered: a grant, or a refusal with its `reason`. */
+  response: string;
 }
 
 export interface GatekeeperServer {
@@ -73,7 +75,8 @@ export async function startGatekeeper(bindings?: Record<string, string>): Promis
       body: request.body ? body : undefined
     });
     if (pathname.startsWith('/relays/')) {
-      callouts.push({ path: pathname, status: response.status, headers: request.headers, body });
+      const answer = await response.clone().text();
+      callouts.push({ path: pathname, status: response.status, headers: request.headers, body, response: answer });
     }
     return response;
   });

@@ -56,30 +56,36 @@ describe('moq-relay auth callout', () => {
       .toEqual(['connect', 'end']);
   });
 
-  it('refuses a session without a token', async () => {
+  // The relay answers its client by the refusal's kind: a missing or unreadable credential as 401, a forbidden one as
+  // 403, so a client can tell "present a credential" from "not with this one".
+  const reasons = () => connects().map(callout => JSON.parse(callout.response || '{}').reason);
+
+  it('refuses a session without a token as malformed', async () => {
     expect((await announced(ROOM)).status).toBe(401);
     expect(connects()).toEqual([expect.objectContaining({ status: 403 })]);
+    expect(reasons()).toEqual(['malformed']);
   });
 
-  it('refuses a token gatekeeper did not sign', async () => {
+  it('refuses a token gatekeeper did not sign as forbidden', async () => {
     const { credentials } = await issueGrant();
     const [header, payload] = (credentials.moq?.token ?? '').split('.');
-    expect((await announced(ROOM, `${header}.${payload}.c2lnbmF0dXJl`)).status).toBe(401);
+    expect((await announced(ROOM, `${header}.${payload}.c2lnbmF0dXJl`)).status).toBe(403);
     expect(connects()).toEqual([expect.objectContaining({ status: 403 })]);
+    expect(reasons()).toEqual(['forbidden']);
   });
 
-  it('refuses a path outside the token root', async () => {
+  it('refuses a path outside the token root as forbidden', async () => {
     const { credentials } = await issueGrant();
-    expect((await announced('app-b/room', credentials.moq?.token)).status).toBe(401);
+    expect((await announced('app-b/room', credentials.moq?.token)).status).toBe(403);
     // The requested root itself is outside the consumer's namespace.
-    expect((await announced('app-a/t_92/room_71', credentials.moq?.token)).status).toBe(401);
+    expect((await announced('app-a/t_92/room_71', credentials.moq?.token)).status).toBe(403);
   });
 
-  it('refuses a token whose grant has been revoked', async () => {
+  it('refuses a token whose grant has been revoked as forbidden', async () => {
     const { grant_id, credentials } = await issueGrant();
     expect((await announced(ROOM, credentials.moq?.token)).status).toBe(200);
     await gatekeeper.database.database.update(grants).set({ revokedAt: new Date() }).where(eq(grants.id, grant_id));
-    expect((await announced(ROOM, credentials.moq?.token)).status).toBe(401);
+    expect((await announced(ROOM, credentials.moq?.token)).status).toBe(403);
   });
 });
 
