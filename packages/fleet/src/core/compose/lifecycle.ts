@@ -379,13 +379,22 @@ function fileManifest(files: readonly ManagedFile[], directories: readonly Manag
   );
 }
 
-/** Each check in turn, retried for up to `HEALTH_ATTEMPTS` seconds. A log check reads `logs`: the app's own lines. */
+/**
+ * Takes a terminal's colour and style sequences (ESC `[`, parameters, a letter) out of the lines it reads, so a log
+ * check's pattern is matched against the text an app printed: moq-relay colours every line, even into a pipe.
+ */
+const PLAIN_TEXT = `sed "s/$(printf '\\033')\\[[0-9;]*[A-Za-z]//g"`;
+
+/**
+ * Each check in turn, retried for up to `HEALTH_ATTEMPTS` seconds. A log check reads `logs`: the app's own lines, as
+ * plain text.
+ */
 function healthGate(checks: readonly HealthCheck[], logs = 'docker compose logs --no-log-prefix 2>&1'): string {
   return checks
     .map(check => {
       if ('log' in check) {
         return probeLoop(
-          `${logs} | grep -Eq ${shellQuote(check.log)}`,
+          `${logs} | ${PLAIN_TEXT} | grep -Eq ${shellQuote(check.log)}`,
           `Health check failed: no log line /${check.log}/`
         );
       }

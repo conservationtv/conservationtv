@@ -299,7 +299,7 @@ describe('handoff rollout', () => {
     expect(script).toContain('docker compose up -d --no-recreate');
     expect(script).not.toContain('--force-recreate');
     expect(script).toContain(
-      `docker compose logs --no-log-prefix --since "$started" 'relay-abcd1234' 2>&1 | grep -Eq 'listening addr=.* kind="quic"'`
+      `docker compose logs --no-log-prefix --since "$started" 'relay-abcd1234' 2>&1 | sed "s/$(printf '\\033')\\[[0-9;]*[A-Za-z]//g" | grep -Eq 'listening addr=.* kind="quic"'`
     );
     expect(script).toContain("curl -fsS --max-time 2 'http://127.0.0.1:9101/metrics' | grep -Eq '^# HELP'");
     expect(script).toContain('if ! code=$(timeout 60 docker wait "$container"); then');
@@ -324,7 +324,8 @@ describe('handoff rollout', () => {
       writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`);
       chmodSync(join(bin, name), 0o755);
     };
-    // docker answers from the environment and records every call; `timeout` expires when told to.
+    // docker answers from the environment and records every call; `timeout` expires when told to. The relay's line is
+    // coloured, as moq-relay 0.22.1 prints it even into a pipe.
     stub(
       'docker',
       `echo "docker $*" >> "$CALLS"
@@ -334,7 +335,7 @@ case "$*" in
   "compose ps -q relay-abcd1234") echo "$CURRENT" ;;
   "inspect -f {{.State.Running}}"*) echo true ;;
   "inspect -f {{.State.StartedAt}}"*) echo 2026-12-10T00:00:00Z ;;
-  "compose logs --no-log-prefix --since 2026-12-10T00:00:00Z relay-abcd1234") echo 'INFO moq_relay::relay: listening addr=[::]:443 kind="quic"' ;;
+  "compose logs --no-log-prefix --since 2026-12-10T00:00:00Z relay-abcd1234") printf '%s\\n' '\x1b[32m INFO\x1b[0m \x1b[2mmoq_relay::relay\x1b[0m\x1b[2m:\x1b[0m listening \x1b[3maddr\x1b[0m\x1b[2m=\x1b[0m[::]:443 \x1b[3mkind\x1b[0m\x1b[2m=\x1b[0m"quic"' ;;
   "inspect -f {{index .Config.Labels \\"com.docker.compose.config-hash\\"}}"*) echo "$RUNNING_HASH" ;;
   "compose config --hash relay-abcd1234") echo "relay-abcd1234 $WANTED_HASH" ;;
   "wait "*) echo "$EXIT_CODE" ;;
