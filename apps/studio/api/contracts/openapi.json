@@ -1029,8 +1029,8 @@
                     "origin": {
                       "type": "string",
                       "enum": [
-                        "manual",
-                        "connected"
+                        "connected",
+                        "manual"
                       ]
                     }
                   },
@@ -1076,8 +1076,8 @@
                     "origin": {
                       "type": "string",
                       "enum": [
-                        "manual",
-                        "connected"
+                        "connected",
+                        "manual"
                       ]
                     }
                   },
@@ -12124,8 +12124,8 @@
                     "origin": {
                       "type": "string",
                       "enum": [
-                        "manual",
-                        "connected"
+                        "connected",
+                        "manual"
                       ]
                     }
                   },
@@ -12354,8 +12354,8 @@
                         "origin": {
                           "type": "string",
                           "enum": [
-                            "manual",
-                            "connected"
+                            "connected",
+                            "manual"
                           ]
                         }
                       },
@@ -12478,8 +12478,8 @@
                         "origin": {
                           "type": "string",
                           "enum": [
-                            "manual",
-                            "connected"
+                            "connected",
+                            "manual"
                           ]
                         }
                       },
@@ -12635,8 +12635,8 @@
                     "origin": {
                       "type": "string",
                       "enum": [
-                        "manual",
-                        "connected"
+                        "connected",
+                        "manual"
                       ]
                     }
                   },
@@ -39435,8 +39435,8 @@
                         "origin": {
                           "type": "string",
                           "enum": [
-                            "manual",
-                            "connected"
+                            "connected",
+                            "manual"
                           ]
                         }
                       },
@@ -39482,8 +39482,8 @@
                         "origin": {
                           "type": "string",
                           "enum": [
-                            "manual",
-                            "connected"
+                            "connected",
+                            "manual"
                           ]
                         }
                       },
@@ -39980,8 +39980,8 @@
               "origin": {
                 "type": "string",
                 "enum": [
-                  "manual",
-                  "connected"
+                  "connected",
+                  "manual"
                 ]
               }
             },
@@ -40585,8 +40585,8 @@
                             "origin": {
                               "type": "string",
                               "enum": [
-                                "manual",
-                                "connected"
+                                "connected",
+                                "manual"
                               ]
                             }
                           },
@@ -40709,8 +40709,8 @@
                             "origin": {
                               "type": "string",
                               "enum": [
-                                "manual",
-                                "connected"
+                                "connected",
+                                "manual"
                               ]
                             }
                           },
@@ -41424,8 +41424,8 @@
               "origin": {
                 "type": "string",
                 "enum": [
-                  "manual",
-                  "connected"
+                  "connected",
+                  "manual"
                 ]
               }
             },

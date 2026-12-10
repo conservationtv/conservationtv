@@ -10,6 +10,62 @@ export type Error = {
 };
 
 export type System = {
+    obs?: {
+        previews: Array<{
+            previewId: string;
+            publish: {
+                protocol: 'moq';
+                connect: string;
+                broadcast: string;
+            } | {
+                url: string;
+                protocol: 'rtmp' | 'rtmps' | 'srt';
+                whipBearerToken?: string;
+            };
+        }>;
+        output: {
+            id: string;
+            organisationId: string;
+            control: 'external' | 'show';
+        };
+        encoding: {
+            width: number;
+            height: number;
+            fps: number;
+            bitrateKbps: number;
+            keyframeSeconds: number;
+        };
+        forwards: Array<{
+            organisationId: string;
+            channelId: string;
+            forwardId: string;
+        }>;
+        program: {
+            subjectId: string;
+        };
+        recording?: {
+            recorderId: string;
+            kind: string;
+        };
+    };
+    relayTraffic?: {
+        sources: Array<{
+            connect: string;
+        }>;
+        watched: Array<{
+            exposureId: string;
+            connect: string;
+            broadcast: string;
+        }>;
+        exposures: Array<{
+            exposureId: string;
+            prefix: string;
+        }>;
+        pages: Array<{
+            exposureId: string;
+            url: string;
+        }>;
+    };
     streams?: {
         paths: Array<{
             exposureId: string;
@@ -20,15 +76,10 @@ export type System = {
                 path: string;
             };
         }>;
-        previews: Array<{
-            name: string;
-            previewId: string;
-        }>;
         publishers: Array<{
-            exposureId: string;
             path: string;
+            exposureId: string;
             connect: string;
-            broadcast: string;
             sizes?: {
                 camera: Array<{
                     shortSide: number;
@@ -42,6 +93,11 @@ export type System = {
                     bitrate: number;
                 }>;
             };
+            broadcast: string;
+        }>;
+        previews: Array<{
+            name: string;
+            previewId: string;
         }>;
         forwards: Array<{
             exposureId: string;
@@ -71,24 +127,6 @@ export type System = {
             name: string;
         }>;
     };
-    relayTraffic?: {
-        sources: Array<{
-            connect: string;
-        }>;
-        exposures: Array<{
-            exposureId: string;
-            prefix: string;
-        }>;
-        watched: Array<{
-            exposureId: string;
-            connect: string;
-            broadcast: string;
-        }>;
-        pages: Array<{
-            exposureId: string;
-            url: string;
-        }>;
-    };
     probes?: {
         intervalMs: number;
         cameras: Array<{
@@ -115,44 +153,6 @@ export type System = {
                 password: string;
             };
         }>;
-    };
-    obs?: {
-        output: {
-            id: string;
-            organisationId: string;
-            control: 'external' | 'show';
-        };
-        encoding: {
-            width: number;
-            height: number;
-            fps: number;
-            bitrateKbps: number;
-            keyframeSeconds: number;
-        };
-        forwards: Array<{
-            organisationId: string;
-            channelId: string;
-            forwardId: string;
-        }>;
-        previews: Array<{
-            previewId: string;
-            publish: {
-                protocol: 'moq';
-                connect: string;
-                broadcast: string;
-            } | {
-                protocol: 'rtmp' | 'rtmps' | 'srt';
-                url: string;
-                whipBearerToken?: string;
-            };
-        }>;
-        program: {
-            subjectId: string;
-        };
-        recording?: {
-            recorderId: string;
-            kind: string;
-        };
     };
     channels?: {
         channels: Array<{

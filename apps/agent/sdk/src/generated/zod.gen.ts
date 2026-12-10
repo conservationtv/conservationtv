@@ -464,6 +464,69 @@ export const GetSystemResponseSchema = SystemSchema;
  * The current system specification
  */
 export const GetSystemSpecResponseSchema = z.object({
+    obs: z.object({
+        previews: z.array(z.object({
+            previewId: z.string(),
+            publish: z.union([
+                z.object({
+                    protocol: z.literal('moq'),
+                    connect: z.string(),
+                    broadcast: z.string()
+                }),
+                z.object({
+                    url: z.string(),
+                    protocol: z.enum([
+                        'rtmp',
+                        'rtmps',
+                        'srt'
+                    ]),
+                    whipBearerToken: z.string().optional()
+                })
+            ])
+        })),
+        output: z.object({
+            id: z.string(),
+            organisationId: z.string(),
+            control: z.enum(['external', 'show'])
+        }),
+        encoding: z.object({
+            width: z.number(),
+            height: z.number(),
+            fps: z.number(),
+            bitrateKbps: z.number(),
+            keyframeSeconds: z.number()
+        }),
+        forwards: z.array(z.object({
+            organisationId: z.string(),
+            channelId: z.string(),
+            forwardId: z.string()
+        })),
+        program: z.object({
+            subjectId: z.string()
+        }),
+        recording: z.object({
+            recorderId: z.string(),
+            kind: z.string()
+        }).optional()
+    }).optional(),
+    relayTraffic: z.object({
+        sources: z.array(z.object({
+            connect: z.string()
+        })),
+        watched: z.array(z.object({
+            exposureId: z.string(),
+            connect: z.string(),
+            broadcast: z.string()
+        })),
+        exposures: z.array(z.object({
+            exposureId: z.string(),
+            prefix: z.string()
+        })),
+        pages: z.array(z.object({
+            exposureId: z.string(),
+            url: z.string()
+        }))
+    }).optional(),
     streams: z.object({
         paths: z.array(z.object({
             exposureId: z.string(),
@@ -477,15 +540,10 @@ export const GetSystemSpecResponseSchema = z.object({
                 })
             ]).optional()
         })),
-        previews: z.array(z.object({
-            name: z.string(),
-            previewId: z.string()
-        })),
         publishers: z.array(z.object({
-            exposureId: z.string(),
             path: z.string(),
+            exposureId: z.string(),
             connect: z.string(),
-            broadcast: z.string(),
             sizes: z.object({
                 camera: z.array(z.object({
                     shortSide: z.number(),
@@ -498,7 +556,12 @@ export const GetSystemSpecResponseSchema = z.object({
                     shortSide: z.number(),
                     bitrate: z.number()
                 }))
-            }).optional()
+            }).optional(),
+            broadcast: z.string()
+        })),
+        previews: z.array(z.object({
+            name: z.string(),
+            previewId: z.string()
         })),
         forwards: z.array(z.object({
             exposureId: z.string(),
@@ -526,24 +589,6 @@ export const GetSystemSpecResponseSchema = z.object({
         paths: z.array(z.object({
             exposureId: z.string(),
             name: z.string()
-        }))
-    }).optional(),
-    relayTraffic: z.object({
-        sources: z.array(z.object({
-            connect: z.string()
-        })),
-        exposures: z.array(z.object({
-            exposureId: z.string(),
-            prefix: z.string()
-        })),
-        watched: z.array(z.object({
-            exposureId: z.string(),
-            connect: z.string(),
-            broadcast: z.string()
-        })),
-        pages: z.array(z.object({
-            exposureId: z.string(),
-            url: z.string()
         }))
     }).optional(),
     probes: z.object({
@@ -579,51 +624,6 @@ export const GetSystemSpecResponseSchema = z.object({
                 password: z.string()
             }).optional()
         }))
-    }).optional(),
-    obs: z.object({
-        output: z.object({
-            id: z.string(),
-            organisationId: z.string(),
-            control: z.enum(['external', 'show'])
-        }),
-        encoding: z.object({
-            width: z.number(),
-            height: z.number(),
-            fps: z.number(),
-            bitrateKbps: z.number(),
-            keyframeSeconds: z.number()
-        }),
-        forwards: z.array(z.object({
-            organisationId: z.string(),
-            channelId: z.string(),
-            forwardId: z.string()
-        })),
-        previews: z.array(z.object({
-            previewId: z.string(),
-            publish: z.union([
-                z.object({
-                    protocol: z.literal('moq'),
-                    connect: z.string(),
-                    broadcast: z.string()
-                }),
-                z.object({
-                    protocol: z.enum([
-                        'rtmp',
-                        'rtmps',
-                        'srt'
-                    ]),
-                    url: z.string(),
-                    whipBearerToken: z.string().optional()
-                })
-            ])
-        })),
-        program: z.object({
-            subjectId: z.string()
-        }),
-        recording: z.object({
-            recorderId: z.string(),
-            kind: z.string()
-        }).optional()
     }).optional(),
     channels: z.object({
         channels: z.array(z.object({

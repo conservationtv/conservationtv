@@ -241,7 +241,7 @@ export type Gateway = {
             attemptedAt: string | null;
             error: string | null;
         } | null;
-        origin: 'manual' | 'connected';
+        origin: 'connected' | 'manual';
     } | {
         id: 'conservationtv';
         builtin: true;
@@ -252,7 +252,7 @@ export type Gateway = {
             [key: string]: unknown;
         };
         createdAt: null;
-        origin: 'manual' | 'connected';
+        origin: 'connected' | 'manual';
     }>;
 };
 
@@ -4050,7 +4050,7 @@ export type PostOrganisationsByIdGatewaysResponses = {
             [key: string]: unknown;
         };
         createdAt: string;
-        origin: 'manual' | 'connected';
+        origin: 'connected' | 'manual';
     };
 };
 
@@ -4169,7 +4169,7 @@ export type GetOrganisationsByIdGatewaysByGatewayIdResponses = {
             [key: string]: unknown;
         };
         createdAt: null;
-        origin: 'manual' | 'connected';
+        origin: 'connected' | 'manual';
     } | {
         id: string;
         builtin: boolean;
@@ -4188,7 +4188,7 @@ export type GetOrganisationsByIdGatewaysByGatewayIdResponses = {
             attemptedAt: string | null;
             error: string | null;
         } | null;
-        origin: 'manual' | 'connected';
+        origin: 'connected' | 'manual';
     };
 };
 
@@ -4282,7 +4282,7 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdResponses = {
             [key: string]: unknown;
         };
         createdAt: string;
-        origin: 'manual' | 'connected';
+        origin: 'connected' | 'manual';
     };
 };
 
