@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { access, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { AttachedProcess, type Run } from '@conservationtv/converge/process';
 import { getLogger } from '@logtape/logtape';
@@ -100,7 +101,32 @@ export function attachedTranscoders(directory: string): TranscoderProcesses {
 }
 
 /**
+ * The exposures beneath `directory` whose transcoder's pidfile is still there (`<exposure>/moq.pid`): what an agent
+ * stopped outright may have left running.
+ */
+export function pidfileTranscoders(directory: string): () => Promise<string[]> {
+  return async () => {
+    const entries = await readdir(directory, { withFileTypes: true }).catch(() => []);
+    const found = await Promise.all(
+      entries
+        .filter(entry => entry.isDirectory())
+        .map(async entry => {
+          const pidfile = join(directory, entry.name, 'moq.pid');
+          const left = await access(pidfile).then(
+            () => true,
+            () => false
+          );
+          return left ? [entry.name] : [];
+        })
+    );
+    return found.flat();
+  };
+}
+
+/**
  * Each exposure's transcoder, run while it has made sizes (`transcodes`), and no other. `set` says which there are.
+ * On the first, a transcoder an earlier agent left running for an exposure not wanted now (`leftBehind`) is stopped:
+ * nothing else would ever ask for its exposure's process again.
  */
 export class Transcoders {
   private transcoding: Omit<Transcoding, 'publishers'> | undefined = undefined;
@@ -114,7 +140,13 @@ export class Transcoders {
   /** How many clients each exposure's status socket had admitted as its transcoder last started. */
   private readonly startedAt = new Map<string, number>();
 
-  constructor(private readonly make: TranscoderProcesses) {}
+  /** Whether those an earlier agent left behind have been looked for yet. */
+  private swept = false;
+
+  constructor(
+    private readonly make: TranscoderProcesses,
+    private readonly leftBehind: () => Promise<string[]> = () => Promise.resolve([])
+  ) {}
 
   /** Run a transcoder for each of these publishers with made sizes, and no other. */
   set(transcoding: Transcoding | undefined): void {
@@ -122,6 +154,29 @@ export class Transcoders {
     const wanted = (transcoding?.publishers ?? []).filter(transcodes);
     this.wanted = new Map(wanted.map(publisher => [publisher.exposureId, publisher]));
     this.sync();
+    if (this.swept) return;
+    this.swept = true;
+    void this.sweep();
+  }
+
+  /**
+   * Stop each transcoder an earlier agent left behind for an exposure not wanted now: a process of its own is made for
+   * it, which stops the one its pidfile names (taken to answer, as before any start) and is forgotten once it has.
+   */
+  private async sweep(): Promise<void> {
+    const left = await this.leftBehind().catch((error: Error) => {
+      logger.warn('Transcoders left behind could not be looked for: {error}', { error });
+      return [];
+    });
+    const orphans = left.filter(exposureId => !this.wanted.has(exposureId) && !this.processes.has(exposureId));
+    for (const exposureId of orphans) {
+      logger.info('Stopping the transcoder an earlier agent left running for {exposureId}', { exposureId });
+      this.processes.set(
+        exposureId,
+        this.make(exposureId, () => this.answering(exposureId))
+      );
+    }
+    if (orphans.length > 0) this.sync();
   }
 
   /** Stop every transcoder. */

@@ -6,7 +6,14 @@ import { AttachedProcess, type ProcessStatus, type Run } from '@conservationtv/c
 import { type Client, HttpError, OperationVersionUnavailableError } from '@conservationtv/studio-sdk';
 import { getLogger } from '@logtape/logtape';
 import { createStore, type EnqueueObject, type ExtractEvents, type Store } from '@xstate/store';
-import { MOQ_EXPORT_UNCLOCKED, type MoqExportPacing, moqExportArgs, moqSocketsEnv } from '../../binaries/moq.ts';
+import {
+  MOQ_EXPORT_LATE,
+  MOQ_EXPORT_UNCLOCKED,
+  type MoqExportPacing,
+  moqExportArgs,
+  moqSocketsEnv,
+  sourceBroadcast
+} from '../../binaries/moq.ts';
 import { type PeerReach, readerPeers, relayAt } from '../../gateway/streams/peers.ts';
 import {
   type MoqSockets,
@@ -84,7 +91,16 @@ import { PULL_SOURCE_VARIABLE, pullYaml } from './pull.ts';
 //   ended, or stopped, from any: ask stopped; the shell stops the process
 //
 // A start that fails (no read, or nothing published in time) is emitted as `failed`: the relay is let go of, and its
-// launcher ended, for MediaMTX to run again while OBS still wants the stream.
+// launcher ended, for MediaMTX to run again while OBS still wants the stream. Two fall back instead:
+//
+//   - A read of `moq transcode`'s broadcast (`<broadcast>/transcode.hang`, made sizes) that does not publish within
+//     `TRANSCODE_READY_MS`, or exits before it does, as when no transcoder runs: the same read starts again on the
+//     publisher's broadcast the transcoder reads (`sourceBroadcast`), saying so. Only that run falls back: the read
+//     kept for the next relay is the transcoder's, which a fresh start, or another delivery, tries again.
+//   - A read paced from capture whose frames keep missing the programme's deadline once it has joined (`LateDrops`:
+//     its latency and the cameras' clock skew past `PROGRAMME_DELAY`), which would leave its input black: it ends,
+//     saying so, for the next relay to start it paced from its arrival (`ARRIVAL_PACING`), out of step with the
+//     aligned inputs but on air. Renewals of the same delivery keep that; another delivery is paced from capture again.
 
 const logger = getLogger(['agent', 'obs', 'inputs']);
 
@@ -112,6 +128,42 @@ const VACATE_MS = 2_000;
 export const PROGRAMME_DELAY = '800ms';
 export const PROGRAMME_PACING: MoqExportPacing = { delay: PROGRAMME_DELAY, delayFrom: 'capture' };
 
+/**
+ * How an input whose frames keep missing the programme's deadline is paced instead: from its arrival, by a jitter
+ * buffer's worth, as every input was before capture pacing. It runs behind the aligned inputs by its own latency.
+ */
+export const ARRIVAL_PACING: MoqExportPacing = { delay: '300ms' };
+
+/** How long a read of `moq transcode`'s broadcast may take to publish before its publisher's is read instead. */
+export const TRANSCODE_READY_MS = 5_000;
+
+/** How long after it starts `moq` may drop frames as late, while each track joins (its first audio, say). */
+export const LATE_GRACE_MS = 5_000;
+/** How many frames dropped as late within `LATE_WINDOW_MS`, once joined, take an input to be out of its deadline. */
+export const LATE_DROPS = 15;
+export const LATE_WINDOW_MS = 5_000;
+
+/**
+ * Counts the frames `moq export` drops as late (`MOQ_EXPORT_LATE`), from when it started: those while it joins are
+ * forgiven (`LATE_GRACE_MS`); `LATE_DROPS` within `LATE_WINDOW_MS` after that are sustained, and said once.
+ */
+export class LateDrops {
+  private readonly heard: number[] = [];
+  private said = false;
+
+  constructor(private readonly startedAt: number) {}
+
+  /** A frame dropped as late at `at` (epoch milliseconds): whether that makes the drops sustained, the first time. */
+  dropped(at: number): boolean {
+    if (this.said || at < this.startedAt + LATE_GRACE_MS) return false;
+    this.heard.push(at);
+    while (this.heard.length > 0 && (this.heard[0] ?? at) <= at - LATE_WINDOW_MS) this.heard.shift();
+    if (this.heard.length < LATE_DROPS) return false;
+    this.said = true;
+    return true;
+  }
+}
+
 /** The protocols a MediaMTX of the relay's own pulls, in the order every agent's is (`@conservationtv/protocols`). */
 const PULLED_PROTOCOLS = AGENT_PULLS;
 type PulledProtocol = (typeof PULLED_PROTOCOLS)[number];
@@ -134,6 +186,25 @@ interface MoqRead {
   token?: string;
   broadcast: string;
   fallbacks: string[];
+  /** Paced from its arrival (`ARRIVAL_PACING`), its frames having kept missing the programme's deadline. */
+  arrival?: true;
+  /** Read from the publisher's broadcast `moq transcode` reads (`sourceBroadcast`), the transcoder's not publishing. */
+  fellBack?: true;
+}
+
+/** The broadcast a MoQ read's process reads: its own, or, fallen back, the one `moq transcode` makes it from. */
+export function readBroadcast(read: MoqRead): string {
+  return read.fellBack === true ? sourceBroadcast(read.broadcast) : read.broadcast;
+}
+
+/** How a MoQ read's process is paced into its path. */
+export function pacingOf(read: MoqRead): MoqExportPacing {
+  return read.arrival === true ? ARRIVAL_PACING : PROGRAMME_PACING;
+}
+
+/** A read with nothing to fall back to: `moq transcode`'s broadcast, not yet fallen back from. */
+function fallsBack(read: Delivery): read is Delivery & MoqRead {
+  return read.protocol === 'moq' && read.fellBack !== true && sourceBroadcast(read.broadcast) !== read.broadcast;
 }
 
 /** A read pulled by URL: the gateway's URL, carrying its token as `?jwt=`. */
@@ -275,6 +346,8 @@ export type RelayEvents = {
   ran: SeqEvent;
   /** Run `seq` couldn't be started, or exited after it had. */
   runFailed: FailedEvent;
+  /** Run `seq`'s frames keep missing the programme's deadline, now it has joined (`LateDrops`). */
+  late: SeqEvent;
   /** The relay the latest read is from, at `url`, stopped answering. */
   relayLost: LostEvent;
 };
@@ -334,10 +407,16 @@ export function relayStore(streamId: string, io: RelayIO): RelayStore {
     return { ...context, asks: seq, ask: { status: 'asking', seq } };
   }
 
-  /** The read held until it is due to be renewed, or for at least `RETRY_MS`. */
+  /**
+   * The read held until it is due to be renewed, or for at least `RETRY_MS`; paced from its arrival still, if the one
+   * held before it was and it carries on from that one.
+   */
   function holding(context: RelayContext, delivery: Delivery, at: number): RelayContext {
     const until = Math.max(delivery.expiresAt - RENEW_BEFORE_MS, at + RETRY_MS);
-    return { ...context, latest: delivery, ask: { status: 'holding', until } };
+    const { latest } = context;
+    const arrival = latest?.protocol === 'moq' && latest.arrival === true && carriesOn(latest, delivery);
+    const held = arrival && delivery.protocol === 'moq' ? { ...delivery, arrival: true as const } : delivery;
+    return { ...context, latest: held, ask: { status: 'holding', until } };
   }
 
   function start(context: RelayContext, delivery: Delivery, enq: Enqueue): RelayContext {
@@ -394,7 +473,8 @@ export function relayStore(streamId: string, io: RelayIO): RelayStore {
       started: (context, event, enq) => {
         if (context.ask.status !== 'idle') return context;
         const { seed, at } = event;
-        if (seed === undefined || !stillGood(seed, at)) return ask(context, enq);
+        // A seed too old to start with is still the read before the one asked for: one paced from arrival stays so.
+        if (seed === undefined || !stillGood(seed, at)) return ask({ ...context, latest: seed }, enq);
         return start(holding(context, seed, at), seed, enq);
       },
       // The shell stops the process (`Relay.stop`): a run starting meanwhile is aborted.
@@ -437,18 +517,46 @@ export function relayStore(streamId: string, io: RelayIO): RelayStore {
         if (run.status !== 'starting' || run.seq !== event.seq) return context;
         return settle({ ...context, ran: true, run: { ...run, status: 'running' } }, enq);
       },
-      // Failing to start is the relay's failure; exiting once it had run, its end: the next relay asks afresh, in case
-      // the read is what failed.
+      // Failing to start is the relay's failure, unless it read the transcoder's broadcast, when the publisher's is read
+      // instead; exiting once it had run, its end: the next relay asks afresh, in case the read is what failed.
       runFailed: (context, event, enq) => {
         const { run } = context;
         if (run.status === 'idle' || run.seq !== event.seq) return context;
         const { error } = event;
+        if (!context.ran && fallsBack(run.delivery)) {
+          const { broadcast } = run.delivery;
+          const source = sourceBroadcast(broadcast);
+          enq.effect(() =>
+            logger.warn(
+              "Stream {streamId}'s made sizes ({broadcast}) did not publish ({error}): reading {source} instead",
+              { streamId, broadcast, source, error }
+            )
+          );
+          return start(context, { ...run.delivery, fellBack: true }, enq);
+        }
         enq.effect(() => logger.error('Stream {streamId} cannot be relayed: {error}', { streamId, error }));
         if (!context.ran) {
           enq.emit.failed({ error });
           return finished(context);
         }
         return end(context, undefined, enq);
+      },
+      // Its frames keep missing the programme's deadline: it ends, for the next relay to start it paced from arrival.
+      late: (context, event, enq) => {
+        const { run, latest } = context;
+        if (run.status !== 'running' || run.seq !== event.seq || run.delivery.protocol !== 'moq') return context;
+        if (run.delivery.arrival === true) return context;
+        const carried = latest !== undefined && carriesOn(run.delivery, latest) ? latest : run.delivery;
+        if (carried.protocol !== 'moq') return context;
+        enq.effect(() =>
+          logger.warn(
+            'Stream {streamId} keeps missing the programme delay of {delay} (its latency and clock skew are past it), so it is started again paced from its arrival, out of step with the others',
+            { streamId, delay: PROGRAMME_DELAY }
+          )
+        );
+        // The transcoder's broadcast is tried again by the next relay, as on any fresh start.
+        const { fellBack: _fellBack, ...read } = carried;
+        return end(context, { ...read, arrival: true }, enq);
       },
       // The relay read from is down: the read moves to the next that admits its token. What runs reads on from there
       // (its standby already holds it, and the pair is sent again); one held alone, its token in its URL, goes at
@@ -693,7 +801,29 @@ export class Relay {
       await mkdir(this.options.directory, { recursive: true });
       await writeFile(this.config, yaml);
     }
-    await process.ensure(this.processRun(seq, delivery), this.stopping.signal);
+    // The transcoder's broadcast has a short while to publish, for its publisher's to be read instead (`runFailed`).
+    const window = fallsBack(delivery) ? AbortSignal.timeout(TRANSCODE_READY_MS) : undefined;
+    const signal = window === undefined ? this.stopping.signal : AbortSignal.any([this.stopping.signal, window]);
+    try {
+      await process.ensure(this.processRun(seq, delivery), signal);
+    } catch (error) {
+      if (window?.aborted !== true || this.stopping.signal.aborted) throw error;
+      throw new Error(`it did not publish within ${TRANSCODE_READY_MS} ms`, { cause: error });
+    }
+  }
+
+  /**
+   * `redact`, telling the store when run `seq`'s frames keep missing the programme's deadline once it has joined
+   * (`LateDrops`), for a read paced from capture.
+   */
+  private lateNoted(seq: number, redact: (line: string) => string): (line: string) => string {
+    const drops = new LateDrops(this.time.now());
+    return line => {
+      if (line.includes(MOQ_EXPORT_LATE) && drops.dropped(this.time.now())) {
+        this.store.trigger.late({ seq, at: this.time.now() });
+      }
+      return redact(line);
+    };
   }
 
   /**
@@ -739,7 +869,9 @@ export class Relay {
       return { key, binary: this.options.mediamtx, args: [this.config], env, redact };
     }
     redactor.set([delivery.url], delivery.token === undefined ? [] : [delivery.token]);
-    const redact = this.unalignedNoted(redactor.redact);
+    const pacing = pacingOf(delivery);
+    const noted = this.unalignedNoted(redactor.redact);
+    const redact = pacing.delayFrom === 'capture' ? this.lateNoted(seq, noted) : noted;
     const target = this.options.program.pathUrl(this.path);
     const { sockets, selection } = this.options;
     const { streamId } = this.stream;
@@ -749,7 +881,7 @@ export class Relay {
       status: sockets.pathOf('status', streamId),
       renditionSelection: selection
     };
-    const args = moqExportArgs(delivery.broadcast, target, PROGRAMME_PACING);
+    const args = moqExportArgs(readBroadcast(delivery), target, pacing);
     const env = { NO_COLOR: '1', ...moqSocketsEnv(paths, sockets.env) };
     return { key, binary: this.options.moq, args, env, redact };
   }

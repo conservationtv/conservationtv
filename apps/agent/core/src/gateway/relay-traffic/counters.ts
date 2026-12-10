@@ -60,10 +60,14 @@ function addSides(traffic: ChildTraffic, sides: Sides): void {
   add(traffic.sent, sides.publisher);
 }
 
-/** Each child's traffic, summed over the tiers the relay counted it in. */
+/** The stats tier relays count their own peering under: relay-to-relay hops, neither an exposure's traffic nor viewers. */
+export const CLUSTER_TIER = 'cluster';
+
+/** Each child's traffic, summed over the tenants' tiers the relay counted it in: never the relays' own peering. */
 export function childrenOf(prefix: Prefix): Map<string, ChildTraffic> {
   const children = new Map<string, ChildTraffic>();
-  for (const tier of Object.values(prefix)) {
+  for (const [name, tier] of Object.entries(prefix)) {
+    if (name === CLUSTER_TIER) continue;
     for (const [child, sides] of Object.entries(tier.children)) {
       const traffic = children.get(child) ?? { received: zero(), sent: zero() };
       addSides(traffic, sides);

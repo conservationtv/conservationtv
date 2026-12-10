@@ -17,7 +17,8 @@ import type { RelayEntry } from './sockets.ts';
 // always 100, and a placed relay that is down stays in the list at cost 1, so the CLI redials it with backoff and its
 // routes win again once it is back. Pricing by position would re-price the one link still carrying media on a
 // failover (100 → 1), and both links on a recovery. Only the standby moves: to the next other relay that answers,
-// when it goes down.
+// when it goes down. It stays while it answers, even once a relay ahead of it comes back: with the placed relay down,
+// it is the link carrying the media, and swapping it would drop the only live route.
 //
 // A relay that reads its token from the URL's path (`tokenIn: 'path'`, the Cloudflare gateway) is held alone: its URL
 // is its credential, so it has no standby, and a renewal there is a new URL. Being alone, it is the first that answers.
@@ -30,7 +31,11 @@ export const STANDBY_COST = 100;
 /** Which relays answer, as far as choosing a CLI's pair goes (relays.ts). */
 export interface PeerReach {
   ranked(connection: Relayed): string[];
+  down(relay: string): boolean;
 }
+
+/** Each reach's standbys, by the relays a connection may dial: kept while they answer (`standbyOf`). */
+const keptStandbys = new WeakMap<PeerReach, Map<string, string>>();
 
 /** Where a CLI dials: the relay it holds first and the token admitting it there, and the URL of its standby. */
 export interface PeerDialing extends RelayDialing {
@@ -44,16 +49,32 @@ export interface PeerDialing extends RelayDialing {
  * alone, and is then the first that answers.
  */
 export function peerDialing(connection: MoqDial & Relayed, reach: PeerReach): PeerDialing {
-  const ranked = reach.ranked(connection);
-  if (connection.tokenIn === 'path') return relayDial(ranked[0] ?? connection.relay, connection);
+  if (connection.tokenIn === 'path') {
+    return relayDial(reach.ranked(connection)[0] ?? connection.relay, connection);
+  }
   const dialing = relayDial(connection.relay, connection);
-  const standby = standbyOf(connection.relay, ranked);
+  const standby = standbyOf(connection, reach);
   return standby === undefined ? dialing : { ...dialing, standby: relayDial(standby, connection).connect };
 }
 
-/** The standby beside `placed`: the first other relay in `ranked` (those that answer first), if there is another. */
-function standbyOf(placed: string, ranked: readonly string[]): string | undefined {
-  return ranked.find(relay => relay !== placed);
+/**
+ * The standby beside the relay `connection` is placed on: the one it already has while that still answers, otherwise
+ * the first other relay that answers (`ranked`), or one that does not when none does. Kept per reach, by the relays the
+ * connection may dial, which a renewal keeps.
+ */
+function standbyOf(connection: Relayed, reach: PeerReach): string | undefined {
+  const ranked = reach.ranked(connection);
+  const key = JSON.stringify([connection.relay, ...(connection.fallbacks ?? [])]);
+  const kept = keptStandbys.get(reach) ?? new Map<string, string>();
+  keptStandbys.set(reach, kept);
+  const current = kept.get(key);
+  if (current !== undefined && current !== connection.relay && ranked.includes(current) && !reach.down(current)) {
+    return current;
+  }
+  const next = ranked.find(relay => relay !== connection.relay);
+  if (next === undefined || reach.down(next)) kept.delete(key);
+  else kept.set(key, next);
+  return next;
 }
 
 /** The `--relays-socket` list for `dialing`: the primary at `PRIMARY_COST`, and its standby, if any, at `STANDBY_COST`. */
@@ -86,7 +107,7 @@ export function readerPeers(read: PeerRead, reach: PeerReach): RelayEntry[] {
   if (read.token === undefined) return [{ url: read.url, cost: PRIMARY_COST, token, upstream: true }];
   const urls = new Map([read.url, ...read.fallbacks].map(url => [relayAt(url), url]));
   const [relay = relayAt(read.url), ...fallbacks] = urls.keys();
-  const standby = standbyOf(relay, reach.ranked({ relay, fallbacks }));
+  const standby = standbyOf({ relay, fallbacks }, reach);
   const standbyUrl = standby === undefined ? undefined : urls.get(standby);
   return peerEntries({ connect: read.url, token, ...(standbyUrl !== undefined && { standby: standbyUrl }) });
 }

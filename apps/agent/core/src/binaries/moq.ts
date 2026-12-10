@@ -181,6 +181,9 @@ export interface MoqExportPacing {
 /** What `export rtmp --delay-from capture` says, as a warning, of a broadcast it counts from arrival after all. */
 export const MOQ_EXPORT_UNCLOCKED = 'the broadcast advertises no clock';
 
+/** What `export rtmp` says, as a warning, of each frame it drops for missing its release deadline (`--delay`). */
+export const MOQ_EXPORT_LATE = 'frame missed its deadline; dropped';
+
 /**
  * The moq CLI's arguments for reading `broadcast` at the relays its relays socket names (`MOQ_RELAYS_SOCKET` in its
  * environment) and pushing it over RTMP to `target`, a MediaMTX path as `rtmp://host:port/<app>/<key>`, paced as

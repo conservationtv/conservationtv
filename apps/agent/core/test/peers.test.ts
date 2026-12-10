@@ -14,6 +14,9 @@ function reachOf(...down: string[]) {
     ranked({ relay, fallbacks = [] }: Relayed) {
       const candidates = [relay, ...fallbacks];
       return [...candidates.filter(one => !down.includes(one)), ...candidates.filter(one => down.includes(one))];
+    },
+    down(relay: string) {
+      return down.includes(relay);
     }
   };
 }
@@ -50,6 +53,27 @@ describe("a publisher's relays", () => {
       new Map(publisherPeers(connection, reachOf(...down)).map(peer => [peer.url, peer.cost]));
     const standby = 'https://ams.example/test/org/delivery';
     for (const down of [[], [LDN], []]) expect(costs(...down).get(standby)).toBe(STANDBY_COST);
+  });
+
+  it('keep the standby carrying the media while it answers, though a relay ahead of it comes back', () => {
+    const down: string[] = [];
+    // One reach throughout, as the agent has: what it says answers changes under it.
+    const live = { ranked: (c: Relayed) => reachOf(...down).ranked(c), down: (relay: string) => down.includes(relay) };
+    const standby = () => publisherPeers(connection, live)[1]?.url;
+    expect(standby()).toBe('https://ams.example/test/org/delivery');
+    // The placed relay and the first standby go: New York carries the media.
+    down.push(LDN, AMS);
+    expect(standby()).toBe('https://nyc.example/test/org/delivery');
+    // Amsterdam comes back, London still down: New York stays.
+    down.splice(down.indexOf(AMS), 1);
+    expect(standby()).toBe('https://nyc.example/test/org/delivery');
+    // A renewal of the same connection keeps it too.
+    expect(publisherPeers({ ...connection, token: 'renewed' }, live)[1]?.url).toBe(
+      'https://nyc.example/test/org/delivery'
+    );
+    // Only once New York goes does Amsterdam stand by again.
+    down.push(NYC);
+    expect(standby()).toBe('https://ams.example/test/org/delivery');
   });
 
   it('fall back to relays that are down when none other answers, and to the one alone when there is no other', () => {

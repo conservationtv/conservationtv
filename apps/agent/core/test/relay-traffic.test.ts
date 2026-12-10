@@ -56,6 +56,21 @@ describe("an organisation's prefix.json", () => {
   });
 });
 
+describe("a relay's own peering", () => {
+  it("is never counted as a delivery's traffic or viewers: the cluster tier is relay-to-relay hops", () => {
+    const children = childrenOf(
+      PrefixSchema.parse({
+        'staging/org-a': { children: { d1: delivery(200, 100, 2) } },
+        cluster: { children: { d1: delivery(5_000, 5_000, 3) } }
+      })
+    );
+    expect(children.get('d1')?.sent).toMatchObject({ bytes: 200, broadcasts_started: 4 });
+    expect(children.get('d1')?.received).toMatchObject({ bytes: 100 });
+    // A delivery only peered is not one of the node's.
+    expect(childrenOf(PrefixSchema.parse({ cluster: { children: { d2: delivery(1, 1) } } })).has('d2')).toBe(false);
+  });
+});
+
 describe('rates between two samples', () => {
   const counters = (...views: [string, NodeTraffic][]): Counters => new Map(views);
 

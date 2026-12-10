@@ -1,4 +1,3 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BinaryStore, type Installed } from '@conservationtv/converge/binaries';
 import { AttachedProcess, type ProcessStatus, STOPPED as PROCESS_STOPPED } from '@conservationtv/converge/process';
@@ -30,11 +29,19 @@ import { keyDigestsOf, MediamtxPathsSchema, MediamtxPreviewPathSchema } from './
 import { type MediamtxPortPins, PORT_USES, type PortRole } from './ports.ts';
 import { peerEntries } from './peers.ts';
 import { PushedPublishers } from './pushed.ts';
-import { Redactor } from './redact.ts';
+import { ConfigFile } from './config-file.ts';
+import { credentialedUrls, Redactor } from './redact.ts';
 import { RelayCheck } from './relay-check.ts';
 import { MoqSockets, type MoqStatus, type RelayEntry, type SocketUse, statusRelay } from './sockets.ts';
 import { removeTlsFiles, writeTlsFiles, type TlsFiles } from './tls.ts';
-import { attachedTranscoders, hostTranscoderSockets, Transcoders, transcoderStatus, transcodes } from './transcode.ts';
+import {
+  attachedTranscoders,
+  pidfileTranscoders,
+  hostTranscoderSockets,
+  Transcoders,
+  transcoderStatus,
+  transcodes
+} from './transcode.ts';
 
 const logger = getLogger(['agent', 'mediamtx']);
 
@@ -146,7 +153,8 @@ export class MediamtxRuntime {
   /** Hides what the forwards carry from MediaMTX's log. */
   private readonly redactor = new Redactor();
   private readonly watching: Subscription[];
-  private readonly configFile: string;
+  /** MediaMTX's config, written one write at a time from the latest spec and clock trust (config-file.ts). */
+  private readonly config: ConfigFile;
   private readonly tlsDirectory: string;
   private answering: AuthAnswering | undefined;
   /** Each pushed path's key digest, as the spec served now names them, which the answers read at every ask. */
@@ -174,7 +182,8 @@ export class MediamtxRuntime {
     this.binaries = new BinaryStore({ directory: join(options.directory, 'binaries'), cache: options.binaryCache });
     const { listening } = options;
     this.pushed = new PushedPublishers(join(options.directory, 'pushed'), listening.api, () => listening.reach);
-    this.transcoders = new Transcoders(attachedTranscoders(join(options.directory, 'transcode')));
+    const transcoding = join(options.directory, 'transcode');
+    this.transcoders = new Transcoders(attachedTranscoders(transcoding), pidfileTranscoders(transcoding));
     this.journal = useJournal();
     this.process = new AttachedProcess(options.directory, { name: 'mediamtx', probe: isMediamtxAlive });
     this.watching = [
@@ -188,7 +197,7 @@ export class MediamtxRuntime {
         void this.reconfigure();
       })
     ];
-    this.configFile = join(options.directory, 'mediamtx.yml');
+    this.config = new ConfigFile(join(options.directory, 'mediamtx.yml'), () => this.render());
     this.tlsDirectory = join(options.directory, 'tls');
   }
 
@@ -213,7 +222,7 @@ export class MediamtxRuntime {
     const tls = await this.writeTls(spec);
     this.serving = { spec, moq, available, tls };
     // What its forwards and publishers carry is a secret: kept out of its log from before it is given them on.
-    const urls = spec.forwards.map(forward => forward.dest);
+    const urls = [...spec.forwards.map(forward => forward.dest), ...credentialedUrls(spec.publishers)];
     const tokens = [
       ...spec.forwards.flatMap(({ whipBearerToken }) => (whipBearerToken === undefined ? [] : [whipBearerToken])),
       ...spec.publishers.flatMap(({ token }) => (token === undefined ? [] : [token]))
@@ -224,7 +233,7 @@ export class MediamtxRuntime {
     const run = {
       key: installed.id,
       binary: installed.path,
-      args: [this.configFile],
+      args: [this.config.path],
       cwd: directory,
       env: { ...node.env, ...this.sockets.env },
       prepare: () => this.prepare(),
@@ -233,7 +242,7 @@ export class MediamtxRuntime {
     await this.process.ensure(run, signal).catch((error: Error) => this.explain(error));
     // Running, on the ports it was started on: whatever changed since is answered and reloaded in place on them.
     await this.answer(spec.auth);
-    await this.applyConfig(await this.render());
+    await this.config.write();
     await this.checkVersion(installed.version, signal);
     this.pushed.set(moq && { moq: moq.path, sockets: this.sockets, publishers: pushedPublishers(spec) });
     this.transcoders.set(moq && { moq: moq.path, sockets: this.sockets, publishers: spec.publishers });
@@ -284,7 +293,7 @@ export class MediamtxRuntime {
     for (const move of moved) this.moved(move);
     listening.set(ports);
     await this.answer(serving.spec.auth);
-    await this.applyConfig(await this.render());
+    await this.config.write();
     this.startedAt = await logEnd(this.process.log);
   }
 
@@ -448,7 +457,7 @@ export class MediamtxRuntime {
   private async reconfigure(): Promise<void> {
     if (this.serving === undefined || this.process.status$.getValue().state !== 'running') return;
     try {
-      await this.applyConfig(await this.render());
+      await this.config.write();
     } catch (error) {
       logger.warn('MediaMTX could not be reconfigured for a camera clock trusted or not: {error}', { error });
     }
@@ -463,17 +472,6 @@ export class MediamtxRuntime {
     const { ports, reach } = this.options.listening;
     const { trustedClocks } = this;
     return renderConfig({ ports, reach, paths, previews, auth, publishing, forwards, available, tls, trustedClocks });
-  }
-
-  /**
-   * Has MediaMTX serve `config`. Nothing else knows how it gets there. Today that means writing it to the file
-   * MediaMTX is started with, which a running MediaMTX reloads whenever it is written, so it is only written when it
-   * has changed.
-   */
-  private async applyConfig(config: string): Promise<void> {
-    await mkdir(this.options.directory, { recursive: true });
-    const written = await readFile(this.configFile, 'utf8').catch(() => undefined);
-    if (written !== config) await writeFile(this.configFile, config);
   }
 
   /** The certificate's files, written for MediaMTX to read, or none, with any earlier certificate's removed. */

@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { describeRoute } from 'hono-openapi';
 import type { MetricsSpec } from '../../gateway/metrics/runtime.ts';
 import type { RelayTrafficSpec } from '../../gateway/relay-traffic/runtime.ts';
+import { spokenConnect } from '../../gateway/streams/redact.ts';
 import type { StreamsSpec } from '../../gateway/streams/runtime.ts';
 import type {
   MoqPreviewPublish,
@@ -38,7 +39,9 @@ interface PublishedRendition {
 // reading the spec needs it either, and the versions released before it never named it. Nor does any say a token the
 // spec carries beside a relay URL (a publisher's, a stats source's, a watched exposure's, a MoQ preview's): a
 // credential is never read back, and the versions released before tokens went beside their URLs never named one. Nor
-// a MoQ publisher's or preview's standby relay (gateway/streams/peers.ts), which goes with its token.
+// a MoQ publisher's or preview's standby relay (gateway/streams/peers.ts), which goes with its token. A relay URL with no
+// token beside it carries its token in its path (`tokenIn: 'path'`, Cloudflare's): it is read back with that hidden
+// (`spokenConnect`), still a URL.
 
 /** A path as every version says it: without its key's digest. */
 type SpokenPath = Omit<StreamsSpec['paths'][number], 'keySha256'>;
@@ -49,7 +52,10 @@ type SpokenPublisher = Omit<StreamsSpec['publishers'][number], 'token' | 'standb
 /** The `streams` spec without any path's key digest or any publisher's token or standby. */
 function spokenStreams({ paths, publishers, ...streams }: StreamsSpec) {
   const spoken = paths.map(({ keySha256: _keySha256, ...path }): SpokenPath => path);
-  const tokenless = publishers.map(({ token: _token, standby: _standby, ...publisher }): SpokenPublisher => publisher);
+  const tokenless = publishers.map(({ token, standby: _standby, ...publisher }): SpokenPublisher => ({
+    ...publisher,
+    connect: spokenConnect({ connect: publisher.connect, token })
+  }));
   return { ...streams, paths: spoken, publishers: tokenless };
 }
 
@@ -61,8 +67,14 @@ type SpokenWatched = Omit<RelayTrafficSpec['watched'][number], 'token'>;
 
 /** The `relayTraffic` spec as every version says it: without any token. */
 function spokenRelayTraffic({ sources, watched, ...relayTraffic }: RelayTrafficSpec) {
-  const tokenlessSources = sources.map(({ token: _token, ...source }): SpokenSource => source);
-  const tokenlessWatched = watched.map(({ token: _token, ...exposure }): SpokenWatched => exposure);
+  const tokenlessSources = sources.map(({ token, ...source }): SpokenSource => ({
+    ...source,
+    connect: spokenConnect({ connect: source.connect, token })
+  }));
+  const tokenlessWatched = watched.map(({ token, ...exposure }): SpokenWatched => ({
+    ...exposure,
+    connect: spokenConnect({ connect: exposure.connect, token })
+  }));
   return { ...relayTraffic, sources: tokenlessSources, watched: tokenlessWatched };
 }
 
@@ -78,8 +90,8 @@ type Tokenless<Publish> = Publish extends PreviewPublish ? Omit<Publish, 'token'
 /** A preview's publishing as every version says it: one by MoQ without its token. */
 function spokenPublish(publish: PreviewPublish): Tokenless<PreviewPublish> {
   if (publish.protocol !== 'moq') return publish;
-  const { token: _token, standby: _standby, ...spoken } = publish;
-  return spoken;
+  const { token, standby: _standby, ...spoken } = publish;
+  return { ...spoken, connect: spokenConnect({ connect: spoken.connect, token }) };
 }
 
 /** The `obs` spec as every version says it: no MoQ preview's token. */
@@ -138,8 +150,8 @@ function isRtmpPush(publish: PreviewPublish): publish is PushedPreviewPublish & 
 function obsByRtmp({ previews, ...obs }: ObsSpec) {
   const spoken = previews.flatMap(({ previewId, publish }): RtmpPreview[] => {
     if (publish.protocol === 'moq') {
-      const { token: _token, ...spoken } = publish;
-      return [{ previewId, publish: spoken }];
+      const { token, ...spoken } = publish;
+      return [{ previewId, publish: { ...spoken, connect: spokenConnect({ connect: spoken.connect, token }) } }];
     }
     if (!isRtmpPush(publish)) return [];
     return [{ previewId, publish: { protocol: publish.protocol, url: publish.url } }];

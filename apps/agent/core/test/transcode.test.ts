@@ -1,4 +1,7 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { connect, type Socket } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Run } from '@conservationtv/converge/process';
 import { afterEach, describe, expect, it } from 'vitest';
 import { moqTranscodeArgs, sourceBroadcast } from '../src/binaries/moq.ts';
@@ -7,6 +10,7 @@ import type { TranscodedSize } from '../src/gateway/streams/sizes.ts';
 import { MoqSockets, type RelayEntry } from '../src/gateway/streams/sockets.ts';
 import {
   hostTranscoderSockets,
+  pidfileTranscoders,
   type TranscoderProcess,
   Transcoders,
   transcoderName,
@@ -81,25 +85,28 @@ const SIZES = [
 ];
 
 /** Transcoders run by stand-ins recording what each is asked to run, and whether it was stopped. */
-function transcoders(sockets: MoqSockets) {
+function transcoders(sockets: MoqSockets, leftBehind: string[] = []) {
   const runs = new Map<string, Run[]>();
   const stopped: string[] = [];
   const probes = new Map<string, () => boolean>();
-  const made = new Transcoders((exposureId, answering): TranscoderProcess => {
-    probes.set(exposureId, answering);
-    return {
-      ensure: async run => {
-        runs.set(exposureId, [...(runs.get(exposureId) ?? []), run]);
-        await run.prepare?.(AbortSignal.timeout(1_000));
-        return 1;
-      },
-      stop: () => {
-        stopped.push(exposureId);
-        return Promise.resolve();
-      },
-      dispose: () => undefined
-    };
-  });
+  const made = new Transcoders(
+    (exposureId, answering): TranscoderProcess => {
+      probes.set(exposureId, answering);
+      return {
+        ensure: async run => {
+          runs.set(exposureId, [...(runs.get(exposureId) ?? []), run]);
+          await run.prepare?.(AbortSignal.timeout(1_000));
+          return 1;
+        },
+        stop: () => {
+          stopped.push(exposureId);
+          return Promise.resolve();
+        },
+        dispose: () => undefined
+      };
+    },
+    () => Promise.resolve(leftBehind)
+  );
   const set = (publishers: MoqPublisher[]) => made.set({ moq: '/opt/moq', sockets, publishers });
   return { made, set, runs, stopped, probes };
 }
@@ -198,6 +205,37 @@ describe("an exposure's transcoder", () => {
     set([]);
     await settled();
     expect(stopped).toEqual(['e1', 'e2']);
+  });
+
+  it('stops, on its first set, a transcoder an earlier agent left behind for an exposure not wanted now', async () => {
+    const { set, runs, stopped, probes } = transcoders(host(), ['e1', 'e9']);
+    set([publisher('e1', SIZES)]);
+    await settled();
+    await settled();
+    // e9's left-behind process is stopped (taken to answer, so its pidfile's process is found), and nothing runs it.
+    expect(stopped).toEqual(['e9']);
+    expect(probes.get('e9')?.()).toBe(true);
+    expect(runs.has('e9')).toBe(false);
+    // e1 is wanted: its own process carries on, ensured with the one run it has.
+    expect(new Set(runs.get('e1')?.map(run => run.key)).size).toBe(1);
+    // Only the first set looks.
+    set([publisher('e1', SIZES)]);
+    await settled();
+    expect(stopped).toEqual(['e9']);
+  });
+
+  it("finds the exposures whose transcoder's pidfile is left beneath its folder", async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'transcode-'));
+    try {
+      mkdirSync(join(directory, 'e1'));
+      writeFileSync(join(directory, 'e1', 'moq.pid'), '123');
+      mkdirSync(join(directory, 'e2'));
+      writeFileSync(join(directory, 'e2', 'moq.log'), '');
+      expect(await pidfileTranscoders(directory)()).toEqual(['e1']);
+      expect(await pidfileTranscoders(join(directory, 'none'))()).toEqual([]);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   it('answers once it reaches its status socket after it starts, never for one before it', async () => {

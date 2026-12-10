@@ -11,7 +11,7 @@ import { moqPublishCommand } from '../../binaries/moq.ts';
 import { choosePorts, type PortUse, type PortWanted } from '../../machine/ports.ts';
 import { common, renderYaml } from '../../mediamtx/config.ts';
 import { PortSchema } from '../../gateway/streams/ports.ts';
-import { Redactor } from '../../gateway/streams/redact.ts';
+import { credentialedUrls, Redactor } from '../../gateway/streams/redact.ts';
 import { peerEntries } from '../../gateway/streams/peers.ts';
 import { MoqSockets, type MoqStatus, type SocketUse, statusRelay } from '../../gateway/streams/sockets.ts';
 import type { RelayReach } from '../../relays.ts';
@@ -510,10 +510,9 @@ export class ProgramMediamtx {
     const tokens = pushed.flatMap(({ publish }) =>
       publish.whipBearerToken === undefined ? [] : [publish.whipBearerToken]
     );
-    const moq = this.previews.flatMap(({ publish }) =>
-      publish.protocol === 'moq' && publish.token !== undefined ? [publish.token] : []
-    );
-    this.redactor.set([...forwards, ...previews], [...keys, ...tokens, ...moq]);
+    const published = this.previews.flatMap(({ publish }) => (publish.protocol === 'moq' ? [publish] : []));
+    const moq = published.flatMap(({ token }) => (token === undefined ? [] : [token]));
+    this.redactor.set([...forwards, ...previews, ...credentialedUrls(published)], [...keys, ...tokens, ...moq]);
   }
 
   /**

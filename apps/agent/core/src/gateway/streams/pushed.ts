@@ -7,6 +7,7 @@ import { moqSocketsEnv } from '../../binaries/moq.ts';
 import { PathHolds } from '../../mediamtx/hold.ts';
 import { publisherRun, publisherSockets } from './builders/publishers.ts';
 import type { MoqPublisher } from './config.ts';
+import { credentialedUrls, Redactor } from './redact.ts';
 import type { MediamtxReach } from './reach.ts';
 import type { MoqSockets } from './sockets.ts';
 
@@ -48,7 +49,10 @@ function runOf(publisher: MoqPublisher, publishing: Omit<PushedPublishing, 'publ
   const key = createHash('sha256')
     .update(JSON.stringify([binary, args, sockets]))
     .digest('hex');
-  return { key, binary, args, env };
+  // Its log says nothing of what admits it: its token, or its URL where that carries it.
+  const redactor = new Redactor();
+  redactor.set(credentialedUrls([publisher]), publisher.token === undefined ? [] : [publisher.token]);
+  return { key, binary, args, env, redact: redactor.redact };
 }
 
 /** What the publishers are run with: the moq CLI, and the sockets the agent hosts for them. */

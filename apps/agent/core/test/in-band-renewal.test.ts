@@ -6,7 +6,21 @@ import { localReach } from '../src/gateway/streams/reach.ts';
 import type { Sizes } from '../src/gateway/streams/sizes.ts';
 import { MoqSockets } from '../src/gateway/streams/sockets.ts';
 import { DrawnSizes } from '../src/output/obs/drawn-sizes.ts';
-import { carriesOn, type Delivery, followRelays, relayStore, type RelayStore } from '../src/output/obs/relay.ts';
+import {
+  ARRIVAL_PACING,
+  carriesOn,
+  type Delivery,
+  followRelays,
+  LATE_DROPS,
+  LATE_GRACE_MS,
+  LATE_WINDOW_MS,
+  LateDrops,
+  pacingOf,
+  PROGRAMME_PACING,
+  readBroadcast,
+  relayStore,
+  type RelayStore
+} from '../src/output/obs/relay.ts';
 import type { Relayed } from '../src/relays.ts';
 import type { Time } from '../src/time.ts';
 
@@ -227,6 +241,9 @@ function reachOf(down: Set<string>) {
       const candidates = [relay, ...fallbacks];
       return [...candidates.filter(one => !down.has(one)), ...candidates.filter(one => down.has(one))];
     },
+    down(relay: string) {
+      return down.has(relay);
+    },
     onChange(listener: () => void) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -236,6 +253,143 @@ function reachOf(down: Set<string>) {
     }
   };
 }
+
+/** A relay's store whose runs of `failing` broadcasts fail to start, as a transcoder that is not there does. */
+function failingRelay(time: Time, answers: Delivery[], failing: string) {
+  const runs: Delivery[] = [];
+  const failed: Error[] = [];
+  const ended: (Delivery | undefined)[] = [];
+  const store: RelayStore = relayStore('s1', {
+    time,
+    ask: () => {
+      const next = answers.shift();
+      return next === undefined ? Promise.reject(new Error('no answer')) : Promise.resolve(next);
+    },
+    run: (_seq, delivery) => {
+      runs.push(delivery);
+      const read = delivery.protocol === 'moq' ? readBroadcast(delivery) : '';
+      return read === failing ? Promise.reject(new Error('it did not publish within 5000 ms')) : Promise.resolve();
+    }
+  });
+  store.on('failed', ({ error }) => failed.push(error));
+  store.on('ended', ({ read }) => ended.push(read));
+  return { store, runs, failed, ended };
+}
+
+describe("an OBS input reading moq transcode's broadcast", () => {
+  const TRANSCODED = 'live.hang/transcode.hang';
+  const transcoded = (token: string, expiresAt: number) => ({ ...moqRead(token, expiresAt), broadcast: TRANSCODED });
+
+  it("reads the publisher's live.hang when the transcoder's does not publish, and keeps it across renewals", async () => {
+    const time = clock();
+    const first = transcoded('t1', time.at + 15 * MINUTE);
+    const renewed = transcoded('t2', time.at + 30 * MINUTE);
+    const { store, runs, failed, ended } = failingRelay(time, [first, renewed], TRANSCODED);
+    store.trigger.started({ at: time.now() });
+    await settled();
+    await settled();
+    expect(runs.map(run => (run.protocol === 'moq' ? readBroadcast(run) : ''))).toEqual([TRANSCODED, 'live.hang']);
+    expect(failed).toEqual([]);
+    expect(store.getSnapshot().context).toMatchObject({ ran: true, run: { status: 'running', seq: 2 } });
+    // The read kept is still the transcoder's, which a renewal of carries on: nothing ends.
+    time.at = first.expiresAt - 3 * MINUTE;
+    store.trigger.askDue({ at: time.now() });
+    await settled();
+    expect(ended).toEqual([]);
+    expect(store.getSnapshot().context.latest).toEqual(renewed);
+  });
+
+  it("tries the transcoder's broadcast again on a fresh start, and fails as any read when live.hang fails too", async () => {
+    const time = clock();
+    const seed = transcoded('t1', time.at + 15 * MINUTE);
+    // The next relay, seeded with the read the last one kept: the transcoder's, tried first again.
+    const { store, runs, failed } = failingRelay(time, [], 'live.hang');
+    store.trigger.started({ at: time.now(), seed });
+    await settled();
+    expect(runs.map(run => (run.protocol === 'moq' ? readBroadcast(run) : ''))).toEqual([TRANSCODED]);
+    expect(failed).toEqual([]);
+    // With neither publishing, it fails as any read does, once it has fallen back.
+    const neither = relayStore('s1', {
+      time,
+      ask: () => Promise.reject(new Error('no answer')),
+      run: () => Promise.reject(new Error('exited before it was ready'))
+    });
+    const errors: Error[] = [];
+    neither.on('failed', ({ error }) => errors.push(error));
+    neither.trigger.started({ at: time.now(), seed });
+    await settled();
+    await settled();
+    expect(errors).toHaveLength(1);
+  });
+
+  it("never falls back from a broadcast that is not a transcoder's", async () => {
+    const time = clock();
+    const { store, runs, failed } = failingRelay(time, [moqRead('t1', time.at + 15 * MINUTE)], 'live.hang');
+    store.trigger.started({ at: time.now() });
+    await settled();
+    expect(runs).toHaveLength(1);
+    expect(failed).toHaveLength(1);
+  });
+});
+
+describe('an OBS input whose frames keep missing the programme delay', () => {
+  it('forgives the drops while it joins, and says once when they are sustained after', () => {
+    const drops = new LateDrops(0);
+    // The audio joining in the first seconds drops a dozen frames: forgiven.
+    for (let at = 0; at < LATE_GRACE_MS; at += 300) expect(drops.dropped(at)).toBe(false);
+    // Scattered drops after that are not sustained.
+    for (let index = 0; index < LATE_DROPS - 1; index += 1) {
+      expect(drops.dropped(LATE_GRACE_MS + index * LATE_WINDOW_MS)).toBe(false);
+    }
+    const from = LATE_GRACE_MS + 100 * LATE_WINDOW_MS;
+    const said = Array.from({ length: LATE_DROPS + 5 }, (_, index) => drops.dropped(from + index * 100));
+    expect(said.filter(Boolean)).toHaveLength(1);
+    expect(said.indexOf(true)).toBe(LATE_DROPS - 1);
+  });
+
+  it('ends, for the next relay to start it paced from arrival, which renewals of the same delivery keep', async () => {
+    const time = clock();
+    const first = moqRead('t1', time.at + 15 * MINUTE);
+    const { store, ended } = relay(time, [first]);
+    store.trigger.started({ at: time.now() });
+    await settled();
+    store.trigger.ran({ seq: 1, at: time.now() });
+    expect(pacingOf(first)).toEqual(PROGRAMME_PACING);
+    store.trigger.late({ seq: 1, at: time.now() });
+    expect(ended).toEqual([{ ...first, arrival: true }]);
+    const [read] = ended;
+    expect(read?.protocol === 'moq' && pacingOf(read)).toEqual(ARRIVAL_PACING);
+
+    // The next relay, seeded with it: a renewal of the same delivery stays paced from arrival; it says no more.
+    const renewed = moqRead('t2', time.at + 30 * MINUTE);
+    const next = relay(time, [renewed]);
+    next.store.trigger.started({ at: time.now(), seed: read });
+    await settled();
+    next.store.trigger.ran({ seq: 1, at: time.now() });
+    next.store.trigger.late({ seq: 1, at: time.now() });
+    expect(next.ended).toEqual([]);
+    time.at = first.expiresAt - 3 * MINUTE;
+    next.store.trigger.askDue({ at: time.now() });
+    await settled();
+    expect(next.store.getSnapshot().context.latest).toEqual({ ...renewed, arrival: true });
+  });
+
+  it('is paced from capture again on a new delivery', async () => {
+    const time = clock();
+    const seed = { ...moqRead('t1', time.at + 15 * MINUTE), arrival: true as const };
+    const other = { ...moqRead('t2', time.at + 30 * MINUTE), exposureId: 'e2' };
+    const { store, ended } = relay(time, [other]);
+    store.trigger.started({ at: time.now(), seed });
+    await settled();
+    store.trigger.ran({ seq: 1, at: time.now() });
+    time.at = seed.expiresAt - 3 * MINUTE;
+    store.trigger.askDue({ at: time.now() });
+    await settled();
+    expect(ended).toEqual([other]);
+    const [read] = ended;
+    expect(read?.protocol === 'moq' && pacingOf(read)).toEqual(PROGRAMME_PACING);
+  });
+});
 
 describe("an OBS input's relays socket", () => {
   const LDN = 'https://ldn.example/test/org/e1';
@@ -287,8 +441,14 @@ describe("an OBS input's relays socket", () => {
     await new Promise(resolve => setTimeout(resolve, 20));
     expect(cli.lines).toHaveLength(3);
 
-    // The first standby answers again: it stands by once more, the placed relay still at cost 1.
+    // The first standby answers again, but the standby carrying the read stays while it answers: nothing is sent.
     down.delete('https://ams.example/');
+    reach.change();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(cli.lines).toHaveLength(3);
+
+    // Once that standby goes too, the first that answers stands by, the placed relay still at cost 1.
+    down.add('https://nyc.example/');
     reach.change();
     await until(() => cli.lines.length === 4);
     expect(cli.lines[3]).toEqual(pair('t2', LDN, AMS));

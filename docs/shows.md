@@ -342,7 +342,10 @@ latency line up in OBS. That is the programme's glass-to-OBS latency: a frame th
 as late, and video resumes at the next keyframe. Every input takes the same delay, so one whose broadcast advertises no
 clock, which `moq` paces from its arrival instead (with a warning, and the agent's "not aligned" warning for the
 stream), runs behind the rest only by its own latency. A pulled input (RTSP, RTMP, SRT) is not paced. The OBS machine's
-clock error moves every input alike, so it changes latency, not alignment.
+clock error moves every input alike, so it changes latency, not alignment. An input whose frames keep missing the
+deadline once it has joined (15 dropped within 5 s, after its first 5 s), as when its latency and the clocks' skew are
+past 800 ms, would be black: the agent warns and starts it again paced from its arrival (`--delay 300ms`), out of step
+with the rest but on air, until it is read by another delivery.
 
 `sync_offset_ms` stays a trim on top of that: with inputs aligned, a picture from one stream and sound from another are
 already in step, so the offset corrects a microphone's own latency, not the network's. Every stored offset was reset to

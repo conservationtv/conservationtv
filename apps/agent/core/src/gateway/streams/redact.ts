@@ -7,6 +7,30 @@
 /** What a secret is written as. */
 const REDACTED = '[redacted]';
 
+/** A relay URL to dial, and the token beside it: none where the URL carries it, in its path (`tokenIn: 'path'`). */
+export interface DialedRelay {
+  connect: string;
+  token?: string;
+}
+
+/** The URLs among `dials` that are themselves credentials: those with no token beside them. */
+export function credentialedUrls(dials: readonly DialedRelay[]): string[] {
+  return dials.flatMap(dial => (dial.token === undefined ? [dial.connect] : []));
+}
+
+/**
+ * A relay URL as it may be read back: its last path segment, the token of a relay that reads it from the path, hidden
+ * where no token is beside it; still a URL.
+ */
+export function spokenConnect(dial: DialedRelay): string {
+  if (dial.token !== undefined || !URL.canParse(dial.connect)) return dial.connect;
+  const url = new URL(dial.connect);
+  url.pathname = url.pathname.replace(/[^/]+\/*$/u, 'redacted');
+  url.search = '';
+  url.hash = '';
+  return url.href;
+}
+
 /** Parts of a URL too short to be secrets are left alone: a port, `live`, an empty query value. */
 const SHORTEST_SECRET = 6;
 
