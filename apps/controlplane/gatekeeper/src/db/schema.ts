@@ -159,6 +159,11 @@ export const relayNodes = pgTable('relay_nodes', {
   unreadSince: instant('unread_since'),
   /** What the node carried, received and sent together, when its traffic was last sampled; absent until two samples. */
   measuredKbps: integer('measured_kbps'),
+  /**
+   * Every byte the node had received and sent at `measuredAt`, over every stats tier: its `totals.json`, cumulative for
+   * the relay's run (src/relays/traffic.ts). What the next sample's rate is measured from.
+   */
+  measuredBytes: bigint('measured_bytes', { mode: 'number' }),
   measuredAt: instant('measured_at')
 });
 
@@ -187,9 +192,9 @@ export const relayMachines = pgTable('relay_machines', {
 
 /**
  * What each relay node has carried of each broadcast, as the node's own stats count it: cumulative bytes it received
- * (from the broadcast's publisher) and sent (to its viewers), and the rates between the last two samples. Sampled by
- * the scheduled run (src/relays/traffic.ts); a broadcast no longer sampled keeps its row for a while, so the next
- * session on its path is weighed by it.
+ * (from the broadcast's publisher) and sent (to its viewers), and the rates between the last two samples. A broadcast
+ * no longer sampled keeps its row for a while, so the next session on its path is weighed by it. moq-relay 0.22 counts
+ * these per delivery, which the scheduled run (src/relays/traffic.ts) does not read yet: rows age out until it does.
  */
 export const relayTraffic = pgTable(
   'relay_traffic',

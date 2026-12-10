@@ -59,6 +59,8 @@ export function connectTestDatabase(connectionString: string): TestDatabase {
 
 // Test-owned credentials supplied as secrets, with public-key verification independent of Worker internals.
 const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true });
+/** The control plane's MoQ signing key, as the Worker under test holds it: for tokens it signs for itself. */
+export const MOQ_SIGNING_KEY = privateKey;
 const signingKeys = JSON.stringify({
   active_kid: MOQ_KEY_ID,
   keys: [{ ...(await exportJWK(privateKey)), kid: MOQ_KEY_ID, alg: 'ES256', use: 'sig' }]

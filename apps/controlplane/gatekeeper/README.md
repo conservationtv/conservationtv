@@ -94,11 +94,13 @@ exchange; its sessions are still checked at connect. Every response is `Cache-Co
 Each MoQ relay (`MOQ_RELAYS`) has a capacity, the load it carries safely (its machine's port speed), in kbit/s, and two
 budgets as fractions of it (`MOQ_BUDGET`, 0.7 and 0.9 by default).
 
-The relays say what they carry. Each node publishes its traffic stats as broadcasts beneath `.stats`, and every minute
-the scheduled run reads them over the relay's HTTP routes (`/announced`, then `/fetch` of each track's latest group)
-with a token gatekeeper signs for itself (`src/relays/traffic.ts`). It keeps each broadcast's cumulative bytes received
-and sent on each node, and the rates between samples. The HTTP `/fetch` route cannot name a track with a slash in it,
-which a tier's tracks have, so sessions are admitted without a stats tier and counted in the relay's default one.
+The relays say what they carry. Each node (moq-relay 0.22) publishes its stats as one broadcast, `.stats/node/<node>`,
+and every minute the scheduled run reads its `totals.json` over the relay's HTTP `/fetch` route with a token
+gatekeeper signs for itself (`src/relays/traffic.ts`). The track is a moq-json snapshot, which `/fetch` streams as the
+snapshot then its merge patches without ever going quiet, so the run folds what arrives first and stops about a
+second later (`src/relays/snapshot.ts`). It keeps the node's cumulative bytes received and sent over every stats tier,
+and the rate between samples. The reader's grant is rooted at the one stats broadcast it asks for, which is what
+`/fetch` reads. Per-delivery counters are not read yet, so the broadcasts' last samples age out.
 
 Each session is weighed by what it is expected to carry. A publisher or viewer is weighed by what the relays measured
 receiving of the broadcasts at or beneath its path (`src/placement/measured.ts`), a viewer carrying a copy of what its
@@ -158,12 +160,12 @@ its bytes in a calendar month (UTC): what ended sessions reported, plus what liv
 (their weight over the time since they connected), since bytes come only at the end. Gatekeeper enforces them at
 exchange (version 2), at connect, and every revalidation: a session over a lowered session limit is closed, newest
 first, and once a month's bytes are over, only monitors and stats readers are admitted. The relay can only close a
-live session, not narrow it: a narrower grant ends it in moq-relay 0.17.
+live session, not narrow it: a narrower grant ends it.
 
 `sessions.list`, `usage.get`, `quotas.get` and `quotas.set` give a consumer these records for its own namespace; the
 `admin.*` operations give them for any. Usage suits billing totals rather than live meters, which are the relays'
-`.stats` broadcasts, read with a stats capability. Sessions carry no stats tier: fleet's `stats.depth = 2` already
-gives each organisation its own broadcast, and the relays' own peering is a tier of its own (`cluster`).
+`.stats` broadcasts, read with a stats capability. Sessions carry no stats tier yet, so they count in the relay's
+default one; the relays' own peering is a tier of its own (`cluster`).
 
 ## Admin API and UI
 
@@ -187,17 +189,19 @@ Signed with the control plane's own ES256 key (`kid` = the active key). Tokens c
 authorises its subtree (`camera` → `camera/**`); the empty path authorises the whole root (`**`). `sub` is
 deliberately omitted because older moq-token releases read it as the subscribe list.
 
-moq-relay 0.17.18 asks gatekeeper about each session. Relay callbacks authenticate with a shared relay key,
+moq-relay 0.22 asks gatekeeper about each session. Relay callbacks authenticate with a shared relay key,
 `MOQ_RELAY_TOKEN`. moq-relay has no header setting for its auth callout, so the key is userinfo in its auth URL
 (`https://moq-relay:<key>@<gatekeeper>/relays/moq/admission`), which the relay sends as HTTP Basic credentials.
 Gatekeeper compares the Basic password with the fixed-length digest comparison and ignores the username. There is
 no node registry; the callback's `node` field is informational. Invalid callback authentication gets 401, a
-refused session gets 403, and an accepted `end` event gets 204.
+refused session gets 403 with moq-auth's `{ "reason": "refused" }`, and an accepted `end` event gets 204. A
+credential attached to a live session in band (`attach`) is refused for now, and the session goes on with its own; an
+attached credential's `end` leaves the session's record as it is.
 
 For consumer sessions, the client's token comes from `?jwt=` or a type 0 SETUP token (both only if they agree).
 Gatekeeper verifies the ES256 signature and recorded grant, checks revocation, and scopes permissions to the dialed
 path, then checks the tenant's quotas and (at connect) the relay's hard budget. Grants expire with the token and
-revalidate every `MOQ_REVALIDATE_SECONDS` (60). A consumer token never receives `peer: true`.
+revalidate every `MOQ_REVALIDATE_SECONDS` (60). A consumer token never receives a `link`.
 
 ### Peer authentication
 
@@ -207,6 +211,10 @@ the same value as gatekeeper's secret `MOQ_CLUSTER_TOKEN` binding. There is no n
 peer JWT issuance or client-CA bundle on the relays.
 
 ```toml
+[listen]
+bind = "[::]:443"
+version = ["moq-lite-07"]
+
 [listen.tls]
 cert = "/etc/moq/certs/public/node/fullchain.pem"
 key = "/etc/moq/certs/public/node/privkey.pem"
@@ -216,10 +224,13 @@ listen = "[::]:443"
 cert = "/etc/moq/certs/public/node/fullchain.pem"
 key = "/etc/moq/certs/public/node/privkey.pem"
 
+[connect]
+version = ["moq-lite-07"]
+
 [cluster]
 node = "https://relay-1.example.com/"
 connect = ["https://relay-2.example.com/"]
-token = "/etc/moq/secrets/cluster-token"
+token = "/etc/moq/secrets/cluster-token"   # only with peers to dial: moq-relay refuses to start with it otherwise
 
 [stats]
 node = "relay-1"
@@ -231,8 +242,8 @@ ACME certificates. No client certificates are used anywhere.
 
 MoQ reads `cluster.token` at startup and presents its contents using the `jwt` query parameter. Despite that
 parameter name, this credential is an opaque secret, not a JWT. Gatekeeper compares it with `MOQ_CLUSTER_TOKEN`
-using the existing fixed-length digest comparison. Only root QUIC/WebSocket sessions receive full publish/subscribe
-permissions and `peer: true`. Missing or wrong secrets fail; an unset binding admits no peers. Client certificate
+using the existing fixed-length digest comparison. Only root peer sessions (WebTransport for an `https://` peer URL,
+raw QUIC for `moql://`, or WebSocket) receive full publish/subscribe permissions and `link: "peer"`. Missing or wrong secrets fail; an unset binding admits no peers. Client certificate
 facts in the session JSON grant no access. Consumer JWTs continue through their separate signature and grant checks.
 
 Peer grants revalidate every 60 seconds and expire 24 hours after the latest one, which bounds only how long peers

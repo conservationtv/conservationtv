@@ -5,7 +5,14 @@ import { z } from 'zod';
 import { grants } from '../src/db/schema.ts';
 import { type SetupToken } from '../src/relays/moq.ts';
 import { exampleGrant } from './support/consumer.ts';
-import { connectTestDatabase, startWorker, MOQ_KEY_ID, MOQ_RELAY_TOKEN, MOQ_CLUSTER_TOKEN } from './support/harness.ts';
+import {
+  connectTestDatabase,
+  startWorker,
+  MOQ_KEY_ID,
+  MOQ_RELAY_TOKEN,
+  MOQ_CLUSTER_TOKEN,
+  MOQ_SIGNING_KEY
+} from './support/harness.ts';
 import { MOQ_CLUSTER_GRANT_SECONDS } from '../src/relays/moq.ts';
 import { type GrantExchangeResult, GrantExchangeResultSchema } from './support/responses.ts';
 
@@ -34,19 +41,31 @@ async function moqToken(expiresIn = 300): Promise<string> {
 }
 
 interface SessionEvent {
-  event?: 'connect' | 'revalidate' | 'end';
+  event?: 'connect' | 'attach' | 'revalidate' | 'end';
   path: string;
   query?: string;
   token?: SetupToken;
+  auth?: string;
+  transport?: string;
 }
 
 /** The Authorization header moq-relay derives from `https://moq-relay:<key>@…` userinfo. */
 const basic = (password: string, username = 'moq-relay') => `Basic ${btoa(`${username}:${password}`)}`;
 const RELAY_AUTHORIZATION = basic(MOQ_RELAY_TOKEN);
 
-/** POST a moq-auth request exactly as moq-relay 0.17 does. */
+/** POST a moq-auth request as moq-relay 0.22 does. */
 async function admission(session: SessionEvent, authorization: string | undefined = RELAY_AUTHORIZATION) {
-  const body = { id: '00ff', event: 'connect', node: 'relay-1', transport: 'quic', ...session };
+  const body = {
+    id: '00ff',
+    event: 'connect',
+    node: 'relay-1',
+    relay: 'moq-relay/0.22.1',
+    transport: 'webtransport',
+    alpn: 'moq-lite-07',
+    role: null,
+    implementation: 'moq-net-rs/0.22.1',
+    ...session
+  };
   if (body.event === 'end') Object.assign(body, { reason: 'closed', duration: 1.5, bytes: { sent: 0, received: 0 } });
   const headers = new Headers({ 'content-type': 'application/json' });
   if (authorization) headers.set('authorization', authorization);
@@ -96,7 +115,7 @@ describe('MoQ relay auth callout', () => {
     ["at the same root in another consumer's namespace", '/other/app-a/t_92/room_71']
   ])('refuses a path %s', async (_name, path) => {
     const result = await admission({ path, query: `jwt=${await moqToken()}` });
-    expect(result).toMatchObject({ status: 403, body: { error: 'access_denied' } });
+    expect(result).toMatchObject({ status: 403, body: { reason: 'refused', error: 'access_denied' } });
   });
 
   it('refuses a session without a token', async () => {
@@ -173,6 +192,19 @@ describe('MoQ relay auth callout', () => {
     });
   });
 
+  it('refuses a credential attached in band, and its revalidation, without ending the session', async () => {
+    const path = '/test/app-a/t_92/room_71';
+    const session = { path, query: `jwt=${await moqToken()}` };
+    expect((await admission(session)).status).toBe(200);
+    const token = { kind: 0, value: base64url.encode(await moqToken()) };
+    for (const event of ['attach', 'revalidate'] as const) {
+      const result = await admission({ ...session, event, auth: 'a1', token });
+      expect(result).toMatchObject({ status: 403, body: { reason: 'refused' } });
+    }
+    expect(await admission({ ...session, event: 'end', auth: 'a1', token })).toEqual({ status: 204, body: undefined });
+    expect((await admission({ ...session, event: 'revalidate' })).status).toBe(200);
+  });
+
   it('rejects requests that are not moq-auth requests', async () => {
     const response = await worker.request('/relays/moq/admission', {
       method: 'POST',
@@ -192,7 +224,8 @@ describe('MoQ shared cluster credential without a node registry', () => {
         id: 'peer',
         node: 'unregistered-receiver',
         event: 'connect',
-        transport: 'quic',
+        relay: 'moq-relay/0.22.1',
+        transport: 'webtransport',
         path: '/',
         query: `jwt=${MOQ_CLUSTER_TOKEN}`,
         ...overrides
@@ -207,7 +240,7 @@ describe('MoQ shared cluster credential without a node registry', () => {
       expect(await response.json()).toEqual({
         publish: ['**'],
         subscribe: ['**'],
-        peer: true,
+        link: 'peer',
         tier: 'cluster',
         expires: expect.any(Number),
         revalidate: 60
@@ -215,11 +248,11 @@ describe('MoQ shared cluster credential without a node registry', () => {
     }
   });
 
-  it('accepts the same opaque credential in a type 0 SETUP token and on WebSocket peers', async () => {
+  it('accepts the same opaque credential in a type 0 SETUP token, and on raw QUIC and WebSocket peers', async () => {
     expect(
       (await peerAdmission({ query: undefined, token: { kind: 0, value: base64url.encode(MOQ_CLUSTER_TOKEN) } })).status
     ).toBe(200);
-    expect((await peerAdmission({ transport: 'websocket' })).status).toBe(200);
+    for (const transport of ['quic', 'websocket']) expect((await peerAdmission({ transport })).status).toBe(200);
   });
 
   it('bounds the grant to outlast a gatekeeper outage by a fixed window', async () => {
@@ -270,12 +303,55 @@ describe('MoQ shared cluster credential without a node registry', () => {
   it('keeps consumer tokens scoped and does not grant peer privileges', async () => {
     const response = await peerAdmission({ query: `jwt=${await moqToken()}` });
     expect(response.status).toBe(200);
-    expect(await response.json()).not.toHaveProperty('peer');
+    expect(await response.json()).not.toHaveProperty('link');
   });
 
   it('does not expose dynamic peer discovery', async () => {
     expect(
       (await worker.request('/relays/moq/peers', { headers: { authorization: RELAY_AUTHORIZATION } })).status
     ).toBe(404);
+  });
+});
+
+describe("Gatekeeper's own stats reads", () => {
+  /** The token gatekeeper signs for itself to read stats with (src/relays/traffic.ts). */
+  async function readerToken(): Promise<string> {
+    const now = Math.floor(Date.now() / 1000);
+    return new SignJWT({ root: '.stats', publish: [], subscribe: ['**'] })
+      .setProtectedHeader({ alg: 'ES256', kid: MOQ_KEY_ID, typ: 'JWT' })
+      .setIssuedAt(now)
+      .setExpirationTime(now + 60)
+      .setJti('gatekeeper-stats-reader')
+      .sign(MOQ_SIGNING_KEY);
+  }
+
+  it.each([
+    ['a node', '/.stats/node/relay-1', '.stats/node/relay-1'],
+    [
+      "a root's view of a node",
+      '/.stats/root/test\\/app-a\\/t_92/node/relay-1',
+      '.stats/root/test\\/app-a\\/t_92/node/relay-1'
+    ]
+  ])("roots the grant at %s's stats broadcast, which /fetch reads", async (_name, path, root) => {
+    const result = await admission({ path, query: `jwt=${await readerToken()}`, transport: 'http' });
+    expect(result).toEqual({
+      status: 200,
+      body: { root, publish: [], subscribe: [''], expires: expect.any(Number), revalidate: 60 }
+    });
+  });
+
+  it.each([
+    ['all stats', '/.stats'],
+    ['a node beneath another path', '/.stats/node/relay-1/more'],
+    ['a path outside the stats', '/test/app-a'],
+    ['a root view without a node', '/.stats/root/test\\/app-a']
+  ])('refuses %s', async (_name, path) => {
+    const result = await admission({ path, query: `jwt=${await readerToken()}`, transport: 'http' });
+    expect(result).toMatchObject({ status: 403, body: { reason: 'refused' } });
+  });
+
+  it('reads over HTTP only', async () => {
+    const result = await admission({ path: '/.stats/node/relay-1', query: `jwt=${await readerToken()}` });
+    expect(result.status).toBe(403);
   });
 });

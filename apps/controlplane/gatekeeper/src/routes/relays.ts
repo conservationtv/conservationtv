@@ -8,8 +8,8 @@ import { admitMoqSession } from '../relays/moq.ts';
 const irohStatus = { allow: 200, deny: 403, unauthenticated: 401 } as const;
 
 export default new Hono()
-  // moq-relay `--auth-url`: one moq-auth Request per session event. A 2xx carrying a Grant admits, 401 or 403 refuses,
-  // and the reply to `end` is ignored.
+  // moq-relay `--auth-url`: one moq-auth Request per session event. A 2xx carrying a Grant admits, 401 or 403 refuses
+  // (a 403 with moq-auth's `{ reason }`), and the reply to `end` is ignored.
   .post('/relays/moq/admission', describeRoute({ hide: true }), async c => {
     const admission = await admitMoqSession(c.req.header('authorization'), await c.req.text());
 
@@ -22,7 +22,11 @@ export default new Hono()
         return c.body(null, 204);
       case 'refused':
         console.info(JSON.stringify({ event: 'moq_session_refused', reason: admission.reason }));
-        return c.json({ error: 'access_denied', error_description: 'The session is not admitted.' }, 403);
+        // moq-auth's refusal, `reason`, beside our own error keys, which the relay ignores.
+        return c.json(
+          { reason: 'refused', error: 'access_denied', error_description: 'The session is not admitted.' },
+          403
+        );
       case 'unauthenticated':
         return c.json(
           { error: 'unauthorized', error_description: 'The relay callback requires the relay credential.' },

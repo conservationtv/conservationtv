@@ -6,42 +6,45 @@ import type { MoqRelay } from '../env/config.ts';
 import { useEnvironment } from '../env/env.ts';
 import { STATS_PREFIX } from '../grants/identifiers.ts';
 import { signMoqToken } from '../moq/tokens.ts';
+import { type Json, readSnapshot } from './snapshot.ts';
 
-// Reading what each relay carries, from the relay itself. A relay node publishes its traffic stats as broadcasts
-// beneath `.stats`, one per organisation (`.stats/<namespace>/<organisation>/node/<node>`, packages/fleet's
-// relayApp), each with a track of what it received and a track of what it sent: cumulative bytes by broadcast path.
-// The scheduled run reads the latest of each over the relay's HTTP routes (`/announced`, `/fetch`) with a token of its
-// own, and keeps the counters and the rates between samples (`relay_traffic`), which placement weighs sessions and
-// relays by (src/placement/measured.ts, load.ts).
+// Reading what each relay carries, from the relay itself. A relay node (moq-relay 0.22) publishes its stats as one
+// broadcast, `.stats/node/<node>`, whose `totals.json` track is a moq-json snapshot of everything the node has received
+// and sent since it started, by stats tier. The scheduled run reads it over the relay's HTTP `/fetch` route with a token
+// of its own (snapshot.ts), and keeps the node's total and the rate between samples (`relay_nodes.measured_kbps`),
+// which placement weighs relays by (src/placement/load.ts). Per-delivery counters (`relay_traffic`, which
+// src/placement/measured.ts weighs sessions by) are not read here: each broadcast's last sample ages out.
 
 /**
  * The grant ID of the token gatekeeper reads stats with. It signs the token for itself, so no grant is recorded behind
- * it: the callout admits it by this ID, over HTTP only (src/relays/moq.ts).
+ * it: the callout admits it by this ID, over HTTP only, for a node's stats broadcast only (src/relays/moq.ts).
  */
 export const STATS_READER_GRANT = 'gatekeeper-stats-reader';
 
 /** How long the reader's token lasts: one scheduled run. */
 const READER_TOKEN_SECONDS = 60;
 
-/** How long a relay has to answer one request. */
-const REQUEST_TIMEOUT_MS = 5_000;
+/** How long a relay has to answer one read, snapshot and all. */
+const REQUEST_TIMEOUT_MS = 6_000;
 
 /** How long a broadcast no relay reports any more keeps its row. */
 const TRAFFIC_RETENTION_MS = 24 * 60 * 60 * 1000;
 
-/** The tracks a node's stats broadcast carries for sessions of the default tier: what it received, and what it sent. */
-const RECEIVED_TRACK = 'subscriber.json';
-const SENT_TRACK = 'publisher.json';
+/** The track of a node's totals, by tier. */
+const TOTALS_TRACK = 'totals.json';
 
-/** A track's latest group: cumulative counters by broadcast path. The relay may add counters; they're ignored. */
-const CountersSchema = z.record(z.string(), z.object({ bytes: z.number().nonnegative().default(0) }));
-type Counters = z.output<typeof CountersSchema>;
+/**
+ * What a node moved one way, cumulative for its run: `publisher` is what it sent, `subscriber` what it received. The
+ * relay sends more counters, which are ignored, and leaves out one that has never moved, which is zero.
+ */
+const TrafficSchema = z.object({ bytes: z.number().nonnegative().default(0) });
+type Traffic = z.output<typeof TrafficSchema>;
+const SidesSchema = z.object({ publisher: TrafficSchema.optional(), subscriber: TrafficSchema.optional() });
+type Sides = z.output<typeof SidesSchema>;
 
-/** What a node has carried of one broadcast so far, in bytes. */
-export interface BroadcastBytes {
-  received: number;
-  sent: number;
-}
+/** `totals.json`: by stats tier (`""` the default, `cluster` the relays' own links, or a tenant's). */
+const TotalsSchema = z.record(z.string(), SidesSchema);
+export type Totals = z.output<typeof TotalsSchema>;
 
 async function readerToken(): Promise<string> {
   const now = Math.floor(useEnvironment().clock() / 1000);
@@ -55,38 +58,31 @@ async function readerToken(): Promise<string> {
   });
 }
 
-async function get(relay: MoqRelay, path: string, token: string): Promise<string> {
-  const url = new URL(path, relay.url);
+/** The current value of a snapshot track of `relay`'s, folded from what `/fetch` streams of its newest group. */
+async function fetchSnapshot(relay: MoqRelay, path: string, token: string): Promise<Json> {
+  const url = new URL(`fetch/${path}`, relay.url);
   url.searchParams.set('jwt', token);
   const response = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-  if (!response.ok) throw new Error(`GET /${path} on ${relay.node} failed (${String(response.status)})`);
-  return response.text();
+  if (!response.ok || response.body === null) {
+    throw new Error(`GET /fetch/${path} on ${relay.node} failed (${String(response.status)})`);
+  }
+  return readSnapshot(response.body);
 }
 
-/**
- * What `relay` has carried of every broadcast so far: the counters of each of its own stats broadcasts, whichever
- * organisation they are for. Other nodes' stats, which a clustered relay also announces, are theirs to be read from.
- */
-export async function readRelayTraffic(relay: MoqRelay): Promise<Map<string, BroadcastBytes>> {
+/** What `relay`'s node has carried since it started, by stats tier. */
+export async function readRelayTotals(relay: MoqRelay): Promise<Totals> {
   const token = await readerToken();
-  const announced = await get(relay, `announced/${STATS_PREFIX}`, token);
-  const own = announced.split('\n').filter(broadcast => broadcast.endsWith(`/node/${relay.node}`));
-  const traffic = new Map<string, BroadcastBytes>();
-  const counted = (path: string) => {
-    const bytes = traffic.get(path) ?? { received: 0, sent: 0 };
-    traffic.set(path, bytes);
-    return bytes;
-  };
-  await Promise.all(
-    own.map(async broadcast => {
-      const track = async (name: string): Promise<Counters> =>
-        CountersSchema.parse(JSON.parse(await get(relay, `fetch/${STATS_PREFIX}/${broadcast}/${name}`, token)));
-      const [received, sent] = await Promise.all([track(RECEIVED_TRACK), track(SENT_TRACK)]);
-      for (const [path, counters] of Object.entries(received)) counted(path).received += counters.bytes;
-      for (const [path, counters] of Object.entries(sent)) counted(path).sent += counters.bytes;
-    })
-  );
-  return traffic;
+  return TotalsSchema.parse(await fetchSnapshot(relay, `${STATS_PREFIX}/node/${relay.node}/${TOTALS_TRACK}`, token));
+}
+
+const bytesOf = (traffic: Traffic | undefined) => traffic?.bytes ?? 0;
+
+/** What one tier moved both ways: what the node sent (`publisher`) and received (`subscriber`). */
+const bothWays = (sides: Sides) => bytesOf(sides.publisher) + bytesOf(sides.subscriber);
+
+/** Every byte a node has received and sent, over every tier. */
+export function totalBytes(totals: Totals): number {
+  return Object.values(totals).reduce((sum, tier) => sum + bothWays(tier), 0);
 }
 
 /** The rate between two readings of a counter, in kbit/s, or undefined when it went backwards: the relay restarted. */
@@ -95,90 +91,42 @@ function rate(bytes: number, before: number, seconds: number): number | undefine
   return Math.round(((bytes - before) * 8) / 1000 / seconds);
 }
 
-type TrafficRow = typeof relayTraffic.$inferSelect;
-
-/** A broadcast's rates at a sample, in kbit/s; absent until a rate is known. */
-interface Rates {
-  receivedKbps: number | null;
-  sentKbps: number | null;
-}
-
-/** What a broadcast's rates are measured from: its counters at an earlier moment, and the rates known then. */
-interface Baseline extends Rates {
-  bytesReceived: number;
-  bytesSent: number;
+/** The node's last sample: its total then, when, and the rate it measured. */
+interface NodeSample {
+  bytes: number | null;
   at: Date | null;
+  kbps: number | null;
 }
 
 /**
- * Where a broadcast's rates are measured from: the node's last sample of it, or, for one the node had not reported
- * before, nothing at the node's last sample (`since`), which it started after.
+ * The node's rate since its last sample, in kbit/s. Absent without a total to measure from (a node's first sample);
+ * the last known where there is nothing to go by (two samples at once, or a restart, whose counters start again).
  */
-function baselineOf(before: TrafficRow | undefined, since: Date | null): Baseline {
-  if (before !== undefined) return { ...before, at: before.sampledAt };
-  return { bytesReceived: 0, bytesSent: 0, receivedKbps: null, sentKbps: null, at: since };
-}
-
-/** A broadcast's rates since its baseline, keeping the last known where there is nothing to go by. */
-function ratesSince(baseline: Baseline, bytes: BroadcastBytes, at: Date): Rates {
-  const seconds = baseline.at === null ? 0 : (at.getTime() - baseline.at.getTime()) / 1000;
-  // No earlier moment to measure from: a node's first sample, or two at once.
-  if (seconds <= 0) return { receivedKbps: baseline.receivedKbps, sentKbps: baseline.sentKbps };
-  return {
-    receivedKbps: rate(bytes.received, baseline.bytesReceived, seconds) ?? baseline.receivedKbps,
-    sentKbps: rate(bytes.sent, baseline.bytesSent, seconds) ?? baseline.sentKbps
-  };
-}
-
-/** What a node measures carrying: every rated broadcast, received and sent. Absent while its broadcasts are all new. */
-function measuredOf(rows: Rates[]): number | null {
-  const rated = rows.filter(row => row.receivedKbps !== null || row.sentKbps !== null);
-  // A node carrying nothing measures nothing, which is a measure; one with only unrated broadcasts has none yet.
-  if (rows.length > 0 && rated.length === 0) return null;
-  return rated.reduce((sum, row) => sum + (row.receivedKbps ?? 0) + (row.sentKbps ?? 0), 0);
+function measuredSince(before: NodeSample | undefined, bytes: number, at: Date): number | null {
+  if (before?.bytes === null || before?.bytes === undefined || before.at === null) return null;
+  const seconds = (at.getTime() - before.at.getTime()) / 1000;
+  if (seconds <= 0) return before.kbps;
+  return rate(bytes, before.bytes, seconds) ?? before.kbps;
 }
 
 /**
- * Record a sample of what `node` has carried: each broadcast's counters, and its rates since the node's last sample of
- * it. The node's own measure is what it received and sent of everything, once any broadcast has a rate.
+ * Record a sample of what `node` has carried: its total, received and sent over every tier, and its rate since its
+ * last sample.
  */
-export async function recordRelayTraffic(db: Database, node: string, traffic: Map<string, BroadcastBytes>, at: Date) {
-  const known = await db.select().from(relayTraffic).where(eq(relayTraffic.node, node));
-  const previous = new Map(known.map(row => [row.path, row]));
-  const [sampled] = await db
-    .select({ at: relayNodes.measuredAt })
+export async function recordRelayTraffic(db: Database, node: string, bytes: number, at: Date) {
+  const [before] = await db
+    .select({ bytes: relayNodes.measuredBytes, at: relayNodes.measuredAt, kbps: relayNodes.measuredKbps })
     .from(relayNodes)
     .where(eq(relayNodes.node, node))
     .limit(1);
-  const since = sampled?.at ?? null;
-  const rows = [...traffic].map(([path, bytes]) => ({
-    node,
-    path,
-    bytesReceived: bytes.received,
-    bytesSent: bytes.sent,
-    ...ratesSince(baselineOf(previous.get(path), since), bytes, at),
-    sampledAt: at
-  }));
-  if (rows.length > 0) {
-    await db
-      .insert(relayTraffic)
-      .values(rows)
-      .onConflictDoUpdate({
-        target: [relayTraffic.node, relayTraffic.path],
-        set: {
-          bytesReceived: sql`excluded.bytes_received`,
-          bytesSent: sql`excluded.bytes_sent`,
-          receivedKbps: sql`excluded.received_kbps`,
-          sentKbps: sql`excluded.sent_kbps`,
-          sampledAt: sql`excluded.sampled_at`
-        }
-      });
-  }
-  const measuredKbps = measuredOf(rows);
+  const measuredKbps = measuredSince(before, bytes, at);
   await db
     .insert(relayNodes)
-    .values({ node, firstSeenAt: at, lastSeenAt: at, measuredKbps, measuredAt: at })
-    .onConflictDoUpdate({ target: relayNodes.node, set: { measuredKbps, measuredAt: at, unreadSince: null } });
+    .values({ node, firstSeenAt: at, lastSeenAt: at, measuredBytes: bytes, measuredKbps, measuredAt: at })
+    .onConflictDoUpdate({
+      target: relayNodes.node,
+      set: { measuredBytes: bytes, measuredKbps, measuredAt: at, unreadSince: null }
+    });
 }
 
 /**
@@ -206,8 +154,8 @@ export async function sampleRelayTraffic(): Promise<void> {
   await Promise.all(
     environment.variables.MOQ_RELAYS.map(async relay => {
       try {
-        const traffic = await readRelayTraffic(relay);
-        await recordRelayTraffic(db, relay.node, traffic, new Date(environment.clock()));
+        const totals = await readRelayTotals(relay);
+        await recordRelayTraffic(db, relay.node, totalBytes(totals), new Date(environment.clock()));
       } catch (error) {
         console.warn(JSON.stringify({ event: 'relay_traffic_unread', node: relay.node, error: String(error) }));
         await recordRelayUnread(db, relay.node, new Date(environment.clock()));

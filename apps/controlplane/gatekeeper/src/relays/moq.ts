@@ -32,18 +32,36 @@ export const MOQ_CLUSTER_GRANT_SECONDS = 24 * 60 * 60;
 /** moq-transport Token Type 0: an opaque cluster secret or consumer JWT negotiated out of band. */
 const OUT_OF_BAND_TOKEN = 0;
 
-// The parts of moq-auth's `Request` (moq-relay 0.17) this callout reads. The relay may add fields; they're ignored.
+/** How a relay dials another: by `https://` (WebTransport), `moql://` (raw QUIC), or over WebSocket. */
+const PEER_TRANSPORTS = ['quic', 'webtransport', 'websocket'];
+
+// The parts of moq-auth's `Request` (moq-relay 0.22) this callout reads. The relay may add fields; they're ignored.
 const SetupTokenSchema = z.object({ kind: z.int().nonnegative(), value: z.string() });
 export type SetupToken = z.output<typeof SetupTokenSchema>;
 
 const MoqAuthRequestSchema = z.object({
   id: z.string().min(1),
   node: z.string(),
-  event: z.enum(['connect', 'revalidate', 'end']),
+  // `attach`: another credential joins a live session in band (moq-lite-07 AUTH), named by `auth`.
+  event: z.enum(['connect', 'attach', 'revalidate', 'end']),
   transport: z.string(),
   path: z.string(),
   query: z.string().nullish(),
   token: SetupTokenSchema.nullish(),
+  /** A credential attached in band: required on `attach`, carried by that credential's `revalidate` and `end`. */
+  auth: z.string().nullish(),
+  /** The relay asking, as product tokens (`moq-relay/0.22.1`). */
+  relay: z.string().nullish(),
+  /** The direction the client declared at SETUP; absent for both. */
+  role: z.enum(['publisher', 'subscriber']).nullish(),
+  /** The negotiated application protocol, the wire version among it (`moq-lite-07`). */
+  alpn: z.string().nullish(),
+  /** What the client says it is (`moq-net-rs/0.22.1`): peer-controlled, so never decided on. */
+  implementation: z.string().nullish(),
+  host: z.string().nullish(),
+  server_name: z.string().nullish(),
+  remote: z.string().nullish(),
+  local: z.string().nullish(),
   // `end` only: why the session closed, how long it was admitted, and what it moved (zero where uncounted).
   reason: z.unknown().optional(),
   duration: z.number().nonnegative().optional(),
@@ -65,15 +83,21 @@ const MoqTokenClaimsSchema = z.strictObject({
 });
 export type MoqTokenClaims = z.output<typeof MoqTokenClaimsSchema>;
 
-/** moq-auth's `Grant`: patterns relative to the dialed path, an absolute expiry and a revalidation cadence. */
+/**
+ * moq-auth's `Grant`: patterns relative to the root (the dialed path, unless `root` replaces it), an absolute expiry
+ * and a revalidation cadence. moq-relay refuses a grant with a field it does not know.
+ */
 export interface MoqGrant {
   publish: string[];
   subscribe: string[];
   expires: number;
   revalidate: number;
+  /** The path the patterns are relative to, replacing the dialed one. */
+  root?: string;
   /** The stats bucket the session's traffic is counted in; absent for the relay's default. */
   tier?: string;
-  peer?: boolean;
+  /** How a relay session links into the cluster; absent for a client. */
+  link?: 'peer';
 }
 
 export interface MoqGranted {
@@ -188,7 +212,7 @@ async function standingGrant(claims: MoqTokenClaims) {
 
 /** Shared cluster credentials grant only root peer sessions, never public HTTP or scoped consumer sessions. */
 function clusterGrant(request: MoqAuthRequest): MoqGrant {
-  if (request.path !== '/' || !['quic', 'websocket'].includes(request.transport))
+  if (request.path !== '/' || !PEER_TRANSPORTS.includes(request.transport))
     throw new Refusal('cluster credentials require a root peer session');
   return {
     publish: ['**'],
@@ -196,7 +220,7 @@ function clusterGrant(request: MoqAuthRequest): MoqGrant {
     expires: Math.floor(useEnvironment().clock() / 1000) + MOQ_CLUSTER_GRANT_SECONDS,
     revalidate: useEnvironment().variables.MOQ_REVALIDATE_SECONDS,
     tier: 'cluster',
-    peer: true
+    link: 'peer'
   };
 }
 
@@ -266,13 +290,26 @@ async function expectedKbps(request: MoqAuthRequest, kind: SessionKind, placed: 
 }
 
 /**
+ * A relay node's stats broadcast, as the relay's `/fetch` route asks about it: the node's own,
+ * `.stats/node/<node>`, or one root's view of it, `.stats/root/<root, its slashes escaped>/node/<node>`.
+ */
+const STATS_BROADCAST = /^\.stats\/(?:root\/(?:[^/\\]|\\.)+\/)?node\/[^/]+$/u;
+
+/**
  * Gatekeeper's own read of a relay's stats (traffic.ts): a token it signed for itself, with no grant behind it, good
- * only for the relay's one-shot HTTP routes.
+ * only for one node's stats broadcast over the relay's one-shot HTTP routes. `/fetch` reads the broadcast at the
+ * grant's root, whatever the URL says, so the grant roots it at the broadcast asked for, once that is one.
  */
 function statsReaderGrant(request: MoqAuthRequest, claims: MoqTokenClaims): MoqGrant {
   if (request.transport !== 'http') throw new Refusal('the stats reader reads over HTTP only');
+  const broadcast = request.path.replace(/^\/+/u, '');
+  if (!STATS_BROADCAST.test(broadcast) || !broadcast.startsWith(`${claims.root}/`)) {
+    throw new Refusal("the stats reader reads a node's stats broadcast only");
+  }
   return {
-    ...scopedPermissions(claims, request.path),
+    root: broadcast,
+    publish: [],
+    subscribe: [''],
     expires: claims.exp,
     revalidate: useEnvironment().variables.MOQ_REVALIDATE_SECONDS
   };
@@ -327,18 +364,31 @@ const reported = (request: MoqAuthRequest): ReportedSession => ({
   transport: request.transport
 });
 
+/** Whether the event is about a credential attached in band rather than the session itself. */
+const isAttached = (request: MoqAuthRequest) => request.auth !== undefined && request.auth !== null;
+
+/** A session's end, recorded; an attached credential's leaves the session as it is. */
+async function noteEnd(request: MoqAuthRequest): Promise<MoqNoted> {
+  if (!isAttached(request)) await recordEnd(reported(request), endOf(request));
+  return { outcome: 'noted' };
+}
+
 /**
  * moq-relay's `--auth-url` callout. Cluster sessions present the shared peer secret; consumer tokens are verified
  * against the control plane's keys and their recorded grants on connect and revalidation.
  * `end` is acknowledged. The relay itself authenticates every callback with the shared relay key.
+ *
+ * Credentials attached in band (`attach`, and that credential's `revalidate`) are refused until gatekeeper keeps them
+ * apart from the session they join; the session goes on with its own. An attached credential's `end` (which carries
+ * `auth`) ends only that credential, so the session's row is left as it is.
  */
 export async function admitMoqSession(authorization: string | undefined, body: string): Promise<MoqAdmission> {
   if (!(await isRelayToken(authorization))) return { outcome: 'unauthenticated' };
   const request = moqAuthRequest(body);
   if (!request) return { outcome: 'malformed' };
-  if (request.event === 'end') {
-    await recordEnd(reported(request), endOf(request));
-    return { outcome: 'noted' };
+  if (request.event === 'end') return noteEnd(request);
+  if (request.event === 'attach' || isAttached(request)) {
+    return { outcome: 'refused', reason: 'credentials attached in band are not admitted yet' };
   }
   try {
     const decision = await decide(request);
