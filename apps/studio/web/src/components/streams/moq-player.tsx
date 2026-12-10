@@ -14,7 +14,7 @@ export interface MoqPlayerProps {
   onExpired?: () => void;
   /**
    * The same at each other relay that admits the credential, in the order to try them: dialed in turn while the one
-   * it is on cannot be reached.
+   * it is on cannot be reached, or is reached and has stopped delivering the broadcast.
    */
   fallbacks?: string[];
   /** The broadcast to watch under it. */
@@ -37,14 +37,16 @@ export interface MoqPlayerProps {
  * Plays a MoQ broadcast into a canvas, whether or not it's on screen, and never out loud. A renewed credential is new
  * `tokens`, presented in band on the live session without a redial; only a new `url` (a renewal placed on another
  * relay, once the session it renewed had gone, or a relay that reads its token from the URL) is dialed. A different
- * broadcast starts a new player. While the relay it dials has not connected for `MOVE_ON_AFTER_MS`, it dials the next
- * of `fallbacks`, round to `url` again, and stays on whichever connects until it is given a new `url`. A relay's
- * refusal stops it: one for an expired credential asks for another at once (`onExpired`), and any other waits for a new
- * credential rather than trying the fallbacks with the same one.
+ * broadcast starts a new player. When the relay it dials cannot be reached for `UNREACHED_FOR_MS`, or is reached and
+ * has not delivered the broadcast for `STALLED_FOR_MS`, it dials the next of `fallbacks`, round to `url` again, and
+ * stays on whichever delivers until it is given a new `url` (`moveOn`). The publisher is the same on every relay, so
+ * the player resumes its tracks there. A relay's refusal stops it: one for an expired credential asks for another at
+ * once (`onExpired`), and any other waits for a new credential rather than trying the fallbacks with the same one.
  *
- * The canvas is marked `data-picture` while it shows a picture: the broadcast is announced, a frame has been drawn and
- * frames are still arriving. Otherwise the player paints it black, so a caller that wants whatever is beneath to show
- * through hides it without the mark (`opacity-0 data-picture:opacity-100`). It asks for the picture in the broadcast's
+ * The canvas is marked `data-picture` while it shows a picture: the broadcast is announced (or being resumed on
+ * another relay, `loading`), a frame has been drawn and frames are still arriving, so a move holds the last frame.
+ * Otherwise the player paints it black, so a caller that wants whatever is beneath to show through hides it without
+ * the mark (`opacity-0 data-picture:opacity-100`). It asks for the picture in the broadcast's
  * catalog closest to the size it is drawn at, in device pixels, as that changes, unless a part beside it chose one
  * (within a `MoqPlayback`, moq-playback-context.ts, which it hands its running player up to).
  */
@@ -149,14 +151,17 @@ export const MoqPlayer: FC<MoqPlayerProps> = props => {
       watching.run(effect => {
         if (effect.get(refusal) === 'expired') onExpiredRef.current?.();
       });
+      // How it is doing, as one value that changes only when it does: the bar to move on starts there.
+      const delivery = new Watch.Signals.Signal<Delivery>('unreached');
+      watching.run(effect => delivery.set(deliveryOf(effect, connection, player)));
+      const bars = {
+        stalled: Watch.Clock.Duration.millis(STALLED_FOR_MS),
+        unreached: Watch.Clock.Duration.millis(UNREACHED_FOR_MS)
+      };
+      const fruitless = { moves: 0 };
       watching.run(effect => {
         if (effect.get(refusal) !== undefined) return;
-        moveOnWhileUnreached(
-          effect,
-          connection,
-          () => relaysRef.current,
-          Watch.Clock.Duration.secs(LOOK_EVERY_SECONDS)
-        );
+        moveOn(effect, connection, delivery, () => relaysRef.current, bars, fruitless);
       });
       const stopSizing = canvas ? followDrawnSize(canvas, drawn) : undefined;
       connectionRef.current = connection;
@@ -191,12 +196,15 @@ export const MoqPlayer: FC<MoqPlayerProps> = props => {
   return <canvas ref={attachCanvas} className={className} data-picture={picture ? '' : undefined} />;
 };
 
-/** Whether the player shows a picture: the broadcast is announced, a frame is drawn, and frames are still arriving. */
+/**
+ * Whether the player shows a picture: the broadcast is announced, or resumed on another relay (`loading`), a frame is
+ * drawn, and frames are still arriving.
+ */
 function showsPicture(effect: Signals.Effect, player: Player): boolean {
-  const live = effect.get(player.broadcast.out.status) === 'live';
+  const status = effect.get(player.broadcast.out.status);
   const drawn = effect.get(player.renderer.out.timestamp) !== undefined;
   const stalled = effect.get(player.video.out.stalled);
-  return live && drawn && !stalled;
+  return (status === 'live' || status === 'loading') && drawn && !stalled;
 }
 
 /** How a relay refused the credential: renew it (`expired`), or not with this one (`refused`). */
@@ -220,35 +228,73 @@ function refusalOf(net: typeof Net, error: Error | undefined): Refusal | undefin
   return undefined;
 }
 
-/** How often the connection is looked at, and how many looks running it may be unconnected before the next is dialed. */
-const LOOK_EVERY_SECONDS = 4;
-const MOVE_ON_AFTER_LOOKS = 2;
+/** How a connection is doing: connected and delivering the broadcast; connected and not; or not connected. */
+type Delivery = 'delivering' | 'stalled' | 'unreached';
 
 /**
- * While the connection is not connected, dials the next of `relays` after the one it is dialing: once it has been
- * found unconnected `MOVE_ON_AFTER_LOOKS` times running, so between four and eight seconds after it dropped. Each new
- * URL starts the connection's dialing, and the count, afresh. With one relay there is nowhere to move.
+ * How long a connection may be connected without delivering the broadcast (not announced there, or no new picture), or
+ * not connected at all, before the next relay is dialed.
  */
-function moveOnWhileUnreached(
+const STALLED_FOR_MS = 3_000;
+const UNREACHED_FOR_MS = 2_000;
+
+/** The most a bar grows to, doubled for each lap of every relay that delivered nothing: a broadcast off everywhere. */
+const MOVE_ON_CAP_MS = 60_000;
+
+/** How the connection is doing: delivering while connected, the broadcast live and its picture not stalled. */
+function deliveryOf(effect: Signals.Effect, connection: Net.Connection, player: Player): Delivery {
+  const status = effect.get(connection.status);
+  if (status !== 'connected') return 'unreached';
+  const live = effect.get(player.broadcast.out.status) === 'live';
+  const stalled = effect.get(player.video.out.stalled);
+  return live && !stalled ? 'delivering' : 'stalled';
+}
+
+/** How many moves running delivered nothing: each lap of the relays among them doubles the bar (`moveOn`). */
+interface FruitlessMoves {
+  moves: number;
+}
+
+/** The bars to move on at, as durations of the player's clock. */
+interface MoveOnBars {
+  stalled: Clock.Duration;
+  unreached: Clock.Duration;
+}
+
+/**
+ * Moves to the next of `relays` after the one being dialed, round to the first again, once the connection has not
+ * delivered for its bar: `STALLED_FOR_MS` connected, `UNREACHED_FOR_MS` not. It reacts to how the connection is doing,
+ * and starts the bar again with each change of it or of the URL; delivering clears it. A broadcast that is off on every
+ * relay would have it dial round them for ever: each lap of them all that delivers nothing doubles the bar, up to
+ * `MOVE_ON_CAP_MS`, until something delivers. With one relay there is nowhere to move.
+ */
+function moveOn(
   effect: Signals.Effect,
   connection: Net.Connection,
+  delivery: Signals.Getter<Delivery>,
   relays: () => string[],
-  every: Clock.Duration
+  bars: MoveOnBars,
+  fruitless: FruitlessMoves
 ) {
-  // Read so that each move starts the count for the next. The status is not: dialing flips it between connecting and
-  // disconnected with every attempt, and each flip would start the count again, so it is only looked at.
+  const state = effect.get(delivery);
   const dialing = effect.get(connection.url)?.href;
-  let unconnected = 0;
-  effect.interval(() => {
+  if (state === 'delivering') {
+    fruitless.moves = 0;
+    return;
+  }
+  const bar = state === 'stalled' ? bars.stalled : bars.unreached;
+  const laps = Math.floor(fruitless.moves / Math.max(relays().length, 1));
+  const scale = Math.min(2 ** laps, MOVE_ON_CAP_MS / bar.asMillis());
+  effect.timer(() => {
     // The relay after the one being dialed, round to the first again: nothing to do with one relay, or the same one.
-    unconnected = connection.status.peek() === 'connected' ? 0 : unconnected + 1;
-    if (unconnected < MOVE_ON_AFTER_LOOKS) return;
     const candidates = relays();
     if (candidates.length < 2) return;
     const index = dialing === undefined ? -1 : candidates.indexOf(dialing);
     const next = candidates[(index + 1) % candidates.length];
-    if (next !== undefined && next !== dialing) connection.url.set(new URL(next));
-  }, every);
+    if (next === undefined || next === dialing) return;
+    fruitless.moves += 1;
+    connection.url.set(new URL(next));
+  }, bar.mul(scale));
 }
 
 /** Who takes a player's sound: handed a stream of it, and undefined once there is none for them. */
