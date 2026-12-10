@@ -1,9 +1,9 @@
 import type { GrantExchangeV1Output as Grant } from '@conservationtv/controlplane-sdk/versions';
-import { CONSUMER_NAMESPACE, exampleGrant, grants, MOQ_CLUSTER_TOKEN } from '@conservationtv/gatekeeper/testing';
-import { eq } from 'drizzle-orm';
+import { CONSUMER_NAMESPACE, exampleGrant, grants, moqSessions, relayLinks } from '@conservationtv/gatekeeper/testing';
+import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { type GatekeeperServer, startGatekeeper } from './support/gatekeeper.ts';
-import { type StartedRelay, startMoqRelay, startMoqPeers } from './support/relays.ts';
+import { type StartedRelay, startMoqCluster, startMoqRelay } from './support/relays.ts';
 
 // moq-relay asks gatekeeper about every session. Its one-shot HTTP routes (`/announced`) are sessions too, so a plain
 // HTTP client drives the full callout: relay → gatekeeper → grant or refusal → relay's answer to the client.
@@ -11,7 +11,16 @@ import { type StartedRelay, startMoqRelay, startMoqPeers } from './support/relay
 /** The example grant's root, as the credential names it: beneath the consumer's namespace. */
 const ROOM = `${CONSUMER_NAMESPACE}/app-a/t_92/room_71`;
 
-const gatekeeper: GatekeeperServer = await startGatekeeper();
+/** The two relays the mesh test runs, as gatekeeper's peer list knows them: side by side, so their link costs 1. */
+const PEERS = ['peer-a', 'peer-b'];
+const gatekeeper: GatekeeperServer = await startGatekeeper(
+  {
+    MOQ_RELAYS: JSON.stringify(
+      PEERS.map(node => ({ node, url: `https://${node}/`, latitude: 51.5, longitude: -0.1, capacity_kbps: 100_000 }))
+    )
+  },
+  { internalNodes: PEERS }
+);
 const relay: StartedRelay = await startMoqRelay(gatekeeper);
 /** A relay presenting the wrong relay key on its callbacks. */
 const impostor: StartedRelay = await startMoqRelay(gatekeeper, 'f'.repeat(64));
@@ -98,34 +107,104 @@ describe('moq-relay without the relay key', () => {
   });
 });
 
-describe('static MoQ peers with a shared token', () => {
-  it.each([
-    ['the correct secret', MOQ_CLUSTER_TOKEN, 200],
-    ['an incorrect secret', 'd'.repeat(64), 403]
-  ])('checks %s through the real relay callback', async (_label, token, status) => {
-    const peers = await startMoqPeers(gatekeeper, token);
+/** A peer as gatekeeper's list gives it. */
+interface Peer {
+  url: string;
+  cost: number;
+  token: string;
+}
+
+/** The lists `node` fetched, each as gatekeeper answered it. */
+const listsOf = (node: string) =>
+  gatekeeper.peerLists.filter(fetched => fetched.nodes[0] === node && fetched.status === 200);
+const peersIn = (response: string): Peer[] => JSON.parse(response);
+
+/** The callouts for the link into peer-b (a root session), of `event`. */
+const linkCallouts = (event: string) =>
+  gatekeeper.callouts
+    .map(callout => ({ ...callout, request: JSON.parse(callout.body) }))
+    .filter(({ request }) => request.node === 'peer-b' && request.path === '/' && request.event === event);
+
+/** A JWT's claims, unverified: gatekeeper checks them, the test only reads them. */
+const decodeJwt = (token: string) => JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString());
+
+/** A credential as a SETUP or an in-band AUTH carries it. */
+interface SetupToken {
+  kind: number;
+  value: string;
+}
+/** A callout request carrying a token. */
+interface TokenCarrier {
+  token: SetupToken;
+}
+
+/** The token a callout presented, decoded from its SETUP or in-band token. */
+const presented = (request: TokenCarrier) => Buffer.from(request.token.value, 'base64url').toString();
+
+describe('two real relays meshed by the peer list', () => {
+  it('dial with a token signed for their link alone, recorded as the dialing relay, and renew it in band', async () => {
+    const mesh = await startMoqCluster(gatekeeper, PEERS);
     try {
+      // peer-a, first in name order, dials peer-b; peer-b dials nobody. Each names itself twice: by fleet's
+      // `?node=<machine id>`, then by the `cluster.node` URL moq-relay appends.
+      await expect.poll(() => listsOf('peer-a').length, { timeout: 60_000 }).toBeGreaterThan(0);
+      await expect.poll(() => listsOf('peer-b').length, { timeout: 60_000 }).toBeGreaterThan(0);
+      const [listed] = listsOf('peer-a');
+      expect(listed!.nodes).toEqual(['peer-a', 'https://peer-a/']);
+      const [toB] = peersIn(listed!.response);
+      expect(peersIn(listed!.response)).toEqual([{ url: 'https://peer-b/', cost: 1, token: expect.any(String) }]);
+      expect(peersIn(listsOf('peer-b')[0]!.response)).toEqual([]);
+      expect(decodeJwt(toB!.token)).toMatchObject({ use: 'peer', from: 'peer-a', to: 'peer-b' });
+
+      // The link connects on peer-b with that token in its SETUP, and is granted as a cluster link.
+      await expect.poll(() => linkCallouts('connect').length, { timeout: 60_000 }).toBeGreaterThan(0);
+      const [connect] = linkCallouts('connect');
+      expect(connect!.status).toBe(200);
+      expect(connect!.request.token.kind).toBe(0);
+      expect(connect!.request.query ?? null).toBeNull();
+      expect(connect!.request.tls ?? null).toBeNull();
+      expect(presented(connect!.request)).toBe(toB!.token);
+      expect(JSON.parse(connect!.response)).toMatchObject({
+        publish: [''],
+        subscribe: [''],
+        tier: 'cluster',
+        link: 'peer'
+      });
+      const sessions = await gatekeeper.database.database
+        .select({ subject: moqSessions.subject, kind: moqSessions.kind })
+        .from(moqSessions)
+        .where(and(eq(moqSessions.node, 'peer-b'), eq(moqSessions.path, '/')));
+      expect(sessions).toEqual([{ subject: 'relay:peer-a', kind: 'peer' }]);
+
+      // Gatekeeper reads the link from peer-a's /nodes.
+      const link = and(eq(relayLinks.dialer, 'peer-a'), eq(relayLinks.peer, 'peer-b'));
       await expect
         .poll(
-          () =>
-            connects().filter(callout => {
-              const request = JSON.parse(callout.body);
-              return request.node === 'peer-b' && callout.status === status;
-            }).length,
-          { timeout: 30_000 }
+          async () => {
+            await gatekeeper.scheduled();
+            const [row] = await gatekeeper.database.database.select().from(relayLinks).where(link);
+            return row?.connected;
+          },
+          { timeout: 30_000, interval: 1_000 }
         )
-        .toBeGreaterThan(0);
-      const callout = connects().find(callout => JSON.parse(callout.body).node === 'peer-b')!;
-      const request = JSON.parse(callout.body);
-      expect(request.path).toBe('/');
-      expect(request.tls ?? null).toBeNull();
-      // On 0.22 a dialing peer presents the cluster token in its SETUP (kind 0, out of band), not as `?jwt=`.
-      expect(request.query ?? null).toBeNull();
-      expect(request.token.kind).toBe(0);
-      expect(Buffer.from(request.token.value, 'base64url').toString()).toBe(token);
-      expect(gatekeeper.callouts.every(callout => callout.path === '/relays/moq/admission')).toBe(true);
+        .toBe(true);
+
+      // With less than 20 minutes of the token left, the list hands out the next, which peer-a presents in band on
+      // the same session: the link is not redialed.
+      await gatekeeper.database.database
+        .update(relayLinks)
+        .set({ tokenExpiresAt: new Date(Date.now() + 10 * 60_000) })
+        .where(link);
+      await expect.poll(() => linkCallouts('attach').length, { timeout: 150_000, interval: 1_000 }).toBeGreaterThan(0);
+      const [attach] = linkCallouts('attach');
+      expect(attach!.status).toBe(200);
+      expect(attach!.request.id).toBe(connect!.request.id);
+      expect(presented(attach!.request)).not.toBe(toB!.token);
+      expect(decodeJwt(presented(attach!.request))).toMatchObject({ use: 'peer', from: 'peer-a', to: 'peer-b' });
+      expect(JSON.parse(attach!.response)).toMatchObject({ tier: 'cluster', link: 'peer' });
+      expect(linkCallouts('connect')).toHaveLength(1);
     } finally {
-      await peers.stop();
+      await mesh.stop();
     }
-  });
+  }, 300_000);
 });

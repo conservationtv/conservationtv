@@ -11,9 +11,11 @@ built gatekeeper Worker in Miniflare/workerd through `@conservationtv/gatekeeper
 the generated SDK (`@conservationtv/controlplane-sdk`), and the relays call back into the gatekeeper:
 
 - **moq-relay** (`moq-relay.test.ts`): sessions over the relay's HTTP routes (`/announced`), each admitted or refused
-  by gatekeeper's moq-auth callout; two real relays also connect using static peers and an opaque token file, testing both correct and incorrect secrets.
-  The peer test uses fleet's production TOML renderer and a temporary server certificate/CA in place of public ACME.
-- **a cluster of three moq-relays** (`moq-cluster.test.ts`): fleet's production TOML in a full mesh, with real MoQ
+  by gatekeeper's moq-auth callout; two real relays also mesh from gatekeeper's peer list (`MOQ_CLUSTER_API_URL`):
+  the first dials the second with a peer token signed for that link, recorded as `relay:<from>`, gatekeeper reads the
+  link from the dialer's `/nodes`, and a renewed token is presented in band (`attach`) without redialing. The mesh
+  uses fleet's production TOML renderer and a temporary server certificate/CA in place of public ACME.
+- **a cluster of three moq-relays** (`moq-cluster.test.ts`): fleet's production TOML, meshed by the peer list, with real MoQ
   clients (upstream's moq CLI at the MoQ generation, `moqdev/moq:0.22.2`, as publishers and viewers over WebTransport) and gatekeeper configured
   with each relay's position and a small capacity, so its budgets are reached in a handful of sessions: nearest
   placement, viewers joining their publisher's relay, spilling to the next nearest, refusal at connect over a hard
@@ -30,7 +32,8 @@ local containers. The callback token uses the production `IROH_RELAY_HTTP_BEARER
 environment variable. The test script builds fleet before running the suites.
 
 Peer relays are waited on by their public HTTPS `/health`: moq-relay's internal listener answers only
-requests for its own address. The MoQ peer handshake is real server-authenticated TLS, with no client certificate. MoQ relays carry the gatekeeper
+requests for its own address. A second socat sidecar forwards it, and the host proxy sends gatekeeper's `/nodes` reads
+(`MOQ_INTERNAL_URLS`) through it with `Host: 127.0.0.1:9101`, as a stack's tunnel does. The MoQ peer handshake is real server-authenticated TLS, with no client certificate. MoQ relays carry the gatekeeper
 relay key in their auth URL built by fleet's `moqAuthUrl()`, so the real relay sends it as HTTP Basic credentials; a
 relay with the wrong key is refused. Certificate generation is local and temporary, and all generated files are
 removed when the peer test finishes.

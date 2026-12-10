@@ -21,13 +21,16 @@ const RELAYS = [
 ];
 const SILENCE_SECONDS = 6;
 
-const gatekeeper: GatekeeperServer = await startGatekeeper({
-  MOQ_RELAYS: JSON.stringify(
-    RELAYS.map(({ node, location }) => ({ node, url: `https://${node}/`, ...location, capacity_kbps: 10_000 }))
-  ),
-  MOQ_REVALIDATE_SECONDS: '2',
-  MOQ_SILENCE_SECONDS: String(SILENCE_SECONDS)
-});
+const gatekeeper: GatekeeperServer = await startGatekeeper(
+  {
+    MOQ_RELAYS: JSON.stringify(
+      RELAYS.map(({ node, location }) => ({ node, url: `https://${node}/`, ...location, capacity_kbps: 10_000 }))
+    ),
+    MOQ_REVALIDATE_SECONDS: '2',
+    MOQ_SILENCE_SECONDS: String(SILENCE_SECONDS)
+  },
+  { internalNodes: RELAYS.map(relay => relay.node) }
+);
 const cluster: StartedMoqCluster = await startMoqCluster(
   gatekeeper,
   RELAYS.map(relay => relay.node)

@@ -46,8 +46,12 @@ services:
       MOQ_WEB_HTTP_LISTEN: '[::]:4443'
       MOQ_STATS_ENABLED: 'true'
       MOQ_STATS_NODE: local
-      # moq-relay accepts plain HTTP auth URLs only on loopback, so the sidecar below forwards this one to the host.
+      # moq-relay accepts plain HTTP auth and peer-list URLs only on loopback, so the sidecar below forwards these to
+      # the host. The one local relay is the only one in gatekeeper's MOQ_RELAYS, so its peer list is empty.
       MOQ_AUTH_URL: http://moq-relay:local-moq-relay-token@127.0.0.1:4440/relays/moq/admission
+      MOQ_CLUSTER_NODE: https://localhost:4433/
+      MOQ_CLUSTER_TIER: cluster
+      MOQ_CLUSTER_API_URL: http://moq-relay:local-moq-relay-token@127.0.0.1:4440/relays/moq/peers?node=local
     extra_hosts:
       - 'host.docker.internal:host-gateway'
     ports:
