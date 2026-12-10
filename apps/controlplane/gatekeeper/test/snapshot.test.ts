@@ -81,9 +81,23 @@ describe('totals', () => {
     'test/app-a': {
       publisher: { bytes: 100, broadcasts_started: 3, broadcasts_ended: 1, frames: 9 },
       subscriber: { bytes: 40 },
-      sessions: { sessions_started: 4, sessions_ended: 1, wire_tx: 130, wire_rx: 55, cwnd_blocked_us: 259 }
+      sessions: {
+        sessions_started: 4,
+        sessions_ended: 1,
+        wire_tx: 130,
+        wire_rx: 55,
+        wire_lost: 7,
+        cwnd_blocked_us: 259,
+        credit_stalls: 2,
+        pacing_blocked_us: 1_250,
+        // By reason, each left out while it is zero.
+        sessions_refused: { forbidden: 3, expired: 1, refused: 0 }
+      }
     }
   });
+
+  /** A tier's operational counters, none of which moved. */
+  const calm = { creditStalls: 0, pacingBlockedUs: 0, wireLost: 0, sessionsRefused: {} };
 
   it("sums every tier's received and sent bytes, the relays' own links too", () => {
     expect(totalBytes(tierSamples(totals))).toBe(153);
@@ -91,9 +105,20 @@ describe('totals', () => {
 
   it("reads each tier's payload, wire bytes and open sessions, publisher as sent and subscriber as received", () => {
     expect(tierSamples(totals)).toEqual([
-      { tier: '', bytesReceived: 10, bytesSent: 0, wireReceived: 0, wireSent: 0, sessions: 0 },
-      { tier: 'cluster', bytesReceived: 2, bytesSent: 1, wireReceived: 0, wireSent: 0, sessions: 0 },
-      { tier: 'test/app-a', bytesReceived: 40, bytesSent: 100, wireReceived: 55, wireSent: 130, sessions: 3 }
+      { tier: '', bytesReceived: 10, bytesSent: 0, wireReceived: 0, wireSent: 0, sessions: 0, ...calm },
+      { tier: 'cluster', bytesReceived: 2, bytesSent: 1, wireReceived: 0, wireSent: 0, sessions: 0, ...calm },
+      {
+        tier: 'test/app-a',
+        bytesReceived: 40,
+        bytesSent: 100,
+        wireReceived: 55,
+        wireSent: 130,
+        sessions: 3,
+        creditStalls: 2,
+        pacingBlockedUs: 1_250,
+        wireLost: 7,
+        sessionsRefused: { forbidden: 3, expired: 1 }
+      }
     ]);
   });
 

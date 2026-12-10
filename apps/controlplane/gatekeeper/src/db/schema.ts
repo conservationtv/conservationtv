@@ -6,6 +6,7 @@ import {
   doublePrecision,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -268,6 +269,20 @@ export const relayTierTraffic = pgTable(
     wireSent: bigint('wire_sent', { mode: 'number' }).notNull(),
     /** Sessions open on the node in the tier: those started, less those ended. */
     sessions: integer('sessions').notNull(),
+    /**
+     * How the tier's connections fared, for our own operations (charted first, weighed in placement later): times a
+     * write blocked with all the peer's connection-level credit spent; microseconds data ready to send was held back by
+     * the pacer, which climbs on a node saturating before its CPU says so; and sent wire bytes declared lost, which over
+     * `wireSent` is the tier's loss.
+     */
+    creditStalls: bigint('credit_stalls', { mode: 'number' }).notNull().default(0),
+    pacingBlockedUs: bigint('pacing_blocked_us', { mode: 'number' }).notNull().default(0),
+    wireLost: bigint('wire_lost', { mode: 'number' }).notNull().default(0),
+    /**
+     * Sessions refused before admission, by the relay's reason (`refused`, `unavailable`, `request`, `forbidden`,
+     * `membership`, `expired`): only those it has refused any for.
+     */
+    sessionsRefused: jsonb('sessions_refused').$type<Record<string, number>>().notNull().default({}),
     sampledAt: instant('sampled_at').notNull()
   },
   table => [primaryKey({ columns: [table.node, table.tier] })]

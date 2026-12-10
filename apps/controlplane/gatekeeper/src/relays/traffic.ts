@@ -18,7 +18,8 @@ import { type Json, readSnapshot } from './snapshot.ts';
 // with a token of its own (snapshot.ts):
 //
 // - The node's totals give the node's rate (`relay_nodes.measured_kbps`), which placement weighs relays by
-//   (src/placement/load.ts); each tier's counters (`relay_tier_traffic`); and each tenant's metered usage, the
+//   (src/placement/load.ts); each tier's counters (`relay_tier_traffic`), with how its connections fared (credit
+//   stalls, pacing, wire loss) and the sessions it refused, by reason; and each tenant's metered usage, the
 //   difference from its last sample added to the month's `usage`.
 // - Each live delivery's view (the root its sessions dialed) gives that delivery's rates and viewers on the node
 //   (`relay_traffic`), which src/placement/measured.ts weighs the next session on its path by.
@@ -64,12 +65,20 @@ const TrafficSchema = z.object({
 });
 type Traffic = z.output<typeof TrafficSchema>;
 
-/** A tier's sessions: how many started and ended, and what they moved on the wire. */
+/**
+ * A tier's sessions: how many started and ended, and were refused before admission by reason; what they moved on the
+ * wire and lost there; and how often their connections were held back, by the peer's credit and by the pacer. Each
+ * left out while it is zero.
+ */
 const PresenceSchema = z.object({
   sessions_started: z.number().nonnegative().default(0),
   sessions_ended: z.number().nonnegative().default(0),
+  sessions_refused: z.record(z.string(), z.number().nonnegative()).default({}),
   wire_tx: z.number().nonnegative().default(0),
-  wire_rx: z.number().nonnegative().default(0)
+  wire_rx: z.number().nonnegative().default(0),
+  wire_lost: z.number().nonnegative().default(0),
+  credit_stalls: z.number().nonnegative().default(0),
+  pacing_blocked_us: z.number().nonnegative().default(0)
 });
 type Presence = z.output<typeof PresenceSchema>;
 
@@ -92,6 +101,11 @@ export interface TierSample {
   wireReceived: number;
   wireSent: number;
   sessions: number;
+  creditStalls: number;
+  pacingBlockedUs: number;
+  wireLost: number;
+  /** By reason, only those with any. */
+  sessionsRefused: Record<string, number>;
 }
 
 /** What a node has carried of one root, cumulative for as long as it has served the root, and its viewers now. */
@@ -117,14 +131,19 @@ const sending = (sent: Traffic | undefined) =>
 
 /** A tier's counters as the node's totals hold them. */
 export function tierSample(tier: string, totals: Tier): TierSample {
-  const sessions: Presence | undefined = totals.sessions;
+  // A tier the relay counted no sessions in has every session counter at zero.
+  const sessions: Presence = totals.sessions ?? PresenceSchema.parse({});
   return {
     tier,
     bytesReceived: bytesOf(totals.subscriber),
     bytesSent: bytesOf(totals.publisher),
-    wireReceived: sessions?.wire_rx ?? 0,
-    wireSent: sessions?.wire_tx ?? 0,
-    sessions: Math.max(0, (sessions?.sessions_started ?? 0) - (sessions?.sessions_ended ?? 0))
+    wireReceived: sessions.wire_rx,
+    wireSent: sessions.wire_tx,
+    sessions: Math.max(0, sessions.sessions_started - sessions.sessions_ended),
+    creditStalls: sessions.credit_stalls,
+    pacingBlockedUs: sessions.pacing_blocked_us,
+    wireLost: sessions.wire_lost,
+    sessionsRefused: Object.fromEntries(Object.entries(sessions.sessions_refused).filter(([, count]) => count > 0))
   };
 }
 
@@ -357,6 +376,10 @@ async function recordTiers(db: Queryable, node: string, tiers: TierSample[], res
         wireReceived: sql`excluded.wire_received`,
         wireSent: sql`excluded.wire_sent`,
         sessions: sql`excluded.sessions`,
+        creditStalls: sql`excluded.credit_stalls`,
+        pacingBlockedUs: sql`excluded.pacing_blocked_us`,
+        wireLost: sql`excluded.wire_lost`,
+        sessionsRefused: sql`excluded.sessions_refused`,
         sampledAt: sql`excluded.sampled_at`
       }
     });

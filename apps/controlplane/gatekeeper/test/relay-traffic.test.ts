@@ -82,8 +82,8 @@ const tier = (sent: number, received: number) => ({ publisher: moved(sent), subs
 
 /** A tier's entry in a node's totals, as the relay sends it. */
 interface TierTotals extends ReturnType<typeof tier> {
-  /** The tier's sessions: counts and wire bytes by name. */
-  sessions?: Record<string, number>;
+  /** The tier's sessions: counts and wire bytes by name, and refusals by reason. */
+  sessions?: Record<string, number | Record<string, number>>;
 }
 
 /** The node's totals the stand-in answers: the snapshot, then a patch, as the relay folds them. */
@@ -103,26 +103,54 @@ describe("a node's totals", () => {
       cluster: tier(1_000, 1_000),
       'test/org-a': {
         ...tier(500, 200),
-        sessions: { sessions_started: 3, sessions_ended: 1, wire_tx: 600, wire_rx: 300, cwnd_blocked_us: 9 }
+        sessions: {
+          sessions_started: 3,
+          sessions_ended: 1,
+          wire_tx: 600,
+          wire_rx: 300,
+          wire_lost: 12,
+          cwnd_blocked_us: 9,
+          credit_stalls: 4,
+          pacing_blocked_us: 80_000,
+          sessions_refused: { forbidden: 2 }
+        }
       }
     });
     await worker.scheduled();
+    // How each tier's connections fared, each zero (or no refusals) where the relay left it out.
+    const calm = { creditStalls: 0, pacingBlockedUs: 0, wireLost: 0, sessionsRefused: {} };
     expect(await tierRows()).toEqual([
-      expect.objectContaining({ tier: '', bytesReceived: 0, bytesSent: 0, sessions: 0 }),
-      expect.objectContaining({ tier: 'cluster', bytesReceived: 1_000, bytesSent: 1_000 }),
+      expect.objectContaining({ tier: '', bytesReceived: 0, bytesSent: 0, sessions: 0, ...calm }),
+      expect.objectContaining({ tier: 'cluster', bytesReceived: 1_000, bytesSent: 1_000, ...calm }),
       expect.objectContaining({
         tier: 'test/org-a',
         bytesReceived: 200,
         bytesSent: 500,
         wireReceived: 300,
         wireSent: 600,
-        sessions: 2
+        sessions: 2,
+        creditStalls: 4,
+        pacingBlockedUs: 80_000,
+        wireLost: 12,
+        sessionsRefused: { forbidden: 2 }
       })
     ]);
     // A first sample has nothing to measure a rate from.
     expect(await nodeRow()).toMatchObject({ measuredBytes: 2_700, measuredKbps: null, unreadSince: null });
-    nodeTotals({ cluster: tier(2_000, 2_000), 'test/org-a': tier(900, 300) });
+    nodeTotals({
+      cluster: tier(2_000, 2_000),
+      'test/org-a': {
+        ...tier(900, 300),
+        sessions: { credit_stalls: 5, sessions_refused: { forbidden: 2, expired: 1 } }
+      }
+    });
     await worker.scheduled();
+    // Each sample replaces the last: the node's counters for its run.
+    expect((await tierRows()).find(row => row.tier === 'test/org-a')).toMatchObject({
+      creditStalls: 5,
+      pacingBlockedUs: 0,
+      sessionsRefused: { forbidden: 2, expired: 1 }
+    });
     const measured = await nodeRow();
     expect(measured?.measuredBytes).toBe(5_200);
     expect(measured?.measuredKbps).toBeGreaterThan(0);
