@@ -139,15 +139,16 @@ export async function publishMoq(
   events: SessionEvents
 ): Promise<PublishSession> {
   const [Publish, { moqSink }] = await Promise.all([import('@moq/publish'), import('@conservationtv/broadcast/moq')]);
-  // Retry for as long as the session lasts: a phone between networks comes back.
-  const delay: Net.Connection.Backoff = { timeout: Publish.Net.Time.Milli(0) };
-  const connection = new Publish.Net.Connection({ url: relayUrl(target), enabled: true, delay });
+  // Retry for as long as the session lasts: a phone between networks comes back. (`null` is unlimited; zero would
+  // give up at the first failure.)
+  const backoff: Net.Connection.Backoff = { timeout: null };
+  const connection = new Publish.Net.Connection({ url: relayUrl(target), enabled: true, backoff });
   const broadcast = new Publish.Broadcast({
     origin: connection.origin,
     enabled: true,
     name: Publish.Net.Path.from(target.broadcast)
   });
-  const disconnect = pipeline.connect(moqSink(broadcast, { bandwidth: connection.bandwidth }));
+  const disconnect = pipeline.connect(moqSink(broadcast, { bandwidth: connection.allocator }));
   const watching = new Publish.Signals.Effect();
   watching.run(effect => reportStatus(effect, connection, events));
   // A renewed credential waits for the next dial. A new URL reconnects at once, so handing it over while connected

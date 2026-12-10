@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FC } from 'react';
-import type { Net, Player, Signals, Video } from '@moq/watch';
+import type { Clock, Net, Player, Signals, Video } from '@moq/watch';
 import { useMoqPlaybackAttach, type MoqPlaybackHandle } from '@/components/streams/moq-playback-context';
 
 export interface MoqPlayerProps {
@@ -96,16 +96,18 @@ export const MoqPlayer: FC<MoqPlayerProps> = props => {
       const muted = new Watch.Signals.Derived([taker], take => take === undefined);
       const player = new Watch.Player({
         origin: connection.origin,
-        probe: connection.probe,
         name: Watch.Net.Path.from(broadcast),
-        canvas,
-        target,
         enabled: true,
+        // Its claim on the connection's receive estimate, which picks the picture it can take.
+        viewer: { viewers: connection.viewers },
+        video: {
+          canvas,
+          target,
+          // Keep downloading and drawing video off screen and in a background tab, rather than pausing until it's seen.
+          visible: canvas ? 'always' : 'never'
+        },
         // The player's own output is turned all the way down, so whoever takes its sound decides whether it is heard.
-        muted,
-        volume: 0,
-        // Keep downloading and drawing video off screen and in a background tab, rather than pausing until it's seen.
-        visible: canvas ? 'always' : 'never'
+        audio: { muted, volume: 0 }
       });
       const watching = new Watch.Signals.Effect();
       watching.run(effect => setPicture(canvas !== undefined && showsPicture(effect, player)));
@@ -113,7 +115,9 @@ export const MoqPlayer: FC<MoqPlayerProps> = props => {
         const take = effect.get(taker);
         if (take !== undefined) handOverAudio(effect, player, take);
       });
-      watching.run(effect => moveOnWhileUnreached(effect, connection, () => relaysRef.current));
+      watching.run(effect =>
+        moveOnWhileUnreached(effect, connection, () => relaysRef.current, Watch.Clock.Duration.secs(LOOK_EVERY_SECONDS))
+      );
       const stopSizing = canvas ? followDrawnSize(canvas, drawn) : undefined;
       connectionRef.current = connection;
       takerRef.current = taker;
@@ -148,13 +152,13 @@ export const MoqPlayer: FC<MoqPlayerProps> = props => {
 /** Whether the player shows a picture: the broadcast is announced, a frame is drawn, and frames are still arriving. */
 function showsPicture(effect: Signals.Effect, player: Player): boolean {
   const live = effect.get(player.broadcast.out.status) === 'live';
-  const drawn = effect.get(player.renderer.out.frame) !== undefined;
+  const drawn = effect.get(player.renderer.out.timestamp) !== undefined;
   const stalled = effect.get(player.video.out.stalled);
   return live && drawn && !stalled;
 }
 
 /** How often the connection is looked at, and how many looks running it may be unconnected before the next is dialed. */
-const LOOK_EVERY_MS = 4_000;
+const LOOK_EVERY_SECONDS = 4;
 const MOVE_ON_AFTER_LOOKS = 2;
 
 /**
@@ -162,7 +166,12 @@ const MOVE_ON_AFTER_LOOKS = 2;
  * found unconnected `MOVE_ON_AFTER_LOOKS` times running, so between four and eight seconds after it dropped. Each new
  * URL starts the connection's dialing, and the count, afresh. With one relay there is nowhere to move.
  */
-function moveOnWhileUnreached(effect: Signals.Effect, connection: Net.Connection, relays: () => string[]) {
+function moveOnWhileUnreached(
+  effect: Signals.Effect,
+  connection: Net.Connection,
+  relays: () => string[],
+  every: Clock.Duration
+) {
   // Read so that each move starts the count for the next. The status is not: dialing flips it between connecting and
   // disconnected with every attempt, and each flip would start the count again, so it is only looked at.
   const dialing = effect.get(connection.url)?.href;
@@ -176,7 +185,7 @@ function moveOnWhileUnreached(effect: Signals.Effect, connection: Net.Connection
     const index = dialing === undefined ? -1 : candidates.indexOf(dialing);
     const next = candidates[(index + 1) % candidates.length];
     if (next !== undefined && next !== dialing) connection.url.set(new URL(next));
-  }, LOOK_EVERY_MS);
+  }, every);
 }
 
 /** Who takes a player's sound: handed a stream of it, and undefined once there is none for them. */
