@@ -2,6 +2,12 @@ import { useEffect, useRef, useState, type FC } from 'react';
 import type { Clock, Delay, Net, Player, Signals, Video } from '@moq/watch';
 import { useMoqPlaybackAttach, type MoqPlaybackHandle } from '@/components/streams/moq-playback-context';
 import { useSyncGroupDelay } from '@/components/streams/sync-group-context';
+import {
+  awaitsFallback,
+  FALLBACK_AFTER_MS,
+  keepsFallback,
+  watchedBroadcast
+} from '@/components/streams/transcode-fallback';
 
 export interface MoqPlayerProps {
   /** The relay URL to dial, without its credential (but for a relay that reads it from the URL's path). */
@@ -18,7 +24,10 @@ export interface MoqPlayerProps {
    * it is on cannot be reached, or is reached and has stopped delivering the broadcast.
    */
   fallbacks?: string[];
-  /** The broadcast to watch under it. */
+  /**
+   * The broadcast to watch under it. One `moq transcode` publishes (`<broadcast>/transcode.hang`, a delivery with made
+   * sizes) falls back to the publisher's beside it while it is not there (transcode-fallback.ts).
+   */
   broadcast: string;
   className?: string;
   /** The canvas it draws into, for whatever else shows its picture (a show's delay line). */
@@ -40,9 +49,12 @@ export interface MoqPlayerProps {
  * relay, once the session it renewed had gone, or a relay that reads its token from the URL) is dialed. A different
  * broadcast starts a new player. When the relay it dials cannot be reached for `UNREACHED_FOR_MS`, or is reached and
  * has not delivered the broadcast for `STALLED_FOR_MS`, it dials the next of `fallbacks`, round to `url` again, and
- * stays on whichever delivers until it is given a new `url` (`moveOn`). The publisher is the same on every relay, so
- * the player resumes its tracks there. A relay's refusal stops it: one for an expired credential asks for another at
- * once (`onExpired`), and any other waits for a new credential rather than trying the fallbacks with the same one.
+ * stays on whichever delivers until it is given a new `url` (`moveOn`). A transcoder's broadcast the relay it is
+ * connected to says is not there for `FALLBACK_AFTER_MS` gives way to its publisher's, the camera's own pictures, until
+ * it connects afresh (transcode-fallback.ts); only that one not being there either moves it on. The publisher is the
+ * same on every relay, so the player resumes its tracks there. A relay's refusal stops it: one for an expired
+ * credential asks for another at once (`onExpired`), and any other waits for a new credential rather than trying the
+ * fallbacks with the same one.
  *
  * The canvas is marked `data-picture` while it shows a picture: the broadcast is announced (or being resumed on
  * another relay, `loading`), a frame has been drawn and frames are still arriving, so a move holds the last frame.
@@ -144,9 +156,14 @@ export const MoqPlayer: FC<MoqPlayerProps> = props => {
       const delay = new Watch.Signals.Derived([delayMs], (ms): Delay =>
         ms === undefined ? 'auto' : Watch.Clock.Duration.millis(ms)
       );
+      // The broadcast asked for, or once it has fallen back, the publisher's beside it.
+      const fellBack = new Watch.Signals.Signal(false);
+      const name = new Watch.Signals.Derived([fellBack], fell =>
+        Watch.Net.Path.from(watchedBroadcast(broadcast, fell))
+      );
       const player = new Watch.Player({
         origin: connection.origin,
-        name: Watch.Net.Path.from(broadcast),
+        name,
         enabled: true,
         delay,
         // Its claim on the connection's receive estimate, which picks the picture it can take.
@@ -171,9 +188,22 @@ export const MoqPlayer: FC<MoqPlayerProps> = props => {
       watching.run(effect => {
         if (effect.get(refusal) === 'expired') onExpiredRef.current?.();
       });
+      // Falls back once the transcoder's broadcast has been missing for its bar; tries it again on a fresh connection.
+      const fallingBack = new Watch.Signals.Derived(
+        [fellBack, connection.status, player.broadcast.out.status],
+        (fell, status, there) =>
+          awaitsFallback({ requested: broadcast, fellBack: fell, connection: status, broadcast: there })
+      );
+      watching.run(effect => {
+        if (!keepsFallback(effect.get(connection.status))) fellBack.set(false);
+      });
+      watching.run(effect => {
+        if (effect.get(fallingBack))
+          effect.timer(() => fellBack.set(true), Watch.Clock.Duration.millis(FALLBACK_AFTER_MS));
+      });
       // How it is doing, as one value that changes only when it does: the bar to move on starts there.
       const delivery = new Watch.Signals.Signal<Delivery>('unreached');
-      watching.run(effect => delivery.set(deliveryOf(effect, connection, player)));
+      watching.run(effect => delivery.set(deliveryOf(effect, connection, player, fallingBack)));
       const bars = {
         stalled: Watch.Clock.Duration.millis(STALLED_FOR_MS),
         unreached: Watch.Clock.Duration.millis(UNREACHED_FOR_MS)
@@ -252,8 +282,11 @@ function refusalOf(net: typeof Net, error: Error | undefined): Refusal | undefin
   return undefined;
 }
 
-/** How a connection is doing: connected and delivering the broadcast; connected and not; or not connected. */
-type Delivery = 'delivering' | 'stalled' | 'unreached';
+/**
+ * How a connection is doing: connected and delivering the broadcast; connected and waiting to fall back from a
+ * transcoder's broadcast to its publisher's (transcode-fallback.ts); connected and not delivering; or not connected.
+ */
+type Delivery = 'delivering' | 'falling-back' | 'stalled' | 'unreached';
 
 /**
  * How long a connection may be connected without delivering the broadcast (not announced there, or no new picture), or
@@ -265,10 +298,19 @@ const UNREACHED_FOR_MS = 2_000;
 /** The most a bar grows to, doubled for each lap of every relay that delivered nothing: a broadcast off everywhere. */
 const MOVE_ON_CAP_MS = 60_000;
 
-/** How the connection is doing: delivering while connected, the broadcast live and its picture not stalled. */
-function deliveryOf(effect: Signals.Effect, connection: Net.Connection, player: Player): Delivery {
+/**
+ * How the connection is doing: delivering while connected, the broadcast live and its picture not stalled; falling back
+ * while the transcoder's broadcast is not there, which is not yet a stall.
+ */
+function deliveryOf(
+  effect: Signals.Effect,
+  connection: Net.Connection,
+  player: Player,
+  fallingBack: Signals.Getter<boolean>
+): Delivery {
   const status = effect.get(connection.status);
   if (status !== 'connected') return 'unreached';
+  if (effect.get(fallingBack)) return 'falling-back';
   const live = effect.get(player.broadcast.out.status) === 'live';
   const stalled = effect.get(player.video.out.stalled);
   return live && !stalled ? 'delivering' : 'stalled';
@@ -306,6 +348,8 @@ function moveOn(
     fruitless.moves = 0;
     return;
   }
+  // The player falls back to the publisher's broadcast first, which may well be there.
+  if (state === 'falling-back') return;
   const bar = state === 'stalled' ? bars.stalled : bars.unreached;
   const laps = Math.floor(fruitless.moves / Math.max(relays().length, 1));
   const scale = Math.min(2 ** laps, MOVE_ON_CAP_MS / bar.asMillis());
