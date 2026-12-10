@@ -76,6 +76,11 @@ describe('MoQ relay app', () => {
     expect(config.handoff).toEqual({ socket: '/run/moq-relay/handoff.sock' });
   });
 
+  it('pings its peers every 500 ms, so a crashed peer is given up within a second rather than ~6 s', () => {
+    const config = parse(renderMoqRelayToml('na-east', 'na-east.nodes.moq.example.test'));
+    expect(config.limits).toEqual({ peer: { quic: { ping_interval: '500ms' } } });
+  });
+
   it("publishes the node's stats, bucketed by organisation, with each root's own view mounted beneath it", () => {
     const config = parse(renderMoqRelayToml('na-east', 'na-east.nodes.moq.example.test'));
     expect(config.stats).toEqual({ enabled: true, node: 'na-east', roots: true, depth: 2 });

@@ -26,6 +26,11 @@ const containerRunDir = '/run/moq-relay';
 const drainTimeout = '10s';
 /** Past `drainTimeout`, so Docker never kills a relay mid-drain: a forced drain overruns it by under half a second. */
 const stopGracePeriod = '20s';
+/**
+ * How often a relay pings its peers: a peer that stops answering (crashed, not drained) is dropped within about a
+ * second, so a dual-homed publisher's other route takes over in well under a second rather than after ~6 s.
+ */
+const peerPingInterval = '500ms';
 /** The stats tier the relays' own links are counted in. */
 const clusterTier = 'cluster';
 
@@ -227,7 +232,8 @@ const statsDepth = 2;
  * The relay listens and dials with only the platform's wire version, so a peer or client of another generation is
  * refused loudly rather than negotiated down. Each dial binds its own ephemeral port (`[connect] bind`), which a
  * relay handing off to its replacement needs. Its stats count each session under the tier and label its grant names
- * (gatekeeper's callout), and each root reads its own view of them beneath it, at `<root>/.stats` (`roots`).
+ * (gatekeeper's callout), and each root reads its own view of them beneath it, at `<root>/.stats` (`roots`). Peer
+ * links ping every `peerPingInterval`, so a crashed peer's routes are given up fast enough to fail over unnoticed.
  */
 export function renderMoqRelayToml(nodeId: string, hostname: string): string {
   const listen = JSON.stringify(`[::]:${publicPort}`);
@@ -271,6 +277,9 @@ enabled = true
 node = ${JSON.stringify(nodeId)}
 roots = true
 depth = ${statsDepth}
+
+[limits.peer.quic]
+ping_interval = ${JSON.stringify(peerPingInterval)}
 
 [internal]
 listen = "127.0.0.1:${internalPort}"
