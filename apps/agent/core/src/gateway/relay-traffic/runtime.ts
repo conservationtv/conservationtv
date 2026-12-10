@@ -3,7 +3,8 @@ import type { BehaviorSubject } from 'rxjs';
 import { z } from 'zod';
 import { type IntervalSamples, REPORT_INTERVAL_MS, Sampler, type SamplerStatus } from '../../reporting/sampler.ts';
 import { RelayCheck } from '../streams/relay-check.ts';
-import { type ChildTraffic, type Counters, followStats, type NodeTraffic, type Traffic } from './follow.ts';
+import { type Counters, rate, viewers } from './counters.ts';
+import { followStats } from './follow.ts';
 import { PolledPageSchema, RelayPages } from './pages.ts';
 
 // The `relayTraffic` key: what the MoQ relays carry of the exposures the agent covers, as the relays count it. The
@@ -181,72 +182,14 @@ function addSamples(
   seconds: number
 ): void {
   const subject = exposureSubject(path.exposureId);
-  const received = rate(snapshot, previous, 'received', path, seconds);
-  const sent = rate(snapshot, previous, 'sent', path, seconds);
+  const received = rate(snapshot, previous, 'received', path.prefix, seconds);
+  const sent = rate(snapshot, previous, 'sent', path.prefix, seconds);
   if (received !== undefined) samples.add(subject, relayMetrics.ingestBitrate, received);
   if (sent !== undefined) samples.add(subject, relayMetrics.egressBitrate, sent);
-  if (sent !== undefined) samples.add(subject, relayMetrics.viewers, viewers(snapshot, path));
+  if (sent !== undefined) samples.add(subject, relayMetrics.viewers, viewers(snapshot, path.prefix));
 }
 
 /** The counters as they are now: each node's view is replaced whole as states arrive, so a shallow copy holds. */
 function copyCounters(counters: Counters): Counters {
   return new Map(counters);
-}
-
-/** Which way traffic went: what the relays received of an exposure, and what they sent of it. */
-type Role = keyof ChildTraffic;
-
-/**
- * The exposure's delivery as one of a node's children: the first segment of its path beneath the root the node's view is
- * of, or undefined when it is not beneath it.
- */
-function childOf(prefix: string, root: string): string | undefined {
-  const path = prefix.replace(/\/+$/, '');
-  if (!path.startsWith(`${root}/`)) return undefined;
-  return path.slice(root.length + 1).split('/')[0];
-}
-
-/** What a node's view says of the exposure's delivery, if anything. */
-function trafficOf(view: NodeTraffic, path: ExposurePath): ChildTraffic | undefined {
-  const child = childOf(path.prefix, view.root);
-  return child === undefined ? undefined : view.children.get(child);
-}
-
-/**
- * Bits a second the exposure moved in `role` between two samples, summed over the nodes that had stats at both:
- * undefined when none did. A delivery new to a node since the previous sample counts from zero; one whose count went
- * back was reset, as by a relay restart, and gives nothing.
- */
-function rate(
-  snapshot: Counters,
-  previous: Counters,
-  role: Role,
-  path: ExposurePath,
-  seconds: number
-): number | undefined {
-  let bits: number | undefined = undefined;
-  for (const [node, view] of snapshot) {
-    // Only a node with stats in both samples has moved since one: a node's first state gives no rate.
-    const before = previous.get(node);
-    if (before === undefined) continue;
-    bits = (bits ?? 0) + movedBits(trafficOf(view, path)?.[role], trafficOf(before, path)?.[role]);
-  }
-  return bits === undefined ? undefined : bits / seconds;
-}
-
-/** The bits moved between two of a node's counts of a delivery: from zero for a new one, nothing for a reset one. */
-function movedBits(now: Traffic | undefined, before: Traffic | undefined): number {
-  if (now === undefined) return 0;
-  const moved = now.bytes - (before?.bytes ?? 0);
-  return moved > 0 ? moved * 8 : 0;
-}
-
-/** How many sessions watch the exposure: on each node, the subscriptions it sent the delivery to, summed over nodes. */
-function viewers(snapshot: Counters, path: ExposurePath): number {
-  let total = 0;
-  for (const view of snapshot.values()) {
-    const sent = trafficOf(view, path)?.sent;
-    if (sent !== undefined) total += Math.max(0, sent.broadcasts_started - sent.broadcasts_ended);
-  }
-  return total;
 }

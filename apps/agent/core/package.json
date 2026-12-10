@@ -10,6 +10,7 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
+    "test": "vitest run",
     "generate": "api-contracts generate",
     "snapshot": "api-contracts snapshot",
     "check:release": "api-contracts check-release",
@@ -52,6 +53,7 @@
     "@types/node": "24.10.1",
     "@types/react": "^19",
     "tsx": "4.23.15",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "5.0.3"
   }
 }

@@ -1,0 +1,137 @@
+import { z } from 'zod';
+
+// What the relays' stats say of an organisation's deliveries, and the rates between two readings of them. Kept apart from
+// following the stats over MoQ (follow.ts) and sampling them on a schedule (runtime.ts), so it can be checked on its own.
+
+/**
+ * What a node moved of a path, one way: `publisher` is what it sent (to viewers), `subscriber` what it received (from
+ * publishers). Cumulative for as long as the node has been counting; the relay sends more counters, which are ignored,
+ * and leaves out what has never moved, which is zero.
+ */
+const TrafficSchema = z.object({
+  bytes: z.number().default(0),
+  broadcasts_started: z.number().default(0),
+  broadcasts_ended: z.number().default(0)
+});
+export type Traffic = z.output<typeof TrafficSchema>;
+
+const SidesSchema = z.object({ publisher: TrafficSchema.optional(), subscriber: TrafficSchema.optional() });
+type Sides = z.output<typeof SidesSchema>;
+
+/** `prefix.json`: by stats tier (`""` the default), the prefix's rollup, its own broadcast and each direct child. */
+export const PrefixSchema = z.record(
+  z.string(),
+  SidesSchema.extend({ self: SidesSchema.optional(), children: z.record(z.string(), SidesSchema).default({}) })
+);
+export type Prefix = z.output<typeof PrefixSchema>;
+
+/** What a node moved of one child of the root, both ways, over every tier. */
+export interface ChildTraffic {
+  received: Traffic;
+  sent: Traffic;
+}
+
+/** One node's latest view of the root: the root it is of, as the dialed path, and each child's traffic. */
+export interface NodeTraffic {
+  root: string;
+  children: Map<string, ChildTraffic>;
+}
+
+/** Each node's latest view, by the relay and node it is from. */
+export type Counters = Map<string, NodeTraffic>;
+
+const zero = (): Traffic => ({ bytes: 0, broadcasts_started: 0, broadcasts_ended: 0 });
+
+function add(into: Traffic, side: Traffic | undefined): void {
+  if (side === undefined) return;
+  into.bytes += side.bytes;
+  into.broadcasts_started += side.broadcasts_started;
+  into.broadcasts_ended += side.broadcasts_ended;
+}
+
+/** One tier's count of a child added to its sum: what the node received is the subscriber side, what it sent the publisher. */
+function addSides(traffic: ChildTraffic, sides: Sides): void {
+  add(traffic.received, sides.subscriber);
+  add(traffic.sent, sides.publisher);
+}
+
+/** Each child's traffic, summed over the tiers the relay counted it in. */
+export function childrenOf(prefix: Prefix): Map<string, ChildTraffic> {
+  const children = new Map<string, ChildTraffic>();
+  for (const tier of Object.values(prefix)) {
+    for (const [child, sides] of Object.entries(tier.children)) {
+      const traffic = children.get(child) ?? { received: zero(), sent: zero() };
+      addSides(traffic, sides);
+      children.set(child, traffic);
+    }
+  }
+  return children;
+}
+
+/**
+ * The delivery a path is beneath as one of a node's children: the first segment of the path beneath the root the
+ * node's view is of, or undefined when it is not beneath it.
+ */
+function childOf(prefix: string, root: string): string | undefined {
+  const path = prefix.replace(/\/+$/, '');
+  if (!path.startsWith(`${root}/`)) return undefined;
+  return path.slice(root.length + 1).split('/')[0];
+}
+
+/** What a node's view says of the delivery a path (with or without its trailing slash) is beneath, if anything. */
+function trafficOf(view: NodeTraffic, prefix: string): ChildTraffic | undefined {
+  const child = childOf(prefix, view.root);
+  return child === undefined ? undefined : view.children.get(child);
+}
+
+/** Which way traffic went: what the relays received of a delivery, and what they sent of it. */
+export type Direction = keyof ChildTraffic;
+
+/**
+ * The bits moved between two of a node's counts of a delivery: from zero for one new to the node, nothing for one the
+ * node no longer counts, and undefined for one whose count went back. A count going back means the relay dropped the
+ * entry and made it again (a restart, or the delivery's view made anew), which starts a fresh segment: that sample says
+ * nothing of the rate.
+ */
+function movedBits(now: Traffic | undefined, before: Traffic | undefined): number | undefined {
+  if (now === undefined) return 0;
+  const moved = now.bytes - (before?.bytes ?? 0);
+  return moved < 0 ? undefined : moved * 8;
+}
+
+/**
+ * Bits a second the delivery beneath `prefix` moved in `direction` between two samples, summed over the nodes that had
+ * stats at both and whose counts did not go back: undefined when none did. A node's first state gives no rate.
+ */
+export function rate(
+  snapshot: Counters,
+  previous: Counters,
+  direction: Direction,
+  prefix: string,
+  seconds: number
+): number | undefined {
+  let bits: number | undefined = undefined;
+  for (const [node, view] of snapshot) {
+    // Only a node with stats at both samples has moved since one, and only if its count of the delivery went on.
+    const before = previous.get(node);
+    const moved =
+      before === undefined
+        ? undefined
+        : movedBits(trafficOf(view, prefix)?.[direction], trafficOf(before, prefix)?.[direction]);
+    if (moved !== undefined) bits = (bits ?? 0) + moved;
+  }
+  return bits === undefined ? undefined : bits / seconds;
+}
+
+/**
+ * How many sessions watch the delivery beneath `prefix`: on each node, the subscriptions it sends the delivery's
+ * broadcasts to (started less ended), summed over nodes.
+ */
+export function viewers(snapshot: Counters, prefix: string): number {
+  let total = 0;
+  for (const view of snapshot.values()) {
+    const sent = trafficOf(view, prefix)?.sent;
+    if (sent !== undefined) total += Math.max(0, sent.broadcasts_started - sent.broadcasts_ended);
+  }
+  return total;
+}
