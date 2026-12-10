@@ -67,6 +67,15 @@ export interface PublishedCameraSize {
   url: string;
 }
 
+/**
+ * A size `moq transcode` makes of an exposure's picture, beside it (gateway/streams/sizes.ts): its shorter side, and
+ * the bitrate it is encoded at.
+ */
+export interface PublishedTranscodedSize {
+  shortSide: number;
+  bitrate: number;
+}
+
 /** The camera's other sizes an exposure's publisher puts beside its source's own picture (gateway/streams/sizes.ts). */
 export interface PublishedSizes {
   camera: PublishedCameraSize[];
@@ -182,4 +191,26 @@ export function moqExportArgs(broadcast: string, target: string, pacing: MoqExpo
   args.push('--delay', pacing.delay);
   if (pacing.delayFrom === 'capture') args.push('--delay-from', 'capture');
   return args;
+}
+
+/** What `moq transcode` adds to the broadcast it reads, naming the one it publishes beside it (its `--output`). */
+export const MOQ_TRANSCODE_SUFFIX = '/transcode.hang';
+
+/**
+ * The broadcast a reader told of `broadcast` finds its publisher's at: the one `moq transcode` reads, for one it
+ * publishes (`<broadcast>/transcode.hang`); otherwise `broadcast` itself.
+ */
+export function sourceBroadcast(broadcast: string): string {
+  return broadcast.endsWith(MOQ_TRANSCODE_SUFFIX) ? broadcast.slice(0, -MOQ_TRANSCODE_SUFFIX.length) : broadcast;
+}
+
+/**
+ * The moq CLI's arguments for making `sizes` of `broadcast` while they are watched, published beside it as
+ * `<broadcast>/transcode.hang` (upstream's `moq transcode`), at the relays its relays socket names: each size as a
+ * `--rung` of its shorter side and bitrate. Its catalog refers to every picture and sound of `broadcast` beside the
+ * sizes it makes, and it decodes the largest picture it can, only while one of them is watched.
+ */
+export function moqTranscodeArgs(broadcast: string, sizes: readonly PublishedTranscodedSize[]): string[] {
+  const rungs = sizes.flatMap(size => ['--rung', `${size.shortSide}:${size.bitrate}`]);
+  return [...MOQ_LONG_LIVED_ARGS, '--broadcast', broadcast, 'transcode', ...rungs];
 }

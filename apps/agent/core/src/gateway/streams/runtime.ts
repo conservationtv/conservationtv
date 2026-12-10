@@ -34,6 +34,7 @@ import { Redactor } from './redact.ts';
 import { RelayCheck } from './relay-check.ts';
 import { MoqSockets, type MoqStatus, type RelayEntry, type SocketUse, statusRelay } from './sockets.ts';
 import { removeTlsFiles, writeTlsFiles, type TlsFiles } from './tls.ts';
+import { attachedTranscoders, hostTranscoderSockets, Transcoders, transcoderStatus, transcodes } from './transcode.ts';
 
 const logger = getLogger(['agent', 'mediamtx']);
 
@@ -152,6 +153,8 @@ export class MediamtxRuntime {
   private keyDigests: ReadonlyMap<string, string> = new Map();
   private readonly relayCheck = new RelayCheck();
   private readonly pushed: PushedPublishers;
+  /** Each exposure's `moq transcode`, making its made sizes, run by the agent apart from MediaMTX (transcode.ts). */
+  private readonly transcoders: Transcoders;
   /**
    * The sockets the publishers' moq CLIs hold their relays on, and tell how their sessions are doing on, two for each
    * exposure: their secret is in MediaMTX's environment, which the CLIs MediaMTX runs inherit.
@@ -171,6 +174,7 @@ export class MediamtxRuntime {
     this.binaries = new BinaryStore({ directory: join(options.directory, 'binaries'), cache: options.binaryCache });
     const { listening } = options;
     this.pushed = new PushedPublishers(join(options.directory, 'pushed'), listening.api, () => listening.reach);
+    this.transcoders = new Transcoders(attachedTranscoders(join(options.directory, 'transcode')));
     this.journal = useJournal();
     this.process = new AttachedProcess(options.directory, { name: 'mediamtx', probe: isMediamtxAlive });
     this.watching = [
@@ -232,6 +236,7 @@ export class MediamtxRuntime {
     await this.applyConfig(await this.render());
     await this.checkVersion(installed.version, signal);
     this.pushed.set(moq && { moq: moq.path, sockets: this.sockets, publishers: pushedPublishers(spec) });
+    this.transcoders.set(moq && { moq: moq.path, sockets: this.sockets, publishers: spec.publishers });
     this.relayCheck.set(spec.publishers);
     await this.register(spec);
     await this.binaries.prune(installed, { spare: 1 });
@@ -240,8 +245,9 @@ export class MediamtxRuntime {
 
   /**
    * Each publisher's sockets hosted, and no other's: its relays socket sending where it publishes now, with the token
-   * that admits it there (a renewal, presented in band by the CLI), and its status socket heard. A relay refusing its
-   * token as expired has the publisher's credential asked for again at once (`RelayReach.expired`).
+   * that admits it there (a renewal, presented in band by the CLI), and its status socket heard; and the same, apart,
+   * for the transcoder of each with made sizes (transcode.ts). A relay refusing either's token as expired has the
+   * publisher's credential asked for again at once (`RelayReach.expired`).
    */
   private async hostSockets(publishers: MoqPublisher[], reach: RelayReach): Promise<void> {
     const kept: [SocketUse, string][] = [];
@@ -250,6 +256,10 @@ export class MediamtxRuntime {
       this.sockets.relays(exposureId).set(relayEntries(publisher));
       this.sockets.status(exposureId, status => publisherStatus(exposureId, status, reach));
       kept.push(['relays', exposureId], ['status', exposureId]);
+      if (!transcodes(publisher)) continue;
+      kept.push(
+        ...hostTranscoderSockets(this.sockets, publisher, status => transcoderStatus(exposureId, status, reach))
+      );
     }
     await this.sockets.keep(kept);
   }
@@ -356,6 +366,7 @@ export class MediamtxRuntime {
     await this.options.registration.withdraw();
     this.relayCheck.close();
     await this.pushed.close();
+    await this.transcoders.close();
     await this.process.stop();
     await this.sockets.dispose();
     await this.answer(undefined);
@@ -382,6 +393,7 @@ export class MediamtxRuntime {
     for (const subscription of this.watching) subscription.unsubscribe();
     this.relayCheck.dispose();
     this.pushed.dispose();
+    this.transcoders.dispose();
     void this.answering?.close();
     void this.sockets.dispose();
     this.process.dispose();

@@ -130,6 +130,8 @@ function isSecret(line: string, secret: string): boolean {
  */
 abstract class HostedSocket {
   protected readonly clients = new Set<Socket>();
+  /** How many clients it has admitted since it was made, gone ones included. */
+  private admittedCount = 0;
   private readonly server: Server;
   readonly listening: Promise<void>;
 
@@ -148,6 +150,11 @@ abstract class HostedSocket {
   /** How many clients are admitted now. */
   get readers(): number {
     return this.clients.size;
+  }
+
+  /** How many clients it has admitted since it was made, those gone since included. */
+  get admissions(): number {
+    return this.admittedCount;
   }
 
   private async listen(posix: boolean): Promise<void> {
@@ -178,6 +185,7 @@ abstract class HostedSocket {
         return;
       }
       admitted = true;
+      this.admittedCount += 1;
       this.clients.add(socket);
       this.admitted(socket);
     });
@@ -304,6 +312,14 @@ export class MoqSockets {
     const socket = this.host('status', name, path => new StatusSocket(...this.socketArgs(path)));
     socket.onStatus = onStatus;
     return socket;
+  }
+
+  /**
+   * How many clients the socket for `use` by `name` has admitted since it was hosted, those gone since included: none
+   * while it is not hosted.
+   */
+  admissions(use: SocketUse, name: string): number {
+    return this.hosted.get(this.pathOf(use, name))?.socket.admissions ?? 0;
   }
 
   /** Stop hosting the socket for `use` by `name`, if it is hosted. */

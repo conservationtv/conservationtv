@@ -2,6 +2,7 @@ import { isUrlProtocol } from '@conservationtv/protocols';
 import type { Client } from '@conservationtv/studio-sdk';
 import { getLogger } from '@logtape/logtape';
 import { PUBLISH_PROTOCOLS } from '../binaries/mediamtx.ts';
+import { sourceBroadcast } from '../binaries/moq.ts';
 import { pushDestination, type PushDestination } from '../mediamtx/push.ts';
 import { REPORT_INTERVAL_MS } from '../reporting/sampler.ts';
 import { relayOf, useRelayReach } from '../relays.ts';
@@ -265,7 +266,9 @@ async function watchTarget(studio: Client, connections: GatewayLeases['watch'], 
   const connect = studio.organisations.streams.exposures.connect;
   const connection = await leased(connections, ask.exposureId, () => connect.v2(ask));
   if (!('relay' in connection)) throw new Error(`Exposure ${ask.exposureId} is not read by MoQ`);
-  return { ...relayDial(relayOf(connection), connection), broadcast: connection.broadcast };
+  // A delivery with made sizes is read from `moq transcode`'s broadcast beside its publisher's: the check is of the
+  // publisher's, whose catalog names its report.
+  return { ...relayDial(relayOf(connection), connection), broadcast: sourceBroadcast(connection.broadcast) };
 }
 
 /**
