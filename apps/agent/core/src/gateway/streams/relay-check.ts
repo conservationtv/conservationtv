@@ -50,25 +50,24 @@ function followCatalog(
   broadcast: string,
   announced: Announced
 ): void {
-  const request = consumed.request(Moq.Path.from(broadcast), { announced: true });
-  effect.cleanup(() => request.close());
+  // Followed across publisher identities: a restarted publisher is a new identity at the same path.
+  const following = consumed.follow(Moq.Path.from(broadcast));
+  effect.cleanup(() => following.close());
   effect.cleanup(() => {
     announced.there = false;
   });
-  effect.run(following => {
+  effect.run(each => {
     // Each announcement of the broadcast is read anew: the relay has it once a catalog has come back from this one.
     announced.there = false;
-    const active = following.get(request.active);
+    const active = each.get(following.active);
     if (active === undefined) return;
-    following.spawn(async () => {
+    each.spawn(async () => {
       for (;;) {
-        await readCatalogs(following, active, () => {
+        await readCatalogs(each, active, () => {
           announced.there = true;
         });
         // Torn down while waiting (the check closed, or the broadcast went): stop; otherwise subscribe again.
-        const waited = await following.race(
-          new Promise<true>(resolve => setTimeout(() => resolve(true), RESUBSCRIBE_MS))
-        );
+        const waited = await each.race([new Promise<true>(resolve => setTimeout(() => resolve(true), RESUBSCRIBE_MS))]);
         if (waited === undefined) return;
       }
     });
@@ -81,9 +80,13 @@ async function readCatalogs(
   broadcast: Moq.Broadcast.Consumer,
   read: () => void
 ): Promise<void> {
-  const track = broadcast.track(CATALOG_TRACK).subscribe({ priority: 0 });
+  const track = broadcast.track(CATALOG_TRACK).subscribe();
   try {
-    for (let group = await following.race(track.recvGroup()); group; group = await following.race(track.recvGroup())) {
+    for (
+      let group = await following.race([track.recvGroup()]);
+      group;
+      group = await following.race([track.recvGroup()])
+    ) {
       read();
     }
   } catch (error) {

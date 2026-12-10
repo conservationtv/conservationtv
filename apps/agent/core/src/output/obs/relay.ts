@@ -6,6 +6,7 @@ import { AttachedProcess, type ProcessStatus, type Run } from '@conservationtv/c
 import { type Client, HttpError, OperationVersionUnavailableError } from '@conservationtv/studio-sdk';
 import { getLogger } from '@logtape/logtape';
 import { createStore, type EnqueueObject, type ExtractEvents, type Store } from '@xstate/store';
+import { MOQ_WIRE_ARGS } from '../../binaries/moq.ts';
 import type { RelayReach } from '../../relays.ts';
 import { expiryOf, relayUrl, withToken } from '../../studio.ts';
 import { Alarms, realTime, type Time } from '../../time.ts';
@@ -671,7 +672,7 @@ export class Relay {
     }
     const target = this.options.program.pathUrl(this.path);
     const { control } = this.options;
-    const args = ['--broadcast', delivery.broadcast, 'export', 'rtmp', '--connect', target];
+    const args = [...MOQ_WIRE_ARGS, '--broadcast', delivery.broadcast, 'export', 'rtmp', '--connect', target];
     args.push('--max-age', MAX_AGE, '--control', control);
     return { key, binary: this.options.moq, args, env: { NO_COLOR: '1', MOQ_CONNECT: delivery.url }, redact };
   }

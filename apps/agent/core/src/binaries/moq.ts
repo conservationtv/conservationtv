@@ -1,10 +1,11 @@
 import { defineBinary, reportsVersion } from '@conservationtv/converge/binaries';
+import { MOQ_CLI_VERSION, MOQ_WIRE } from '@conservationtv/moq-generation';
 import type { z } from 'zod';
 import { mediamtxCommand } from '../mediamtx/command.ts';
 
 /**
  * conservation.tv's build of the moq CLI (https://github.com/conservationtv/moq, CONSERVATIONTV.md there): upstream's
- * at the generation our relays run, with transcoding built in, and the sizes of one camera published as one broadcast
+ * at the platform's one MoQ generation (packages/moq-generation), with transcoding built in, and the sizes of one camera published as one broadcast
  * (`import rtmp --camera-size`/`--size`). Released by that repository's workflow on a `v<version>` tag, as a tarball per
  * platform (a zip on Windows) with the executable at its top level, and `--version` reports the version. The agent runs
  * it for every MoQ job: publishing an exposure, and an OBS output's inputs and previews, each input sending the
@@ -13,13 +14,18 @@ import { mediamtxCommand } from '../mediamtx/command.ts';
 export const moqBinary = defineBinary({ name: 'moq', checks: [reportsVersion()] });
 export type MoqManifest = z.output<typeof moqBinary.schema>;
 
-const VERSION = '0.14.20-ctv.2';
+const VERSION = MOQ_CLI_VERSION;
 
 function release(target: string, extension: 'tar.gz' | 'zip') {
   return { url: `https://github.com/conservationtv/moq/releases/download/v${VERSION}/moq-${target}.${extension}` };
 }
 
-/** The moq CLI the agent runs. The checksums are the release's `SHA256SUMS`. */
+/**
+ * The moq CLI the agent runs. The checksums are the release's `SHA256SUMS`.
+ *
+ * TODO(moq-022-fork): these four are still v0.14.20-ctv.2's. Paste v0.22.2-ctv.1's once the fork is rebased onto
+ * upstream's libmoq-v0.22.2 and released; until then every download fails its checksum, by design.
+ */
 export const MOQ_MANIFEST: MoqManifest = {
   name: 'moq',
   version: VERSION,
@@ -68,6 +74,9 @@ export interface PublishedSizes {
   transcoded: PublishedTranscodedSize[];
 }
 
+/** The CLI's global flag restricting the wire versions it offers to the one every hop speaks. */
+export const MOQ_WIRE_ARGS: readonly string[] = ['--connect-version', MOQ_WIRE];
+
 /**
  * The moq CLI's arguments for pulling `source` over RTMP from a MediaMTX on the same machine, with `sizes` beside it if
  * any, and publishing them as `broadcast` at the relay it is given as `--connect` before them, or as `MOQ_CONNECT` in
@@ -80,7 +89,7 @@ export function moqPublishArgs(broadcast: string, source: string, sizes?: Publis
     `${size.width}x${size.height}@${size.bitrate}=${size.url}`
   ]);
   const transcoded = (sizes?.transcoded ?? []).flatMap(size => ['--size', `${size.shortSide}@${size.bitrate}`]);
-  return ['import', '--broadcast', broadcast, 'rtmp', '--connect', source, ...camera, ...transcoded];
+  return [...MOQ_WIRE_ARGS, 'import', '--broadcast', broadcast, 'rtmp', '--connect', source, ...camera, ...transcoded];
 }
 
 /**
