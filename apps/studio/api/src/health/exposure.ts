@@ -72,6 +72,9 @@ const MIN_DEMAND = 0.25;
  */
 const WATCHED_BITRATE = 16_000;
 
+/** Whether the relay sent an exposure on to viewers over the window (`WATCHED_BITRATE`), by its egress readings. */
+const isWatched = (egress: readonly Reading[]) => egress.some(reading => reading.summary.avg >= WATCHED_BITRATE);
+
 /** What the topology expects of an exposure. */
 export interface ExposureContext {
   /** Whether an exposure downstream is published from it: its path is read by a publisher for as long as it runs. */
@@ -324,15 +327,17 @@ function announcedFinding(reading: Reading, window: number): Finding {
  */
 async function relayPart(judged: Judged): Promise<Part | undefined> {
   const { metrics, window, context } = judged;
-  const [announced, carried] = await Promise.all([
+  const [announced, carried, egress] = await Promise.all([
     metrics.over(relayMetrics.announced, window),
-    metrics.over(relayMetrics.ingestBitrate, window)
+    metrics.over(relayMetrics.ingestBitrate, window),
+    metrics.over(relayMetrics.egressBitrate, window)
   ]);
   if (announced.length > 0) {
     // A pushed stream's relay is asked for only while someone publishes it, as long as it was there for a while.
     const asked = context.pushed ? announced.filter(reading => reading.summary.avg >= MIN_DEMAND) : announced;
     const findings = worstOfEach(asked.map(reading => announcedFinding(reading, window)));
-    if (asked.length > 0) findings.push(await judgedCause(judged.input, STALE));
+    // Viewers fall behind only where there are viewers: the agent's own catalog and report reads skip frames too.
+    if (asked.length > 0 && isWatched(egress)) findings.push(await judgedCause(judged.input, STALE));
     return { demanded: asked.length > 0, findings };
   }
   if (carried.length === 0) return undefined;
@@ -408,8 +413,7 @@ async function uplinkPart(judged: Judged): Promise<Part | undefined> {
   ]);
   if (reported.every(readings => readings.length === 0)) return undefined;
   const there = announced.some(reading => reading.summary.avg >= MIN_DEMAND);
-  const watched = egress.some(reading => reading.summary.avg >= WATCHED_BITRATE);
-  if (!there || !watched) return undefined;
+  if (!there || !isWatched(egress)) return undefined;
   const findings = await Promise.all(UPLINK.map(each => judgedCause(judged.input, each)));
   return { demanded: true, findings };
 }

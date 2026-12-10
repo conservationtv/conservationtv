@@ -268,18 +268,44 @@ describe('exposure', () => {
 
   it('is degraded while the relay skips more than 5% for slow viewers', async () => {
     const agent = reporter(evaluators.exposure, { context: relayed });
-    const keeping = await agent.minute(report(relayMetrics.announced, 1), report(relayMetrics.staleShare, 0.01));
-    expect(keeping.health).toBe('healthy');
-    const behind = await agent.minutes(2, report(relayMetrics.announced, 1), report(relayMetrics.staleShare, 0.2));
-    expect(behind.health).toBe('degraded');
-    expect(findingOf(behind, relayMetrics.staleShare.name)?.summary).toBe(
-      'Viewers are falling behind (20% skipped for slow viewers in the last 2 min)'
+    const watched = report(relayMetrics.egressBitrate, 2_400_000);
+    const keeping = await agent.minute(
+      report(relayMetrics.announced, 1),
+      watched,
+      report(relayMetrics.staleShare, 0.01)
     );
+    expect(keeping.health).toBe('healthy');
+    const behind = await agent.minutes(
+      2,
+      report(relayMetrics.announced, 1),
+      watched,
+      report(relayMetrics.staleShare, 0.084)
+    );
+    expect(behind.health).toBe('degraded');
+    // A share is written to a tenth of a percent, so a few percent over the threshold still reads as over it.
+    expect(findingOf(behind, relayMetrics.staleShare.name)?.summary).toBe(
+      'Viewers are falling behind (8.4% skipped for slow viewers in the last 2 min)'
+    );
+  });
+
+  it("doesn't judge the relay's skipping while nobody watches: the agent's own reads skip frames too", async () => {
+    const agent = reporter(evaluators.exposure, { context: relayed });
+    const opinion = await agent.minutes(
+      2,
+      report(relayMetrics.announced, 1),
+      report(relayMetrics.egressBitrate, 4_000),
+      report(relayMetrics.staleShare, 0.5)
+    );
+    expect(opinion.health).toBe('healthy');
+    expect(findingOf(opinion, relayMetrics.staleShare.name)).toBeUndefined();
   });
 
   it("doesn't judge the relay's skipping when it doesn't say", async () => {
     const agent = reporter(evaluators.exposure, { context: relayed });
-    const opinion = await agent.minute(report(relayMetrics.announced, 1));
+    const opinion = await agent.minute(
+      report(relayMetrics.announced, 1),
+      report(relayMetrics.egressBitrate, 2_400_000)
+    );
     expect(opinion.health).toBe('healthy');
     expect(findingOf(opinion, relayMetrics.staleShare.name)?.health).toBe('unknown');
   });

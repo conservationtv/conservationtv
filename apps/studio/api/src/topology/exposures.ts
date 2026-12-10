@@ -117,11 +117,12 @@ export async function checkSizes(organisationId: string, gatewayId: string, size
 }
 
 /**
- * The sizes the exposure carries that are made by `moq transcode` (`madeSizes`), as the transaction sees it and its
- * stream's source camera: none for an exposure it cannot see, or one with no sizes.
+ * The sizes the exposure carries that are made by `moq transcode` (`madeSizes`), by it and its stream's source camera:
+ * none for an exposure with no sizes. Trusted code: in a member's session, row-level security could hide the camera
+ * (a member without the cameras role), whose own sizes would then all read as made.
  */
 export async function selectMadeSizes(organisationId: string, exposureId: string): Promise<number[]> {
-  const db = useDB();
+  const db = useDB({ trusted: true });
   const [row] = await db
     .select({ sizes: exposures.sizes, settings: cameras.settings })
     .from(exposures)
