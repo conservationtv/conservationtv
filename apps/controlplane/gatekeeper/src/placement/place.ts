@@ -5,7 +5,16 @@ import { useEnvironment } from '../env/env.ts';
 import { GatekeeperError } from '../errors.ts';
 import type { Location } from '../grants/grant.ts';
 import { machineStandings, type MachineStanding } from '../relays/machines.ts';
-import { MEASURED_FRESH_MS, moment, publisherNodes, relayLoads, silentNodes, type Moment } from './load.ts';
+import {
+  drainingNodes,
+  isolatedNodes,
+  MEASURED_FRESH_MS,
+  moment,
+  publisherNodes,
+  relayLoads,
+  silentNodes,
+  type Moment
+} from './load.ts';
 import type { SessionKind } from './weights.ts';
 
 /** What is being placed: a MoQ credential's root beneath its namespace, what its sessions carry, and its holder. */
@@ -25,6 +34,10 @@ export interface RelayStanding {
   soft: number;
   hard: number;
   silent: boolean;
+  /** Whether it is cut off from every other relay: placed on as if it were silent, though it still admits sessions. */
+  isolated: boolean;
+  /** Since when an administrator has been emptying it, if they are: placement passes over it. */
+  drainingSince: Date | null;
   /** What its machine was lately read to be using of its CPU and memory; absent without a recent reading. */
   machine?: MachineStanding;
 }
@@ -66,13 +79,22 @@ export function distanceKm(from: Location, to: Location): number {
   return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
-/** Every configured relay with its budgets, load, health and its machine's CPU and memory now. */
+/**
+ * Every configured relay with its budgets, load, health (silent, cut off from the mesh, or being drained) and its
+ * machine's CPU and memory now.
+ */
 export async function relayStandings(db: Database, at: Moment, excludeGrant?: string): Promise<RelayStanding[]> {
   const { MOQ_RELAYS, MOQ_BUDGET } = useEnvironment().variables;
-  const [loads, silent, machines] = await Promise.all([
+  const [loads, silent, machines, isolated, draining] = await Promise.all([
     relayLoads(db, at, excludeGrant),
     silentNodes(db, at),
-    machineStandings(db, new Date(at.now.getTime() - MEASURED_FRESH_MS))
+    machineStandings(db, new Date(at.now.getTime() - MEASURED_FRESH_MS)),
+    isolatedNodes(
+      db,
+      at,
+      MOQ_RELAYS.map(relay => relay.node)
+    ),
+    drainingNodes(db)
   ]);
   return MOQ_RELAYS.map(relay => ({
     relay,
@@ -80,14 +102,21 @@ export async function relayStandings(db: Database, at: Moment, excludeGrant?: st
     soft: relay.capacity_kbps * MOQ_BUDGET.soft,
     hard: relay.capacity_kbps * MOQ_BUDGET.hard,
     silent: silent.has(relay.node),
+    isolated: isolated.has(relay.node),
+    drainingSince: draining.get(relay.node) ?? null,
     machine: machines.get(relay.node)
   }));
 }
 
+/** Whether placement takes a relay to be down: silent, or cut off from every other relay. */
+const down = (standing: RelayStanding) => standing.silent || standing.isolated;
+
 /**
  * Choose the relay for a credential:
  *
- * 1. Silent relays are passed over (unless every relay is silent: then gatekeeper cannot tell, and places anyway).
+ * 1. Relays being drained are passed over (unless every relay is). So are silent relays, and relays cut off from the
+ *    rest of the mesh, whose broadcasts reach no other relay (unless every other relay is one of those: then gatekeeper
+ *    cannot tell, and places anyway).
  *
  * A relay is within a limit, soft or hard, while this credential keeps its traffic within that budget and its machine's
  * CPU and memory are within theirs (`limitedBy`).
@@ -100,11 +129,13 @@ export async function relayStandings(db: Database, at: Moment, excludeGrant?: st
  * 5. Otherwise, `relay_busy`, with a retry: existing streams keep their headroom rather than everything degrading.
  *
  * And the relays to try if that one cannot be reached, which every one of them admits the credential to: the rest,
- * those not silent first, nearest first. Nothing is reserved on them: a session counts where it connects.
+ * those not drained first, then those not silent or cut off, nearest first. Nothing is reserved on them: a session counts where it connects.
  */
 export function chooseRelay(standings: RelayStanding[], request: PlacementRequest, publishers: Set<string>): Placement {
-  const healthy = standings.filter(standing => !standing.silent);
-  const pool = healthy.length > 0 ? healthy : standings;
+  const undrained = standings.filter(standing => standing.drainingSince === null);
+  const candidates = undrained.length > 0 ? undrained : standings;
+  const healthy = candidates.filter(standing => !down(standing));
+  const pool = healthy.length > 0 ? healthy : candidates;
   const fraction = (standing: RelayStanding) => (standing.load + request.weightKbps) / standing.relay.capacity_kbps;
   const byLoad = (a: RelayStanding, b: RelayStanding) => fraction(a) - fraction(b);
   const nearest = (a: RelayStanding, b: RelayStanding) =>
@@ -127,7 +158,10 @@ export function chooseRelay(standings: RelayStanding[], request: PlacementReques
     });
   }
   const rest = standings.filter(standing => standing !== chosen);
-  const fallbacks = rest.toSorted((a, b) => Number(a.silent) - Number(b.silent) || nearest(a, b));
+  const drained = (standing: RelayStanding) => Number(standing.drainingSince !== null);
+  const fallbacks = rest.toSorted(
+    (a, b) => drained(a) - drained(b) || Number(down(a)) - Number(down(b)) || nearest(a, b)
+  );
   return { relay: chosen.relay, fallbacks: fallbacks.map(standing => standing.relay) };
 }
 

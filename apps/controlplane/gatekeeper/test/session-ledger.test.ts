@@ -1,14 +1,17 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import { moqSessions, relayNodes, usage } from '../src/db/schema.ts';
+import { connectTestDatabase, CONSUMER_TOKEN, OTHER_CONSUMER, startWorker } from './support/harness.ts';
 import {
-  connectTestDatabase,
-  CONSUMER_TOKEN,
-  MOQ_CLUSTER_TOKEN,
-  OTHER_CONSUMER,
-  startWorker
-} from './support/harness.ts';
-import { exchanged, type GrantOptions, moqGrant, readJson, relay, sessionId, type Session } from './support/relay.ts';
+  exchanged,
+  type GrantOptions,
+  moqGrant,
+  readJson,
+  relay,
+  sessionId,
+  signedPeerToken,
+  type Session
+} from './support/relay.ts';
 
 const databaseUrl = inject('databaseUrl');
 const database = connectTestDatabase(databaseUrl);
@@ -108,11 +111,24 @@ describe('the session ledger', () => {
     expect(row).toMatchObject({ kind: 'monitor', weightKbps: 0, transport: 'http' });
   });
 
-  it('records peer sessions without a tenant, as their relay heartbeat', async () => {
-    const peer = { node: 'relay-2', id: sessionId(), path: '/', token: MOQ_CLUSTER_TOKEN };
+  it('records peer sessions without a tenant, as their relay heartbeat, by the relay that dialed', async () => {
+    const mesh = [
+      { node: 'relay-1', url: 'https://relay-1.example/', latitude: 51.5, longitude: -0.1, capacity_kbps: 10_000 },
+      { node: 'relay-2', url: 'https://relay-2.example/', latitude: 52.4, longitude: 4.9, capacity_kbps: 10_000 }
+    ];
+    await worker.restart({ MOQ_RELAYS: JSON.stringify(mesh) });
+    const token = await signedPeerToken('relay-1', 'relay-2');
+    const peer = { node: 'relay-2', id: sessionId(), path: '/', token };
     expect(await relays.connect(peer)).toBe(200);
     const [row] = await database.database.select().from(moqSessions).where(eq(moqSessions.node, 'relay-2'));
-    expect(row).toMatchObject({ kind: 'peer', weightKbps: 0, namespace: null, organisation: null, grantId: null });
+    expect(row).toMatchObject({
+      kind: 'peer',
+      weightKbps: 0,
+      namespace: null,
+      organisation: null,
+      grantId: null,
+      subject: 'relay:relay-1'
+    });
     const nodes = await database.database.select().from(relayNodes);
     expect(nodes).toEqual([expect.objectContaining({ node: 'relay-2', silentSince: null })]);
   });

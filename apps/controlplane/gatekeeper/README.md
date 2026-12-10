@@ -177,7 +177,7 @@ default one; the relays' own peering is a tier of its own (`cluster`).
 ## Admin API and UI
 
 `/admin/api/*` (`admin.identity.get`, `admin.consumers.{list,set,update,delete}`, `admin.grants.{list,revoke,
-revokeMatching}`, `admin.sessions.list`, `admin.usage.get`, `admin.quotas.{list,set,delete}`, `admin.relays.list`, `admin.iroh.list`)
+revokeMatching}`, `admin.sessions.list`, `admin.usage.get`, `admin.quotas.{list,set,delete}`, `admin.relays.{list,drain}`, `admin.iroh.list`)
 and the admin UI at `/admin/` (`../admin`, built into the Worker's static assets by `pnpm build` and `pnpm upload`)
 are behind a Cloudflare Access application on `<gatekeeperDomain>/admin`. Gatekeeper verifies the Access JWT itself
 (the `Cf-Access-Jwt-Assertion` header, or the `CF_Authorization` cookie): signed by the team's keys
@@ -200,8 +200,8 @@ deliberately omitted because older moq-token releases read it as the subscribe l
 moq-relay 0.22 asks gatekeeper about each session. Relay callbacks authenticate with a shared relay key,
 `MOQ_RELAY_TOKEN`. moq-relay has no header setting for its auth callout, so the key is userinfo in its auth URL
 (`https://moq-relay:<key>@<gatekeeper>/relays/moq/admission`), which the relay sends as HTTP Basic credentials.
-Gatekeeper compares the Basic password with the fixed-length digest comparison and ignores the username. There is
-no node registry; the callback's `node` field is informational. Requests are read with `@moq/auth`'s `RequestSchema`;
+Gatekeeper compares the Basic password with the fixed-length digest comparison and ignores the username. The
+callback's `node` is the relay's `[stats] node`, which the ledger records and a peer token must name. Requests are read with `@moq/auth`'s `RequestSchema`;
 one that is not a moq-auth request gets 400. Invalid callback authentication gets 401, and an accepted `end` event
 gets 204. A refused session gets 403 with moq-auth's `{ "reason" }`, which tells the client what to do: `expired`
 (renew and retry), `malformed` (no or unreadable token: a bug), `forbidden` (revoked, forged or out of scope: not with
@@ -211,66 +211,64 @@ A credential attached to a live session in band (`attach`, and that credential's
 `auth`) is read from the request's `token` alone: `query` still holds the session's first `?jwt=`. It must be for the
 session's tenant and path and in the session's chain of grants, or for the same subject of the same consumer, so a
 holder may renew its own credential but never graft on another's. It is checked against quotas as the session it
-joins (never the hard budget), and its `end` ends only it. A cluster peer renewing in band gets the same peer grant.
+joins (never the hard budget), and its `end` ends only it. A cluster peer renewing in band gets the same peer grant,
+from a peer token for the same link only.
 
 For consumer sessions, the client's token comes from `?jwt=` or a type 0 SETUP token (both only if they agree).
 Gatekeeper verifies the ES256 signature and recorded grant, checks revocation, and scopes permissions to the dialed
 path, then checks the tenant's quotas and (at connect) the relay's hard budget. Grants expire with the token and
 revalidate every `MOQ_REVALIDATE_SECONDS` (60). A consumer token never receives a `link`.
 
-### Peer authentication
+### The mesh: peer lists and peer tokens
 
-Infrastructure writes static peer addresses into each relay's `cluster.connect`. Pulumi's `random.RandomBytes`
-generates a 32-byte shared cluster secret, encoded as lowercase hex. Fleet writes it to a `0600` file and installs
-the same value as gatekeeper's secret `MOQ_CLUSTER_TOKEN` binding. There is no node registry, peer-list endpoint,
-peer JWT issuance or client-CA bundle on the relays.
+Each relay fetches the peers it dials from gatekeeper, `GET /relays/moq/peers?node=<node>` (its `[cluster.api] url`,
+which fleet passes as `MOQ_CLUSTER_API_URL` beside `MOQ_AUTH_URL`, carrying the relay key as userinfo the same way),
+and reconciles its links with the list as its `Cache-Control` (`private, max-age=60`) says. moq-relay appends its own
+`cluster.node` URL as a further `node` parameter; gatekeeper takes the first `node` that names a configured relay, by
+node name or URL. A relay dials every configured relay after it in name order, so each pair has one link and the last
+relay dials nobody; a relay gatekeeper does not know gets an empty list and runs alone. Adding a relay changes the
+lists, never another relay's files.
+
+```json
+[{ "url": "https://moq.ams.example/", "cost": 4, "token": "<peer JWT>" }]
+```
+
+A link costs about one per 100 km between its relays (never less than one), or 1000 to or from a relay being drained
+(`admin.relays.drain`), so routes through it lose to any other.
+
+Each link's `token` is a peer JWT gatekeeper signs with the MoQ keyring: `{ use: "peer", from, to, iat, exp, jti }`,
+valid for an hour. The dialer presents it to its peer, whose callout passes it to gatekeeper opaque. It admits only
+`from` on `to`, for a root peer session (WebTransport for an `https://` peer URL, raw QUIC for `moql://`, or
+WebSocket), while both are configured relays, with `{ publish: [""], subscribe: [""], tier: "cluster", link: "peer" }`
+expiring with the token. The ledger records the session with `subject = relay:<from>`. The token is kept in
+`relay_links` and handed out again until less than 20 minutes of it remain, then replaced; the relay presents the
+new one in band (`attach`, which must be for the same link) and the old one lapses. A link therefore outlives
+gatekeeper being unreachable for at most the rest of its token's hour. There is no shared cluster secret.
 
 ```toml
-[listen]
-bind = "[::]:443"
-version = ["moq-lite-07"]
-
-[listen.tls]
-cert = "/etc/moq/certs/public/node/fullchain.pem"
-key = "/etc/moq/certs/public/node/privkey.pem"
-
-[web.https]
-listen = "[::]:443"
-cert = "/etc/moq/certs/public/node/fullchain.pem"
-key = "/etc/moq/certs/public/node/privkey.pem"
-
 [connect]
 version = ["moq-lite-07"]
+bind = "[::]:0"
 
 [cluster]
 node = "https://relay-1.example.com/"
-connect = ["https://relay-2.example.com/"]
-token = "/etc/moq/secrets/cluster-token"   # only with peers to dial: moq-relay refuses to start with it otherwise
-
-[stats]
-node = "relay-1"
+tier = "cluster"
 ```
 
-The auth URL is not in `relay.toml`: fleet passes it as the `MOQ_AUTH_URL` environment variable from the `0600`
-compose file, because it carries the relay key. Peer connections use normal server-authenticated TLS with public
-ACME certificates. No client certificates are used anywhere.
+The auth and peer-list URLs are not in `relay.toml`: fleet passes them in the environment from the `0600` compose
+file, because they carry the relay key. Peer connections use normal server-authenticated TLS with public ACME
+certificates. No client certificates are used anywhere, and client certificate facts in a session's JSON grant
+nothing.
 
-MoQ reads `cluster.token` at startup and presents its contents using the `jwt` query parameter. Despite that
-parameter name, this credential is an opaque secret, not a JWT. Gatekeeper compares it with `MOQ_CLUSTER_TOKEN`
-using the existing fixed-length digest comparison. Only root peer sessions (WebTransport for an `https://` peer URL,
-raw QUIC for `moql://`, or WebSocket) receive full publish/subscribe permissions and `link: "peer"`. Missing or wrong secrets fail; an unset binding admits no peers. Client certificate
-facts in the session JSON grant no access. Consumer JWTs continue through their separate signature and grant checks.
+The scheduled run reads each relay's internal `GET /nodes` (the links it dials and their live connections), through
+the machine's Cloudflare Tunnel as the `VPC_MOQ_<n>` binding (`127.0.0.1:9101`), and records each link's
+`connected`, `last_connected_at` and `observed_at` in `relay_links`. In a cluster of more than one, a relay whose
+links (those it dials and those dialed to it) were all observed in the last few minutes and none connected is
+`isolated`: placement passes over it as if silent, though it still admits sessions. `admin.relays.list` lists each
+relay's links and whether it is isolated or draining.
 
-Peer grants revalidate every 60 seconds and expire 24 hours after the latest one, which bounds only how long peers
-outlive a gatekeeper outage. The shared credential has no built-in expiry; Pulumi preserves it across deployments.
-Advance the cluster token's `random.RandomBytes` keeper (`clusterTokenGeneration` in the controlplane stack) to replace it explicitly, update the Worker secret binding,
-and roll the relays. Fleet recreates relays when it changes so they reread the token file. This single-secret policy
-has no overlap: old sessions fail subsequent revalidation after the Worker update, and reconnect with the new
-credential once their relay is updated. All cluster peers share the same authority; there is no per-node revocation.
-
-Deploy gatekeeper with secrets `MOQ_RELAY_TOKEN` (the relay key) and `MOQ_CLUSTER_TOKEN` (the cluster token)
-before starting relays. The relay key rotates the same way as the cluster token: replace it, update the Worker
-binding and roll the relays. Iroh's bearer-authenticated callback is unchanged.
+Deploy gatekeeper with the secret `MOQ_RELAY_TOKEN` (the relay key) before starting relays. It rotates by replacing
+it, updating the Worker binding and rolling the relays. Iroh's bearer-authenticated callback is unchanged.
 
 ### Iroh leases
 
@@ -338,32 +336,33 @@ through a deployment/restart. Revocation options are:
   UI), which immediately stops Iroh admission for those grants' leases and closes their MoQ sessions at their next
   revalidation.
 
-| Binding                             | Kind              | Purpose                                                                 |
-| ----------------------------------- | ----------------- | ----------------------------------------------------------------------- |
-| `DENIED_IROH_ENDPOINTS`             | text (JSON array) | Denied endpoint IDs; `[]` by default                                    |
-| `HYPERDRIVE`                        | Hyperdrive        | PlanetScale Postgres, uncached; ID from the controlplane stack          |
-| `MOQ_SIGNING_KEYS`                  | secret            | `{ active_kid, keys: [private ES256 JWK…] }`                            |
-| `IROH_RELAY_TOKEN`                  | secret            | shared with the Iroh relay's `access.http.bearer_token`                 |
-| `MOQ_RELAY_TOKEN`                   | secret            | Pulumi-generated key MoQ relays present on admission callbacks          |
-| `MOQ_CLUSTER_TOKEN`                 | secret            | Pulumi-generated opaque credential shared by MoQ peers                  |
-| `MAX_CREDENTIAL_LIFETIME_SECONDS`   | text              | environment ceiling on credential lifetimes                             |
-| `MOQ_RELAYS`                        | text (JSON array) | `{ node, url, latitude, longitude, capacity_kbps }` per relay           |
-| `MOQ_BUDGET`                        | text (JSON)       | `{ soft, hard }` fractions of capacity; 0.7 and 0.9                     |
-| `MOQ_RESOURCE_LIMITS`               | text (JSON)       | `{ cpu, memory }`, each `{ soft, hard }` fractions of the machine       |
-| `MACHINE_SERVICES`                  | text (JSON array) | each machine's `node`, and its `netdata` and `iroh` binding names; `[]` |
-| `VPC_NETDATA_<n>`, `VPC_IROH_<n>`   | VPC service       | a machine's Netdata, and its Iroh relay's metrics; from the stack       |
-| `MOQ_SESSION_WEIGHTS`               | text (JSON)       | kbit/s per `publisher`, `viewer`, `monitor`, `stats`                    |
-| `MOQ_REVALIDATE_SECONDS`            | text              | relays' revalidation cadence; 60                                        |
-| `MOQ_SILENCE_SECONDS`               | text              | without a revalidation, a session no longer counts; 150                 |
-| `MOQ_RESERVATION_SECONDS`           | text              | how long a placed credential holds its weight; 30                       |
-| `MOQ_BUSY_RETRY_SECONDS`            | text              | `relay_busy`'s `Retry-After`; 15                                        |
-| `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`  | text              | the Access team and admin application; from the stack                   |
-| `ADMIN_DEV_IDENTITY`                | text              | local development only, refused alongside Access                        |
-| `ASSETS`                            | static assets     | the admin UI                                                            |
-| `IROH_RELAY_URL`                    | text              | the Iroh relay leases name; from the controlplane stack                 |
-| `IROH_RELAYS`                       | text (JSON array) | every relay behind that URL: `node`, `url`, `address`; `[]`             |
-| `IROH_DNS_ZONE_ID`, `IROH_DNS_NAME` | text              | the A record that URL's hostname resolves by                            |
-| `CLOUDFLARE_DNS_TOKEN`              | secret            | may edit that zone's DNS records; without it nothing moves              |
+| Binding                             | Kind              | Purpose                                                                |
+| ----------------------------------- | ----------------- | ---------------------------------------------------------------------- |
+| `DENIED_IROH_ENDPOINTS`             | text (JSON array) | Denied endpoint IDs; `[]` by default                                   |
+| `HYPERDRIVE`                        | Hyperdrive        | PlanetScale Postgres, uncached; ID from the controlplane stack         |
+| `MOQ_SIGNING_KEYS`                  | secret            | `{ active_kid, keys: [private ES256 JWK…] }`                           |
+| `IROH_RELAY_TOKEN`                  | secret            | shared with the Iroh relay's `access.http.bearer_token`                |
+| `MOQ_RELAY_TOKEN`                   | secret            | Pulumi-generated key MoQ relays present on admission callbacks         |
+| `MAX_CREDENTIAL_LIFETIME_SECONDS`   | text              | environment ceiling on credential lifetimes                            |
+| `MOQ_RELAYS`                        | text (JSON array) | `{ node, url, latitude, longitude, capacity_kbps }` per relay          |
+| `MOQ_BUDGET`                        | text (JSON)       | `{ soft, hard }` fractions of capacity; 0.7 and 0.9                    |
+| `MOQ_RESOURCE_LIMITS`               | text (JSON)       | `{ cpu, memory }`, each `{ soft, hard }` fractions of the machine      |
+| `MACHINE_SERVICES`                  | text (JSON array) | each machine's `node`, and its `netdata`, `iroh` and `moq` bindings    |
+| `VPC_NETDATA_<n>`, `VPC_IROH_<n>`   | VPC service       | a machine's Netdata, and its Iroh relay's metrics; from the stack      |
+| `VPC_MOQ_<n>`                       | VPC service       | a machine's MoQ relay internal listener (`/nodes`); from the stack     |
+| `MOQ_INTERNAL_URLS`                 | text (JSON array) | `{ node, url }` of relays' internal listeners without a binding; tests |
+| `MOQ_SESSION_WEIGHTS`               | text (JSON)       | kbit/s per `publisher`, `viewer`, `monitor`, `stats`                   |
+| `MOQ_REVALIDATE_SECONDS`            | text              | relays' revalidation cadence; 60                                       |
+| `MOQ_SILENCE_SECONDS`               | text              | without a revalidation, a session no longer counts; 150                |
+| `MOQ_RESERVATION_SECONDS`           | text              | how long a placed credential holds its weight; 30                      |
+| `MOQ_BUSY_RETRY_SECONDS`            | text              | `relay_busy`'s `Retry-After`; 15                                       |
+| `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`  | text              | the Access team and admin application; from the stack                  |
+| `ADMIN_DEV_IDENTITY`                | text              | local development only, refused alongside Access                       |
+| `ASSETS`                            | static assets     | the admin UI                                                           |
+| `IROH_RELAY_URL`                    | text              | the Iroh relay leases name; from the controlplane stack                |
+| `IROH_RELAYS`                       | text (JSON array) | every relay behind that URL: `node`, `url`, `address`; `[]`            |
+| `IROH_DNS_ZONE_ID`, `IROH_DNS_NAME` | text              | the A record that URL's hostname resolves by                           |
+| `CLOUDFLARE_DNS_TOKEN`              | secret            | may edit that zone's DNS records; without it nothing moves             |
 
 Each controlplane Pulumi stack (`staging`, `prod`) owns its Worker, Hyperdrive config and every secret, including the
 signing keys, the consumer tokens (`pulumi stack output gatekeeperConsumerTokens --show-secrets`), which it applies

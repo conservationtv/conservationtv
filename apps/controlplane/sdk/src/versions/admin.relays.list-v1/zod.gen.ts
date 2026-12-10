@@ -19,8 +19,19 @@ export const RelaySchema = z.object({
         load_kbps: z.number(),
         sessions: z.number(),
         silent: z.boolean(),
+        isolated: z.boolean(),
+        draining_since: z.string().nullable(),
+        links: z.array(z.object({
+            node: z.string(),
+            direction: z.enum(['in', 'out']),
+            connected: z.boolean().nullable(),
+            last_connected_at: z.string().nullable(),
+            observed_at: z.string().nullable()
+        })),
         state: z.enum([
             'silent',
+            'isolated',
+            'draining',
             'over_hard',
             'over_soft',
             'ok'

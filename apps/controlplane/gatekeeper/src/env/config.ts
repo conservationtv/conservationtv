@@ -43,7 +43,9 @@ const MachineServicesSchema = z.strictObject({
   /** Its Netdata, which measures the machine. */
   netdata: z.string().min(1).optional(),
   /** Its Iroh relay's metrics. */
-  iroh: z.string().min(1).optional()
+  iroh: z.string().min(1).optional(),
+  /** Its MoQ relay's internal listener (`/nodes`, the links it dials). */
+  moq: z.string().min(1).optional()
 });
 export type MachineServices = z.output<typeof MachineServicesSchema>;
 
@@ -92,6 +94,12 @@ export const config = {
   MOQ_RESOURCE_LIMITS: z.strictObject({ cpu: LimitSchema, memory: LimitSchema }),
   /** Each relay machine's private listeners, as a JSON array: the bindings the scheduled run reads them through. */
   MACHINE_SERVICES: z.array(MachineServicesSchema),
+  /**
+   * Where a MoQ relay's internal listener is reached without a binding, as a JSON array of each node and its base URL:
+   * local development and tests, where no machine has a tunnel. A relay with a `moq` binding in `MACHINE_SERVICES` is
+   * read through that instead.
+   */
+  MOQ_INTERNAL_URLS: z.array(z.strictObject({ node: z.string().min(1).max(64), url: z.url() })),
   /** The load each kind of session is expected to put on its relay, in kbit/s. */
   MOQ_SESSION_WEIGHTS: z.strictObject({
     publisher: WeightSchema,
@@ -128,7 +136,6 @@ export const config = {
   /** Relay credentials. Empty ones match nothing, so that relay is refused. */
   IROH_RELAY_TOKEN: z.string(),
   MOQ_RELAY_TOKEN: z.string(),
-  MOQ_CLUSTER_TOKEN: z.string(),
   /**
    * The Cloudflare Access team domain (`https://<team>.cloudflareaccess.com`) and the admin application's audience
    * tag. Together they admit administrators to `/admin`, whose Access JWT gatekeeper verifies itself.

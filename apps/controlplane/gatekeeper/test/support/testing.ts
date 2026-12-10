@@ -10,7 +10,6 @@ export {
   CONSUMER_TOKEN,
   CONSUMER_NAMESPACE,
   MOQ_RELAY_TOKEN,
-  MOQ_CLUSTER_TOKEN,
   RELAY_TOKEN,
   type TestDatabase
 } from './harness.ts';

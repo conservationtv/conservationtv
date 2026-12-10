@@ -29,7 +29,9 @@ const STATES = {
   ok: { tone: 'ok', label: 'Within limits' },
   over_soft: { tone: 'warning', label: 'Over soft' },
   over_hard: { tone: 'failing', label: 'Over hard' },
-  silent: { tone: 'quiet', label: 'Silent' }
+  silent: { tone: 'quiet', label: 'Silent' },
+  isolated: { tone: 'warning', label: 'Cut off from its peers' },
+  draining: { tone: 'quiet', label: 'Draining' }
 } satisfies Record<Relay['state'], Standing>;
 
 /** What each limit a relay can be over is called, after "Over soft" or "Over hard". */
@@ -42,7 +44,8 @@ const LIMITS = {
 /** A relay's state in words: which limit it is over, where it is over one. */
 const stateLabel = (relay: Relay) => {
   const state = STATES[relay.state];
-  if (relay.state === 'silent' || relay.limited_by === null) return state.label;
+  if (relay.state === 'silent' || relay.state === 'isolated' || relay.state === 'draining') return state.label;
+  if (relay.limited_by === null) return state.label;
   return `${state.label} ${LIMITS[relay.limited_by]}`;
 };
 

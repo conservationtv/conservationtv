@@ -1,7 +1,8 @@
 import { Hono } from 'hono';
 import { describeRoute } from 'hono-openapi';
 import { admitIrohEndpoint } from '../relays/iroh.ts';
-import { admitMoqSession } from '../relays/moq.ts';
+import { admitMoqSession, isRelayToken } from '../relays/moq.ts';
+import { peersOf, relayNamed } from '../relays/peers.ts';
 
 // Relay-facing endpoints speak each relay's fixed protocol, so they are hidden from the published contract, SDK and CLI.
 
@@ -32,6 +33,18 @@ export default new Hono()
       case 'malformed':
         return c.json({ error: 'invalid_request', error_description: 'Expected a moq-auth request.' }, 400);
     }
+  })
+  // moq-relay `[cluster.api] url`: the relays this one dials, as the JSON array it reads, re-fetched as `Cache-Control`
+  // says. The relay sends the URL's userinfo as HTTP Basic credentials, as it does on the callout, and its own
+  // `cluster.node` as a `node` parameter after any the URL carries. A relay gatekeeper does not know dials nobody.
+  .get('/relays/moq/peers', describeRoute({ hide: true }), async c => {
+    if (!(await isRelayToken(c.req.header('authorization')))) {
+      c.header('Cache-Control', 'no-store');
+      return c.json({ error: 'unauthorized', error_description: 'The peer list requires the relay credential.' }, 401);
+    }
+    const relay = relayNamed(c.req.queries('node') ?? []);
+    const peers = relay === undefined ? [] : await peersOf(relay.node);
+    return c.json(peers, 200, { 'Cache-Control': 'private, max-age=60' });
   })
   // iroh-relay `access.http`: a bodiless POST naming the endpoint, to a URL naming the relay (`?node=`); `200 true`
   // admits, anything else refuses.

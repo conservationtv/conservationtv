@@ -20,7 +20,6 @@ export const OTHER_CONSUMER = { namespace: 'other', token: 'other-consumer-test-
 const CONSUMERS = [{ namespace: CONSUMER_NAMESPACE, token: CONSUMER_TOKEN }, OTHER_CONSUMER];
 export const RELAY_TOKEN = 'relay-test-token';
 export const MOQ_RELAY_TOKEN = 'e'.repeat(64);
-export const MOQ_CLUSTER_TOKEN = 'c'.repeat(64);
 export const MOQ_KEY_ID = 'controlplane-moq-test';
 
 export interface TestDatabase {
@@ -139,7 +138,6 @@ export async function startWorker(options: WorkerOptions): Promise<TestWorker> {
       MOQ_SIGNING_KEYS: signingKeys,
       IROH_RELAY_TOKEN: RELAY_TOKEN,
       MOQ_RELAY_TOKEN,
-      MOQ_CLUSTER_TOKEN,
       ...overrides
     };
     for (const [name, value] of Object.entries(bindings)) {

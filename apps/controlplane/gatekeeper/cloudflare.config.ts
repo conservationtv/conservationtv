@@ -16,9 +16,9 @@ const StackOutputsSchema = z.object({
     /** Every Iroh relay behind that URL, as IROH_RELAYS reads them, and the DNS record gatekeeper moves between them. */
     irohRelays: z.array(z.record(z.string(), z.unknown())),
     irohDns: z.object({ zoneId: z.string().min(1), name: z.string().min(1) }),
-    /** Each machine's VPC services, by node name: its Netdata and its Iroh relay's metrics. */
+    /** Each machine's VPC services, by node name: its Netdata, its Iroh relay's metrics and its MoQ relay's internal listener. */
     machineServices: z.array(
-      z.object({ node: z.string().min(1), netdata: z.string().min(1), iroh: z.string().min(1) })
+      z.object({ node: z.string().min(1), netdata: z.string().min(1), iroh: z.string().min(1), moq: z.string().min(1) })
     ),
     /** The Access team and the admin application's audience, which admit administrators to /admin. */
     accessTeamDomain: z.url(),
@@ -45,23 +45,28 @@ const administrators = stack
   : { ADMIN_DEV_IDENTITY: bindings.text(process.env.ADMIN_DEV_IDENTITY ?? 'developer@localhost') };
 
 /**
- * Each machine's private listeners, bound as VPC services: `VPC_NETDATA_<n>` and `VPC_IROH_<n>`, in the stack's order,
+ * Each machine's private listeners, bound as VPC services: `VPC_NETDATA_<n>`, `VPC_IROH_<n>` and `VPC_MOQ_<n>`, in the stack's order,
  * with `MACHINE_SERVICES` saying which machine each is. None locally, where no machine has a tunnel.
  */
 const machines = (stack?.machineServices ?? []).map((machine, index) => ({
   node: machine.node,
   netdata: { name: `VPC_NETDATA_${String(index)}`, serviceId: machine.netdata },
-  iroh: { name: `VPC_IROH_${String(index)}`, serviceId: machine.iroh }
+  iroh: { name: `VPC_IROH_${String(index)}`, serviceId: machine.iroh },
+  moq: { name: `VPC_MOQ_${String(index)}`, serviceId: machine.moq }
 }));
 const machineBindings = Object.fromEntries(
   machines.flatMap(machine =>
-    [machine.netdata, machine.iroh].map(service => [service.name, bindings.vpcService({ id: service.serviceId })])
+    [machine.netdata, machine.iroh, machine.moq].map(service => [
+      service.name,
+      bindings.vpcService({ id: service.serviceId })
+    ])
   )
 );
 const machineServices = machines.map(machine => ({
   node: machine.node,
   netdata: machine.netdata.name,
-  iroh: machine.iroh.name
+  iroh: machine.iroh.name,
+  moq: machine.moq.name
 }));
 
 export default defineConfig({
@@ -86,6 +91,8 @@ export default defineConfig({
         JSON.stringify({ cpu: { soft: 0.7, hard: 0.9 }, memory: { soft: 0.8, hard: 0.9 } })
       ),
       MACHINE_SERVICES: bindings.text(JSON.stringify(machineServices)),
+      /** Relays' internal listeners reached without a binding: none, for a stack or locally, but in tests. */
+      MOQ_INTERNAL_URLS: bindings.text('[]'),
       ...machineBindings,
       MOQ_SESSION_WEIGHTS: bindings.text(JSON.stringify({ publisher: 4000, viewer: 1500, monitor: 50, stats: 50 })),
       MOQ_REVALIDATE_SECONDS: bindings.text('60'),
@@ -113,8 +120,6 @@ export default defineConfig({
       CLOUDFLARE_DNS_TOKEN: bindings.secret(),
       /** Shared with the MoQ relays' auth URL, which they present as HTTP Basic credentials. */
       MOQ_RELAY_TOKEN: bindings.secret(),
-      /** Pulumi-generated opaque credential shared by the MoQ peers. */
-      MOQ_CLUSTER_TOKEN: bindings.secret(),
       /** The environment-specific ceiling on issued credential lifetimes, in seconds. */
       MAX_CREDENTIAL_LIFETIME_SECONDS: bindings.text('3600')
     }

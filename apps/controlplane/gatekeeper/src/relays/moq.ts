@@ -16,7 +16,7 @@ import { limitedBy, relayStandings } from '../placement/place.ts';
 import { holdsLoad, weightOf, type SessionKind } from '../placement/weights.ts';
 import { quotaBreach } from '../tenants/quotas.ts';
 import { tenantOf } from '../tenants/tenant.ts';
-import { base64url, decodeProtectedHeader, errors, jwtVerify } from 'jose';
+import { base64url, decodeProtectedHeader, errors, jwtVerify, type JWTPayload } from 'jose';
 import { z } from 'zod';
 import { grants, moqSessionCredentials, moqSessions } from '../db/schema.ts';
 import { MoqPathSchema } from '../grants/identifiers.ts';
@@ -25,19 +25,14 @@ import { MOQ_SIGNING_ALGORITHM } from '../moq/keys.ts';
 import { isSubtreePattern, ScopeError, scopeToDialedPath } from '../moq/scope.ts';
 import { useEnvironment } from '../env/env.ts';
 import { matchesSecret } from '../secrets.ts';
+import { PeerClaimsSchema, type PeerClaims } from '../moq/peer-tokens.ts';
 import { STATS_READER_GRANT } from './traffic.ts';
 
-/**
- * How long a peer session outlives gatekeeper being unreachable. Each revalidation extends it, so it bounds only an
- * outage; moq-auth requires a revalidated grant to carry an expiry.
- */
-export const MOQ_CLUSTER_GRANT_SECONDS = 24 * 60 * 60;
-
-/** moq-transport Token Type 0: an opaque cluster secret or consumer JWT negotiated out of band. */
+/** moq-transport Token Type 0: a peer or consumer JWT negotiated out of band. */
 const OUT_OF_BAND_TOKEN = 0;
 
 /** How a relay dials another: by `https://` (WebTransport), `moql://` (raw QUIC), or over WebSocket. */
-const PEER_TRANSPORTS = ['quic', 'webtransport', 'websocket'];
+const PEER_TRANSPORTS = ['webtransport', 'quic', 'websocket'];
 
 /** moq-auth's `Request` (moq-relay 0.22): one per session event, the attached credential's named by `auth`. */
 export type MoqAuthRequest = Request;
@@ -103,8 +98,11 @@ function basicPassword(authorization: string | undefined): string | undefined {
   }
 }
 
-/** moq-relay sends its auth URL's userinfo as HTTP Basic credentials; the password is the shared relay key. */
-const isRelayToken = (authorization: string | undefined) =>
+/**
+ * moq-relay sends its auth URL's userinfo as HTTP Basic credentials, and its peer-list URL's the same way; the password
+ * is the shared relay key.
+ */
+export const isRelayToken = (authorization: string | undefined) =>
   matchesSecret(basicPassword(authorization), useEnvironment().variables.MOQ_RELAY_TOKEN);
 
 /** The body as a moq-auth request, or undefined if it isn't strict JSON of that shape. */
@@ -164,8 +162,8 @@ function decodeSetupToken(value: string): string {
   }
 }
 
-/** A token gatekeeper signed, with any key still in the keyring, that has not expired. */
-async function verifiedClaims(token: string): Promise<MoqTokenClaims> {
+/** A token gatekeeper signed, with any key still in the keyring, that has not expired: its claims, unread. */
+async function verifiedPayload(token: string): Promise<JWTPayload> {
   try {
     const { kid } = decodeProtectedHeader(token);
     const key = kid === undefined ? undefined : (await useEnvironment().moqKeys()).verificationKeys.get(kid);
@@ -175,7 +173,7 @@ async function verifiedClaims(token: string): Promise<MoqTokenClaims> {
       typ: 'JWT',
       currentDate: new Date(useEnvironment().clock())
     });
-    return MoqTokenClaimsSchema.parse(payload);
+    return payload;
   } catch (error) {
     // Why the claims were not taken: expired (renew), forged or invalid (not with this token), or not a token at all.
     if (error instanceof Refusal) throw error;
@@ -185,6 +183,14 @@ async function verifiedClaims(token: string): Promise<MoqTokenClaims> {
     }
     throw new Refusal('malformed', 'the token is not a control-plane token', { cause: error });
   }
+}
+
+/** A verified token's claims as `schema` reads them; claims of another shape are not a control-plane token's. */
+function claimsAs<Claims>(schema: z.ZodType<Claims>, payload: JWTPayload): Claims {
+  const parsed = schema.safeParse(payload);
+  if (!parsed.success)
+    throw new Refusal('malformed', 'the token is not a control-plane token', { cause: parsed.error });
+  return parsed.data;
 }
 
 /** The grant behind the token, which must still stand: recorded, unrevoked and unexpired. */
@@ -208,17 +214,35 @@ async function standingGrant(claims: MoqTokenClaims) {
   return grant;
 }
 
+/** The ledger's subject for a relay's peer sessions: which relay dialed. */
+export const peerSubject = (from: string) => `relay:${from}`;
+
 /**
- * Shared cluster credentials grant only root peer sessions, never public HTTP or scoped consumer sessions. A peer
- * renewing its credential in band (`attach`) is granted the same.
+ * A peer token admits only the relay it names (`from`) to the relay it names (`to`), for a root peer session, never
+ * public HTTP or a scoped consumer session, and only while both are configured relays. The grant lasts as long as the
+ * token: a link outlives gatekeeper being unreachable for at most that, and the dialer presents the next token in band
+ * (`attach`) well before then, which must be for the session's own link.
  */
-function clusterGrant(request: MoqAuthRequest): MoqGrant {
-  if (request.path !== '/' || !PEER_TRANSPORTS.includes(request.transport))
-    throw new Refusal('forbidden', 'cluster credentials require a root peer session');
+async function peerGrant(request: MoqAuthRequest, claims: PeerClaims): Promise<MoqGrant> {
+  if (claims.to !== request.node) throw new Refusal('forbidden', 'the peer token is for another relay');
+  if (request.path !== '/' || !PEER_TRANSPORTS.includes(request.transport)) {
+    throw new Refusal('forbidden', 'a peer token admits a root peer session');
+  }
+  const relays = useEnvironment().variables.MOQ_RELAYS;
+  if (!relays.some(relay => relay.node === claims.from) || !relays.some(relay => relay.node === claims.to)) {
+    throw new Refusal('forbidden', 'the peer token is for a relay that is no longer configured');
+  }
+  if (request.event === 'attach') {
+    const session = await attachedTo(request);
+    if (!session) throw new Refusal('refused', 'the session the credential attaches to is not running');
+    if (session.subject !== peerSubject(claims.from)) {
+      throw new Refusal('forbidden', "the peer token is not the session's to renew");
+    }
+  }
   return {
     publish: [''],
     subscribe: [''],
-    expires: Math.floor(useEnvironment().clock() / 1000) + MOQ_CLUSTER_GRANT_SECONDS,
+    expires: claims.exp,
     revalidate: useEnvironment().variables.MOQ_REVALIDATE_SECONDS,
     tier: 'cluster',
     link: 'peer'
@@ -402,13 +426,19 @@ async function consumerDecision(request: MoqAuthRequest, claims: MoqTokenClaims)
   };
 }
 
-// The shared secret authorizes cluster peers; consumer JWTs retain their recorded, scoped grants.
+/**
+ * Every credential is a token gatekeeper signed, checked for its signature, key and expiry before anything is read of
+ * it. Then by what it is: a peer token (`use: 'peer'`) admits one relay's link to another; gatekeeper's own stats
+ * reader reads one node's stats; any other is a consumer's, with its recorded, scoped grant.
+ */
 async function decide(request: MoqAuthRequest): Promise<Decision> {
-  const token = credentialOf(request);
-  if (await matchesSecret(token, useEnvironment().variables.MOQ_CLUSTER_TOKEN)) {
-    return { grant: clusterGrant(request), admitted: { kind: 'peer', weightKbps: 0 } };
+  const payload = await verifiedPayload(credentialOf(request));
+  if (payload.use === 'peer') {
+    const claims = claimsAs(PeerClaimsSchema, payload);
+    const admitted: AdmittedSession = { kind: 'peer', weightKbps: 0, subject: peerSubject(claims.from) };
+    return { grant: await peerGrant(request, claims), admitted };
   }
-  const claims = await verifiedClaims(token);
+  const claims = claimsAs(MoqTokenClaimsSchema, payload);
   if (claims.jti === STATS_READER_GRANT) return { grant: statsReaderGrant(request, claims) };
   return consumerDecision(request, claims);
 }
@@ -454,7 +484,7 @@ async function record(request: Exclude<MoqAuthRequest, EndRequest>, decision: De
 }
 
 /**
- * moq-relay's `--auth-url` callout. Cluster sessions present the shared peer secret; consumer tokens are verified
+ * moq-relay's `--auth-url` callout. Cluster sessions present a peer token for their link; consumer tokens are verified
  * against the control plane's keys and their recorded grants on connect and revalidation. The relay itself
  * authenticates every callback with the shared relay key.
  *

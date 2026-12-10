@@ -1,4 +1,5 @@
-import { MOQ_RELAY_TOKEN, type TestWorker } from './harness.ts';
+import { SignJWT } from 'jose';
+import { MOQ_KEY_ID, MOQ_RELAY_TOKEN, MOQ_SIGNING_KEY, type TestWorker } from './harness.ts';
 
 /** The Authorization header moq-relay derives from `https://moq-relay:<key>@…` userinfo. */
 export const RELAY_AUTHORIZATION = `Basic ${btoa(`moq-relay:${MOQ_RELAY_TOKEN}`)}`;
@@ -164,3 +165,23 @@ export async function exchanged(response: Response) {
 let sessionCounter = 0;
 /** A fresh relay session ID. */
 export const sessionId = () => `s${(sessionCounter += 1).toString(16).padStart(4, '0')}`;
+
+/** Claims a test adds to a peer token, or replaces in it. */
+export type ExtraClaims = Record<string, string | string[]>;
+
+/** What a test peer token says, beside who dials whom: how long it lasts, or claims to add or replace. */
+export interface PeerTokenOptions {
+  expiresIn?: number;
+  claims?: ExtraClaims;
+}
+
+/** A peer token for `from` dialing `to`, signed as gatekeeper signs one (src/moq/peer-tokens.ts). */
+export async function signedPeerToken(from: string, to: string, options: PeerTokenOptions = {}): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  return new SignJWT({ use: 'peer', from, to, ...options.claims })
+    .setProtectedHeader({ alg: 'ES256', kid: MOQ_KEY_ID, typ: 'JWT' })
+    .setIssuedAt(now)
+    .setExpirationTime(now + (options.expiresIn ?? 3600))
+    .setJti(`lnk_test_${from}_${to}`)
+    .sign(MOQ_SIGNING_KEY);
+}

@@ -20,6 +20,7 @@ import {
   listQuotas,
   listIrohRelays,
   listRelays,
+  setRelayDraining,
   listSessions,
   MonthSchema,
   OrganisationSchema,
@@ -299,10 +300,29 @@ export default new Hono()
       ...operationVersion(1),
       summary: 'List the MoQ relays',
       description:
-        'Each relay gatekeeper places on: its capacity and budgets, its expected load from the session ledger, its live sessions, and whether it has gone silent (stopped revalidating its sessions), which keeps it out of placement. Also what its machine was last read to be using of its CPU and memory, as fractions, against their soft and hard limits: a relay over a soft limit is passed over, and nothing is placed on or admitted to one over a hard limit.',
+        'Each relay gatekeeper places on: its capacity and budgets, its expected load from the session ledger, its live sessions, and whether it has gone silent (stopped revalidating its sessions), is cut off from every other relay (isolated, by its links as the relays last reported them) or is being drained, each of which keeps it out of placement; and its links to the other relays. Also what its machine was last read to be using of its CPU and memory, as fractions, against their soft and hard limits: a relay over a soft limit is passed over, and nothing is placed on or admitted to one over a hard limit.',
       responses: responses('The relays')
     }),
     async c => c.json({ relays: await listRelays() }, 200, noStore)
+  )
+  .put(
+    '/relays/:node/drain',
+    describeRoute({
+      operationId: 'admin.relays.drain',
+      ...operationVersion(1),
+      summary: 'Drain a MoQ relay, or stop draining it',
+      description:
+        "While a relay drains, placement passes over it and the peer list quotes every link to or from it at a high cost, so routes through it lose to any other; the sessions already on it are left to end. `not_found` (404) for a relay gatekeeper doesn't place on.",
+      responses: responses('Whether the relay is draining, and since when', { 404: notFound })
+    }),
+    validator('param', z.strictObject({ node: z.string().min(1).max(64) })),
+    strictJsonBody,
+    validator('json', z.strictObject({ draining: z.boolean() })),
+    async c => {
+      const { node } = c.req.valid('param');
+      const { draining } = c.req.valid('json');
+      return c.json(await setRelayDraining(node, draining, useAdministrator().identity), 200, noStore);
+    }
   )
   .get(
     '/iroh',

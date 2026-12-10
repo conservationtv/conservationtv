@@ -469,10 +469,80 @@
                 "silent": {
                   "type": "boolean"
                 },
+                "isolated": {
+                  "type": "boolean"
+                },
+                "draining_since": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "links": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "node": {
+                        "type": "string"
+                      },
+                      "direction": {
+                        "type": "string",
+                        "enum": [
+                          "in",
+                          "out"
+                        ]
+                      },
+                      "connected": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "last_connected_at": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "observed_at": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "node",
+                      "direction",
+                      "connected",
+                      "last_connected_at",
+                      "observed_at"
+                    ]
+                  }
+                },
                 "state": {
                   "type": "string",
                   "enum": [
                     "silent",
+                    "isolated",
+                    "draining",
                     "over_hard",
                     "over_soft",
                     "ok"
@@ -592,6 +662,9 @@
                 "load_kbps",
                 "sessions",
                 "silent",
+                "isolated",
+                "draining_since",
+                "links",
                 "state",
                 "limited_by",
                 "machine",
@@ -2888,7 +2961,7 @@
         "operationId": "admin.relays.list",
         "x-operation-version": 1,
         "summary": "List the MoQ relays",
-        "description": "Each relay gatekeeper places on: its capacity and budgets, its expected load from the session ledger, its live sessions, and whether it has gone silent (stopped revalidating its sessions), which keeps it out of placement. Also what its machine was last read to be using of its CPU and memory, as fractions, against their soft and hard limits: a relay over a soft limit is passed over, and nothing is placed on or admitted to one over a hard limit.",
+        "description": "Each relay gatekeeper places on: its capacity and budgets, its expected load from the session ledger, its live sessions, and whether it has gone silent (stopped revalidating its sessions), is cut off from every other relay (isolated, by its links as the relays last reported them) or is being drained, each of which keeps it out of placement; and its links to the other relays. Also what its machine was last read to be using of its CPU and memory, as fractions, against their soft and hard limits: a relay over a soft limit is passed over, and nothing is placed on or admitted to one over a hard limit.",
         "responses": {
           "200": {
             "description": "The relays",
@@ -2937,6 +3010,129 @@
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 }
+              }
+            }
+          }
+        },
+        "x-operation-versions": [
+          1
+        ]
+      }
+    },
+    "/admin/api/relays/{node}/drain": {
+      "put": {
+        "operationId": "admin.relays.drain",
+        "x-operation-version": 1,
+        "summary": "Drain a MoQ relay, or stop draining it",
+        "description": "While a relay drains, placement passes over it and the peer list quotes every link to or from it at a high cost, so routes through it lose to any other; the sessions already on it are left to end. `not_found` (404) for a relay gatekeeper doesn't place on.",
+        "responses": {
+          "200": {
+            "description": "Whether the relay is draining, and since when",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "node": {
+                      "type": "string"
+                    },
+                    "draining_since": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "node",
+                    "draining_since"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request or its grant is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Cloudflare Access has not admitted the request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is nothing here by that name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The selected operation version is not served",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency required to decide the request is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "node",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "draining": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "draining"
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -3059,10 +3255,10 @@
                       "expires_at": {
                         "type": "string"
                       },
-                      "root": {
+                      "token": {
                         "type": "string"
                       },
-                      "token": {
+                      "root": {
                         "type": "string"
                       },
                       "relay": {
@@ -3071,8 +3267,8 @@
                     },
                     "required": [
                       "expires_at",
-                      "root",
                       "token",
+                      "root",
                       "relay"
                     ]
                   },
@@ -7023,10 +7219,80 @@
                     "silent": {
                       "type": "boolean"
                     },
+                    "isolated": {
+                      "type": "boolean"
+                    },
+                    "draining_since": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "links": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "node": {
+                            "type": "string"
+                          },
+                          "direction": {
+                            "type": "string",
+                            "enum": [
+                              "in",
+                              "out"
+                            ]
+                          },
+                          "connected": {
+                            "anyOf": [
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "last_connected_at": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "observed_at": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "node",
+                          "direction",
+                          "connected",
+                          "last_connected_at",
+                          "observed_at"
+                        ]
+                      }
+                    },
                     "state": {
                       "type": "string",
                       "enum": [
                         "silent",
+                        "isolated",
+                        "draining",
                         "over_hard",
                         "over_soft",
                         "ok"
@@ -7146,6 +7412,9 @@
                     "load_kbps",
                     "sessions",
                     "silent",
+                    "isolated",
+                    "draining_since",
+                    "links",
                     "state",
                     "limited_by",
                     "machine",
@@ -7166,7 +7435,7 @@
             "operationId": "admin.relays.list",
             "x-operation-version": 1,
             "summary": "List the MoQ relays",
-            "description": "Each relay gatekeeper places on: its capacity and budgets, its expected load from the session ledger, its live sessions, and whether it has gone silent (stopped revalidating its sessions), which keeps it out of placement. Also what its machine was last read to be using of its CPU and memory, as fractions, against their soft and hard limits: a relay over a soft limit is passed over, and nothing is placed on or admitted to one over a hard limit.",
+            "description": "Each relay gatekeeper places on: its capacity and budgets, its expected load from the session ledger, its live sessions, and whether it has gone silent (stopped revalidating its sessions), is cut off from every other relay (isolated, by its links as the relays last reported them) or is being drained, each of which keeps it out of placement; and its links to the other relays. Also what its machine was last read to be using of its CPU and memory, as fractions, against their soft and hard limits: a relay over a soft limit is passed over, and nothing is placed on or admitted to one over a hard limit.",
             "responses": {
               "200": {
                 "description": "The relays",
@@ -7231,6 +7500,180 @@
                 }
               }
             ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Gatekeeper",
+        "description": "The conservation.stream control plane: a relay capability broker that exchanges its environment's consumer's grants for MoQ and Iroh relay credentials.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "Relay": {
+            "type": "object",
+            "properties": {
+              "node": {
+                "type": "string"
+              },
+              "draining_since": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "node",
+              "draining_since"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/admin/api/relays/{node}/drain": {
+          "put": {
+            "operationId": "admin.relays.drain",
+            "x-operation-version": 1,
+            "summary": "Drain a MoQ relay, or stop draining it",
+            "description": "While a relay drains, placement passes over it and the peer list quotes every link to or from it at a high cost, so routes through it lose to any other; the sessions already on it are left to end. `not_found` (404) for a relay gatekeeper doesn't place on.",
+            "responses": {
+              "200": {
+                "description": "Whether the relay is draining, and since when",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Relay"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request or its grant is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "Cloudflare Access has not admitted the request",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "404": {
+                "description": "There is nothing here by that name",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "A dependency required to decide the request is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "path",
+                "name": "node",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "required": true
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "1"
+                }
+              }
+            ],
+            "requestBody": {
+              "required": true,
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "draining": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "draining"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
           }
         }
       }

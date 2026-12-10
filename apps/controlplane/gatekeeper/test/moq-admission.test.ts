@@ -2,19 +2,10 @@ import { GrantSchema, RefusalSchema } from '@moq/auth';
 import { and, eq, sql } from 'drizzle-orm';
 import { base64url, generateKeyPair, SignJWT } from 'jose';
 import { afterAll, beforeEach, describe, expect, inject, it } from 'vitest';
-import { z } from 'zod';
 import { grants, moqSessionCredentials, moqSessions } from '../src/db/schema.ts';
 import { type SetupToken } from '../src/relays/moq.ts';
 import { exampleGrant } from './support/consumer.ts';
-import {
-  connectTestDatabase,
-  startWorker,
-  MOQ_KEY_ID,
-  MOQ_RELAY_TOKEN,
-  MOQ_CLUSTER_TOKEN,
-  MOQ_SIGNING_KEY
-} from './support/harness.ts';
-import { MOQ_CLUSTER_GRANT_SECONDS } from '../src/relays/moq.ts';
+import { connectTestDatabase, startWorker, MOQ_KEY_ID, MOQ_RELAY_TOKEN, MOQ_SIGNING_KEY } from './support/harness.ts';
 import { type GrantExchangeResult, GrantExchangeResultSchema } from './support/responses.ts';
 
 const databaseUrl = inject('databaseUrl');
@@ -242,104 +233,6 @@ describe('MoQ relay auth callout', () => {
   });
 });
 
-describe('MoQ shared cluster credential without a node registry', () => {
-  async function peerAdmission(overrides = {}, authorization: string = RELAY_AUTHORIZATION) {
-    return worker.request('/relays/moq/admission', {
-      method: 'POST',
-      headers: { authorization },
-      body: JSON.stringify({
-        id: 'peer',
-        node: 'unregistered-receiver',
-        event: 'connect',
-        relay: 'moq-relay/0.22.1',
-        transport: 'webtransport',
-        path: '/',
-        query: `jwt=${MOQ_CLUSTER_TOKEN}`,
-        ...overrides
-      })
-    });
-  }
-
-  it('admits the shared credential on connect and revalidation', async () => {
-    for (const event of ['connect', 'revalidate']) {
-      const response = await peerAdmission({ event });
-      expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({
-        publish: [''],
-        subscribe: [''],
-        link: 'peer',
-        tier: 'cluster',
-        expires: expect.any(Number),
-        revalidate: 60
-      });
-    }
-  });
-
-  it('accepts the same opaque credential in a type 0 SETUP token, and on raw QUIC and WebSocket peers', async () => {
-    expect(
-      (await peerAdmission({ query: undefined, token: { kind: 0, value: base64url.encode(MOQ_CLUSTER_TOKEN) } })).status
-    ).toBe(200);
-    for (const transport of ['quic', 'websocket']) expect((await peerAdmission({ transport })).status).toBe(200);
-  });
-
-  it('bounds the grant to outlast a gatekeeper outage by a fixed window', async () => {
-    const before = Math.floor(Date.now() / 1000);
-    const { expires } = z.object({ expires: z.number() }).parse(await (await peerAdmission()).json());
-    expect(expires).toBeGreaterThanOrEqual(before + MOQ_CLUSTER_GRANT_SECONDS);
-    expect(expires).toBeLessThanOrEqual(Math.floor(Date.now() / 1000) + MOQ_CLUSTER_GRANT_SECONDS);
-  });
-
-  it('refuses missing, incorrect and unconfigured secrets', async () => {
-    for (const query of [undefined, 'jwt=', 'jwt=wrong', `jwt=${MOQ_CLUSTER_TOKEN.slice(0, -1)}d`]) {
-      expect((await peerAdmission({ query })).status).toBe(403);
-    }
-    await worker.restart({ MOQ_CLUSTER_TOKEN: '' });
-    expect((await peerAdmission()).status).toBe(403);
-  });
-
-  it('requires the relay key even with the correct cluster credential', async () => {
-    for (const authorization of ['', basic('wrong'), basic(MOQ_CLUSTER_TOKEN)])
-      expect((await peerAdmission({}, authorization)).status).toBe(401);
-  });
-
-  it('rejects the old secret on revalidation after rotation', async () => {
-    expect((await peerAdmission()).status).toBe(200);
-    const rotated = 'd'.repeat(64);
-    await worker.restart({ MOQ_CLUSTER_TOKEN: rotated });
-    expect((await peerAdmission({ event: 'revalidate' })).status).toBe(403);
-    expect((await peerAdmission({ query: `jwt=${rotated}` })).status).toBe(200);
-  });
-
-  it('never grants peer privileges from client certificate facts in the request', async () => {
-    const tls = {
-      name: 'peer',
-      fingerprint: 'd'.repeat(64),
-      issuer: 'Any CA',
-      expires: Math.floor(Date.now() / 1000) + 600
-    };
-    expect((await peerAdmission({ query: undefined, tls })).status).toBe(403);
-  });
-
-  it('refuses conflicting credentials and non-peer uses of the shared secret', async () => {
-    expect((await peerAdmission({ token: { kind: 0, value: base64url.encode('wrong') } })).status).toBe(403);
-    for (const overrides of [{ path: '/app-a' }, { transport: 'http' }, { transport: 'iroh' }]) {
-      expect((await peerAdmission(overrides)).status).toBe(403);
-    }
-  });
-
-  it('keeps consumer tokens scoped and does not grant peer privileges', async () => {
-    const response = await peerAdmission({ query: `jwt=${await moqToken()}` });
-    expect(response.status).toBe(200);
-    expect(await response.json()).not.toHaveProperty('link');
-  });
-
-  it('does not expose dynamic peer discovery', async () => {
-    expect(
-      (await worker.request('/relays/moq/peers', { headers: { authorization: RELAY_AUTHORIZATION } })).status
-    ).toBe(404);
-  });
-});
-
 describe("Gatekeeper's own stats reads", () => {
   /** The token gatekeeper signs for itself to read stats with (src/relays/traffic.ts). */
   async function readerToken(): Promise<string> {
@@ -514,16 +407,6 @@ describe('credentials attached in band', () => {
     );
     expect((await admission({ ...session.request, event: 'attach', auth: 'a1' })).status).toBe(200);
     expect((await admission({ ...session.request, event: 'revalidate', auth: 'a1' })).status).toBe(200);
-  });
-
-  it("renews a cluster peer's credential in band with the same peer grant", async () => {
-    const peer = { id: 'peer', path: '/', query: `jwt=${MOQ_CLUSTER_TOKEN}` };
-    expect((await admission(peer)).status).toBe(200);
-    const result = await admission({ ...peer, event: 'attach', auth: 'a1', token: outOfBand(MOQ_CLUSTER_TOKEN) });
-    expect(result).toMatchObject({
-      status: 200,
-      body: { publish: [''], subscribe: [''], link: 'peer', tier: 'cluster' }
-    });
   });
 
   it('closes the credentials of sessions swept as lost', async () => {

@@ -12,6 +12,7 @@ import type { AdminIrohListV1Output } from '../versions/admin.iroh.list-v1/flat-
 import type { AdminQuotaDeleteV1Input, AdminQuotaDeleteV1Output } from '../versions/admin.quotas.delete-v1/flat-params.gen.js';
 import type { AdminQuotaListV1Input, AdminQuotaListV1Output } from '../versions/admin.quotas.list-v1/flat-params.gen.js';
 import type { AdminQuotaSetV1Input, AdminQuotaSetV1Output } from '../versions/admin.quotas.set-v1/flat-params.gen.js';
+import type { AdminRelayDrainV1Input, AdminRelayDrainV1Output } from '../versions/admin.relays.drain-v1/flat-params.gen.js';
 import type { AdminRelayListV1Output } from '../versions/admin.relays.list-v1/flat-params.gen.js';
 import type { AdminSessionListV1Input, AdminSessionListV1Output } from '../versions/admin.sessions.list-v1/flat-params.gen.js';
 import type { AdminUsageGetV1Input, AdminUsageGetV1Output } from '../versions/admin.usage.get-v1/flat-params.gen.js';
@@ -180,7 +181,12 @@ export class Client extends ClientCore {
                 }) })
         },
         relays: {
-            list: this.versioned('admin.relays.list', { v1: operation<AdminRelayListV1Output>({ method: 'GET', url: '/admin/api/relays' }) })
+            list: this.versioned('admin.relays.list', { v1: operation<AdminRelayListV1Output>({ method: 'GET', url: '/admin/api/relays' }) }),
+            drain: this.versioned('admin.relays.drain', { v1: operation<AdminRelayDrainV1Output, AdminRelayDrainV1Input>({
+                    method: 'PUT',
+                    url: '/admin/api/relays/{node}/drain',
+                    fields: [{ in: 'path', key: 'node' }, { in: 'body', key: 'draining' }]
+                }) })
         },
         iroh: {
             list: this.versioned('admin.iroh.list', { v1: operation<AdminIrohListV1Output>({ method: 'GET', url: '/admin/api/iroh' }) })
