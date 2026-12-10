@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FC } from 'react';
-import type { Clock, Net, Player, Signals, Video } from '@moq/watch';
+import type { Clock, Delay, Net, Player, Signals, Video } from '@moq/watch';
 import { useMoqPlaybackAttach, type MoqPlaybackHandle } from '@/components/streams/moq-playback-context';
+import { useSyncGroupDelay } from '@/components/streams/sync-group-context';
 
 export interface MoqPlayerProps {
   /** The relay URL to dial, without its credential (but for a relay that reads it from the URL's path). */
@@ -49,6 +50,9 @@ export interface MoqPlayerProps {
  * the mark (`opacity-0 data-picture:opacity-100`). It asks for the picture in the broadcast's
  * catalog closest to the size it is drawn at, in device pixels, as that changes, unless a part beside it chose one
  * (within a `MoqPlayback`, moq-playback-context.ts, which it hands its running player up to).
+ *
+ * It plays at `@moq/watch`'s own "auto" delay, unless it is within a `<SyncGroup>` (sync-group.tsx), which has every
+ * player in it play the same distance behind capture: then at the delay the group reckons for it.
  */
 export const MoqPlayer: FC<MoqPlayerProps> = props => {
   const { url, tokens, onExpired, fallbacks, broadcast, className, ref, video = true, onAudio, onPicture } = props;
@@ -58,6 +62,16 @@ export const MoqPlayer: FC<MoqPlayerProps> = props => {
   useEffect(() => {
     onPicture?.(picture);
   }, [onPicture, picture]);
+  // The running player, for a `<SyncGroup>` around it to reckon its delay from; and that delay (none outside one), which
+  // a player loaded later starts from and the running one follows.
+  const [running, setRunning] = useState<Player | undefined>(undefined);
+  const groupDelay = useSyncGroupDelay(running);
+  const groupDelayRef = useRef(groupDelay);
+  const delayRef = useRef<Signals.Signal<number | undefined> | null>(null);
+  useEffect(() => {
+    groupDelayRef.current = groupDelay;
+    delayRef.current?.set(groupDelay);
+  }, [groupDelay]);
   // The URL, its tokens, and who takes the sound, that a player loaded later starts from; then signals the running
   // player follows.
   const urlRef = useRef(url);
@@ -125,10 +139,16 @@ export const MoqPlayer: FC<MoqPlayerProps> = props => {
       const taker = new Watch.Signals.Signal<AudioTaker | undefined>(onAudioRef.current);
       // Sound is fetched and decoded only while someone takes it.
       const muted = new Watch.Signals.Derived([taker], take => take === undefined);
+      // "auto", unless a sync group sets a delay in milliseconds.
+      const delayMs = new Watch.Signals.Signal<number | undefined>(groupDelayRef.current);
+      const delay = new Watch.Signals.Derived([delayMs], (ms): Delay =>
+        ms === undefined ? 'auto' : Watch.Clock.Duration.millis(ms)
+      );
       const player = new Watch.Player({
         origin: connection.origin,
         name: Watch.Net.Path.from(broadcast),
         enabled: true,
+        delay,
         // Its claim on the connection's receive estimate, which picks the picture it can take.
         viewer: { viewers: connection.viewers },
         video: {
@@ -167,6 +187,8 @@ export const MoqPlayer: FC<MoqPlayerProps> = props => {
       connectionRef.current = connection;
       heldRef.current = held;
       takerRef.current = taker;
+      delayRef.current = delayMs;
+      setRunning(player);
       const handle = { player, chosen };
       handleRef.current = handle;
       attachRef.current?.(handle);
@@ -176,6 +198,8 @@ export const MoqPlayer: FC<MoqPlayerProps> = props => {
         connectionRef.current = null;
         heldRef.current = null;
         takerRef.current = null;
+        delayRef.current = null;
+        setRunning(undefined);
         stopSizing?.();
         watching.close();
         player.close();

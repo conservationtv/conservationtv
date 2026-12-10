@@ -10,6 +10,7 @@
     "lint": "oxlint",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
     "typecheck": "react-router typegen && tsc -b",
+    "test": "vitest run",
     "preview": "vite preview --outDir build/client"
   },
   "dependencies": {
@@ -56,6 +57,7 @@
     "@vitejs/plugin-react": "6.1.2",
     "oxc-transform-react": "0.152.0",
     "typescript": "catalog:",
-    "vite": "^8"
+    "vite": "^8",
+    "vitest": "5.0.3"
   }
 }

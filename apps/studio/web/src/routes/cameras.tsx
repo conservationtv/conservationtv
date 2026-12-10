@@ -28,6 +28,7 @@ import { PageLoading } from '@/components/common/page-loading';
 import { SubjectHealth } from '@/components/devices/subject-health';
 import { deviceSubjectId } from '@/components/devices/subjects';
 import { CTVMoQPreview } from '@/components/streams/ctv-moq-preview';
+import { SyncGroup } from '@/components/streams/sync-group';
 import {
   StreamCard,
   StreamCardChart,
@@ -132,15 +133,18 @@ const CameraStreams: FC = () => {
   return (
     <>
       {cameras.length > 0 ? (
-        <StreamGrid>
-          {cameras.map(camera => (
-            <CameraItem
-              key={camera.id}
-              camera={camera}
-              stream={streams.find(stream => stream.sourceDeviceId === camera.id)}
-            />
-          ))}
-        </StreamGrid>
+        // Every camera's picture shows the same moment of capture.
+        <SyncGroup>
+          <StreamGrid>
+            {cameras.map(camera => (
+              <CameraItem
+                key={camera.id}
+                camera={camera}
+                stream={streams.find(stream => stream.sourceDeviceId === camera.id)}
+              />
+            ))}
+          </StreamGrid>
+        </SyncGroup>
       ) : (
         <Empty className="border">
           <EmptyHeader>
