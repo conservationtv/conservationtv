@@ -98,6 +98,6 @@ MoQ calls `/relays/moq/admission` with its generated relay key as HTTP Basic cre
 
 ## Renewal
 
-Run `pulumi up --refresh` regularly to renew and redistribute public certificates when they have fewer than 30 days left. There is no background renewal service. To rotate the MoQ peer credential, increment `clusterTokenGeneration`, run `pulumi up`, and release gatekeeper.
+Run `pulumi up --refresh` regularly to renew and redistribute public certificates when they have fewer than 30 days left. There is no background renewal service. The MoQ relays have no shared peer credential to rotate: gatekeeper signs each link's token and rotates it through the peer list.
 
 Gatekeeper's MoQ signing keys are generated per generation (`controlplane-moq-<n>`, starting at 1): it signs with the current generation's key and still verifies the previous one's. To rotate, increment `moqSigningKeyGeneration` (`pulumi config set moqSigningKeyGeneration 2`) and push to `main`; tokens signed with the old key keep verifying until they expire. The previous key is dropped at the next rotation, so leave at least `MAX_CREDENTIAL_LIFETIME_SECONDS` (an hour) between rotations.

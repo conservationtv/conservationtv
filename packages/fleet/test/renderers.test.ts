@@ -26,28 +26,22 @@ describe('MoQ relay app', () => {
   const args: MoqRelayAppArgs = {
     nodeId: 'relay',
     hostname: 'relay.example.test',
-    peers: [],
     tls,
-    auth: { origin: 'https://auth.example.test', token: 'e'.repeat(64), clusterToken: 'a'.repeat(64) }
+    auth: { origin: 'https://auth.example.test', token: 'e'.repeat(64) }
   };
   const withAuth = (auth: Partial<MoqRelayAppArgs['auth']>) =>
     moqRelayApp({ ...args, auth: { ...args.auth, ...auth } });
 
-  it('renders static MoQ peers with a token file and no client certificate or auth credential', () => {
-    const peers = ['https://eu-west.nodes.moq.example.test/'];
-    const config = parse(renderMoqRelayToml('na-east', 'na-east.nodes.moq.example.test', peers));
+  it('renders a cluster node with no static peers, cluster token, client certificate or auth credential', () => {
+    const config = parse(renderMoqRelayToml('na-east', 'na-east.nodes.moq.example.test'));
     expect(config.auth).toBeUndefined();
-    expect(config.cluster).toEqual({
-      node: 'https://na-east.nodes.moq.example.test/',
-      connect: peers,
-      token: '/etc/moq/secrets/cluster-token'
-    });
+    expect(config.cluster).toEqual({ node: 'https://na-east.nodes.moq.example.test/', tier: 'cluster' });
     expect(config.listen).toEqual({
       bind: '[::]:443',
       version: [MOQ_WIRE],
       tls: { cert: '/etc/moq/certs/public/node/fullchain.pem', key: '/etc/moq/certs/public/node/privkey.pem' }
     });
-    expect(config.connect).toEqual({ version: [MOQ_WIRE] });
+    expect(config.connect).toEqual({ version: [MOQ_WIRE], bind: '[::]:0' });
     expect(config.web).toEqual({
       https: {
         listen: '[::]:443',
@@ -55,11 +49,15 @@ describe('MoQ relay app', () => {
         key: '/etc/moq/certs/public/node/privkey.pem'
       }
     });
+    expect(config.internal).toEqual({ listen: '127.0.0.1:9101' });
   });
 
-  it('presents no cluster token when it dials no peers, which moq-relay refuses to start with', () => {
-    const config = parse(renderMoqRelayToml('na-east', 'na-east.nodes.moq.example.test', []));
-    expect(config.cluster).toEqual({ node: 'https://na-east.nodes.moq.example.test/', connect: [] });
+  it('renders the same configuration for every relay but its own names', () => {
+    const anonymised = (nodeId: string, hostname: string) =>
+      renderMoqRelayToml(nodeId, hostname).replaceAll(nodeId, '<node>').replaceAll(hostname, '<host>');
+    expect(anonymised('na-east', 'na-east.nodes.moq.example.test')).toBe(
+      anonymised('eu-west', 'eu-west.nodes.moq.example.test')
+    );
   });
 
   it('runs the pinned relay image as root, which binds port 443 on the host network', async () => {
@@ -67,13 +65,17 @@ describe('MoQ relay app', () => {
     expect(relay).toMatchObject({ image: MOQ_RELAY_IMAGE, user: '0:0', network_mode: 'host' });
   });
 
-  it('writes the cluster token as a private secret file that redeploys when it rotates', async () => {
-    const tokenFile = fileAt(moqRelayApp(args), '/opt/moq/secrets/cluster-token');
-    expect(tokenFile.mode).toBe('0600');
-    expect(tokenFile.onChange).toBeUndefined();
-    expect(await pulumi.isSecret(pulumi.output(tokenFile.content))).toBe(true);
-    const rotated = fileAt(withAuth({ clusterToken: 'b'.repeat(64) }), '/opt/moq/secrets/cluster-token');
-    expect(await valueOf(rotated.content)).not.toBe(await valueOf(tokenFile.content));
+  it('writes no cluster secret: peers present per-link tokens from the peer list', () => {
+    const app = moqRelayApp(args);
+    expect(app.files?.map(file => file.path)).toEqual([
+      '/opt/moq/relay.toml',
+      '/opt/moq/certs/public/node/fullchain.pem',
+      '/opt/moq/certs/public/node/privkey.pem'
+    ]);
+    expect(app.services.relay.volumes).toEqual([
+      '/opt/moq/relay.toml:/etc/moq/relay.toml:ro',
+      '/opt/moq/certs:/etc/moq/certs:ro'
+    ]);
   });
 
   it('passes the auth key as secret callback credentials in the compose environment', async () => {
@@ -83,6 +85,18 @@ describe('MoQ relay app', () => {
     expect(await valueOf(current)).toBe(`https://moq-relay:${'e'.repeat(64)}@auth.example.test/relays/moq/admission`);
     expect(await valueOf(authUrl(withAuth({ token: 'f'.repeat(64) })))).toContain('f'.repeat(64));
     expect(() => withAuth({ origin: 'https://auth.example.test/path' })).toThrow(/origin without a path/);
+  });
+
+  it('passes the peer-list URL, for its own node and with the same credentials, as a secret in the environment', async () => {
+    const peersUrl = (app: ComposeApp) =>
+      pulumi.output(app.services.relay.environment).apply(env => env.MOQ_CLUSTER_API_URL);
+    const current = peersUrl(moqRelayApp(args));
+    expect(await pulumi.isSecret(current)).toBe(true);
+    expect(await valueOf(current)).toBe(
+      `https://moq-relay:${'e'.repeat(64)}@auth.example.test/relays/moq/peers?node=relay`
+    );
+    expect(await valueOf(peersUrl(withAuth({ token: 'f'.repeat(64) })))).toContain('f'.repeat(64));
+    expect(await valueOf(peersUrl(moqRelayApp({ ...args, nodeId: 'eu west' })))).toMatch(/\?node=eu\+west$/u);
   });
 
   it('restarts on certificate renewal and health-gates on the internal endpoints', () => {

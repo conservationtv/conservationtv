@@ -107,10 +107,6 @@ const irohCertificate = new AcmeCertificate('iroh-relay-tls', {
 });
 
 const moqRelayToken = new random.RandomBytes('moq-relay-token', { length: 32 });
-const moqClusterToken = new random.RandomBytes('moq-cluster-token', {
-  length: 32,
-  keepers: { generation: config.get('clusterTokenGeneration') ?? '1' }
-});
 const irohToken = new random.RandomBytes('iroh-token', { length: 32 });
 // The environment's consumers, by namespace: each holds its own token to exchange grants for this stack's relays, and
 // gatekeeper places its MoQ roots beneath its namespace so consumers sharing the relays never meet. The consumer named
@@ -189,17 +185,14 @@ const adminApplication = new cloudflare.ZeroTrustAccessApplication('gatekeeper-a
   ]
 });
 
-// A full mesh: each relay dials every relay after it, so each pair is connected once and a broadcast crosses to another
-// relay once, however many viewers it has there.
+// A full mesh, served by gatekeeper's peer list: each relay dials every relay after it in name order, so each pair is
+// connected once and a broadcast crosses to another relay once, however many viewers it has there. Each link presents
+// a token gatekeeper signed for it alone, so adding a relay changes the lists, never another relay's files.
 const moq = new MoqRelayCluster('moq-relay', {
-  relays: relaySites.map((entry, index) => ({
-    machine: relayMachines[index]!,
-    hostname: moqHostnameOf(entry),
-    peers: relayMachines.slice(index + 1)
-  })),
+  relays: relaySites.map((entry, index) => ({ machine: relayMachines[index]!, hostname: moqHostnameOf(entry) })),
   tls: moqCertificate,
   dns: { provider: 'cloudflare', zoneId },
-  auth: { origin: gatekeeperUrl, token: moqRelayToken.hex, clusterToken: moqClusterToken.hex },
+  auth: { origin: gatekeeperUrl, token: moqRelayToken.hex },
   // One relay at a time, so a release that breaks a relay stops before it reaches the next.
   rollout: 'serial'
 });
@@ -376,14 +369,16 @@ if (gatekeeperVersionId) {
 }
 
 // What gatekeeper reads of each machine beside its relays' own stats: Netdata's measure of the machine (CPU, memory),
-// and the Iroh relay's metrics. Neither listens to the internet: each machine runs a Cloudflare Tunnel, and gatekeeper
-// binds to those two listeners on its loopback through it, as VPC services, and to nothing else there.
+// the Iroh relay's metrics, and the MoQ relay's internal listener (`/nodes`: the links it dials). None listens to the
+// internet: each machine runs a Cloudflare Tunnel, and gatekeeper binds to those three listeners on its loopback
+// through it, as VPC services, and to nothing else there.
 const netdata = new NetdataAgent('netdata', { machines: relayMachines });
 const tunnel = new CloudflareTunnel('tunnel', { machines: relayMachines, accountId }, { dependsOn: [netdata] });
 const machineServices = relayMachines.map(machine => ({
   node: machine.id,
   netdata: tunnel.httpService({ machine, service: 'netdata', port: 19999 }),
-  iroh: tunnel.httpService({ machine, service: 'iroh-metrics', port: 9090 })
+  iroh: tunnel.httpService({ machine, service: 'iroh-metrics', port: 9090 }),
+  moq: tunnel.httpService({ machine, service: 'moq-internal', port: 9101 })
 }));
 
 /** Gatekeeper's build settings, read from STACK_OUTPUT_JSON. */
@@ -410,7 +405,10 @@ export const gatekeeper = {
   })),
   /** The record the URL's hostname resolves by, which gatekeeper rewrites. */
   irohDns: { zoneId, name: irohSharedHostname },
-  /** Each machine's VPC services, by its node name: what gatekeeper binds to, to read the machine and its Iroh relay. */
+  /**
+   * Each machine's VPC services, by its node name: what gatekeeper binds to, to read the machine, its Iroh relay and its
+   * MoQ relay's links.
+   */
   machineServices,
   /** Who may use /admin: the Access team gatekeeper verifies JWTs against, and the admin application's audience. */
   accessTeamDomain,
@@ -425,7 +423,6 @@ export const gatekeeperAdminServiceToken = pulumi.secret({
 export const gatekeeperSecrets = pulumi.secret({
   MOQ_SIGNING_KEYS: moqSigningKeys,
   MOQ_RELAY_TOKEN: moqRelayToken.hex,
-  MOQ_CLUSTER_TOKEN: moqClusterToken.hex,
   IROH_RELAY_TOKEN: irohToken.hex,
   CLOUDFLARE_DNS_TOKEN: irohDnsToken.value
 });

@@ -482,7 +482,7 @@
         ],
         'fleet:moq:RelayWorkload': [
           'L5',
-          'MoqRelayWorkload: ComposeWorkload plus a shared ACME certificate, per-relay peers, gatekeeper authOrigin, shared authToken and clusterToken, moqRelayApp, and a relay directory.'
+          'MoqRelayWorkload: ComposeWorkload plus a shared ACME certificate, gatekeeper authOrigin and shared authToken (callbacks and the peer list), moqRelayApp, and a relay directory.'
         ],
         'fleet:iroh:RelayWorkload': [
           'L5',
@@ -539,11 +539,10 @@
             'relay.toml',
             'certs/public/node/fullchain.pem',
             'certs/public/node/privkey.pem (0600)',
-            'secrets/cluster-token (0600)',
-            'docker-compose.yml (0600, MOQ_AUTH_URL with auth key)'
+            'docker-compose.yml (0600, MOQ_AUTH_URL and MOQ_CLUSTER_API_URL with auth key)'
           ],
           steps: [
-            ['deploy-relay', 'triggers: image, relay.toml, clusterToken, authToken'],
+            ['deploy-relay', 'triggers: image, relay.toml, authToken'],
             ['refresh-relay-certs', 'triggers: public cert/key · after deploy-relay']
           ],
           image: 'moqdev/moq-relay:0.22.1'
@@ -956,13 +955,10 @@
                 refs: ORDERED.flatMap(n => [`nd:moq:${n.id}`, `nd:iroh:${n.id}`])
               }),
               group(
-                'MoQ shared keys',
+                'MoQ shared key',
                 [
                   res('random.RandomBytes', 'moq-relay-token', {
                     desc: '32 bytes → MoqRelayWorkload authToken (secret). Sent as Basic credentials on admission callbacks; gatekeeper MOQ_RELAY_TOKEN.'
-                  }),
-                  res('random.RandomBytes', 'moq-cluster-token', {
-                    desc: '32 bytes → MoqRelayWorkload clusterToken (secret). Rotated by its keepers; gatekeeper MOQ_CLUSTER_TOKEN.'
                   })
                 ],
                 {
@@ -1053,7 +1049,7 @@
                 id: 'out:moqdir',
                 level: 'L5',
                 doc: DOCS.L5,
-                desc: 'connectUrl, webtransportUrl, publicHealthUrl, endpoints, mesh per node. Also clusterNodeUrls and clusterPeersByNodeUrl.'
+                desc: 'connectUrl, webtransportUrl, publicHealthUrl, endpoints, mesh per node. Also clusterNodeUrls.'
               }),
               val('iroh.directory · relayUrls', {
                 id: 'out:irohdir',
@@ -1080,7 +1076,7 @@
               }),
               ext('gatekeeper Worker', {
                 id: 'ext:gk',
-                desc: 'Deployed outside this library. MoQ: /relays/moq/admission with MOQ_RELAY_TOKEN (Basic) and MOQ_CLUSTER_TOKEN. Iroh: /relays/iroh/admission with IROH_RELAY_TOKEN.',
+                desc: 'Deployed outside this library. MoQ: /relays/moq/admission and /relays/moq/peers with MOQ_RELAY_TOKEN (Basic); peers present per-link tokens from the peer list. Iroh: /relays/iroh/admission with IROH_RELAY_TOKEN.',
                 refs: ['svc:auth', 'wl:moq', 'wl:iroh']
               })
             ],

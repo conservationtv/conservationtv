@@ -5,6 +5,7 @@ export {
   MOQ_RELAY_IMAGE,
   MOQ_WEBTRANSPORT_ENDPOINT,
   moqAuthUrl,
+  moqPeersUrl,
   moqRelayApp,
   renderMoqRelayToml,
   type MoqRelayAppArgs,

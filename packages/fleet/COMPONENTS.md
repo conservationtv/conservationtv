@@ -141,20 +141,21 @@ characters; one leading `*.` label is allowed) via DNS-01, renewed by `pulumi up
 
 | Arg       | Meaning                                                                                              |
 | --------- | ---------------------------------------------------------------------------------------------------- |
-| `relays`  | `{ machine, hostname, priority?, peers? }`; `peers` are other relays' machines in this cluster.      |
+| `relays`  | `{ machine, hostname, priority? }`; gatekeeper's peer list names the peers each dials.               |
 | `tls`     | Must cover every relay hostname.                                                                     |
-| `auth`    | `{ origin, token, clusterToken }`, see below.                                                        |
+| `auth`    | `{ origin, token }`, see below.                                                                      |
 | `dns`     | Optional `DnsZone` for relay hostnames.                                                              |
 | `image`   | Defaults to `MOQ_RELAY_IMAGE` (`moqdev/moq-relay:0.22.1` by digest, from `packages/moq-generation`). |
 | `rollout` | `parallel` (default) or `serial`.                                                                    |
 
 Each relay serves HTTPS on TCP 443 (`moq.https`), WebTransport on UDP 443 (`moq.webtransport`) and Prometheus on private
-TCP 9101 (`moq.prometheus`), and dials its peers at `https://<hostname>/`. It runs as root, which binds port 443 on the
-host network (the image's own uid cannot), listens and dials with only `MOQ_WIRE` (`moq-lite-07`), and presents the
-cluster token only when it has peers to dial.
+TCP 9101 (`moq.prometheus`, which also answers `/nodes`: the links it dials). It runs as root, which binds port 443 on
+the host network (the image's own uid cannot), and listens and dials with only `MOQ_WIRE` (`moq-lite-07`), each dial
+from its own ephemeral port (`[connect] bind = "[::]:0"`). Its `relay.toml` names its own node
+(`https://<hostname>/`) and stats tier (`cluster`) and no peers, so it is the same in shape on every relay.
 
 Outputs: `directory` (per relay: `id`, `region`, `providerRegion`, `priority`, `publicHostname`, `publicAddress`,
-`endpoints`, `connectUrl`, `webtransportUrl`, `publicHealthUrl`), `clusterNodeUrls`, `clusterPeersByNodeUrl`, `summary`.
+`endpoints`, `connectUrl`, `webtransportUrl`, `publicHealthUrl`), `clusterNodeUrls`, `summary`.
 
 **Admission callbacks.** `auth.token` is a shared key the relays present to gatekeeper: generate 32 bytes with
 `random.RandomBytes` and pass its hex; it is gatekeeper's `MOQ_RELAY_TOKEN`. moq-relay has no header setting for
@@ -162,15 +163,15 @@ its auth callout, so the key is userinfo in the callback URL (`https://moq-relay
 sent as HTTP Basic credentials. The URL travels in the `MOQ_AUTH_URL` environment variable inside the `0600` compose
 file, never in the world-readable `relay.toml`. `auth.origin` must be an HTTPS origin without a path.
 
-**Peer sessions.** `auth.clusterToken` is a second shared key, 32 bytes as lowercase hex (not a JWT), and is
-gatekeeper's `MOQ_CLUSTER_TOKEN`. Each relay reads it from `/opt/moq/secrets/cluster-token` (`0600`). Rotate it
-explicitly with a `keepers` value; a change redeploys the relays. Only one token is accepted at a time, so update the
-gatekeeper binding and roll the relays together; peer sessions may drop during rotation. Gatekeeper rechecks the token
-every 60 seconds and grants only root QUIC/WebSocket peer sessions. Peers authenticate servers with the public ACME
-certificate; no client certificates are involved.
+**Peer sessions.** Each relay fetches the peers it dials from gatekeeper (`MOQ_CLUSTER_API_URL`,
+`https://moq-relay:<key>@<origin>/relays/moq/peers?node=<machine id>`, beside `MOQ_AUTH_URL` in the compose file,
+with the same key), and reconciles its links with the list as it changes: adding a relay changes the lists, never
+another relay's files. Each listed peer carries a short-lived token gatekeeper signed for that one link, which the
+relay renews in band when the list hands out the next. There is no cluster secret. Peers authenticate servers with the
+public ACME certificate; no client certificates are involved.
 
-Both keys change the relays' compose file or secret file, so rotating either redeploys. Deploy gatekeeper with both
-secrets first and pass that deployment in the cluster's `dependsOn`.
+The key changes the relays' compose file, so rotating it redeploys. Deploy gatekeeper with its secret first and pass
+that deployment in the cluster's `dependsOn`.
 
 ### `IrohRelayCluster` (`@moq-ha/vps-fleet/iroh`)
 

@@ -68,15 +68,15 @@ const moqCertificate = new AcmeCertificate('moq-tls', {
 const irohCertificate = new AcmeCertificate('iroh-tls', { account: acme, names: ['lon.iroh.example.com'] });
 
 const relayToken = new random.RandomBytes('moq-relay-token', { length: 32 });
-const clusterToken = new random.RandomBytes('moq-cluster-token', { length: 32 });
+// The relays mesh by gatekeeper's peer list (`[cluster.api] url`), which names the peers each dials.
 const moq = new MoqRelayCluster('moq', {
   relays: [
-    { machine: london, hostname: 'lon.moq.example.com', peers: [newYork] },
-    { machine: newYork, hostname: 'nyc.moq.example.com', peers: [london] }
+    { machine: london, hostname: 'lon.moq.example.com' },
+    { machine: newYork, hostname: 'nyc.moq.example.com' }
   ],
   tls: moqCertificate,
   dns: { provider: 'cloudflare', zoneId },
-  auth: { origin: 'https://gatekeeper.example.com', token: relayToken.hex, clusterToken: clusterToken.hex },
+  auth: { origin: 'https://gatekeeper.example.com', token: relayToken.hex },
   rollout: 'serial'
 });
 
