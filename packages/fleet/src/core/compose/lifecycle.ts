@@ -306,7 +306,9 @@ WantedBy=multi-user.target
  * waits for nothing, but its definition must not have changed either: `--no-recreate` leaves a running container as it
  * is, so a change made without a new generation (compose's config hash differing) fails loudly, asking for one. A container from before the app
  * rolled out by handoff (no label) cannot hand anything on, so it is stopped first, drained by its stop signal, and the
- * new generation starts cold.
+ * new generation starts cold. The generation serving is listed by its whole ID (`--no-trunc`), as `docker compose ps -q`
+ * prints the one wanted: against the short ID `docker ps -q` prints otherwise, an unchanged generation read as another
+ * and was waited on to exit.
  */
 function handoffRollout(app: string, handoff: HandoffService, checks: readonly HealthCheck[]): string {
   const project = shellQuote(`label=com.docker.compose.project=${app}`);
@@ -316,7 +318,7 @@ function handoffRollout(app: string, handoff: HandoffService, checks: readonly H
   const configHash = shellQuote('{{index .Config.Labels "com.docker.compose.config-hash"}}');
   return `legacy=$(docker ps --filter ${project} --format ${labelled} | awk '$2 == "" { print $1 }')
 for container in $legacy; do docker stop "$container" >/dev/null; done
-old=$(docker ps -q --filter ${project} --filter ${label})
+old=$(docker ps -q --no-trunc --filter ${project} --filter ${label})
 if [ "$(printf '%s' "$old" | grep -c . || true)" -gt 1 ]; then
   echo 'A previous handoff has not finished draining' >&2
   docker ps --filter ${project} --filter ${label}

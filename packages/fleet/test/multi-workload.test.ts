@@ -293,7 +293,7 @@ describe('handoff rollout', () => {
   it('starts the new generation beside the old, gates on its own listener, then waits for the old one to exit', async () => {
     const script = await redeployScript('handoff');
     expect(script).toContain(
-      "old=$(docker ps -q --filter 'label=com.docker.compose.project=moq' --filter 'label=tv.conservation.handoff=relay')"
+      "old=$(docker ps -q --no-trunc --filter 'label=com.docker.compose.project=moq' --filter 'label=tv.conservation.handoff=relay')"
     );
     expect(script).toContain("echo 'A previous handoff has not finished draining' >&2");
     expect(script).toContain('docker compose up -d --no-recreate');
@@ -331,7 +331,7 @@ describe('handoff rollout', () => {
       `echo "docker $*" >> "$CALLS"
 case "$*" in
   "ps --filter label=com.docker.compose.project=moq --format"*) printf '%s' "$LEGACY" ;;
-  "ps -q --filter label=com.docker.compose.project=moq --filter label=tv.conservation.handoff=relay") printf '%s' "$OLD" ;;
+  "ps -q --no-trunc --filter label=com.docker.compose.project=moq --filter label=tv.conservation.handoff=relay") printf '%s' "$OLD" ;;
   "compose ps -q relay-abcd1234") echo "$CURRENT" ;;
   "inspect -f {{.State.Running}}"*) echo true ;;
   "inspect -f {{.State.StartedAt}}"*) echo 2026-12-10T00:00:00Z ;;
