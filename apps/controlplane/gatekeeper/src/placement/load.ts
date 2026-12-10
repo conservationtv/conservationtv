@@ -3,6 +3,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import type { Queryable as Database } from '../db/client.ts';
 import { grants, moqSessions, relayLinks, relayNodes } from '../db/schema.ts';
 import { useEnvironment } from '../env/env.ts';
+import { isLive } from '../ledger/sessions.ts';
 
 /** The instants a decision is made against: now, and the oldest revalidation that still counts as live. */
 export interface Moment {
@@ -59,11 +60,11 @@ export async function relayLoads(db: Database, at: Moment, excludeGrant?: string
     .select({ one: sql`1` })
     .from(moqSessions)
     .innerJoin(sessionGrants, eq(sessionGrants.id, moqSessions.grantId))
-    .where(and(eq(sessionGrants.lineage, grants.lineage), isNull(moqSessions.endedAt)));
+    .where(and(eq(sessionGrants.lineage, grants.lineage), isLive(at)));
   const sessions = await db
     .select({ node: moqSessions.node, connectedAt: moqSessions.connectedAt, weightKbps: moqSessions.weightKbps })
     .from(moqSessions)
-    .where(and(isNull(moqSessions.endedAt), gte(moqSessions.lastSeenAt, at.freshSince), gt(moqSessions.weightKbps, 0)));
+    .where(and(isLive(at), gt(moqSessions.weightKbps, 0)));
   const reserved = await db
     .select({ node: grants.moqNode, load: sum(grants.moqWeightKbps).mapWith(Number) })
     .from(grants)
@@ -90,28 +91,29 @@ export async function relayLoads(db: Database, at: Moment, excludeGrant?: string
 }
 
 /**
- * Relay nodes taken to be down. One whose sessions have stopped revalidating: marked silent by the sweep, or with a
- * live-looking session that has gone quiet while nothing else has been heard from the node since; a relay with no
- * sessions is never silent that way, as there is nothing it should have said. And one the scheduled run could not read
- * the stats of (src/relays/traffic.ts), which is known within a minute, sessions or none.
+ * Relay nodes taken to be down. One that has gone quiet while it owed gatekeeper a callback: not heard from since
+ * `freshSince`, with a session its relay never reported ended that was still
+ * revalidating when the relay last called back. A relay with no sessions is never silent that way, as there is nothing
+ * it should have said, and a session lost long before the relay's last callback says nothing of it now. Its next
+ * callback makes it heard again. And one the scheduled run could not read the stats of (src/relays/traffic.ts), which
+ * is known within a minute, sessions or none.
  */
 export async function silentNodes(db: Database, at: Moment): Promise<Set<string>> {
-  const quiet = db
+  const silenceSeconds = (at.now.getTime() - at.freshSince.getTime()) / 1000;
+  const owed = db
     .select({ one: sql`1` })
     .from(moqSessions)
     .where(
-      and(eq(moqSessions.node, relayNodes.node), isNull(moqSessions.endedAt), lt(moqSessions.lastSeenAt, at.freshSince))
+      and(
+        eq(moqSessions.node, relayNodes.node),
+        isNull(moqSessions.endedAt),
+        gt(moqSessions.lastSeenAt, sql`${relayNodes.lastSeenAt} - ${silenceSeconds} * interval '1 second'`)
+      )
     );
   const rows = await db
     .select({ node: relayNodes.node })
     .from(relayNodes)
-    .where(
-      or(
-        isNotNull(relayNodes.silentSince),
-        isNotNull(relayNodes.unreadSince),
-        and(lt(relayNodes.lastSeenAt, at.freshSince), sql`exists (${quiet})`)
-      )
-    );
+    .where(or(isNotNull(relayNodes.unreadSince), and(lt(relayNodes.lastSeenAt, at.freshSince), sql`exists (${owed})`)));
   return new Set(rows.map(row => row.node));
 }
 
@@ -141,14 +143,7 @@ export async function publisherNodes(
     })
     .from(moqSessions)
     .leftJoin(grants, eq(grants.id, moqSessions.grantId))
-    .where(
-      and(
-        isNull(moqSessions.endedAt),
-        gte(moqSessions.lastSeenAt, at.freshSince),
-        eq(moqSessions.kind, 'publisher'),
-        like(moqSessions.path, `/${tenantPrefix}%`)
-      )
-    )
+    .where(and(isLive(at), eq(moqSessions.kind, 'publisher'), like(moqSessions.path, `/${tenantPrefix}%`)))
     .orderBy(asc(moqSessions.connectedAt));
   const placed = await db
     .select({ node: grants.moqNode, path: grants.moqRoot })

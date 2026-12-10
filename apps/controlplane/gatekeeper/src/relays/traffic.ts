@@ -1,9 +1,11 @@
-import { and, eq, inArray, isNull, lt, ne, notInArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, lt, ne, notInArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Database, Queryable } from '../db/client.ts';
 import { moqSessions, relayNodes, relayTierTraffic, relayTraffic, usage } from '../db/schema.ts';
 import type { MoqRelay } from '../env/config.ts';
 import { useEnvironment } from '../env/env.ts';
+import { isLive } from '../ledger/sessions.ts';
+import { moment } from '../placement/load.ts';
 import { signMoqToken } from '../moq/tokens.ts';
 import { COUNTED_KINDS } from '../placement/weights.ts';
 import { periodOf, tenantOfTier } from '../tenants/tenant.ts';
@@ -241,7 +243,7 @@ async function readRootTotals(reader: Reader, root: string): Promise<Totals> {
 }
 
 /**
- * The roots the node is serving deliveries on, as the ledger has its open publisher and viewer sessions: the paths
+ * The roots the node is serving deliveries on, as the ledger has its live publisher and viewer sessions: the paths
  * they dialed, which the relay scopes them to. Those read longest ago come first, and only so many, so a node carrying
  * more is read a share at a time.
  */
@@ -254,7 +256,7 @@ async function liveRoots(db: Queryable, node: string): Promise<string[]> {
     .where(
       and(
         eq(moqSessions.node, node),
-        isNull(moqSessions.endedAt),
+        isLive(moment()),
         inArray(moqSessions.kind, [...COUNTED_KINDS]),
         ne(moqSessions.transport, 'http')
       )
@@ -475,7 +477,7 @@ export async function recordRelayTraffic(db: Database, node: string, sample: Nod
 
 /**
  * Record that `node` could not be read: placement takes it to be down from now (load.ts), until a run reads it again.
- * Its sessions are left as they are, for the relay to end or the sweep to close.
+ * Its sessions are left as they are: they stop being live once they stop revalidating.
  */
 export async function recordRelayUnread(db: Database, node: string, at: Date) {
   await db

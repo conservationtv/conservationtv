@@ -1,8 +1,9 @@
-import { and, asc, eq, gte, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, lt, ne, or, sql } from 'drizzle-orm';
 import type { Queryable as Database } from '../db/client.ts';
 import { grants, moqSessions, quotas, usage } from '../db/schema.ts';
 import type { Moment } from '../placement/load.ts';
 import { COUNTED_KINDS, type SessionKind } from '../placement/weights.ts';
+import { isLive } from '../ledger/sessions.ts';
 import { periodOf, type Tenant } from './tenant.ts';
 
 /** A tenant's limits. Undefined is unlimited. */
@@ -21,7 +22,6 @@ export async function limitsOf(db: Database, tenant: Tenant): Promise<Limits> {
   return { maxSessions: row?.maxSessions ?? undefined, maxMonthlyBytes: row?.maxMonthlyBytes ?? undefined };
 }
 
-const isOpen = (at: Moment) => and(isNull(moqSessions.endedAt), gte(moqSessions.lastSeenAt, at.freshSince));
 const ofTenant = (tenant: Tenant) =>
   and(eq(moqSessions.namespace, tenant.namespace), eq(moqSessions.organisation, tenant.organisation));
 
@@ -52,7 +52,7 @@ export async function monthlyBytes(db: Database, tenant: Tenant, at: Moment): Pr
         )
     })
     .from(moqSessions)
-    .where(and(isOpen(at), ofTenant(tenant)));
+    .where(and(isLive(at), ofTenant(tenant)));
   return (reported?.bytes ?? 0) + (estimated?.bytes ?? 0);
 }
 
@@ -130,7 +130,7 @@ export async function liveSessions(db: Database, tenant: Tenant, at: Moment, exc
     .leftJoin(grants, eq(grants.id, moqSessions.grantId))
     .where(
       and(
-        isOpen(at),
+        isLive(at),
         ofTenant(tenant),
         inArray(moqSessions.kind, [...COUNTED_KINDS]),
         ne(moqSessions.transport, 'http'),

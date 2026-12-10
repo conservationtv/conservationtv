@@ -12,6 +12,7 @@ import {
   usage
 } from '../db/schema.ts';
 import { useEnvironment } from '../env/env.ts';
+import { isLive } from '../ledger/sessions.ts';
 import { GatekeeperError } from '../errors.ts';
 import { MEASURED_FRESH_MS, moment } from '../placement/load.ts';
 import { limitedBy, relayStandings, type RelayStanding } from '../placement/place.ts';
@@ -396,7 +397,7 @@ export async function listRelays() {
   const counts = await db
     .select({ node: moqSessions.node, sessions: sql<number>`count(*)`.mapWith(Number) })
     .from(moqSessions)
-    .where(and(isNull(moqSessions.endedAt), gte(moqSessions.lastSeenAt, at.freshSince)))
+    .where(isLive(at))
     .groupBy(moqSessions.node);
   const sessionsOn = new Map(counts.map(row => [row.node, row.sessions]));
   const sessionsOf = (node: string) => sessionsOn.get(node) ?? 0;

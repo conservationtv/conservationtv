@@ -1,7 +1,8 @@
-import { and, desc, eq, gte, isNull } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import type { Transaction } from '../db/client.ts';
 import { grants, irohLeases, moqSessions } from '../db/schema.ts';
 import { useEnvironment } from '../env/env.ts';
+import { isLive } from '../ledger/sessions.ts';
 import { useConsumer } from './consumer.ts';
 import { newId } from '../ids.ts';
 import { signMoqToken } from '../moq/tokens.ts';
@@ -156,8 +157,7 @@ async function heldRelay(tx: Transaction, holder: Holder, at: Moment): Promise<s
     .from(moqSessions)
     .where(
       and(
-        isNull(moqSessions.endedAt),
-        gte(moqSessions.lastSeenAt, at.freshSince),
+        isLive(at),
         eq(moqSessions.namespace, holder.namespace),
         eq(moqSessions.organisation, holder.organisation),
         eq(moqSessions.subject, holder.subject),

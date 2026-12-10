@@ -130,7 +130,7 @@ describe('the session ledger', () => {
       subject: 'relay:relay-1'
     });
     const nodes = await database.database.select().from(relayNodes);
-    expect(nodes).toEqual([expect.objectContaining({ node: 'relay-2', silentSince: null })]);
+    expect(nodes).toEqual([expect.objectContaining({ node: 'relay-2' })]);
   });
 
   it('does not record a refused session', async () => {

@@ -1,6 +1,7 @@
-import { and, eq, gte, isNull } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { RequestSchema, type Grant as MoqGrant, type Refusal as MoqRefusal, type Request } from '@moq/auth';
 import {
+  isLive,
   recordAdmission,
   recordAttachment,
   recordCredentialEnd,
@@ -344,7 +345,7 @@ async function standsBy(db: Database, node: string, lineage: string): Promise<bo
     .selectDistinct({ node: moqSessions.node })
     .from(moqSessions)
     .innerJoin(grants, eq(grants.id, moqSessions.grantId))
-    .where(and(eq(grants.lineage, lineage), isNull(moqSessions.endedAt), gte(moqSessions.lastSeenAt, at.freshSince)));
+    .where(and(eq(grants.lineage, lineage), isLive(at)));
   const nodes = live.map(session => session.node);
   return nodes.length > 0 && nodes.length < HOLDER_NODES && !nodes.includes(node);
 }

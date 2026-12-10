@@ -498,7 +498,7 @@ describe('credentials attached in band', () => {
     expect((await admission({ ...session.request, event: 'revalidate', auth: 'a1' })).status).toBe(200);
   });
 
-  it('closes the credentials of sessions swept as lost', async () => {
+  it('keeps a session that went quiet its own until its relay ends it: back, it revalidates and renews in band', async () => {
     const session = await connected();
     expect((await admission({ ...session.request, event: 'attach', auth: 'a1' })).status).toBe(200);
     const longAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
@@ -507,7 +507,11 @@ describe('credentials attached in band', () => {
       .set({ lastSeenAt: longAgo })
       .where(and(eq(moqSessions.node, 'relay-1'), eq(moqSessions.id, session.id)));
     await worker.scheduled();
-    expect((await sessionRow(session.id))?.endReason).toBe('lost');
-    expect(await credentialRows()).toEqual([expect.objectContaining({ endReason: 'lost', endedAt: expect.any(Date) })]);
+    expect(await sessionRow(session.id)).toMatchObject({ endedAt: null, endReason: null });
+    expect((await admission({ id: session.id, path, query: session.query, event: 'revalidate' })).status).toBe(200);
+    expect((await admission({ ...session.request, event: 'attach', auth: 'a2' })).status).toBe(200);
+    expect(await credentialRows()).toEqual(
+      expect.arrayContaining([expect.objectContaining({ auth: 'a2', endedAt: null })])
+    );
   });
 });

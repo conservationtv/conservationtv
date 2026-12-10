@@ -152,13 +152,16 @@ Every MoQ session the relays admit is a row of `moq_sessions`, keyed by the rela
 at `connect` (with its grant, tenant, subject, path, kind and weight), kept fresh by each revalidation, and closed by
 `end`, which reports the session's reason, duration and bytes (only over QUIC; other transports report none). The
 ended session's bytes and duration are added to its tenant's `usage` for the month. Peer sessions are recorded without
-a tenant: their revalidations are each relay's heartbeat. A refused session is not recorded. The scheduled run (every
-minute) closes sessions that stopped revalidating long ago as `lost` and marks their relays silent.
+a tenant: their revalidations are each relay's heartbeat. A refused session is not recorded. Only the relay's `end`
+ends a session: one that stops revalidating is simply not live (`isLive`: not ended, and revalidated within
+`MOQ_SILENCE_SECONDS`), which every decision works out when it is made, so a session that comes back is live again. A
+relay is silent while it has not called back within that window and has a session it never ended that was still
+revalidating when it last did; it is heard again at its next callback.
 
 A session may outlive the grant it connected with: a client renews in band (moq-lite-07 AUTH), and each credential it
 attaches is a row of `moq_session_credentials` (node, session ID and the relay's `auth` ID), with its own grant,
 revalidations and end. Its revalidations keep the session fresh too. An attachment adds no weight and releases its
-grant's reservation; the session's own `end`, or the sweep, closes whatever is still attached. Each grant belongs to a
+grant's reservation; the session's own `end` closes whatever is still attached. Each grant belongs to a
 chain of renewals, its `lineage` (its own ID for a first grant): revoking any grant revokes its whole chain, and a
 reservation whose chain already has a session running does not count against its relay.
 
@@ -376,9 +379,9 @@ through the admin API, and the admin service token (`gatekeeperAdminServiceToken
 `STACK_OUTPUT_JSON`. CI releases it on pushes to `main`, as described in the
 [controlplane README](../infrastructure/README.md#release-gatekeeper), which also covers key rotation.
 
-A cron trigger (every minute) closes sessions that stopped revalidating as lost, marks their relays silent, samples
-each relay's traffic, and purges
-leases that expired over a day ago. Grant audit records, sessions and usage are kept.
+A cron trigger (every minute) samples each relay's traffic, machine and links, keeps the Iroh relays' name on one that
+answers, and purges leases that expired over a day ago. It writes observations and collects garbage only: no decision
+waits on it to write a conclusion. Grant audit records, sessions and usage are kept.
 
 ## Develop
 

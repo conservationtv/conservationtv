@@ -1,10 +1,18 @@
-import { and, eq, exists, isNotNull, isNull, lt, sql } from 'drizzle-orm';
+import { and, eq, exists, gte, isNotNull, isNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Database, Queryable } from '../db/client.ts';
 import { grants, moqSessionCredentials, moqSessions, relayNodes, usage } from '../db/schema.ts';
 import { useEnvironment } from '../env/env.ts';
+import type { Moment } from '../placement/load.ts';
 import type { SessionKind } from '../placement/weights.ts';
 import { periodOf, type Tenant } from '../tenants/tenant.ts';
+
+/**
+ * A session still running as the ledger has it: its relay has not reported its end, and it revalidated within the
+ * silence window. Every decision reads a session's liveness through this, at the moment it is made; nothing but the
+ * relay's own `end` ever writes a session over, so a session that goes quiet and comes back is simply live again.
+ */
+export const isLive = (at: Moment) => and(isNull(moqSessions.endedAt), gte(moqSessions.lastSeenAt, at.freshSince));
 
 /** A session as a relay reported it: its node and its own ID, the path it dialed and how it arrived. */
 export interface ReportedSession {
@@ -31,12 +39,12 @@ export interface EndedSession {
   bytesReceived: number;
 }
 
-/** The relay has called back: it is alive, so it is no longer silent. */
+/** The relay has called back: it is alive, so it is no longer silent (`silentNodes`). */
 async function touchNode(db: Database, node: string, at: Date): Promise<void> {
   await db
     .insert(relayNodes)
     .values({ node, firstSeenAt: at, lastSeenAt: at })
-    .onConflictDoUpdate({ target: relayNodes.node, set: { lastSeenAt: at, silentSince: null } });
+    .onConflictDoUpdate({ target: relayNodes.node, set: { lastSeenAt: at } });
 }
 
 /**
@@ -159,7 +167,7 @@ export async function recordCredentialEnd(session: ReportedSession, auth: string
     );
 }
 
-/** Close the credentials still attached to sessions that have ended, with the session's own reason. */
+/** Close the credentials still attached to sessions their relays reported ended, with the session's own reason. */
 async function closeOrphanedCredentials(db: Queryable, at: Date): Promise<void> {
   const ended = db
     .select({ one: sql`1` })
@@ -225,36 +233,5 @@ export async function recordEnd(session: ReportedSession, ended: EndedSession): 
           sessions: sql`${usage.sessions} + 1`
         }
       });
-  });
-}
-
-/** How long after a session stops revalidating it is closed as `lost`, if its relay never reports its end. */
-const LOST_AFTER_SILENCES = 4;
-
-/**
- * Close sessions that stopped revalidating long ago as `lost`, with the credentials still attached to them and without
- * usage (their relay never said what they moved), and mark their relays silent if nothing else has been heard from them since. Run by the scheduled handler.
- */
-export async function sweepLostSessions(): Promise<number> {
-  const environment = useEnvironment();
-  const db = await environment.database();
-  const now = environment.clock();
-  const cutoff = new Date(now - environment.variables.MOQ_SILENCE_SECONDS * 1000 * LOST_AFTER_SILENCES);
-  const silence = new Date(now - environment.variables.MOQ_SILENCE_SECONDS * 1000);
-  return db.transaction(async tx => {
-    const lost = await tx
-      .update(moqSessions)
-      .set({ endedAt: new Date(now), endReason: 'lost' })
-      .where(and(isNull(moqSessions.endedAt), lt(moqSessions.lastSeenAt, cutoff)))
-      .returning({ node: moqSessions.node });
-    if (lost.length > 0) await closeOrphanedCredentials(tx, new Date(now));
-    const nodes = [...new Set(lost.map(session => session.node))];
-    for (const node of nodes) {
-      await tx
-        .update(relayNodes)
-        .set({ silentSince: sql`coalesce(${relayNodes.silentSince}, ${relayNodes.lastSeenAt})` })
-        .where(and(eq(relayNodes.node, node), lt(relayNodes.lastSeenAt, silence)));
-    }
-    return lost.length;
   });
 }

@@ -123,7 +123,7 @@ export const moqSessions = pgTable(
     connectedAt: instant('connected_at').notNull(),
     lastSeenAt: instant('last_seen_at').notNull(),
     endedAt: instant('ended_at'),
-    /** The relay's reason, or `lost` when it stopped revalidating and never reported an end. */
+    /** The relay's reason. Only the relay ends a session: one that stops revalidating is not live (`isLive`), not ended. */
     endReason: text('end_reason'),
     durationSeconds: doublePrecision('duration_seconds'),
     bytesSent: bigint('bytes_sent', { mode: 'number' }),
@@ -179,14 +179,13 @@ export const irohActiveRelay = pgTable('iroh_active_relay', {
 });
 
 /**
- * Each relay node gatekeeper has heard from. `silent_since` is set when its sessions stop revalidating, which keeps
- * it out of placement, and cleared by its next callback.
+ * Each relay node gatekeeper has heard from, and when it last called back: whether it has gone silent is read from
+ * that and its sessions (`silentNodes`).
  */
 export const relayNodes = pgTable('relay_nodes', {
   node: text('node').primaryKey(),
   firstSeenAt: instant('first_seen_at').notNull(),
   lastSeenAt: instant('last_seen_at').notNull(),
-  silentSince: instant('silent_since'),
   /**
    * Since when an administrator has been emptying the relay (`admin.relays.drain`): placement passes over it, and every
    * link to or from it is quoted at a high cost, so routes through it lose to any other.
