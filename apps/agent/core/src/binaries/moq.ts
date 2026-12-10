@@ -25,34 +25,29 @@ function release(target: string, extension: 'tar.gz' | 'zip') {
   return { url: `https://github.com/conservationtv/moq/releases/download/v${VERSION}/moq-${target}.${extension}` };
 }
 
-/**
- * The moq CLI the agent runs. The checksums are the release's `SHA256SUMS`.
- *
- * TODO(moq-022-fork): these four are still v0.14.20-ctv.2's. Paste v0.22.2-ctv.1's once the fork is rebased onto
- * upstream's libmoq-v0.22.2 and released; until then every download fails its checksum, by design.
- */
+/** The moq CLI the agent runs. The checksums are the release's `SHA256SUMS`. */
 export const MOQ_MANIFEST: MoqManifest = {
   name: 'moq',
   version: VERSION,
   artifacts: {
     'darwin-arm64': {
       ...release('aarch64-apple-darwin', 'tar.gz'),
-      checksum: 'sha256:0396270bfa4b4f9958141a8fd6229bc5d70b4d8429ec5f7d96e040decbcce5c6',
+      checksum: 'sha256:8e641ccbfef941f417ba0aaa6c0a500618ff708c1f9064a9b6d9b543023b2e8c',
       format: 'tar'
     },
     'linux-x64': {
       ...release('x86_64-unknown-linux-gnu', 'tar.gz'),
-      checksum: 'sha256:8fa8b57805057087b30f09fb658d072b3e9a021a689638017518b19407bf2ab0',
+      checksum: 'sha256:7f824a7e9ec030d640993515f6fd8bb83c51b03ed82cf3236983b0e06d3c06a9',
       format: 'tar'
     },
     'linux-arm64': {
       ...release('aarch64-unknown-linux-gnu', 'tar.gz'),
-      checksum: 'sha256:d0cb826baad36749e6ece60250017c1eb5e733466c6fe75f7531db0482ea7973',
+      checksum: 'sha256:9182d070e85f2f0453d6a0e9c52af9ec277c9000046ff6d3097d1733c39f68a1',
       format: 'tar'
     },
     'win32-x64': {
       ...release('x86_64-pc-windows-msvc', 'zip'),
-      checksum: 'sha256:0ad081db129f707a221c942450a3ca0746cc1396cf12c724d70b2fe951fce2b7',
+      checksum: 'sha256:017391aee7a7f859e0d82cffbd13eae208ebb9873d7acb4e893b6ce0e09dc996',
       format: 'zip'
     }
   }
