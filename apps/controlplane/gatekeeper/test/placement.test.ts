@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { moqSessions, relayMachines, relayNodes, relayTraffic } from '../src/db/schema.ts';
+import { grants, moqSessions, relayLinks, relayMachines, relayNodes, relayTraffic } from '../src/db/schema.ts';
 import { connectTestDatabase, startWorker } from './support/harness.ts';
 import {
   exchanged,
@@ -53,6 +53,9 @@ async function nodeFor(path: string, options: GrantOptions = {}) {
   expect(status).toBe(200);
   return body.credentials!.moq!.node;
 }
+
+/** A publisher's grant near `location`. */
+const moqGrantAt = (path: string, location: Location) => moqGrant(path, { publish: true, location });
 
 /** A publisher placed near `location`, connected to the relay it was placed on. */
 async function publish(path: string, location: Location, node?: string): Promise<Session> {
@@ -159,6 +162,80 @@ describe('placement', () => {
     expect((await stateOf('ldn')).load_kbps).toBe(4000);
     expect(await relays.end(session)).toBe(204);
     expect((await stateOf('ldn')).load_kbps).toBe(0);
+  });
+
+  describe('renewals', () => {
+    /** A publisher near London whose session is on Amsterdam, away from where a fresh placement would put it. */
+    const heldOnAmsterdam = () => publish('org-a/camera', LONDON, 'ams');
+    const reservedUntil = async (grantId: string) =>
+      (await database.database.select().from(grants).where(eq(grants.id, grantId)))[0]?.moqReservedUntil;
+
+    it("stays on the relay the holder's live session at the root is on, reserving nothing", async () => {
+      await heldOnAmsterdam();
+      const load = (await stateOf('ams')).load_kbps;
+      const { body } = await place('org-a/camera', { publish: true, location: LONDON });
+      expect(body.credentials!.moq!.node).toBe('ams');
+      expect(body.credentials!.moq!.fallbacks?.map(fallback => fallback.node)).toEqual(['ldn', 'nyc']);
+      expect(await reservedUntil(body.grant_id!)).toBeNull();
+      expect((await stateOf('ams')).load_kbps).toBe(load);
+    });
+
+    it('stays even when the relay is over its soft budget, since the session is already counted there', async () => {
+      await heldOnAmsterdam();
+      await publish('org-a/two', AMSTERDAM, 'ams');
+      expect((await stateOf('ams')).load_kbps).toBe(8000);
+      expect(await nodeFor('org-a/camera', { publish: true, location: LONDON })).toBe('ams');
+    });
+
+    it('places afresh for another subject', async () => {
+      await heldOnAmsterdam();
+      const other = { ...moqGrantAt('org-a/camera', LONDON), subject: 'app:someone-else' };
+      expect((await exchanged(await worker.exchange(other))).body.credentials!.moq!.node).toBe('ldn');
+    });
+
+    it('places afresh at another root, or as another kind at the same root', async () => {
+      await heldOnAmsterdam();
+      expect(await nodeFor('org-a/elsewhere', { publish: true, location: LONDON })).toBe('ldn');
+      expect(await nodeFor('org-a/camera', { kind: 'monitor', location: LONDON })).toBe('ldn');
+    });
+
+    it('places afresh, and reserves, once the session has ended', async () => {
+      const session = await heldOnAmsterdam();
+      expect(await relays.end(session)).toBe(204);
+      const { body } = await place('org-a/camera', { publish: true, location: LONDON });
+      expect(body.credentials!.moq!.node).toBe('ldn');
+      expect(await reservedUntil(body.grant_id!)).not.toBeNull();
+    });
+
+    it('places afresh once the relay is being drained', async () => {
+      await heldOnAmsterdam();
+      await database.database.update(relayNodes).set({ drainingSince: new Date() }).where(eq(relayNodes.node, 'ams'));
+      expect(await nodeFor('org-a/camera', { publish: true, location: LONDON })).toBe('ldn');
+    });
+
+    it('places afresh once the relay is silent', async () => {
+      await heldOnAmsterdam();
+      await database.database.update(relayNodes).set({ unreadSince: new Date() }).where(eq(relayNodes.node, 'ams'));
+      expect(await nodeFor('org-a/camera', { publish: true, location: LONDON })).toBe('ldn');
+    });
+
+    it('places afresh once the session stops revalidating', async () => {
+      await heldOnAmsterdam();
+      await new Promise(resolve => setTimeout(resolve, 2_500));
+      expect(await nodeFor('org-a/camera', { publish: true, location: LONDON })).toBe('ldn');
+    });
+
+    it('places afresh once the relay is cut off from the mesh', async () => {
+      await heldOnAmsterdam();
+      const observedAt = new Date();
+      const link = { token: 't', tokenExpiresAt: observedAt, connected: false, observedAt };
+      await database.database.insert(relayLinks).values([
+        { dialer: 'ams', peer: 'nyc', ...link },
+        { dialer: 'ldn', peer: 'ams', ...link },
+        { dialer: 'ldn', peer: 'nyc', ...link, connected: true }
+      ]);
+      expect(await nodeFor('org-a/camera', { publish: true, location: LONDON })).toBe('ldn');
+    });
   });
 
   it('weighs a path by what the relays measured of its broadcasts', async () => {

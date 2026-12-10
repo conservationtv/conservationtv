@@ -25,6 +25,11 @@ export interface PlacementRequest {
   kind: SessionKind;
   weightKbps: number;
   location?: Location;
+  /**
+   * The node a live session of the same holder at this root is on, if any (`heldRelay`): a renewal stays on it while it
+   * is configured, answering, joined to the mesh and not being drained, so it joins that session in band.
+   */
+  held?: string;
 }
 
 /** A relay as placement sees it: its budgets and its expected load, in kbit/s. */
@@ -64,6 +69,8 @@ export function limitedBy(standing: RelayStanding, limit: 'soft' | 'hard', weigh
 export interface Placement {
   relay: MoqRelay;
   fallbacks: MoqRelay[];
+  /** Whether it stays on the relay its holder's live session is on: a renewal, which reserves nothing. */
+  held: boolean;
 }
 
 const EARTH_RADIUS_KM = 6371;
@@ -114,6 +121,8 @@ const down = (standing: RelayStanding) => standing.silent || standing.isolated;
 /**
  * Choose the relay for a credential:
  *
+ * 0. A renewal stays on the relay its holder's live session at the root is on (`request.held`), whatever its load (the
+ *    session is already counted there), unless that relay is no longer configured, is down or is being drained.
  * 1. Relays being drained are passed over (unless every relay is). So are silent relays, and relays cut off from the
  *    rest of the mesh, whose broadcasts reach no other relay (unless every other relay is one of those: then gatekeeper
  *    cannot tell, and places anyway).
@@ -145,7 +154,11 @@ export function chooseRelay(standings: RelayStanding[], request: PlacementReques
   const within = (standing: RelayStanding, limit: 'soft' | 'hard') =>
     limitedBy(standing, limit, request.weightKbps) === undefined;
   const ordered = pool.toSorted(nearest);
+  const held = standings.find(
+    standing => standing.relay.node === request.held && standing.drainingSince === null && !down(standing)
+  );
   const chosen =
+    held ??
     (request.kind === 'viewer'
       ? ordered.find(standing => publishers.has(standing.relay.node) && within(standing, 'soft'))
       : undefined) ??
@@ -162,7 +175,7 @@ export function chooseRelay(standings: RelayStanding[], request: PlacementReques
   const fallbacks = rest.toSorted(
     (a, b) => drained(a) - drained(b) || Number(down(a)) - Number(down(b)) || nearest(a, b)
   );
-  return { relay: chosen.relay, fallbacks: fallbacks.map(standing => standing.relay) };
+  return { relay: chosen.relay, fallbacks: fallbacks.map(standing => standing.relay), held: chosen === held };
 }
 
 /** Serialises placements, so two exchanges never both take the last of a relay's headroom. */

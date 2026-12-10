@@ -1,5 +1,6 @@
+import { and, desc, eq, gte, isNull } from 'drizzle-orm';
 import type { Transaction } from '../db/client.ts';
-import { grants, irohLeases } from '../db/schema.ts';
+import { grants, irohLeases, moqSessions } from '../db/schema.ts';
 import { useEnvironment } from '../env/env.ts';
 import { useConsumer } from './consumer.ts';
 import { newId } from '../ids.ts';
@@ -13,7 +14,7 @@ import {
 } from './grant.ts';
 import type { MoqRelay } from '../env/config.ts';
 import { GatekeeperError } from '../errors.ts';
-import { moment } from '../placement/load.ts';
+import { moment, type Moment } from '../placement/load.ts';
 import { measuredKbps } from '../placement/measured.ts';
 import { placeCredential } from '../placement/place.ts';
 import { kindOf, type SessionKind, weightOf } from '../placement/weights.ts';
@@ -131,6 +132,42 @@ interface PlacedMoq {
   relay: MoqRelay;
   /** The other relays, in the order to try them if `relay` cannot be reached. */
   fallbacks: MoqRelay[];
+  /** Whether it renews a live session where that session is: nothing is reserved for it. */
+  held: boolean;
+}
+
+/** Whose live session a credential may renew: its subject, at its root beneath its tenant, of its kind. */
+interface Holder {
+  namespace: string;
+  organisation: string;
+  subject: string;
+  root: string;
+  kind: SessionKind;
+}
+
+/**
+ * The relay a live session of this holder is on, if any: the newest still open and revalidating. A renewal stays
+ * there, unreserved, so its holder presents it in band on the session it already has. The kind keeps a subject's
+ * publisher and its viewers of the same root apart.
+ */
+async function heldRelay(tx: Transaction, holder: Holder, at: Moment): Promise<string | undefined> {
+  const [session] = await tx
+    .select({ node: moqSessions.node })
+    .from(moqSessions)
+    .where(
+      and(
+        isNull(moqSessions.endedAt),
+        gte(moqSessions.lastSeenAt, at.freshSince),
+        eq(moqSessions.namespace, holder.namespace),
+        eq(moqSessions.organisation, holder.organisation),
+        eq(moqSessions.subject, holder.subject),
+        eq(moqSessions.path, `/${holder.root}`),
+        eq(moqSessions.kind, holder.kind)
+      )
+    )
+    .orderBy(desc(moqSessions.connectedAt))
+    .limit(1);
+  return session?.node;
 }
 
 /**
@@ -151,11 +188,23 @@ async function placeMoq(tx: Transaction, grant: Grant, options: IssueOptions): P
     if (breach !== undefined) throw new GatekeeperError('quota_exceeded', { cause: `Over its ${breach} quota` });
   }
   const tenantPrefix = tenant && `${tenant.namespace}/${tenant.organisation}/`;
-  const placement = await placeCredential(tx, { root, tenantPrefix, kind, weightKbps, location: grant.location });
+  const held =
+    tenant === undefined ? undefined : await heldRelay(tx, { ...tenant, subject: grant.subject, root, kind }, moment());
+  const placement = await placeCredential(tx, {
+    root,
+    tenantPrefix,
+    kind,
+    weightKbps,
+    location: grant.location,
+    held
+  });
   return { request, root, tenant, kind, weightKbps, ...placement };
 }
 
-/** What the grant audit record keeps of a placed MoQ capability, reserving its weight on its relay until then. */
+/**
+ * What the grant audit record keeps of a placed MoQ capability, reserving its weight on its relay until then, unless it
+ * renews a session already counted there.
+ */
 function moqColumns(moq: PlacedMoq, reservedUntil: Date) {
   return {
     organisation: moq.tenant?.organisation,
@@ -165,7 +214,7 @@ function moqColumns(moq: PlacedMoq, reservedUntil: Date) {
     moqKind: moq.kind,
     moqWeightKbps: moq.weightKbps,
     moqNode: moq.relay.node,
-    moqReservedUntil: reservedUntil
+    moqReservedUntil: moq.held ? null : reservedUntil
   };
 }
 
@@ -188,7 +237,7 @@ export async function issueCredentials(grant: Grant, options: IssueOptions): Pro
     // The audit record first, as the lease references it; each requested capability then adds its own credential.
     await tx.insert(grants).values({
       id: issuance.grantId,
-      // A first grant: renewals that continue a chain come with in-band renewal.
+      // Its own chain until it is attached in band to a session of another, whose chain it then joins.
       lineage: issuance.grantId,
       namespace: consumer.namespace,
       subject: grant.subject,

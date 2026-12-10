@@ -220,6 +220,24 @@ describe('grants', () => {
     expect(await relays.revalidate(unrelated.session)).toBe(200);
   });
 
+  it.each([
+    ['its first grant', 'first'],
+    ['the renewal attached to it', 'renewal']
+  ] as const)('revokes a renewal attached in band with the session it joined, from %s', async (_name, which) => {
+    const first = await liveSession('org-a/camera');
+    const { body } = await exchanged(
+      await worker.exchange({ ...moqGrant('org-a/camera', { publish: true }), subject: 'app:test' })
+    );
+    const renewal = { grantId: body.grant_id, token: body.credentials!.moq!.token };
+    expect(await relays.attach(first.session, renewal.token, 'a1')).toBe(200);
+    const unrelated = await liveSession('org-a/other');
+    const target = which === 'first' ? first.grantId : renewal.grantId;
+    expect(await admin(`/grants/${target}/revoke`, { method: 'POST' })).toEqual({ status: 200, body: { revoked: 2 } });
+    expect(await relays.revalidate(first.session)).toBe(403);
+    expect(await relays.attach(first.session, renewal.token, 'a1', 'revalidate')).toBe(403);
+    expect(await relays.revalidate(unrelated.session)).toBe(200);
+  });
+
   it('revokes every grant of a subject or an organisation in a namespace', async () => {
     await liveSession('org-a/one', 'app:alice');
     await liveSession('org-a/two', 'app:alice');

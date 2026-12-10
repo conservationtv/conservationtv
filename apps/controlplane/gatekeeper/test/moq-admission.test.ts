@@ -375,6 +375,27 @@ describe('credentials attached in band', () => {
     expect(renewal?.moqReservedUntil).toBeNull();
   });
 
+  it("joins the attached grant to the session's chain, with every grant already on the attached one's", async () => {
+    const session = await connected();
+    // A grant earlier attached elsewhere continued the renewal's own chain; it moves with it.
+    const earlier = await exchange();
+    await database.database
+      .update(grants)
+      .set({ lineage: session.renewal.grant_id })
+      .where(eq(grants.id, earlier.grant_id));
+    expect((await admission({ ...session.request, event: 'attach', auth: 'a1' })).status).toBe(200);
+    const lineages = await database.database.select({ id: grants.id, lineage: grants.lineage }).from(grants);
+    expect(new Map(lineages.map(row => [row.id, row.lineage]))).toEqual(
+      new Map([
+        [session.first.grant_id, session.first.grant_id],
+        [session.renewal.grant_id, session.first.grant_id],
+        [earlier.grant_id, session.first.grant_id]
+      ])
+    );
+    // A second attach of the same chain changes nothing.
+    expect((await admission({ ...session.request, event: 'attach', auth: 'a1' })).status).toBe(200);
+  });
+
   it('revalidates and ends an attached credential apart from its session', async () => {
     const session = await connected();
     expect((await admission({ ...session.request, event: 'attach', auth: 'a1' })).status).toBe(200);

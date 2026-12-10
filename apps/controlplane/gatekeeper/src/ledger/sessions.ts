@@ -1,4 +1,5 @@
 import { and, eq, exists, isNotNull, isNull, lt, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type { Database, Queryable } from '../db/client.ts';
 import { grants, moqSessionCredentials, moqSessions, relayNodes, usage } from '../db/schema.ts';
 import { useEnvironment } from '../env/env.ts';
@@ -86,24 +87,44 @@ async function touchSession(db: Queryable, session: ReportedSession, at: Date): 
 }
 
 /**
+ * Join the attached grant's chain (lineage) to the chain of the session it renews, so revoking any link revokes all of
+ * them. Every grant on the attached grant's chain moves with it: a credential presented on two sessions joins both.
+ */
+async function joinLineage(db: Queryable, session: ReportedSession, grantId: string): Promise<void> {
+  const sessionGrants = alias(grants, 'session_grants');
+  const [chains] = await db
+    .select({ session: sessionGrants.lineage, attached: grants.lineage })
+    .from(moqSessions)
+    .innerJoin(sessionGrants, eq(sessionGrants.id, moqSessions.grantId))
+    .innerJoin(grants, eq(grants.id, grantId))
+    .where(and(eq(moqSessions.node, session.node), eq(moqSessions.id, session.id)))
+    .limit(1);
+  if (chains === undefined || chains.session === chains.attached) return;
+  await db.update(grants).set({ lineage: chains.session }).where(eq(grants.lineage, chains.attached));
+}
+
+/**
  * Record a credential attached to a running session in band, on its `attach` or on a revalidation of one the ledger
- * has not seen. It adds no weight (the session already carries its own), and its grant's reservation is released
- * here as a connect releases its own: the session it joins is already counted.
+ * has not seen. It adds no weight (the session already carries its own), its grant's reservation is released here as a
+ * connect releases its own (the session it joins is already counted), and its grant joins the session's chain.
  */
 export async function recordAttachment(session: ReportedSession, auth: string, grantId: string): Promise<void> {
   const environment = useEnvironment();
   const db = await environment.database();
   const now = new Date(environment.clock());
   await touchNode(db, session.node, now);
-  await db
-    .insert(moqSessionCredentials)
-    .values({ node: session.node, sessionId: session.id, auth, grantId, attachedAt: now, lastSeenAt: now })
-    .onConflictDoUpdate({
-      target: [moqSessionCredentials.node, moqSessionCredentials.sessionId, moqSessionCredentials.auth],
-      set: { lastSeenAt: now }
-    });
-  await db.update(grants).set({ moqReservedUntil: null }).where(eq(grants.id, grantId));
-  await touchSession(db, session, now);
+  await db.transaction(async tx => {
+    await tx
+      .insert(moqSessionCredentials)
+      .values({ node: session.node, sessionId: session.id, auth, grantId, attachedAt: now, lastSeenAt: now })
+      .onConflictDoUpdate({
+        target: [moqSessionCredentials.node, moqSessionCredentials.sessionId, moqSessionCredentials.auth],
+        set: { lastSeenAt: now }
+      });
+    await tx.update(grants).set({ moqReservedUntil: null }).where(eq(grants.id, grantId));
+    await joinLineage(tx, session, grantId);
+    await touchSession(tx, session, now);
+  });
 }
 
 /**
