@@ -176,6 +176,21 @@ catalogs:
     '@cloudflare/vite-plugin':
       specifier: 2.0.0-rc.1
       version: 2.0.0-rc.1
+    '@moq/json':
+      specifier: 0.22.0
+      version: 0.22.0
+    '@moq/net':
+      specifier: 0.22.0
+      version: 0.22.0
+    '@moq/publish':
+      specifier: 0.22.0
+      version: 0.22.0
+    '@moq/watch':
+      specifier: 0.22.0
+      version: 0.22.0
+    '@moq/web-transport':
+      specifier: 0.1.6
+      version: 0.1.6
     '@number0/iroh':
       specifier: npm:@strangecyan/iroh@1.1.0-relayed.1
       version: 1.1.0-relayed.1
@@ -306,6 +321,9 @@ importers:
       '@conservationtv/mediamtx':
         specifier: workspace:*
         version: link:../../../packages/mediamtx
+      '@conservationtv/moq-generation':
+        specifier: workspace:*
+        version: link:../../../packages/moq-generation
       '@conservationtv/protocols':
         specifier: workspace:*
         version: link:../../../packages/protocols
@@ -333,11 +351,14 @@ importers:
       '@logtape/logtape':
         specifier: 2.4.2
         version: 2.4.2
+      '@moq/json':
+        specifier: 'catalog:'
+        version: 0.22.0
       '@moq/net':
-        specifier: 0.4.4
-        version: 0.4.4(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.2))(react@19.3.0)(solid-js@1.9.17)(zod@4.6.2)
+        specifier: 'catalog:'
+        version: 0.22.0
       '@moq/web-transport':
-        specifier: 0.1.6
+        specifier: 'catalog:'
         version: 0.1.6
       '@number0/iroh':
         specifier: 'catalog:'
@@ -784,6 +805,9 @@ importers:
       '@conservationtv/gatekeeper':
         specifier: workspace:*
         version: link:../gatekeeper
+      '@conservationtv/moq-generation':
+        specifier: workspace:*
+        version: link:../../../packages/moq-generation
       '@hono/node-server':
         specifier: 2.1.4
         version: 2.1.4(hono@4.13.8)
@@ -1117,11 +1141,11 @@ importers:
         specifier: workspace:*
         version: link:../../../packages/ui
       '@moq/publish':
-        specifier: 0.5.4
-        version: 0.5.4(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.2))(react@19.3.0)(solid-js@1.9.17)(zod@4.6.2)
+        specifier: 'catalog:'
+        version: 0.22.0
       '@moq/watch':
-        specifier: 0.6.6
-        version: 0.6.6(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.2))(react@19.3.0)(solid-js@1.9.17)(zod@4.6.2)
+        specifier: 'catalog:'
+        version: 0.22.0
       '@phosphor-icons/react':
         specifier: ^2.1.10
         version: 2.1.10(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -1236,8 +1260,8 @@ importers:
         version: 1.66.4
     devDependencies:
       '@moq/publish':
-        specifier: 0.5.4
-        version: 0.5.4(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.2))(react@19.3.0)(solid-js@1.9.17)(zod@4.6.2)
+        specifier: 'catalog:'
+        version: 0.22.0
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -1394,6 +1418,9 @@ importers:
 
   packages/fleet:
     dependencies:
+      '@conservationtv/moq-generation':
+        specifier: workspace:*
+        version: link:../moq-generation
       '@pulumi/command':
         specifier: 'catalog:'
         version: 1.2.1(supports-color@10.2.2)
@@ -1456,6 +1483,12 @@ importers:
       tsx:
         specifier: 4.23.15
         version: 4.23.15
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+
+  packages/moq-generation:
+    devDependencies:
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -2825,9 +2858,6 @@ packages:
   '@libav.js/types@6.10.9':
     resolution: {integrity: sha512-AdngxD/VO8OI6/w7wlJC77kuFcsSvCUuo2RuC6gGeSW2DEvbzgBo2JtFLV6UWZp/tRNZhKm6jS0Tv8gwCKBHLg==}
 
-  '@libav.js/variant-opus-af@6.10.9':
-    resolution: {integrity: sha512-yULJUCQIHDtwDPbT38t9pP/7EGgqwynVcOau46hZjtCe8TWMp67DTi2X0Emr2M4Ci3nzxNPf25IzO+IXSmHDBg==}
-
   '@logdna/tail-file@2.2.0':
     resolution: {integrity: sha512-XGSsWDweP80Fks16lwkAUIr54ICyBs6PsI4mpfTLQaWgEJRtY9xEV+PeyDpJ+sJEGZxqINlpmAwe/6tS1pP8Ng==}
     engines: {node: '>=10.3.0'}
@@ -2861,64 +2891,35 @@ packages:
     resolution: {integrity: sha512-/KEo3ZJ50HlagHp0lz2vPgfBZFtXHu6zTBXT9XqPc+4O9i4+IbBVWKq/a9yAfv/ifp0u3+mRo8SUk5kMKzhN8A==}
     engines: {node: '>=20'}
 
-  '@moq/flate@0.1.4':
-    resolution: {integrity: sha512-o+rQuNeHpNC81oLX38DV4HwmZOTJqjvkluNh3Z/qOJ+kpqDAB8rOS9ge1qSk6q399XC9gwBzbWE0RIyWUfWwpQ==}
+  '@moq/clock@0.22.0':
+    resolution: {integrity: sha512-LqkPhA6HKrSkETyvnYI+4SBlzeFTvSvOrQwLJzU7NuEuJCGcD2K2uUfNmPOWj2e1tQd9zwIqzUpN3kfV0+TK/Q==}
 
-  '@moq/hang@0.5.4':
-    resolution: {integrity: sha512-oHRqFBF1P5O1TVpFmxqWRM6Nkltnu8jzvybk/nIBSyMbUYeFWbbiWaWNDxXu3jeXX7ohm01oh5kkrwT/+bQ1uw==}
+  '@moq/hang@0.22.0':
+    resolution: {integrity: sha512-MB0xL6At+09QXeXZRn7eA7E0m/oYTZ36+3HTDkHRTAANeyR5RZO5phwA9fedUCkK/1IBWycJQJ7eyLWmLjXkjQ==}
 
-  '@moq/json@0.4.3':
-    resolution: {integrity: sha512-HTfLRnuvA5sWvLzXjsfAfrdAUJiLG8FyiWUGmWR598kPq+S2SNJ3gK1uoUWeb/+z/fgEY/kdrg1BHv+TmAz/3g==}
-    peerDependencies:
-      '@zod/mini': ^4.5.0
-      zod: ^4.5.0
+  '@moq/json@0.22.0':
+    resolution: {integrity: sha512-8Ro/E4F1dRtqjRh8fMz4N4iSUTJRVnHayZrkPnQZhKvb7BaOiPxrfRzV6mvHh1v/SwIvBVAWewPWm+14htOrjQ==}
 
-  '@moq/loc@0.2.4':
-    resolution: {integrity: sha512-cwe0y+j7mfIuC+DOrfdLB1k5YU2+/xIfhnTv8VEiKLM5ZyfOZHblK3UwnrKqChcKkGFt3FkedRWFLMDIt9GCuA==}
+  '@moq/libav@0.22.0':
+    resolution: {integrity: sha512-PzRrsN/zcvUu9JqDV+nyrFzpf+DdtzAUmKFWqs/DUObRQj39RTN+5rHaP4Zu488Dv1ymGqsSdfv7lxDNt63Bnw==}
 
-  '@moq/msf@0.3.1':
-    resolution: {integrity: sha512-ZM9aZEtK/3dudeM2t5N9lujIpqEeDDOi6uHQp63mYOsBLlEUFEKff6y6WLicJJxGT9BM3h0mxh1Sv9YBT6jceQ==}
+  '@moq/msf@0.22.0':
+    resolution: {integrity: sha512-LVS/HqO8QfV4KF/KtdnupWM0E21KphTw5DudpxGF4nZ2cWBLForLz0bhmZmMykUVYfZheJN+OPG5cKQMr5ZdxA==}
 
-  '@moq/net@0.4.4':
-    resolution: {integrity: sha512-SIcEGca+rKatbW56U6h7aZVFIQBnT0+LPUrmk76XCiPInO+H0m6FWbPaWxzuK5+rQALxQy/mHAEiaJPSm0LO6w==}
-    peerDependencies:
-      '@zod/mini': ^4.5.0
-      zod: ^4.5.0
+  '@moq/net@0.22.0':
+    resolution: {integrity: sha512-iHUYNYSPyzfkDC7y2SQjQWLfofReDwYkO49ellgRNXBVezPgB1Cczd6B0fquSC0UGO18Oh2LO++9kNyksW6cjg==}
 
-  '@moq/net@0.4.7':
-    resolution: {integrity: sha512-klFav+4XZjR1GsgRJr6jNt1BuBNGc01+AivI8a1f/pBeKNcqL7t9k9xn5RP78Bprnf4H7BUgTi14vvexPCuTNA==}
-    peerDependencies:
-      '@zod/mini': ^4.5.0
-      zod: ^4.5.0
+  '@moq/publish@0.22.0':
+    resolution: {integrity: sha512-mRkxZREWbwku8zuoi73xknktfhXcAj413wwalqyQjSxO5wDzk8C6cXlLmqQ9KS4aN+vus0WfYxFnqaMwCqlvAA==}
 
-  '@moq/pattern@0.2.1':
-    resolution: {integrity: sha512-NXlegs0abkYoIUkcxyJjnUHC1CGw8VkooAbuNKLK5AF0hCAyUWw1QNliHaLBty4K76qfrrvJK6cf7j31Z0KF0A==}
+  '@moq/qmux@0.4.0':
+    resolution: {integrity: sha512-MIV4zIJcy9ar6CNy9vHrFbbJtawg3uutDa4TF3hjhKawJW4weA0WoCzFQtuKBQ0KAakpxnvYyQBb/QiL0vvQMA==}
 
-  '@moq/publish@0.5.4':
-    resolution: {integrity: sha512-uOMShdgkpXZ4WNjD8IDPlbrXl6UB69IeT3OrcDzX45nAJxuzNKJsOMwh7XPxa2/2Kr6fmV71XxUGb1ap74GHjg==}
+  '@moq/signals@0.22.0':
+    resolution: {integrity: sha512-kpVpXy0PBfQhe6wqsiOTHO/xkjKy/+NmvabAIQpHUuZDeQLtR1fhxUPxDrI1rXruAEN5mJxG6Vugj2dizemxyQ==}
 
-  '@moq/qmux@0.3.3':
-    resolution: {integrity: sha512-Ez1GCVwpyNGB0eWvhKIXOjXrfRlMdmO0lpJ7gqInZFzsOsYTyML0WRgh24Itczp9Kev0CXsUA/K+XrGs1dRKUA==}
-
-  '@moq/signals@0.2.6':
-    resolution: {integrity: sha512-8L5y9cJSOVYGrHCZ20kcZsrmoxVXzl2dBQhsRj8H4zbbul70SmZcdeLG+O3JBP5W3tjo8EmLR+DOmh1/p7QQYw==}
-    peerDependencies:
-      '@types/react': ^19.2.17
-      react: ^19.3.0
-      solid-js: ^1.9.15
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      react:
-        optional: true
-      solid-js:
-        optional: true
-
-  '@moq/watch@0.6.6':
-    resolution: {integrity: sha512-wtUoblpIS/UTgrW/IeQ6dlsZJDVo5nAbzU8oJWDU4K6JSiKyD1b08p19LPloeRJ/UPpA17r1PM4l35IOuoMXdg==}
-
-  '@moq/web-socket-stream@0.1.1':
-    resolution: {integrity: sha512-VKi/GE/CLqmbEZlgNbBLbAFk2pQTxT+KUD2DjCSoxqZxbS3KBe5BBZ0m3fila4fEGyll2JT5MmgEyVr4zkZEVA==}
+  '@moq/watch@0.22.0':
+    resolution: {integrity: sha512-0dsJIvTWhTklYSnsZNlQSx84EsAAD43pXMynISYjj9KDRO3J8GR7BLG242QfD1DgeMwglxrCGTT1KlWum1nlvw==}
 
   '@moq/web-transport-darwin-arm64@0.1.6':
     resolution: {integrity: sha512-OQ+mYCvlXYoTN5qPqd91B+L6AHZ0P6MZNGrA5Y47bk/seoPZ2zyUYkJd/6vyNX6XXmLmNTZfvnjLedRxl6zefA==}
@@ -4578,16 +4579,6 @@ packages:
       vite:
         optional: true
 
-  '@svta/cml-iso-bmff@1.0.7':
-    resolution: {integrity: sha512-pYM60+pcGd8G8USeVKOe4X25FdmKd4ihTLQWRszxSE/E0I/SFugqeexdlXyBiJbOhkzc8PFceIWv+RvrB9+NDw==}
-    engines: {node: '>=20'}
-    peerDependencies:
-      '@svta/cml-utils': ^1.6.2
-
-  '@svta/cml-utils@1.7.0':
-    resolution: {integrity: sha512-NNa9v5CxrmULRAu5zx1ENHVwF4xKfclEdm+OmaIZDwoTNLVpf7JGgwbxkYsbRQYPCZrQTTLlR4sVjwgS6gcmug==}
-    engines: {node: '>=20'}
-
   '@swc/helpers@0.5.23':
     resolution: {integrity: sha512-5lSsMOTXURePglDfvuAQUqkGek9Hg2kksOYay2m0+XR++b2NWYL/4sWyuvVBIs8oKnJaxkdi9whaL/sqN13afw==}
 
@@ -5113,11 +5104,6 @@ packages:
       xstate:
         optional: true
 
-  '@zod/mini@4.6.7':
-    resolution: {integrity: sha512-oLORzy4OERpr+gaITCsrCK9uDWd9lOCLG00fRZEJidVITLS5SQtifmzP6fBSFH9YxkXFoT6/o4bRZDq2tTHrog==}
-    peerDependencies:
-      zod: ^4.6.0
-
   abbrev@4.0.0:
     resolution: {integrity: sha512-a1wflyaL0tHtJSmLSOVybYhy22vRih4eduhhrkcjgrWGnRfrZtovJ2FRjxuTtkkj47O/baf0R86QU5OuYpz8fA==}
     engines: {node: ^20.17.0 || >=22.9.0}
@@ -5210,9 +5196,6 @@ packages:
 
   async-lock@1.4.1:
     resolution: {integrity: sha512-Az2ZTpuytrtqENulXwO3GGv1Bztugx6TT37NIo7imr/Qo0gsYiGtSdBa2B6fsXhTpVZDNfu1Qn3pk531e3q+nQ==}
-
-  async-mutex@0.5.0:
-    resolution: {integrity: sha512-1A94B18jkJ3DYq284ohPxoXbfTA5HsQ7/Mf4DEhcyLx3Bz27Rh59iScbB6EPiP+B+joue6YCxcMXSbFC1tZKwA==}
 
   async@3.2.6:
     resolution: {integrity: sha512-htCUDlxyyCLMgaM3xXg0C0LW2xqfuQ6p05pCEIsXuyQ+a1koYKTuBMzRNwmybfLgvJDMd0r1LTn4+E0Ti6C2AA==}
@@ -5402,9 +5385,6 @@ packages:
   boolean@3.2.0:
     resolution: {integrity: sha512-d0II/GO9uf9lfUHH2BQsjxzRJZBdsjgsBiW4BvhWk/3qoKwQFjIDVN19PfX8F2D/r9PCMTtLWjYVCFrpeYUzsw==}
     deprecated: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
-
-  bowser@2.14.1:
-    resolution: {integrity: sha512-tzPjzCxygAKWFOJP011oxFHs57HzIhOEracIgAePE4pqB3LikALKnSzUyU4MGs9/iCEUuHlAJTjTc5M+u7YEGg==}
 
   brace-expansion@1.1.22:
     resolution: {integrity: sha512-CKLDTuSsN0+r1ThM0WkzzBI7dnPI6xEGfa/JnVYIK9JNBA1N1NyPwXVHor//NKD/y3sDxp764sZdLhFK7pH8XQ==}
@@ -7332,6 +7312,9 @@ packages:
 
   mediabunny@1.66.4:
     resolution: {integrity: sha512-VIPwwaVpY5mUnf9mAOJlBii4P1nHK05X8//veRjJrddn514BSOuYaMrUy1UReLMVVsm85id6eMu0z5K71Kkf+g==}
+
+  mediabunny@1.66.5:
+    resolution: {integrity: sha512-g2H+TdA0cKszM4ZKae9JszxWKLUpmte1Je/F9TY5Et0uO9a6k82V7HGrI3X9RT6ILFOK3Vi2nB9SjifWn5yyPw==}
 
   merge-descriptors@2.0.0:
     resolution: {integrity: sha512-Snk314V5ayFLhp3fkUREub6WtjBfPdCPY1Ln8/8munuLuiYhsABgBVWsozAG+MWMbVEvcdcpbi9R7ww22l9Q3g==}
@@ -9466,6 +9449,9 @@ packages:
   zod@4.6.6:
     resolution: {integrity: sha512-4UmzQUF5fxvfcYHlbjBmejU+w+hbDnWFx4aS8kBx7nPBHcO2SqPbpAG8snbdg+Xse4pRefR98hgjFgIMCI/UhA==}
 
+  zod@4.6.7:
+    resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
+
   zwitch@2.0.4:
     resolution: {integrity: sha512-bXE4cR/kVZhKZX/RjPEflHaKVhUVl85noU3v6b8apfQEc1x4A+zBxjZ4lN8LqGd6WZ3dl98pY4o717VFmoPp+A==}
 
@@ -10534,8 +10520,6 @@ snapshots:
 
   '@libav.js/types@6.10.9': {}
 
-  '@libav.js/variant-opus-af@6.10.9': {}
-
   '@logdna/tail-file@2.2.0': {}
 
   '@logtape/logtape@2.4.2': {}
@@ -10583,169 +10567,69 @@ snapshots:
     dependencies:
       zod: 4.6.2
 
-  '@moq/flate@0.1.4':
+  '@moq/clock@0.22.0': {}
+
+  '@moq/hang@0.22.0':
     dependencies:
+      '@moq/clock': 0.22.0
+      '@moq/json': 0.22.0
+      '@moq/net': 0.22.0
+      '@moq/signals': 0.22.0
+      zod: 4.6.7
+
+  '@moq/json@0.22.0':
+    dependencies:
+      '@moq/clock': 0.22.0
+      '@moq/net': 0.22.0
+      '@moq/signals': 0.22.0
+
+  '@moq/libav@0.22.0':
+    dependencies:
+      '@libav.js/types': 6.10.9
+
+  '@moq/msf@0.22.0':
+    dependencies:
+      '@moq/json': 0.22.0
+      '@moq/net': 0.22.0
+      zod: 4.6.7
+
+  '@moq/net@0.22.0':
+    dependencies:
+      '@moq/clock': 0.22.0
+      '@moq/qmux': 0.4.0
+      '@moq/signals': 0.22.0
       pako: 3.0.3
 
-  '@moq/hang@0.5.4(@types/react@19.3.0)(react@19.3.0)(solid-js@1.9.17)':
+  '@moq/publish@0.22.0':
     dependencies:
       '@kixelated/libavjs-webcodecs-polyfill': 0.5.6
-      '@libav.js/variant-opus-af': 6.10.9
-      '@moq/json': 0.4.3(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.6))(react@19.3.0)(solid-js@1.9.17)(zod@4.6.6)
-      '@moq/loc': 0.2.4(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.6))(react@19.3.0)(solid-js@1.9.17)(zod@4.6.6)
-      '@moq/net': 0.4.7(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.6))(react@19.3.0)(solid-js@1.9.17)(zod@4.6.6)
-      '@moq/signals': 0.2.6(@types/react@19.3.0)(react@19.3.0)(solid-js@1.9.17)
-      '@svta/cml-iso-bmff': 1.0.7(@svta/cml-utils@1.7.0)
-      '@svta/cml-utils': 1.7.0
-      '@zod/mini': 4.6.7(zod@4.6.6)
-      zod: 4.6.6
-    transitivePeerDependencies:
-      - '@types/react'
-      - react
-      - solid-js
+      '@moq/clock': 0.22.0
+      '@moq/hang': 0.22.0
+      '@moq/json': 0.22.0
+      '@moq/libav': 0.22.0
+      '@moq/net': 0.22.0
+      '@moq/signals': 0.22.0
+      mediabunny: 1.66.5
 
-  '@moq/json@0.4.3(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.2))(react@19.3.0)(solid-js@1.9.17)(zod@4.6.2)':
+  '@moq/qmux@0.4.0':
     dependencies:
-      '@moq/flate': 0.1.4
-      '@moq/net': 0.4.7(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.2))(react@19.3.0)(solid-js@1.9.17)(zod@4.6.2)
-      '@moq/signals': 0.2.6(@types/react@19.3.0)(react@19.3.0)(solid-js@1.9.17)
-      '@zod/mini': 4.6.7(zod@4.6.2)
-      zod: 4.6.2
-    transitivePeerDependencies:
-      - '@types/react'
-      - react
-      - solid-js
+      '@moq/clock': 0.22.0
 
-  '@moq/json@0.4.3(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.6))(react@19.3.0)(solid-js@1.9.17)(zod@4.6.6)':
+  '@moq/signals@0.22.0':
     dependencies:
-      '@moq/flate': 0.1.4
-      '@moq/net': 0.4.7(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.6))(react@19.3.0)(solid-js@1.9.17)(zod@4.6.6)
-      '@moq/signals': 0.2.6(@types/react@19.3.0)(react@19.3.0)(solid-js@1.9.17)
-      '@zod/mini': 4.6.7(zod@4.6.6)
-      zod: 4.6.6
-    transitivePeerDependencies:
-      - '@types/react'
-      - react
-      - solid-js
+      '@moq/clock': 0.22.0
 
-  '@moq/loc@0.2.4(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.6))(react@19.3.0)(solid-js@1.9.17)(zod@4.6.6)':
+  '@moq/watch@0.22.0':
     dependencies:
-      '@moq/net': 0.4.4(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.6))(react@19.3.0)(solid-js@1.9.17)(zod@4.6.6)
-    transitivePeerDependencies:
-      - '@types/react'
-      - '@zod/mini'
-      - react
-      - solid-js
-      - zod
-
-  '@moq/msf@0.3.1(@types/react@19.3.0)(react@19.3.0)(solid-js@1.9.17)':
-    dependencies:
-      '@moq/net': 0.4.4(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.6))(react@19.3.0)(solid-js@1.9.17)(zod@4.6.6)
-      '@zod/mini': 4.6.7(zod@4.6.6)
-      zod: 4.6.6
-    transitivePeerDependencies:
-      - '@types/react'
-      - react
-      - solid-js
-
-  '@moq/net@0.4.4(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.2))(react@19.3.0)(solid-js@1.9.17)(zod@4.6.2)':
-    dependencies:
-      '@moq/pattern': 0.2.1
-      '@moq/qmux': 0.3.3
-      '@moq/signals': 0.2.6(@types/react@19.3.0)(react@19.3.0)(solid-js@1.9.17)
-      '@zod/mini': 4.6.7(zod@4.6.2)
-      async-mutex: 0.5.0
-      bowser: 2.14.1
-      zod: 4.6.2
-    transitivePeerDependencies:
-      - '@types/react'
-      - react
-      - solid-js
-
-  '@moq/net@0.4.4(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.6))(react@19.3.0)(solid-js@1.9.17)(zod@4.6.6)':
-    dependencies:
-      '@moq/pattern': 0.2.1
-      '@moq/qmux': 0.3.3
-      '@moq/signals': 0.2.6(@types/react@19.3.0)(react@19.3.0)(solid-js@1.9.17)
-      '@zod/mini': 4.6.7(zod@4.6.6)
-      async-mutex: 0.5.0
-      bowser: 2.14.1
-      zod: 4.6.6
-    transitivePeerDependencies:
-      - '@types/react'
-      - react
-      - solid-js
-
-  '@moq/net@0.4.7(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.2))(react@19.3.0)(solid-js@1.9.17)(zod@4.6.2)':
-    dependencies:
-      '@moq/pattern': 0.2.1
-      '@moq/qmux': 0.3.3
-      '@moq/signals': 0.2.6(@types/react@19.3.0)(react@19.3.0)(solid-js@1.9.17)
-      '@zod/mini': 4.6.7(zod@4.6.2)
-      async-mutex: 0.5.0
-      bowser: 2.14.1
-      zod: 4.6.2
-    transitivePeerDependencies:
-      - '@types/react'
-      - react
-      - solid-js
-
-  '@moq/net@0.4.7(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.6))(react@19.3.0)(solid-js@1.9.17)(zod@4.6.6)':
-    dependencies:
-      '@moq/pattern': 0.2.1
-      '@moq/qmux': 0.3.3
-      '@moq/signals': 0.2.6(@types/react@19.3.0)(react@19.3.0)(solid-js@1.9.17)
-      '@zod/mini': 4.6.7(zod@4.6.6)
-      async-mutex: 0.5.0
-      bowser: 2.14.1
-      zod: 4.6.6
-    transitivePeerDependencies:
-      - '@types/react'
-      - react
-      - solid-js
-
-  '@moq/pattern@0.2.1': {}
-
-  '@moq/publish@0.5.4(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.2))(react@19.3.0)(solid-js@1.9.17)(zod@4.6.2)':
-    dependencies:
-      '@moq/hang': 0.5.4(@types/react@19.3.0)(react@19.3.0)(solid-js@1.9.17)
-      '@moq/json': 0.4.3(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.2))(react@19.3.0)(solid-js@1.9.17)(zod@4.6.2)
-      '@moq/net': 0.4.7(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.2))(react@19.3.0)(solid-js@1.9.17)(zod@4.6.2)
-      '@moq/signals': 0.2.6(@types/react@19.3.0)(react@19.3.0)(solid-js@1.9.17)
-      mediabunny: 1.66.4
-    transitivePeerDependencies:
-      - '@types/react'
-      - '@zod/mini'
-      - react
-      - solid-js
-      - zod
-
-  '@moq/qmux@0.3.3':
-    dependencies:
-      '@moq/web-socket-stream': 0.1.1
-
-  '@moq/signals@0.2.6(@types/react@19.3.0)(react@19.3.0)(solid-js@1.9.17)':
-    optionalDependencies:
-      '@types/react': 19.3.0
-      react: 19.3.0
-      solid-js: 1.9.17
-
-  '@moq/watch@0.6.6(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.2))(react@19.3.0)(solid-js@1.9.17)(zod@4.6.2)':
-    dependencies:
-      '@moq/hang': 0.5.4(@types/react@19.3.0)(react@19.3.0)(solid-js@1.9.17)
-      '@moq/json': 0.4.3(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.2))(react@19.3.0)(solid-js@1.9.17)(zod@4.6.2)
-      '@moq/msf': 0.3.1(@types/react@19.3.0)(react@19.3.0)(solid-js@1.9.17)
-      '@moq/net': 0.4.7(@types/react@19.3.0)(@zod/mini@4.6.7(zod@4.6.2))(react@19.3.0)(solid-js@1.9.17)(zod@4.6.2)
-      '@moq/signals': 0.2.6(@types/react@19.3.0)(react@19.3.0)(solid-js@1.9.17)
+      '@kixelated/libavjs-webcodecs-polyfill': 0.5.6
+      '@moq/clock': 0.22.0
+      '@moq/hang': 0.22.0
+      '@moq/json': 0.22.0
+      '@moq/libav': 0.22.0
+      '@moq/msf': 0.22.0
+      '@moq/net': 0.22.0
+      '@moq/signals': 0.22.0
       media-captions: 0.0.18
-    transitivePeerDependencies:
-      - '@types/react'
-      - '@zod/mini'
-      - react
-      - solid-js
-      - zod
-
-  '@moq/web-socket-stream@0.1.1': {}
 
   '@moq/web-transport-darwin-arm64@0.1.6':
     optional: true
@@ -12161,12 +12045,6 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@svta/cml-iso-bmff@1.0.7(@svta/cml-utils@1.7.0)':
-    dependencies:
-      '@svta/cml-utils': 1.7.0
-
-  '@svta/cml-utils@1.7.0': {}
-
   '@swc/helpers@0.5.23':
     dependencies:
       tslib: 2.8.1
@@ -12640,14 +12518,6 @@ snapshots:
     optionalDependencies:
       xstate: 5.33.3
 
-  '@zod/mini@4.6.7(zod@4.6.2)':
-    dependencies:
-      zod: 4.6.2
-
-  '@zod/mini@4.6.7(zod@4.6.6)':
-    dependencies:
-      zod: 4.6.6
-
   abbrev@4.0.0: {}
 
   abort-controller@3.0.0:
@@ -12790,10 +12660,6 @@ snapshots:
   async-exit-hook@2.0.1: {}
 
   async-lock@1.4.1: {}
-
-  async-mutex@0.5.0:
-    dependencies:
-      tslib: 2.8.1
 
   async@3.2.6: {}
 
@@ -13002,8 +12868,6 @@ snapshots:
 
   boolean@3.2.0:
     optional: true
-
-  bowser@2.14.1: {}
 
   brace-expansion@1.1.22:
     dependencies:
@@ -14932,6 +14796,11 @@ snapshots:
   media-typer@1.1.1: {}
 
   mediabunny@1.66.4:
+    dependencies:
+      '@types/dom-mediacapture-transform': 0.1.12
+      '@types/dom-webcodecs': 0.1.13
+
+  mediabunny@1.66.5:
     dependencies:
       '@types/dom-mediacapture-transform': 0.1.12
       '@types/dom-webcodecs': 0.1.13
@@ -17425,5 +17294,7 @@ snapshots:
   zod@4.6.5: {}
 
   zod@4.6.6: {}
+
+  zod@4.6.7: {}
 
   zwitch@2.0.4: {}

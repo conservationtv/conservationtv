@@ -14,7 +14,12 @@ export interface Signoff {
 }
 
 export const signoffs: readonly Signoff[] = [
-  { name: 'lint', label: 'Lint', commands: ['pnpm lint'], meaning: 'oxlint passes.' },
+  {
+    name: 'lint',
+    label: 'Lint',
+    commands: ['pnpm lint', 'pnpm check:moq-generation'],
+    meaning: 'oxlint passes, and everything MoQ is at the one generation packages/moq-generation names.'
+  },
   {
     name: 'typecheck',
     label: 'Typecheck',
