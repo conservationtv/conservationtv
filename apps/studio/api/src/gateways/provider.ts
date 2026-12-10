@@ -55,6 +55,12 @@ type Protocols<P extends Protocol> = readonly P[];
 /** The broadcast a delivery is on a MoQ relay, in hang's format: its catalog lists the pictures it carries. */
 export const HANG_BROADCAST = 'live.hang';
 
+/**
+ * The broadcast upstream's `moq transcode` publishes beside a delivery's `HANG_BROADCAST` (its default `--output`): the
+ * made sizes, and a reference to every picture and sound of the broadcast it reads, so a reader of it has them all.
+ */
+export const TRANSCODE_BROADCAST = `${HANG_BROADCAST}/transcode.hang`;
+
 /** Connecting to a MoQ relay: dial `relay` at `path`, presenting `token`. */
 export interface MoqConnection {
   protocol: 'moq';
@@ -121,6 +127,11 @@ export type ConnectionDetails = MoqConnection | UrlConnection;
 /** What is being connected to at the gateway: a stream's exposure or a show's preview, by its ID, which names where it is there. */
 export interface ConnectionDelivery {
   id: string;
+  /**
+   * Whether it carries made sizes (src/topology/sizes.ts, `madeSizes`), which `moq transcode` publishes beside its
+   * broadcast on a MoQ relay: what a reader there watches, rather than the broadcast alone. Left out, it carries none.
+   */
+  made?: boolean;
 }
 
 /**

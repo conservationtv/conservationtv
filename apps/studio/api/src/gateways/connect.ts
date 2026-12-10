@@ -24,6 +24,7 @@ import {
   type StatsConnection
 } from './provider.ts';
 import { selectRegisteredProtocols } from '../services/gateway-endpoints.ts';
+import { selectMadeSizes } from '../topology/exposures.ts';
 import { getOrganisation } from '../services/organisations.ts';
 import { selectDeviceOutput } from '../services/outputs.ts';
 import { getStream } from '../services/streams.ts';
@@ -200,7 +201,8 @@ async function connection(
   if (!(await allowed(exposure))) throw new ApiFailure('forbidden');
   const gateway = await selectGateway(location.organisationId, exposure.gatewayId);
   const registered = await selectGatewayProtocols(location.organisationId, gateway.id);
-  const delivery = { id: exposure.id };
+  const made = await selectMadeSizes(location.organisationId, exposure.id);
+  const delivery = { id: exposure.id, made: made.length > 0 };
   return { organisationId: location.organisationId, subject, delivery, gateway, registered };
 }
 
@@ -500,7 +502,9 @@ export async function connectStream(location: StreamLocation, ask: StreamAsk) {
   if (chosen === undefined) throw new ApiFailure('no_delivery');
   const { candidate, protocol } = chosen;
   const { registered, ...gateway } = read.gateways.get(candidate.gatewayId)!;
-  const delivery = { id: candidate.exposureId };
+  // Whether its sizes are made is no secret of the exposure's, whose reading the caller has been allowed.
+  const made = await trustedTransaction(() => selectMadeSizes(location.organisationId, candidate.exposureId));
+  const delivery = { id: candidate.exposureId, made: made.length > 0 };
   const target = { organisationId: location.organisationId, subject: read.subject, delivery, gateway, registered };
   const connection = await connectTarget(target, { action: 'read', protocols: [protocol] });
   return { exposureId: candidate.exposureId, gatewayId: gateway.id, connection };

@@ -1,3 +1,4 @@
+import { cameraShortSides, type CameraSettings } from '@conservationtv/cameras';
 import type { Protocol } from '@conservationtv/protocols';
 import { z } from 'zod';
 
@@ -8,6 +9,13 @@ import { z } from 'zod';
 //
 // Only a MoQ broadcast carries several pictures, in its catalog. A delivery by a path protocol (RTSP, RTMP, SRT,
 // WebRTC) carries one, so only an exposure at a gateway published to by MoQ takes sizes.
+//
+// A size is the camera's own encode where its driver can make it, pulled beside the camera's picture into the one
+// broadcast readers watch (`<delivery>/live.hang`); the rest are made sizes, made apart from it by upstream's
+// `moq transcode` on the agent sending it, while they are watched, and published beside it as
+// `<delivery>/live.hang/transcode.hang`, whose catalog also refers to every picture of the camera's. The transcoder
+// compares a size only with the one picture it decodes, never every picture the camera gives, so a size the camera
+// gives is never made: it would be in that catalog twice.
 
 /** The sizes an exposure may carry, largest first: the shorter side of each. */
 export const EXPOSURE_SIZES = [1080, 720, 540, 360] as const;
@@ -27,4 +35,15 @@ export type ExposureSizes = z.output<typeof ExposureSizesSchema>;
 /** Whether a gateway published to by `accepts` carries sizes: only by MoQ, whose catalog lists several pictures. */
 export function takesSizes(accepts: readonly Protocol[]): boolean {
   return accepts.length > 0 && accepts.every(protocol => protocol === 'moq');
+}
+
+/**
+ * The sizes of `sizes` that are made (by `moq transcode`), not given by the camera the exposure's picture comes from:
+ * each the camera encodes itself is left out, its own picture's included (`cameraShortSides`). Every size is made for
+ * an exposure whose picture comes from no camera (a pushed stream), or from one whose sizes are not known. As the agent
+ * sending it splits them (apps/agent/core, gateway/streams/sizes.ts).
+ */
+export function madeSizes(sizes: readonly number[], camera: CameraSettings | undefined): number[] {
+  const given = new Set(camera === undefined ? [] : cameraShortSides(camera));
+  return sizes.filter(size => !given.has(size));
 }

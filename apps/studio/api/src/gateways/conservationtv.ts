@@ -1,5 +1,12 @@
 import { moqStatsToken, moqToken } from '../gatekeeper/grants.ts';
-import { HANG_BROADCAST, MOQ_CONNECTION_LIFETIME_SECONDS, provider } from './provider.ts';
+import {
+  type ConnectionAction,
+  type ConnectionDelivery,
+  HANG_BROADCAST,
+  MOQ_CONNECTION_LIFETIME_SECONDS,
+  provider,
+  TRANSCODE_BROADCAST
+} from './provider.ts';
 
 // The built-in conservation.tv gateway: the MoQ relay gatekeeper names, which admits a connection by a token from
 // gatekeeper (src/gatekeeper/grants.ts) scoped to the delivery's path.
@@ -8,8 +15,13 @@ import { HANG_BROADCAST, MOQ_CONNECTION_LIFETIME_SECONDS, provider } from './pro
 // `GET /announced/<prefix>?jwt=<token>` on its HTTP listener (the relay's own URL, where HTTPS and QUIC share a port),
 // admitting the request as a session of its own, and replies with the active announcements beneath the token's root,
 // one path per line, each relative to that root (moq-relay 0.17's `serve_announced`, rs/moq-relay/src/web.rs). A
-// delivery is live while the broadcast readers watch, `<delivery>/live.hang`, is announced. Agents from before one
+// delivery is live while its publisher's broadcast, `<delivery>/live.hang`, is announced. Agents from before one
 // broadcast carried a delivery announce what it was joined from beside it, which is not what is played.
+//
+// A delivery carrying made sizes is read from the broadcast `moq transcode` publishes beside it,
+// `<delivery>/live.hang/transcode.hang`, which refers to every picture of the publisher's as well
+// (src/topology/sizes.ts); a reader falls back to `live.hang` while that is not announced. Its liveness is still its
+// publisher's: a transcoder waits for its source, so `transcode.hang` may stand while nothing is published.
 
 /** How long the token that asks the relay what it has announced lasts: it is used at once, and only once. */
 const ANNOUNCED_TOKEN_SECONDS = 60;
@@ -55,6 +67,19 @@ async function announcedAnywhere(credential: MoqCredential): Promise<Set<string>
   throw failure;
 }
 
+/**
+ * The broadcast a caller is told of beneath a delivery's path: a publisher always publishes `live.hang`, and a reader
+ * watches `live.hang/transcode.hang` for a delivery carrying made sizes, `live.hang` otherwise.
+ */
+export function connectedBroadcast(action: ConnectionAction, delivery: ConnectionDelivery): string {
+  return action === 'read' && delivery.made === true ? TRANSCODE_BROADCAST : HANG_BROADCAST;
+}
+
+/** Whether `deliveryId` is live, among what is `announced`: its publisher's broadcast, or a route covering it. */
+export function announcedLive(announced: ReadonlySet<string>, deliveryId: string): boolean {
+  return announced.has(`${deliveryId}/${HANG_BROADCAST}`) || announced.has(deliveryId);
+}
+
 export const conservationtv = provider.builtin({
   name: 'conservation.tv',
   kind: 'moq-relay',
@@ -73,18 +98,19 @@ export const conservationtv = provider.builtin({
       protocol: 'moq',
       relay: credential.relay,
       path: credential.root,
-      broadcast: HANG_BROADCAST,
+      broadcast: connectedBroadcast(request.action, request.delivery),
       token: credential.token,
       expiresAt: credential.expires_at,
       ...fallbacksOf(credential)
     };
   },
-  // Live while the broadcast readers watch is announced beneath the organisation's path, or a route covering it is.
+  // Live while its publisher's broadcast is announced beneath the organisation's path, or a route covering it is.
   live: async request => {
     const credential = await moqToken(request.subject, request.organisationId, 'monitor', ANNOUNCED_TOKEN_SECONDS);
     const announced = await announcedAnywhere(credential);
-    const live = (deliveryId: string) => announced.has(`${deliveryId}/${HANG_BROADCAST}`) || announced.has(deliveryId);
-    return Object.fromEntries(request.deliveryIds.map(deliveryId => [deliveryId, live(deliveryId)]));
+    return Object.fromEntries(
+      request.deliveryIds.map(deliveryId => [deliveryId, announcedLive(announced, deliveryId)])
+    );
   },
   // The relays' stats for everything the organisation's exposures broadcast, beneath its path.
   stats: async request => {
