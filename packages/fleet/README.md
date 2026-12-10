@@ -105,7 +105,12 @@ export const sshPrivateKey = fleet.privateKeyPem;
 - Each app lives in `/opt/<name>` with a `docker-compose.yml` and a `<name>.service` systemd unit. All files are
   written by one script before any redeploy, so a deploy never sees a half-written app.
 - A file's `onChange` decides its rollout: `redeploy` (pull and recreate), `restart` (restart in place, used for
-  certificates so renewals roll independently of redeploys) or `none`. Health checks gate both.
+  certificates so renewals roll independently of redeploys) or `none`. Health checks gate both. A file with
+  `write: 'replace'` is written beside its target and renamed over it, so a process watching it (a relay reloading
+  its certificate) never reads half of it.
+- An app with `rollout: 'handoff'` (the MoQ relays) is never recreated in place: each generation is its own compose
+  service, started beside the one serving, which hands it its listening sockets, drains and exits; the redeploy waits
+  (at most 60 s) for it to exit and refuses to start while a previous handoff is still draining.
 - Public host endpoints open the machine's firewall (the provider's, or nftables on an OVH VPS) for exactly their port
   and transport; private and loopback endpoints stay closed.
 - Untagged images produce a warning; pin a tag and preferably a digest.

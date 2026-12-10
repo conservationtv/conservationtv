@@ -14,16 +14,25 @@ import { relayDirectory, type RelayDirectoryEntry } from '../relay/directory';
 import { MOQ_HTTPS_ENDPOINT, MOQ_WEBTRANSPORT_ENDPOINT, moqNodeUrl, moqRelayApp, type MoqRelayAuth } from './relayApp';
 
 /** A relay of the cluster. It dials the relays gatekeeper's peer list names, so it names no peers itself. */
-export type MoqRelay = WorkloadTarget;
+export interface MoqRelay extends WorkloadTarget {
+  /** The relay's own stateless-reset key, kept across its generations: `MoqRelayAppArgs.resetSecret`. */
+  resetSecret: pulumi.Input<string>;
+}
 
 export interface MoqRelayClusterArgs {
   relays: MoqRelay[];
-  /** Must cover every relay hostname. Renewals restart relays without redeploying them. */
+  /**
+   * Must cover every relay hostname. A renewal is renamed into place and each relay reloads it for new connections:
+   * nothing restarts or redeploys.
+   */
   tls: PublicTlsMaterial;
   dns?: DnsZone;
   image?: string;
   auth: MoqRelayAuth;
+  /** `serial` hands each relay over to its next generation in turn, health-gated, before the next relay starts. */
   rollout?: Rollout;
+  /** `MoqRelayAppArgs.generation`: bump to hand every relay to a new generation, e.g. after the auth key rotates. */
+  generation?: string;
 }
 
 export interface MoqRelayDirectoryEntry extends RelayDirectoryEntry {
@@ -42,6 +51,7 @@ export class MoqRelayCluster extends pulumi.ComponentResource {
   public constructor(name: string, args: MoqRelayClusterArgs, opts?: pulumi.ComponentResourceOptions) {
     super('fleet:moq:RelayCluster', name, {}, opts);
     const hostnames = readRelayHostnames(args.relays);
+    const relays = new Map(args.relays.map(relay => [relay.machine, relay]));
     const nodeUrl = (machine: Machine) => moqNodeUrl(hostnames.get(machine)!);
 
     const workload = new ComposeWorkload(
@@ -56,7 +66,9 @@ export class MoqRelayCluster extends pulumi.ComponentResource {
             hostname: hostnames.get(target.machine)!,
             tls: args.tls,
             auth: args.auth,
-            image: args.image
+            resetSecret: relays.get(target.machine)!.resetSecret,
+            image: args.image,
+            generation: args.generation
           })
       },
       { parent: this, dependsOn: opts?.dependsOn }

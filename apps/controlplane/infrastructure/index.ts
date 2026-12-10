@@ -189,11 +189,18 @@ const adminApplication = new cloudflare.ZeroTrustAccessApplication('gatekeeper-a
 // connected once and a broadcast crosses to another relay once, however many viewers it has there. Each link presents
 // a token gatekeeper signed for it alone, so adding a relay changes the lists, never another relay's files.
 const moq = new MoqRelayCluster('moq-relay', {
-  relays: relaySites.map((entry, index) => ({ machine: relayMachines[index]!, hostname: moqHostnameOf(entry) })),
+  relays: relaySites.map((entry, index) => ({
+    machine: relayMachines[index]!,
+    hostname: moqHostnameOf(entry),
+    // Each relay's own stateless-reset key, kept across its generations so the one taking over can reset the sessions
+    // of one that died mid-drain.
+    resetSecret: new random.RandomBytes(`moq-relay-reset-${entry.site}`, { length: 32 }).hex
+  })),
   tls: moqCertificate,
   dns: { provider: 'cloudflare', zoneId },
   auth: { origin: gatekeeperUrl, token: moqRelayToken.hex },
-  // One relay at a time, so a release that breaks a relay stops before it reaches the next.
+  // One relay at a time, each handed to its next generation and health-gated, so a release that breaks a relay stops
+  // before it reaches the next.
   rollout: 'serial'
 });
 const iroh = new IrohRelayCluster('iroh-relay', {

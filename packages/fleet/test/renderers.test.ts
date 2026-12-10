@@ -7,13 +7,26 @@ import { planComposeApp } from '../src/core/compose/lifecycle';
 import { renderCloudInitYaml } from '../src/core/machines/cloudInit';
 import { normalizeHostnameRoute } from '../src/core/services/cloudflareMesh';
 import { MOQ_RELAY_IMAGE, MOQ_WIRE } from '@conservationtv/moq-generation';
-import { moqRelayApp, renderMoqRelayToml, type MoqRelayAppArgs } from '../src/moq/relayApp';
+import {
+  MOQ_LISTENING_LOG,
+  moqRelayApp,
+  moqRelayGeneration,
+  renderMoqRelayToml,
+  type MoqRelayAppArgs
+} from '../src/moq/relayApp';
 import { IROH_RELAY_IMAGE, irohRelayApp, renderIrohRelayToml, type IrohRelayAppArgs } from '../src/iroh/relayApp';
 
 const tls = { fullchainPem: pulumi.output('public-cert'), privateKeyPem: pulumi.secret('public-key') };
 
 function valueOf<T>(input: pulumi.Input<T>): Promise<T> {
   return new Promise(resolve => pulumi.output(input).apply(resolve));
+}
+
+/** A handoff app's one service: its generation's name and definition. */
+function onlyService(app: ComposeApp) {
+  const [entry, ...rest] = Object.entries(app.services);
+  if (!entry || rest.length) throw new Error('Expected exactly one service');
+  return entry;
 }
 
 function fileAt(app: ComposeApp, path: string) {
@@ -27,8 +40,10 @@ describe('MoQ relay app', () => {
     nodeId: 'relay',
     hostname: 'relay.example.test',
     tls,
-    auth: { origin: 'https://auth.example.test', token: 'e'.repeat(64) }
+    auth: { origin: 'https://auth.example.test', token: 'e'.repeat(64) },
+    resetSecret: 'a1'.repeat(32)
   };
+  const generationOf = (app: ComposeApp) => onlyService(app)[0].replace(/^relay-/u, '');
   const withAuth = (auth: Partial<MoqRelayAppArgs['auth']>) =>
     moqRelayApp({ ...args, auth: { ...args.auth, ...auth } });
 
@@ -39,7 +54,8 @@ describe('MoQ relay app', () => {
     expect(config.listen).toEqual({
       bind: '[::]:443',
       version: [MOQ_WIRE],
-      tls: { cert: '/etc/moq/certs/public/node/fullchain.pem', key: '/etc/moq/certs/public/node/privkey.pem' }
+      tls: { cert: '/etc/moq/certs/public/node/fullchain.pem', key: '/etc/moq/certs/public/node/privkey.pem' },
+      reset: { secret: '/etc/moq/secrets/reset-key' }
     });
     expect(config.connect).toEqual({ version: [MOQ_WIRE], bind: '[::]:0' });
     expect(config.web).toEqual({
@@ -50,6 +66,14 @@ describe('MoQ relay app', () => {
       }
     });
     expect(config.internal).toEqual({ listen: '127.0.0.1:9101' });
+  });
+
+  it('drains on every stop and hands its sockets to the next generation over the shared run directory', () => {
+    const config = parse(renderMoqRelayToml('na-east', 'na-east.nodes.moq.example.test'));
+    expect(config.drain_timeout).toBe('10s');
+    // Handoff needs the per-thread QUIC workers; pinning and io_uring stay off on shared hosts.
+    expect(config.runtime).toEqual({ workers: 'auto' });
+    expect(config.handoff).toEqual({ socket: '/run/moq-relay/handoff.sock' });
   });
 
   it("publishes the node's stats, bucketed by organisation, with each root's own view mounted beneath it", () => {
@@ -66,25 +90,87 @@ describe('MoQ relay app', () => {
   });
 
   it('runs the pinned relay image as root, which binds port 443 on the host network', async () => {
-    const relay = await valueOf(pulumi.output(moqRelayApp(args).services.relay));
-    expect(relay).toMatchObject({ image: MOQ_RELAY_IMAGE, user: '0:0', network_mode: 'host' });
+    const [, relay] = onlyService(moqRelayApp(args));
+    expect(await valueOf(pulumi.output(relay))).toMatchObject({
+      image: MOQ_RELAY_IMAGE,
+      user: '0:0',
+      network_mode: 'host'
+    });
+  });
+
+  it('rolls out by handoff: a drained relay exits 0, so only a crash restarts it, and Docker outwaits its drain', () => {
+    const app = moqRelayApp(args);
+    const [, relay] = onlyService(app);
+    expect(app.rollout).toBe('handoff');
+    expect(relay).toMatchObject({
+      restart: 'on-failure',
+      stop_grace_period: '20s',
+      labels: { 'tv.conservation.handoff': 'relay' }
+    });
+    expect(relay.container_name).toBeUndefined();
+    expect(app.directories).toEqual([{ path: 'run', mode: '0750' }]);
+  });
+
+  it('names its service and configuration file by generation: the image, the configuration and an explicit bump', () => {
+    const app = moqRelayApp(args);
+    const generation = generationOf(app);
+    expect(generation).toBe(moqRelayGeneration(MOQ_RELAY_IMAGE, renderMoqRelayToml('relay', 'relay.example.test')));
+    expect(generation).toMatch(/^[0-9a-f]{8}$/u);
+    expect(app.files?.[0]?.path).toBe(`/opt/moq/relay-${generation}.toml`);
+    for (const endpoint of Object.values(app.endpoints ?? {})) expect(endpoint.service).toBe(`relay-${generation}`);
+
+    // Same inputs, same generation: a release that changes nothing about the relay hands nothing over.
+    expect(generationOf(moqRelayApp(args))).toBe(generation);
+    // Secrets are not hashed: a rotated auth key or reset secret needs the explicit bump.
+    expect(generationOf(withAuth({ token: 'f'.repeat(64) }))).toBe(generation);
+    expect(generationOf(moqRelayApp({ ...args, resetSecret: 'b2'.repeat(32) }))).toBe(generation);
+    const changed = [
+      moqRelayApp({ ...args, image: 'example.invalid/relay@sha256:abc' }),
+      moqRelayApp({ ...args, hostname: 'other.example.test' }),
+      moqRelayApp({ ...args, generation: '2' })
+    ].map(generationOf);
+    expect(new Set([generation, ...changed]).size).toBe(4);
+  });
+
+  it('prunes the configurations of generations that have exited, after the handoff', () => {
+    const app = moqRelayApp(args);
+    const generation = generationOf(app);
+    expect(app.steps).toEqual([
+      {
+        name: 'prune-generations',
+        script: `find . -maxdepth 1 -type f \\( -name 'relay.toml' -o -name 'relay-*.toml' \\) ! -name 'relay-${generation}.toml' -delete`,
+        triggers: [generation]
+      }
+    ]);
   });
 
   it('writes no cluster secret: peers present per-link tokens from the peer list', () => {
     const app = moqRelayApp(args);
+    const generation = generationOf(app);
     expect(app.files?.map(file => file.path)).toEqual([
-      '/opt/moq/relay.toml',
+      `/opt/moq/relay-${generation}.toml`,
       '/opt/moq/certs/public/node/fullchain.pem',
-      '/opt/moq/certs/public/node/privkey.pem'
+      '/opt/moq/certs/public/node/privkey.pem',
+      '/opt/moq/secrets/reset-key'
     ]);
-    expect(app.services.relay.volumes).toEqual([
-      '/opt/moq/relay.toml:/etc/moq/relay.toml:ro',
-      '/opt/moq/certs:/etc/moq/certs:ro'
+    // The configuration is mounted by inode, so each generation mounts its own file; the rest are directories.
+    expect(onlyService(app)[1].volumes).toEqual([
+      `/opt/moq/relay-${generation}.toml:/etc/moq/relay.toml:ro`,
+      '/opt/moq/certs:/etc/moq/certs:ro',
+      '/opt/moq/secrets:/etc/moq/secrets:ro',
+      '/opt/moq/run:/run/moq-relay'
     ]);
   });
 
+  it('keeps the reset secret private and secret, renamed into place', async () => {
+    const key = fileAt(moqRelayApp(args), '/opt/moq/secrets/reset-key');
+    expect(key).toMatchObject({ mode: '0600', onChange: 'none', write: 'replace' });
+    expect(await pulumi.isSecret(pulumi.output(key.content))).toBe(true);
+    expect(await valueOf(key.content)).toBe('a1'.repeat(32));
+  });
+
   it('passes the auth key as secret callback credentials in the compose environment', async () => {
-    const authUrl = (app: ComposeApp) => pulumi.output(app.services.relay.environment).apply(env => env.MOQ_AUTH_URL);
+    const authUrl = (app: ComposeApp) => pulumi.output(onlyService(app)[1].environment).apply(env => env.MOQ_AUTH_URL);
     const current = authUrl(moqRelayApp(args));
     expect(await pulumi.isSecret(current)).toBe(true);
     expect(await valueOf(current)).toBe(`https://moq-relay:${'e'.repeat(64)}@auth.example.test/relays/moq/admission`);
@@ -94,7 +180,7 @@ describe('MoQ relay app', () => {
 
   it('passes the peer-list URL, for its own node and with the same credentials, as a secret in the environment', async () => {
     const peersUrl = (app: ComposeApp) =>
-      pulumi.output(app.services.relay.environment).apply(env => env.MOQ_CLUSTER_API_URL);
+      pulumi.output(onlyService(app)[1].environment).apply(env => env.MOQ_CLUSTER_API_URL);
     const current = peersUrl(moqRelayApp(args));
     expect(await pulumi.isSecret(current)).toBe(true);
     expect(await valueOf(current)).toBe(
@@ -104,14 +190,28 @@ describe('MoQ relay app', () => {
     expect(await valueOf(peersUrl(moqRelayApp({ ...args, nodeId: 'eu west' })))).toMatch(/\?node=eu\+west$/u);
   });
 
-  it('restarts on certificate renewal and health-gates on the internal endpoints', () => {
+  it('reloads renewed certificates without a restart, and health-gates on the new QUIC listener', () => {
     const app = moqRelayApp(args);
-    expect(fileAt(app, '/opt/moq/certs/public/node/fullchain.pem').onChange).toBe('restart');
-    expect(fileAt(app, '/opt/moq/certs/public/node/privkey.pem')).toMatchObject({ mode: '0600', onChange: 'restart' });
+    expect(fileAt(app, '/opt/moq/certs/public/node/fullchain.pem')).toMatchObject({
+      onChange: 'none',
+      write: 'replace'
+    });
+    expect(fileAt(app, '/opt/moq/certs/public/node/privkey.pem')).toMatchObject({
+      mode: '0600',
+      onChange: 'none',
+      write: 'replace'
+    });
+    expect(planComposeApp(app).files.some(file => file.onChange === 'restart')).toBe(false);
     expect(app.health).toEqual([
+      { log: 'listening addr=.* kind="quic"' },
       { url: 'http://127.0.0.1:9101/health' },
       { url: 'http://127.0.0.1:9101/metrics', expect: '^# HELP moq_relay_' }
     ]);
+    // The relay prints the field quoted, for a socket taken over and for one bound cold.
+    const listening = new RegExp(MOQ_LISTENING_LOG, 'u');
+    expect(listening.test('INFO moq_relay::relay: listening addr=[::]:443 kind="quic"')).toBe(true);
+    expect(listening.test('INFO moq_relay::relay: listening addr=[::]:443 kind=quic')).toBe(false);
+    expect(listening.test('INFO moq_relay::web: listening addr=[::]:443 kind="http"')).toBe(false);
   });
 });
 

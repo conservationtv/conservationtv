@@ -211,6 +211,9 @@ export async function startMoqCluster(
       // standing in for public ACME.
       config.connect = { version: [MOQ_WIRE], bind: '[::]:0', tls: { root: ['/test-server-ca.pem'] } };
       const relay = await new GenericContainer(MOQ_RELAY_IMAGE)
+        // As fleet runs it: root, with a directory for the handoff socket (fleet mounts /opt/moq/run there).
+        .withUser('0:0')
+        .withTmpFs({ '/run/moq-relay': 'rw' })
         .withNetwork(network)
         .withNetworkAliases(node)
         .withExtraHosts([DOCKER_HOST_ENTRY])
@@ -219,7 +222,9 @@ export async function startMoqCluster(
           { content: stringify(config), target: '/etc/moq/relay.toml' },
           { content: ca, target: '/test-server-ca.pem' },
           { content: cert, target: '/etc/moq/certs/public/node/fullchain.pem' },
-          { content: key, target: '/etc/moq/certs/public/node/privkey.pem' }
+          { content: key, target: '/etc/moq/certs/public/node/privkey.pem' },
+          // Fleet's per-relay stateless-reset key (`[listen.reset]`): 32 bytes, hex.
+          { content: 'ab'.repeat(32), target: '/etc/moq/secrets/reset-key', mode: 0o600 }
         ])
         .withCommand(['/etc/moq/relay.toml'])
         // The public HTTPS listener's health: the internal one only answers its own Host.
