@@ -71,7 +71,13 @@ describe("a publisher's relays", () => {
     expect(publisherPeers({ ...connection, token: 'renewed' }, live)[1]?.url).toBe(
       'https://nyc.example/test/org/delivery'
     );
-    // Only once New York goes does Amsterdam stand by again.
+    // Once London recovers and carries media again, the idle standby returns to the nearer Amsterdam.
+    down.splice(down.indexOf(LDN), 1);
+    expect(standby()).toBe('https://ams.example/test/org/delivery');
+    // Dropping London and Amsterdam again picks New York; once New York goes, Amsterdam stands by if back.
+    down.push(LDN, AMS);
+    expect(standby()).toBe('https://nyc.example/test/org/delivery');
+    down.splice(down.indexOf(AMS), 1);
     down.push(NYC);
     expect(standby()).toBe('https://ams.example/test/org/delivery');
   });

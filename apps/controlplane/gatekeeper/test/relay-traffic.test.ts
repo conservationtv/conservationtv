@@ -267,6 +267,9 @@ describe("each live delivery's view", () => {
         sentKbps: null
       })
     ]);
+    // Backdate the first sample so the delta spans a realistic 10 s window rather than a few ms (which would compute a
+    // rate over the relay's 100 Mbit/s hard budget on fast machines).
+    await database.database.update(relayTraffic).set({ sampledAt: new Date(Date.now() - 10_000) });
     answers.set(viewOf('test/org-a/d1'), {
       status: 200,
       values: [{ 'test/org-a': { publisher: moved(900_000, 1), subscriber: moved(450_000) } }]

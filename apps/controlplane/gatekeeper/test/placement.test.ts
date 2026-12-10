@@ -25,7 +25,9 @@ const LONDON = { latitude: 51.5, longitude: -0.1 };
 const AMSTERDAM = { latitude: 52.4, longitude: 4.9 };
 const NEW_YORK = { latitude: 40.7, longitude: -74 };
 
-const BINDINGS = { MOQ_RELAYS: JSON.stringify(RELAYS), MOQ_REVALIDATE_SECONDS: '1', MOQ_SILENCE_SECONDS: '2' };
+const BINDINGS = { MOQ_RELAYS: JSON.stringify(RELAYS), MOQ_REVALIDATE_SECONDS: '10', MOQ_SILENCE_SECONDS: '30' };
+/** Short silence window for tests that wait for a relay or session to go stale. */
+const SHORT_SILENCE = { ...BINDINGS, MOQ_REVALIDATE_SECONDS: '1', MOQ_SILENCE_SECONDS: '2' };
 
 const databaseUrl = inject('databaseUrl');
 const database = connectTestDatabase(databaseUrl);
@@ -220,6 +222,7 @@ describe('placement', () => {
     });
 
     it('places afresh once the session stops revalidating', async () => {
+      await worker.restart(SHORT_SILENCE);
       await heldOnAmsterdam();
       await new Promise(resolve => setTimeout(resolve, 2_500));
       expect(await nodeFor('org-a/camera', { publish: true, location: LONDON })).toBe('ldn');
@@ -288,10 +291,10 @@ describe('placement', () => {
   });
 
   it('releases a reservation no session takes up', async () => {
-    await worker.restart({ ...BINDINGS, MOQ_RESERVATION_SECONDS: '1' });
+    await worker.restart({ ...BINDINGS, MOQ_RESERVATION_SECONDS: '2' });
     await place('org-a/camera', { publish: true, location: LONDON });
     expect((await stateOf('ldn')).load_kbps).toBe(4000);
-    await new Promise(resolve => setTimeout(resolve, 1_100));
+    await new Promise(resolve => setTimeout(resolve, 2_100));
     expect((await stateOf('ldn')).load_kbps).toBe(0);
   });
 
@@ -321,6 +324,7 @@ describe('placement', () => {
   });
 
   it('passes over a relay whose sessions stop revalidating, until it is heard from again', async () => {
+    await worker.restart(SHORT_SILENCE);
     const camera = await publish('org-a/camera', LONDON);
     await new Promise(resolve => setTimeout(resolve, 2_500));
     expect((await stateOf('ldn')).state).toBe('silent');
@@ -355,6 +359,7 @@ describe('placement', () => {
   });
 
   it('still places when every relay is silent, since gatekeeper cannot tell which is alive', async () => {
+    await worker.restart(SHORT_SILENCE);
     for (const location of [LONDON, AMSTERDAM, NEW_YORK]) await publish(`org-a/${location.latitude}`, location);
     await new Promise(resolve => setTimeout(resolve, 2_500));
     expect(await nodeFor('org-a/next', { publish: true, location: LONDON })).toBe('ldn');

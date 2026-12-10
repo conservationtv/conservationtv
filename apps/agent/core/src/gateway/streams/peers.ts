@@ -58,9 +58,9 @@ export function peerDialing(connection: MoqDial & Relayed, reach: PeerReach): Pe
 }
 
 /**
- * The standby beside the relay `connection` is placed on: the one it already has while that still answers, otherwise
- * the first other relay that answers (`ranked`), or one that does not when none does. Kept per reach, by the relays the
- * connection may dial, which a renewal keeps.
+ * The standby beside the relay `connection` is placed on: while the placed relay is down, the standby already carrying
+ * the media stays as long as it answers; once the placed relay is back (or on a fresh start), the first other relay
+ * that answers (`ranked`) stands by, or one that does not when none does.
  */
 function standbyOf(connection: Relayed, reach: PeerReach): string | undefined {
   const ranked = reach.ranked(connection);
@@ -68,7 +68,13 @@ function standbyOf(connection: Relayed, reach: PeerReach): string | undefined {
   const kept = keptStandbys.get(reach) ?? new Map<string, string>();
   keptStandbys.set(reach, kept);
   const current = kept.get(key);
-  if (current !== undefined && current !== connection.relay && ranked.includes(current) && !reach.down(current)) {
+  if (
+    reach.down(connection.relay) &&
+    current !== undefined &&
+    current !== connection.relay &&
+    ranked.includes(current) &&
+    !reach.down(current)
+  ) {
     return current;
   }
   const next = ranked.find(relay => relay !== connection.relay);
