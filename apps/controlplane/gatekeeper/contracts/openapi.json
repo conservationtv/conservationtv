@@ -271,6 +271,12 @@
                 "bytes_received": {
                   "type": "number"
                 },
+                "metered_bytes_sent": {
+                  "type": "number"
+                },
+                "metered_bytes_received": {
+                  "type": "number"
+                },
                 "minutes": {
                   "type": "number"
                 },
@@ -283,6 +289,8 @@
                 "organisation",
                 "bytes_sent",
                 "bytes_received",
+                "metered_bytes_sent",
+                "metered_bytes_received",
                 "minutes",
                 "sessions"
               ]
@@ -1135,7 +1143,50 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Usage"
+                  "type": "object",
+                  "properties": {
+                    "month": {
+                      "type": "string"
+                    },
+                    "organisations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "namespace": {
+                            "type": "string"
+                          },
+                          "organisation": {
+                            "type": "string"
+                          },
+                          "bytes_sent": {
+                            "type": "number"
+                          },
+                          "bytes_received": {
+                            "type": "number"
+                          },
+                          "minutes": {
+                            "type": "number"
+                          },
+                          "sessions": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "namespace",
+                          "organisation",
+                          "bytes_sent",
+                          "bytes_received",
+                          "minutes",
+                          "sessions"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "month",
+                    "organisations"
+                  ]
                 }
               }
             }
@@ -2517,7 +2568,7 @@
         "operationId": "admin.usage.get",
         "x-operation-version": 1,
         "summary": "Read usage",
-        "description": "Bytes and minutes per organisation for a calendar month (UTC, the current one by default).",
+        "description": "Bytes and minutes per organisation for a calendar month (UTC, the current one by default): bytes as ended sessions reported them, and as the relays metered the organisation's traffic every minute, live sessions included.",
         "responses": {
           "200": {
             "description": "Usage per organisation",
@@ -6442,6 +6493,12 @@
                     "bytes_received": {
                       "type": "number"
                     },
+                    "metered_bytes_sent": {
+                      "type": "number"
+                    },
+                    "metered_bytes_received": {
+                      "type": "number"
+                    },
                     "minutes": {
                       "type": "number"
                     },
@@ -6454,6 +6511,8 @@
                     "organisation",
                     "bytes_sent",
                     "bytes_received",
+                    "metered_bytes_sent",
+                    "metered_bytes_received",
                     "minutes",
                     "sessions"
                   ]
@@ -6473,7 +6532,7 @@
             "operationId": "admin.usage.get",
             "x-operation-version": 1,
             "summary": "Read usage",
-            "description": "Bytes and minutes per organisation for a calendar month (UTC, the current one by default).",
+            "description": "Bytes and minutes per organisation for a calendar month (UTC, the current one by default): bytes as ended sessions reported them, and as the relays metered the organisation's traffic every minute, live sessions included.",
             "responses": {
               "200": {
                 "description": "Usage per organisation",

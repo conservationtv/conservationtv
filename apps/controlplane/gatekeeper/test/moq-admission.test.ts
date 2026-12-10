@@ -81,7 +81,7 @@ const refusalOf = (result: Answered) => RefusalSchema.parse(result.body).reason;
 const outOfBand = (token: string): SetupToken => ({ kind: 0, value: base64url.encode(token) });
 
 describe('MoQ relay auth callout', () => {
-  it('grants the token at its root, bounded by its expiry and revalidated', async () => {
+  it("grants the token at its root, bounded by its expiry and revalidated, counted in its tenant's tier", async () => {
     const token = await moqToken();
     const result = await admission({ path: '/test/app-a/t_92/room_71', query: `jwt=${token}` });
     expect(result).toEqual({
@@ -90,7 +90,10 @@ describe('MoQ relay auth callout', () => {
         publish: ['camera'],
         subscribe: [],
         expires: expect.any(Number),
-        revalidate: 60
+        revalidate: 60,
+        // The tenant's stats tier, and the credential's root as the session's label.
+        tier: 'test/app-a',
+        label: 'test/app-a/t_92/room_71'
       }
     });
     // moq-relay refuses a grant it cannot parse, a field it does not know included.
@@ -162,7 +165,10 @@ describe('MoQ relay auth callout', () => {
       .setExpirationTime(now + 300)
       .setJti('grt_forged')
       .sign(privateKey);
-    expect(refusalOf(await admission({ path: '/app-a', query: `jwt=${forged}` }))).toBe('forbidden');
+    const result = await admission({ path: '/app-a', query: `jwt=${forged}` });
+    expect(refusalOf(result)).toBe('forbidden');
+    // Nothing of an unsigned token is taken, its tenant included.
+    expect(result.body).not.toHaveProperty('tier');
   });
 
   it('refuses an expired token on revalidation as expired, so the client renews', async () => {
@@ -182,7 +188,10 @@ describe('MoQ relay auth callout', () => {
     };
     expect((await admission(session)).status).toBe(200);
     await database.database.update(grants).set({ revokedAt: new Date() }).where(eq(grants.id, grant_id));
-    expect(refusalOf(await admission(session))).toBe('forbidden');
+    const result = await admission(session);
+    expect(refusalOf(result)).toBe('forbidden');
+    // Counted against the tenant the signed token is for.
+    expect(RefusalSchema.parse(result.body).tier).toBe('test/app-a');
   });
 
   it('refuses over a quota as refused, to retry later', async () => {
@@ -195,9 +204,48 @@ describe('MoQ relay auth callout', () => {
     const result = await admission({ id: 's2', path, query: `jwt=${tokens[1]}` });
     expect(result).toMatchObject({
       status: 403,
-      body: { error_description: 'the organisation is over its sessions quota' }
+      body: { error_description: 'the organisation is over its sessions quota', tier: 'test/app-a' }
     });
     expect(refusalOf(result)).toBe('refused');
+  });
+
+  it('counts a tenant whose names a stats tier cannot spell in the default tier, never refusing it', async () => {
+    const grant = {
+      ...exampleGrant(),
+      requested_capabilities: { moq: { root: 'app~a', publish: [], subscribe: [''] } }
+    };
+    const { credentials } = GrantExchangeResultSchema.parse(await (await worker.exchange(grant)).json());
+    const result = await admission({ path: '/test/app~a', query: `jwt=${credentials.moq?.token}` });
+    expect(result.status).toBe(200);
+    expect(result.body).not.toHaveProperty('tier');
+    expect(result.body).toHaveProperty('label', 'test/app~a');
+  });
+
+  it("admits a stats token at its root, to read only the relays' stats mounted there, in the tenant's tier", async () => {
+    const moq = { root: 'app-a', publish: [], subscribe: [''], stats: true };
+    const grant = { ...exampleGrant(), requested_capabilities: { moq } };
+    const { credentials } = GrantExchangeResultSchema.parse(await (await worker.exchange(grant)).json());
+    const result = await admission({ path: '/test/app-a', query: `jwt=${credentials.moq?.token}` });
+    expect(result).toEqual({
+      status: 200,
+      body: {
+        publish: [],
+        subscribe: ['.stats'],
+        expires: expect.any(Number),
+        revalidate: 60,
+        tier: 'test/app-a',
+        label: 'test/app-a'
+      }
+    });
+    expect(GrantSchema.safeParse(result.body).success).toBe(true);
+    // Beneath the stats mount it reads everything; anywhere else beneath the root, nothing.
+    expect(
+      (await admission({ path: '/test/app-a/.stats', query: `jwt=${credentials.moq?.token}` })).body
+    ).toMatchObject({
+      subscribe: ['']
+    });
+    const elsewhere = await admission({ path: '/test/app-a/t_92', query: `jwt=${credentials.moq?.token}` });
+    expect(refusalOf(elsewhere)).toBe('forbidden');
   });
 
   it('accepts any username but requires the relay key as the Basic password', async () => {
@@ -301,7 +349,15 @@ describe('credentials attached in band', () => {
     const result = await admission({ ...session.request, event: 'attach', auth: 'a1' });
     expect(result).toEqual({
       status: 200,
-      body: { publish: ['camera'], subscribe: [], expires: expect.any(Number), revalidate: 60 }
+      body: {
+        publish: ['camera'],
+        subscribe: [],
+        expires: expect.any(Number),
+        revalidate: 60,
+        // The same tier as the session it joins, which the relay never moves a running session from.
+        tier: 'test/app-a',
+        label: 'test/app-a/t_92/room_71'
+      }
     });
     expect(GrantSchema.safeParse(result.body).success).toBe(true);
     expect(await credentialRows()).toEqual([

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { jsonValues, mergePatch, readSnapshot } from '../src/relays/snapshot.ts';
-import { totalBytes } from '../src/relays/traffic.ts';
+import { rootSample, rootViewOf, tierSamples, TotalsSchema, totalBytes } from '../src/relays/traffic.ts';
 
 const encoder = new TextEncoder();
 
@@ -73,13 +73,40 @@ describe('readSnapshot', () => {
   });
 });
 
-describe('totalBytes', () => {
-  it("sums every tier's received and sent bytes", () => {
-    const totals = {
-      '': { subscriber: { bytes: 10 } },
-      cluster: { publisher: { bytes: 1 }, subscriber: { bytes: 2 } },
-      'test/app-a': { publisher: { bytes: 100 } }
-    };
-    expect(totalBytes(totals)).toBe(113);
+describe('totals', () => {
+  // As the relay sends them: counters that never moved are left out, and more are sent than are read.
+  const totals = TotalsSchema.parse({
+    '': { subscriber: { bytes: 10 }, sessions: { requests: 14 } },
+    cluster: { publisher: { bytes: 1 }, subscriber: { bytes: 2 } },
+    'test/app-a': {
+      publisher: { bytes: 100, broadcasts_started: 3, broadcasts_ended: 1, frames: 9 },
+      subscriber: { bytes: 40 },
+      sessions: { sessions_started: 4, sessions_ended: 1, wire_tx: 130, wire_rx: 55, cwnd_blocked_us: 259 }
+    }
+  });
+
+  it("sums every tier's received and sent bytes, the relays' own links too", () => {
+    expect(totalBytes(tierSamples(totals))).toBe(153);
+  });
+
+  it("reads each tier's payload, wire bytes and open sessions, publisher as sent and subscriber as received", () => {
+    expect(tierSamples(totals)).toEqual([
+      { tier: '', bytesReceived: 10, bytesSent: 0, wireReceived: 0, wireSent: 0, sessions: 0 },
+      { tier: 'cluster', bytesReceived: 2, bytesSent: 1, wireReceived: 0, wireSent: 0, sessions: 0 },
+      { tier: 'test/app-a', bytesReceived: 40, bytesSent: 100, wireReceived: 55, wireSent: 130, sessions: 3 }
+    ]);
+  });
+
+  it("sums a root's view over its tiers, with its viewers: the broadcasts it sends, started less ended", () => {
+    expect(rootSample('test/app-a/d1', totals)).toEqual({
+      path: 'test/app-a/d1',
+      bytesReceived: 52,
+      bytesSent: 101,
+      viewers: 2
+    });
+  });
+
+  it("names a root's view of a node's stats with the root's slashes escaped, then percent-encoded", () => {
+    expect(rootViewOf('test/app-a/d1', 'relay-1')).toBe('.stats/root/test%5C%2Fapp-a%5C%2Fd1/node/relay-1');
   });
 });

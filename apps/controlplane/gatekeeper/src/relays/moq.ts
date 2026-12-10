@@ -15,7 +15,7 @@ import { measuredKbps } from '../placement/measured.ts';
 import { limitedBy, relayStandings } from '../placement/place.ts';
 import { holdsLoad, weightOf, type SessionKind } from '../placement/weights.ts';
 import { quotaBreach } from '../tenants/quotas.ts';
-import { tenantOf } from '../tenants/tenant.ts';
+import { tenantOf, tierOf } from '../tenants/tenant.ts';
 import { base64url, decodeProtectedHeader, errors, jwtVerify, type JWTPayload } from 'jose';
 import { z } from 'zod';
 import { grants, moqSessionCredentials, moqSessions } from '../db/schema.ts';
@@ -64,6 +64,8 @@ export interface MoqRefused {
   outcome: 'refused';
   kind: RefusalKind;
   reason: string;
+  /** The stats tier the relay counts the refusal under: the tenant's, once the credential names one. */
+  tier?: string;
 }
 export interface MoqNoted {
   outcome: 'noted' | 'unauthenticated' | 'malformed';
@@ -72,9 +74,12 @@ export type MoqAdmission = MoqGranted | MoqRefused | MoqNoted;
 
 /**
  * A refused session: `expired` (renew and retry), `malformed` (a bug: do not retry), `forbidden` (not with this
- * credential) or `refused` (over a quota or a limit: retry later or elsewhere).
+ * credential) or `refused` (over a quota or a limit: retry later or elsewhere). Counted under `tier` once the tenant
+ * is known, so a tenant's refused attempts show in its own stats.
  */
 class Refusal extends Error {
+  tier: string | undefined = undefined;
+
   constructor(
     readonly kind: RefusalKind,
     message: string,
@@ -400,6 +405,26 @@ async function joinedSession(request: MoqAuthRequest, claims: MoqTokenClaims, gr
  * the session it joins, adding nothing to what that session carries.
  */
 async function consumerDecision(request: MoqAuthRequest, claims: MoqTokenClaims): Promise<Decision> {
+  const tier = tierOf(tenantOf(claims.root));
+  try {
+    return await consumerGrant(request, claims, tier);
+  } catch (error) {
+    if (error instanceof Refusal) error.tier = tier;
+    throw error;
+  }
+}
+
+/**
+ * A consumer session's grant, counted in its tenant's stats tier and labelled with its credential's root (one
+ * delivery), so the relays keep each tenant's traffic, and each delivery's presence, apart. A tenant's tier never
+ * changes for a running session (the relay would end it on one tier and start it on another): every credential the
+ * session holds is its tenant's.
+ */
+async function consumerGrant(
+  request: MoqAuthRequest,
+  claims: MoqTokenClaims,
+  tier: string | undefined
+): Promise<Decision> {
   const grant = await standingGrant(claims);
   const permissions = scopedPermissions(claims, request.path);
   const attaching = request.event === 'attach';
@@ -419,8 +444,9 @@ async function consumerDecision(request: MoqAuthRequest, claims: MoqTokenClaims)
     grant: {
       ...permissions,
       expires: claims.exp,
-      // No tier: the relay counts the session in its default one, whose stats tracks its HTTP routes can serve.
-      revalidate: useEnvironment().variables.MOQ_REVALIDATE_SECONDS
+      revalidate: useEnvironment().variables.MOQ_REVALIDATE_SECONDS,
+      tier,
+      label: claims.root
     },
     admitted
   };
@@ -508,6 +534,6 @@ export async function admitMoqSession(authorization: string | undefined, body: s
     return { outcome: 'granted', grant: decision.grant };
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;
-    return { outcome: 'refused', kind: error.kind, reason: error.message };
+    return { outcome: 'refused', kind: error.kind, reason: error.message, tier: error.tier };
   }
 }

@@ -25,7 +25,7 @@ import {
   MonthSchema,
   OrganisationSchema,
   QuotaLimitsSchema,
-  readUsage,
+  readMeteredUsage,
   revokeGrants,
   setQuota
 } from '../tenants/records.ts';
@@ -236,7 +236,10 @@ export default new Hono()
       operationId: 'admin.usage.get',
       ...operationVersion(1),
       summary: 'Read usage',
-      description: 'Bytes and minutes per organisation for a calendar month (UTC, the current one by default).',
+      description:
+        'Bytes and minutes per organisation for a calendar month (UTC, the current one by default): bytes as ended ' +
+        "sessions reported them, and as the relays metered the organisation's traffic every minute, live sessions " +
+        'included.',
       responses: responses('Usage per organisation')
     }),
     validator(
@@ -247,7 +250,7 @@ export default new Hono()
         month: MonthSchema.optional()
       })
     ),
-    async c => c.json(await readUsage(c.req.valid('query')), 200, noStore)
+    async c => c.json(await readMeteredUsage(c.req.valid('query')), 200, noStore)
   )
   .get(
     '/quotas',

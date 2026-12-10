@@ -68,6 +68,8 @@ export const UsageSchema = z.object({
         organisation: z.string(),
         bytes_sent: z.number(),
         bytes_received: z.number(),
+        metered_bytes_sent: z.number(),
+        metered_bytes_received: z.number(),
         minutes: z.number(),
         sessions: z.number()
     }))
@@ -243,7 +245,19 @@ export const GetUsageQuerySchema = z.object({
 /**
  * Usage per organisation
  */
-export const GetUsageResponseSchema = UsageSchema;
+export const GetUsageResponseSchema = z.object({
+    month: z.string(),
+    organisations: z.array(z.object({
+        namespace: z.string(),
+        organisation: z.string(),
+        bytes_sent: z.number(),
+        bytes_received: z.number(),
+        minutes: z.number(),
+        sessions: z.number()
+    }))
+}).register(z.globalRegistry, {
+    description: 'Usage per organisation'
+});
 
 /**
  * Quotas per organisation

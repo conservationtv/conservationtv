@@ -4,8 +4,13 @@ import { useEnvironment } from '../env/env.ts';
 import { useConsumer } from './consumer.ts';
 import { newId } from '../ids.ts';
 import { signMoqToken } from '../moq/tokens.ts';
-import { type Grant, type IrohRequest, type MoqRequest, PROTOCOL_MAX_LIFETIME_SECONDS } from './grant.ts';
-import { STATS_PREFIX } from './identifiers.ts';
+import {
+  type Grant,
+  type IrohRequest,
+  type MoqPathList,
+  type MoqRequest,
+  PROTOCOL_MAX_LIFETIME_SECONDS
+} from './grant.ts';
 import type { MoqRelay } from '../env/config.ts';
 import { GatekeeperError } from '../errors.ts';
 import { moment } from '../placement/load.ts';
@@ -90,6 +95,12 @@ async function leaseEndpoint(tx: Transaction, issuance: Issuance, iroh: IrohRequ
   return { relay, endpoint_id: iroh.endpoint_id, lease_id: leaseId, expires_at: timestamp(issuance.expiresAt) };
 }
 
+/** Where a relay mounts the stats of the root a session is scoped to, read-only: beneath the root (`[stats] roots`). */
+const STATS_MOUNT = '.stats';
+
+/** What a capability's token may subscribe to: as asked, or for stats, the root's stats mount alone. */
+const subscriptionsOf = (moq: MoqRequest): MoqPathList => (moq.stats ? [STATS_MOUNT] : moq.subscribe);
+
 /** A token for `root`, the requested root beneath the consumer's namespace, on the relay it was placed on. */
 async function moqCredential(issuance: Issuance, placed: PlacedMoq): Promise<MoqCredential> {
   const { request: moq, root, relay } = placed;
@@ -97,18 +108,12 @@ async function moqCredential(issuance: Issuance, placed: PlacedMoq): Promise<Moq
     grantId: issuance.grantId,
     root,
     publish: moq.publish,
-    subscribe: moq.subscribe,
+    subscribe: subscriptionsOf(moq),
     issuedAt: issuance.issuedAt.getTime() / 1000,
     expiresAt: issuance.expiresAt.getTime() / 1000
   });
   const fallbacks = placed.fallbacks.map(fallback => ({ relay: fallback.url, node: fallback.node }));
   return { relay: relay.url, node: relay.node, fallbacks, root, token, expires_at: timestamp(issuance.expiresAt) };
-}
-
-/** The relay root a MoQ capability is for: its root beneath the consumer's namespace, or the stats published for it. */
-function moqRootOf(namespace: string, moq: MoqRequest): string {
-  const root = `${namespace}/${moq.root}`;
-  return moq.stats ? `${STATS_PREFIX}/${root}` : root;
 }
 
 /** What the exchange checks of a MoQ capability before placing it: its tenant's quotas, from version 2. */
@@ -130,13 +135,13 @@ interface PlacedMoq {
 
 /**
  * Check a MoQ capability's tenant against its quotas (from version 2), then place it on a relay. Consumers sharing the
- * relays may ask for the same root; each gets its own beneath its namespace. Stats for it are where the relays publish
- * them, grouped by the namespace and the root's first segment (packages/fleet's relayApp).
+ * relays may ask for the same root; each gets its own beneath its namespace. A stats capability is placed at the same
+ * root, where each relay mounts its view of the root's traffic (packages/fleet's relayApp), and counts as its tenant's.
  */
 async function placeMoq(tx: Transaction, grant: Grant, options: IssueOptions): Promise<PlacedMoq | undefined> {
   const request = grant.requested_capabilities.moq;
   if (request === undefined) return undefined;
-  const root = moqRootOf(useConsumer().namespace, request);
+  const root = `${useConsumer().namespace}/${request.root}`;
   const tenant = tenantOf(root);
   const kind = kindOf(request);
   // What the relays measured of the broadcasts on its path, or its kind's default for a path they have not carried.
@@ -156,7 +161,7 @@ function moqColumns(moq: PlacedMoq, reservedUntil: Date) {
     organisation: moq.tenant?.organisation,
     moqRoot: moq.root,
     moqPublish: moq.request.publish,
-    moqSubscribe: moq.request.subscribe,
+    moqSubscribe: subscriptionsOf(moq.request),
     moqKind: moq.kind,
     moqWeightKbps: moq.weightKbps,
     moqNode: moq.relay.node,

@@ -206,8 +206,8 @@ export function buildCli<Commands extends Cli.CommandsMap, Vars extends z.ZodObj
             }
             return result;
         }
-    }))).command(Cli.create('usage').command(Cli.create('get', { description: 'Read usage\n\nBytes and minutes per organisation for a calendar month (UTC, the current one by default).' }).command('v1', {
-        description: 'Read usage\n\nBytes and minutes per organisation for a calendar month (UTC, the current one by default).',
+    }))).command(Cli.create('usage').command(Cli.create('get', { description: 'Read usage\n\nBytes and minutes per organisation for a calendar month (UTC, the current one by default): bytes as ended sessions reported them, and as the relays metered the organisation\'s traffic every minute, live sessions included.' }).command('v1', {
+        description: 'Read usage\n\nBytes and minutes per organisation for a calendar month (UTC, the current one by default): bytes as ended sessions reported them, and as the relays metered the organisation\'s traffic every minute, live sessions included.',
         options: cliOptions(AdminUsageGetV1ParamsSchema),
         run: async ({ options }) => {
             const client = await resolveClient();

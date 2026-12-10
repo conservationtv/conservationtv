@@ -414,7 +414,8 @@ describe('peer admission', () => {
     const result = await peerAdmission({ node: 'relay-b', token, path: `/${body.credentials!.moq!.root}` });
     expect(result.status).toBe(200);
     expect(result.body).not.toHaveProperty('link');
-    expect(result.body).not.toHaveProperty('tier');
+    // Its tenant's tier, never the relays' own.
+    expect(result.body).toHaveProperty('tier', 'test/org-a');
   });
 
   it("renews a link's token in band with the same grant, and only with its own link's", async () => {

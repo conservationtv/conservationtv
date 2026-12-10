@@ -244,7 +244,17 @@ describe('sessions, usage, quotas and relays', () => {
     expect((await admin('/sessions?namespace=other')).body).toHaveProperty('sessions', []);
     await relays.end(session, { sent: 10, received: 20, duration: 120 });
     expect((await admin('/usage')).body).toHaveProperty('organisations', [
-      { namespace: 'test', organisation: 'org-a', bytes_sent: 10, bytes_received: 20, minutes: 2, sessions: 1 }
+      {
+        namespace: 'test',
+        organisation: 'org-a',
+        bytes_sent: 10,
+        bytes_received: 20,
+        // Nothing metered: no relay's stats were read.
+        metered_bytes_sent: 0,
+        metered_bytes_received: 0,
+        minutes: 2,
+        sessions: 1
+      }
     ]);
     const set = await admin('/quotas/other/org-x', json('PUT', { max_sessions: 3, max_monthly_bytes: null }));
     expect(set.body).toMatchObject({

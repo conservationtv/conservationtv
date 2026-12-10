@@ -91,6 +91,43 @@ export interface UsageFilter {
 
 /** Bytes and minutes per organisation for a month, from the sessions that ended in it. */
 export async function readUsage(filter: UsageFilter) {
+  const { month, organisations } = await usageRows(filter);
+  return {
+    month,
+    organisations: organisations.map(row => ({
+      namespace: row.namespace,
+      organisation: row.organisation,
+      bytes_sent: row.bytesSent,
+      bytes_received: row.bytesReceived,
+      minutes: Math.round((row.sessionSeconds / 60) * 100) / 100,
+      sessions: row.sessions
+    }))
+  };
+}
+
+/**
+ * Usage as an administrator reads it: what ended sessions reported, beside what the relays metered of each
+ * organisation's stats tier, live and lost sessions included, which billing is to move to once the two are compared.
+ */
+export async function readMeteredUsage(filter: UsageFilter) {
+  const { month, organisations } = await usageRows(filter);
+  return {
+    month,
+    organisations: organisations.map(row => ({
+      namespace: row.namespace,
+      organisation: row.organisation,
+      bytes_sent: row.bytesSent,
+      bytes_received: row.bytesReceived,
+      metered_bytes_sent: row.meteredBytesSent,
+      metered_bytes_received: row.meteredBytesReceived,
+      minutes: Math.round((row.sessionSeconds / 60) * 100) / 100,
+      sessions: row.sessions
+    }))
+  };
+}
+
+/** The month's usage rows, by organisation. */
+async function usageRows(filter: UsageFilter) {
   const db = await useEnvironment().database();
   const period =
     filter.month === undefined ? periodOf(new Date(useEnvironment().clock())) : periodFromMonth(filter.month);
@@ -106,17 +143,7 @@ export async function readUsage(filter: UsageFilter) {
       )
     )
     .orderBy(asc(usage.namespace), asc(usage.organisation));
-  return {
-    month: period.slice(0, 7),
-    organisations: rows.map(row => ({
-      namespace: row.namespace,
-      organisation: row.organisation,
-      bytes_sent: row.bytesSent,
-      bytes_received: row.bytesReceived,
-      minutes: Math.round((row.sessionSeconds / 60) * 100) / 100,
-      sessions: row.sessions
-    }))
-  };
+  return { month: period.slice(0, 7), organisations: rows };
 }
 
 /** Each organisation's limits in a namespace (or every namespace), with what counts against them now. */

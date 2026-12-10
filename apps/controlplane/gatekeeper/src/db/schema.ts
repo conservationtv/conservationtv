@@ -197,7 +197,8 @@ export const relayNodes = pgTable('relay_nodes', {
   measuredKbps: integer('measured_kbps'),
   /**
    * Every byte the node had received and sent at `measuredAt`, over every stats tier: its `totals.json`, cumulative for
-   * the relay's run (src/relays/traffic.ts). What the next sample's rate is measured from.
+   * the relay's run (src/relays/traffic.ts). What the next sample's rate is measured from, and how a restart shows:
+   * a total lower than this one starts every tier's count again, which metering takes as all new.
    */
   measuredBytes: bigint('measured_bytes', { mode: 'number' }),
   measuredAt: instant('measured_at')
@@ -250,22 +251,47 @@ export const relayMachines = pgTable('relay_machines', {
 });
 
 /**
- * What each relay node has carried of each broadcast, as the node's own stats count it: cumulative bytes it received
- * (from the broadcast's publisher) and sent (to its viewers), and the rates between the last two samples. A broadcast
- * no longer sampled keeps its row for a while, so the next session on its path is weighed by it. moq-relay 0.22 counts
- * these per delivery, which the scheduled run (src/relays/traffic.ts) does not read yet: rows age out until it does.
+ * What each relay node has carried for each stats tier, as the node's `totals.json` counts it: cumulative for the
+ * node's run (src/relays/traffic.ts). Each tenant's sample is what its metered usage is the difference from.
+ */
+export const relayTierTraffic = pgTable(
+  'relay_tier_traffic',
+  {
+    node: text('node').notNull(),
+    /** `<namespace>/<organisation>`, `cluster` (the relays' own links), or the empty default tier. */
+    tier: text('tier').notNull(),
+    /** Payload the node received (its `subscriber` side) and sent (its `publisher` side). */
+    bytesReceived: bigint('bytes_received', { mode: 'number' }).notNull(),
+    bytesSent: bigint('bytes_sent', { mode: 'number' }).notNull(),
+    /** What the tier's sessions moved on the wire, framing and retransmissions included: for costing, never billing. */
+    wireReceived: bigint('wire_received', { mode: 'number' }).notNull(),
+    wireSent: bigint('wire_sent', { mode: 'number' }).notNull(),
+    /** Sessions open on the node in the tier: those started, less those ended. */
+    sessions: integer('sessions').notNull(),
+    sampledAt: instant('sampled_at').notNull()
+  },
+  table => [primaryKey({ columns: [table.node, table.tier] })]
+);
+
+/**
+ * What each relay node has carried of each live root (a delivery), as the root's own view of the node's stats counts
+ * it: cumulative bytes it received (from the root's publishers) and sent (to its viewers), the rates between the last
+ * two samples, and how many it sends the root's broadcasts to. A root no longer sampled keeps its row for a while, so
+ * the next session on its path is weighed by it (src/placement/measured.ts).
  */
 export const relayTraffic = pgTable(
   'relay_traffic',
   {
     node: text('node').notNull(),
-    /** The broadcast's path on the relay, without a leading slash. */
+    /** The root's path on the relay, without a leading slash. */
     path: text('path').notNull(),
     bytesReceived: bigint('bytes_received', { mode: 'number' }).notNull(),
     bytesSent: bigint('bytes_sent', { mode: 'number' }).notNull(),
     /** Absent until a second sample, and unchanged by a sample whose counters went backwards (a relay restarted). */
     receivedKbps: integer('received_kbps'),
     sentKbps: integer('sent_kbps'),
+    /** Subscriptions the node sent the root's broadcasts to when sampled: its viewers there. */
+    viewers: integer('viewers'),
     sampledAt: instant('sampled_at').notNull()
   },
   table => [primaryKey({ columns: [table.node, table.path] }), index().on(table.path)]
@@ -273,7 +299,9 @@ export const relayTraffic = pgTable(
 
 /**
  * Usage per tenant per calendar month (UTC), from each session's `end`: what the relays report it moved and how long
- * it was admitted. Bytes are only reported at the end, and only where the transport counts them.
+ * it was admitted. Bytes are only reported at the end, and only where the transport counts them. Metered bytes are
+ * what the relays counted under the tenant's stats tier, sampled every minute (src/relays/traffic.ts), so a session
+ * still running, or lost with its relay, counts too.
  */
 export const usage = pgTable(
   'usage',
@@ -285,7 +313,10 @@ export const usage = pgTable(
     bytesSent: bigint('bytes_sent', { mode: 'number' }).notNull().default(0),
     bytesReceived: bigint('bytes_received', { mode: 'number' }).notNull().default(0),
     sessionSeconds: doublePrecision('session_seconds').notNull().default(0),
-    sessions: integer('sessions').notNull().default(0)
+    sessions: integer('sessions').notNull().default(0),
+    /** Payload the relays sent the tenant's sessions, and received from them, as their stats count it. */
+    meteredBytesSent: bigint('metered_bytes_sent', { mode: 'number' }).notNull().default(0),
+    meteredBytesReceived: bigint('metered_bytes_received', { mode: 'number' }).notNull().default(0)
   },
   table => [primaryKey({ columns: [table.namespace, table.organisation, table.period] })]
 );

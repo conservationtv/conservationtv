@@ -98,8 +98,9 @@ export async function moqToken(subject: string, path: string, kind: MoqKind, lif
 }
 
 /**
- * A read-only token for the relays' traffic stats about `root`: gatekeeper roots it where the relays publish them for
- * this environment's consumer, `.stats/<namespace>/<root>`, so it reaches no other consumer's or root's traffic.
+ * A read-only token for the relays' traffic stats about `root`: gatekeeper roots it at the root beneath this
+ * environment's consumer namespace, `<namespace>/<root>`, and lets it read only `.stats` there, where each relay mounts
+ * its view of that root's traffic, so it reaches no other consumer's or root's traffic.
  */
 export async function moqStatsToken(subject: string, root: string, lifetimeSeconds: number) {
   const request: GrantRequest = {
