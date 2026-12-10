@@ -3,6 +3,7 @@ import { type MoqCliSockets, moqPublishArgs, moqPublishCommand, type PublishedSi
 import type { MediamtxListening, MediamtxServing, MoqPublisher, MoqPublishing, PublisherSockets } from '../config.ts';
 import type { MediamtxReach } from '../reach.ts';
 import { cameraSizePath, type Sizes } from '../sizes.ts';
+import { absoluteTimestamps, originUrl } from './clock.ts';
 
 /**
  * The path an exposure's publisher reads, and nothing else reads: MediaMTX pulls `from`, the path the exposure is read
@@ -24,9 +25,17 @@ export function publishedFrom(path: string): string | undefined {
  * Each size the camera makes for the exposure, at the path of this MediaMTX the publisher reads it from: pulled from the
  * camera only while it is read, as the exposure's own path is (the publisher reads each for as long as it runs).
  */
-function addSizePaths(paths: MediamtxConfigDraft['paths'], publisher: MoqPublisher): void {
+function addSizePaths(
+  paths: MediamtxConfigDraft['paths'],
+  publisher: MoqPublisher,
+  trusted: ReadonlySet<string> | undefined
+): void {
   for (const size of publisher.sizes?.camera ?? []) {
-    paths[cameraSizePath(publisher.exposureId, size.shortSide)] = { source: size.url, sourceOnDemand: true };
+    paths[cameraSizePath(publisher.exposureId, size.shortSide)] = {
+      source: size.url,
+      sourceOnDemand: true,
+      ...absoluteTimestamps(size.url, trusted)
+    };
   }
 }
 
@@ -91,7 +100,9 @@ function publisherCommand(publisher: MoqPublisher, publishing: MoqPublishing, re
  * apart from the pushed one, so a publisher coming or going never changes the pushed path's config, which would have
  * MediaMTX close the path and make it again, cutting off its encoder. A renewed token changes no config at all: it
  * reaches the publisher on its relays socket. Each size the camera
- * makes for an exposure has a path too, which its publisher reads while a reader watches that size.
+ * makes for an exposure has a path too, which its publisher reads while a reader watches that size. Each passes on
+ * its camera's capture times while that camera's clock is trusted (clock.ts), so the broadcast's catalog clock
+ * (`sync.clock`) is the camera's; otherwise the agent's, as frames reach it.
  */
 export const publishers = new MediamtxConfigBuilder<MediamtxListening & MediamtxServing>((serving, config) => {
   if (serving.publishing === undefined) return;
@@ -100,9 +111,14 @@ export const publishers = new MediamtxConfigBuilder<MediamtxListening & Mediamtx
   // Each publisher: the paths of the sizes its camera makes, which it reads; then its own path, pulling the one it
   // publishes, and, unless the agent runs it for a pushed path, running it.
   for (const publisher of publishing.publishers) {
-    addSizePaths(config.paths, publisher);
+    addSizePaths(config.paths, publisher, serving.trustedClocks);
     const name = publishPath(publisher.exposureId, publisher.path);
-    const pull = { source: `${reach.rtsp}/${publisher.path}`, sourceOnDemand: true, rtspTransport: 'tcp' as const };
+    const pull = {
+      source: `${reach.rtsp}/${publisher.path}`,
+      sourceOnDemand: true,
+      rtspTransport: 'tcp' as const,
+      ...absoluteTimestamps(originUrl(serving.paths, publisher.path), serving.trustedClocks)
+    };
     if (pushed.has(publisher.path)) config.paths[name] = pull;
     else
       config.paths[name] = {

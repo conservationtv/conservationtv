@@ -5,6 +5,7 @@ import { BehaviorSubject } from 'rxjs';
 import { z } from 'zod';
 import type { AgentConfiguration } from '../config.ts';
 import { AddressReporter, type LanAddress, lanAddresses } from './addresses.ts';
+import { machineClockOffsetMs } from './clock.ts';
 import { availableMemory } from './memory.ts';
 import { type Metric, type MetricQueue, type MetricReporter, gauge, useMetricReporter } from '../reporting/reporter.ts';
 
@@ -14,6 +15,12 @@ import { type Metric, type MetricQueue, type MetricReporter, gauge, useMetricRep
 //
 // Each sample is submitted as it is, a gauge, rather than summarised per interval as the other monitors' are, so this
 // runtime keeps its own timer rather than a sampler's (reporting/sampler.ts): it shares only the agent's reporter.
+//
+// The machine's clock offset, as its time service says (clock.ts), is asked at most every `CLOCK_CHECK_MS`, since
+// Windows asks its time server each time; it is submitted beside the sample it was asked with, where there is one.
+
+/** How often the machine's clock offset is asked, at most. */
+const CLOCK_CHECK_MS = 60_000;
 
 /** What the machine metrics runtime should do. */
 export const MachineSpecSchema = z.object({
@@ -138,6 +145,8 @@ export class MachineRuntime {
   private previousCpu: CpuTimes | undefined = undefined;
   /** Whether a tick is under way: a slow submission skips the ticks it overlaps rather than piling up. */
   private ticking = false;
+  /** When the clock's offset was last asked (epoch milliseconds). */
+  private clockAskedAt: number | undefined = undefined;
 
   constructor(private readonly config: AgentConfiguration) {
     this.reporter = useMetricReporter();
@@ -175,12 +184,23 @@ export class MachineRuntime {
     this.ticking = true;
     try {
       const sample = await this.sample();
-      this.queue.queue(sample.observedAt, metricsOf(sample));
+      const clock = await this.clockOffset();
+      const metrics = metricsOf(sample);
+      if (clock !== undefined) metrics.push(gauge(machineMetrics.clockOffset, clock));
+      this.queue.queue(sample.observedAt, metrics);
       this.update({ latest: sample });
       await this.submit(sample.addresses);
     } finally {
       this.ticking = false;
     }
+  }
+
+  /** The clock's offset in milliseconds, when it was not asked in the last `CLOCK_CHECK_MS` and the machine says. */
+  private async clockOffset(): Promise<number | undefined> {
+    const now = Date.now();
+    if (this.clockAskedAt !== undefined && now - this.clockAskedAt < CLOCK_CHECK_MS) return undefined;
+    this.clockAskedAt = now;
+    return machineClockOffsetMs();
   }
 
   private async sample(): Promise<MachineSample> {

@@ -108,7 +108,12 @@ export const machineMetrics = {
   /** The filesystem the agent's working directory is on. */
   diskTotal: { name: 'machine.disk.total', unit: 'bytes', label: 'Disk' },
   diskFree: { name: 'machine.disk.free', unit: 'bytes', label: 'Free disk' },
-  agentMemory: { name: 'agent.memory.rss', unit: 'bytes', label: 'Agent memory' }
+  agentMemory: { name: 'agent.memory.rss', unit: 'bytes', label: 'Agent memory' },
+  /**
+   * The machine's clock against the time servers it follows, as its time service says (`chronyc tracking`, `w32tm
+   * /stripchart`): positive when the machine's is ahead. Only where one is installed and answers.
+   */
+  clockOffset: { name: 'machine.clock.offset', unit: 'ms', label: 'Machine clock offset' }
 } as const satisfies Record<string, MetricDefinition>;
 
 /**
@@ -119,7 +124,13 @@ export const cameraMetrics = {
   /** 1 when the camera answered the probe with a stream description, else 0. */
   reachable: { name: 'camera.reachable', unit: 'boolean', label: 'Reachable' },
   /** How long the camera took to answer; only when it did. */
-  probeDuration: { name: 'camera.probe.duration', unit: 'seconds', label: 'Probe time' }
+  probeDuration: { name: 'camera.probe.duration', unit: 'seconds', label: 'Probe time' },
+  /**
+   * The camera's clock against the agent's, from an RTCP sender report read off one of its streams, its NTP time
+   * against the agent's clock as it arrived: positive when the camera's is ahead. Only when the camera sent one in
+   * time, and checked less often than it is probed.
+   */
+  clockOffset: { name: 'camera.clock.offset', unit: 'ms', label: 'Camera clock offset' }
 } as const satisfies Record<string, MetricDefinition>;
 
 /**

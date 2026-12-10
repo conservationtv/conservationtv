@@ -11,6 +11,7 @@ import {
 import { getLogger } from '@logtape/logtape';
 import { BehaviorSubject, type Subscription } from 'rxjs';
 import { z } from 'zod';
+import { useCameraClocks } from '../../cameras/clock.ts';
 import { lanAddresses } from '../../machine/addresses.ts';
 import { type MediamtxManifest, mediamtxBinary } from '../../binaries/mediamtx.ts';
 import type { EncoderProbe } from '../../binaries/encoder.ts';
@@ -163,6 +164,8 @@ export class MediamtxRuntime {
   private recalled = false;
   /** Where in its log the MediaMTX started last began, to read why it failed from. */
   private startedAt: number | undefined = undefined;
+  /** The cameras whose clocks are trusted now, by host (cameras/clock.ts): their paths pass on capture times. */
+  private trustedClocks: ReadonlySet<string> = new Set();
 
   constructor(private readonly options: MediamtxRuntimeOptions) {
     this.binaries = new BinaryStore({ directory: join(options.directory, 'binaries'), cache: options.binaryCache });
@@ -174,7 +177,12 @@ export class MediamtxRuntime {
       // A MediaMTX that is not running says nothing about its version.
       this.process.status$.subscribe(status =>
         this.update(status.state === 'running' ? status : { ...status, servingVersion: null })
-      )
+      ),
+      // A camera's clock trusted, or no longer: its paths' config changes, which MediaMTX reloads (restarting them).
+      useCameraClocks().trusted$.subscribe(trusted => {
+        this.trustedClocks = trusted;
+        void this.reconfigure();
+      })
     ];
     this.configFile = join(options.directory, 'mediamtx.yml');
     this.tlsDirectory = join(options.directory, 'tls');
@@ -421,6 +429,19 @@ export class MediamtxRuntime {
     return this.binaries.install(mediamtxBinary, binary, signal).finally(() => this.update({ installing: false }));
   }
 
+  /**
+   * Has the MediaMTX running serve the latest config, when something besides the spec changes it (a camera's clock
+   * trust); a MediaMTX not running yet is configured as it starts.
+   */
+  private async reconfigure(): Promise<void> {
+    if (this.serving === undefined || this.process.status$.getValue().state !== 'running') return;
+    try {
+      await this.applyConfig(await this.render());
+    } catch (error) {
+      logger.warn('MediaMTX could not be reconfigured for a camera clock trusted or not: {error}', { error });
+    }
+  }
+
   /** The config MediaMTX is to serve for the latest spec, on the ports it listens on now. */
   private async render(): Promise<string> {
     if (this.serving === undefined) throw new Error('MediaMTX has no spec to serve');
@@ -428,7 +449,8 @@ export class MediamtxRuntime {
     const { paths, previews, auth, publishers, forwards } = spec;
     const publishing = moq === undefined ? undefined : { moq: moq.path, publishers, sockets: this.sockets };
     const { ports, reach } = this.options.listening;
-    return renderConfig({ ports, reach, paths, previews, auth, publishing, forwards, available, tls });
+    const { trustedClocks } = this;
+    return renderConfig({ ports, reach, paths, previews, auth, publishing, forwards, available, tls, trustedClocks });
   }
 
   /**

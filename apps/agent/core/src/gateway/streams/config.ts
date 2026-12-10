@@ -107,6 +107,11 @@ export interface MediamtxServing {
   available?: string;
   /** The certificate it serves TLS with (tls.ts); absent, it serves everything in the clear. */
   tls?: TlsFiles;
+  /**
+   * The cameras whose clocks are trusted now, by host (cameras/clock.ts): their paths pass on the camera's own capture
+   * times (`useAbsoluteTimestamp`, builders/clock.ts). None, and every frame is stamped as it reaches MediaMTX.
+   */
+  trustedClocks?: ReadonlySet<string>;
 }
 
 export const mediamtxConfig = pipeline(common, server, paths, publishers, forwards, auth, tls);
