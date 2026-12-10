@@ -93,13 +93,17 @@ export function distanceKm(from: Location, to: Location): number {
 export async function relayStandings(db: Database, at: Moment, excludeGrant?: string): Promise<RelayStanding[]> {
   const { MOQ_RELAYS, MOQ_BUDGET } = useEnvironment().variables;
   const nodes = MOQ_RELAYS.map(relay => relay.node);
-  const [loads, silent, machines, draining] = await Promise.all([
+  // Whether a relay is cut off is judged without its links to silent ones, so those are read first.
+  const health = silentNodes(db, at).then(async silent => ({
+    silent,
+    isolated: await isolatedNodes(db, at, nodes, silent)
+  }));
+  const [loads, { silent, isolated }, machines, draining] = await Promise.all([
     relayLoads(db, at, excludeGrant),
-    silentNodes(db, at),
+    health,
     machineStandings(db, new Date(at.now.getTime() - MEASURED_FRESH_MS)),
     drainingNodes(db)
   ]);
-  const isolated = await isolatedNodes(db, at, nodes, silent);
   return MOQ_RELAYS.map(relay => ({
     relay,
     load: loads.get(relay.node) ?? 0,
