@@ -301,7 +301,10 @@ WantedBy=multi-user.target
 /**
  * Start the new generation beside the one serving, which hands it its sockets, drains and exits by itself; then clear
  * the old one away. One handoff at a time: a generation still draining refuses a third, so the rollout fails loudly
- * instead. A generation that did not change starts nothing and waits for nothing. A container from before the app
+ * instead. The old generation must exit 0: under a restart policy of `on-failure`, Docker would start one that exited
+ * otherwise again, to reclaim its sockets, so that fails loudly too. A generation that did not change starts nothing and
+ * waits for nothing, but its definition must not have changed either: `--no-recreate` leaves a running container as it
+ * is, so a change made without a new generation (compose's config hash differing) fails loudly, asking for one. A container from before the app
  * rolled out by handoff (no label) cannot hand anything on, so it is stopped first, drained by its stop signal, and the
  * new generation starts cold.
  */
@@ -310,6 +313,7 @@ function handoffRollout(app: string, handoff: HandoffService, checks: readonly H
   const label = shellQuote(`label=${HANDOFF_LABEL}=${handoff.label}`);
   const service = shellQuote(handoff.service);
   const labelled = shellQuote(`{{.ID}} {{.Label "${HANDOFF_LABEL}"}}`);
+  const configHash = shellQuote('{{index .Config.Labels "com.docker.compose.config-hash"}}');
   return `legacy=$(docker ps --filter ${project} --format ${labelled} | awk '$2 == "" { print $1 }')
 for container in $legacy; do docker stop "$container" >/dev/null; done
 old=$(docker ps -q --filter ${project} --filter ${label})
@@ -324,12 +328,25 @@ ${probeLoop(
   `[ -n "$current" ] && [ "$(docker inspect -f '{{.State.Running}}' "$current")" = true ]`,
   `${handoff.service} is not running`
 )}
+if [ -n "$old" ] && [ "$old" = "$current" ]; then
+  running=$(docker inspect -f ${configHash} "$current")
+  wanted=$(docker compose config --hash ${service})
+  if [ "$running" != "\${wanted##* }" ]; then
+    echo ${shellQuote(`${handoff.service} changed but kept its generation, so it was not started again: bump its generation`)} >&2
+    exit 1
+  fi
+fi
 started=$(docker inspect -f '{{.State.StartedAt}}' "$current")
 ${healthGate(checks, `docker compose logs --no-log-prefix --since "$started" ${service} 2>&1`)}
 if [ -n "$old" ] && [ "$old" != "$current" ]; then
   for container in $old; do
-    if ! timeout ${HANDOFF_EXIT_SECONDS} docker wait "$container" >/dev/null; then
+    if ! code=$(timeout ${HANDOFF_EXIT_SECONDS} docker wait "$container"); then
       echo "The generation handed off ($container) did not exit within ${HANDOFF_EXIT_SECONDS}s" >&2
+      docker logs --tail=100 "$container"
+      exit 1
+    fi
+    if [ "$code" != 0 ]; then
+      echo "The generation handed off ($container) exited with status $code rather than draining cleanly" >&2
       docker logs --tail=100 "$container"
       exit 1
     fi

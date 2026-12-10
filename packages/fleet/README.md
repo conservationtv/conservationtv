@@ -110,7 +110,9 @@ export const sshPrivateKey = fleet.privateKeyPem;
   its certificate) never reads half of it.
 - An app with `rollout: 'handoff'` (the MoQ relays) is never recreated in place: each generation is its own compose
   service, started beside the one serving, which hands it its listening sockets, drains and exits; the redeploy waits
-  (at most 60 s) for it to exit and refuses to start while a previous handoff is still draining.
+  (at most 60 s) for it to exit, and fails loudly if it exits other than 0 (which Docker would restart), and refuses to
+  start while a previous handoff is still draining. A service changed without a new generation (its compose config hash
+  differs from the running container's) is not restarted: the redeploy fails, asking for a generation bump.
 - Public host endpoints open the machine's firewall (the provider's, or nftables on an OVH VPS) for exactly their port
   and transport; private and loopback endpoints stay closed.
 - Untagged images produce a warning; pin a tag and preferably a digest.

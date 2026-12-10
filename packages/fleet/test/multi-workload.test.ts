@@ -302,7 +302,7 @@ describe('handoff rollout', () => {
       `docker compose logs --no-log-prefix --since "$started" 'relay-abcd1234' 2>&1 | grep -Eq 'listening addr=.* kind="quic"'`
     );
     expect(script).toContain("curl -fsS --max-time 2 'http://127.0.0.1:9101/metrics' | grep -Eq '^# HELP'");
-    expect(script).toContain('if ! timeout 60 docker wait "$container" >/dev/null; then');
+    expect(script).toContain('if ! code=$(timeout 60 docker wait "$container"); then');
     expect(script.trimEnd().endsWith('docker compose up -d --remove-orphans')).toBe(true);
     // Nothing restarts a handoff app in place.
     expect(inputs.has('handoff-restart')).toBe(false);
@@ -335,6 +335,9 @@ case "$*" in
   "inspect -f {{.State.Running}}"*) echo true ;;
   "inspect -f {{.State.StartedAt}}"*) echo 2026-12-10T00:00:00Z ;;
   "compose logs --no-log-prefix --since 2026-12-10T00:00:00Z relay-abcd1234") echo 'INFO moq_relay::relay: listening addr=[::]:443 kind="quic"' ;;
+  "inspect -f {{index .Config.Labels \\"com.docker.compose.config-hash\\"}}"*) echo "$RUNNING_HASH" ;;
+  "compose config --hash relay-abcd1234") echo "relay-abcd1234 $WANTED_HASH" ;;
+  "wait "*) echo "$EXIT_CODE" ;;
 esac`
     );
     stub('timeout', `echo "timeout $*" >> "$CALLS"\n[ -z "$EXPIRE" ] || exit 124\nshift\nexec "$@"`);
@@ -357,6 +360,9 @@ esac`
           OLD: '',
           CURRENT: 'new',
           EXPIRE: '',
+          EXIT_CODE: '0',
+          RUNNING_HASH: 'abc',
+          WANTED_HASH: 'abc',
           ...env
         }
       });
@@ -380,6 +386,29 @@ esac`
         expect(calls.some(call => call.includes('wait'))).toBe(false);
         expect(calls).toContain('docker compose up -d --no-recreate');
       }
+    });
+
+    it('fails loudly when the old generation exits with an error rather than draining, which Docker would restart', async () => {
+      const { status, stderr, calls } = await run({ OLD: 'old', EXIT_CODE: '137' });
+      expect(status).toBe(1);
+      expect(stderr).toContain('The generation handed off (old) exited with status 137 rather than draining cleanly');
+      expect(calls).toContain('docker logs --tail=100 old');
+      expect(calls).not.toContain('docker compose up -d --remove-orphans');
+    });
+
+    it('asks for a generation bump when the service changed but kept its generation', async () => {
+      const changed = await run({ OLD: 'same', CURRENT: 'same', RUNNING_HASH: 'abc', WANTED_HASH: 'def' });
+      expect(changed.status).toBe(1);
+      expect(changed.stderr).toContain('relay-abcd1234 changed but kept its generation');
+      expect(changed.stderr).toContain('bump its generation');
+      expect(changed.calls).not.toContain('docker compose up -d --remove-orphans');
+      // Unchanged, it passes cleanly; a new generation is not compared, since it was just started from the definition.
+      const unchanged = await run({ OLD: 'same', CURRENT: 'same' });
+      expect(unchanged.status).toBe(0);
+      expect(unchanged.calls.some(call => call.includes('compose config --hash'))).toBe(true);
+      const handedOff = await run({ OLD: 'old', RUNNING_HASH: 'abc', WANTED_HASH: 'def' });
+      expect(handedOff.status).toBe(0);
+      expect(handedOff.calls.some(call => call.includes('compose config --hash'))).toBe(false);
     });
 
     it('refuses to start a third generation while one is still draining', async () => {
