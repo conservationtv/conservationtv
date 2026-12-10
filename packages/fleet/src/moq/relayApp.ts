@@ -1,9 +1,10 @@
-import { createHash } from 'node:crypto';
+import { MOQ_RELAY_IMAGE, MOQ_WIRE } from '@conservationtv/moq-generation';
 import * as pulumi from '@pulumi/pulumi';
 import type { ComposeApp, PublicTlsMaterial } from '../core/contracts';
 import { readHttpsUrl } from '../core/validate';
 
-export const MOQ_RELAY_IMAGE = 'moqdev/moq-relay:0.17.18';
+/** The relay image the fleet runs, at the platform's one MoQ generation (packages/moq-generation). */
+export { MOQ_RELAY_IMAGE };
 export const MOQ_HTTPS_ENDPOINT = 'moq.https';
 export const MOQ_WEBTRANSPORT_ENDPOINT = 'moq.webtransport';
 export const MOQ_PROMETHEUS_ENDPOINT = 'moq.prometheus';
@@ -26,7 +27,7 @@ export interface MoqRelayAuth {
 }
 
 export interface MoqRelayAppArgs {
-  /** Stable relay id: seeds the cluster id and names the stats node. */
+  /** Stable relay id: names the stats node. */
   nodeId: string;
   /** Public hostname the relay serves and advertises to its peers. */
   hostname: string;
@@ -49,15 +50,6 @@ export function moqNodeUrl(hostname: string): string {
   return `https://${hostname}/`;
 }
 
-/** A non-zero id that fits in a JavaScript safe integer, which is what moq-relay's TOML parser accepts. */
-export function stableClusterId(value: string): string {
-  const bytes = createHash('sha256').update(value).digest();
-  let id = 0n;
-  for (const byte of bytes.subarray(0, 7)) id = (id << 8n) | BigInt(byte);
-  id &= (1n << 53n) - 1n;
-  return (id === 0n ? 1n : id).toString();
-}
-
 export function moqRelayApp(args: MoqRelayAppArgs): ComposeApp {
   const origin = readAuthOrigin(args.auth.origin);
   // An environment variable in the private compose file: relay.toml is world-readable.
@@ -75,6 +67,11 @@ export function moqRelayApp(args: MoqRelayAppArgs): ComposeApp {
     services: {
       relay: {
         image: args.image ?? MOQ_RELAY_IMAGE,
+        // The image runs as uid 65532, which cannot bind port 443 on the host network: Docker raises
+        // NET_BIND_SERVICE only in the bounding set for a non-root user, and the host's unprivileged port start
+        // applies. Root, as the relay ran before 0.22, binds it with no host change and reads the root-owned
+        // certificates and secrets. Every generation on a host must run as the same user to hand off.
+        user: '0:0',
         restart: 'unless-stopped',
         network_mode: 'host',
         pull_policy: 'always',
@@ -135,19 +132,27 @@ export function moqRelayApp(args: MoqRelayAppArgs): ComposeApp {
 }
 
 /**
- * How many leading path segments the relay's stats are also grouped by: a consumer's namespace and the organisation
- * beneath it (`staging/<organisation>`), so each organisation's traffic is a broadcast of its own,
- * `.stats/<namespace>/<organisation>/node/<node>`, which gatekeeper can grant without granting anyone else's.
+ * How many leading path segments the relay's stats buckets are keyed by: a consumer's namespace and the organisation
+ * beneath it (`staging/<organisation>`). Each node publishes one stats broadcast, `.stats/node/<node>`, whose bucket
+ * tracks (listed to moq-lite-07 readers) carry each organisation's per-path traffic apart.
  */
 const statsDepth = 2;
 
-/** The relay configuration. Carries no credentials: the auth URL travels in the environment, the cluster token in a file. */
+/**
+ * The relay configuration. Carries no credentials: the auth URL travels in the environment, the cluster token in a file.
+ * The relay listens and dials with only the platform's wire version, so a peer or client of another generation is
+ * refused loudly rather than negotiated down. A relay dialing no peers presents no cluster token: moq-relay refuses to
+ * start with one it has no peer to send to.
+ */
 export function renderMoqRelayToml(nodeId: string, hostname: string, peers: string[]): string {
   const listen = JSON.stringify(`[::]:${publicPort}`);
   const cert = JSON.stringify(containerCertPath);
   const key = JSON.stringify(containerKeyPath);
+  const versions = JSON.stringify([MOQ_WIRE]);
+  const token = peers.length > 0 ? `token = ${JSON.stringify(containerClusterTokenPath)}\n` : '';
   return `[listen]
 bind = ${listen}
+version = ${versions}
 
 [listen.tls]
 cert = ${cert}
@@ -158,12 +163,13 @@ listen = ${listen}
 cert = ${cert}
 key = ${key}
 
+[connect]
+version = ${versions}
+
 [cluster]
-id = ${stableClusterId(nodeId)}
 node = ${JSON.stringify(moqNodeUrl(hostname))}
 connect = ${JSON.stringify(peers)}
-token = ${JSON.stringify(containerClusterTokenPath)}
-
+${token}
 [stats]
 enabled = true
 node = ${JSON.stringify(nodeId)}

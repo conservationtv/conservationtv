@@ -199,7 +199,9 @@ const moq = new MoqRelayCluster('moq-relay', {
   })),
   tls: moqCertificate,
   dns: { provider: 'cloudflare', zoneId },
-  auth: { origin: gatekeeperUrl, token: moqRelayToken.hex, clusterToken: moqClusterToken.hex }
+  auth: { origin: gatekeeperUrl, token: moqRelayToken.hex, clusterToken: moqClusterToken.hex },
+  // One relay at a time, so a release that breaks a relay stops before it reaches the next.
+  rollout: 'serial'
 });
 const iroh = new IrohRelayCluster('iroh-relay', {
   relays: relaySites.map((entry, index) => ({ machine: relayMachines[index]!, hostname: irohHostnameOf(entry) })),

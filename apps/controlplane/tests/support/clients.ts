@@ -1,8 +1,12 @@
+import { MOQ_CLI_VERSION, MOQ_WIRE } from '@conservationtv/moq-generation';
 import { spawn, type ChildProcess } from 'node:child_process';
 import type { StartedMoqCluster } from './relays.ts';
 
-/** The moq CLI (moq-cli 0.14.3), a real MoQ client, here a publisher or viewer of a broadcast through one relay. */
-export const MOQ_CLI_IMAGE = 'moqdev/moq:0.14.3';
+/**
+ * Upstream's moq CLI at the release our build of it is based on (`0.22.2` of `0.22.2-ctv.1`), a real MoQ client, here a
+ * publisher or viewer of a broadcast through one relay. Stock, so these tests need no release of ours.
+ */
+export const MOQ_CLI_IMAGE = `moqdev/moq:${MOQ_CLI_VERSION.replace(/-ctv\.\d+$/, '')}`;
 
 /** The broadcast every client publishes or reads beneath its credential's root. */
 const BROADCAST = 'live';
@@ -30,14 +34,13 @@ let clientCounter = 0;
 
 /**
  * Run the CLI in a container on the cluster's network. Docker keeps the container's stdin open for as long as the
- * process holds it, so a publisher (`import avc3`, raw H.264 from stdin) stays connected with nothing to send until
+ * process holds it, so a publisher (`import h264`, Annex B H.264 from stdin) stays connected with nothing to send until
  * its input is closed; a viewer (`export`) stays subscribed until it is interrupted.
  */
 function run(cluster: StartedMoqCluster, dial: Dial, stage: string[]): MoqClient {
   const name = `moq-client-${process.pid}-${(clientCounter += 1)}`;
   const url = `https://${dial.node}/${dial.root}?jwt=${dial.token}`;
-  // The CA is written inside the container, so nothing needs mounting from the host.
-  const script = 'printf "%s" "$MOQ_TEST_CA" > /tmp/ca.pem && exec /bin/moq "$@"';
+  // The image has no shell: the CA is mounted read-only from the cluster's directory, where the relays' was issued.
   const child: ChildProcess = spawn(
     'docker',
     [
@@ -48,23 +51,20 @@ function run(cluster: StartedMoqCluster, dial: Dial, stage: string[]): MoqClient
       name,
       '--network',
       cluster.network.getName(),
-      '-e',
-      'MOQ_TEST_CA',
-      '--entrypoint',
-      '/bin/sh',
+      '--volume',
+      `${cluster.caPath}:/etc/moq/test-ca.pem:ro`,
       MOQ_CLI_IMAGE,
-      '-c',
-      script,
-      'moq',
+      '--connect-version',
+      MOQ_WIRE,
       '--connect',
       url,
       '--connect-tls-root',
-      '/tmp/ca.pem',
+      '/etc/moq/test-ca.pem',
       '--broadcast',
       BROADCAST,
       ...stage
     ],
-    { env: { ...process.env, MOQ_TEST_CA: cluster.ca }, stdio: ['pipe', 'ignore', 'pipe'] }
+    { stdio: ['pipe', 'ignore', 'pipe'] }
   );
   const log: string[] = [];
   child.stderr?.on('data', (chunk: Buffer) => log.push(chunk.toString()));
@@ -85,7 +85,7 @@ function run(cluster: StartedMoqCluster, dial: Dial, stage: string[]): MoqClient
 }
 
 /** A publisher of the broadcast beneath the credential's root, holding its session open. */
-export const publisher = (cluster: StartedMoqCluster, dial: Dial) => run(cluster, dial, ['import', 'avc3']);
+export const publisher = (cluster: StartedMoqCluster, dial: Dial) => run(cluster, dial, ['import', 'h264']);
 
 /** A viewer of the broadcast beneath the credential's root, subscribed until stopped. */
 export const viewer = (cluster: StartedMoqCluster, dial: Dial) => run(cluster, dial, ['export', 'h264']);

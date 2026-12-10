@@ -2,6 +2,7 @@ import { GenericContainer, Network, type StartedNetwork, type StartedTestContain
 import { IROH_RELAY_IMAGE, renderIrohRelayToml } from '@moq-ha/vps-fleet/iroh';
 import { parse, stringify } from 'smol-toml';
 import { MOQ_CLUSTER_TOKEN, MOQ_RELAY_TOKEN } from '@conservationtv/gatekeeper/testing';
+import { MOQ_WIRE } from '@conservationtv/moq-generation';
 import { MOQ_RELAY_IMAGE, moqAuthUrl, renderMoqRelayToml } from '@moq-ha/vps-fleet/moq';
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -39,8 +40,10 @@ export async function startMoqRelay(gatekeeper: GatekeeperServer, relayToken = M
   const relay = await new GenericContainer(MOQ_RELAY_IMAGE)
     .withEnvironment({
       MOQ_LISTEN: '[::]:4433',
+      MOQ_LISTEN_VERSION: MOQ_WIRE,
       MOQ_LISTEN_TLS_GENERATE: 'localhost',
       MOQ_WEB_HTTP_LISTEN: `[::]:${MOQ_WEB_PORT}`,
+      MOQ_STATS_ENABLED: 'true',
       MOQ_STATS_NODE: 'relay-1',
       MOQ_AUTH_URL: moqLoopbackAuthUrl(relayToken)
     })
@@ -172,10 +175,11 @@ interface ClusterNode {
   peers: readonly string[];
 }
 
-/** A running cluster on its own network, and the CA its relays' certificates chain to. */
+/** A running cluster on its own network, and where the CA its relays' certificates chain to is. */
 export interface StartedMoqCluster {
   network: StartedNetwork;
-  ca: string;
+  /** The CA the relays' certificates chain to, as a file on this machine, for a client container to mount; gone once the cluster stops. */
+  caPath: string;
   /** Each relay's container, by node, so a test can pause one. */
   containers: Map<string, StartedTestContainer>;
   stop(): Promise<void>;
@@ -213,7 +217,8 @@ async function startCluster(
         )
       );
       config.auth = { url: moqLoopbackAuthUrl(MOQ_RELAY_TOKEN) };
-      config.connect = { tls: { root: ['/test-server-ca.pem'] } };
+      // Fleet's wire version, with the test CA beside it.
+      config.connect = { version: [MOQ_WIRE], tls: { root: ['/test-server-ca.pem'] } };
       const relay = await new GenericContainer(MOQ_RELAY_IMAGE)
         .withNetwork(network)
         .withNetworkAliases(node)
@@ -226,7 +231,7 @@ async function startCluster(
           { content: key, target: '/etc/moq/certs/public/node/privkey.pem' }
         ])
         .withCommand(['/etc/moq/relay.toml'])
-        // The public HTTPS listener's health: the internal one (moq-relay 0.17.18) only answers its own Host.
+        // The public HTTPS listener's health: the internal one only answers its own Host.
         .withExposedPorts(MOQ_PUBLIC_PORT)
         .withLogConsumer(stream => stream.on('data', line => logRelay(node, line)))
         .withWaitStrategy(Wait.forHttp('/health', MOQ_PUBLIC_PORT).usingTls().allowInsecure())
@@ -242,7 +247,7 @@ async function startCluster(
         .start();
       started.push(sidecar);
     }
-    return { network, ca, containers, stop };
+    return { network, caPath: join(directory, 'ca.pem'), containers, stop };
   } catch (error) {
     await stop();
     throw error;

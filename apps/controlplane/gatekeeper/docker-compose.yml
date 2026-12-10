@@ -33,14 +33,18 @@ services:
     ports:
       - '3340:3340'
 
-  # moq-relay with a generated certificate: QUIC on :4433, plain HTTP (and /certificate.sha256) on :4443.
+  # moq-relay with a generated certificate: QUIC on :4433, plain HTTP (and /certificate.sha256) on :4443. The image is
+  # packages/moq-generation's MOQ_RELAY_IMAGE (scripts/check-moq-generation.ts holds this copy to it), offering only its
+  # MOQ_WIRE.
   moq-relay:
     profiles: [relays]
-    image: moqdev/moq-relay:0.17.18
+    image: moqdev/moq-relay:0.22.1@sha256:11f3dbec462a1c94c89d34deec1b906e0908e001974e42e97455e3615668aaf7
     environment:
       MOQ_LISTEN: '[::]:4433'
+      MOQ_LISTEN_VERSION: moq-lite-07
       MOQ_LISTEN_TLS_GENERATE: localhost
       MOQ_WEB_HTTP_LISTEN: '[::]:4443'
+      MOQ_STATS_ENABLED: 'true'
       MOQ_STATS_NODE: local
       # moq-relay accepts plain HTTP auth URLs only on loopback, so the sidecar below forwards this one to the host.
       MOQ_AUTH_URL: http://moq-relay:local-moq-relay-token@127.0.0.1:4440/relays/moq/admission

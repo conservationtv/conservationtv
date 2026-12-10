@@ -14,7 +14,7 @@ the generated SDK (`@conservationtv/controlplane-sdk`), and the relays call back
   by gatekeeper's moq-auth callout; two real relays also connect using static peers and an opaque token file, testing both correct and incorrect secrets.
   The peer test uses fleet's production TOML renderer and a temporary server certificate/CA in place of public ACME.
 - **a cluster of three moq-relays** (`moq-cluster.test.ts`): fleet's production TOML in a full mesh, with real MoQ
-  clients (the moq CLI, `moqdev/moq:0.14.3`, as publishers and viewers over WebTransport) and gatekeeper configured
+  clients (upstream's moq CLI at the MoQ generation, `moqdev/moq:0.22.2`, as publishers and viewers over WebTransport) and gatekeeper configured
   with each relay's position and a small capacity, so its budgets are reached in a handful of sessions: nearest
   placement, viewers joining their publisher's relay, spilling to the next nearest, refusal at connect over a hard
   budget, a paused relay passed over as silent and returned to, usage from QUIC end events, and a lowered quota
@@ -29,7 +29,7 @@ and `renderIrohRelayToml()`, with TLS/QUIC disabled and the HTTP listener expose
 local containers. The callback token uses the production `IROH_RELAY_HTTP_BEARER_TOKEN`
 environment variable. The test script builds fleet before running the suites.
 
-Peer relays are waited on by their public HTTPS `/health`: moq-relay 0.17.18's internal listener answers only
+Peer relays are waited on by their public HTTPS `/health`: moq-relay's internal listener answers only
 requests for its own address. The MoQ peer handshake is real server-authenticated TLS, with no client certificate. MoQ relays carry the gatekeeper
 relay key in their auth URL built by fleet's `moqAuthUrl()`, so the real relay sends it as HTTP Basic credentials; a
 relay with the wrong key is refused. Certificate generation is local and temporary, and all generated files are
