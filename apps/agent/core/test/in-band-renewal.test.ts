@@ -279,12 +279,18 @@ describe("an OBS input's relays socket", () => {
     await until(() => cli.lines.length === 3);
     expect(cli.lines[2]).toEqual(pair('t2', LDN, NYC));
 
-    // The relay it reads from goes too: the read moves on, and reads on from there.
+    // The relay it reads from goes too: it stays in the list at cost 1, its standby carrying the read, so nothing
+    // is re-priced and nothing is sent.
     down.add('https://ldn.example/');
-    store.trigger.relayLost({ url: LDN, at: time.now() });
+    reach.change();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(cli.lines).toHaveLength(3);
+
+    // The first standby answers again: it stands by once more, the placed relay still at cost 1.
+    down.delete('https://ams.example/');
     reach.change();
     await until(() => cli.lines.length === 4);
-    expect(cli.lines[3]).toEqual(pair('t2', NYC, AMS));
+    expect(cli.lines[3]).toEqual(pair('t2', LDN, AMS));
     expect(ended).toEqual([]);
     expect(runs).toEqual([first]);
 

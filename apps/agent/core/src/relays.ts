@@ -94,7 +94,7 @@ export class RelayReach {
 
   /**
    * The relays `connection` may dial, those that answer first, each in the order the connection names them: what a
-   * dual-homed moq CLI holds the first two of (gateway/streams/peers.ts). Each is asked from now on, as by `choose`, but
+   * dual-homed moq CLI takes its standby from (gateway/streams/peers.ts). Each is asked from now on, as by `choose`, but
    * nothing is kept: the order follows the relays as they go down and come back.
    */
   ranked(connection: Relayed): string[] {

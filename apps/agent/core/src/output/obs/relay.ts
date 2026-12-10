@@ -50,7 +50,8 @@ import { PULL_SOURCE_VARIABLE, pullYaml } from './pull.ts';
 //   - MoQ of the same exposure and broadcast, with its token beside the URL, reads on, from the same relay or another:
 //     the relays are sent on the process's relays socket, and `moq` presents a new token in band on its live session
 //     (moq-lite-07 AUTH), or moves to a relay it is sent, so nothing on air notices the renewal or the move. A relay
-//     going down, or coming back, sends the pair again, the read moved off one that is down.
+//     going down, or coming back, sends the pair again with another standby; the relay read from stays at cost 1 while
+//     it is down (peers.ts). Only a read held alone, its token in its URL, is moved off a relay that is down.
 //   - A pull of the same URL reads on: a gateway checks a token only as a reader connects, so the pull reads on past
 //     its token's expiry. The one thing an old token can't do is reconnect, and a pull whose source drops ends its
 //     launcher: the next starts with the latest read.
@@ -72,7 +73,7 @@ import { PULL_SOURCE_VARIABLE, pullYaml } from './pull.ts';
 //   run      idle ─ the first read ─▶ starting(seq) ─ ran ─▶ running(seq)
 //
 //   ended    once running, an answer it can't carry on with ends it; one it can is sent on its relays socket, as is a
-//            read moved off a relay that is down
+//            read held alone moved off a relay that is down
 //
 //   ended, or stopped, from any: ask stopped; the shell stops the process
 //
@@ -614,7 +615,9 @@ export class Relay {
 
   /**
    * While the relay the latest read is from is down, move the read on, to each of its others in turn, until it is on
-   * one that answers or has tried them all.
+   * one that answers or has tried them all. Only for a read held alone (its token in its URL): a read held with a
+   * standby stays on the relay it was placed on, at cost 1, while its standby carries it (gateway/streams/peers.ts),
+   * so the surviving link is never re-priced.
    */
   private leaveLostRelay(): void {
     const { reach } = this.options;
@@ -622,7 +625,7 @@ export class Relay {
       // The latest read, as the store has it now: moved on by the last turn's event, if it moved.
       const snapshot = this.store.getSnapshot();
       const { latest } = snapshot.context;
-      if (latest?.protocol !== 'moq' || tried >= latest.fallbacks.length) return;
+      if (latest?.protocol !== 'moq' || latest.token !== undefined || tried >= latest.fallbacks.length) return;
       if (!reach.down(relayAt(latest.url))) return;
       this.store.trigger.relayLost({ url: latest.url, at: this.time.now() });
     }
@@ -763,8 +766,10 @@ function deliveryOf(stream: RelayedStream, reach: RelayReach, answer: Answer): D
   const { connection, exposureId } = answer;
   const expiresAt = expiryOf(connection);
   if ('relay' in connection) {
-    // From the relay that answers now, of those that admit the token; the rest to move to if it stops.
-    const chosen = reach.choose(connection);
+    // From the relay it was placed on, its standby beside it (peers.ts); a read held alone, its token in its URL, from
+    // the relay that answers now. The rest to stand by on, or move to if it stops.
+    const alone = connection.tokenIn === 'path' || connection.token === undefined;
+    const chosen = alone ? reach.choose(connection) : connection.relay;
     const others = [connection.relay, ...(connection.fallbacks ?? [])].filter(relay => relay !== chosen);
     const fallbacks = others.map(relay => relayDial(relay, connection).connect);
     const { connect: url, token } = relayDial(chosen, connection);

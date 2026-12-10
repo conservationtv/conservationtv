@@ -30,18 +30,29 @@ describe("a publisher's relays", () => {
     ]);
   });
 
-  it('pass over relays that are down, for the next that answer', () => {
+  it('keep the placed relay at cost 1 while it is down, and take the next other that answers as the standby', () => {
     expect(publisherPeers(connection, reachOf(LDN)).map(peer => [peer.url, peer.cost])).toEqual([
-      ['https://ams.example/test/org/delivery', 1],
-      ['https://nyc.example/test/org/delivery', 100]
+      ['https://ldn.example/test/org/delivery', 1],
+      ['https://ams.example/test/org/delivery', 100]
     ]);
     expect(publisherPeers(connection, reachOf(AMS)).map(peer => [peer.url, peer.cost])).toEqual([
       ['https://ldn.example/test/org/delivery', 1],
       ['https://nyc.example/test/org/delivery', 100]
     ]);
+    expect(publisherPeers(connection, reachOf(LDN, AMS)).map(peer => [peer.url, peer.cost])).toEqual([
+      ['https://ldn.example/test/org/delivery', 1],
+      ['https://nyc.example/test/org/delivery', 100]
+    ]);
   });
 
-  it('fall back to relays that are down when too few answer, and to the one alone when there is no other', () => {
+  it('never re-price the surviving link through a failover and a recovery', () => {
+    const costs = (...down: string[]) =>
+      new Map(publisherPeers(connection, reachOf(...down)).map(peer => [peer.url, peer.cost]));
+    const standby = 'https://ams.example/test/org/delivery';
+    for (const down of [[], [LDN], []]) expect(costs(...down).get(standby)).toBe(STANDBY_COST);
+  });
+
+  it('fall back to relays that are down when none other answers, and to the one alone when there is no other', () => {
     expect(publisherPeers(connection, reachOf(LDN, AMS, NYC)).map(peer => peer.url)).toEqual([
       'https://ldn.example/test/org/delivery',
       'https://ams.example/test/org/delivery'
@@ -50,7 +61,7 @@ describe("a publisher's relays", () => {
       'https://ldn.example/test/org/delivery',
       'https://ams.example/test/org/delivery'
     ]);
-    expect(publisherPeers({ ...connection, fallbacks: [] }, reachOf())).toEqual([
+    expect(publisherPeers({ ...connection, fallbacks: [] }, reachOf(LDN))).toEqual([
       { url: 'https://ldn.example/test/org/delivery', cost: 1, token: 'jwt', upstream: true }
     ]);
   });
@@ -92,9 +103,9 @@ describe("an OBS input's relays", () => {
       'https://ldn.example/test/org/e1',
       'https://nyc.example/test/org/e1'
     ]);
-    expect(readerPeers(read, reachOf(LDN)).map(peer => peer.url)).toEqual([
-      'https://ams.example/test/org/e1',
-      'https://nyc.example/test/org/e1'
+    expect(readerPeers(read, reachOf(LDN)).map(peer => [peer.url, peer.cost])).toEqual([
+      ['https://ldn.example/test/org/e1', 1],
+      ['https://ams.example/test/org/e1', 100]
     ]);
     expect(readerPeers(read, reachOf(LDN, AMS, NYC)).map(peer => peer.url)).toEqual([
       'https://ldn.example/test/org/e1',
