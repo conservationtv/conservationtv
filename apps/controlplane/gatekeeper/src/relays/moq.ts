@@ -264,9 +264,11 @@ interface Decision {
 /**
  * Whether a consumer session may start or keep running against its tenant's quotas and, at connect, its relay's hard
  * budget and its machine's hard limits. A revalidation, or a credential attached to a running session, is never
- * refused for the budget: placement protects the sessions already running.
+ * refused for the budget: placement protects the sessions already running. An earlier session of the grant's chain
+ * (`lineage`) on the same node is not counted against the session quota: during a relay's handoff the old session
+ * drains while its holder reconnects to the new generation, under the same node.
  */
-async function assertAdmissible(request: MoqAuthRequest, admitted: AdmittedSession): Promise<void> {
+async function assertAdmissible(request: MoqAuthRequest, admitted: AdmittedSession, lineage?: string): Promise<void> {
   const environment = useEnvironment();
   const db = await environment.database();
   const at = moment();
@@ -276,7 +278,8 @@ async function assertAdmissible(request: MoqAuthRequest, admitted: AdmittedSessi
     const breach = await quotaBreach(db, admitted.tenant, admitted.kind, at, {
       node: request.node,
       id: request.id,
-      connectedBefore
+      connectedBefore,
+      lineage
     });
     if (breach !== undefined) throw new Refusal('refused', `the organisation is over its ${breach} quota`);
   }
@@ -439,7 +442,7 @@ async function consumerGrant(
     kind,
     weightKbps: joined?.weightKbps ?? weightKbps
   };
-  await assertAdmissible(request, admitted);
+  await assertAdmissible(request, admitted, grant.lineage);
   return {
     grant: {
       ...permissions,

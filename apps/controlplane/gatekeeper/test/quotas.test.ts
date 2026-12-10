@@ -110,6 +110,33 @@ describe('quotas', () => {
     expect((await quotas())[0].used.sessions).toBe(1);
   });
 
+  it("admits a holder's reconnect to the same relay node while its old session drains, at the limit", async () => {
+    await setQuota('org-a', { max_sessions: 1, max_monthly_bytes: null });
+    const { session: draining } = await credential('org-a/camera');
+    expect(await relays.connect(draining!)).toBe(200);
+    // A relay handing off to its next generation: the same node, a new session id, the same grant.
+    const reconnected = { ...draining!, id: sessionId() };
+    expect(await relays.connect(reconnected)).toBe(200);
+    // Each keeps running through the overlap: only the old session drains.
+    expect(await relays.revalidate(reconnected)).toBe(200);
+    expect(await relays.revalidate(draining!)).toBe(200);
+
+    // Another holder at the limit is still refused on that node, and the same holder on another node is a new session.
+    const v1 = await exchanged(await worker.exchangeAt(1, moqGrant('org-a/other', { publish: true })));
+    const other = {
+      node: 'local',
+      id: sessionId(),
+      path: `/${v1.body.credentials!.moq!.root}`,
+      token: v1.body.credentials!.moq!.token
+    };
+    expect(await relays.connect(other)).toBe(403);
+    expect(await relays.connect({ ...draining!, node: 'elsewhere', id: sessionId() })).toBe(403);
+
+    // Once the old session has drained, the reconnected one counts alone.
+    expect(await relays.end(draining!)).toBe(204);
+    expect((await quotas())[0].used.sessions).toBe(1);
+  });
+
   it('closes the newest sessions over a lowered limit at their revalidation', async () => {
     const sessions: Session[] = [];
     for (const path of ['org-a/one', 'org-a/two', 'org-a/three']) {
