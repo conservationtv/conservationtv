@@ -113,7 +113,10 @@ describe('static MoQ peers with a shared token', () => {
       const request = JSON.parse(callout.body);
       expect(request.path).toBe('/');
       expect(request.tls ?? null).toBeNull();
-      expect(new URLSearchParams(request.query).get('jwt')).toBe(token);
+      // On 0.22 a dialing peer presents the cluster token in its SETUP (kind 0, out of band), not as `?jwt=`.
+      expect(request.query ?? null).toBeNull();
+      expect(request.token.kind).toBe(0);
+      expect(Buffer.from(request.token.value, 'base64url').toString()).toBe(token);
       expect(gatekeeper.callouts.every(callout => callout.path === '/relays/moq/admission')).toBe(true);
     } finally {
       await peers.stop();
