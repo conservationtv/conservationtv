@@ -7,7 +7,7 @@ import { z } from 'zod';
 const logger = getLogger(['agent', 'mediamtx', 'encoder']);
 const run = promisify(execFile);
 
-/** Which H.264 encoder the moq CLI makes sizes with on this machine (`import rtmp --size`), as `moq encoder` says. */
+/** Which H.264 encoder the moq CLI makes sizes with on this machine (`moq transcode`), as `moq encoder` says. */
 export const EncoderReportSchema = z.object({
   /** moq-video's name for it, such as `videotoolbox`, `vaapi` or `openh264`; null when none opens. */
   encoder: z.string().nullable(),

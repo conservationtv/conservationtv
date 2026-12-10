@@ -50,8 +50,8 @@ export const MoqPublisherSchema = z
     /** The broadcast under it, which readers watch. */
     broadcast: z.string().min(1),
     /**
-     * The smaller pictures it carries beside its source's own (sizes.ts), each made by the camera or by the publisher.
-     * None, and it carries its source's picture alone.
+     * The smaller pictures it carries beside its source's own (sizes.ts), each made by the camera (read by the
+     * publisher) or by `moq transcode`. None, and it carries its source's picture alone.
      */
     sizes: SizesSchema.optional()
   })

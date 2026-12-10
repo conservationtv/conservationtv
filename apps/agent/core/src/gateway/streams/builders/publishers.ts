@@ -22,7 +22,7 @@ export function publishedFrom(path: string): string | undefined {
 
 /**
  * Each size the camera makes for the exposure, at the path of this MediaMTX the publisher reads it from: pulled from the
- * camera only while it is read, as the exposure's own path is.
+ * camera only while it is read, as the exposure's own path is (the publisher reads each for as long as it runs).
  */
 function addSizePaths(paths: MediamtxConfigDraft['paths'], publisher: MoqPublisher): void {
   for (const size of publisher.sizes?.camera ?? []) {
@@ -30,17 +30,20 @@ function addSizePaths(paths: MediamtxConfigDraft['paths'], publisher: MoqPublish
   }
 }
 
-/** The sizes as the moq CLI is given them: each the camera makes by where it reads it, over RTMP. */
+/**
+ * The sizes as the moq CLI is given them: each the camera makes by where it reads it, over RTSP. The sizes the camera
+ * does not make (`transcoded`) are not the publisher's: they are `moq transcode`'s, a process of their own.
+ */
 function publishedSizes(
   exposureId: string,
   sizes: Sizes | undefined,
   reach: MediamtxReach
 ): PublishedSizes | undefined {
-  if (sizes === undefined) return undefined;
+  if (sizes === undefined || sizes.camera.length === 0) return undefined;
   const camera = sizes.camera.map(({ width, height, bitrate, shortSide }) => {
-    return { width, height, bitrate, url: `${reach.rtmp}/${cameraSizePath(exposureId, shortSide)}` };
+    return { width, height, bitrate, url: `${reach.rtsp}/${cameraSizePath(exposureId, shortSide)}` };
   });
-  return { camera, transcoded: sizes.transcoded };
+  return { camera };
 }
 
 /** What runs an exposure's publisher. */
@@ -57,7 +60,7 @@ export function publisherSockets(sockets: PublisherSockets, exposureId: string):
 /**
  * The publisher of an exposure, without where it publishes (its sockets, `--relays-socket` and `--status-socket`, or
  * the same in its environment): the moq CLI reading its own path (`publishPath`), and the sizes the camera makes, over
- * RTMP, from this MediaMTX as a reader on the same machine, which needs no token (auth.ts).
+ * RTSP, from this MediaMTX as a reader on the same machine, which needs no token (auth.ts).
  */
 export function publisherRun(
   publisher: MoqPublisher,
@@ -65,7 +68,7 @@ export function publisherRun(
   reach: MediamtxReach
 ): PublisherRun {
   const { sizes, exposureId, broadcast } = publisher;
-  const source = `${reach.rtmp}/${publishPath(exposureId, publisher.path)}`;
+  const source = `${reach.rtsp}/${publishPath(exposureId, publisher.path)}`;
   return { binary: publishing.moq, args: moqPublishArgs(broadcast, source, publishedSizes(exposureId, sizes, reach)) };
 }
 
@@ -75,7 +78,7 @@ export function publisherRun(
  */
 function publisherCommand(publisher: MoqPublisher, publishing: MoqPublishing, reach: MediamtxReach): string {
   const { sizes, exposureId, broadcast } = publisher;
-  const source = `${reach.rtmp}/${publishPath(exposureId, publisher.path)}`;
+  const source = `${reach.rtsp}/${publishPath(exposureId, publisher.path)}`;
   const sockets = publisherSockets(publishing.sockets, exposureId);
   return moqPublishCommand(publishing.moq, sockets, broadcast, source, publishedSizes(exposureId, sizes, reach));
 }

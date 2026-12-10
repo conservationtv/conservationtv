@@ -1,8 +1,9 @@
 import { connect, type Socket } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { renderConfig } from '../src/gateway/streams/config.ts';
+import { mediamtxConfig, renderConfig } from '../src/gateway/streams/config.ts';
 import { DEFAULT_MEDIAMTX_PORTS } from '../src/gateway/streams/ports.ts';
 import { localReach } from '../src/gateway/streams/reach.ts';
+import type { Sizes } from '../src/gateway/streams/sizes.ts';
 import { MoqSockets } from '../src/gateway/streams/sockets.ts';
 import { DrawnSizes } from '../src/output/obs/drawn-sizes.ts';
 import { carriesOn, type Delivery, followRelays, relayStore, type RelayStore } from '../src/output/obs/relay.ts';
@@ -340,18 +341,24 @@ describe("an exposure's publisher, as MediaMTX runs it", () => {
   const exposureId = '0198c9f2-1d1e-7c3a-9f00-1234567890ab';
   const paths = [{ name: 'camera-1', exposureId, source: { url: 'rtsp://camera.local/stream' } }];
 
-  /** MediaMTX's config publishing the exposure with `token`. */
-  function rendered(sockets: MoqSockets, token: string, relays: PublisherRelays = {}) {
+  /** What MediaMTX is configured with to publish the exposure with `token`. */
+  function serving(sockets: MoqSockets, token: string, relays: PublisherRelays = {}, sizes?: Sizes) {
     const publisher = {
       exposureId,
       path: 'camera-1',
       connect: 'https://ldn.example/test/org/delivery',
       token,
       broadcast: 'live.hang',
-      ...relays
+      ...relays,
+      ...(sizes !== undefined && { sizes })
     };
     const publishing = { moq: '/opt/moq', publishers: [publisher], sockets };
-    return renderConfig({ ports, reach, paths, previews: [], publishing, forwards: [], available: 'hook' });
+    return { ports, reach, paths, previews: [], publishing, forwards: [], available: 'hook' as const };
+  }
+
+  /** MediaMTX's config file publishing the exposure with `token`. */
+  function rendered(sockets: MoqSockets, token: string, relays: PublisherRelays = {}) {
+    return renderConfig(serving(sockets, token, relays));
   }
 
   it('names its sockets and never its relay or token, so a renewal leaves the config as it was', async () => {
@@ -363,6 +370,28 @@ describe("an exposure's publisher, as MediaMTX runs it", () => {
     expect(first).not.toContain('ldn.example');
     expect(first).not.toContain(sockets.secret);
     expect(await rendered(sockets, 'renewed-token')).toBe(first);
+  });
+
+  it("reads its path, and the camera's own sizes, over RTSP from this MediaMTX, dialing relays for 5 s at most", async () => {
+    const sockets = host();
+    const sizes: Sizes = {
+      camera: [{ shortSide: 360, width: 640, height: 360, bitrate: 300_000, url: 'rtsp://camera.local/sub' }],
+      transcoded: [{ shortSide: 540, bitrate: 1_800_000 }]
+    };
+    const { config } = await mediamtxConfig.render(serving(sockets, 'token', {}, sizes));
+    const configPaths = config.paths ?? {};
+    const rtsp = `rtsp://127.0.0.1:${String(ports.rtsp)}`;
+    const command = configPaths[`_publish/${exposureId}/camera-1`]?.runOnInit ?? '';
+    expect(command).toContain(
+      `'--connect-version' 'moq-lite-07' '--connect-timeout' '5s' 'import' '--broadcast' 'live.hang' 'rtsp' ` +
+        `'--connect' '${rtsp}/_publish/${exposureId}/camera-1' ` +
+        `'--camera-size' '640x360@300000=${rtsp}/${exposureId}/size-360'`
+    );
+    // The camera's sub stream is pulled from the camera at its own path; the size it does not make is not the
+    // publisher's to make.
+    expect(configPaths[`${exposureId}/size-360`]?.source).toBe('rtsp://camera.local/sub');
+    expect(command).not.toContain("'rtmp'");
+    expect(command).not.toContain("'--size'");
   });
 
   it('leaves the config as it was when it moves to another relay, or holds a standby beside it', async () => {

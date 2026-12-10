@@ -6,7 +6,7 @@ import { AttachedProcess, type ProcessStatus, type Run } from '@conservationtv/c
 import { type Client, HttpError, OperationVersionUnavailableError } from '@conservationtv/studio-sdk';
 import { getLogger } from '@logtape/logtape';
 import { createStore, type EnqueueObject, type ExtractEvents, type Store } from '@xstate/store';
-import { MOQ_WIRE_ARGS, moqSocketsEnv } from '../../binaries/moq.ts';
+import { moqExportArgs, moqSocketsEnv } from '../../binaries/moq.ts';
 import { type PeerReach, readerPeers, relayAt } from '../../gateway/streams/peers.ts';
 import {
   type MoqSockets,
@@ -98,12 +98,6 @@ export const RETRY_MS = 60_000;
 const READY_TIMEOUT_MS = 30_000;
 /** How long MediaMTX may take to let go of a stopped process's push. */
 const VACATE_MS = 2_000;
-
-/**
- * How stale a group may get before `moq` skips it: RTMP is unpaced, so this bounds what `moq` buffers. Low, as
- * MediaMTX is on the same machine and the stream is live: skipping beats falling behind.
- */
-const MAX_AGE = '100ms';
 
 /** The protocols a MediaMTX of the relay's own pulls, in the order every agent's is (`@conservationtv/protocols`). */
 const PULLED_PROTOCOLS = AGENT_PULLS;
@@ -724,8 +718,7 @@ export class Relay {
       status: sockets.pathOf('status', streamId),
       renditionSelection: selection
     };
-    const args = [...MOQ_WIRE_ARGS, '--broadcast', delivery.broadcast, 'export', 'rtmp', '--connect', target];
-    args.push('--max-age', MAX_AGE);
+    const args = moqExportArgs(delivery.broadcast, target);
     const env = { NO_COLOR: '1', ...moqSocketsEnv(paths, sockets.env) };
     return { key, binary: this.options.moq, args, env, redact };
   }

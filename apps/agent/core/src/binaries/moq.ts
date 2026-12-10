@@ -5,14 +5,16 @@ import { mediamtxCommand } from '../mediamtx/command.ts';
 
 /**
  * conservation.tv's build of the moq CLI (https://github.com/conservationtv/moq, CONSERVATIONTV.md there): upstream's
- * at the platform's one MoQ generation (packages/moq-generation), with transcoding built in, and the sizes of one camera published as one broadcast
- * (`import rtmp --camera-size`/`--size`). Released by that repository's workflow on a `v<version>` tag, as a tarball per
- * platform (a zip on Windows) with the executable at its top level, and `--version` reports the version. The agent runs
- * it for every MoQ job: publishing an exposure, and an OBS output's inputs and previews, each input sending the
- * rendition that suits the size the show draws it at (`export rtmp --rendition-selection-socket`,
- * output/obs/drawn-sizes.ts). Every long-lived one holds the relays the agent sends it on its `--relays-socket`, with
- * their tokens, renewed in band, and tells the agent how its session is doing on its `--status-socket`
- * (gateway/streams/sockets.ts): no relay URL or token is ever on its command line.
+ * 0.22.2 at the platform's one MoQ generation (packages/moq-generation), with transcoding built in, and the sizes of
+ * one camera pulled over RTSP as one broadcast (`import rtsp --camera-size`). Released by that repository's workflow on
+ * a `v<version>` tag, as a tarball per platform (a zip on Windows) with the executable at its top level, and
+ * `--version` reports the version. The agent runs it for every MoQ job: publishing an exposure over RTSP from its
+ * MediaMTX, and an OBS output's inputs and previews, each input sending the rendition that suits the size the show
+ * draws it at (`export rtmp --rendition-selection-socket`, output/obs/drawn-sizes.ts). Every long-lived one holds the
+ * relays the agent sends it on its `--relays-socket`, with their tokens, renewed in band, and tells the agent how each
+ * relay link is doing on its `--status-socket` (gateway/streams/sockets.ts): no relay URL or token is ever on its
+ * command line. Sizes the camera does not make itself are upstream's `moq transcode`, a process of their own, not the
+ * publisher's.
  */
 export const moqBinary = defineBinary({ name: 'moq', checks: [reportsVersion()] });
 export type MoqManifest = z.output<typeof moqBinary.schema>;
@@ -56,29 +58,31 @@ export const MOQ_MANIFEST: MoqManifest = {
   }
 };
 
-/** A size the camera encodes itself, pulled over RTMP from a path of this MediaMTX while it is watched. */
+/** A size the camera encodes itself, pulled over RTSP from a path of this MediaMTX for as long as the publisher runs. */
 export interface PublishedCameraSize {
   width: number;
   height: number;
   bitrate: number;
-  /** Where it is read, `rtmp://…/<path>`. */
+  /** Where it is read, `rtsp://…/<path>`. */
   url: string;
 }
 
-/** A size the moq CLI makes itself from the source's picture, by its shorter side. */
-export interface PublishedTranscodedSize {
-  shortSide: number;
-  bitrate: number;
-}
-
-/** The smaller pictures an exposure's publisher puts beside its source's own (gateway/streams/sizes.ts). */
+/** The camera's other sizes an exposure's publisher puts beside its source's own picture (gateway/streams/sizes.ts). */
 export interface PublishedSizes {
   camera: PublishedCameraSize[];
-  transcoded: PublishedTranscodedSize[];
 }
 
 /** The CLI's global flag restricting the wire versions it offers to the one every hop speaks. */
 export const MOQ_WIRE_ARGS: readonly string[] = ['--connect-version', MOQ_WIRE];
+
+/**
+ * How long one dial of a relay may take, handshake included. The CLI's default is 30 s, so a relay that restarted was
+ * dialed again only ~31 s later; every relay the agent dials is a round trip or two away.
+ */
+export const MOQ_CONNECT_TIMEOUT = '5s';
+
+/** The global flags of every long-lived moq CLI the agent runs: its wire version, and how long a dial may take. */
+export const MOQ_LONG_LIVED_ARGS: readonly string[] = [...MOQ_WIRE_ARGS, '--connect-timeout', MOQ_CONNECT_TIMEOUT];
 
 /** Where a long-lived moq CLI finds the sockets the agent hosts for it (gateway/streams/sockets.ts). */
 export interface MoqCliSockets {
@@ -109,23 +113,22 @@ export function moqSocketsEnv(sockets: MoqCliSockets, secret: Pick<MoqSocketsEnv
 }
 
 /**
- * The moq CLI's arguments for pulling `source` over RTMP from a MediaMTX on the same machine, with `sizes` beside it if
- * any, and publishing them as `broadcast` at the relays its relays socket names, given as `--relays-socket` before
- * them, or as `MOQ_RELAYS_SOCKET` in its environment. Given sizes, the broadcast's pictures are named
- * `video/<shorter side>p` and its sound `audio/source`, as Go live's are.
+ * The moq CLI's arguments for pulling `source` over RTSP from a MediaMTX on the same machine, with the camera's `sizes`
+ * beside it if any, and publishing them as `broadcast` at the relays its relays socket names, given as
+ * `--relays-socket` before them, or as `MOQ_RELAYS_SOCKET` in its environment. The broadcast's pictures are named
+ * `video/<shorter side>p` and its sound `audio/source`, as Go live's are, on the one clock the RTSP sessions share.
  */
 export function moqPublishArgs(broadcast: string, source: string, sizes?: PublishedSizes): string[] {
   const camera = (sizes?.camera ?? []).flatMap(size => [
     '--camera-size',
     `${size.width}x${size.height}@${size.bitrate}=${size.url}`
   ]);
-  const transcoded = (sizes?.transcoded ?? []).flatMap(size => ['--size', `${size.shortSide}@${size.bitrate}`]);
-  return [...MOQ_WIRE_ARGS, 'import', '--broadcast', broadcast, 'rtmp', '--connect', source, ...camera, ...transcoded];
+  return [...MOQ_LONG_LIVED_ARGS, 'import', '--broadcast', broadcast, 'rtsp', '--connect', source, ...camera];
 }
 
 /**
- * The moq CLI (`moq`, installed) pulling `source` over RTMP from a MediaMTX on the same machine, with `sizes` beside it,
- * and publishing them as `broadcast` at the relays the agent sends on its relays socket, telling it how its session is
+ * The moq CLI (`moq`, installed) pulling `source` over RTSP from a MediaMTX on the same machine, with `sizes` beside it,
+ * and publishing them as `broadcast` at the relays the agent sends on its relays socket, telling it how each link is
  * doing on its status socket. For MediaMTX to run directly (`runOnInit`): the sockets' paths are the same for as long
  * as the agent runs, so the command never changes with a renewal; their secret is in MediaMTX's environment, which
  * the CLI inherits, never on the command line.
@@ -139,4 +142,29 @@ export function moqPublishCommand(
 ): string {
   const flags = ['--relays-socket', sockets.relays, '--status-socket', sockets.status];
   return mediamtxCommand(moq, ...flags, ...moqPublishArgs(broadcast, source, sizes));
+}
+
+/**
+ * How long an OBS input's `export rtmp` holds each frame back before pushing it into the program MediaMTX: what it
+ * smooths a relay's jitter with, and so what it adds to the input's latency. MediaMTX is on the same machine, so this
+ * buffers only the network from the relay.
+ */
+export const MOQ_EXPORT_DELAY = '300ms';
+
+/**
+ * The moq CLI's arguments for reading `broadcast` at the relays its relays socket names (`MOQ_RELAYS_SOCKET` in its
+ * environment) and pushing it over RTMP to `target`, a MediaMTX path as `rtmp://host:port/<app>/<key>`.
+ */
+export function moqExportArgs(broadcast: string, target: string): string[] {
+  return [
+    ...MOQ_LONG_LIVED_ARGS,
+    '--broadcast',
+    broadcast,
+    'export',
+    'rtmp',
+    '--connect',
+    target,
+    '--delay',
+    MOQ_EXPORT_DELAY
+  ];
 }

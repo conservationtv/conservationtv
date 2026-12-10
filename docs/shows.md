@@ -284,19 +284,18 @@ release drops them.
 
 The agent sending the exposure is told its `sizes` on its duty (`deviceConfiguration.get` version 6) and publishes it
 with the moq CLI it runs for every MoQ job, conservation.tv's build of it (https://github.com/conservationtv/moq,
-CONSERVATIONTV.md there): `import rtmp` with `--camera-size` and `--size`. That makes one broadcast,
-`<exposure>/live.hang`, with one catalog in the shape Go live gives readers: `video/<short side>p` for each picture and
-`audio/source`. Each size is:
+CONSERVATIONTV.md there): `import rtsp` with `--camera-size`, reading the exposure's path from the agent's MediaMTX
+over RTSP. That makes one broadcast, `<exposure>/live.hang`, with one catalog in the shape Go live gives readers:
+`video/<short side>p` for each picture and `audio/source`. Each size is:
 
 - **The camera's own encode, where its driver can make it**: an Axis camera listing a resolution of that shorter side
   in its own aspect ratio (`cameraSizeOrigin` in packages/cameras: VAPIX `resolution`, `videomaxbitrate`). The agent's
   MediaMTX pulls it from the camera at `<exposure>/size-<short side>` only while it is read. The CLI reads that path
-  over RTMP only while a reader subscribes to the size, and for 10 seconds after the last one leaves. It costs the agent
-  nothing but the copy.
-- **Otherwise made by the CLI**, decoding the source's picture and encoding the size with moq-transcode, again only
-  while it is watched. It uses the machine's hardware encoder where it has one (VideoToolbox, Media Foundation, VA-API,
-  V4L2, NVENC), and openh264 in software where it has none, which costs about a core per size watched. A Raspberry Pi 5
-  has none. The agent's `status.get` (version 2) warns of it (`software_encoding`), from what `moq encoder` says.
+  over RTSP for as long as it runs, into the same catalog and clock. It costs the agent nothing but the copy.
+- **Otherwise made by `moq transcode`** (upstream's, a process of its own beside the publisher; not yet run by the
+  agent), decoding the source's picture and encoding the size, again only while it is watched. It uses the machine's
+  hardware encoder where it has one (VideoToolbox, Media Foundation, VA-API, V4L2, NVENC), and openh264 in software
+  where it has none, which costs about a core per size watched. A Raspberry Pi 5 has none. The agent's `status.get` (version 2) warns of it (`software_encoding`), from what `moq encoder` says.
 
 Each size is listed in the catalog from the start, at the bitrate the agent gives it. Its entry is replaced by what its
 first frames say. The source is listed at the bitrate nominal for its size (720p at 3 Mb/s), since a player weighing

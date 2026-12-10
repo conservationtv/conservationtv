@@ -33,7 +33,7 @@ const logger = getLogger(['agent', 'obs', 'program']);
 //                  channel's ingest. Always available, with the program's own tracks (H.264 and AAC-LC 48 kHz stereo), so
 //                  while OBS is gone the forwards carry the offline segment and Twitch never goes offline.
 //   previews/<id>  a preview published by MoQ (to conservation.tv): the path pulls `show/program` from this MediaMTX,
-//                  and runs the moq CLI reading it over RTMP and publishing it as the preview's broadcast, as the
+//                  and runs the moq CLI reading it over RTSP and publishing it as the preview's broadcast, as the
 //                  gateway's publishers are run (gateway/streams/builders/publishers.ts), holding the relay and token
 //                  the agent sends on the preview's relays socket (renewed in band), restarted whenever it
 //                  exits. Its own path, so what the CLI reads is told apart by path from every other preview's.
@@ -70,22 +70,29 @@ const INPUT_START_TIMEOUT = '30s';
  */
 const INPUT_CLOSE_AFTER = '40s';
 
-/** Where the program MediaMTX listens, on loopback. */
+/**
+ * Where the program MediaMTX listens, on loopback: RTMP for OBS and the inputs' relays, RTSP for the moq CLIs
+ * publishing its previews.
+ */
 export interface ProgramPorts {
   rtmp: number;
+  rtsp: number;
   api: number;
   metrics: number;
 }
 
 /** Defaults clear of the gateway MediaMTX's (gateway/streams/ports.ts), as both may run on one machine. */
-export const DEFAULT_PROGRAM_PORTS: ProgramPorts = { rtmp: 19_350, api: 19_997, metrics: 19_998 };
+export const DEFAULT_PROGRAM_PORTS: ProgramPorts = { rtmp: 19_350, rtsp: 19_554, api: 19_997, metrics: 19_998 };
 
 /** How every one of the program MediaMTX's servers listens: on loopback. */
 const LOOPBACK_TCP: PortUse = { transport: 'tcp', scope: 'loopback' };
 
 /** Where the ports chosen last time are kept, in the program's directory. */
 const REMEMBERED_PORTS_FILE = 'ports.json';
-const RememberedPortsSchema = z.object({ rtmp: PortSchema, api: PortSchema, metrics: PortSchema }).partial().catch({});
+const RememberedPortsSchema = z
+  .object({ rtmp: PortSchema, rtsp: PortSchema, api: PortSchema, metrics: PortSchema })
+  .partial()
+  .catch({});
 type RememberedPorts = z.output<typeof RememberedPortsSchema>;
 
 /**
@@ -235,11 +242,15 @@ interface ProgramServing {
 }
 
 /**
- * RTMP alone, on loopback, and only loopback may publish, read, or use the control API and metrics page. Every other
- * server is off (pprof, playback and MoQ by the common step).
+ * RTMP, and RTSP over TCP alone (no RTP or RTCP over UDP, no multicast, no RTSPS), on loopback, and only loopback may
+ * publish, read, or use the control API and metrics page. Every other server is off (pprof, playback and MoQ by the
+ * common step).
  */
 const programServer = new MediamtxConfigBuilder<ProgramServing>(({ ports }, config) => {
-  config.rtsp = false;
+  config.rtsp = true;
+  config.rtspTransports = ['tcp'];
+  config.rtspEncryption = 'no';
+  config.rtspAddress = `127.0.0.1:${String(ports.rtsp)}`;
   config.hls = false;
   config.webrtc = false;
   config.srt = false;
@@ -272,6 +283,7 @@ const programPaths = new MediamtxConfigBuilder<ProgramServing>((serving, config)
     forward: [...forwards, ...previews]
   };
   const rtmp = `rtmp://127.0.0.1:${String(serving.ports.rtmp)}`;
+  const rtsp = `rtsp://127.0.0.1:${String(serving.ports.rtsp)}`;
   for (const preview of serving.previews) {
     // A MoQ preview's path, pulling the program, and its CLI, reading the path; none until the CLI is installed.
     if (preview.publish.protocol !== 'moq' || serving.moq === undefined) continue;
@@ -284,7 +296,7 @@ const programPaths = new MediamtxConfigBuilder<ProgramServing>((serving, config)
     };
     config.paths[path] = {
       source: `${rtmp}/${PROGRAM_PATH}`,
-      runOnInit: moqPublishCommand(serving.moq, sockets, broadcast, `${rtmp}/${path}`),
+      runOnInit: moqPublishCommand(serving.moq, sockets, broadcast, `${rtsp}/${path}`),
       runOnInitRestart: true
     };
   }
@@ -417,8 +429,9 @@ export class ProgramMediamtx {
       const preferred = [...new Set([remembered[role], this.defaults[role]])].filter(port => port !== undefined);
       return { role, use: LOOPBACK_TCP, wish: { preferred } };
     };
-    const { port, moved } = await choosePorts([wanted('rtmp'), wanted('api'), wanted('metrics')], {});
-    const ports: ProgramPorts = { rtmp: port('rtmp'), api: port('api'), metrics: port('metrics') };
+    const roles = [wanted('rtmp'), wanted('rtsp'), wanted('api'), wanted('metrics')];
+    const { port, moved } = await choosePorts(roles, {});
+    const ports: ProgramPorts = { rtmp: port('rtmp'), rtsp: port('rtsp'), api: port('api'), metrics: port('metrics') };
     for (const { role, wanted, chosen } of moved) {
       logger.warn('The program MediaMTX {role} port {wanted} is unavailable, so it is on {chosen}', {
         role,

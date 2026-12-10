@@ -24,7 +24,7 @@ const logger = getLogger(['agent', 'mediamtx', 'pushed']);
 //
 //   encoder publishes <id>/live  ─▶  MediaMTX runs the hold launcher, which holds a request to the agent open
 //                                      ▼
-//   the agent runs  moq import --broadcast <name> rtmp --connect rtmp://…/_publish/<exposure>/<id>/live [--size …]
+//   the agent runs  moq import --broadcast <name> rtsp --connect rtsp://…/_publish/<exposure>/<id>/live
 //                   (MOQ_RELAYS_SOCKET, MOQ_STATUS_SOCKET, MOQ_SOCKET_SECRET: the exposure's sockets, sockets.ts),
 //                   reading the path of its own that pulls <id>/live (builders/publishers.ts)
 //
