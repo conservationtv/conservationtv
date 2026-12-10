@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, inject, it } from 'vitest';
-import { usage } from '../src/db/schema.ts';
+import { moqSessions, usage } from '../src/db/schema.ts';
 import { connectTestDatabase, CONSUMER_TOKEN, OTHER_CONSUMER, startWorker } from './support/harness.ts';
 import { exchanged, type GrantOptions, moqGrant, readJson, relay, sessionId, type Session } from './support/relay.ts';
 
@@ -130,11 +130,60 @@ describe('quotas', () => {
       token: v1.body.credentials!.moq!.token
     };
     expect(await relays.connect(other)).toBe(403);
-    expect(await relays.connect({ ...draining!, node: 'elsewhere', id: sessionId() })).toBe(403);
 
     // Once the old session has drained, the reconnected one counts alone.
     expect(await relays.end(draining!)).toBe(204);
     expect((await quotas())[0].used.sessions).toBe(1);
+  });
+
+  it('counts a holder on two relays once, at connect and revalidation, and each other holder apart', async () => {
+    await setQuota('org-a', { max_sessions: 2, max_monthly_bytes: null });
+    const { session: primary } = await credential('org-a/camera');
+    expect(await relays.connect(primary!)).toBe(200);
+    // A dual-homed publisher: the same grant's standby link on another relay.
+    const standby = { ...primary!, node: 'elsewhere', id: sessionId() };
+    expect(await relays.connect(standby)).toBe(200);
+    expect((await quotas())[0].used.sessions).toBe(1);
+
+    // Another holder, on two relays as well, takes the second place; a third holder is refused on either relay.
+    const { session: second } = await credential('org-a/second');
+    expect(await relays.connect(second!)).toBe(200);
+    expect(await relays.connect({ ...second!, node: 'elsewhere', id: sessionId() })).toBe(200);
+    expect((await quotas())[0].used.sessions).toBe(2);
+    const v1 = await exchanged(await worker.exchangeAt(1, moqGrant('org-a/third', { publish: true })));
+    const third = {
+      node: 'local',
+      id: sessionId(),
+      path: `/${v1.body.credentials!.moq!.root}`,
+      token: v1.body.credentials!.moq!.token
+    };
+    expect(await relays.connect(third)).toBe(403);
+    expect(await relays.connect({ ...third, node: 'elsewhere', id: sessionId() })).toBe(403);
+
+    // Every link keeps running at its revalidation.
+    for (const session of [primary!, standby]) expect(await relays.revalidate(session)).toBe(200);
+  });
+
+  it("weighs a holder's link to a second relay at nothing, and a handoff on the same relay at full weight", async () => {
+    const { session: primary } = await credential('org-a/camera');
+    expect(await relays.connect(primary!)).toBe(200);
+    const standby = { ...primary!, node: 'elsewhere', id: sessionId() };
+    expect(await relays.connect(standby)).toBe(200);
+    const handoff = { ...primary!, id: sessionId() };
+    expect(await relays.connect(handoff)).toBe(200);
+    const { session: other } = await credential('org-a/other');
+    expect(await relays.connect(other!)).toBe(200);
+
+    const weights = new Map(
+      (
+        await database.database.select({ id: moqSessions.id, weightKbps: moqSessions.weightKbps }).from(moqSessions)
+      ).map(row => [row.id, row.weightKbps])
+    );
+    expect(weights.get(primary!.id)).toBe(4000);
+    expect(weights.get(standby.id)).toBe(0);
+    // The relay's next generation replaces its old session, which drains.
+    expect(weights.get(handoff.id)).toBe(4000);
+    expect(weights.get(other!.id)).toBe(4000);
   });
 
   it('closes the newest sessions over a lowered limit at their revalidation', async () => {

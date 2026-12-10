@@ -308,6 +308,18 @@ describe('placement', () => {
     expect(await nodeFor('org-a', { location: NEW_YORK })).toBe('nyc');
   });
 
+  it("puts a viewer on a dual-homed publisher's first relay, not its standby, even where the standby is nearer", async () => {
+    const camera = await publish('org-a/camera', AMSTERDAM);
+    expect(camera.node).toBe('ams');
+    // The same grant's standby link, on London.
+    expect(await relays.connect({ ...camera, node: 'ldn', id: sessionId() })).toBe(200);
+    expect(await nodeFor('org-a/camera', { location: LONDON })).toBe('ams');
+    // Once the first link has gone, the standby is where the broadcast is.
+    expect(await relays.end(camera)).toBe(204);
+    await database.database.update(grants).set({ moqReservedUntil: null });
+    expect(await nodeFor('org-a/camera', { location: NEW_YORK })).toBe('ldn');
+  });
+
   it('passes over a relay whose sessions stop revalidating, until it is heard from again', async () => {
     const camera = await publish('org-a/camera', LONDON);
     await new Promise(resolve => setTimeout(resolve, 2_500));

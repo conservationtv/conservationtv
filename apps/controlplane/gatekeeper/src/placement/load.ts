@@ -1,4 +1,4 @@
-import { and, eq, gt, gte, isNotNull, isNull, like, lt, ne, notExists, or, sql, sum } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, isNotNull, isNull, like, lt, ne, notExists, or, sql, sum } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Queryable as Database } from '../db/client.ts';
 import { grants, moqSessions, relayLinks, relayNodes } from '../db/schema.ts';
@@ -117,7 +117,9 @@ export async function silentNodes(db: Database, at: Moment): Promise<Set<string>
 
 /**
  * The nodes carrying a live publisher, or a placed publisher credential, for a path the viewer's root covers or is
- * covered by: where the viewer's broadcast already is. Read within the root's tenant (`namespace/organisation/`).
+ * covered by: where the viewer's broadcast already is. Read within the root's tenant (`namespace/organisation/`). A
+ * publisher on two relays (one chain of grants, `lineage`) is where its first live session is: the cheap link it was
+ * placed on, which every relay's route prefers, rather than the standby, from which a viewer would pull across the mesh.
  */
 export async function publisherNodes(
   db: Database,
@@ -130,8 +132,15 @@ export async function publisherNodes(
     return published === root || root.startsWith(`${published}/`) || published.startsWith(`${root}/`);
   };
   const sessions = await db
-    .select({ node: moqSessions.node, path: moqSessions.path })
+    .select({
+      node: moqSessions.node,
+      id: moqSessions.id,
+      path: moqSessions.path,
+      lineage: grants.lineage,
+      connectedAt: moqSessions.connectedAt
+    })
     .from(moqSessions)
+    .leftJoin(grants, eq(grants.id, moqSessions.grantId))
     .where(
       and(
         isNull(moqSessions.endedAt),
@@ -139,7 +148,8 @@ export async function publisherNodes(
         eq(moqSessions.kind, 'publisher'),
         like(moqSessions.path, `/${tenantPrefix}%`)
       )
-    );
+    )
+    .orderBy(asc(moqSessions.connectedAt));
   const placed = await db
     .select({ node: grants.moqNode, path: grants.moqRoot })
     .from(grants)
@@ -151,8 +161,13 @@ export async function publisherNodes(
         like(grants.moqRoot, `${tenantPrefix}%`)
       )
     );
-  const nodes = new Set<string>();
-  for (const { node, path } of [...sessions, ...placed]) {
+  const firsts = new Map<string, string>();
+  for (const { node, id, path, lineage } of sessions) {
+    const holder = lineage ?? `${node}/${id}`;
+    if (covers(path) && !firsts.has(holder)) firsts.set(holder, node);
+  }
+  const nodes = new Set(firsts.values());
+  for (const { node, path } of placed) {
     if (node !== null && path !== null && covers(path)) nodes.add(node);
   }
   return nodes;

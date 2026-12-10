@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, gte, isNull } from 'drizzle-orm';
 import { RequestSchema, type Grant as MoqGrant, type Refusal as MoqRefusal, type Request } from '@moq/auth';
 import {
   recordAdmission,
@@ -18,6 +18,7 @@ import { quotaBreach } from '../tenants/quotas.ts';
 import { tenantOf, tierOf } from '../tenants/tenant.ts';
 import { base64url, decodeProtectedHeader, errors, jwtVerify, type JWTPayload } from 'jose';
 import { z } from 'zod';
+import type { Queryable as Database } from '../db/client.ts';
 import { grants, moqSessionCredentials, moqSessions } from '../db/schema.ts';
 import { MoqPathSchema } from '../grants/identifiers.ts';
 import { parseStrictJson } from '@conservationtv/versioned-api/server';
@@ -264,9 +265,9 @@ interface Decision {
 /**
  * Whether a consumer session may start or keep running against its tenant's quotas and, at connect, its relay's hard
  * budget and its machine's hard limits. A revalidation, or a credential attached to a running session, is never
- * refused for the budget: placement protects the sessions already running. An earlier session of the grant's chain
- * (`lineage`) on the same node is not counted against the session quota: during a relay's handoff the old session
- * drains while its holder reconnects to the new generation, under the same node.
+ * refused for the budget: placement protects the sessions already running. The grant's chain (`lineage`) counts once
+ * against the session quota however many sessions it runs: a dual-homed holder's link to each of two relays, or, during
+ * a relay's handoff, the old session draining while its holder reconnects to the new generation.
  */
 async function assertAdmissible(request: MoqAuthRequest, admitted: AdmittedSession, lineage?: string): Promise<void> {
   const environment = useEnvironment();
@@ -314,13 +315,36 @@ function scopedPermissions(claims: MoqTokenClaims, path: string) {
 
 /**
  * What a session is expected to carry: at its connect, what the relays measured of the broadcasts on the path it
- * dialed; otherwise what its grant was placed with, or its kind's default.
+ * dialed, or nothing for a standby link (`standsBy`); otherwise what its grant was placed with, or its kind's default.
  */
-async function expectedKbps(request: MoqAuthRequest, kind: SessionKind, placed: number | null): Promise<number> {
+async function expectedKbps(
+  request: MoqAuthRequest,
+  kind: SessionKind,
+  placed: number | null,
+  lineage: string
+): Promise<number> {
   const fallback = placed ?? weightOf(kind);
   if (request.event !== 'connect') return fallback;
   const db = await useEnvironment().database();
+  if (await standsBy(db, request.node, lineage)) return 0;
   return (await measuredKbps(db, request.path, kind)) ?? fallback;
+}
+
+/**
+ * Whether a connecting session is its holder's second link: its chain of grants (`lineage`) already has a live session
+ * on another relay, and none on this one. A dual-homed publisher or reader carries media over one link at a time, so
+ * the standby is weighed at nothing rather than reserving its broadcast twice; whichever link carries the media shows
+ * up in its relay's measured load within a couple of samples. A session of the chain on this relay makes the new one a
+ * handoff to the relay's next generation, which replaces that session and is weighed as any other.
+ */
+async function standsBy(db: Database, node: string, lineage: string): Promise<boolean> {
+  const at = moment();
+  const live = await db
+    .selectDistinct({ node: moqSessions.node })
+    .from(moqSessions)
+    .innerJoin(grants, eq(grants.id, moqSessions.grantId))
+    .where(and(eq(grants.lineage, lineage), isNull(moqSessions.endedAt), gte(moqSessions.lastSeenAt, at.freshSince)));
+  return live.length > 0 && live.every(session => session.node !== node);
 }
 
 /**
@@ -434,7 +458,9 @@ async function consumerGrant(
   const joined = attaching ? await joinedSession(request, claims, grant) : undefined;
   // Grants from before the ledger carry no kind: they are weighed by what they may do.
   const kind: SessionKind = joined?.kind ?? grant.moqKind ?? (claims.publish.length > 0 ? 'publisher' : 'viewer');
-  const weightKbps = holdsLoad(request.transport) ? await expectedKbps(request, kind, grant.moqWeightKbps) : 0;
+  const weightKbps = holdsLoad(request.transport)
+    ? await expectedKbps(request, kind, grant.moqWeightKbps, grant.lineage)
+    : 0;
   const admitted: AdmittedSession = {
     grantId: claims.jti,
     tenant: tenantOf(claims.root),

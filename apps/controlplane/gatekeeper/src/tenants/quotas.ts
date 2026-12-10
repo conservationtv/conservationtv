@@ -1,4 +1,4 @@
-import { and, count, eq, gte, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { and, countDistinct, eq, gte, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import type { Queryable as Database } from '../db/client.ts';
 import { grants, moqSessions, quotas, usage } from '../db/schema.ts';
 import type { Moment } from '../placement/load.ts';
@@ -63,17 +63,23 @@ export interface CountedSession {
   /** Count only sessions that connected before this, so the oldest within a lowered limit keep running. */
   connectedBefore?: Date;
   /**
-   * The session's chain of grants. An earlier session of the same chain on the same relay node is not counted: it is the
-   * same holder reconnecting while its old session drains (a relay handing off to its next generation), so a tenant at
-   * its limit is not refused for the overlap.
+   * The session's chain of grants. The chain's other sessions are not counted: they are the same holder, on another relay
+   * (a dual-homed publisher or reader) or reconnecting to the same one while its old session drains (a relay handing off
+   * to its next generation), and the chain already holds its place in the count.
    */
   lineage?: string;
 }
 
-/** The tenant's live publisher and viewer sessions that hold load: what its concurrent-session quota counts. */
+/**
+ * The tenant's live publishers and viewers that hold load: what its concurrent-session quota counts. A holder is one
+ * chain of grants (lineage), however many sessions it runs: a dual-homed publisher on two relays, or one handing off,
+ * counts once. A session without a grant counts by itself.
+ */
 export async function liveSessions(db: Database, tenant: Tenant, at: Moment, except?: CountedSession): Promise<number> {
   const [row] = await db
-    .select({ sessions: count() })
+    .select({
+      sessions: countDistinct(sql`coalesce(${grants.lineage}, ${moqSessions.node} || '/' || ${moqSessions.id})`)
+    })
     .from(moqSessions)
     .leftJoin(grants, eq(grants.id, moqSessions.grantId))
     .where(
@@ -84,15 +90,11 @@ export async function liveSessions(db: Database, tenant: Tenant, at: Moment, exc
         ne(moqSessions.transport, 'http'),
         except === undefined ? undefined : or(ne(moqSessions.node, except.node), ne(moqSessions.id, except.id)),
         except?.connectedBefore === undefined ? undefined : lt(moqSessions.connectedAt, except.connectedBefore),
-        except?.lineage === undefined ? undefined : notSameHolderOn(except.node, except.lineage)
+        except?.lineage === undefined ? undefined : or(isNull(grants.lineage), ne(grants.lineage, except.lineage))
       )
     );
   return row?.sessions ?? 0;
 }
-
-/** Sessions other than the chain's own on the node: on another node, without a grant, or of another chain. */
-const notSameHolderOn = (node: string, lineage: string) =>
-  or(ne(moqSessions.node, node), isNull(grants.lineage), ne(grants.lineage, lineage));
 
 /** Which quota a tenant is over, if any. */
 export type QuotaBreach = 'sessions' | 'bytes';
