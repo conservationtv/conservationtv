@@ -68,15 +68,15 @@ const moqCertificate = new AcmeCertificate('moq-tls', {
 const irohCertificate = new AcmeCertificate('iroh-tls', { account: acme, names: ['lon.iroh.example.com'] });
 
 const relayToken = new random.RandomBytes('moq-relay-token', { length: 32 });
-const clusterToken = new random.RandomBytes('moq-cluster-token', { length: 32 });
+// The relays mesh by gatekeeper's peer list (`[cluster.api] url`), which names the peers each dials.
 const moq = new MoqRelayCluster('moq', {
   relays: [
-    { machine: london, hostname: 'lon.moq.example.com', peers: [newYork] },
-    { machine: newYork, hostname: 'nyc.moq.example.com', peers: [london] }
+    { machine: london, hostname: 'lon.moq.example.com' },
+    { machine: newYork, hostname: 'nyc.moq.example.com' }
   ],
   tls: moqCertificate,
   dns: { provider: 'cloudflare', zoneId },
-  auth: { origin: 'https://gatekeeper.example.com', token: relayToken.hex, clusterToken: clusterToken.hex },
+  auth: { origin: 'https://gatekeeper.example.com', token: relayToken.hex },
   rollout: 'serial'
 });
 
@@ -105,7 +105,14 @@ export const sshPrivateKey = fleet.privateKeyPem;
 - Each app lives in `/opt/<name>` with a `docker-compose.yml` and a `<name>.service` systemd unit. All files are
   written by one script before any redeploy, so a deploy never sees a half-written app.
 - A file's `onChange` decides its rollout: `redeploy` (pull and recreate), `restart` (restart in place, used for
-  certificates so renewals roll independently of redeploys) or `none`. Health checks gate both.
+  certificates so renewals roll independently of redeploys) or `none`. Health checks gate both. A file with
+  `write: 'replace'` is written beside its target and renamed over it, so a process watching it (a relay reloading
+  its certificate) never reads half of it.
+- An app with `rollout: 'handoff'` (the MoQ relays) is never recreated in place: each generation is its own compose
+  service, started beside the one serving, which hands it its listening sockets, drains and exits; the redeploy waits
+  (at most 60 s) for it to exit, and fails loudly if it exits other than 0 (which Docker would restart), and refuses to
+  start while a previous handoff is still draining. A service changed without a new generation (its compose config hash
+  differs from the running container's) is not restarted: the redeploy fails, asking for a generation bump.
 - Public host endpoints open the machine's firewall (the provider's, or nftables on an OVH VPS) for exactly their port
   and transport; private and loopback endpoints stay closed.
 - Untagged images produce a warning; pin a tag and preferably a digest.

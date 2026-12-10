@@ -23,7 +23,7 @@ export const GatewaySchema = z.object({
     networkId: z.string().nullable(),
     settings: z.record(z.string(), z.unknown()),
     createdAt: z.string(),
-    origin: z.enum(['manual', 'connected'])
+    origin: z.enum(['connected', 'manual'])
 });
 
 export const PatchOrganisationsByIdGatewaysByGatewayIdBodySchema = z.object({

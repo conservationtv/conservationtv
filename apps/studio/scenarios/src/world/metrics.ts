@@ -77,7 +77,9 @@ const BASELINES = new Map(
     viewers: audience,
     readers: audience,
     sessions: audience,
-    cores: () => ({ value: 4, spread: 0 })
+    cores: () => ({ value: 4, spread: 0 }),
+    /** A clock's offset: a few milliseconds either way of the time it follows. */
+    ms: rng => ({ value: rng.int(2, 40), spread: 1 })
   } satisfies Record<string, BaselineOf>)
 );
 
@@ -89,7 +91,7 @@ function baseline(rng: Rng, definition: MetricDefinition): Baseline {
 
 /** Whether a bigger value of the metric is better: what failing or degrading pushes down rather than up. */
 function higherIsBetter(definition: MetricDefinition): boolean {
-  return !/errors|skipped|congestion|reconnecting|fallback|probe|load|utilisation/u.test(definition.name);
+  return !/errors|skipped|congestion|reconnecting|fallback|probe|load|utilisation|offset/u.test(definition.name);
 }
 
 /** The range a query covers, in milliseconds, and its bucket in seconds. */

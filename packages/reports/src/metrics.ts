@@ -88,7 +88,34 @@ export const relayMetrics = {
    * only for what viewers take, so what it receives says how much is watched, not whether it works; this says whether
    * a viewer who asked would be served, whether or not anyone is.
    */
-  announced: { name: 'relay.announced', unit: 'boolean', label: 'On the relay' }
+  announced: { name: 'relay.announced', unit: 'boolean', label: 'On the relay' },
+  /**
+   * Of the frames the relay had for the exposure's viewers, the share it skipped because they could not take them in
+   * time (moq-relay 0.22's `stale` egress counters): `Δstale.frames / (Δframes + Δstale.frames)`. Only while the relay
+   * had any to send.
+   */
+  staleShare: { name: 'relay.stale.share', unit: 'share', label: 'Skipped for slow viewers' }
+} as const satisfies Record<string, MetricDefinition>;
+
+/**
+ * The uplink an exposure is published over, as its publisher measures it: its report (the `stats.json` track its
+ * catalog names: `moq import --report`, or a browser's `stats: true`), read back through the relay by the agent
+ * covering the exposure and graded each against the one before (`@moq/hang`'s `Health.publisher`). About the exposure.
+ * Only while the catalog names a report; a browser's carries no loss or sent bytes, so only its round trip.
+ */
+export const uplinkMetrics = {
+  rtt: { name: 'uplink.rtt', unit: 'ms', label: 'Uplink round trip' },
+  /** Bytes lost per byte the publisher's connection sent. */
+  loss: { name: 'uplink.loss', unit: 'share', label: 'Uplink loss' },
+  /** The rate the connection could send over the rate it does: below 1, the stream does not fit. */
+  headroom: { name: 'uplink.headroom', unit: 'ratio', label: 'Uplink headroom' },
+  /** Frames the publisher skipped before sending, of those it sent or skipped, over its renditions. */
+  skipped: { name: 'uplink.skipped', unit: 'share', label: 'Frames skipped' },
+  /**
+   * 1 while a report arrived in the sample, else 0, while the catalog names one. A report sits below every media track,
+   * so a publisher whose link falls below its media rate stops reporting at all: silence is itself the signal.
+   */
+  reported: { name: 'uplink.reported', unit: 'boolean', label: 'Publisher reporting' }
 } as const satisfies Record<string, MetricDefinition>;
 
 /** The machine an agent runs on, and the agent itself, about the agent's device: one sample each per interval. */
@@ -108,7 +135,12 @@ export const machineMetrics = {
   /** The filesystem the agent's working directory is on. */
   diskTotal: { name: 'machine.disk.total', unit: 'bytes', label: 'Disk' },
   diskFree: { name: 'machine.disk.free', unit: 'bytes', label: 'Free disk' },
-  agentMemory: { name: 'agent.memory.rss', unit: 'bytes', label: 'Agent memory' }
+  agentMemory: { name: 'agent.memory.rss', unit: 'bytes', label: 'Agent memory' },
+  /**
+   * The machine's clock against the time servers it follows, as its time service says (`chronyc tracking`, `w32tm
+   * /stripchart`): positive when the machine's is ahead. Only where one is installed and answers.
+   */
+  clockOffset: { name: 'machine.clock.offset', unit: 'ms', label: 'Machine clock offset' }
 } as const satisfies Record<string, MetricDefinition>;
 
 /**
@@ -119,7 +151,13 @@ export const cameraMetrics = {
   /** 1 when the camera answered the probe with a stream description, else 0. */
   reachable: { name: 'camera.reachable', unit: 'boolean', label: 'Reachable' },
   /** How long the camera took to answer; only when it did. */
-  probeDuration: { name: 'camera.probe.duration', unit: 'seconds', label: 'Probe time' }
+  probeDuration: { name: 'camera.probe.duration', unit: 'seconds', label: 'Probe time' },
+  /**
+   * The camera's clock against the agent's, from an RTCP sender report read off one of its streams, its NTP time
+   * against the agent's clock as it arrived: positive when the camera's is ahead. Only when the camera sent one in
+   * time, and checked less often than it is probed.
+   */
+  clockOffset: { name: 'camera.clock.offset', unit: 'ms', label: 'Camera clock offset' }
 } as const satisfies Record<string, MetricDefinition>;
 
 /**

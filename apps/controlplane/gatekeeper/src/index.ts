@@ -39,7 +39,7 @@ export default {
       privateService: privateServiceOf(env)
     });
     try {
-      // Close sessions that stopped revalidating, mark their relays silent, and purge long-expired leases.
+      // Sample the relays, keep the Iroh relays' name on one that answers, and purge long-expired leases.
       await withEnvironment(environment, maintain);
     } finally {
       ctx.waitUntil(close());

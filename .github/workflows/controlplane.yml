@@ -6,6 +6,8 @@ on:
     paths:
       - apps/controlplane/**
       - packages/fleet/**
+      - packages/moq-generation/**
+      - scripts/check-moq-generation.ts
       - pnpm-lock.yaml
       - .github/workflows/controlplane.yml
   # Pushes to main release to staging; prod is released by hand, from a commit staging already runs. A dispatch must
@@ -62,6 +64,11 @@ jobs:
       - name: Install
         working-directory: .
         run: pnpm install --frozen-lockfile
+
+      # The relays, the CLI and the JS packages at one MoQ generation (packages/moq-generation), before any of them ships.
+      - name: Check the MoQ generation
+        working-directory: .
+        run: pnpm check:moq-generation
 
       - name: Build the stack program
         run: pnpm run build

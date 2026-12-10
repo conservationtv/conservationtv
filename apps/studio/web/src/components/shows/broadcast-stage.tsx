@@ -6,6 +6,7 @@ import { Button } from '@conservationtv/ui/components/button';
 
 import { CtvStreamView } from '@/components/shows/ctv-stream-view';
 import { MonitorSoundContext } from '@/components/shows/monitor-sound';
+import { SyncGroup } from '@/components/streams/sync-group';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { api } from '@/lib/api';
 import { showOperationMutationKey, showQueryOptions } from '@/queries/shows';
@@ -34,19 +35,22 @@ export const BroadcastStage: FC<BroadcastStageProps> = ({ showId }) => {
   const url = api.organisations.shows.follow({ id: organisationId, showId });
   const [listening, setListening] = useState(false);
   // Around `<Stream>` rather than inside it: sources placed for their sound alone, and sources placed in more than one
-  // scene, render in hosts of `<Stream>`'s own beside its children, and must read it too.
+  // scene, render in hosts of `<Stream>`'s own beside its children, and must read it too. So must the sync group,
+  // which has every camera on the stage show the same moment of capture.
   return (
     <MonitorSoundContext value={listening}>
-      <Stream url={url} sources={SOURCES}>
-        <div className="flex flex-col gap-2">
-          <div className="relative">
-            <Stage className="w-full overflow-hidden rounded-lg bg-black" />
-            <StageSound listening={listening} onListeningChange={setListening} />
+      <SyncGroup>
+        <Stream url={url} sources={SOURCES}>
+          <div className="flex flex-col gap-2">
+            <div className="relative">
+              <Stage className="w-full overflow-hidden rounded-lg bg-black" />
+              <StageSound listening={listening} onListeningChange={setListening} />
+            </div>
+            <BroadcastStatus />
           </div>
-          <BroadcastStatus />
-        </div>
-        <ShowReadRefresh showId={showId} />
-      </Stream>
+          <ShowReadRefresh showId={showId} />
+        </Stream>
+      </SyncGroup>
     </MonitorSoundContext>
   );
 };

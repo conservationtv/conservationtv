@@ -1,6 +1,11 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
+import { RequestSchema, type Grant as MoqGrant, type Refusal as MoqRefusal, type Request } from '@moq/auth';
 import {
+  isLive,
   recordAdmission,
+  recordAttachment,
+  recordCredentialEnd,
+  recordCredentialSeen,
   recordEnd,
   type AdmittedSession,
   type EndedSession,
@@ -10,46 +15,32 @@ import { moment } from '../placement/load.ts';
 import { measuredKbps } from '../placement/measured.ts';
 import { limitedBy, relayStandings } from '../placement/place.ts';
 import { holdsLoad, weightOf, type SessionKind } from '../placement/weights.ts';
-import { quotaBreach } from '../tenants/quotas.ts';
-import { tenantOf } from '../tenants/tenant.ts';
-import { base64url, decodeProtectedHeader, jwtVerify } from 'jose';
+import { HOLDER_NODES, quotaBreach } from '../tenants/quotas.ts';
+import { tenantOf, tierOf } from '../tenants/tenant.ts';
+import { base64url, decodeProtectedHeader, errors, jwtVerify, type JWTPayload } from 'jose';
 import { z } from 'zod';
-import { grants, moqSessions } from '../db/schema.ts';
+import type { Queryable as Database } from '../db/client.ts';
+import { grants, moqSessionCredentials, moqSessions } from '../db/schema.ts';
 import { MoqPathSchema } from '../grants/identifiers.ts';
 import { parseStrictJson } from '@conservationtv/versioned-api/server';
 import { MOQ_SIGNING_ALGORITHM } from '../moq/keys.ts';
 import { isSubtreePattern, ScopeError, scopeToDialedPath } from '../moq/scope.ts';
 import { useEnvironment } from '../env/env.ts';
 import { matchesSecret } from '../secrets.ts';
+import { PeerClaimsSchema, type PeerClaims } from '../moq/peer-tokens.ts';
 import { STATS_READER_GRANT } from './traffic.ts';
 
-/**
- * How long a peer session outlives gatekeeper being unreachable. Each revalidation extends it, so it bounds only an
- * outage; moq-auth requires a revalidated grant to carry an expiry.
- */
-export const MOQ_CLUSTER_GRANT_SECONDS = 24 * 60 * 60;
-
-/** moq-transport Token Type 0: an opaque cluster secret or consumer JWT negotiated out of band. */
+/** moq-transport Token Type 0: a peer or consumer JWT negotiated out of band. */
 const OUT_OF_BAND_TOKEN = 0;
 
-// The parts of moq-auth's `Request` (moq-relay 0.17) this callout reads. The relay may add fields; they're ignored.
-const SetupTokenSchema = z.object({ kind: z.int().nonnegative(), value: z.string() });
-export type SetupToken = z.output<typeof SetupTokenSchema>;
+/** How a relay dials another: by `https://` (WebTransport), `moql://` (raw QUIC), or over WebSocket. */
+const PEER_TRANSPORTS = ['webtransport', 'quic', 'websocket'];
 
-const MoqAuthRequestSchema = z.object({
-  id: z.string().min(1),
-  node: z.string(),
-  event: z.enum(['connect', 'revalidate', 'end']),
-  transport: z.string(),
-  path: z.string(),
-  query: z.string().nullish(),
-  token: SetupTokenSchema.nullish(),
-  // `end` only: why the session closed, how long it was admitted, and what it moved (zero where uncounted).
-  reason: z.unknown().optional(),
-  duration: z.number().nonnegative().optional(),
-  bytes: z.object({ sent: z.number().nonnegative(), received: z.number().nonnegative() }).optional()
-});
-export type MoqAuthRequest = z.output<typeof MoqAuthRequestSchema>;
+/** moq-auth's `Request` (moq-relay 0.22): one per session event, the attached credential's named by `auth`. */
+export type MoqAuthRequest = Request;
+/** A credential as a SETUP or an in-band AUTH carries it. */
+export type SetupToken = NonNullable<MoqAuthRequest['token']>;
+export type { MoqGrant };
 
 const SubtreePatternSchema = z.string().refine(isSubtreePattern);
 export type SubtreePattern = z.output<typeof SubtreePatternSchema>;
@@ -65,31 +56,40 @@ const MoqTokenClaimsSchema = z.strictObject({
 });
 export type MoqTokenClaims = z.output<typeof MoqTokenClaimsSchema>;
 
-/** moq-auth's `Grant`: patterns relative to the dialed path, an absolute expiry and a revalidation cadence. */
-export interface MoqGrant {
-  publish: string[];
-  subscribe: string[];
-  expires: number;
-  revalidate: number;
-  /** The stats bucket the session's traffic is counted in; absent for the relay's default. */
-  tier?: string;
-  peer?: boolean;
-}
-
 export interface MoqGranted {
   outcome: 'granted';
   grant: MoqGrant;
 }
+/** Why a session is refused, as moq-auth's refusal tells the client: renew (`expired`), give up, or retry elsewhere. */
+export type RefusalKind = MoqRefusal['reason'];
 export interface MoqRefused {
   outcome: 'refused';
+  kind: RefusalKind;
   reason: string;
+  /** The stats tier the relay counts the refusal under: the tenant's, once the credential names one. */
+  tier?: string;
 }
 export interface MoqNoted {
   outcome: 'noted' | 'unauthenticated' | 'malformed';
 }
 export type MoqAdmission = MoqGranted | MoqRefused | MoqNoted;
 
-class Refusal extends Error {}
+/**
+ * A refused session: `expired` (renew and retry), `malformed` (a bug: do not retry), `forbidden` (not with this
+ * credential) or `refused` (over a quota or a limit: retry later or elsewhere). Counted under `tier` once the tenant
+ * is known, so a tenant's refused attempts show in its own stats.
+ */
+class Refusal extends Error {
+  tier: string | undefined = undefined;
+
+  constructor(
+    readonly kind: RefusalKind,
+    message: string,
+    options?: ErrorOptions
+  ) {
+    super(message, options);
+  }
+}
 
 /** The password in HTTP Basic credentials, or undefined if they are absent or malformed. */
 function basicPassword(authorization: string | undefined): string | undefined {
@@ -105,21 +105,25 @@ function basicPassword(authorization: string | undefined): string | undefined {
   }
 }
 
-/** moq-relay sends its auth URL's userinfo as HTTP Basic credentials; the password is the shared relay key. */
-const isRelayToken = (authorization: string | undefined) =>
+/**
+ * moq-relay sends its auth URL's userinfo as HTTP Basic credentials, and its peer-list URL's the same way; the password
+ * is the shared relay key.
+ */
+export const isRelayToken = (authorization: string | undefined) =>
   matchesSecret(basicPassword(authorization), useEnvironment().variables.MOQ_RELAY_TOKEN);
 
 /** The body as a moq-auth request, or undefined if it isn't strict JSON of that shape. */
 function moqAuthRequest(body: string): MoqAuthRequest | undefined {
   try {
-    return MoqAuthRequestSchema.parse(parseStrictJson(body));
+    const parsed = RequestSchema.safeParse(parseStrictJson(body));
+    return parsed.success ? parsed.data : undefined;
   } catch {
     return undefined;
   }
 }
 
 /** The last non-empty `jwt` query parameter, as `moq auth serve` reads it. */
-function queryToken(query: string | null | undefined): string | undefined {
+function queryToken(query: string | undefined): string | undefined {
   return new URLSearchParams(query ?? '')
     .getAll('jwt')
     .filter(jwt => jwt !== '')
@@ -133,38 +137,67 @@ function queryToken(query: string | null | undefined): string | undefined {
 function sessionToken(request: MoqAuthRequest): string {
   const query = queryToken(request.query);
   if (!request.token) {
-    if (query === undefined) throw new Refusal('no token was presented');
+    if (query === undefined) throw new Refusal('malformed', 'no token was presented');
     return query;
   }
-  if (request.token.kind !== OUT_OF_BAND_TOKEN) throw new Refusal('unsupported SETUP token type');
+  if (request.token.kind !== OUT_OF_BAND_TOKEN) throw new Refusal('malformed', 'unsupported SETUP token type');
   const setup = decodeSetupToken(request.token.value);
-  if (query !== undefined && query !== setup) throw new Refusal('the SETUP token and ?jwt= disagree');
+  if (query !== undefined && query !== setup) throw new Refusal('malformed', 'the SETUP token and ?jwt= disagree');
   return setup;
+}
+
+/** The attached credential an event is about (`auth`), or undefined when it is about the connection itself. */
+const attachedAuth = (request: MoqAuthRequest) => (request.event === 'connect' ? undefined : request.auth);
+
+/**
+ * The credential an event is about: an attached one from `token` alone, which carries it while `query` still holds the
+ * connection's first (`?jwt=`), else the connection's own.
+ */
+function credentialOf(request: MoqAuthRequest): string {
+  if (attachedAuth(request) === undefined) return sessionToken(request);
+  if (request.token?.kind !== OUT_OF_BAND_TOKEN) {
+    throw new Refusal('malformed', 'an attached credential rides its out-of-band token');
+  }
+  return decodeSetupToken(request.token.value);
 }
 
 function decodeSetupToken(value: string): string {
   try {
     return new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(base64url.decode(value));
   } catch (error) {
-    throw new Refusal('invalid SETUP token encoding', { cause: error });
+    throw new Refusal('malformed', 'invalid SETUP token encoding', { cause: error });
   }
 }
 
-/** A token gatekeeper signed, with any key still in the keyring, that has not expired. */
-async function verifiedClaims(token: string): Promise<MoqTokenClaims> {
+/** A token gatekeeper signed, with any key still in the keyring, that has not expired: its claims, unread. */
+async function verifiedPayload(token: string): Promise<JWTPayload> {
   try {
     const { kid } = decodeProtectedHeader(token);
     const key = kid === undefined ? undefined : (await useEnvironment().moqKeys()).verificationKeys.get(kid);
-    if (!key) throw new Refusal('the token was not signed by a control-plane key');
+    if (!key) throw new Refusal('forbidden', 'the token was not signed by a control-plane key');
     const { payload } = await jwtVerify(token, key, {
       algorithms: [MOQ_SIGNING_ALGORITHM],
       typ: 'JWT',
       currentDate: new Date(useEnvironment().clock())
     });
-    return MoqTokenClaimsSchema.parse(payload);
+    return payload;
   } catch (error) {
-    throw error instanceof Refusal ? error : new Refusal('the token is invalid or expired', { cause: error });
+    // Why the claims were not taken: expired (renew), forged or invalid (not with this token), or not a token at all.
+    if (error instanceof Refusal) throw error;
+    if (error instanceof errors.JWTExpired) throw new Refusal('expired', 'the token has expired', { cause: error });
+    if (error instanceof errors.JWSSignatureVerificationFailed || error instanceof errors.JWTClaimValidationFailed) {
+      throw new Refusal('forbidden', 'the token is invalid', { cause: error });
+    }
+    throw new Refusal('malformed', 'the token is not a control-plane token', { cause: error });
   }
+}
+
+/** A verified token's claims as `schema` reads them; claims of another shape are not a control-plane token's. */
+function claimsAs<Claims>(schema: z.ZodType<Claims>, payload: JWTPayload): Claims {
+  const parsed = schema.safeParse(payload);
+  if (!parsed.success)
+    throw new Refusal('malformed', 'the token is not a control-plane token', { cause: parsed.error });
+  return parsed.data;
 }
 
 /** The grant behind the token, which must still stand: recorded, unrevoked and unexpired. */
@@ -174,6 +207,8 @@ async function standingGrant(claims: MoqTokenClaims) {
     .select({
       revokedAt: grants.revokedAt,
       expiresAt: grants.expiresAt,
+      lineage: grants.lineage,
+      namespace: grants.namespace,
       subject: grants.subject,
       moqKind: grants.moqKind,
       moqWeightKbps: grants.moqWeightKbps
@@ -181,22 +216,43 @@ async function standingGrant(claims: MoqTokenClaims) {
     .from(grants)
     .where(eq(grants.id, claims.jti))
     .limit(1);
-  if (!grant || grant.revokedAt !== null) throw new Refusal('the grant is unknown or revoked');
-  if (grant.expiresAt.getTime() <= useEnvironment().clock()) throw new Refusal('the grant has expired');
+  if (!grant || grant.revokedAt !== null) throw new Refusal('forbidden', 'the grant is unknown or revoked');
+  if (grant.expiresAt.getTime() <= useEnvironment().clock()) throw new Refusal('expired', 'the grant has expired');
   return grant;
 }
 
-/** Shared cluster credentials grant only root peer sessions, never public HTTP or scoped consumer sessions. */
-function clusterGrant(request: MoqAuthRequest): MoqGrant {
-  if (request.path !== '/' || !['quic', 'websocket'].includes(request.transport))
-    throw new Refusal('cluster credentials require a root peer session');
+/** The ledger's subject for a relay's peer sessions: which relay dialed. */
+export const peerSubject = (from: string) => `relay:${from}`;
+
+/**
+ * A peer token admits only the relay it names (`from`) to the relay it names (`to`), for a root peer session, never
+ * public HTTP or a scoped consumer session, and only while both are configured relays. The grant lasts as long as the
+ * token: a link outlives gatekeeper being unreachable for at most that, and the dialer presents the next token in band
+ * (`attach`) well before then, which must be for the session's own link.
+ */
+async function peerGrant(request: MoqAuthRequest, claims: PeerClaims): Promise<MoqGrant> {
+  if (claims.to !== request.node) throw new Refusal('forbidden', 'the peer token is for another relay');
+  if (request.path !== '/' || !PEER_TRANSPORTS.includes(request.transport)) {
+    throw new Refusal('forbidden', 'a peer token admits a root peer session');
+  }
+  const relays = useEnvironment().variables.MOQ_RELAYS;
+  if (!relays.some(relay => relay.node === claims.from) || !relays.some(relay => relay.node === claims.to)) {
+    throw new Refusal('forbidden', 'the peer token is for a relay that is no longer configured');
+  }
+  if (request.event === 'attach') {
+    const session = await attachedTo(request);
+    if (!session) throw new Refusal('refused', 'the session the credential attaches to is not running');
+    if (session.subject !== peerSubject(claims.from)) {
+      throw new Refusal('forbidden', "the peer token is not the session's to renew");
+    }
+  }
   return {
-    publish: ['**'],
-    subscribe: ['**'],
-    expires: Math.floor(useEnvironment().clock() / 1000) + MOQ_CLUSTER_GRANT_SECONDS,
+    publish: [''],
+    subscribe: [''],
+    expires: claims.exp,
     revalidate: useEnvironment().variables.MOQ_REVALIDATE_SECONDS,
     tier: 'cluster',
-    peer: true
+    link: 'peer'
   };
 }
 
@@ -209,29 +265,33 @@ interface Decision {
 
 /**
  * Whether a consumer session may start or keep running against its tenant's quotas and, at connect, its relay's hard
- * budget and its machine's hard limits. A revalidation is never refused for the budget: placement protects the sessions already running.
+ * budget and its machine's hard limits. A revalidation, or a credential attached to a running session, is never
+ * refused for the budget: placement protects the sessions already running. The grant's chain (`lineage`) counts once
+ * against the session quota however many sessions it runs: a dual-homed holder's link to each of two relays, or, during
+ * a relay's handoff, the old session draining while its holder reconnects to the new generation.
  */
-async function assertAdmissible(request: MoqAuthRequest, admitted: AdmittedSession): Promise<void> {
+async function assertAdmissible(request: MoqAuthRequest, admitted: AdmittedSession, lineage?: string): Promise<void> {
   const environment = useEnvironment();
   const db = await environment.database();
   const at = moment();
   if (admitted.tenant !== undefined) {
-    // At revalidation, only sessions older than this one count, so a lowered limit closes the newest first.
-    const connectedBefore = request.event === 'revalidate' ? await connectedAt(request.node, request.id) : undefined;
+    // Past its connect, only sessions older than this one count, so a lowered limit closes the newest first.
+    const connectedBefore = request.event === 'connect' ? undefined : await connectedAt(request.node, request.id);
     const breach = await quotaBreach(db, admitted.tenant, admitted.kind, at, {
       node: request.node,
       id: request.id,
-      connectedBefore
+      connectedBefore,
+      lineage
     });
-    if (breach !== undefined) throw new Refusal(`the organisation is over its ${breach} quota`);
+    if (breach !== undefined) throw new Refusal('refused', `the organisation is over its ${breach} quota`);
   }
   if (request.event !== 'connect' || admitted.weightKbps === 0) return;
   const standing = (await relayStandings(db, at, admitted.grantId)).find(entry => entry.relay.node === request.node);
   // A relay gatekeeper does not place on has no budget it knows of.
   if (standing === undefined) return;
   const limited = limitedBy(standing, 'hard', admitted.weightKbps);
-  if (limited === 'budget') throw new Refusal('the relay is over its hard budget');
-  if (limited !== undefined) throw new Refusal(`the relay's machine is over its hard ${limited} limit`);
+  if (limited === 'budget') throw new Refusal('refused', 'the relay is over its hard budget');
+  if (limited !== undefined) throw new Refusal('refused', `the relay's machine is over its hard ${limited} limit`);
 }
 
 /** When the ledger has a session connecting, or undefined if it has none. */
@@ -250,73 +310,213 @@ function scopedPermissions(claims: MoqTokenClaims, path: string) {
   try {
     return scopeToDialedPath(claims.root, claims, path);
   } catch (error) {
-    throw error instanceof ScopeError ? new Refusal(error.message) : error;
+    throw error instanceof ScopeError ? new Refusal('forbidden', error.message) : error;
   }
 }
 
 /**
  * What a session is expected to carry: at its connect, what the relays measured of the broadcasts on the path it
- * dialed; otherwise what its grant was placed with, or its kind's default.
+ * dialed, or nothing for a standby link (`standsBy`); otherwise what its grant was placed with, or its kind's default.
  */
-async function expectedKbps(request: MoqAuthRequest, kind: SessionKind, placed: number | null): Promise<number> {
+async function expectedKbps(
+  request: MoqAuthRequest,
+  kind: SessionKind,
+  placed: number | null,
+  lineage: string
+): Promise<number> {
   const fallback = placed ?? weightOf(kind);
   if (request.event !== 'connect') return fallback;
   const db = await useEnvironment().database();
+  if (await standsBy(db, request.node, lineage)) return 0;
   return (await measuredKbps(db, request.path, kind)) ?? fallback;
 }
 
 /**
+ * Whether a connecting session is its holder's standby link: its chain of grants (`lineage`) already has live sessions
+ * on exactly one other relay, and none on this one. A dual-homed publisher or reader carries media over one link at a
+ * time, so the standby is weighed at nothing rather than reserving its broadcast twice; whichever link carries the
+ * media shows up in its relay's measured load within a couple of samples. A session of the chain on this relay makes
+ * the new one a handoff to the relay's next generation, which replaces that session and is weighed as any other; so is
+ * a link to a third relay (beyond `HOLDER_NODES`), which is no standby and also counts against the quota apart.
+ */
+async function standsBy(db: Database, node: string, lineage: string): Promise<boolean> {
+  const at = moment();
+  const live = await db
+    .selectDistinct({ node: moqSessions.node })
+    .from(moqSessions)
+    .innerJoin(grants, eq(grants.id, moqSessions.grantId))
+    .where(and(eq(grants.lineage, lineage), isLive(at)));
+  const nodes = live.map(session => session.node);
+  return nodes.length > 0 && nodes.length < HOLDER_NODES && !nodes.includes(node);
+}
+
+/**
+ * A relay node's stats broadcast, as the relay's `/fetch` route asks about it: the node's own,
+ * `.stats/node/<node>`, or one root's view of it, `.stats/root/<root, its slashes escaped>/node/<node>`.
+ */
+const STATS_BROADCAST = /^\.stats\/(?:root\/(?:[^/\\]|\\.)+\/)?node\/[^/]+$/u;
+
+/**
  * Gatekeeper's own read of a relay's stats (traffic.ts): a token it signed for itself, with no grant behind it, good
- * only for the relay's one-shot HTTP routes.
+ * only for one node's stats broadcast over the relay's one-shot HTTP routes. `/fetch` reads the broadcast at the
+ * grant's root, whatever the URL says, so the grant roots it at the broadcast asked for, once that is one.
  */
 function statsReaderGrant(request: MoqAuthRequest, claims: MoqTokenClaims): MoqGrant {
-  if (request.transport !== 'http') throw new Refusal('the stats reader reads over HTTP only');
+  if (request.transport !== 'http') throw new Refusal('forbidden', 'the stats reader reads over HTTP only');
+  const broadcast = request.path.replace(/^\/+/u, '');
+  if (!STATS_BROADCAST.test(broadcast) || !broadcast.startsWith(`${claims.root}/`)) {
+    throw new Refusal('forbidden', "the stats reader reads a node's stats broadcast only");
+  }
   return {
-    ...scopedPermissions(claims, request.path),
+    root: broadcast,
+    publish: [],
+    subscribe: [''],
     expires: claims.exp,
     revalidate: useEnvironment().variables.MOQ_REVALIDATE_SECONDS
   };
 }
 
-// The shared secret authorizes cluster peers; consumer JWTs retain their recorded, scoped grants.
-async function decide(request: MoqAuthRequest): Promise<Decision> {
-  const token = sessionToken(request);
-  if (await matchesSecret(token, useEnvironment().variables.MOQ_CLUSTER_TOKEN)) {
-    return { grant: clusterGrant(request), admitted: { kind: 'peer', weightKbps: 0 } };
+/** The grant a token stands for, as `standingGrant` reads it. */
+type StandingGrant = Awaited<ReturnType<typeof standingGrant>>;
+
+/** The open session a credential attaches to, as the ledger has it, with the chains (lineages) it already runs on. */
+async function attachedTo(request: MoqAuthRequest) {
+  const db = await useEnvironment().database();
+  const [session] = await db
+    .select({
+      namespace: moqSessions.namespace,
+      organisation: moqSessions.organisation,
+      subject: moqSessions.subject,
+      kind: moqSessions.kind,
+      weightKbps: moqSessions.weightKbps,
+      lineage: grants.lineage
+    })
+    .from(moqSessions)
+    .leftJoin(grants, eq(grants.id, moqSessions.grantId))
+    .where(and(eq(moqSessions.node, request.node), eq(moqSessions.id, request.id), isNull(moqSessions.endedAt)))
+    .limit(1);
+  if (!session) return undefined;
+  const attached = await db
+    .select({ lineage: grants.lineage })
+    .from(moqSessionCredentials)
+    .innerJoin(grants, eq(grants.id, moqSessionCredentials.grantId))
+    .where(
+      and(
+        eq(moqSessionCredentials.node, request.node),
+        eq(moqSessionCredentials.sessionId, request.id),
+        isNull(moqSessionCredentials.endedAt)
+      )
+    );
+  const lineages = attached.map(row => row.lineage);
+  if (session.lineage !== null) lineages.push(session.lineage);
+  return { ...session, lineages };
+}
+
+/**
+ * The session a credential attached in band joins, which it must belong to: the same tenant (the relay already keeps
+ * it to the session's root, and `scopedPermissions` to the dialed path) and the same chain of grants, or the same
+ * subject of the same consumer. A holder may renew its own credential, never graft another's onto its session.
+ */
+async function joinedSession(request: MoqAuthRequest, claims: MoqTokenClaims, grant: StandingGrant) {
+  const session = await attachedTo(request);
+  if (!session) throw new Refusal('refused', 'the session the credential attaches to is not running');
+  const tenant = tenantOf(claims.root);
+  if (tenant?.namespace !== session.namespace || tenant?.organisation !== session.organisation) {
+    throw new Refusal('forbidden', "the credential is for another tenant than the session's");
   }
-  const claims = await verifiedClaims(token);
-  if (claims.jti === STATS_READER_GRANT) return { grant: statsReaderGrant(request, claims) };
+  const sameLineage = session.lineages.includes(grant.lineage);
+  const sameSubject = grant.namespace === session.namespace && grant.subject === session.subject;
+  if (!sameLineage && !sameSubject) throw new Refusal('forbidden', "the credential is not the session's to renew");
+  return session;
+}
+
+/**
+ * What a consumer token admits: its scoped permissions, weighed by its kind. An attached credential is weighed as
+ * the session it joins, adding nothing to what that session carries.
+ */
+async function consumerDecision(request: MoqAuthRequest, claims: MoqTokenClaims): Promise<Decision> {
+  const tier = tierOf(tenantOf(claims.root));
+  try {
+    return await consumerGrant(request, claims, tier);
+  } catch (error) {
+    if (error instanceof Refusal) error.tier = tier;
+    throw error;
+  }
+}
+
+/** What a grant's sessions are: grants from before the ledger carry no kind, and are weighed by what they may do. */
+const grantKind = (grant: StandingGrant, claims: MoqTokenClaims): SessionKind =>
+  grant.moqKind ?? (claims.publish.length > 0 ? 'publisher' : 'viewer');
+
+/**
+ * A consumer session's grant, counted in its tenant's stats tier and labelled with its credential's root (one
+ * delivery), so the relays keep each tenant's traffic, and each delivery's presence, apart. A tenant's tier never
+ * changes for a running session (the relay would end it on one tier and start it on another): every credential the
+ * session holds is its tenant's.
+ */
+async function consumerGrant(
+  request: MoqAuthRequest,
+  claims: MoqTokenClaims,
+  tier: string | undefined
+): Promise<Decision> {
   const grant = await standingGrant(claims);
   const permissions = scopedPermissions(claims, request.path);
-  // Grants from before the ledger carry no kind: they are weighed by what they may do.
-  const kind: SessionKind = grant.moqKind ?? (claims.publish.length > 0 ? 'publisher' : 'viewer');
-  const weightKbps = holdsLoad(request.transport) ? await expectedKbps(request, kind, grant.moqWeightKbps) : 0;
+  // A credential attached in band, at its attach and every revalidation of it, is judged as the session it joins.
+  const joined = attachedAuth(request) === undefined ? undefined : await joinedSession(request, claims, grant);
+  const kind: SessionKind = joined?.kind ?? grantKind(grant, claims);
+  const weightKbps = holdsLoad(request.transport)
+    ? await expectedKbps(request, kind, grant.moqWeightKbps, grant.lineage)
+    : 0;
   const admitted: AdmittedSession = {
     grantId: claims.jti,
     tenant: tenantOf(claims.root),
     subject: grant.subject,
     kind,
-    weightKbps
+    weightKbps: joined?.weightKbps ?? weightKbps
   };
-  await assertAdmissible(request, admitted);
+  await assertAdmissible(request, admitted, joined?.lineage ?? grant.lineage);
   return {
     grant: {
       ...permissions,
       expires: claims.exp,
-      // No tier: the relay counts the session in its default one, whose stats tracks its HTTP routes can serve.
-      revalidate: useEnvironment().variables.MOQ_REVALIDATE_SECONDS
+      revalidate: useEnvironment().variables.MOQ_REVALIDATE_SECONDS,
+      tier,
+      label: claims.root
     },
     admitted
   };
 }
 
-/** How an ended session ended, with what the relay left unreported (bytes on uncounted transports) as nothing. */
-function endOf(request: MoqAuthRequest): EndedSession {
+/**
+ * Every credential is a token gatekeeper signed, checked for its signature, key and expiry before anything is read of
+ * it. Then by what it is: a peer token (`use: 'peer'`) admits one relay's link to another; gatekeeper's own stats
+ * reader reads one node's stats; any other is a consumer's, with its recorded, scoped grant.
+ */
+async function decide(request: MoqAuthRequest): Promise<Decision> {
+  const payload = await verifiedPayload(credentialOf(request));
+  if (payload.use === 'peer') {
+    const claims = claimsAs(PeerClaimsSchema, payload);
+    const admitted: AdmittedSession = { kind: 'peer', weightKbps: 0, subject: peerSubject(claims.from) };
+    return { grant: await peerGrant(request, claims), admitted };
+  }
+  const claims = claimsAs(MoqTokenClaimsSchema, payload);
+  if (claims.jti === STATS_READER_GRANT) return { grant: statsReaderGrant(request, claims) };
+  return consumerDecision(request, claims);
+}
+
+/** What sets an `end` apart from the other events. */
+interface EndEvent {
+  event: 'end';
+}
+type EndRequest = Extract<MoqAuthRequest, EndEvent>;
+
+/** How an ended session ended. */
+function endOf(request: EndRequest): EndedSession {
   return {
-    reason: String(request.reason ?? 'unknown'),
-    durationSeconds: request.duration ?? 0,
-    bytesSent: request.bytes?.sent ?? 0,
-    bytesReceived: request.bytes?.received ?? 0
+    reason: request.reason,
+    durationSeconds: request.duration,
+    bytesSent: request.bytes.sent,
+    bytesReceived: request.bytes.received
   };
 }
 
@@ -328,24 +528,47 @@ const reported = (request: MoqAuthRequest): ReportedSession => ({
 });
 
 /**
- * moq-relay's `--auth-url` callout. Cluster sessions present the shared peer secret; consumer tokens are verified
- * against the control plane's keys and their recorded grants on connect and revalidation.
- * `end` is acknowledged. The relay itself authenticates every callback with the shared relay key.
+ * Keep the ledger's record of a decision: the session itself on its connect and revalidations, or the credential
+ * attached to it (`auth`) on that credential's attach and revalidations. Gatekeeper's own stats reads are not kept.
+ */
+async function record(request: Exclude<MoqAuthRequest, EndRequest>, decision: Decision): Promise<void> {
+  const { admitted } = decision;
+  if (!admitted) return;
+  const session = reported(request);
+  const auth = attachedAuth(request);
+  if (request.event === 'connect') return recordAdmission(session, admitted, 'connect');
+  if (auth === undefined) return recordAdmission(session, admitted, 'revalidate');
+  if (request.event === 'attach' && admitted.grantId !== undefined) {
+    return recordAttachment(session, auth, admitted.grantId);
+  }
+  return recordCredentialSeen(session, auth, admitted.grantId);
+}
+
+/**
+ * moq-relay's `--auth-url` callout. Cluster sessions present a peer token for their link; consumer tokens are verified
+ * against the control plane's keys and their recorded grants on connect and revalidation. The relay itself
+ * authenticates every callback with the shared relay key.
+ *
+ * A session holds one or more credentials: its own, and any attached in band (moq-lite-07 AUTH) to renew it, each named
+ * by `auth` on its `attach`, `revalidate` and `end`. An attached credential must belong to the session it joins; its
+ * `end` ends only it, while the session's own `end` ends them all.
  */
 export async function admitMoqSession(authorization: string | undefined, body: string): Promise<MoqAdmission> {
   if (!(await isRelayToken(authorization))) return { outcome: 'unauthenticated' };
   const request = moqAuthRequest(body);
   if (!request) return { outcome: 'malformed' };
   if (request.event === 'end') {
-    await recordEnd(reported(request), endOf(request));
+    const session = reported(request);
+    if (request.auth === undefined) await recordEnd(session, endOf(request));
+    else await recordCredentialEnd(session, request.auth, request.reason);
     return { outcome: 'noted' };
   }
   try {
     const decision = await decide(request);
-    if (decision.admitted) await recordAdmission(reported(request), decision.admitted, request.event);
+    await record(request, decision);
     return { outcome: 'granted', grant: decision.grant };
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;
-    return { outcome: 'refused', reason: error.message };
+    return { outcome: 'refused', kind: error.kind, reason: error.message, tier: error.tier };
   }
 }

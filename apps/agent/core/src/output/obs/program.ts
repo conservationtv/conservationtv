@@ -11,7 +11,10 @@ import { moqPublishCommand } from '../../binaries/moq.ts';
 import { choosePorts, type PortUse, type PortWanted } from '../../machine/ports.ts';
 import { common, renderYaml } from '../../mediamtx/config.ts';
 import { PortSchema } from '../../gateway/streams/ports.ts';
-import { Redactor } from '../../gateway/streams/redact.ts';
+import { credentialedUrls, Redactor } from '../../gateway/streams/redact.ts';
+import { peerEntries } from '../../gateway/streams/peers.ts';
+import { MoqSockets, type MoqStatus, type SocketUse, statusRelay } from '../../gateway/streams/sockets.ts';
+import type { RelayReach } from '../../relays.ts';
 import { listening } from './loopback.ts';
 
 const logger = getLogger(['agent', 'obs', 'program']);
@@ -30,8 +33,9 @@ const logger = getLogger(['agent', 'obs', 'program']);
 //                  channel's ingest. Always available, with the program's own tracks (H.264 and AAC-LC 48 kHz stereo), so
 //                  while OBS is gone the forwards carry the offline segment and Twitch never goes offline.
 //   previews/<id>  a preview published by MoQ (to conservation.tv): the path pulls `show/program` from this MediaMTX,
-//                  and runs the moq CLI reading it over RTMP and publishing it as the preview's broadcast, as the
-//                  gateway's publishers are run (gateway/streams/builders/publishers.ts), restarted whenever it
+//                  and runs the moq CLI reading it over RTSP and publishing it as the preview's broadcast, as the
+//                  gateway's publishers are run (gateway/streams/builders/publishers.ts), holding the relay and token
+//                  the agent sends on the preview's relays socket (renewed in band), restarted whenever it
 //                  exits. Its own path, so what the CLI reads is told apart by path from every other preview's.
 //
 // A preview published by RTMP (to a MediaMTX gateway) is a forward of `show/program` too, after the channels', to the
@@ -66,22 +70,29 @@ const INPUT_START_TIMEOUT = '30s';
  */
 const INPUT_CLOSE_AFTER = '40s';
 
-/** Where the program MediaMTX listens, on loopback. */
+/**
+ * Where the program MediaMTX listens, on loopback: RTMP for OBS and the inputs' relays, RTSP for the moq CLIs
+ * publishing its previews.
+ */
 export interface ProgramPorts {
   rtmp: number;
+  rtsp: number;
   api: number;
   metrics: number;
 }
 
 /** Defaults clear of the gateway MediaMTX's (gateway/streams/ports.ts), as both may run on one machine. */
-export const DEFAULT_PROGRAM_PORTS: ProgramPorts = { rtmp: 19_350, api: 19_997, metrics: 19_998 };
+export const DEFAULT_PROGRAM_PORTS: ProgramPorts = { rtmp: 19_350, rtsp: 19_554, api: 19_997, metrics: 19_998 };
 
 /** How every one of the program MediaMTX's servers listens: on loopback. */
 const LOOPBACK_TCP: PortUse = { transport: 'tcp', scope: 'loopback' };
 
 /** Where the ports chosen last time are kept, in the program's directory. */
 const REMEMBERED_PORTS_FILE = 'ports.json';
-const RememberedPortsSchema = z.object({ rtmp: PortSchema, api: PortSchema, metrics: PortSchema }).partial().catch({});
+const RememberedPortsSchema = z
+  .object({ rtmp: PortSchema, rtsp: PortSchema, api: PortSchema, metrics: PortSchema })
+  .partial()
+  .catch({});
 type RememberedPorts = z.output<typeof RememberedPortsSchema>;
 
 /**
@@ -95,8 +106,17 @@ export interface ProgramForward {
   key: string;
 }
 
-/** A preview published by MoQ: to `connect`, the relay URL carrying its token as `?jwt=`, as `broadcast`. */
-const MoqPreviewPublishSchema = z.object({ protocol: z.literal('moq'), connect: z.string(), broadcast: z.string() });
+/**
+ * A preview published by MoQ: to `connect`, the relay URL, admitted by `token`, as `broadcast`; and to `standby`, the
+ * same at a second relay, held at once beside it (gateway/streams/peers.ts).
+ */
+const MoqPreviewPublishSchema = z.object({
+  protocol: z.literal('moq'),
+  connect: z.string(),
+  token: z.string().optional(),
+  standby: z.string().optional(),
+  broadcast: z.string()
+});
 export type MoqPreviewPublish = z.output<typeof MoqPreviewPublishSchema>;
 
 /** A protocol a preview is pushed by. */
@@ -204,9 +224,15 @@ function isPushed(preview: ProgramPreview): preview is PushedPreview {
   return preview.publish.protocol !== 'moq';
 }
 
+/** Where the agent hosts a MoQ preview's sockets, by the preview (gateway/streams/sockets.ts). */
+interface PreviewSockets {
+  pathOf(use: 'relays' | 'status', previewId: string): string;
+}
+
 /** What the program MediaMTX serves: where it listens, and what it forwards, publishes and plays. */
 interface ProgramServing {
   ports: ProgramPorts;
+  sockets: PreviewSockets;
   forwards: readonly ProgramForward[];
   previews: readonly ProgramPreview[];
   /** The moq CLI the MoQ previews are published by; none until it is installed. */
@@ -216,11 +242,15 @@ interface ProgramServing {
 }
 
 /**
- * RTMP alone, on loopback, and only loopback may publish, read, or use the control API and metrics page. Every other
- * server is off (pprof, playback and MoQ by the common step).
+ * RTMP, and RTSP over TCP alone (no RTP or RTCP over UDP, no multicast, no RTSPS), on loopback, and only loopback may
+ * publish, read, or use the control API and metrics page. Every other server is off (pprof, playback and MoQ by the
+ * common step).
  */
 const programServer = new MediamtxConfigBuilder<ProgramServing>(({ ports }, config) => {
-  config.rtsp = false;
+  config.rtsp = true;
+  config.rtspTransports = ['tcp'];
+  config.rtspEncryption = 'no';
+  config.rtspAddress = `127.0.0.1:${String(ports.rtsp)}`;
   config.hls = false;
   config.webrtc = false;
   config.srt = false;
@@ -253,14 +283,20 @@ const programPaths = new MediamtxConfigBuilder<ProgramServing>((serving, config)
     forward: [...forwards, ...previews]
   };
   const rtmp = `rtmp://127.0.0.1:${String(serving.ports.rtmp)}`;
+  const rtsp = `rtsp://127.0.0.1:${String(serving.ports.rtsp)}`;
   for (const preview of serving.previews) {
     // A MoQ preview's path, pulling the program, and its CLI, reading the path; none until the CLI is installed.
     if (preview.publish.protocol !== 'moq' || serving.moq === undefined) continue;
-    const { connect, broadcast } = preview.publish;
-    const path = previewPath(preview.previewId);
+    const { broadcast } = preview.publish;
+    const { previewId } = preview;
+    const path = previewPath(previewId);
+    const sockets = {
+      relays: serving.sockets.pathOf('relays', previewId),
+      status: serving.sockets.pathOf('status', previewId)
+    };
     config.paths[path] = {
       source: `${rtmp}/${PROGRAM_PATH}`,
-      runOnInit: moqPublishCommand(serving.moq, connect, broadcast, `${rtmp}/${path}`),
+      runOnInit: moqPublishCommand(serving.moq, sockets, broadcast, `${rtsp}/${path}`),
       runOnInitRestart: true
     };
   }
@@ -297,11 +333,18 @@ export class ProgramMediamtx {
   private current: ProgramPorts;
   /** Whether the ports chosen last time have been read, for an orphaned MediaMTX to be found on. */
   private recalled = false;
+  /**
+   * The MoQ previews' sockets (relays and status, by preview): their secret is in MediaMTX's environment, which the
+   * CLIs it runs inherit.
+   */
+  private readonly sockets = new MoqSockets();
 
   constructor(
     private readonly directory: string,
     /** Where it listens unless they are taken. */
     private readonly defaults: ProgramPorts,
+    /** Which relays answer: told when a relay refuses a preview's token as expired, to ask for another at once. */
+    private readonly reach: RelayReach,
     /** Variables MediaMTX runs with, on top of the agent's: what the Node its demand launcher runs by needs. */
     private readonly env: Record<string, string> = {}
   ) {
@@ -366,7 +409,8 @@ export class ProgramMediamtx {
       this.current = { ...this.current, ...(await this.remembered()) };
     }
     await this.write();
-    const { directory, env } = this;
+    const { directory } = this;
+    const env = { ...this.env, ...this.sockets.env };
     const prepare = () => this.prepare();
     const { redact } = this.redactor;
     await this.process.ensure(
@@ -385,8 +429,9 @@ export class ProgramMediamtx {
       const preferred = [...new Set([remembered[role], this.defaults[role]])].filter(port => port !== undefined);
       return { role, use: LOOPBACK_TCP, wish: { preferred } };
     };
-    const { port, moved } = await choosePorts([wanted('rtmp'), wanted('api'), wanted('metrics')], {});
-    const ports: ProgramPorts = { rtmp: port('rtmp'), api: port('api'), metrics: port('metrics') };
+    const roles = [wanted('rtmp'), wanted('rtsp'), wanted('api'), wanted('metrics')];
+    const { port, moved } = await choosePorts(roles, {});
+    const ports: ProgramPorts = { rtmp: port('rtmp'), rtsp: port('rtsp'), api: port('api'), metrics: port('metrics') };
     for (const { role, wanted, chosen } of moved) {
       logger.warn('The program MediaMTX {role} port {wanted} is unavailable, so it is on {chosen}', {
         role,
@@ -427,7 +472,33 @@ export class ProgramMediamtx {
   async setPreviews(previews: ProgramPreview[]): Promise<void> {
     this.previews = previews;
     this.hideSecrets();
+    await this.hostSockets();
     await this.write();
+  }
+
+  /**
+   * Each MoQ preview's sockets hosted, and no other's: its relays socket sending where it publishes now and its standby,
+   * with the token that admits it there (a renewal, or a relay moved to, restarts nothing), and its status socket heard. A relay refusing its token as expired has its credential asked
+   * for again at once (`RelayReach.expired`, by the preview).
+   */
+  private async hostSockets(): Promise<void> {
+    const kept: [SocketUse, string][] = [];
+    for (const { previewId, publish } of this.previews) {
+      if (publish.protocol !== 'moq') continue;
+      this.sockets.relays(previewId).set(peerEntries(publish));
+      this.sockets.status(previewId, status => this.previewStatus(previewId, status));
+      kept.push(['relays', previewId], ['status', previewId]);
+    }
+    await this.sockets.keep(kept);
+  }
+
+  /** What a preview's moq CLI says of its session: a refusal as expired asks for its credential again at once. */
+  private previewStatus(previewId: string, status: MoqStatus): void {
+    if (status.state === 'refused' && status.kind === 'expired') return this.reach.expired(previewId);
+    if (status.state === 'refused') {
+      const relay = statusRelay(status);
+      logger.error('{relay} refused preview {previewId}: {kind}', { relay, previewId, kind: status.kind });
+    }
   }
 
   /** Keeps what the forwards and previews are given now out of MediaMTX's log: before it is given them. */
@@ -439,8 +510,9 @@ export class ProgramMediamtx {
     const tokens = pushed.flatMap(({ publish }) =>
       publish.whipBearerToken === undefined ? [] : [publish.whipBearerToken]
     );
-    const moq = this.previews.flatMap(({ publish }) => (publish.protocol === 'moq' ? [publish.connect] : []));
-    this.redactor.set([...forwards, ...previews, ...moq], [...keys, ...tokens]);
+    const published = this.previews.flatMap(({ publish }) => (publish.protocol === 'moq' ? [publish] : []));
+    const moq = published.flatMap(({ token }) => (token === undefined ? [] : [token]));
+    this.redactor.set([...forwards, ...previews, ...credentialedUrls(published)], [...keys, ...tokens, ...moq]);
   }
 
   /**
@@ -490,13 +562,14 @@ export class ProgramMediamtx {
   dispose(): void {
     this.watching.unsubscribe();
     this.process.dispose();
+    void this.sockets.dispose();
   }
 
   /** Writes the config if it has changed, one write at a time: MediaMTX reloads it whenever it is written. */
   private write(): Promise<void> {
     this.writing = this.writing.then(async () => {
-      const { ports, forwards, previews, moq, demand } = this;
-      const config = await renderYaml(programConfig, { ports, forwards, previews, moq, demand });
+      const { ports, forwards, previews, moq, demand, sockets } = this;
+      const config = await renderYaml(programConfig, { ports, sockets, forwards, previews, moq, demand });
       await mkdir(this.directory, { recursive: true });
       const written = await readFile(this.configFile, 'utf8').catch(() => undefined);
       if (written !== config) await writeFile(this.configFile, config, { mode: 0o600 });

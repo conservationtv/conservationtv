@@ -64,7 +64,7 @@ export type GetOrganisationsByIdGatewaysByGatewayIdResponses = {
             [key: string]: unknown;
         };
         createdAt: null;
-        origin: 'manual' | 'connected';
+        origin: 'connected' | 'manual';
     } | {
         id: string;
         builtin: boolean;
@@ -83,7 +83,7 @@ export type GetOrganisationsByIdGatewaysByGatewayIdResponses = {
             attemptedAt: string | null;
             error: string | null;
         } | null;
-        origin: 'manual' | 'connected';
+        origin: 'connected' | 'manual';
     };
 };
 

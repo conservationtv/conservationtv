@@ -24,6 +24,7 @@
     "vitest": "5.0.3",
     "zod": "catalog:",
     "smol-toml": "1.9.1",
-    "@moq-ha/vps-fleet": "workspace:*"
+    "@moq-ha/vps-fleet": "workspace:*",
+    "@conservationtv/moq-generation": "workspace:*"
   }
 }

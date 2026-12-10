@@ -3,13 +3,19 @@ import type { BehaviorSubject } from 'rxjs';
 import { z } from 'zod';
 import { type Journal, useJournal } from '../reporting/journal.ts';
 import { type IntervalSamples, Sampler, type SamplerStatus } from '../reporting/sampler.ts';
-import { describeStream } from './rtsp.ts';
+import { type CameraClocks, cameraHostOf, useCameraClocks } from './clock.ts';
+import { describeStream, readCameraClock } from './rtsp.ts';
 
 // The `probes` key: whether each camera the agent's streams come from is there, asked every interval whether or not
 // anything reads it (rtsp.ts). MediaMTX pulls a camera only while one of its paths is read, so a camera nobody is
 // watching would otherwise be gone without anything saying so. Each answer is a sample of `camera.reachable` about the
 // camera's device, and how long it took when it came; a camera that stops answering, or starts again, is an event
 // about it too, saying why (`camera.unreachable`, `camera.reachable`).
+//
+// Every `CLOCK_CHECK_MS`, a probe also reads the camera's clock off one of its streams (`readCameraClock`): a sample
+// of `camera.clock.offset` when the camera sent a sender report in time, and a reading for its clock trust (clock.ts),
+// which has the gateway pass on the camera's own capture times while it is trusted. That plays a stream for as long
+// as the first report takes, so it is done less often than the camera is asked whether it is there.
 
 /** A camera to probe: the URL to ask for a stream description, credentials included, and what it is reported about. */
 const ProbeSchema = z.object({ subjectId: z.string(), url: z.url() });
@@ -24,6 +30,10 @@ export type ProbesSpec = z.output<typeof ProbesSpecSchema>;
 
 /** How long a camera has to answer. */
 const TIMEOUT_MS = 4_000;
+/** How often each camera's clock is read, at most. */
+const CLOCK_CHECK_MS = 30_000;
+/** How long a camera has to send a sender report once its stream plays: RFC 3550 sends them every 5 s or so. */
+const CLOCK_TIMEOUT_MS = 7_000;
 
 /** What probing adds to its sampler's status. */
 interface ProbeReads {
@@ -48,9 +58,13 @@ export class CameraProbeRuntime {
   private unreachable = new Map<string, string>();
   /** The subjects probed at least once since the spec named them: a first answer is news only when it is bad. */
   private probed = new Set<string>();
+  /** When each camera's clock was read last, by subject (epoch milliseconds). */
+  private clockReadAt = new Map<string, number>();
+  private readonly clocks: CameraClocks;
 
   constructor() {
     this.journal = useJournal();
+    this.clocks = useCameraClocks();
     this.sampler = new Sampler<ProbeReads>({
       stopped: { cameras: 0, unreachable: {}, lastProbedAt: null },
       sample: samples => this.sample(samples),
@@ -65,6 +79,8 @@ export class CameraProbeRuntime {
     const named = new Set(spec.cameras.map(camera => camera.subjectId));
     for (const subjectId of this.unreachable.keys()) if (!named.has(subjectId)) this.unreachable.delete(subjectId);
     this.probed = new Set([...this.probed].filter(subjectId => named.has(subjectId)));
+    for (const subjectId of this.clockReadAt.keys()) if (!named.has(subjectId)) this.clockReadAt.delete(subjectId);
+    this.clocks.keep(hostsOf(spec.cameras));
     this.sampler.update({ cameras: spec.cameras.length, unreachable: Object.fromEntries(this.unreachable) });
     if (spec.cameras.length === 0) return this.teardown();
     if (this.sampler.running && spec.intervalMs === this.intervalMs) return;
@@ -77,6 +93,8 @@ export class CameraProbeRuntime {
     this.cameras = [];
     this.unreachable.clear();
     this.probed.clear();
+    this.clockReadAt.clear();
+    this.clocks.keep(new Set());
     this.sampler.stop();
     this.sampler.update({ cameras: 0, unreachable: {} });
   }
@@ -88,9 +106,23 @@ export class CameraProbeRuntime {
 
   /** Ask every camera at once, and sample what each said. */
   private async sample(samples: IntervalSamples): Promise<void> {
-    await Promise.all(this.cameras.map(camera => this.probe(camera, samples)));
+    await Promise.all(this.cameras.flatMap(camera => [this.probe(camera, samples), this.readClock(camera, samples)]));
     const now = new Date();
     this.sampler.update({ unreachable: Object.fromEntries(this.unreachable), lastProbedAt: now.toISOString() });
+  }
+
+  /**
+   * Read the camera's clock, when it was not read in the last `CLOCK_CHECK_MS`: a sample of its offset when it sent a
+   * report in time, and a reading for its trust either way.
+   */
+  private async readClock({ subjectId, url }: Probe, samples: IntervalSamples): Promise<void> {
+    const host = cameraHostOf(url);
+    const last = this.clockReadAt.get(subjectId);
+    if (host === undefined || (last !== undefined && Date.now() - last < CLOCK_CHECK_MS)) return;
+    this.clockReadAt.set(subjectId, Date.now());
+    const read = await readCameraClock(url, AbortSignal.timeout(CLOCK_TIMEOUT_MS));
+    if (read.ok) samples.add(subjectId, cameraMetrics.clockOffset, read.offsetMs);
+    this.clocks.observe(host, read.ok ? read.offsetMs : undefined, Date.now());
   }
 
   private async probe({ subjectId, url }: Probe, samples: IntervalSamples): Promise<void> {
@@ -110,4 +142,9 @@ export class CameraProbeRuntime {
     if (first || before !== described.reason)
       this.journal.event('camera.unreachable', { reason: described.reason }, subjectId);
   }
+}
+
+/** The hosts of the cameras probed: those whose clocks are kept (clock.ts). */
+function hostsOf(cameras: Probe[]): Set<string> {
+  return new Set(cameras.flatMap(({ url }) => cameraHostOf(url) ?? []));
 }

@@ -68,6 +68,8 @@ export const UsageSchema = z.object({
         organisation: z.string(),
         bytes_sent: z.number(),
         bytes_received: z.number(),
+        metered_bytes_sent: z.number(),
+        metered_bytes_received: z.number(),
         minutes: z.number(),
         sessions: z.number()
     }))
@@ -119,8 +121,19 @@ export const RelaySchema = z.object({
         load_kbps: z.number(),
         sessions: z.number(),
         silent: z.boolean(),
+        isolated: z.boolean(),
+        draining_since: z.string().nullable(),
+        links: z.array(z.object({
+            node: z.string(),
+            direction: z.enum(['in', 'out']),
+            connected: z.boolean().nullable(),
+            last_connected_at: z.string().nullable(),
+            observed_at: z.string().nullable()
+        })),
         state: z.enum([
             'silent',
+            'isolated',
+            'draining',
             'over_hard',
             'over_soft',
             'ok'
@@ -232,7 +245,19 @@ export const GetUsageQuerySchema = z.object({
 /**
  * Usage per organisation
  */
-export const GetUsageResponseSchema = UsageSchema;
+export const GetUsageResponseSchema = z.object({
+    month: z.string(),
+    organisations: z.array(z.object({
+        namespace: z.string(),
+        organisation: z.string(),
+        bytes_sent: z.number(),
+        bytes_received: z.number(),
+        minutes: z.number(),
+        sessions: z.number()
+    }))
+}).register(z.globalRegistry, {
+    description: 'Usage per organisation'
+});
 
 /**
  * Quotas per organisation
@@ -487,6 +512,24 @@ export const PutAdminApiQuotasByNamespaceByOrganisationResponseSchema = z.object
  * The relays
  */
 export const GetAdminApiRelaysResponseSchema = RelaySchema;
+
+export const PutAdminApiRelaysByNodeDrainBodySchema = z.object({
+    draining: z.boolean()
+});
+
+export const PutAdminApiRelaysByNodeDrainPathSchema = z.object({
+    node: z.string().min(1).max(64)
+});
+
+/**
+ * Whether the relay is draining, and since when
+ */
+export const PutAdminApiRelaysByNodeDrainResponseSchema = z.object({
+    node: z.string(),
+    draining_since: z.string().nullable()
+}).register(z.globalRegistry, {
+    description: 'Whether the relay is draining, and since when'
+});
 
 /**
  * The Iroh relays

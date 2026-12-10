@@ -18,6 +18,7 @@ import { createShoulderStore } from '@/components/cameras/control/drive/camera-s
 import { BackLink } from '@/components/common/page';
 import { PageLoading } from '@/components/common/page-loading';
 import { CTVMoQPreview } from '@/components/streams/ctv-moq-preview';
+import { SyncGroup } from '@/components/streams/sync-group';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { cameraListQueryOptions } from '@/queries/cameras';
 import { streamListQueryOptions } from '@/queries/streams';
@@ -184,20 +185,23 @@ const ControlsDesk: FC = () => {
             <span>1–9, [ ] or L1 R1 to swap</span>
           </h2>
           <ScrollArea className="min-h-0 flex-1">
-            <ul className="flex w-max gap-2 px-2 pb-2 lg:w-auto lg:flex-col">
-              {cameras.map((candidate, index) => (
-                <li key={candidate.id} className="w-48 shrink-0 lg:w-auto">
-                  <CameraChoice
-                    camera={candidate}
-                    stream={streamOf(candidate.id)}
-                    number={index < NUMBERED ? index + 1 : undefined}
-                    chosen={candidate.id === camera?.id}
-                    onScreen={candidate.id === shown?.id}
-                    onChoose={choose}
-                  />
-                </li>
-              ))}
-            </ul>
+            {/* The cameras to swap to show the same moment of capture. */}
+            <SyncGroup>
+              <ul className="flex w-max gap-2 px-2 pb-2 lg:w-auto lg:flex-col">
+                {cameras.map((candidate, index) => (
+                  <li key={candidate.id} className="w-48 shrink-0 lg:w-auto">
+                    <CameraChoice
+                      camera={candidate}
+                      stream={streamOf(candidate.id)}
+                      number={index < NUMBERED ? index + 1 : undefined}
+                      chosen={candidate.id === camera?.id}
+                      onScreen={candidate.id === shown?.id}
+                      onChoose={choose}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </SyncGroup>
           </ScrollArea>
         </aside>
       )}

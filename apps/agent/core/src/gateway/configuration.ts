@@ -2,14 +2,16 @@ import { isUrlProtocol } from '@conservationtv/protocols';
 import type { Client } from '@conservationtv/studio-sdk';
 import { getLogger } from '@logtape/logtape';
 import { PUBLISH_PROTOCOLS } from '../binaries/mediamtx.ts';
+import { sourceBroadcast } from '../binaries/moq.ts';
 import { pushDestination, type PushDestination } from '../mediamtx/push.ts';
 import { REPORT_INTERVAL_MS } from '../reporting/sampler.ts';
-import { relayOf } from '../relays.ts';
-import { type AgentPublisher, type DeviceConfiguration, keepLeases, leased, relayUrl, withToken } from '../studio.ts';
+import { relayOf, useRelayReach } from '../relays.ts';
+import { type AgentPublisher, type DeviceConfiguration, keepLeases, leased, relayDial } from '../studio.ts';
 import type { MetricsSpec } from './metrics/runtime.ts';
 import type { RelayStatsSource, RelayTrafficSpec, WatchedBroadcast } from './relay-traffic/runtime.ts';
 import { forwardPath } from './streams/builders/forwards.ts';
 import type { MediamtxForward, MoqPublisher } from './streams/config.ts';
+import { peerDialing } from './streams/peers.ts';
 import { useMediamtxClient } from './streams/control.ts';
 import type { StreamsSpec } from './streams/runtime.ts';
 
@@ -32,10 +34,11 @@ import type { StreamsSpec } from './streams/runtime.ts';
 //
 // A publisher reads its path on this machine, which needs no token (streams/auth.ts), and publishes it to the relay
 // with credentials from `organisations.streams.exposures.connect`; a watched exposure is read with a read credential
-// from it, for its catalog alone. Those, and the stats', are kept until shortly before they expire. A renewal changes
-// the spec: the relays' traffic follows a renewed stats URL afresh, and has no rates for a sample or two after it, and
-// a renewed watch carries on with its new token (relay-traffic/runtime.ts). Leases for what the configuration no longer
-// names are forgotten with each pass.
+// from it, for its catalog alone. Those, and the stats', are kept until shortly before they expire, or until a relay
+// refuses one as expired. Each names its relay URL and its token apart: a renewal on the same relay changes only the
+// token, which every connection presents in band on its live session (moq-lite-07 AUTH), the publishers' moq CLIs
+// given it on their relays socket (streams/sockets.ts). Leases for what the configuration no longer names are
+// forgotten with each pass.
 //
 // A MoQ connection names the relay it is placed on and the others that admit its token. The specs name whichever of
 // them answers now (relays.ts): a publisher, a watch or the stats' reader is started again at the next when the one it
@@ -202,7 +205,7 @@ export async function relayTrafficSpec(
   for (const ask of relays.stats) {
     // A gateway whose stats cannot be read is left out, and tried again next time: publishing goes on regardless.
     try {
-      sources.push({ connect: await statsTarget(studio, leases.stats, ask) });
+      sources.push(await statsTarget(studio, leases.stats, ask));
     } catch (error) {
       logger.error('The stats of gateway {gatewayId} are unavailable: {error}', { gatewayId: ask.gatewayId, error });
     }
@@ -255,15 +258,17 @@ function pathOf(url: string): string {
 type WatchConnect = RelaysSection['watched'][number]['connect'];
 
 /**
- * Where to read the exposure's catalog back through the relay: the relay URL to dial at its path, carrying its read
- * token as the relay reads it, and the broadcast under it, from the lease `connect` gives; throws if it refuses, or the exposure is
+ * Where to read the exposure's catalog back through the relay: the relay URL to dial at its path, its read token
+ * apart (`relayDial`), and the broadcast under it, from the lease `connect` gives; throws if it refuses, or the exposure is
  * not read by MoQ.
  */
 async function watchTarget(studio: Client, connections: GatewayLeases['watch'], ask: WatchConnect) {
   const connect = studio.organisations.streams.exposures.connect;
   const connection = await leased(connections, ask.exposureId, () => connect.v2(ask));
   if (!('relay' in connection)) throw new Error(`Exposure ${ask.exposureId} is not read by MoQ`);
-  return { connect: relayUrl(relayOf(connection), connection), broadcast: connection.broadcast };
+  // A delivery with made sizes is read from `moq transcode`'s broadcast beside its publisher's: the check is of the
+  // publisher's, whose catalog names its report.
+  return { ...relayDial(relayOf(connection), connection), broadcast: sourceBroadcast(connection.broadcast) };
 }
 
 /**
@@ -299,15 +304,18 @@ interface Relayed {
   relay: string;
 }
 
-/** A MoQ connection: the relay URL to dial at its path, carrying its token as the relay reads it (`relayUrl`). */
+/** A MoQ connection: the relay URL to dial at its path, and its token apart (`relayDial`). */
 type MoqConnection = Extract<Connection, Relayed>;
 
 /** A connection by URL. */
 type UrlConnection = Exclude<Connection, Relayed>;
 
-/** Where the moq CLI publishes: the relay URL at the exposure's path, carrying its token, and the broadcast under it. */
+/**
+ * Where the moq CLI publishes: the relay URL at the exposure's path, its token apart, the standby relay's URL it holds
+ * beside it (peers.ts), and the broadcast under it.
+ */
 function moqTarget(connection: MoqConnection) {
-  return { connect: relayUrl(relayOf(connection), connection), broadcast: connection.broadcast };
+  return { ...peerDialing(connection, useRelayReach()), broadcast: connection.broadcast };
 }
 
 /**
@@ -327,14 +335,13 @@ function pushTarget(exposureId: string, connection: UrlConnection): PushDestinat
 type StatsConnect = RelaysSection['stats'][number];
 
 /**
- * Where to read the gateway's traffic stats: the relay URL to dial at the stats path, carrying its token as `?jwt=`,
- * from the lease `stats.connect` gives (studio.ts); throws if it refuses.
+ * Where to read the gateway's traffic stats: the relay URL to dial at the stats path, and its token apart, from the
+ * lease `stats.connect` gives (studio.ts); throws if it refuses.
  */
 async function statsTarget(studio: Client, connections: GatewayLeases['stats'], ask: StatsConnect) {
   const { connect } = studio.organisations.gateways.stats;
   // Version 2 names the other relays to read from when the first cannot be reached; an API from before it, the one.
   const renew = () => (connect.version === 2 ? connect.v2(ask) : connect.v1(ask));
   const connection = await leased(connections, ask.gatewayId, renew);
-  const url = new URL(connection.path, relayOf(connection));
-  return withToken(url, connection.token);
+  return relayDial(relayOf(connection), connection);
 }

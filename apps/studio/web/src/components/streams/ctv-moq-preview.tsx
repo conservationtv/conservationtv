@@ -49,6 +49,8 @@ const PreviewConnection: FC<PreviewConnectionProps> = ({ streamId }) => {
         <ContextMenuTrigger>
           <MoqPlayer
             url={read.url}
+            tokens={read.tokens}
+            onExpired={() => void readQuery.refetch()}
             fallbacks={read.fallbacks}
             broadcast={read.broadcast}
             className="aspect-video w-full rounded-lg bg-muted"

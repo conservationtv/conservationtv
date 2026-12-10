@@ -168,13 +168,49 @@ export interface RemoteFile {
   /** Octal mode. Defaults to `0644`. */
   mode?: string;
   onChange?: FileChangePolicy;
+  /**
+   * How the file is written:
+   * - `in-place` (default): over the existing file, keeping its inode. A file bind-mounted on its own must be written
+   *   so, since a container keeps reading the inode it started with.
+   * - `replace`: to a temporary name beside it, then renamed over it, so a process watching the file never reads half
+   *   of it. For files in a directory mounted as a whole (certificates a running process reloads, secrets).
+   */
+  write?: 'replace' | 'in-place';
 }
 
-export interface HealthCheck {
+/** A directory the app's files do not create on their own, made before any file is written. */
+export interface RemoteDirectory {
+  /** Absolute path, or relative to the app directory. */
+  path: string;
+  /** Octal mode. Defaults to `0755`. */
+  mode?: string;
+}
+
+/**
+ * How a change to the compose file rolls out:
+ * - `recreate` (default): recreate the app's containers in place.
+ * - `handoff`: start the new generation of the app's one service beside the old, which hands it its sockets, drains
+ *   and exits by itself; never recreate in place. The app holds one service, named by its generation and labelled
+ *   `tv.conservation.handoff` (`HANDOFF_LABEL`), the same value in every generation.
+ */
+export type ComposeRollout = 'recreate' | 'handoff';
+
+export type HealthCheck = UrlHealthCheck | LogHealthCheck;
+
+export interface UrlHealthCheck {
   /** Fetched from the machine itself, e.g. `http://127.0.0.1:9101/health`. */
   url: string;
   /** Extended regex the response body must match. */
   expect?: string;
+}
+
+/**
+ * A line the app's containers must have printed since they started, e.g. that a listener is up. Under `handoff`, only
+ * the new generation's lines count: an endpoint may still be answered by the old one.
+ */
+export interface LogHealthCheck {
+  /** Extended regex. */
+  log: string;
 }
 
 /** An extra remote step. Runs in the app directory after the managed lifecycle. */
@@ -200,10 +236,14 @@ export interface ComposeApp {
   volumes?: Record<string, ComposeMapping>;
   endpoints?: Record<string, ServiceEndpointDefinition>;
   files?: RemoteFile[];
+  /** Directories to create before the files are written, e.g. a socket directory shared by generations. */
+  directories?: RemoteDirectory[];
   /** Checked after every redeploy or restart; all must pass. */
   health?: HealthCheck[];
   /** Escape hatch for work the managed lifecycle does not cover. */
   steps?: DeployStep[];
+  /** Defaults to `recreate`. */
+  rollout?: ComposeRollout;
 }
 
 // ── Workloads ───────────────────────────────────────────────────────────────────────

@@ -4,9 +4,9 @@ import { z } from 'zod';
 // The smaller pictures an exposure the agent sends by MoQ carries beside its source's own, which the studio API names
 // on its duty by their shorter side (`sizes`, docs/shows.md, Sizes). Each is the camera's own encode where its driver
 // can make that size (an Axis camera listing it among its resolutions): a path of this MediaMTX pulls it from the
-// camera while it is read, and the publisher (the moq CLI, `--camera-size`) reads that path while a reader watches the
-// size. The rest the publisher makes itself (`--size`), decoding the source's picture and encoding each size only while
-// it is watched.
+// camera while it is read, and the publisher (the moq CLI, `import rtsp --camera-size`) reads that path over RTSP for
+// as long as it runs, into the same broadcast. The rest (`transcoded`) are made apart from the publisher, by upstream's
+// `moq transcode` decoding the source's picture and encoding each size only while it is watched.
 
 /**
  * The most each size is encoded at, by its shorter side: about what Go live's ladder sends from a camera, but 360p,

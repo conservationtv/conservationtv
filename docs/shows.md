@@ -205,7 +205,8 @@ composes them as vignette 3's audio channels:
   grid is silent while one is.
 - The show's `volume_db` is vignette's master bus (`<Show mix>`). vignette's mix has no mute, so the show's `muted`
   mutes every channel.
-- `sync_offset_ms` is vignette's range, −950 to 20000: positive delays the sound, negative holds the picture back.
+- `sync_offset_ms` is vignette's range, −950 to 20000: positive delays the sound, negative holds the picture back. With
+  OBS's inputs aligned on capture time (One moment across cameras), it is a trim for a microphone's own latency.
 
 ## Takeover
 
@@ -284,19 +285,18 @@ release drops them.
 
 The agent sending the exposure is told its `sizes` on its duty (`deviceConfiguration.get` version 6) and publishes it
 with the moq CLI it runs for every MoQ job, conservation.tv's build of it (https://github.com/conservationtv/moq,
-CONSERVATIONTV.md there): `import rtmp` with `--camera-size` and `--size`. That makes one broadcast,
-`<exposure>/live.hang`, with one catalog in the shape Go live gives readers: `video/<short side>p` for each picture and
-`audio/source`. Each size is:
+CONSERVATIONTV.md there): `import rtsp` with `--camera-size`, reading the exposure's path from the agent's MediaMTX
+over RTSP. That makes one broadcast, `<exposure>/live.hang`, with one catalog in the shape Go live gives readers:
+`video/<short side>p` for each picture and `audio/source`. Each size is:
 
 - **The camera's own encode, where its driver can make it**: an Axis camera listing a resolution of that shorter side
   in its own aspect ratio (`cameraSizeOrigin` in packages/cameras: VAPIX `resolution`, `videomaxbitrate`). The agent's
   MediaMTX pulls it from the camera at `<exposure>/size-<short side>` only while it is read. The CLI reads that path
-  over RTMP only while a reader subscribes to the size, and for 10 seconds after the last one leaves. It costs the agent
-  nothing but the copy.
-- **Otherwise made by the CLI**, decoding the source's picture and encoding the size with moq-transcode, again only
-  while it is watched. It uses the machine's hardware encoder where it has one (VideoToolbox, Media Foundation, VA-API,
-  V4L2, NVENC), and openh264 in software where it has none, which costs about a core per size watched. A Raspberry Pi 5
-  has none. The agent's `status.get` (version 2) warns of it (`software_encoding`), from what `moq encoder` says.
+  over RTSP for as long as it runs, into the same catalog and clock. It costs the agent nothing but the copy.
+- **Otherwise made by `moq transcode`** (upstream's, a process of its own beside the publisher; not yet run by the
+  agent), decoding the source's picture and encoding the size, again only while it is watched. It uses the machine's
+  hardware encoder where it has one (VideoToolbox, Media Foundation, VA-API, V4L2, NVENC), and openh264 in software
+  where it has none, which costs about a core per size watched. A Raspberry Pi 5 has none. The agent's `status.get` (version 2) warns of it (`software_encoding`), from what `moq encoder` says.
 
 Each size is listed in the catalog from the start, at the bitrate the agent gives it. Its entry is replaced by what its
 first frames say. The source is listed at the bitrate nominal for its size (720p at 3 Mb/s), since a player weighing
@@ -304,22 +304,61 @@ bitrates against its bandwidth, as @moq/watch does, passes over a picture listed
 larger than is left out. So is a made size too close in pixels to a larger picture (more than 0.6 of it), as Go live
 fits its own.
 
-Every input is on the broadcast's one clock (moq-mux's `SourceMap`). Its first frame is live as it arrives, and it
-keeps its own spacing from there, so the camera's encodes stay in step with the source as they arrive in step. A size
-the CLI makes copies the source's timestamps. A player moves up to a picture only once that picture has caught up with
-the one it shows (within 100 ms, for @moq/watch), so a timeline behind the source's keeps it on a smaller size.
-MediaMTX's RTCP sender reports don't give the timeline: for a path pulled without `useAbsoluteTimestamp`, they carry
-the drift since the path started (1.4 s after a quarter of an hour, against the Axis simulator).
+Every input is on the broadcast's one clock (moq-mux's `Clock`, one per publisher process), and the catalog says where
+that clock is in wall time: `sync.clock = { wall, timescale }`, the wall-clock time of timestamp zero, so a frame's
+capture time is `wall + pts`. The RTSP import maps each session's RTP time onto it from the sender reports the agent's
+MediaMTX sends, so the camera's own sizes are on the source's timeline, and a player moves up to a picture only once it
+has caught up with the one it shows (within 100 ms, for @moq/watch). A size `moq transcode` makes copies the source's
+timestamps. What a sender report's wall time means is the agent's to choose, per camera (`useAbsoluteTimestamp` on its
+paths):
+
+- **When the frame reached the agent** (MediaMTX's default): one clock for every camera on the agent, which is on NTP,
+  late by each camera's own encode and network latency (constant, 50–300 ms).
+- **When the camera says it captured it**, only while the camera's clock is trusted: the agent's probe reads a sender
+  report from each camera every half minute and reports how far its clock is from the agent's (`camera.clock.offset`,
+  positive when the camera's is ahead). A camera is trusted once it has been within 150 ms for ten minutes running, and
+  no longer once it has been beyond 500 ms for a minute (cameras/clock.ts), so a camera near the line never flaps its
+  paths, which a changed flag restarts. A camera with no NTP, often hours out, is never trusted.
+
+The agent reports its own clock too (`machine.clock.offset`, from `chronyc tracking` or `w32tm /stripchart` where
+they are installed), so a wrong agent clock is a finding about the device rather than about every camera on it. A
+pushed source (RTMP from a phone, OBS) has no capture clock: its frames are stamped as they reach the publisher.
 
 The catalog is withheld until the source's picture, and its sound if it has any, are known. The OBS agent's relay
 (`moq export rtmp`) takes its tracks from the first catalog it sees, so it never sees the sound without the picture.
-The timeline starts when the CLI starts, not in 1970: a reader exporting it to FLV (RTMP, as that relay does) takes
-milliseconds on 32 bits.
 
-The fork is upstream's CLI at the relay's crate generation (moq-cli 0.14.20, relay 0.17.18). It is released on a
-`v0.14.20-ctv.N` tag by its own workflow, for Linux (x86_64 and arm64), macOS (arm64) and Windows (x86_64), with
-transcoding built in. The agent pins each platform's build by checksum (binaries/moq.ts). A build to run before a
-release is the runner's `AGENT_MOQ`, which the gateway and the OBS output both use.
+The fork is upstream's CLI 0.22 (`moq-cli`, beside stock `moq-relay` 0.22.1 on the relays), with conservation.tv's
+patches carried on it. It is released on a `v0.22.2-ctv.N` tag by its own workflow, for Linux (x86_64 and arm64), macOS
+(arm64) and Windows (x86_64), with transcoding built in. The agent pins each platform's build by checksum
+(binaries/moq.ts). A build to run before a release is the runner's `AGENT_MOQ`, which the gateway and the OBS output
+both use.
+
+### One moment across cameras
+
+Each OBS input is `moq export rtmp --delay 800ms --delay-from capture` (output/obs/relay.ts): every frame is pushed
+into the program MediaMTX 800 ms after its capture, on the broadcast's `sync.clock` read against the OBS machine's
+clock, so every MoQ input of the programme is the same distance behind its camera, and cameras whose paths differ in
+latency line up in OBS. That is the programme's glass-to-OBS latency: a frame that arrives later than that is dropped
+as late, and video resumes at the next keyframe. Every input takes the same delay, so one whose broadcast advertises no
+clock, which `moq` paces from its arrival instead (with a warning, and the agent's "not aligned" warning for the
+stream), runs behind the rest only by its own latency. A pulled input (RTSP, RTMP, SRT) is not paced. The OBS machine's
+clock error moves every input alike, so it changes latency, not alignment. An input whose frames keep missing the
+deadline once it has joined (15 dropped within 5 s, after its first 5 s), as when its latency and the clocks' skew are
+past 800 ms, would be black: the agent warns and starts it again paced from its arrival (`--delay 300ms`), out of step
+with the rest but on air, until it is read by another delivery.
+
+`sync_offset_ms` stays a trim on top of that: with inputs aligned, a picture from one stream and sound from another are
+already in step, so the offset corrects a microphone's own latency, not the network's. Every stored offset was reset to
+0 when capture-time alignment came in (the studio API's migration `reset_sync_offsets`), since the old values corrected
+skew that is gone.
+
+In the studio's browser views, a grid of cameras shows one moment too: a `<SyncGroup>` (src/components/streams/
+sync-group.tsx, around the cameras page's grid, the camera controls' list and a show's stage) sets the `delay` of each
+player within so all of them are the same distance behind capture, the most any of them needs (sync-group-delay.ts),
+reckoned at most once a second, moved only by more than 50 ms, and capped at 2 s: a member on a terrible link falls out
+rather than dragging the rest. A player whose broadcast has no `sync.clock`, or any player outside a group, keeps
+`@moq/watch`'s own `"auto"` delay. What a member needs of its own is the delay `"auto"` resolved to before the group set
+one, since `@moq/watch` 0.22 does not say what it would measure once a delay is fixed.
 
 ### The size OBS reads
 
@@ -327,8 +366,9 @@ The OBS agent's relay for a stream read by MoQ sends the rendition that suits th
 switches it mid-stream, so OBS's input never changes or reconnects. The agent works each stream's size out from the
 show's snapshot: the largest any of its pictures is drawn in the scene on programme, the whole picture as fitted, in
 canvas pixels (output/show/ctv-stream.ts). A stream placed but not drawn there gets the smallest rendition. The agent
-serves the sizes as Server-Sent Events from loopback (output/obs/drawn-sizes.ts), and the relay follows them with
-`moq export rtmp --control <url>`:
+sends the sizes on a local socket of each stream's own, which it hosts and admits the relay to by a secret
+(output/obs/drawn-sizes.ts, gateway/streams/sockets.ts), and the relay follows them with
+`moq export rtmp --rendition-selection-socket <path>`:
 
 - The relay sends the smallest rendition at least that large, or the largest when none is. A stream no show places
   gets the best.

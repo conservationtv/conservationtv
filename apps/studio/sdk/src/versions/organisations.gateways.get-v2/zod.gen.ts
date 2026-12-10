@@ -29,7 +29,7 @@ export const GetOrganisationsByIdGatewaysByGatewayIdResponseSchema = z.union([
         networkId: z.null(),
         settings: z.record(z.string(), z.unknown()),
         createdAt: z.null(),
-        origin: z.enum(['manual', 'connected'])
+        origin: z.enum(['connected', 'manual'])
     }),
     z.object({
         id: z.string(),
@@ -47,6 +47,6 @@ export const GetOrganisationsByIdGatewaysByGatewayIdResponseSchema = z.union([
             attemptedAt: z.string().nullable(),
             error: z.string().nullable()
         }).nullable(),
-        origin: z.enum(['manual', 'connected'])
+        origin: z.enum(['connected', 'manual'])
     })
 ]);

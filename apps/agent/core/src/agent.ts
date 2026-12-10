@@ -1,6 +1,7 @@
 import { Client, DeviceIdentity, deviceSignature } from '@conservationtv/studio-sdk';
 import { getLogger } from '@logtape/logtape';
 import type { IrohHttpServer } from '@strangecyan/iroh-http-node';
+import { CameraClocks, withCameraClocks } from './cameras/clock.ts';
 import { CameraControl } from './cameras/index.ts';
 import type { AgentConfiguration, ConservationTvConfiguration } from './config.ts';
 import { AgentDialler } from './iroh/dial.ts';
@@ -128,18 +129,23 @@ export class Agent {
     const journal = new Journal(reporter);
     this.journal = journal;
     const reach = new RelayReach();
+    // Which cameras' clocks are trusted: the probes say, and the gateway's MediaMTX config follows.
+    const clocks = new CameraClocks();
     // Before anything dials a relay: what does looks for it as it connects.
     await installWebTransport();
     try {
       await withStudio(studio, () =>
         withMediamtxClient(gateway.mediamtx, () =>
           withMetricReporter(reporter, () =>
-            withJournal(journal, () => withRelayReach(reach, () => this.serve(config, identity, gateway)))
+            withJournal(journal, () =>
+              withRelayReach(reach, () => withCameraClocks(clocks, () => this.serve(config, identity, gateway)))
+            )
           )
         )
       );
     } finally {
       reach.dispose();
+      clocks.dispose();
     }
   }
 

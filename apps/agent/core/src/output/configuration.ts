@@ -2,8 +2,9 @@ import type { Client } from '@conservationtv/studio-sdk';
 import { getLogger } from '@logtape/logtape';
 import { PUBLISH_PROTOCOLS } from '../binaries/mediamtx.ts';
 import { pushDestination } from '../mediamtx/push.ts';
-import { relayOf } from '../relays.ts';
-import { type DeviceConfiguration, keepLeases, leased, type PreviewAsk, relayUrl } from '../studio.ts';
+import { peerDialing } from '../gateway/streams/peers.ts';
+import { useRelayReach } from '../relays.ts';
+import { type DeviceConfiguration, keepLeases, leased, type PreviewAsk } from '../studio.ts';
 import type { ChannelsSpec, ReportedChannel } from './channels/runtime.ts';
 import { isPushedPreviewProtocol, type PreviewPublish } from './obs/program.ts';
 import type { ObsSpec } from './obs/runtime.ts';
@@ -93,8 +94,8 @@ function previewKey(previewId: string, signer: string | null): string {
 }
 
 /**
- * Where to publish the preview: by MoQ, the relay URL to dial at its path, carrying its token as `?jwt=`, and the
- * broadcast under it; by any other protocol the agent can send, the URL to push to as MediaMTX's `forward` names it,
+ * Where to publish the preview: by MoQ, the relay URL to dial at its path, its token apart (`relayDial`), the standby
+ * relay's URL held beside it (peers.ts), and the broadcast under it; by any other protocol the agent can send, the URL to push to as MediaMTX's `forward` names it,
  * carrying its token as `?jwt=` (or, for WebRTC's WHIP, as its bearer token). From the lease `previews.connect` gives
  * (studio.ts), asked with every protocol the agent can send, or, as an API from before version 3 says, the one it was
  * told; kept for the agent that signs it, `signer`: when another agent takes the gateway over, the token it kept would
@@ -115,10 +116,11 @@ async function previewTarget(
   };
   // A lease kept for an earlier signer is no use now, and was forgotten as the spec was made (`obsSpec`).
   const key = previewKey(ask.previewId, signer);
+  // A relay refused its credential as expired (program.ts tells it by the preview): asked for again at once.
+  if (useRelayReach().takeExpired(ask.previewId)) connections.delete(key);
   const connection = await leased(connections, key, renew);
   if ('relay' in connection) {
-    const connect = relayUrl(relayOf(connection), connection);
-    return { protocol: 'moq', connect, broadcast: connection.broadcast };
+    return { protocol: 'moq', ...peerDialing(connection, useRelayReach()), broadcast: connection.broadcast };
   }
   const { protocol } = connection;
   if (!isPushedPreviewProtocol(protocol)) {

@@ -97,6 +97,19 @@ export function cameraRungOrigin(
   }
 }
 
+/**
+ * The shorter sides of every picture the camera encodes itself, its own included, largest first: each a size
+ * `cameraSizeOrigin` gives. None for a plain RTSP camera, whose one picture's size is not known until it is read.
+ */
+export function cameraShortSides(settings: CameraSettings): number[] {
+  switch (settings.driver) {
+    case 'axis':
+      return [...new Set(axisSizes(settings.resolutions).map(({ width, height }) => Math.min(width, height)))];
+    case 'rtsp':
+      return [];
+  }
+}
+
 /** A picture a camera encodes itself at a size asked for: how large it is, and where to pull it from. */
 export interface CameraSize {
   width: number;

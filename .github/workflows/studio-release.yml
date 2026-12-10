@@ -66,6 +66,11 @@ jobs:
         working-directory: .
         run: pnpm install --frozen-lockfile
 
+      # The web app's player and publisher at the relays' MoQ generation (packages/moq-generation), before either ships.
+      - name: Check the MoQ generation
+        working-directory: .
+        run: pnpm check:moq-generation
+
       - name: Build the stack program
         run: pnpm run build
 

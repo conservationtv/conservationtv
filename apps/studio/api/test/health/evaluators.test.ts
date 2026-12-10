@@ -6,7 +6,8 @@ import {
   pathMetrics,
   programMetrics,
   programSubject,
-  relayMetrics
+  relayMetrics,
+  uplinkMetrics
 } from '@conservationtv/reports';
 import { describe, expect, it } from 'vitest';
 import { evaluators } from '../../src/health/evaluators.ts';
@@ -182,6 +183,131 @@ describe('exposure', () => {
     const agent = reporter(evaluators.exposure, { context: { ...relayed, pushed: true } });
     const opinion = await agent.minutes(2, report(relayMetrics.announced, 0));
     expect(opinion).toMatchObject({ health: 'unknown', activity: 'idle' });
+  });
+
+  describe('its uplink, as its publisher reports it', () => {
+    /** A minute of the relay having the exposure, sending it on to `egress` bits a second of viewers. */
+    const onTheRelay = (egress: number) => [
+      report(relayMetrics.announced, 1),
+      report(relayMetrics.egressBitrate, egress),
+      report(relayMetrics.viewers, 2)
+    ];
+    /** A minute of a publisher's reports: every one in, round trip 120 ms, no loss, and `headroom`. */
+    const uplink = (headroom: number, reported = 1) => [
+      report(uplinkMetrics.rtt, 120),
+      report(uplinkMetrics.loss, 0),
+      report(uplinkMetrics.headroom, headroom),
+      report(uplinkMetrics.reported, reported)
+    ];
+
+    it('is healthy while the uplink carries the stream', async () => {
+      const agent = reporter(evaluators.exposure, { context: relayed });
+      const opinion = await agent.minute(...onTheRelay(2_400_000), ...uplink(3));
+      expect(opinion).toMatchObject({ health: 'healthy', activity: 'active' });
+      expect(findingOf(opinion, uplinkMetrics.headroom.name)?.summary).toBe(
+        'Uplink headroom 3 (mean of the last 2 min)'
+      );
+    });
+
+    it('is degraded, then unhealthy, as the headroom falls, and says why', async () => {
+      const agent = reporter(evaluators.exposure, { context: relayed });
+      const tight = await agent.minutes(2, ...onTheRelay(2_400_000), ...uplink(1.2));
+      expect(tight.health).toBe('degraded');
+      const starved = await agent.minutes(2, ...onTheRelay(2_400_000), ...uplink(0.8));
+      expect(starved.health).toBe('unhealthy');
+      expect(findingOf(starved, uplinkMetrics.headroom.name)?.summary).toBe(
+        'The uplink cannot carry this stream (headroom 0.8)'
+      );
+    });
+
+    it('judges its round trip and loss by the publisher thresholds', async () => {
+      const agent = reporter(evaluators.exposure, { context: relayed });
+      const slow = await agent.minutes(
+        2,
+        ...onTheRelay(2_400_000),
+        report(uplinkMetrics.rtt, 400),
+        report(uplinkMetrics.loss, 0.15),
+        report(uplinkMetrics.reported, 1)
+      );
+      expect(findingOf(slow, uplinkMetrics.rtt.name)).toMatchObject({
+        health: 'degraded',
+        summary: 'The uplink is slow to answer (round trip 400 ms)'
+      });
+      expect(findingOf(slow, uplinkMetrics.loss.name)).toMatchObject({
+        health: 'unhealthy',
+        summary: 'The uplink is losing what it sends (loss 15%)'
+      });
+      // A browser's report has no headroom: unknown, not failing.
+      expect(findingOf(slow, uplinkMetrics.headroom.name)?.health).toBe('unknown');
+    });
+
+    it('is unhealthy when the publisher goes silent while watched', async () => {
+      const agent = reporter(evaluators.exposure, { context: relayed });
+      const silent = await agent.minutes(2, ...onTheRelay(2_400_000), report(uplinkMetrics.reported, 0));
+      expect(silent.health).toBe('unhealthy');
+      expect(findingOf(silent, uplinkMetrics.reported.name)?.summary).toBe(
+        "The publisher has stopped reporting, as when its uplink is below the stream's rate (reported 0% of the time)"
+      );
+      expect(findingOf(silent, uplinkMetrics.rtt.name)?.health).toBe('unknown');
+    });
+
+    it("isn't judged while nobody watches: the agent's own reads don't count", async () => {
+      const agent = reporter(evaluators.exposure, { context: relayed });
+      const opinion = await agent.minutes(2, ...onTheRelay(4_000), ...uplink(0.2, 0));
+      expect(opinion).toMatchObject({ health: 'healthy', activity: 'active' });
+      expect(findingOf(opinion, uplinkMetrics.headroom.name)).toBeUndefined();
+    });
+
+    it("isn't judged by a publisher that reports nothing of its uplink", async () => {
+      const agent = reporter(evaluators.exposure, { context: relayed });
+      const opinion = await agent.minute(...onTheRelay(2_400_000));
+      expect(opinion.health).toBe('healthy');
+      expect(findingOf(opinion, uplinkMetrics.reported.name)).toBeUndefined();
+    });
+  });
+
+  it('is degraded while the relay skips more than 5% for slow viewers', async () => {
+    const agent = reporter(evaluators.exposure, { context: relayed });
+    const watched = report(relayMetrics.egressBitrate, 2_400_000);
+    const keeping = await agent.minute(
+      report(relayMetrics.announced, 1),
+      watched,
+      report(relayMetrics.staleShare, 0.01)
+    );
+    expect(keeping.health).toBe('healthy');
+    const behind = await agent.minutes(
+      2,
+      report(relayMetrics.announced, 1),
+      watched,
+      report(relayMetrics.staleShare, 0.084)
+    );
+    expect(behind.health).toBe('degraded');
+    // A share is written to a tenth of a percent, so a few percent over the threshold still reads as over it.
+    expect(findingOf(behind, relayMetrics.staleShare.name)?.summary).toBe(
+      'Viewers are falling behind (8.4% skipped for slow viewers in the last 2 min)'
+    );
+  });
+
+  it("doesn't judge the relay's skipping while nobody watches: the agent's own reads skip frames too", async () => {
+    const agent = reporter(evaluators.exposure, { context: relayed });
+    const opinion = await agent.minutes(
+      2,
+      report(relayMetrics.announced, 1),
+      report(relayMetrics.egressBitrate, 4_000),
+      report(relayMetrics.staleShare, 0.5)
+    );
+    expect(opinion.health).toBe('healthy');
+    expect(findingOf(opinion, relayMetrics.staleShare.name)).toBeUndefined();
+  });
+
+  it("doesn't judge the relay's skipping when it doesn't say", async () => {
+    const agent = reporter(evaluators.exposure, { context: relayed });
+    const opinion = await agent.minute(
+      report(relayMetrics.announced, 1),
+      report(relayMetrics.egressBitrate, 2_400_000)
+    );
+    expect(opinion.health).toBe('healthy');
+    expect(findingOf(opinion, relayMetrics.staleShare.name)?.health).toBe('unknown');
   });
 
   it('is off while its camera is switched off', async () => {
