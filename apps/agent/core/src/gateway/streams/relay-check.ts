@@ -1,8 +1,11 @@
 import { exposureSubject, relayMetrics } from '@conservationtv/reports';
 import { getLogger } from '@logtape/logtape';
+import * as Json from '@moq/json';
 import * as Moq from '@moq/net';
+import { z } from 'zod';
 import { type Journal, useJournal } from '../../reporting/journal.ts';
 import { type IntervalSamples, REPORT_INTERVAL_MS, Sampler } from '../../reporting/sampler.ts';
+import { followReport, UplinkSamples } from './uplink.ts';
 
 const logger = getLogger(['agent', 'mediamtx', 'relay-check']);
 
@@ -15,6 +18,9 @@ const logger = getLogger(['agent', 'mediamtx', 'relay-check']);
 // (`broadcast.announced`, `broadcast.withdrawn`). It is the one thing about the relay that doesn't depend on anyone
 // watching: a relay asks a publisher only for what viewers take, and the catalog alone pulls no media.
 //
+// Where the catalog names a report (its `stats` section: the publisher reports on itself), the same connection follows
+// that too, and says how the publisher's uplink is doing about the exposure (uplink.ts): a report pulls no media either.
+//
 // A check is of an exposure's broadcast, whatever it is read with. A renewed token is presented in band on the open
 // connection (moq-lite-07 AUTH), which carries on. A new URL (another relay) is a new connection beside the old, which
 // is closed once the new one has the broadcast, or the old one has lost it: until then the relay has the exposure if
@@ -22,6 +28,13 @@ const logger = getLogger(['agent', 'mediamtx', 'relay-check']);
 
 /** The track every hang broadcast describes itself on. */
 const CATALOG_TRACK = 'catalog.json';
+
+/**
+ * What the check reads of a catalog: the report it names, if any. Every other section is the player's business, so
+ * passed over (`@moq/hang`'s `RootSchema` is loose the same way).
+ */
+const CatalogSchema = z.looseObject({ stats: z.object({ track: z.string().min(1) }).optional() });
+type Catalog = z.output<typeof CatalogSchema>;
 
 /** How long to wait before subscribing to the catalog again, after a subscription failed or ended. */
 const RESUBSCRIBE_MS = 1_000;
@@ -41,35 +54,49 @@ export interface CheckedBroadcast {
 const tokensOf = (token: string | undefined): readonly string[] => (token === undefined ? [] : [token]);
 
 /** Whether the relay has the broadcast to give: announced there, and a catalog read back since it was. */
-interface Announced {
+export interface Announced {
   there: boolean;
 }
 
 /**
- * Follows the broadcast's catalog through the relay until the effect closes, keeping `announced` as it comes and goes.
- * A subscription that fails or ends, as when the publisher restarts, is made again after `RESUBSCRIBE_MS`.
+ * Follows the broadcast's catalog through the relay until the effect closes, keeping `announced` as it comes and goes,
+ * and the report it names, if any, into `uplink`. A subscription that fails or ends, as when the publisher restarts, is
+ * made again after `RESUBSCRIBE_MS`.
  */
-function followCatalog(
+export function followCatalog(
   effect: Moq.Signals.Effect,
   consumed: Moq.Origin.Producer,
   broadcast: string,
-  announced: Announced
+  announced: Announced,
+  uplink: UplinkSamples
 ): void {
   // Followed across publisher identities: a restarted publisher is a new identity at the same path.
   const following = consumed.follow(Moq.Path.from(broadcast));
   effect.cleanup(() => following.close());
   effect.cleanup(() => {
     announced.there = false;
+    uplink.named = false;
+    uplink.clear();
   });
   effect.run(each => {
-    // Each announcement of the broadcast is read anew: the relay has it once a catalog has come back from this one.
+    // Each announcement of the broadcast is read anew: the relay has it once a catalog has come back from this one,
+    // and its reports are graded afresh.
     announced.there = false;
+    uplink.named = false;
+    uplink.clear();
     const active = each.get(following.active);
     if (active === undefined) return;
+    const stats = new Moq.Signals.Signal<string | undefined>(undefined);
+    each.run(reporting => {
+      const track = reporting.get(stats);
+      uplink.named = track !== undefined;
+      if (track !== undefined) followReport(reporting, active, track, uplink);
+    });
     each.spawn(async () => {
       for (;;) {
-        await readCatalogs(each, active, () => {
+        await readCatalogs(each, active, report => {
           announced.there = true;
+          stats.set(report);
         });
         // Torn down while waiting (the check closed, or the broadcast went): stop; otherwise subscribe again.
         const waited = await each.race([new Promise<true>(resolve => setTimeout(() => resolve(true), RESUBSCRIBE_MS))]);
@@ -79,25 +106,31 @@ function followCatalog(
   });
 }
 
-/** Reads one subscription to a broadcast's catalog, calling `read` for each group, a version, until it fails or ends. */
+/**
+ * Reads one subscription to a broadcast's catalog, calling `read` with the report each version names, if any, until it
+ * fails or ends.
+ */
 async function readCatalogs(
   following: Moq.Signals.Effect,
   broadcast: Moq.Broadcast.Consumer,
-  read: () => void
+  read: (report: string | undefined) => void
 ): Promise<void> {
-  const track = broadcast.track(CATALOG_TRACK).subscribe();
+  const catalogs = new Json.Snapshot.Consumer<Catalog>({
+    track: broadcast.track(CATALOG_TRACK),
+    schema: CatalogSchema
+  });
   try {
     for (
-      let group = await following.race([track.recvGroup()]);
-      group;
-      group = await following.race([track.recvGroup()])
+      let catalog = await following.race([catalogs.latest()]);
+      catalog;
+      catalog = await following.race([catalogs.latest()])
     ) {
-      read();
+      read(catalog.value.stats?.track);
     }
   } catch (error) {
     logger.debug('A catalog subscription ended: {error}', { error });
   } finally {
-    track.close();
+    catalogs.close();
   }
 }
 
@@ -108,7 +141,8 @@ async function readCatalogs(
 function checkBroadcast(
   publisher: CheckedBroadcast,
   tokens: Moq.Signals.Signal<readonly string[]>,
-  announced: Announced
+  announced: Announced,
+  uplink: UplinkSamples
 ): () => void {
   const effect = new Moq.Signals.Effect();
   const consumed = new Moq.Origin.Producer();
@@ -123,16 +157,17 @@ function checkBroadcast(
     if (error === undefined) return;
     logger.error('Checking {exposureId} on the relay failed: {error}', { exposureId: publisher.exposureId, error });
   });
-  followCatalog(effect, consumed, publisher.broadcast, announced);
+  followCatalog(effect, consumed, publisher.broadcast, announced, uplink);
   return () => effect.close();
 }
 
 /**
- * One connection checking a broadcast: whether the relay has it, as read there, the tokens it presents, and how to
- * close it.
+ * One connection checking a broadcast: whether the relay has it, as read there, the publisher's reports read there,
+ * the tokens it presents, and how to close it.
  */
 interface Reading {
   announced: Announced;
+  uplink: UplinkSamples;
   tokens: Moq.Signals.Signal<readonly string[]>;
   close(): void;
 }
@@ -155,8 +190,9 @@ function checkKey({ exposureId, broadcast }: CheckedBroadcast): string {
 
 function reading(publisher: CheckedBroadcast): Reading {
   const announced: Announced = { there: false };
+  const uplink = new UplinkSamples();
   const tokens = new Moq.Signals.Signal(tokensOf(publisher.token));
-  return { announced, tokens, close: checkBroadcast(publisher, tokens, announced) };
+  return { announced, uplink, tokens, close: checkBroadcast(publisher, tokens, announced, uplink) };
 }
 
 /** Whether the relay has the broadcast, by either connection; the replaced one closed once it no longer matters. */
@@ -167,6 +203,19 @@ function settle(check: Checked): boolean {
     check.previous = undefined;
   }
   return current.announced.there || (check.previous?.announced.there ?? false);
+}
+
+/**
+ * Add the uplink as the connection the relay is taken to have the broadcast by reads it (the new one once it has it,
+ * the old one until then), and forget what the other read.
+ */
+function sampleUplink(check: Checked, samples: IntervalSamples): void {
+  const { current, previous } = check;
+  const by = previous === undefined || current.announced.there ? current : previous;
+  for (const reading of [current, previous]) {
+    if (reading === by) reading.uplink.sampleInto(samples, check.exposureId);
+    else reading?.uplink.clear();
+  }
 }
 
 function closeChecked(check: Checked): void {
@@ -254,6 +303,7 @@ export class RelayCheck {
       const { exposureId } = check;
       const there = settle(check);
       samples.add(exposureId, relayMetrics.announced, there ? 1 : 0);
+      sampleUplink(check, samples);
       if (there) has.add(exposureId);
       if (there === this.had.has(exposureId)) continue;
       const type = there ? 'broadcast.announced' : 'broadcast.withdrawn';

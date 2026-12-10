@@ -117,13 +117,25 @@ export function moqSocketsEnv(sockets: MoqCliSockets, secret: Pick<MoqSocketsEnv
  * beside it if any, and publishing them as `broadcast` at the relays its relays socket names, given as
  * `--relays-socket` before them, or as `MOQ_RELAYS_SOCKET` in its environment. The broadcast's pictures are named
  * `video/<shorter side>p` and its sound `audio/source`, as Go live's are, on the one clock the RTSP sessions share.
+ * It reports on itself (`--report`): a `stats.json` track its catalog names, about once a second while read, of what it
+ * sent and how its uplink carries it, which the agent reads back through the relay (gateway/streams/relay-check.ts).
  */
 export function moqPublishArgs(broadcast: string, source: string, sizes?: PublishedSizes): string[] {
   const camera = (sizes?.camera ?? []).flatMap(size => [
     '--camera-size',
     `${size.width}x${size.height}@${size.bitrate}=${size.url}`
   ]);
-  return [...MOQ_LONG_LIVED_ARGS, 'import', '--broadcast', broadcast, 'rtsp', '--connect', source, ...camera];
+  return [
+    ...MOQ_LONG_LIVED_ARGS,
+    'import',
+    '--broadcast',
+    broadcast,
+    '--report',
+    'rtsp',
+    '--connect',
+    source,
+    ...camera
+  ];
 }
 
 /**

@@ -383,7 +383,7 @@ describe("an exposure's publisher, as MediaMTX runs it", () => {
     const rtsp = `rtsp://127.0.0.1:${String(ports.rtsp)}`;
     const command = configPaths[`_publish/${exposureId}/camera-1`]?.runOnInit ?? '';
     expect(command).toContain(
-      `'--connect-version' 'moq-lite-07' '--connect-timeout' '5s' 'import' '--broadcast' 'live.hang' 'rtsp' ` +
+      `'--connect-version' 'moq-lite-07' '--connect-timeout' '5s' 'import' '--broadcast' 'live.hang' '--report' 'rtsp' ` +
         `'--connect' '${rtsp}/_publish/${exposureId}/camera-1' ` +
         `'--camera-size' '640x360@300000=${rtsp}/${exposureId}/size-360'`
     );

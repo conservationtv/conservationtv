@@ -6,7 +6,7 @@ import { PROGRAMME_PACING } from '../src/output/obs/relay.ts';
 // MoQ for every publisher, and RTMP out of it for OBS's inputs.
 
 describe("a publisher's moq CLI", () => {
-  it("pulls its source over RTSP, the camera's own sizes beside it, and makes no size itself", () => {
+  it("pulls its source over RTSP, the camera's own sizes beside it, reporting on its uplink, and makes no size itself", () => {
     const camera = [{ width: 640, height: 360, bitrate: 300_000, url: 'rtsp://127.0.0.1:8554/e1/size-360' }];
     expect(moqPublishArgs('live.hang', 'rtsp://127.0.0.1:8554/_publish/e1/cam', { camera })).toEqual([
       '--connect-version',
@@ -16,6 +16,7 @@ describe("a publisher's moq CLI", () => {
       'import',
       '--broadcast',
       'live.hang',
+      '--report',
       'rtsp',
       '--connect',
       'rtsp://127.0.0.1:8554/_publish/e1/cam',
@@ -26,6 +27,7 @@ describe("a publisher's moq CLI", () => {
       'import',
       '--broadcast',
       'live.hang',
+      '--report',
       'rtsp',
       '--connect',
       'rtsp://127.0.0.1:8554/_publish/e1/cam'

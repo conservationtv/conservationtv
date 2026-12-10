@@ -91,6 +91,27 @@ export const relayMetrics = {
   announced: { name: 'relay.announced', unit: 'boolean', label: 'On the relay' }
 } as const satisfies Record<string, MetricDefinition>;
 
+/**
+ * The uplink an exposure is published over, as its publisher measures it: its report (the `stats.json` track its
+ * catalog names: `moq import --report`, or a browser's `stats: true`), read back through the relay by the agent
+ * covering the exposure and graded each against the one before (`@moq/hang`'s `Health.publisher`). About the exposure.
+ * Only while the catalog names a report; a browser's carries no loss or sent bytes, so only its round trip.
+ */
+export const uplinkMetrics = {
+  rtt: { name: 'uplink.rtt', unit: 'ms', label: 'Uplink round trip' },
+  /** Bytes lost per byte the publisher's connection sent. */
+  loss: { name: 'uplink.loss', unit: 'share', label: 'Uplink loss' },
+  /** The rate the connection could send over the rate it does: below 1, the stream does not fit. */
+  headroom: { name: 'uplink.headroom', unit: 'ratio', label: 'Uplink headroom' },
+  /** Frames the publisher skipped before sending, of those it sent or skipped, over its renditions. */
+  skipped: { name: 'uplink.skipped', unit: 'share', label: 'Frames skipped' },
+  /**
+   * 1 while a report arrived in the sample, else 0, while the catalog names one. A report sits below every media track,
+   * so a publisher whose link falls below its media rate stops reporting at all: silence is itself the signal.
+   */
+  reported: { name: 'uplink.reported', unit: 'boolean', label: 'Publisher reporting' }
+} as const satisfies Record<string, MetricDefinition>;
+
 /** The machine an agent runs on, and the agent itself, about the agent's device: one sample each per interval. */
 export const machineMetrics = {
   cpuCount: { name: 'machine.cpu.count', unit: 'cores', label: 'CPU cores' },

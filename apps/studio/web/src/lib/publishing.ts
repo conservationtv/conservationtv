@@ -164,7 +164,17 @@ export async function publishMoq(
   const connection = link(dial.url, PRIMARY_COST);
   const standbyUrl = standbyOf(target);
   const standby = standbyUrl === undefined ? undefined : link(standbyUrl, STANDBY_COST);
-  const broadcast = new Publish.Broadcast({ origin, enabled: true, name: Publish.Net.Path.from(target.broadcast) });
+  // It reports on itself (`stats`): a track its catalog names, of what it sent and the placed link's round trip and
+  // counters, read back through the relay by the agent covering it, which judges the uplink by it. A browser exposes no
+  // WebTransport loss or sent bytes, so that is graded on its round trip alone.
+  const broadcast = new Publish.Broadcast({
+    origin,
+    enabled: true,
+    name: Publish.Net.Path.from(target.broadcast),
+    stats: true,
+    probe: connection.probe,
+    sample: connection.sample
+  });
   // Each rendition's share is of the link carrying it: the placed one's while it is up, the standby's once it is not.
   const bandwidth =
     standby === undefined

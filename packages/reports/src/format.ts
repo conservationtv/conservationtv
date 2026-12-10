@@ -21,9 +21,12 @@ const BITRATE_SCALES = [
   { unit: 'kilobit-per-second', bits: 1e3, digits: 0 }
 ] as const;
 
-/** A metric's value in its unit (`MetricDefinition['unit']`): `2.4 Mb/s`, `62%`, `2 min`, `12 frames/s`. */
+/**
+ * A metric's value in its unit (`MetricDefinition['unit']`): `2.4 Mb/s`, `62%` (a `boolean`'s mean, or a `share`),
+ * `2 min`, `12 frames/s`.
+ */
 export function formatMetric(value: number, unit: string, locale?: string): string {
-  if (unit === 'boolean') return formatShare(value, locale);
+  if (unit === 'boolean' || unit === 'share') return formatShare(value, locale);
   if (unit === 'bits/s') return formatBitrate(value, locale);
   if (unit === 'seconds') return formatSeconds(value, locale);
   if (unit === 'percent') {
