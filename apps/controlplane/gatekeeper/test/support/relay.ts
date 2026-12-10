@@ -26,7 +26,7 @@ interface Bytes {
   received: number;
 }
 
-/** A moq-auth request, as moq-relay 0.17 posts it. */
+/** A moq-auth request, as moq-relay 0.22 posts it for a session (never for a credential attached in band). */
 interface Callout {
   id: string;
   node: string;
@@ -40,7 +40,7 @@ interface Callout {
 }
 
 /**
- * A relay's view of its sessions, driving gatekeeper's moq-auth callout as moq-relay 0.17 does: `connect`, then
+ * A relay's view of its sessions, driving gatekeeper's moq-auth callout as moq-relay 0.22 does: `connect`, then
  * `revalidate` on its cadence, then `end` with what the session moved.
  */
 export function relay(worker: TestWorker) {

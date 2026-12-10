@@ -31,6 +31,7 @@
   "dependencies": {
     "@arkenv/standard": "catalog:",
     "@conservationtv/store": "workspace:*",
+    "@moq/auth": "catalog:",
     "@conservationtv/versioned-api": "workspace:*",
     "@standard-schema/spec": "1.1.0",
     "@standard-schema/utils": "0.3.0",

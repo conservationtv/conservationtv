@@ -21,12 +21,9 @@ export default new Hono()
       case 'noted':
         return c.body(null, 204);
       case 'refused':
-        console.info(JSON.stringify({ event: 'moq_session_refused', reason: admission.reason }));
+        console.info(JSON.stringify({ event: 'moq_session_refused', kind: admission.kind, reason: admission.reason }));
         // moq-auth's refusal, `reason`, beside our own error keys, which the relay ignores.
-        return c.json(
-          { reason: 'refused', error: 'access_denied', error_description: 'The session is not admitted.' },
-          403
-        );
+        return c.json({ reason: admission.kind, error: 'access_denied', error_description: admission.reason }, 403);
       case 'unauthenticated':
         return c.json(
           { error: 'unauthorized', error_description: 'The relay callback requires the relay credential.' },

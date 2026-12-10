@@ -1,8 +1,9 @@
-import { eq } from 'drizzle-orm';
+import { GrantSchema, RefusalSchema } from '@moq/auth';
+import { and, eq, sql } from 'drizzle-orm';
 import { base64url, generateKeyPair, SignJWT } from 'jose';
 import { afterAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import { z } from 'zod';
-import { grants } from '../src/db/schema.ts';
+import { grants, moqSessionCredentials, moqSessions } from '../src/db/schema.ts';
 import { type SetupToken } from '../src/relays/moq.ts';
 import { exampleGrant } from './support/consumer.ts';
 import {
@@ -30,8 +31,9 @@ afterAll(async () => {
   await database.close();
 });
 
-async function exchange(expiresIn = 300): Promise<GrantExchangeResult> {
-  const response = await worker.exchange({ ...exampleGrant(), expires_in: expiresIn });
+async function exchange(expiresIn = 300, subject?: string): Promise<GrantExchangeResult> {
+  const grant = exampleGrant();
+  const response = await worker.exchange({ ...grant, subject: subject ?? grant.subject, expires_in: expiresIn });
   return GrantExchangeResultSchema.parse(await response.json());
 }
 
@@ -41,6 +43,7 @@ async function moqToken(expiresIn = 300): Promise<string> {
 }
 
 interface SessionEvent {
+  id?: string;
   event?: 'connect' | 'attach' | 'revalidate' | 'end';
   path: string;
   query?: string;
@@ -62,11 +65,11 @@ async function admission(session: SessionEvent, authorization: string | undefine
     relay: 'moq-relay/0.22.1',
     transport: 'webtransport',
     alpn: 'moq-lite-07',
-    role: null,
     implementation: 'moq-net-rs/0.22.1',
     ...session
   };
   if (body.event === 'end') Object.assign(body, { reason: 'closed', duration: 1.5, bytes: { sent: 0, received: 0 } });
+  if (body.token === undefined) delete body.token;
   const headers = new Headers({ 'content-type': 'application/json' });
   if (authorization) headers.set('authorization', authorization);
   const response = await worker.request('/relays/moq/admission', {
@@ -77,6 +80,15 @@ async function admission(session: SessionEvent, authorization: string | undefine
   return { status: response.status, body: response.status === 204 ? undefined : await response.json() };
 }
 
+/** The refusal kind moq-relay reads from a 403, as moq-auth parses it. */
+interface Answered {
+  body?: unknown;
+}
+const refusalOf = (result: Answered) => RefusalSchema.parse(result.body).reason;
+
+/** A credential as a SETUP or an in-band AUTH carries it. */
+const outOfBand = (token: string): SetupToken => ({ kind: 0, value: base64url.encode(token) });
+
 describe('MoQ relay auth callout', () => {
   it('grants the token at its root, bounded by its expiry and revalidated', async () => {
     const token = await moqToken();
@@ -84,12 +96,14 @@ describe('MoQ relay auth callout', () => {
     expect(result).toEqual({
       status: 200,
       body: {
-        publish: ['camera/**'],
+        publish: ['camera'],
         subscribe: [],
         expires: expect.any(Number),
         revalidate: 60
       }
     });
+    // moq-relay refuses a grant it cannot parse, a field it does not know included.
+    expect(GrantSchema.safeParse(result.body).success).toBe(true);
   });
 
   it('reads a type 0 SETUP token', async () => {
@@ -99,10 +113,10 @@ describe('MoQ relay auth callout', () => {
   });
 
   it.each([
-    ['beneath the root, inside a pattern', '/test/app-a/t_92/room_71/camera', ['**']],
-    ['above the root', '/test/app-a', ['t_92/room_71/camera/**']],
-    ['at the root with surrounding slashes', '/test/app-a/t_92/room_71/', ['camera/**']]
-  ])('scopes patterns to a path %s', async (_name, path, publish) => {
+    ['beneath the root, inside a pattern', '/test/app-a/t_92/room_71/camera', ['']],
+    ['above the root', '/test/app-a', ['t_92/room_71/camera']],
+    ['at the root with surrounding slashes', '/test/app-a/t_92/room_71/', ['camera']]
+  ])('scopes prefixes to a path %s', async (_name, path, publish) => {
     const result = await admission({ path, query: `jwt=${await moqToken()}` });
     expect(result).toMatchObject({ status: 200, body: { publish } });
   });
@@ -115,27 +129,37 @@ describe('MoQ relay auth callout', () => {
     ["at the same root in another consumer's namespace", '/other/app-a/t_92/room_71']
   ])('refuses a path %s', async (_name, path) => {
     const result = await admission({ path, query: `jwt=${await moqToken()}` });
-    expect(result).toMatchObject({ status: 403, body: { reason: 'refused', error: 'access_denied' } });
+    expect(result).toMatchObject({ status: 403, body: { reason: 'forbidden', error: 'access_denied' } });
   });
 
-  it('refuses a session without a token', async () => {
-    expect((await admission({ path: '/test/app-a/t_92/room_71' })).status).toBe(403);
+  it('refuses a session without a token as malformed', async () => {
+    const result = await admission({ path: '/test/app-a/t_92/room_71' });
+    expect(result.status).toBe(403);
+    expect(refusalOf(result)).toBe('malformed');
   });
 
-  it('refuses a SETUP token and ?jwt= that disagree', async () => {
+  it('refuses a SETUP token and ?jwt= that disagree as malformed', async () => {
     const [first, second] = [await moqToken(), await moqToken()];
-    const token = { kind: 0, value: base64url.encode(first) };
-    expect((await admission({ path: '/test/app-a/t_92/room_71', query: `jwt=${second}`, token })).status).toBe(403);
+    const result = await admission({
+      path: '/test/app-a/t_92/room_71',
+      query: `jwt=${second}`,
+      token: outOfBand(first)
+    });
+    expect(refusalOf(result)).toBe('malformed');
   });
 
   it('refuses malformed SETUP and JWT encodings', async () => {
-    expect((await admission({ path: '/', token: { kind: 0, value: '%%%' } })).status).toBe(403);
-    expect((await admission({ path: '/', query: 'jwt=invalid' })).status).toBe(403);
+    // Not base64url at all: not a moq-auth request.
+    expect((await admission({ path: '/', token: { kind: 0, value: '%%%' } })).status).toBe(400);
+    expect(
+      refusalOf(await admission({ path: '/', token: { kind: 0, value: base64url.encode(new Uint8Array([0xff])) } }))
+    ).toBe('malformed');
+    expect(refusalOf(await admission({ path: '/', query: 'jwt=invalid' }))).toBe('malformed');
   });
 
-  it('refuses token types other than out-of-band', async () => {
+  it('refuses token types other than out-of-band as malformed', async () => {
     const token = { kind: 1, value: base64url.encode(await moqToken()) };
-    expect((await admission({ path: '/test/app-a/t_92/room_71', token })).status).toBe(403);
+    expect(refusalOf(await admission({ path: '/test/app-a/t_92/room_71', token }))).toBe('malformed');
   });
 
   it('refuses a token the control plane did not sign', async () => {
@@ -147,14 +171,15 @@ describe('MoQ relay auth callout', () => {
       .setExpirationTime(now + 300)
       .setJti('grt_forged')
       .sign(privateKey);
-    expect((await admission({ path: '/app-a', query: `jwt=${forged}` })).status).toBe(403);
+    expect(refusalOf(await admission({ path: '/app-a', query: `jwt=${forged}` }))).toBe('forbidden');
   });
 
-  it('refuses an expired token on revalidation', async () => {
+  it('refuses an expired token on revalidation as expired, so the client renews', async () => {
     const token = await moqToken(2);
     const session = { event: 'revalidate' as const, path: '/test/app-a/t_92/room_71', query: `jwt=${token}` };
     expect((await admission(session)).status).toBe(200);
     await expect.poll(async () => (await admission(session)).status, { timeout: 5_000 }).toBe(403);
+    expect(refusalOf(await admission(session))).toBe('expired');
   });
 
   it('closes sessions of a revoked grant at revalidation', async () => {
@@ -166,7 +191,22 @@ describe('MoQ relay auth callout', () => {
     };
     expect((await admission(session)).status).toBe(200);
     await database.database.update(grants).set({ revokedAt: new Date() }).where(eq(grants.id, grant_id));
-    expect((await admission(session)).status).toBe(403);
+    expect(refusalOf(await admission(session))).toBe('forbidden');
+  });
+
+  it('refuses over a quota as refused, to retry later', async () => {
+    const path = '/test/app-a/t_92/room_71';
+    const tokens = [await moqToken(), await moqToken()];
+    await database.database.execute(
+      sql`insert into quotas (namespace, organisation, max_sessions, updated_at, updated_by) values ('test', 'app-a', 1, now(), 'test')`
+    );
+    expect((await admission({ id: 's1', path, query: `jwt=${tokens[0]}` })).status).toBe(200);
+    const result = await admission({ id: 's2', path, query: `jwt=${tokens[1]}` });
+    expect(result).toMatchObject({
+      status: 403,
+      body: { error_description: 'the organisation is over its sessions quota' }
+    });
+    expect(refusalOf(result)).toBe('refused');
   });
 
   it('accepts any username but requires the relay key as the Basic password', async () => {
@@ -190,19 +230,6 @@ describe('MoQ relay auth callout', () => {
       status: 204,
       body: undefined
     });
-  });
-
-  it('refuses a credential attached in band, and its revalidation, without ending the session', async () => {
-    const path = '/test/app-a/t_92/room_71';
-    const session = { path, query: `jwt=${await moqToken()}` };
-    expect((await admission(session)).status).toBe(200);
-    const token = { kind: 0, value: base64url.encode(await moqToken()) };
-    for (const event of ['attach', 'revalidate'] as const) {
-      const result = await admission({ ...session, event, auth: 'a1', token });
-      expect(result).toMatchObject({ status: 403, body: { reason: 'refused' } });
-    }
-    expect(await admission({ ...session, event: 'end', auth: 'a1', token })).toEqual({ status: 204, body: undefined });
-    expect((await admission({ ...session, event: 'revalidate' })).status).toBe(200);
   });
 
   it('rejects requests that are not moq-auth requests', async () => {
@@ -238,8 +265,8 @@ describe('MoQ shared cluster credential without a node registry', () => {
       const response = await peerAdmission({ event });
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({
-        publish: ['**'],
-        subscribe: ['**'],
+        publish: [''],
+        subscribe: [''],
         link: 'peer',
         tier: 'cluster',
         expires: expect.any(Number),
@@ -347,11 +374,168 @@ describe("Gatekeeper's own stats reads", () => {
     ['a root view without a node', '/.stats/root/test\\/app-a']
   ])('refuses %s', async (_name, path) => {
     const result = await admission({ path, query: `jwt=${await readerToken()}`, transport: 'http' });
-    expect(result).toMatchObject({ status: 403, body: { reason: 'refused' } });
+    expect(result).toMatchObject({ status: 403, body: { reason: 'forbidden' } });
   });
 
   it('reads over HTTP only', async () => {
     const result = await admission({ path: '/.stats/node/relay-1', query: `jwt=${await readerToken()}` });
     expect(result.status).toBe(403);
+  });
+});
+
+describe('credentials attached in band', () => {
+  const path = '/test/app-a/t_92/room_71';
+
+  /** A session connected with a fresh grant's token (`?jwt=`), and a second grant of the same subject to renew it with. */
+  async function connected(id = 's1') {
+    const first = await exchange();
+    const renewal = await exchange();
+    const query = `jwt=${first.credentials.moq?.token}`;
+    expect((await admission({ id, path, query })).status).toBe(200);
+    const token = outOfBand(renewal.credentials.moq?.token ?? '');
+    // What the relay reports of the session: `query` keeps the first token as dialed, `token` carries the renewal.
+    const request = { id, path, query, token };
+    return { id, query, first, renewal, request };
+  }
+
+  const credentialRows = () => database.database.select().from(moqSessionCredentials);
+  const sessionRow = async (id: string) =>
+    (await database.database.select().from(moqSessions).where(eq(moqSessions.id, id)))[0];
+
+  it("admits a renewal from its token while ?jwt= still holds the session's first, and keeps it apart", async () => {
+    const session = await connected();
+    const before = await sessionRow(session.id);
+    const result = await admission({ ...session.request, event: 'attach', auth: 'a1' });
+    expect(result).toEqual({
+      status: 200,
+      body: { publish: ['camera'], subscribe: [], expires: expect.any(Number), revalidate: 60 }
+    });
+    expect(GrantSchema.safeParse(result.body).success).toBe(true);
+    expect(await credentialRows()).toEqual([
+      expect.objectContaining({
+        node: 'relay-1',
+        sessionId: session.id,
+        auth: 'a1',
+        grantId: session.renewal.grant_id,
+        endedAt: null
+      })
+    ]);
+    // It joins the session: no weight added, and its own reservation released.
+    expect((await sessionRow(session.id))?.weightKbps).toBe(before?.weightKbps);
+    const [renewal] = await database.database.select().from(grants).where(eq(grants.id, session.renewal.grant_id));
+    expect(renewal?.moqReservedUntil).toBeNull();
+  });
+
+  it('revalidates and ends an attached credential apart from its session', async () => {
+    const session = await connected();
+    expect((await admission({ ...session.request, event: 'attach', auth: 'a1' })).status).toBe(200);
+    expect((await admission({ ...session.request, event: 'revalidate', auth: 'a1' })).status).toBe(200);
+    expect((await admission({ id: session.id, path, query: session.query, event: 'revalidate' })).status).toBe(200);
+    expect(await admission({ ...session.request, event: 'end', auth: 'a1' })).toEqual({ status: 204, body: undefined });
+    expect(await credentialRows()).toEqual([
+      expect.objectContaining({ auth: 'a1', endReason: 'closed', endedAt: expect.any(Date) })
+    ]);
+    expect((await sessionRow(session.id))?.endedAt).toBeNull();
+    // A repeated end changes nothing.
+    expect((await admission({ ...session.request, event: 'end', auth: 'a1' })).status).toBe(204);
+  });
+
+  it("refuses an attached credential's revalidation once its grant is revoked, without touching the session's own", async () => {
+    const session = await connected();
+    expect((await admission({ ...session.request, event: 'attach', auth: 'a1' })).status).toBe(200);
+    await database.database
+      .update(grants)
+      .set({ revokedAt: new Date() })
+      .where(eq(grants.id, session.renewal.grant_id));
+    expect(refusalOf(await admission({ ...session.request, event: 'revalidate', auth: 'a1' }))).toBe('forbidden');
+    expect((await admission({ id: session.id, path, query: session.query, event: 'revalidate' })).status).toBe(200);
+  });
+
+  it("ends every attached credential with the session's own end", async () => {
+    const session = await connected();
+    expect((await admission({ ...session.request, event: 'attach', auth: 'a1' })).status).toBe(200);
+    expect((await admission({ id: session.id, path, query: session.query, event: 'end' })).status).toBe(204);
+    expect(await credentialRows()).toEqual([
+      expect.objectContaining({ endReason: 'closed', endedAt: expect.any(Date) })
+    ]);
+  });
+
+  it('refuses an attached credential without its out-of-band token as malformed', async () => {
+    const session = await connected();
+    const result = await admission({ id: session.id, path, query: session.query, event: 'attach', auth: 'a1' });
+    expect(refusalOf(result)).toBe('malformed');
+    expect(await credentialRows()).toEqual([]);
+  });
+
+  it('refuses a credential attaching to a session that is not running', async () => {
+    const session = await connected();
+    const result = await admission({ ...session.request, id: 'unknown', event: 'attach', auth: 'a1' });
+    expect(refusalOf(result)).toBe('refused');
+  });
+
+  it("refuses another subject's credential grafted onto a session as forbidden", async () => {
+    const session = await connected();
+    const stranger = await exchange(300, 'app-a:user:someone-else');
+    const token = outOfBand(stranger.credentials.moq?.token ?? '');
+    const result = await admission({ ...session.request, token, event: 'attach', auth: 'a1' });
+    expect(result).toMatchObject({
+      status: 403,
+      body: { error_description: "the credential is not the session's to renew" }
+    });
+    expect(refusalOf(result)).toBe('forbidden');
+  });
+
+  it("admits another subject's credential in the session's own chain of grants", async () => {
+    const session = await connected();
+    const renewal = await exchange(300, 'app-a:user:someone-else');
+    await database.database
+      .update(grants)
+      .set({ lineage: session.first.grant_id })
+      .where(eq(grants.id, renewal.grant_id));
+    const token = outOfBand(renewal.credentials.moq?.token ?? '');
+    expect((await admission({ ...session.request, token, event: 'attach', auth: 'a1' })).status).toBe(200);
+  });
+
+  it("refuses a credential for another tenant than the session's as forbidden", async () => {
+    const session = await connected();
+    const response = await worker.exchange({
+      ...exampleGrant(),
+      requested_capabilities: { moq: { root: 'app-b', publish: [''], subscribe: [] } }
+    });
+    const other = GrantExchangeResultSchema.parse(await response.json());
+    const token = outOfBand(other.credentials.moq?.token ?? '');
+    expect(refusalOf(await admission({ ...session.request, token, event: 'attach', auth: 'a1' }))).toBe('forbidden');
+  });
+
+  it('counts an attachment against quotas as its session, never twice', async () => {
+    const session = await connected();
+    await database.database.execute(
+      sql`insert into quotas (namespace, organisation, max_sessions, updated_at, updated_by) values ('test', 'app-a', 1, now(), 'test')`
+    );
+    expect((await admission({ ...session.request, event: 'attach', auth: 'a1' })).status).toBe(200);
+    expect((await admission({ ...session.request, event: 'revalidate', auth: 'a1' })).status).toBe(200);
+  });
+
+  it("renews a cluster peer's credential in band with the same peer grant", async () => {
+    const peer = { id: 'peer', path: '/', query: `jwt=${MOQ_CLUSTER_TOKEN}` };
+    expect((await admission(peer)).status).toBe(200);
+    const result = await admission({ ...peer, event: 'attach', auth: 'a1', token: outOfBand(MOQ_CLUSTER_TOKEN) });
+    expect(result).toMatchObject({
+      status: 200,
+      body: { publish: [''], subscribe: [''], link: 'peer', tier: 'cluster' }
+    });
+  });
+
+  it('closes the credentials of sessions swept as lost', async () => {
+    const session = await connected();
+    expect((await admission({ ...session.request, event: 'attach', auth: 'a1' })).status).toBe(200);
+    const longAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    await database.database
+      .update(moqSessions)
+      .set({ lastSeenAt: longAgo })
+      .where(and(eq(moqSessions.node, 'relay-1'), eq(moqSessions.id, session.id)));
+    await worker.scheduled();
+    expect((await sessionRow(session.id))?.endReason).toBe('lost');
+    expect(await credentialRows()).toEqual([expect.objectContaining({ endReason: 'lost', endedAt: expect.any(Date) })]);
   });
 });

@@ -155,6 +155,13 @@ ended session's bytes and duration are added to its tenant's `usage` for the mon
 a tenant: their revalidations are each relay's heartbeat. A refused session is not recorded. The scheduled run (every
 minute) closes sessions that stopped revalidating long ago as `lost` and marks their relays silent.
 
+A session may outlive the grant it connected with: a client renews in band (moq-lite-07 AUTH), and each credential it
+attaches is a row of `moq_session_credentials` (node, session ID and the relay's `auth` ID), with its own grant,
+revalidations and end. Its revalidations keep the session fresh too. An attachment adds no weight and releases its
+grant's reservation; the session's own `end`, or the sweep, closes whatever is still attached. Each grant belongs to a
+chain of renewals, its `lineage` (its own ID for a first grant): revoking any grant revokes its whole chain, and a
+reservation whose chain already has a session running does not count against its relay.
+
 A tenant's `quotas` are its concurrent publisher and viewer sessions (monitors and stats readers are not counted) and
 its bytes in a calendar month (UTC): what ended sessions reported, plus what live ones are estimated to have moved
 (their weight over the time since they connected), since bytes come only at the end. Gatekeeper enforces them at
@@ -186,17 +193,25 @@ neither, every admin request is refused.
 
 Signed with the control plane's own ES256 key (`kid` = the active key). Tokens carry only `root`, `publish`,
 `subscribe`, `iat`, `exp` and `jti` (the grant ID), the claim set moq tooling understands. Each requested path
-authorises its subtree (`camera` → `camera/**`); the empty path authorises the whole root (`**`). `sub` is
+authorises its subtree (`camera` → `camera/**`); the empty path authorises the whole root (`**`). Grants answered to
+the relays spell the same subtrees as 0.22 prefixes (`camera`, and `''` for everything). `sub` is
 deliberately omitted because older moq-token releases read it as the subscribe list.
 
 moq-relay 0.22 asks gatekeeper about each session. Relay callbacks authenticate with a shared relay key,
 `MOQ_RELAY_TOKEN`. moq-relay has no header setting for its auth callout, so the key is userinfo in its auth URL
 (`https://moq-relay:<key>@<gatekeeper>/relays/moq/admission`), which the relay sends as HTTP Basic credentials.
 Gatekeeper compares the Basic password with the fixed-length digest comparison and ignores the username. There is
-no node registry; the callback's `node` field is informational. Invalid callback authentication gets 401, a
-refused session gets 403 with moq-auth's `{ "reason": "refused" }`, and an accepted `end` event gets 204. A
-credential attached to a live session in band (`attach`) is refused for now, and the session goes on with its own; an
-attached credential's `end` leaves the session's record as it is.
+no node registry; the callback's `node` field is informational. Requests are read with `@moq/auth`'s `RequestSchema`;
+one that is not a moq-auth request gets 400. Invalid callback authentication gets 401, and an accepted `end` event
+gets 204. A refused session gets 403 with moq-auth's `{ "reason" }`, which tells the client what to do: `expired`
+(renew and retry), `malformed` (no or unreadable token: a bug), `forbidden` (revoked, forged or out of scope: not with
+this token) or `refused` (over a quota, a hard budget or a machine limit: later or elsewhere).
+
+A credential attached to a live session in band (`attach`, and that credential's `revalidate` and `end`, all carrying
+`auth`) is read from the request's `token` alone: `query` still holds the session's first `?jwt=`. It must be for the
+session's tenant and path and in the session's chain of grants, or for the same subject of the same consumer, so a
+holder may renew its own credential but never graft on another's. It is checked against quotas as the session it
+joins (never the hard budget), and its `end` ends only it. A cluster peer renewing in band gets the same peer grant.
 
 For consumer sessions, the client's token comes from `?jwt=` or a type 0 SETUP token (both only if they agree).
 Gatekeeper verifies the ES256 signature and recorded grant, checks revocation, and scopes permissions to the dialed

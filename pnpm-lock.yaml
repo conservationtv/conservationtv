@@ -176,6 +176,9 @@ catalogs:
     '@cloudflare/vite-plugin':
       specifier: 2.0.0-rc.1
       version: 2.0.0-rc.1
+    '@moq/auth':
+      specifier: 0.22.0
+      version: 0.22.0
     '@moq/json':
       specifier: 0.22.0
       version: 0.22.0
@@ -670,6 +673,9 @@ importers:
       '@conservationtv/versioned-api':
         specifier: workspace:*
         version: link:../../../packages/versioned-api
+      '@moq/auth':
+        specifier: 'catalog:'
+        version: 0.22.0
       '@standard-schema/spec':
         specifier: 1.1.0
         version: 1.1.0
@@ -2890,6 +2896,9 @@ packages:
   '@modelcontextprotocol/server@2.0.0-alpha.4':
     resolution: {integrity: sha512-/KEo3ZJ50HlagHp0lz2vPgfBZFtXHu6zTBXT9XqPc+4O9i4+IbBVWKq/a9yAfv/ifp0u3+mRo8SUk5kMKzhN8A==}
     engines: {node: '>=20'}
+
+  '@moq/auth@0.22.0':
+    resolution: {integrity: sha512-oNocz0Y3bozYmFz6Dqq4ck0AAcEOcxG3tgTgGJR72+6Uqn4dEJb56abqWcBO3v5qjy7bcI0taXxDhtWVP3KAHw==}
 
   '@moq/clock@0.22.0':
     resolution: {integrity: sha512-LqkPhA6HKrSkETyvnYI+4SBlzeFTvSvOrQwLJzU7NuEuJCGcD2K2uUfNmPOWj2e1tQd9zwIqzUpN3kfV0+TK/Q==}
@@ -6939,6 +6948,9 @@ packages:
   jose@6.2.12:
     resolution: {integrity: sha512-9NiFmJEex0sy2Dk58j2UGBSHgUs2ypF9eZSu4L6vjOX3Dp96Sw1F3uL+H+D1sx02jZZdzUT0HgvCy59CuvXcWw==}
 
+  jose@6.3.1:
+    resolution: {integrity: sha512-mk93iX+xGxYGLrE4ClUZQ7ejfBIr6BO8ZZJ0/sFHlMAA1lJJRkVTN1eOOf+OWHvX6d0yEAixxyPOE7P6oZhOEg==}
+
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
 
@@ -10566,6 +10578,13 @@ snapshots:
   '@modelcontextprotocol/server@2.0.0-alpha.4':
     dependencies:
       zod: 4.6.2
+
+  '@moq/auth@0.22.0':
+    dependencies:
+      '@moq/clock': 0.22.0
+      '@moq/net': 0.22.0
+      jose: 6.3.1
+      zod: 4.6.7
 
   '@moq/clock@0.22.0': {}
 
@@ -14377,6 +14396,8 @@ snapshots:
   jiti@2.7.0: {}
 
   jose@6.2.12: {}
+
+  jose@6.3.1: {}
 
   js-tokens@4.0.0: {}
 
