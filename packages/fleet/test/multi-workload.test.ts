@@ -1,8 +1,13 @@
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import * as pulumi from '@pulumi/pulumi';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { ComposeDeployment } from '../src/core/compose/deployment';
 import { ComposeWorkload } from '../src/core/compose/workload';
 import type { ComposeApp, ComposeWorkloadArgs, Machine, WorkloadTarget } from '../src/core/contracts';
+import { planComposeApp } from '../src/core/compose/lifecycle';
 import { MachineClaimLedger } from '../src/core/machines/claims';
 
 interface CommandInputs {
@@ -177,6 +182,9 @@ describe('managed lifecycle', () => {
     const redeploy = command('life-redeploy');
     expect(redeploy.create).toContain("cd '/opt/web'");
     expect(redeploy.create).toContain('docker compose up -d --force-recreate --remove-orphans');
+    // Every other app keeps recreating in place.
+    expect(redeploy.create).not.toContain('--no-recreate');
+    expect(redeploy.create).not.toContain('docker wait');
     expect(redeploy.create).toContain("curl -fsS --max-time 2 'http://127.0.0.1:8080/health' | grep -Eq '^ok$'");
     expect(redeploy.create).toContain('docker compose logs --tail=100');
 
@@ -208,6 +216,194 @@ describe('managed lifecycle', () => {
     reject({ files: [{ path: 'a', content: 'x', mode: '999' }] }, /invalid mode/);
     reject({ steps: [{ name: 'Not ok', script: 'true', triggers: [] }] }, /step "Not ok"/);
     reject({ health: [{ url: 'localhost:80' }] }, /HTTP\(S\) URL/);
+    reject({ directories: [{ path: 'run', mode: '1777x' }] }, /directory "run" has invalid mode/);
+  });
+
+  it('writes replace files beside their target and renames them over it, and makes directories first', async () => {
+    new ComposeDeployment(
+      'atomic',
+      {
+        target: target(fakeMachine('m'), 'atomic'),
+        app: {
+          ...app('web', 8080),
+          directories: [{ path: 'run', mode: '0750' }],
+          files: [
+            { path: 'app.toml', content: 'mode = 1' },
+            { path: 'certs/key.pem', content: 'KEY', mode: '0600', onChange: 'none', write: 'replace' }
+          ]
+        }
+      },
+      { transformations: [record] }
+    );
+    await settle();
+    const files = command('atomic-files').create;
+    expect(files).toContain("install -d -m 0750 '/opt/web/run'");
+    expect(files.indexOf("install -d -m 0750 '/opt/web/run'")).toBeLessThan(files.indexOf('base64 -d'));
+    expect(files).toContain(
+      [
+        "base64 -d > '/opt/web/certs/key.pem.fleet-new' <<'__FLEET_FILE__'",
+        Buffer.from('KEY').toString('base64'),
+        '__FLEET_FILE__',
+        "chmod 0600 '/opt/web/certs/key.pem.fleet-new'",
+        "mv -f '/opt/web/certs/key.pem.fleet-new' '/opt/web/certs/key.pem'"
+      ].join('\n')
+    );
+    // In-place files (a file mounted on its own is its inode) are still written over.
+    expect(files).toContain("base64 -d > '/opt/web/app.toml' <<'__FLEET_FILE__'");
+    expect(files).not.toContain('app.toml.fleet-new');
+    // A `none` file is written and nothing restarts for it.
+    expect(inputs.has('atomic-restart')).toBe(false);
+
+    // The script itself renames into place, leaving no temporary file.
+    const root = mkdtempSync(join(tmpdir(), 'fleet-files-'));
+    try {
+      const local = files.replaceAll("'/opt/web", `'${root}`).replaceAll("'/etc/systemd/system", `'${root}`);
+      execFileSync('/bin/sh', ['-c', local]);
+      expect(readFileSync(join(root, 'certs/key.pem'), 'utf8')).toBe('KEY');
+      expect(spawnSync('test', ['-e', join(root, 'certs/key.pem.fleet-new')]).status).toBe(1);
+      expect(spawnSync('test', ['-d', join(root, 'run')]).status).toBe(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('handoff rollout', () => {
+  const handoffApp = (overrides: Partial<ComposeApp> = {}): ComposeApp => ({
+    name: 'moq',
+    rollout: 'handoff',
+    services: {
+      'relay-abcd1234': { image: 'example.invalid/relay@sha256:abc', labels: { 'tv.conservation.handoff': 'relay' } }
+    },
+    files: [{ path: 'certs/cert.pem', content: 'CERT', onChange: 'none', write: 'replace' }],
+    health: [{ log: 'listening addr=.* kind="quic"' }, { url: 'http://127.0.0.1:9101/metrics', expect: '^# HELP' }],
+    ...overrides
+  });
+
+  const redeployScript = async (name: string, overrides: Partial<ComposeApp> = {}) => {
+    new ComposeDeployment(
+      name,
+      { target: target(fakeMachine(name), name), app: handoffApp(overrides) },
+      { transformations: [record] }
+    );
+    await settle();
+    return command(`${name}-redeploy`).create;
+  };
+
+  it('starts the new generation beside the old, gates on its own listener, then waits for the old one to exit', async () => {
+    const script = await redeployScript('handoff');
+    expect(script).toContain(
+      "old=$(docker ps -q --filter 'label=com.docker.compose.project=moq' --filter 'label=tv.conservation.handoff=relay')"
+    );
+    expect(script).toContain("echo 'A previous handoff has not finished draining' >&2");
+    expect(script).toContain('docker compose up -d --no-recreate');
+    expect(script).not.toContain('--force-recreate');
+    expect(script).toContain(
+      `docker compose logs --no-log-prefix --since "$started" 'relay-abcd1234' 2>&1 | grep -Eq 'listening addr=.* kind="quic"'`
+    );
+    expect(script).toContain("curl -fsS --max-time 2 'http://127.0.0.1:9101/metrics' | grep -Eq '^# HELP'");
+    expect(script).toContain('if ! timeout 60 docker wait "$container" >/dev/null; then');
+    expect(script.trimEnd().endsWith('docker compose up -d --remove-orphans')).toBe(true);
+    // Nothing restarts a handoff app in place.
+    expect(inputs.has('handoff-restart')).toBe(false);
+  });
+
+  it('rejects apps that cannot run two generations side by side', () => {
+    const plan = (overrides: Partial<ComposeApp>) => () => planComposeApp(handoffApp(overrides));
+    const service = { image: 'example.invalid/relay@sha256:abc', labels: { 'tv.conservation.handoff': 'relay' } };
+    expect(plan({ services: { a: service, b: service } })).toThrow(/exactly one service/);
+    expect(plan({ services: { a: { image: 'example.invalid/relay@sha256:abc' } } })).toThrow(/label/);
+    expect(plan({ services: { a: { ...service, container_name: 'relay' } } })).toThrow(/container name/);
+    expect(plan({ files: [{ path: 'cert.pem', content: 'x', onChange: 'restart' }] })).toThrow(/restart it in place/);
+  });
+
+  describe('on a host', () => {
+    const bin = mkdtempSync(join(tmpdir(), 'fleet-handoff-'));
+    afterAll(() => rmSync(bin, { recursive: true, force: true }));
+    const stub = (name: string, body: string) => {
+      writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`);
+      chmodSync(join(bin, name), 0o755);
+    };
+    // docker answers from the environment and records every call; `timeout` expires when told to.
+    stub(
+      'docker',
+      `echo "docker $*" >> "$CALLS"
+case "$*" in
+  "ps --filter label=com.docker.compose.project=moq --format"*) printf '%s' "$LEGACY" ;;
+  "ps -q --filter label=com.docker.compose.project=moq --filter label=tv.conservation.handoff=relay") printf '%s' "$OLD" ;;
+  "compose ps -q relay-abcd1234") echo "$CURRENT" ;;
+  "inspect -f {{.State.Running}}"*) echo true ;;
+  "inspect -f {{.State.StartedAt}}"*) echo 2026-12-10T00:00:00Z ;;
+  "compose logs --no-log-prefix --since 2026-12-10T00:00:00Z relay-abcd1234") echo 'INFO moq_relay::relay: listening addr=[::]:443 kind="quic"' ;;
+esac`
+    );
+    stub('timeout', `echo "timeout $*" >> "$CALLS"\n[ -z "$EXPIRE" ] || exit 124\nshift\nexec "$@"`);
+    stub('curl', 'echo "# HELP moq_relay_sessions"');
+    stub('systemctl', 'true');
+
+    const run = async (env: Record<string, string>) => {
+      const script = (await redeployScript(`host-${Math.random().toString(36).slice(2, 8)}`)).replace(
+        "cd '/opt/moq'",
+        `cd '${bin}'`
+      );
+      const calls = join(bin, `calls-${Math.random().toString(36).slice(2)}`);
+      writeFileSync(calls, '');
+      const result = spawnSync('/bin/sh', ['-c', script], {
+        encoding: 'utf8',
+        env: {
+          PATH: `${bin}:${process.env.PATH}`,
+          CALLS: calls,
+          LEGACY: '',
+          OLD: '',
+          CURRENT: 'new',
+          EXPIRE: '',
+          ...env
+        }
+      });
+      return { status: result.status, stderr: result.stderr, calls: readFileSync(calls, 'utf8').trim().split('\n') };
+    };
+
+    it('hands over from the old generation and clears it away once it exits', async () => {
+      const { status, calls } = await run({ OLD: 'old' });
+      expect(status).toBe(0);
+      const order = ['compose up -d --no-recreate', 'compose logs', 'timeout 60 docker wait old', 'docker wait old'];
+      const at = order.map(fragment => calls.findIndex(call => call.includes(fragment)));
+      expect(at.every(index => index >= 0)).toBe(true);
+      expect([...at].sort((a, b) => a - b)).toEqual(at);
+      expect(calls.at(-1)).toBe('docker compose up -d --remove-orphans');
+    });
+
+    it('waits for nothing when the generation did not change, and starts cold on a fresh host', async () => {
+      for (const env of [{ OLD: 'same', CURRENT: 'same' }, { OLD: '' }]) {
+        const { status, calls } = await run(env);
+        expect(status).toBe(0);
+        expect(calls.some(call => call.includes('wait'))).toBe(false);
+        expect(calls).toContain('docker compose up -d --no-recreate');
+      }
+    });
+
+    it('refuses to start a third generation while one is still draining', async () => {
+      const { status, stderr, calls } = await run({ OLD: 'a\nb' });
+      expect(status).toBe(1);
+      expect(stderr).toContain('A previous handoff has not finished draining');
+      expect(calls.some(call => call.includes('compose up'))).toBe(false);
+    });
+
+    it('fails loudly, killing nothing, when the old generation outlasts the bounded wait', async () => {
+      const { status, stderr, calls } = await run({ OLD: 'old', EXPIRE: '1' });
+      expect(status).toBe(1);
+      expect(stderr).toContain('The generation handed off (old) did not exit within 60s');
+      expect(calls.some(call => /docker (kill|stop|rm)/.test(call))).toBe(false);
+      expect(calls).not.toContain('docker compose up -d --remove-orphans');
+    });
+
+    it('stops a container from before handoff first, since it has no sockets to hand on', async () => {
+      const { status, calls } = await run({ LEGACY: 'legacy \nold relay\n', OLD: 'old' });
+      expect(status).toBe(0);
+      expect(calls).toContain('docker stop legacy');
+      expect(calls).not.toContain('docker stop old');
+      expect(calls.indexOf('docker stop legacy')).toBeLessThan(calls.indexOf('docker compose up -d --no-recreate'));
+    });
   });
 });
 

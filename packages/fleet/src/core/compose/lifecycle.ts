@@ -3,7 +3,15 @@ import { posix } from 'node:path';
 import { remote, type types as commandTypes } from '@pulumi/command';
 import * as pulumi from '@pulumi/pulumi';
 import * as yaml from 'yaml';
-import type { ComposeApp, ComposeMapping, ComposeValue, FileChangePolicy, HealthCheck, RemoteFile } from '../contracts';
+import type {
+  ComposeApp,
+  ComposeMapping,
+  ComposeValue,
+  FileChangePolicy,
+  HealthCheck,
+  RemoteDirectory,
+  RemoteFile
+} from '../contracts';
 import { sanitizeName } from '../naming';
 import { shellQuote } from '../shell';
 import { mutableImageWarning } from '../validate';
@@ -11,6 +19,11 @@ import { mutableImageWarning } from '../validate';
 const COMPOSE_NAME = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
 const FILE_MODE = /^0?[0-7]{3}$/;
 const HEALTH_ATTEMPTS = 30;
+/** How long a handed-off generation may take to drain and exit: past its own drain window, with room to spare. */
+const HANDOFF_EXIT_SECONDS = 60;
+
+/** The label every generation of a `handoff` app's service carries, with the same value: how the lifecycle finds them. */
+export const HANDOFF_LABEL = 'tv.conservation.handoff';
 
 interface ManagedFile {
   /** Absolute. */
@@ -18,6 +31,20 @@ interface ManagedFile {
   content: pulumi.Input<string>;
   mode: string;
   onChange: FileChangePolicy;
+  write: NonNullable<RemoteFile['write']>;
+}
+
+interface ManagedDirectory {
+  /** Absolute. */
+  path: string;
+  mode: string;
+}
+
+/** A `handoff` app's one service, at this generation. */
+interface HandoffService {
+  service: string;
+  /** `HANDOFF_LABEL`'s value, the same for every generation. */
+  label: string;
 }
 
 /** Everything the managed lifecycle will do for an app, decided at plan time. */
@@ -26,10 +53,13 @@ interface ComposePlan {
   dir: string;
   /** The compose file, the systemd unit, then the app's own files. */
   files: ManagedFile[];
+  directories: ManagedDirectory[];
   containerNames: string[];
   warnings: string[];
   health: HealthCheck[];
   steps: NonNullable<ComposeApp['steps']>;
+  /** Set when the app rolls out by `handoff`; otherwise it is recreated in place. */
+  handoff?: HandoffService;
 }
 
 interface RemoteTarget {
@@ -46,21 +76,50 @@ export function planComposeApp(app: ComposeApp): ComposePlan {
   assertComposeNames(app.name, 'service', app.services);
   assertComposeNames(app.name, 'volume', app.volumes ?? {});
   assertStepNames(app);
-  for (const check of app.health ?? []) assertHealthUrl(app.name, check.url);
+  assertHealthUrls(app);
 
   const services = Object.entries(app.services);
+  const files = managedFiles(app, dir);
   return {
     name: app.name,
     dir,
-    files: managedFiles(app, dir),
+    files,
+    directories: (app.directories ?? []).map(directory => appDirectory(app.name, dir, directory)),
     containerNames: services.flatMap(([, service]) => plainString(service.container_name) ?? []),
     warnings: services.flatMap(([service, definition]) => {
       const image = plainString(definition.image);
       return (image && mutableImageWarning(image, `Compose app "${app.name}" service "${service}"`)) || [];
     }),
     health: app.health ?? [],
-    steps: app.steps ?? []
+    steps: app.steps ?? [],
+    handoff: app.rollout === 'handoff' ? handoffService(app, files) : undefined
   };
+}
+
+/**
+ * A `handoff` app runs one service, renamed for each generation, so two generations can run side by side: it carries
+ * `HANDOFF_LABEL` and no fixed container name. Nothing restarts it in place, which would cut every session on it.
+ */
+function handoffService(app: ComposeApp, files: readonly ManagedFile[]): HandoffService {
+  // Each refusal is one way two generations could not run side by side, or one would be cut in place.
+  const services = Object.entries(app.services);
+  const [entry] = services;
+  if (services.length !== 1 || !entry) {
+    throw new Error(`Compose app "${app.name}" rolls out by handoff, so it must declare exactly one service.`);
+  }
+  const [service, definition] = entry;
+  const labels = definition.labels;
+  const value = isMapping(labels) ? plainString(labels[HANDOFF_LABEL]) : undefined;
+  if (!value) {
+    throw new Error(`Compose app "${app.name}" service "${service}" must carry the "${HANDOFF_LABEL}" label.`);
+  }
+  if (definition.container_name !== undefined) {
+    throw new Error(`Compose app "${app.name}" service "${service}" cannot fix its container name and hand off.`);
+  }
+  if (files.some(file => file.onChange === 'restart')) {
+    throw new Error(`Compose app "${app.name}" rolls out by handoff, so no file may restart it in place.`);
+  }
+  return { service, label: value };
 }
 
 /** The app's absolute directory (default `/opt/<name>`), after checking the name is already sanitized. */
@@ -81,12 +140,19 @@ function managedFiles(app: ComposeApp, dir: string): ManagedFile[] {
     .output({ name: app.name, services: app.services, volumes: app.volumes })
     .apply(value => yaml.stringify(value));
   const files: ManagedFile[] = [
-    { path: posix.join(dir, 'docker-compose.yml'), content: compose, mode: '0600', onChange: 'redeploy' },
+    {
+      path: posix.join(dir, 'docker-compose.yml'),
+      content: compose,
+      mode: '0600',
+      onChange: 'redeploy',
+      write: 'in-place'
+    },
     {
       path: `/etc/systemd/system/${app.name}.service`,
       content: systemdUnit(app.name, dir),
       mode: '0644',
-      onChange: 'redeploy'
+      onChange: 'redeploy',
+      write: 'in-place'
     },
     ...(app.files ?? []).map(file => appFile(app.name, dir, file))
   ];
@@ -98,10 +164,25 @@ function managedFiles(app: ComposeApp, dir: string): ManagedFile[] {
   return files;
 }
 
+/** An app's file with its defaults: mode `0644`, a redeploy on change, written in place. */
 function appFile(app: string, dir: string, file: RemoteFile): ManagedFile {
   const mode = file.mode ?? '0644';
   if (!FILE_MODE.test(mode)) throw new Error(`Compose app "${app}" file "${file.path}" has invalid mode ${mode}.`);
-  return { path: posix.resolve(dir, file.path), content: file.content, mode, onChange: file.onChange ?? 'redeploy' };
+  return {
+    path: posix.resolve(dir, file.path),
+    content: file.content,
+    mode,
+    onChange: file.onChange ?? 'redeploy',
+    write: file.write ?? 'in-place'
+  };
+}
+
+function appDirectory(app: string, dir: string, directory: RemoteDirectory): ManagedDirectory {
+  const mode = directory.mode ?? '0755';
+  if (!FILE_MODE.test(mode)) {
+    throw new Error(`Compose app "${app}" directory "${directory.path}" has invalid mode ${mode}.`);
+  }
+  return { path: posix.resolve(dir, directory.path), mode };
 }
 
 /** Step names become resource names, so each must be sanitized and unique within the app. */
@@ -119,8 +200,9 @@ function assertStepNames(app: ComposeApp): void {
  * Create the remote commands for a planned app, all under `opts` (which carries the parent and
  * every upstream dependency). Resource names and trigger sets:
  * - `${name}-files`: writes every file in one script; re-runs whenever any content, path or mode changes.
- * - `${name}-redeploy`: daemon-reload, enable the unit, pull, recreate, health gate; triggered by every
- *   `redeploy` file (always including the compose file and unit).
+ * - `${name}-redeploy`: daemon-reload, enable the unit, pull, recreate (or, for a `handoff` app, start the new
+ *   generation beside the old and wait for the old to drain), health gate; triggered by every `redeploy` file (always
+ *   including the compose file and unit).
  * - `${name}-restart`: only when the app has `restart` files; restart in place, health gate; triggered
  *   by those files only, after the redeploy.
  * - `${name}-step-${step.name}`: each step in order, after everything above.
@@ -154,7 +236,7 @@ export function deployComposePlan(
   const contentsFor = (policy: FileChangePolicy) =>
     plan.files.filter(file => file.onChange === policy).map(file => file.content);
 
-  const files = command('files', fileManifest(plan.files), [], []);
+  const files = command('files', fileManifest(plan.files, plan.directories), [], []);
   const health = healthGate(plan.health);
   const redeploy = command(
     'redeploy',
@@ -164,8 +246,9 @@ export function deployComposePlan(
         'systemctl daemon-reload',
         `systemctl enable ${shellQuote(`${plan.name}.service`)}`,
         'docker compose pull',
-        'docker compose up -d --force-recreate --remove-orphans',
-        health
+        plan.handoff
+          ? handoffRollout(plan.name, plan.handoff, plan.health)
+          : `docker compose up -d --force-recreate --remove-orphans\n${health}`
       ].join('\n')
     ),
     contentsFor('redeploy'),
@@ -215,45 +298,98 @@ WantedBy=multi-user.target
 `;
 }
 
-// One script for every file, so a redeploy never observes a partially written app. umask keeps
-// secret files private until chmod sets their final mode.
-function fileManifest(files: readonly ManagedFile[]): pulumi.Output<string> {
-  return pulumi
-    .all(files.map(file => file.content))
-    .apply(contents =>
-      [
-        'set -eu',
-        'umask 077',
-        ...files.map((file, index) =>
-          [
-            `install -m 0755 -d ${shellQuote(posix.dirname(file.path))}`,
-            `base64 -d > ${shellQuote(file.path)} <<'__FLEET_FILE__'`,
-            Buffer.from(contents[index], 'utf8').toString('base64'),
-            '__FLEET_FILE__',
-            `chmod ${file.mode} ${shellQuote(file.path)}`
-          ].join('\n')
-        )
-      ].join('\n')
-    );
+/**
+ * Start the new generation beside the one serving, which hands it its sockets, drains and exits by itself; then clear
+ * the old one away. One handoff at a time: a generation still draining refuses a third, so the rollout fails loudly
+ * instead. A generation that did not change starts nothing and waits for nothing. A container from before the app
+ * rolled out by handoff (no label) cannot hand anything on, so it is stopped first, drained by its stop signal, and the
+ * new generation starts cold.
+ */
+function handoffRollout(app: string, handoff: HandoffService, checks: readonly HealthCheck[]): string {
+  const project = shellQuote(`label=com.docker.compose.project=${app}`);
+  const label = shellQuote(`label=${HANDOFF_LABEL}=${handoff.label}`);
+  const service = shellQuote(handoff.service);
+  const labelled = shellQuote(`{{.ID}} {{.Label "${HANDOFF_LABEL}"}}`);
+  return `legacy=$(docker ps --filter ${project} --format ${labelled} | awk '$2 == "" { print $1 }')
+for container in $legacy; do docker stop "$container" >/dev/null; done
+old=$(docker ps -q --filter ${project} --filter ${label})
+if [ "$(printf '%s' "$old" | grep -c . || true)" -gt 1 ]; then
+  echo 'A previous handoff has not finished draining' >&2
+  docker ps --filter ${project} --filter ${label}
+  exit 1
+fi
+docker compose up -d --no-recreate
+current=$(docker compose ps -q ${service})
+${probeLoop(
+  `[ -n "$current" ] && [ "$(docker inspect -f '{{.State.Running}}' "$current")" = true ]`,
+  `${handoff.service} is not running`
+)}
+started=$(docker inspect -f '{{.State.StartedAt}}' "$current")
+${healthGate(checks, `docker compose logs --no-log-prefix --since "$started" ${service} 2>&1`)}
+if [ -n "$old" ] && [ "$old" != "$current" ]; then
+  for container in $old; do
+    if ! timeout ${HANDOFF_EXIT_SECONDS} docker wait "$container" >/dev/null; then
+      echo "The generation handed off ($container) did not exit within ${HANDOFF_EXIT_SECONDS}s" >&2
+      docker logs --tail=100 "$container"
+      exit 1
+    fi
+  done
+fi
+docker compose up -d --remove-orphans`;
 }
 
-function healthGate(checks: readonly HealthCheck[]): string {
+// One script for every file, so a redeploy never observes a partially written app. umask keeps
+// secret files private until chmod sets their final mode. A `replace` file is written beside its target and renamed
+// over it, so a process watching it never reads half of it.
+function fileManifest(files: readonly ManagedFile[], directories: readonly ManagedDirectory[]): pulumi.Output<string> {
+  return pulumi.all(files.map(file => file.content)).apply(contents =>
+    [
+      'set -eu',
+      'umask 077',
+      ...directories.map(directory => `install -d -m ${directory.mode} ${shellQuote(directory.path)}`),
+      ...files.map((file, index) => {
+        const written = file.write === 'replace' ? `${file.path}.fleet-new` : file.path;
+        return [
+          `install -m 0755 -d ${shellQuote(posix.dirname(file.path))}`,
+          `base64 -d > ${shellQuote(written)} <<'__FLEET_FILE__'`,
+          Buffer.from(contents[index], 'utf8').toString('base64'),
+          '__FLEET_FILE__',
+          `chmod ${file.mode} ${shellQuote(written)}`,
+          ...(written === file.path ? [] : [`mv -f ${shellQuote(written)} ${shellQuote(file.path)}`])
+        ].join('\n');
+      })
+    ].join('\n')
+  );
+}
+
+/** Each check in turn, retried for up to `HEALTH_ATTEMPTS` seconds. A log check reads `logs`: the app's own lines. */
+function healthGate(checks: readonly HealthCheck[], logs = 'docker compose logs --no-log-prefix 2>&1'): string {
   return checks
     .map(check => {
+      if ('log' in check) {
+        return probeLoop(
+          `${logs} | grep -Eq ${shellQuote(check.log)}`,
+          `Health check failed: no log line /${check.log}/`
+        );
+      }
       const fetch = `curl -fsS --max-time 2 ${shellQuote(check.url)}`;
       const probe = check.expect ? `${fetch} | grep -Eq ${shellQuote(check.expect)}` : `${fetch} >/dev/null`;
-      return `attempt=1
+      return probeLoop(probe, `Health check failed: ${check.url}`);
+    })
+    .join('\n');
+}
+
+function probeLoop(probe: string, failure: string): string {
+  return `attempt=1
 until ${probe}; do
   if [ "$attempt" -ge ${HEALTH_ATTEMPTS} ]; then
-    echo ${shellQuote(`Health check failed: ${check.url}`)} >&2
+    echo ${shellQuote(failure)} >&2
     docker compose logs --tail=100
     exit 1
   fi
   attempt=$((attempt + 1))
   sleep 1
 done`;
-    })
-    .join('\n');
 }
 
 function inDir(dir: string, script: string): string {
@@ -276,11 +412,22 @@ function assertComposeNames(app: string, kind: string, record: Record<string, Co
   }
 }
 
+function assertHealthUrls(app: ComposeApp): void {
+  for (const check of app.health ?? []) if ('url' in check) assertHealthUrl(app.name, check.url);
+}
+
 function assertHealthUrl(app: string, url: string): void {
   const protocol = URL.parse(url)?.protocol;
   if (protocol !== 'http:' && protocol !== 'https:') {
     throw new Error(`Compose app "${app}" health check URL must be an absolute HTTP(S) URL, got "${url}".`);
   }
+}
+
+/** Whether a compose value is a plain mapping, known at plan time. */
+function isMapping(value: ComposeValue | undefined): value is ComposeMapping {
+  // eslint-disable-next-line anti-slop/no-runtime-typeof -- compose values may be Outputs, which plan-time checks skip.
+  if (value === null || value === undefined || typeof value !== 'object' || Array.isArray(value)) return false;
+  return !pulumi.Output.isInstance(value) && !(value instanceof Promise);
 }
 
 /** The value when it is a plain string; Pulumi inputs are unknown at plan time and yield undefined. */
