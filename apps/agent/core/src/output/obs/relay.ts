@@ -8,7 +8,13 @@ import { getLogger } from '@logtape/logtape';
 import { createStore, type EnqueueObject, type ExtractEvents, type Store } from '@xstate/store';
 import { MOQ_WIRE_ARGS, moqSocketsEnv } from '../../binaries/moq.ts';
 import { type PeerReach, readerPeers, relayAt } from '../../gateway/streams/peers.ts';
-import type { MoqSockets, MoqStatus, PushSocket, RelayEntry } from '../../gateway/streams/sockets.ts';
+import {
+  type MoqSockets,
+  type MoqStatus,
+  type PushSocket,
+  type RelayEntry,
+  statusRelay
+} from '../../gateway/streams/sockets.ts';
 import type { RelayReach } from '../../relays.ts';
 import { expiryOf, relayDial, withToken } from '../../studio.ts';
 import { Alarms, realTime, type Time } from '../../time.ts';
@@ -576,7 +582,8 @@ export class Relay {
       return;
     }
     if (status.state === 'refused') {
-      logger.error('The relay refused stream {streamId}: {kind}', { streamId, kind: status.kind });
+      const relay = statusRelay(status);
+      logger.error('{relay} refused stream {streamId}: {kind}', { relay, streamId, kind: status.kind });
     }
   }
 

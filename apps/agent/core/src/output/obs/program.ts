@@ -13,7 +13,7 @@ import { common, renderYaml } from '../../mediamtx/config.ts';
 import { PortSchema } from '../../gateway/streams/ports.ts';
 import { Redactor } from '../../gateway/streams/redact.ts';
 import { peerEntries } from '../../gateway/streams/peers.ts';
-import { MoqSockets, type MoqStatus, type SocketUse } from '../../gateway/streams/sockets.ts';
+import { MoqSockets, type MoqStatus, type SocketUse, statusRelay } from '../../gateway/streams/sockets.ts';
 import type { RelayReach } from '../../relays.ts';
 import { listening } from './loopback.ts';
 
@@ -483,7 +483,8 @@ export class ProgramMediamtx {
   private previewStatus(previewId: string, status: MoqStatus): void {
     if (status.state === 'refused' && status.kind === 'expired') return this.reach.expired(previewId);
     if (status.state === 'refused') {
-      logger.error('The relay refused preview {previewId}: {kind}', { previewId, kind: status.kind });
+      const relay = statusRelay(status);
+      logger.error('{relay} refused preview {previewId}: {kind}', { relay, previewId, kind: status.kind });
     }
   }
 

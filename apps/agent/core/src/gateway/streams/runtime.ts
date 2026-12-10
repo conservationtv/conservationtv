@@ -31,7 +31,7 @@ import { peerEntries } from './peers.ts';
 import { PushedPublishers } from './pushed.ts';
 import { Redactor } from './redact.ts';
 import { RelayCheck } from './relay-check.ts';
-import { MoqSockets, type MoqStatus, type RelayEntry, type SocketUse } from './sockets.ts';
+import { MoqSockets, type MoqStatus, type RelayEntry, type SocketUse, statusRelay } from './sockets.ts';
 import { removeTlsFiles, writeTlsFiles, type TlsFiles } from './tls.ts';
 
 const logger = getLogger(['agent', 'mediamtx']);
@@ -475,9 +475,14 @@ function relayEntries(publisher: MoqPublisher): RelayEntry[] {
 /** What a publisher's moq CLI says of its session: a refusal as expired asks for its credential again at once. */
 function publisherStatus(exposureId: string, status: MoqStatus, reach: RelayReach): void {
   if (status.state === 'refused' && status.kind === 'expired') return reach.expired(exposureId);
+  const relay = statusRelay(status);
   if (status.state === 'refused') {
-    logger.error('The relay refused the publisher of {exposureId}: {kind}', { exposureId, kind: status.kind });
+    logger.error('{relay} refused the publisher of {exposureId}: {kind}', { relay, exposureId, kind: status.kind });
     return;
   }
-  logger.debug('The publisher of {exposureId} says its session is {state}', { exposureId, state: status.state });
+  logger.debug('The publisher of {exposureId} says its link to {relay} is {state}', {
+    exposureId,
+    relay,
+    state: status.state
+  });
 }

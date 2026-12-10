@@ -2,7 +2,7 @@ import { existsSync, statSync } from 'node:fs';
 import { connect, type Socket } from 'node:net';
 import { dirname } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { MoqSockets, type MoqStatus, type RelayEntry } from '../src/gateway/streams/sockets.ts';
+import { MoqSockets, type MoqStatus, statusRelay, type RelayEntry } from '../src/gateway/streams/sockets.ts';
 
 // The agent's local sockets for the moq CLIs it runs, driven by clients that speak as the CLI does: the secret as the
 // first line, then JSON lines.
@@ -177,6 +177,31 @@ describe('agent-hosted moq sockets', () => {
     cli.socket.write('{"state":"refused","kind":"forbidden"}\n');
     await until(() => later.length === 1);
     expect(later).toEqual([{ state: 'refused', kind: 'forbidden' }]);
+  });
+
+  it("keeps the link's url a status line names, per link, and says only its relay's origin", async () => {
+    const sockets = host();
+    const statuses: MoqStatus[] = [];
+    const status = sockets.status('e2', next => statuses.push(next));
+    await status.listening;
+    const cli = await client(status.path, sockets.secret);
+    const ldn = 'https://ldn.example/staging/org/delivery';
+    const ams = 'https://ams.example/staging/org/delivery';
+    cli.socket.write(`{"state":"connected","url":"${ldn}"}\n{"state":"connected","url":"${ams}"}\n`);
+    cli.socket.write(`{"state":"refused","kind":"expired","url":"${ams}"}\n{"state":"ended"}\n`);
+    await until(() => statuses.length === 4);
+    expect(statuses).toEqual([
+      { state: 'connected', url: ldn },
+      { state: 'connected', url: ams },
+      { state: 'refused', kind: 'expired', url: ams },
+      { state: 'ended' }
+    ]);
+    expect(statuses.map(statusRelay)).toEqual([
+      'https://ldn.example',
+      'https://ams.example',
+      'https://ams.example',
+      'a relay'
+    ]);
   });
 
   it('reads nothing a client sends before its secret as a status', async () => {

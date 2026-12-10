@@ -17,8 +17,11 @@ const logger = getLogger(['agent', 'moq', 'sockets']);
 //                                                restarting
 //   --rendition-selection-socket  agent ─▶ CLI   the size a show draws an OBS input at, `{"width","height"}` or `null`
 //   (MOQ_RENDITION_SELECTION_SOCKET)             for the best (output/obs/drawn-sizes.ts)
-//   --status-socket               CLI ─▶ agent   how its session is doing: `connected`, `refused` (with the relay's
-//   (MOQ_STATUS_SOCKET)                          kind), `goaway`, `ended`
+//   --status-socket               CLI ─▶ agent   how each of its relay links is doing: `connected`, `refused` (with
+//   (MOQ_STATUS_SOCKET)                          the relay's kind), `goaway`, `ended`, one line per link per change,
+//                                                with the link's `url` (none for a relay that reads its token from
+//                                                the path: its URL is its credential), so a dual-homed CLI says
+//                                                `connected` twice
 //
 // A client's first line is the host's secret (`MOQ_SOCKET_SECRET` in the CLI's environment), compared before anything
 // else is read or sent: a Windows named pipe can be opened by any user of the machine. Every line after it is one JSON
@@ -57,18 +60,31 @@ export interface RenditionSize {
   height: number;
 }
 
-/** Why a relay refused the CLI's session or a token presented on it, as moq-auth tells it. */
+/**
+ * Why a relay refused the CLI's session or a token presented on it, as the CLI tells it from the relay's close code:
+ * `expired` (0x18), `malformed` (0x16), `forbidden` (0x2, any other refusal: gatekeeper's `refused` reason included,
+ * as the wire does not tell them apart), and `refused` for an application code of 401 or 403.
+ */
 export const RefusalKindSchema = z.enum(['expired', 'forbidden', 'malformed', 'refused']);
 export type RefusalKind = z.output<typeof RefusalKindSchema>;
 
-/** One line a CLI sends on its status socket. */
+/** The relay link a status line is about: its URL at the session's root, for the logs; none for a path-token URL. */
+const LinkSchema = { url: z.string().optional() };
+
+/** One line a CLI sends on its status socket, about one of its relay links. */
 export const MoqStatusSchema = z.discriminatedUnion('state', [
-  z.object({ state: z.literal('connected') }),
-  z.object({ state: z.literal('refused'), kind: RefusalKindSchema }),
-  z.object({ state: z.literal('goaway') }),
-  z.object({ state: z.literal('ended') })
+  z.object({ state: z.literal('connected'), ...LinkSchema }),
+  z.object({ state: z.literal('refused'), kind: RefusalKindSchema, ...LinkSchema }),
+  z.object({ state: z.literal('goaway'), ...LinkSchema }),
+  z.object({ state: z.literal('ended'), ...LinkSchema })
 ]);
 export type MoqStatus = z.output<typeof MoqStatusSchema>;
+
+/** The relay a status is about, as its origin alone (never a path, which may hold a token), or `a relay` if unsaid. */
+export function statusRelay(status: MoqStatus): string {
+  if (status.url === undefined || !URL.canParse(status.url)) return 'a relay';
+  return new URL(status.url).origin;
+}
 
 /** The environment a CLI is given the host's secret in. */
 export interface SocketSecretEnv {
