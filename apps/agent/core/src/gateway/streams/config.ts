@@ -29,17 +29,19 @@ export interface MediamtxListening {
  * CLI) reads the path from MediaMTX itself, through a path of its own pulling it
  * (builders/publishers.ts), and publishes it as the one broadcast readers watch under the exposure's path, with a
  * catalog of its own saying what it carries. The agent reads that back through the relay
- * (relay-check.ts). `connect` carries its token as `?jwt=`, so new credentials restart the CLI: MediaMTX runs it for a
- * path with a source, from a path of its own whose config they change; the agent runs it for a pushed path (pushed.ts),
- * whose config they must not.
+ * (relay-check.ts). Its relay and token are never on its command line: it holds the relays the agent sends on its
+ * relays socket (sockets.ts), the URL with the token beside it, so a renewal reaches it in band, and neither MediaMTX's
+ * config (for a path with a source) nor the agent's run of it (for a pushed path, pushed.ts) changes with one.
  */
 export const MoqPublisherSchema = z
   .object({
     exposureId: z.string(),
     /** The path of this MediaMTX it reads the exposure from. */
     path: z.string(),
-    /** The relay URL to dial, with the exposure's path and token, in place of the `connect` ask it came from. */
+    /** The relay URL to dial at the exposure's path, in place of the `connect` ask it came from. */
     connect: z.url(),
+    /** What admits it there, presented at connect and in band on renewal; absent where `connect` carries it. */
+    token: z.string().optional(),
     /** The broadcast under it, which readers watch. */
     broadcast: z.string().min(1),
     /**
@@ -68,10 +70,19 @@ export const MediamtxForwardSchema = z
   .strict();
 export type MediamtxForward = z.output<typeof MediamtxForwardSchema>;
 
-/** The exposures MediaMTX publishes, and the moq CLI they run, installed (or the build the agent is given). */
+/** Where the agent hosts a publisher's sockets, by its exposure (sockets.ts). */
+export interface PublisherSockets {
+  pathOf(use: 'relays' | 'status', exposureId: string): string;
+}
+
+/**
+ * The exposures MediaMTX publishes, the moq CLI they run, installed (or the build the agent is given), and where each
+ * finds the sockets the agent hosts for it.
+ */
 export interface MoqPublishing {
   moq: string;
   publishers: MoqPublisher[];
+  sockets: PublisherSockets;
 }
 
 /** What MediaMTX serves, and who it admits. */

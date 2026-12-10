@@ -17,10 +17,11 @@ import type { EncoderProbe } from '../../binaries/encoder.ts';
 import { type MoqManifest, moqBinary } from '../../binaries/moq.ts';
 import type { NodeCommand } from '../../config.ts';
 import type { PortMove } from '../../machine/ports.ts';
+import { type RelayReach, useRelayReach } from '../../relays.ts';
 import { type Journal, useJournal } from '../../reporting/journal.ts';
 import { createMediamtxAuthApp, serveMediamtxAuth } from './auth.ts';
 import { bindFailures, chooseMediamtxPorts, logEnd, rememberedPorts } from './chosen.ts';
-import { MediamtxForwardSchema, MoqPublisherSchema, renderConfig } from './config.ts';
+import { MediamtxForwardSchema, type MoqPublisher, MoqPublisherSchema, renderConfig } from './config.ts';
 import { isMediamtxAlive, mediamtxVersion } from './control.ts';
 import { type EndpointRegistration, type RealisedEndpoint, realisedEndpoints } from './endpoints.ts';
 import type { GatewayListening } from './listening.ts';
@@ -29,6 +30,7 @@ import { type MediamtxPortPins, PORT_USES, type PortRole } from './ports.ts';
 import { PushedPublishers } from './pushed.ts';
 import { Redactor } from './redact.ts';
 import { RelayCheck } from './relay-check.ts';
+import { MoqSockets, type MoqStatus, type RelayEntry, type SocketUse } from './sockets.ts';
 import { removeTlsFiles, writeTlsFiles, type TlsFiles } from './tls.ts';
 
 const logger = getLogger(['agent', 'mediamtx']);
@@ -148,6 +150,11 @@ export class MediamtxRuntime {
   private keyDigests: ReadonlyMap<string, string> = new Map();
   private readonly relayCheck = new RelayCheck();
   private readonly pushed: PushedPublishers;
+  /**
+   * The sockets the publishers' moq CLIs hold their relays on, and tell how their sessions are doing on, two for each
+   * exposure: their secret is in MediaMTX's environment, which the CLIs MediaMTX runs inherit.
+   */
+  private readonly sockets = new MoqSockets();
   private readonly journal: Journal;
   /** What the latest spec has MediaMTX serve; none before the first. */
   private serving: Serving | undefined = undefined;
@@ -193,21 +200,20 @@ export class MediamtxRuntime {
     const tls = await this.writeTls(spec);
     this.serving = { spec, moq, available, tls };
     // What its forwards and publishers carry is a secret: kept out of its log from before it is given them on.
-    const urls = [
-      ...spec.forwards.map(forward => forward.dest),
-      ...spec.publishers.map(publisher => publisher.connect)
+    const urls = spec.forwards.map(forward => forward.dest);
+    const tokens = [
+      ...spec.forwards.flatMap(({ whipBearerToken }) => (whipBearerToken === undefined ? [] : [whipBearerToken])),
+      ...spec.publishers.flatMap(({ token }) => (token === undefined ? [] : [token]))
     ];
-    const tokens = spec.forwards.flatMap(({ whipBearerToken }) =>
-      whipBearerToken === undefined ? [] : [whipBearerToken]
-    );
     this.redactor.set(urls, tokens);
+    await this.hostSockets(spec.publishers, useRelayReach());
     await this.recall();
     const run = {
       key: installed.id,
       binary: installed.path,
       args: [this.configFile],
       cwd: directory,
-      env: node.env,
+      env: { ...node.env, ...this.sockets.env },
       prepare: () => this.prepare(),
       redact: this.redactor.redact
     };
@@ -216,11 +222,27 @@ export class MediamtxRuntime {
     await this.answer(spec.auth);
     await this.applyConfig(await this.render());
     await this.checkVersion(installed.version, signal);
-    this.pushed.set(moq && { moq: moq.path, publishers: pushedPublishers(spec) });
+    this.pushed.set(moq && { moq: moq.path, sockets: this.sockets, publishers: pushedPublishers(spec) });
     this.relayCheck.set(spec.publishers);
     await this.register(spec);
     await this.binaries.prune(installed, { spare: 1 });
     if (moq?.installed !== undefined) await this.binaries.prune(moq.installed, { spare: 1 });
+  }
+
+  /**
+   * Each publisher's sockets hosted, and no other's: its relays socket sending where it publishes now, with the token
+   * that admits it there (a renewal, presented in band by the CLI), and its status socket heard. A relay refusing its
+   * token as expired has the publisher's credential asked for again at once (`RelayReach.expired`).
+   */
+  private async hostSockets(publishers: MoqPublisher[], reach: RelayReach): Promise<void> {
+    const kept: [SocketUse, string][] = [];
+    for (const publisher of publishers) {
+      const { exposureId } = publisher;
+      this.sockets.relays(exposureId).set(relayEntries(publisher));
+      this.sockets.status(exposureId, status => publisherStatus(exposureId, status, reach));
+      kept.push(['relays', exposureId], ['status', exposureId]);
+    }
+    await this.sockets.keep(kept);
   }
 
   /**
@@ -326,6 +348,7 @@ export class MediamtxRuntime {
     this.relayCheck.close();
     await this.pushed.close();
     await this.process.stop();
+    await this.sockets.dispose();
     await this.answer(undefined);
     await this.binaries.clear();
     await removeTlsFiles(this.tlsDirectory);
@@ -351,6 +374,7 @@ export class MediamtxRuntime {
     this.relayCheck.dispose();
     this.pushed.dispose();
     void this.answering?.close();
+    void this.sockets.dispose();
     this.process.dispose();
     this.status$.complete();
   }
@@ -401,7 +425,7 @@ export class MediamtxRuntime {
     if (this.serving === undefined) throw new Error('MediaMTX has no spec to serve');
     const { spec, moq, available, tls } = this.serving;
     const { paths, previews, auth, publishers, forwards } = spec;
-    const publishing = moq === undefined ? undefined : { moq: moq.path, publishers };
+    const publishing = moq === undefined ? undefined : { moq: moq.path, publishers, sockets: this.sockets };
     const { ports, reach } = this.options.listening;
     return renderConfig({ ports, reach, paths, previews, auth, publishing, forwards, available, tls });
   }
@@ -437,4 +461,22 @@ export class MediamtxRuntime {
 function pushedPublishers(spec: StreamsSpec) {
   const pushed = new Set(spec.paths.filter(path => path.source === undefined).map(path => path.name));
   return spec.publishers.filter(publisher => pushed.has(publisher.path));
+}
+
+/**
+ * The relays a publisher's moq CLI holds, as its relays socket sends them: the one it publishes to now, with its token.
+ * A relay that reads its token from the URL's path is sent none beside it.
+ */
+function relayEntries(publisher: MoqPublisher): RelayEntry[] {
+  return [{ url: publisher.connect, cost: 1, token: publisher.token ?? '', upstream: true }];
+}
+
+/** What a publisher's moq CLI says of its session: a refusal as expired asks for its credential again at once. */
+function publisherStatus(exposureId: string, status: MoqStatus, reach: RelayReach): void {
+  if (status.state === 'refused' && status.kind === 'expired') return reach.expired(exposureId);
+  if (status.state === 'refused') {
+    logger.error('The relay refused the publisher of {exposureId}: {kind}', { exposureId, kind: status.kind });
+    return;
+  }
+  logger.debug('The publisher of {exposureId} says its session is {state}', { exposureId, state: status.state });
 }

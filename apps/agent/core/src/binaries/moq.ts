@@ -9,7 +9,10 @@ import { mediamtxCommand } from '../mediamtx/command.ts';
  * (`import rtmp --camera-size`/`--size`). Released by that repository's workflow on a `v<version>` tag, as a tarball per
  * platform (a zip on Windows) with the executable at its top level, and `--version` reports the version. The agent runs
  * it for every MoQ job: publishing an exposure, and an OBS output's inputs and previews, each input sending the
- * rendition that suits the size the show draws it at (`export rtmp --control`, output/obs/drawn-sizes.ts).
+ * rendition that suits the size the show draws it at (`export rtmp --rendition-selection-socket`,
+ * output/obs/drawn-sizes.ts). Every long-lived one holds the relays the agent sends it on its `--relays-socket`, with
+ * their tokens, renewed in band, and tells the agent how its session is doing on its `--status-socket`
+ * (gateway/streams/sockets.ts): no relay URL or token is ever on its command line.
  */
 export const moqBinary = defineBinary({ name: 'moq', checks: [reportsVersion()] });
 export type MoqManifest = z.output<typeof moqBinary.schema>;
@@ -77,11 +80,39 @@ export interface PublishedSizes {
 /** The CLI's global flag restricting the wire versions it offers to the one every hop speaks. */
 export const MOQ_WIRE_ARGS: readonly string[] = ['--connect-version', MOQ_WIRE];
 
+/** Where a long-lived moq CLI finds the sockets the agent hosts for it (gateway/streams/sockets.ts). */
+export interface MoqCliSockets {
+  /** The relays to hold, with their tokens (`--relays-socket`). */
+  relays: string;
+  /** Where to say how its session is doing (`--status-socket`). */
+  status: string;
+  /** The size an OBS input is drawn at, for `export rtmp` (`--rendition-selection-socket`). */
+  renditionSelection?: string;
+}
+
+/** A long-lived moq CLI's sockets, and their secret, as the environment the agent runs it with names them. */
+export interface MoqSocketsEnv {
+  MOQ_SOCKET_SECRET: string;
+  MOQ_RELAYS_SOCKET: string;
+  MOQ_STATUS_SOCKET: string;
+  MOQ_RENDITION_SELECTION_SOCKET?: string;
+}
+
+/**
+ * The sockets as a CLI the agent runs itself takes them, in its environment, with the host's secret: its flags' own
+ * variables (`MOQ_RELAYS_SOCKET` and the like).
+ */
+export function moqSocketsEnv(sockets: MoqCliSockets, secret: Pick<MoqSocketsEnv, 'MOQ_SOCKET_SECRET'>): MoqSocketsEnv {
+  const env = { ...secret, MOQ_RELAYS_SOCKET: sockets.relays, MOQ_STATUS_SOCKET: sockets.status };
+  const selection = sockets.renditionSelection;
+  return selection === undefined ? env : { ...env, MOQ_RENDITION_SELECTION_SOCKET: selection };
+}
+
 /**
  * The moq CLI's arguments for pulling `source` over RTMP from a MediaMTX on the same machine, with `sizes` beside it if
- * any, and publishing them as `broadcast` at the relay it is given as `--connect` before them, or as `MOQ_CONNECT` in
- * its environment. Given sizes, the broadcast's pictures are named `video/<shorter side>p` and its sound `audio/source`,
- * as Go live's are.
+ * any, and publishing them as `broadcast` at the relays its relays socket names, given as `--relays-socket` before
+ * them, or as `MOQ_RELAYS_SOCKET` in its environment. Given sizes, the broadcast's pictures are named
+ * `video/<shorter side>p` and its sound `audio/source`, as Go live's are.
  */
 export function moqPublishArgs(broadcast: string, source: string, sizes?: PublishedSizes): string[] {
   const camera = (sizes?.camera ?? []).flatMap(size => [
@@ -94,15 +125,18 @@ export function moqPublishArgs(broadcast: string, source: string, sizes?: Publis
 
 /**
  * The moq CLI (`moq`, installed) pulling `source` over RTMP from a MediaMTX on the same machine, with `sizes` beside it,
- * and publishing them as `broadcast` at `connect`, the relay URL carrying its token. For MediaMTX to run directly
- * (`runOnInit`).
+ * and publishing them as `broadcast` at the relays the agent sends on its relays socket, telling it how its session is
+ * doing on its status socket. For MediaMTX to run directly (`runOnInit`): the sockets' paths are the same for as long
+ * as the agent runs, so the command never changes with a renewal; their secret is in MediaMTX's environment, which
+ * the CLI inherits, never on the command line.
  */
 export function moqPublishCommand(
   moq: string,
-  connect: string,
+  sockets: MoqCliSockets,
   broadcast: string,
   source: string,
   sizes?: PublishedSizes
 ): string {
-  return mediamtxCommand(moq, '--connect', connect, ...moqPublishArgs(broadcast, source, sizes));
+  const flags = ['--relays-socket', sockets.relays, '--status-socket', sockets.status];
+  return mediamtxCommand(moq, ...flags, ...moqPublishArgs(broadcast, source, sizes));
 }

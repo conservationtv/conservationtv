@@ -327,8 +327,9 @@ The OBS agent's relay for a stream read by MoQ sends the rendition that suits th
 switches it mid-stream, so OBS's input never changes or reconnects. The agent works each stream's size out from the
 show's snapshot: the largest any of its pictures is drawn in the scene on programme, the whole picture as fitted, in
 canvas pixels (output/show/ctv-stream.ts). A stream placed but not drawn there gets the smallest rendition. The agent
-serves the sizes as Server-Sent Events from loopback (output/obs/drawn-sizes.ts), and the relay follows them with
-`moq export rtmp --control <url>`:
+sends the sizes on a local socket of each stream's own, which it hosts and admits the relay to by a secret
+(output/obs/drawn-sizes.ts, gateway/streams/sockets.ts), and the relay follows them with
+`moq export rtmp --rendition-selection-socket <path>`:
 
 - The relay sends the smallest rendition at least that large, or the largest when none is. A stream no show places
   gets the best.

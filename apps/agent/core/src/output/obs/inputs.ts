@@ -1,11 +1,12 @@
 import { join } from 'node:path';
 import type { Client } from '@conservationtv/studio-sdk';
 import { BehaviorSubject } from 'rxjs';
+import { MoqSockets } from '../../gateway/streams/sockets.ts';
 import { PathHolds } from '../../mediamtx/hold.ts';
 import { DrawnSizes, type DrawnSize } from './drawn-sizes.ts';
 import { inputOf, inputPath, type ProgramMediamtx } from './program.ts';
 import type { RelayReach } from '../../relays.ts';
-import { type Delivery, Relay, RESTART_SPACING_MS, RETRY_MS, stillGood, StudioTooOldError } from './relay.ts';
+import { type Delivery, Relay, RETRY_MS, stillGood, StudioTooOldError } from './relay.ts';
 
 // The streams OBS plays, whoever drives its scenes: the show (output/show/ctv-stream.ts), or something outside the
 // studio. OBS reads any of its organisation's streams from the program MediaMTX, at `inputs/<stream>` (program.ts),
@@ -15,8 +16,11 @@ import { type Delivery, Relay, RESTART_SPACING_MS, RETRY_MS, stillGood, StudioTo
 //                               │ holds a request to the agent's hold server open while it runs
 //                               ▼
 //   a relay per stream (relay.ts), by whatever the studio API says delivers it:
-//     MoQ          moq --broadcast <name> export rtmp --connect rtmp://…/inputs/<s>       (MOQ_CONNECT=<relay?jwt=…>)
-//                    --control http://127.0.0.1:…/<secret>/<s>   the size the show draws it at (drawn-sizes.ts)
+//     MoQ          moq --broadcast <name> export rtmp --connect rtmp://…/inputs/<s>
+//                    MOQ_RELAYS_SOCKET               the relay and its token, renewed in band (relay.ts)
+//                    MOQ_STATUS_SOCKET               how its session is doing: an expired token is renewed at once
+//                    MOQ_RENDITION_SELECTION_SOCKET  the size the show draws it at (drawn-sizes.ts)
+//                    MOQ_SOCKET_SECRET               what admits it to them (gateway/streams/sockets.ts)
 //     RTSP, RTMP   mediamtx pull.yml: its one path pulling the gateway, forwarding to rtmp://…/inputs/<s>
 //
 // The launcher's one request says which path is wanted and, by staying open, for how long: MediaMTX runs it when a
@@ -33,9 +37,10 @@ import { type Delivery, Relay, RESTART_SPACING_MS, RETRY_MS, stillGood, StudioTo
 // an input is down is the show's to decide.
 //
 // No relay changes the program MediaMTX's config: each publishes into the one input pattern. A relay ending is a gap
-// in its input, so the relays' restarts for a renewed read are kept `RESTART_SPACING_MS` apart (`book`). A stream's
-// relays share its folder, and with it their processes' pidfiles, so a stream's next relay starts only once its last
-// has stopped: one still stopping would otherwise find the new one's process by its pidfile, and stop it.
+// in its input, which a renewed MoQ read never causes: it reaches `moq` on its relays socket. A stream's relays share
+// its folder and its sockets (one of each use, by the stream), and with them their processes' pidfiles, so a stream's
+// next relay starts only once its last has stopped: one still stopping would otherwise find the new one's process by
+// its pidfile, and stop it.
 //
 // A studio API that doesn't serve `organisations.streams.connect` is older than this agent: no stream can be relayed
 // until it is updated, so every hold is refused for `RETRY_MS` after it said so (each relay that asked logs why it
@@ -79,13 +84,13 @@ interface Held {
 export class InputRelays {
   readonly status$ = new BehaviorSubject<InputsStatus>({ reading: {} });
   private readonly holds = new PathHolds((path, end) => this.hold(path, end));
-  private readonly sizes = new DrawnSizes();
+  /** The sockets the relays' `moq` processes hold their relays on, hear sizes on and report on, by the stream. */
+  private readonly sockets = new MoqSockets();
+  private readonly sizes = new DrawnSizes(this.sockets);
   /** Each path's hold, by the path. */
   private readonly held = new Map<string, Held>();
   /** The read each stream's last relay left, by the stream, for its next to start with while it is still good. */
   private readonly reads = new Map<string, Delivery>();
-  /** When each stream's relay restarts next, as booked: kept `RESTART_SPACING_MS` apart. */
-  private readonly restarts = new Map<string, number>();
   /** Each stream's relays stopping, by the stream, until they have: its next relay starts after. */
   private readonly stopping = new Map<string, Promise<void>>();
   /** Until when (epoch milliseconds) nothing is relayed, the studio API having said it is too old to ask. */
@@ -106,7 +111,6 @@ export class InputRelays {
     }
     this.organisationId = organisationId;
     this.binaries = binaries;
-    await this.sizes.listen();
     const launcher = join(this.options.directory, 'demand.mjs');
     const command = await this.holds.command(this.options.node, launcher);
     await this.options.program.setDemand(command);
@@ -131,12 +135,14 @@ export class InputRelays {
     await this.options.program.setDemand(undefined);
     await this.holds.close();
     await this.sizes.close();
+    await this.sockets.dispose();
   }
 
   dispose(): void {
     this.releaseAll();
     this.holds.dispose();
     this.sizes.dispose();
+    void this.sockets.dispose();
   }
 
   /**
@@ -150,9 +156,9 @@ export class InputRelays {
     if (streamId === undefined || binaries === undefined || organisationId === undefined) return undefined;
     if (Date.now() < this.unsupportedUntil) return undefined;
     const { studio, reach, program, directory } = this.options;
-    const book = (at: number) => this.book(streamId, at);
-    const control = this.sizes.url(streamId);
-    const options = { studio, reach, program, ...binaries, directory: join(directory, streamId), book, control };
+    const { sockets } = this;
+    const selection = this.sizes.path(streamId);
+    const options = { studio, reach, program, ...binaries, directory: join(directory, streamId), sockets, selection };
     const relay = new Relay(options, { organisationId, streamId }, path);
     const held: Held = { relay, end };
     const before = this.held.get(path);
@@ -183,7 +189,6 @@ export class InputRelays {
     this.held.delete(path);
     const read = held.relay?.latest;
     this.stopRelay(streamId, held, read);
-    this.restarts.delete(streamId);
     this.report();
   }
 
@@ -202,18 +207,6 @@ export class InputRelays {
   /** The studio API is too old to say how to read a stream: nothing is asked of it for a while. */
   private unsupported(): void {
     this.unsupportedUntil = Date.now() + RETRY_MS;
-  }
-
-  /**
-   * When the stream's relay may restart, wanted at `at`: the soonest from then at least `RESTART_SPACING_MS` from every
-   * other relay's booked restart. Restarts long past are forgotten.
-   */
-  private book(streamId: string, at: number): number {
-    this.restarts.delete(streamId);
-    for (const [other, booked] of this.restarts) if (booked < at - RESTART_SPACING_MS) this.restarts.delete(other);
-    const slot = spacedFrom([...this.restarts.values()], at, RESTART_SPACING_MS);
-    this.restarts.set(streamId, slot);
-    return slot;
   }
 
   /**
@@ -257,7 +250,6 @@ export class InputRelays {
       if (streamId !== undefined) this.stopRelay(streamId, held, held.relay?.latest);
     }
     this.held.clear();
-    this.restarts.clear();
     this.report();
   }
 
@@ -266,11 +258,4 @@ export class InputRelays {
     for (const [path, held] of this.held) if (held.relay !== undefined) reading[path] = 1;
     this.status$.next({ reading });
   }
-}
-
-/** The soonest time from `at` at least `spacing` from every one of `booked`. */
-export function spacedFrom(booked: number[], at: number, spacing: number): number {
-  let slot = at;
-  for (const other of [...booked].sort((a, b) => a - b)) if (Math.abs(other - slot) < spacing) slot = other + spacing;
-  return slot;
 }

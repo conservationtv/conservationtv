@@ -22,16 +22,24 @@ const PREFIX_TRACK = 'prefix.json';
 /** How long to wait before following a node's stats again, after its subscription failed or ended. */
 const RESUBSCRIBE_MS = 1_000;
 
+/** A source being followed: how to present its renewed token on the live session, and how to stop following it. */
+export interface Following {
+  renew(token: string | undefined): void;
+  stop(): void;
+}
+
 /**
- * Follow the stats at `url` into `counters`: every node's view of the dialed root, announced beneath its stats mount,
- * until stopped. A node's counters are kept by the relay it is on and its path, so two sources following one node write
- * the same counters; a node no longer followed, withdrawn or with its source stopped, leaves them.
+ * Follow the stats at `url`, admitted by `token`, into `counters`: every node's view of the dialed root, announced
+ * beneath its stats mount, until stopped. A renewed token is presented in band on the live session (`renew`), so the
+ * counters carry on. A node's counters are kept by the relay it is on and its path, so two sources following one node
+ * write the same counters; a node no longer followed, withdrawn or with its source stopped, leaves them.
  */
-export function followStats(url: string, counters: Counters): () => void {
+export function followStats(url: string, token: string | undefined, counters: Counters): Following {
   const effect = new Moq.Signals.Effect();
   const consumed = new Moq.Origin.Producer();
   const dialed = new URL(url);
-  const connection = new Moq.Connection({ url: dialed, consume: consumed });
+  const tokens = new Moq.Signals.Signal<readonly string[]>(token === undefined ? [] : [token]);
+  const connection = new Moq.Connection({ url: dialed, tokens, consume: consumed });
   const relay = dialed.host;
   const root = Moq.Path.from(decodeURIComponent(dialed.pathname).replace(/^\/+|\/+$/g, ''));
   effect.cleanup(() => {
@@ -55,7 +63,10 @@ export function followStats(url: string, counters: Counters): () => void {
       if (update.kind === 'present') followed.set(node, followNode(consumed, update.prefix, root, node, counters));
     }
   });
-  return () => effect.close();
+  return {
+    renew: renewed => tokens.set(renewed === undefined ? [] : [renewed]),
+    stop: () => effect.close()
+  };
 }
 
 /**

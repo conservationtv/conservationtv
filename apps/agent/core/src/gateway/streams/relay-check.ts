@@ -15,9 +15,10 @@ const logger = getLogger(['agent', 'mediamtx', 'relay-check']);
 // (`broadcast.announced`, `broadcast.withdrawn`). It is the one thing about the relay that doesn't depend on anyone
 // watching: a relay asks a publisher only for what viewers take, and the catalog alone pulls no media.
 //
-// A check is of an exposure's broadcast, whatever it is read with. A renewed token is a new connection beside the old,
-// which is closed once the new one has the broadcast, or the old one has lost it (as when its token runs out): until
-// then the relay has the exposure if either says so, so a renewal is never taken for the broadcast going.
+// A check is of an exposure's broadcast, whatever it is read with. A renewed token is presented in band on the open
+// connection (moq-lite-07 AUTH), which carries on. A new URL (another relay) is a new connection beside the old, which
+// is closed once the new one has the broadcast, or the old one has lost it: until then the relay has the exposure if
+// either says so, so a move is never taken for the broadcast going.
 
 /** The track every hang broadcast describes itself on. */
 const CATALOG_TRACK = 'catalog.json';
@@ -26,14 +27,18 @@ const CATALOG_TRACK = 'catalog.json';
 const RESUBSCRIBE_MS = 1_000;
 
 /**
- * A broadcast to check on the relay: the exposure it is of, the URL to dial, carrying a token as `?jwt=` (a publisher's
+ * A broadcast to check on the relay: the exposure it is of, the URL to dial, the token presented there (a publisher's
  * own, or a read token for one the agent watches), and the broadcast under it.
  */
 export interface CheckedBroadcast {
   exposureId: string;
   connect: string;
+  token?: string;
   broadcast: string;
 }
+
+/** The tokens a connection presents for `token`: none where the URL carries it. */
+const tokensOf = (token: string | undefined): readonly string[] => (token === undefined ? [] : [token]);
 
 /** Whether the relay has the broadcast to give: announced there, and a catalog read back since it was. */
 interface Announced {
@@ -97,14 +102,18 @@ async function readCatalogs(
 }
 
 /**
- * Checks one exposure's broadcast on the relay, on a connection of its own, reconnecting if it drops, until the
- * returned function closes it.
+ * Checks one exposure's broadcast on the relay, on a connection of its own presenting `tokens`, reconnecting if it
+ * drops, until the returned function closes it.
  */
-function checkBroadcast(publisher: CheckedBroadcast, announced: Announced): () => void {
+function checkBroadcast(
+  publisher: CheckedBroadcast,
+  tokens: Moq.Signals.Signal<readonly string[]>,
+  announced: Announced
+): () => void {
   const effect = new Moq.Signals.Effect();
   const consumed = new Moq.Origin.Producer();
   const url = new URL(publisher.connect);
-  const connection = new Moq.Connection({ url, consume: consumed });
+  const connection = new Moq.Connection({ url, tokens, consume: consumed });
   effect.cleanup(() => {
     connection.close();
     consumed.close();
@@ -118,9 +127,13 @@ function checkBroadcast(publisher: CheckedBroadcast, announced: Announced): () =
   return () => effect.close();
 }
 
-/** One connection checking a broadcast: whether the relay has it, as read there, and how to close it. */
+/**
+ * One connection checking a broadcast: whether the relay has it, as read there, the tokens it presents, and how to
+ * close it.
+ */
 interface Reading {
   announced: Announced;
+  tokens: Moq.Signals.Signal<readonly string[]>;
   close(): void;
 }
 
@@ -142,7 +155,8 @@ function checkKey({ exposureId, broadcast }: CheckedBroadcast): string {
 
 function reading(publisher: CheckedBroadcast): Reading {
   const announced: Announced = { there: false };
-  return { announced, close: checkBroadcast(publisher, announced) };
+  const tokens = new Moq.Signals.Signal(tokensOf(publisher.token));
+  return { announced, tokens, close: checkBroadcast(publisher, tokens, announced) };
 }
 
 /** Whether the relay has the broadcast, by either connection; the replaced one closed once it no longer matters. */
@@ -185,8 +199,8 @@ export class RelayCheck {
   }
 
   /**
-   * Checks each broadcast, and no other. One read at a new URL, as with a renewed token, is read there beside the old
-   * until it is clear what the new one says.
+   * Checks each broadcast, and no other. A renewed token is presented on the connection reading it; one read at a new
+   * URL is read there beside the old until it is clear what the new one says.
    */
   set(publishers: CheckedBroadcast[]): void {
     const wanted = new Map(publishers.map(publisher => [checkKey(publisher), publisher]));
@@ -202,7 +216,10 @@ export class RelayCheck {
         this.checked.set(key, { exposureId, connect, current: reading(publisher), previous: undefined });
         continue;
       }
-      if (check.connect === publisher.connect) continue;
+      if (check.connect === publisher.connect) {
+        check.current.tokens.set(tokensOf(publisher.token));
+        continue;
+      }
       check.previous?.close();
       check.previous = check.current;
       check.current = reading(publisher);

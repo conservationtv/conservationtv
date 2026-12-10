@@ -3,11 +3,12 @@ import { join } from 'node:path';
 import { AttachedProcess, type Run } from '@conservationtv/converge/process';
 import type { MediamtxApi } from '@conservationtv/mediamtx/api';
 import { getLogger } from '@logtape/logtape';
+import { moqSocketsEnv } from '../../binaries/moq.ts';
 import { PathHolds } from '../../mediamtx/hold.ts';
-import { publisherRun } from './builders/publishers.ts';
+import { publisherRun, publisherSockets } from './builders/publishers.ts';
 import type { MoqPublisher } from './config.ts';
 import type { MediamtxReach } from './reach.ts';
-import { Redactor } from './redact.ts';
+import type { MoqSockets } from './sockets.ts';
 
 const logger = getLogger(['agent', 'mediamtx', 'pushed']);
 
@@ -16,43 +17,44 @@ const logger = getLogger(['agent', 'mediamtx', 'pushed']);
 // own (builders/publishers.ts), because that path is nobody else's: a renewed token changes it, MediaMTX closes and
 // makes it again, and only the CLI restarts. A pushed path is the encoder's: MediaMTX updates a path in place only for
 // a few of its settings, and closes and makes it again, cutting off its publisher and every reader, for any other,
-// such as a command naming a new token. So nothing about a pushed path's publisher is in that path's config but a hook
+// such as a command for a publisher coming or going. So nothing about a pushed path's publisher is in that path's
+// config but a hook
 // (`runOnAvailable`) whose text never changes, the hold launcher (mediamtx/hold.ts), telling the agent the path is
 // published for as long as it is:
 //
 //   encoder publishes <id>/live  ─▶  MediaMTX runs the hold launcher, which holds a request to the agent open
 //                                      ▼
 //   the agent runs  moq import --broadcast <name> rtmp --connect rtmp://…/_publish/<exposure>/<id>/live [--size …]
-//                   (MOQ_CONNECT=<relay?jwt=…>), reading the path of its own that pulls <id>/live (builders/publishers.ts)
+//                   (MOQ_RELAYS_SOCKET, MOQ_STATUS_SOCKET, MOQ_SOCKET_SECRET: the exposure's sockets, sockets.ts),
+//                   reading the path of its own that pulls <id>/live (builders/publishers.ts)
 //
-// and stops it once the request closes, as MediaMTX stops the launcher when the encoder goes. A renewed token, or a
-// publisher otherwise changed, restarts the CLI alone. The token is given in its environment, never on its command
-// line. Every pushed path runs the hook, with a publisher or without, and its command is the same for as long as the
-// hold server listens, which is for as long as MediaMTX runs: so a pushed path's config changes only with the path
-// itself, never with its publisher, its token, or the publisher coming or going.
+// and stops it once the request closes, as MediaMTX stops the launcher when the encoder goes. A renewed token reaches
+// it on its relays socket, in band, and restarts nothing; a publisher otherwise changed restarts the CLI alone. Every
+// pushed path runs the hook, with a publisher or without, and its command is the same for as long as the hold server
+// listens, which is for as long as MediaMTX runs: so a pushed path's config changes only with the path itself, never
+// with its publisher, its token, or the publisher coming or going.
 //
 // A replaced stream key changes no config either: keys are checked by the agent's answers (auth.ts), which refuse the
 // old key from the next configuration on, while an encoder already publishing with it carries on until it reconnects.
 
 /**
- * The processes' run, as its publisher and the moq CLI say (builders/publishers.ts): a changed one, as a renewed token
- * is, is a new process.
+ * The processes' run, as its publisher and the moq CLI say (builders/publishers.ts), with the exposure's sockets: a
+ * changed one is a new process, which a renewed token never makes, as it is not in the run.
  */
 function runOf(publisher: MoqPublisher, publishing: Omit<PushedPublishing, 'publishers'>, reach: MediamtxReach): Run {
   const { binary, args } = publisherRun(publisher, publishing, reach);
-  const env = { NO_COLOR: '1', MOQ_CONNECT: publisher.connect };
+  const sockets = publisherSockets(publishing.sockets, publisher.exposureId);
+  const env = { NO_COLOR: '1', ...moqSocketsEnv(sockets, publishing.sockets.env) };
   const key = createHash('sha256')
-    .update(JSON.stringify([binary, args, publisher.connect]))
+    .update(JSON.stringify([binary, args, sockets]))
     .digest('hex');
-  // Whatever the publisher says of the relay URL, its log says nothing of the token in it.
-  const redactor = new Redactor();
-  redactor.set([publisher.connect]);
-  return { key, binary, args, env, redact: redactor.redact };
+  return { key, binary, args, env };
 }
 
-/** What the publishers are run with: the moq CLI. */
+/** What the publishers are run with: the moq CLI, and the sockets the agent hosts for them. */
 export interface PushedPublishing {
   moq: string;
+  sockets: MoqSockets;
   publishers: MoqPublisher[];
 }
 
@@ -90,7 +92,7 @@ export class PushedPublishers {
 
   /** Run these publishers while their paths are published, and no other. */
   set(publishing: PushedPublishing | undefined): void {
-    this.publishing = publishing && { moq: publishing.moq };
+    this.publishing = publishing && { moq: publishing.moq, sockets: publishing.sockets };
     this.wanted = new Map((publishing?.publishers ?? []).map(publisher => [publisher.path, publisher]));
     this.sync();
   }

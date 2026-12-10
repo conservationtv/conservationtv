@@ -1,5 +1,6 @@
 import type { Client } from '@conservationtv/studio-sdk';
 import { createStore } from '@conservationtv/store';
+import { useRelayReach } from './relays.ts';
 import type { Sizes } from './gateway/streams/sizes.ts';
 
 /** The studio API, signed as the agent's device. The agent supplies it on start; runtimes read it with `useStudio()`. */
@@ -125,10 +126,11 @@ export interface DeviceConfiguration extends Reach {
 export type DeliveringConfiguration = Exclude<Awaited<ReturnType<Client['deviceConfiguration']['get']['v4']>>, Error>;
 
 /**
- * How long before a credential the studio API hands out expires it is asked for again: longer than the configuration's
- * interval (system/configuration.ts), so one ask always catches it.
+ * How long before a credential the studio API hands out expires it is asked for again: several of the configuration's
+ * intervals (system/configuration.ts), so one ask always catches it, with room for a failed ask to be tried again. A
+ * MoQ credential is presented in band on the session it renews, so this need not cover a reconnect.
  */
-const RENEW_BEFORE_MS = 10 * 60_000;
+const RENEW_BEFORE_MS = 3 * 60_000;
 
 /** A credential the studio API hands out: valid until `expiresAt` when it says, for good when it doesn't. */
 export interface Expiring {
@@ -142,8 +144,9 @@ export function expiryOf(credential: Expiring): number {
 }
 
 /**
- * The credential kept in `leases` under `id`, or a new one from `ask`, kept from then on, when none is or it expires
- * within `RENEW_BEFORE_MS`. Throws the error `ask` returns, keeping what was kept.
+ * The credential kept in `leases` under `id`, or a new one from `ask`, kept from then on, when none is, it expires
+ * within `RENEW_BEFORE_MS`, or a relay refused it as expired (`RelayReach.expired`). Throws the error `ask` returns,
+ * keeping what was kept.
  */
 export async function leased<Lease extends Expiring>(
   leases: Map<string, Lease>,
@@ -151,7 +154,8 @@ export async function leased<Lease extends Expiring>(
   ask: () => Promise<Lease | Error>
 ): Promise<Lease> {
   const kept = leases.get(id);
-  if (kept !== undefined && expiryOf(kept) - Date.now() >= RENEW_BEFORE_MS) return kept;
+  const refused = useRelayReach().takeExpired(id);
+  if (kept !== undefined && !refused && expiryOf(kept) - Date.now() >= RENEW_BEFORE_MS) return kept;
   const renewed = await ask();
   if (renewed instanceof Error) throw renewed;
   leases.set(id, renewed);
@@ -181,13 +185,24 @@ export interface MoqDial {
   tokenIn?: 'path';
 }
 
+/** Where to dial a MoQ relay, and the token presented apart from the URL: at connect, then in band on renewal. */
+export interface RelayDialing {
+  /** The relay URL at the connection's path. */
+  connect: string;
+  /** Absent where the URL carries it (`tokenIn: 'path'`), or nothing admits it. */
+  token?: string;
+}
+
 /**
- * The URL to dial `relay` at for a MoQ connection, carrying its token as the relay reads it: as `?jwt=`, or, for a
- * relay that says so (`tokenIn`), as the last segment of the path, after the connection's own.
+ * Where to dial `relay` for a MoQ connection, and its token apart from the URL, which a renewal on the same relay then
+ * leaves the same. A relay that reads its token as the last segment of the path (`tokenIn`, the Cloudflare gateway) has
+ * it there, after the connection's own path, and a renewal there is a new URL.
  */
-export function relayUrl(relay: string, connection: MoqDial): string {
+export function relayDial(relay: string, connection: MoqDial): RelayDialing {
   const url = new URL(connection.path, relay);
-  if (connection.tokenIn !== 'path') return withToken(url, connection.token);
+  if (connection.tokenIn !== 'path') {
+    return connection.token === undefined ? { connect: url.href } : { connect: url.href, token: connection.token };
+  }
   if (connection.token !== undefined) url.pathname = `${url.pathname.replace(/\/+$/u, '')}/${connection.token}`;
-  return url.href;
+  return { connect: url.href };
 }

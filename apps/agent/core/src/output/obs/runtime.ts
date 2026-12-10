@@ -195,7 +195,12 @@ export class ObsRuntime {
       probe: signal => listening(options.websocketPort, signal),
       readyTimeoutMs: READY_TIMEOUT_MS
     });
-    this.program = new ProgramMediamtx(join(options.directory, 'program'), options.programPorts, options.node.env);
+    this.program = new ProgramMediamtx(
+      join(options.directory, 'program'),
+      options.programPorts,
+      options.reach,
+      options.node.env
+    );
     this.inputs = new InputRelays({
       studio: options.studio,
       reach: options.reach,
