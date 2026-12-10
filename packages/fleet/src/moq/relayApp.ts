@@ -137,9 +137,10 @@ export function moqRelayApp(args: MoqRelayAppArgs): ComposeApp {
 }
 
 /**
- * How many leading path segments the relay's stats buckets are keyed by: a consumer's namespace and the organisation
- * beneath it (`staging/<organisation>`). Each node publishes one stats broadcast, `.stats/node/<node>`, whose bucket
- * tracks (listed to moq-lite-07 readers) carry each organisation's per-path traffic apart.
+ * How many leading path segments the relay's stats are bucketed by: a consumer's namespace and the organisation beneath
+ * it (`staging/<organisation>`). Each node publishes one stats broadcast, `.stats/node/<node>`, which lists one
+ * `<bucket>/bucket.<epoch>.json` track per bucket to moq-lite-07 readers: each organisation's per-path traffic apart.
+ * (Billing reads the same broadcast's `totals.json`, by tier, and each root reads its own view of it: `[stats] roots`.)
  */
 const statsDepth = 2;
 
@@ -149,7 +150,8 @@ const statsDepth = 2;
  * the relays to dial, each with a token for the link. Adding a relay changes the lists, never another relay's files.
  * The relay listens and dials with only the platform's wire version, so a peer or client of another generation is
  * refused loudly rather than negotiated down. Each dial binds its own ephemeral port (`[connect] bind`), which a
- * relay handing off to its replacement needs.
+ * relay handing off to its replacement needs. Its stats count each session under the tier and label its grant names
+ * (gatekeeper's callout), and each root reads its own view of them beneath it, at `<root>/.stats` (`roots`).
  */
 export function renderMoqRelayToml(nodeId: string, hostname: string): string {
   const listen = JSON.stringify(`[::]:${publicPort}`);
@@ -180,6 +182,7 @@ tier = ${JSON.stringify(clusterTier)}
 [stats]
 enabled = true
 node = ${JSON.stringify(nodeId)}
+roots = true
 depth = ${statsDepth}
 
 [internal]

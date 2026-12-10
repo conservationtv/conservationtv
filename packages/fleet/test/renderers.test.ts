@@ -52,6 +52,11 @@ describe('MoQ relay app', () => {
     expect(config.internal).toEqual({ listen: '127.0.0.1:9101' });
   });
 
+  it("publishes the node's stats, bucketed by organisation, with each root's own view mounted beneath it", () => {
+    const config = parse(renderMoqRelayToml('na-east', 'na-east.nodes.moq.example.test'));
+    expect(config.stats).toEqual({ enabled: true, node: 'na-east', roots: true, depth: 2 });
+  });
+
   it('renders the same configuration for every relay but its own names', () => {
     const anonymised = (nodeId: string, hostname: string) =>
       renderMoqRelayToml(nodeId, hostname).replaceAll(nodeId, '<node>').replaceAll(hostname, '<host>');

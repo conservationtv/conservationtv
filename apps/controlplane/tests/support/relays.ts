@@ -49,6 +49,9 @@ export async function startMoqRelay(gatekeeper: GatekeeperServer, relayToken = M
       MOQ_WEB_HTTP_LISTEN: `[::]:${MOQ_WEB_PORT}`,
       MOQ_STATS_ENABLED: 'true',
       MOQ_STATS_NODE: 'relay-1',
+      // As fleet renders them: each root's own view of the node's stats (`[stats] roots`), bucketed by organisation.
+      MOQ_STATS_ROOTS: 'true',
+      MOQ_STATS_DEPTH: '2',
       MOQ_AUTH_URL: moqLoopbackAuthUrl(relayToken)
     })
     .withExtraHosts([DOCKER_HOST_ENTRY])

@@ -46,6 +46,9 @@ services:
       MOQ_WEB_HTTP_LISTEN: '[::]:4443'
       MOQ_STATS_ENABLED: 'true'
       MOQ_STATS_NODE: local
+      # Each root reads its own stats beneath it (a stats capability's token), and gatekeeper each delivery's.
+      MOQ_STATS_ROOTS: 'true'
+      MOQ_STATS_DEPTH: '2'
       # moq-relay accepts plain HTTP auth and peer-list URLs only on loopback, so the sidecar below forwards these to
       # the host. The one local relay is the only one in gatekeeper's MOQ_RELAYS, so its peer list is empty.
       MOQ_AUTH_URL: http://moq-relay:local-moq-relay-token@127.0.0.1:4440/relays/moq/admission
