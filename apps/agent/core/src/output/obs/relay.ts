@@ -6,7 +6,7 @@ import { AttachedProcess, type ProcessStatus, type Run } from '@conservationtv/c
 import { type Client, HttpError, OperationVersionUnavailableError } from '@conservationtv/studio-sdk';
 import { getLogger } from '@logtape/logtape';
 import { createStore, type EnqueueObject, type ExtractEvents, type Store } from '@xstate/store';
-import { moqExportArgs, moqSocketsEnv } from '../../binaries/moq.ts';
+import { MOQ_EXPORT_UNCLOCKED, type MoqExportPacing, moqExportArgs, moqSocketsEnv } from '../../binaries/moq.ts';
 import { type PeerReach, readerPeers, relayAt } from '../../gateway/streams/peers.ts';
 import {
   type MoqSockets,
@@ -98,6 +98,19 @@ export const RETRY_MS = 60_000;
 const READY_TIMEOUT_MS = 30_000;
 /** How long MediaMTX may take to let go of a stopped process's push. */
 const VACATE_MS = 2_000;
+
+/**
+ * How every MoQ input of the programme is paced into its path: the same distance behind its capture (`--delay-from
+ * capture`, on the clock its broadcast advertises), so pictures and sound from different cameras line up in OBS
+ * whatever their paths' latencies. This is the programme's glass-to-OBS latency, and must exceed the slowest input's
+ * real latency: a frame whose capture is further behind than this is dropped as late. Every input takes the same,
+ * since one counted from capture and another from arrival with a different delay would be the difference apart. A
+ * broadcast that advertises no clock is counted from its arrival instead, by `moq` itself, which warns (and the relay
+ * says, once, that the input is not aligned): it then runs behind the aligned ones by its own latency, as every input
+ * did before. A pulled input (RTSP, RTMP, SRT) is not paced at all.
+ */
+export const PROGRAMME_DELAY = '800ms';
+export const PROGRAMME_PACING: MoqExportPacing = { delay: PROGRAMME_DELAY, delayFrom: 'capture' };
 
 /** The protocols a MediaMTX of the relay's own pulls, in the order every agent's is (`@conservationtv/protocols`). */
 const PULLED_PROTOCOLS = AGENT_PULLS;
@@ -683,6 +696,24 @@ export class Relay {
     await process.ensure(this.processRun(seq, delivery), this.stopping.signal);
   }
 
+  /**
+   * `redact`, saying once per run when `moq` counts the input from its arrival after all, as its broadcast advertises
+   * no capture clock: the input is then not aligned with the others in the programme.
+   */
+  private unalignedNoted(redact: (line: string) => string): (line: string) => string {
+    let noted = false;
+    return line => {
+      if (!noted && line.includes(MOQ_EXPORT_UNCLOCKED)) {
+        noted = true;
+        const { streamId } = this.stream;
+        logger.warn('Not aligned: stream {streamId} has no capture clock, so it is paced from its arrival', {
+          streamId
+        });
+      }
+      return redact(line);
+    };
+  }
+
   /** Until nothing publishes into the path, for at most `VACATE_MS`. */
   private async vacated(): Promise<void> {
     const { program } = this.options;
@@ -708,7 +739,7 @@ export class Relay {
       return { key, binary: this.options.mediamtx, args: [this.config], env, redact };
     }
     redactor.set([delivery.url], delivery.token === undefined ? [] : [delivery.token]);
-    const { redact } = redactor;
+    const redact = this.unalignedNoted(redactor.redact);
     const target = this.options.program.pathUrl(this.path);
     const { sockets, selection } = this.options;
     const { streamId } = this.stream;
@@ -718,7 +749,7 @@ export class Relay {
       status: sockets.pathOf('status', streamId),
       renditionSelection: selection
     };
-    const args = moqExportArgs(delivery.broadcast, target);
+    const args = moqExportArgs(delivery.broadcast, target, PROGRAMME_PACING);
     const env = { NO_COLOR: '1', ...moqSocketsEnv(paths, sockets.env) };
     return { key, binary: this.options.moq, args, env, redact };
   }

@@ -145,26 +145,29 @@ export function moqPublishCommand(
 }
 
 /**
- * How long an OBS input's `export rtmp` holds each frame back before pushing it into the program MediaMTX: what it
- * smooths a relay's jitter with, and so what it adds to the input's latency. MediaMTX is on the same machine, so this
- * buffers only the network from the relay.
+ * How an OBS input's `export rtmp` paces what it pushes into the program MediaMTX: each frame held back `delay` and
+ * released then, counted from its arrival (`arrival`, the CLI's default) or from its capture on the broadcast's own
+ * clock (`capture`, conservationtv/moq's `--delay-from capture`). Counted from capture, inputs with one delay go out in
+ * step, whatever their paths' latencies: a broadcast that advertises no clock (`sync.clock`) is counted from arrival
+ * instead, and the CLI warns that it is (`MOQ_EXPORT_UNCLOCKED`).
  */
-export const MOQ_EXPORT_DELAY = '300ms';
+export interface MoqExportPacing {
+  /** A duration as the CLI takes it: `800ms`. Never zero when counted from capture, which the CLI refuses. */
+  delay: string;
+  delayFrom?: 'arrival' | 'capture';
+}
+
+/** What `export rtmp --delay-from capture` says, as a warning, of a broadcast it counts from arrival after all. */
+export const MOQ_EXPORT_UNCLOCKED = 'the broadcast advertises no clock';
 
 /**
  * The moq CLI's arguments for reading `broadcast` at the relays its relays socket names (`MOQ_RELAYS_SOCKET` in its
- * environment) and pushing it over RTMP to `target`, a MediaMTX path as `rtmp://host:port/<app>/<key>`.
+ * environment) and pushing it over RTMP to `target`, a MediaMTX path as `rtmp://host:port/<app>/<key>`, paced as
+ * `pacing` says.
  */
-export function moqExportArgs(broadcast: string, target: string): string[] {
-  return [
-    ...MOQ_LONG_LIVED_ARGS,
-    '--broadcast',
-    broadcast,
-    'export',
-    'rtmp',
-    '--connect',
-    target,
-    '--delay',
-    MOQ_EXPORT_DELAY
-  ];
+export function moqExportArgs(broadcast: string, target: string, pacing: MoqExportPacing): string[] {
+  const args = [...MOQ_LONG_LIVED_ARGS, '--broadcast', broadcast, 'export', 'rtmp', '--connect', target];
+  args.push('--delay', pacing.delay);
+  if (pacing.delayFrom === 'capture') args.push('--delay-from', 'capture');
+  return args;
 }

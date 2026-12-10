@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { moqExportArgs, moqPublishArgs, moqSocketsEnv } from '../src/binaries/moq.ts';
+import { PROGRAMME_PACING } from '../src/output/obs/relay.ts';
 
 // The moq CLI's arguments, as conservationtv/moq 0.22.2-ctv.1 parses them: global flags before the verb, RTSP into
 // MoQ for every publisher, and RTMP out of it for OBS's inputs.
@@ -33,8 +34,9 @@ describe("a publisher's moq CLI", () => {
 });
 
 describe("an OBS input's moq CLI", () => {
-  it('pushes into its MediaMTX path as /<app>/<key>, holding frames back 300 ms, with no --max-age', () => {
-    const args = moqExportArgs('live.hang', 'rtmp://127.0.0.1:19350/inputs/0198c9f2-1d1e-7c3a-9f00-1234567890ab');
+  it('pushes into its MediaMTX path as /<app>/<key>, holding frames back from their arrival, with no --max-age', () => {
+    const target = 'rtmp://127.0.0.1:19350/inputs/0198c9f2-1d1e-7c3a-9f00-1234567890ab';
+    const args = moqExportArgs('live.hang', target, { delay: '300ms' });
     expect(args).toEqual([
       '--connect-version',
       'moq-lite-07',
@@ -50,6 +52,23 @@ describe("an OBS input's moq CLI", () => {
       '300ms'
     ]);
     expect(args).not.toContain('--max-age');
+    expect(moqExportArgs('live.hang', target, { delay: '300ms', delayFrom: 'arrival' })).toEqual(args);
+  });
+
+  it("counts the programme's delay from each frame's capture, as every OBS input does", () => {
+    const target = 'rtmp://127.0.0.1:19350/inputs/0198c9f2-1d1e-7c3a-9f00-1234567890ab';
+    expect(moqExportArgs('live.hang', target, PROGRAMME_PACING).slice(4)).toEqual([
+      '--broadcast',
+      'live.hang',
+      'export',
+      'rtmp',
+      '--connect',
+      target,
+      '--delay',
+      '800ms',
+      '--delay-from',
+      'capture'
+    ]);
   });
 
   it('is told its sockets in its environment, the rendition selection socket among them', () => {
