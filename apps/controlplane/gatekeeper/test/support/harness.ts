@@ -38,7 +38,7 @@ export function connectTestDatabase(connectionString: string): TestDatabase {
     database,
     reset: async () => {
       await database.execute(
-        sql`truncate moq_session_credentials, moq_sessions, relay_traffic, relay_machines, relay_nodes, iroh_active_relay, usage, quotas, iroh_leases, grants, consumers cascade`
+        sql`truncate moq_session_credentials, moq_sessions, relay_links, relay_traffic, relay_machines, relay_nodes, iroh_active_relay, usage, quotas, iroh_leases, grants, consumers cascade`
       );
       const now = new Date();
       await database.insert(consumers).values(

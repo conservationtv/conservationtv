@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   bigint,
+  boolean,
   date,
   doublePrecision,
   index,
@@ -185,6 +186,11 @@ export const relayNodes = pgTable('relay_nodes', {
   firstSeenAt: instant('first_seen_at').notNull(),
   lastSeenAt: instant('last_seen_at').notNull(),
   silentSince: instant('silent_since'),
+  /**
+   * Since when an administrator has been emptying the relay (`admin.relays.drain`): placement passes over it, and every
+   * link to or from it is quoted at a high cost, so routes through it lose to any other.
+   */
+  drainingSince: instant('draining_since'),
   /** Since when the scheduled run has not been able to read the node's stats: it is taken to be down until it can. */
   unreadSince: instant('unread_since'),
   /** What the node carried, received and sent together, when its traffic was last sampled; absent until two samples. */
@@ -196,6 +202,29 @@ export const relayNodes = pgTable('relay_nodes', {
   measuredBytes: bigint('measured_bytes', { mode: 'number' }),
   measuredAt: instant('measured_at')
 });
+
+/**
+ * A link between two MoQ relays, as gatekeeper issues and observes it: `dialer` dials `peer` (the relay after it in
+ * name order) with the token gatekeeper's peer list gave it, kept so the list hands out the same token until it is
+ * due to be renewed (src/relays/peers.ts). The rest is what the dialer's `/nodes` said of the link when last read
+ * (src/relays/links.ts); absent until it is read.
+ */
+export const relayLinks = pgTable(
+  'relay_links',
+  {
+    dialer: text('dialer').notNull(),
+    peer: text('peer').notNull(),
+    token: text('token').notNull(),
+    tokenExpiresAt: instant('token_expires_at').notNull(),
+    /** Whether the dialer holds a connection to the peer. */
+    connected: boolean('connected'),
+    /** When a session of the link last connected, as near as the dialer's count of seconds tells. */
+    lastConnectedAt: instant('last_connected_at'),
+    /** When the dialer's `/nodes` was last read with the link in it. */
+    observedAt: instant('observed_at')
+  },
+  table => [primaryKey({ columns: [table.dialer, table.peer] })]
+);
 
 /**
  * What each relay machine was last read to be doing, by its node name: the machine itself, from its Netdata, and the
