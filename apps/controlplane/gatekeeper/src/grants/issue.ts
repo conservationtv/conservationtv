@@ -183,6 +183,8 @@ export async function issueCredentials(grant: Grant, options: IssueOptions): Pro
     // The audit record first, as the lease references it; each requested capability then adds its own credential.
     await tx.insert(grants).values({
       id: issuance.grantId,
+      // A first grant: renewals that continue a chain come with in-band renewal.
+      lineage: issuance.grantId,
       namespace: consumer.namespace,
       subject: grant.subject,
       irohEndpointId: iroh?.endpoint_id,

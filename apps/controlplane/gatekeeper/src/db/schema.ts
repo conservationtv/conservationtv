@@ -40,6 +40,11 @@ export const grants = pgTable(
   'grants',
   {
     id: text('id').primaryKey(),
+    /**
+     * The first grant of the renewal chain this one continues; its own ID for a first grant. A chain is revoked as one,
+     * so a session that renewed its credential in band does not outlive revoking the grant it connected with.
+     */
+    lineage: text('lineage').notNull(),
     /** The consumer that exchanged it. `subject` is that consumer's own label, unique only within its namespace. */
     namespace: text('namespace').notNull(),
     subject: text('subject').notNull(),
@@ -67,6 +72,7 @@ export const grants = pgTable(
     index().on(table.namespace, table.subject),
     index().on(table.namespace, table.organisation),
     index().on(table.issuedAt),
+    index().on(table.lineage),
     index('grants_moq_reservations_idx')
       .on(table.moqNode, table.moqReservedUntil)
       .where(sql`${table.moqReservedUntil} is not null`)
@@ -132,6 +138,30 @@ export const moqSessions = pgTable(
     index().on(table.grantId),
     index().on(table.endedAt)
   ]
+);
+
+/**
+ * A credential attached to a live session in band (moq-lite-07 AUTH): its own grant, revalidated and ended apart from
+ * the session's. The session's first credential is the session row itself; these are the ones added after it. A session
+ * outlives its first grant on them, so its `lastSeenAt` is kept fresh by their revalidations too.
+ */
+export const moqSessionCredentials = pgTable(
+  'moq_session_credentials',
+  {
+    node: text('node').notNull(),
+    sessionId: text('session_id').notNull(),
+    /** The relay's ID for the attachment (`auth`), which its revalidations and end carry. */
+    auth: text('auth').notNull(),
+    grantId: text('grant_id')
+      .notNull()
+      .references(() => grants.id),
+    attachedAt: instant('attached_at').notNull(),
+    lastSeenAt: instant('last_seen_at').notNull(),
+    endedAt: instant('ended_at'),
+    /** The relay's reason, or the session's own when the session ended with the credential still attached. */
+    endReason: text('end_reason')
+  },
+  table => [primaryKey({ columns: [table.node, table.sessionId, table.auth] }), index().on(table.grantId)]
 );
 
 /**

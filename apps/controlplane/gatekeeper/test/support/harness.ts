@@ -38,7 +38,7 @@ export function connectTestDatabase(connectionString: string): TestDatabase {
     database,
     reset: async () => {
       await database.execute(
-        sql`truncate moq_sessions, relay_traffic, relay_machines, relay_nodes, iroh_active_relay, usage, quotas, iroh_leases, grants, consumers cascade`
+        sql`truncate moq_session_credentials, moq_sessions, relay_traffic, relay_machines, relay_nodes, iroh_active_relay, usage, quotas, iroh_leases, grants, consumers cascade`
       );
       const now = new Date();
       await database.insert(consumers).values(
@@ -110,6 +110,8 @@ export interface TestWorker {
   exchange(grant: Json, token?: string | undefined): Promise<Response>;
   /** Exchange `grant` as the consumer at a given version of `grants.exchange`. */
   exchangeAt(version: number, grant: Json): Promise<Response>;
+  /** Run the scheduled handler once, as its cron trigger would. */
+  scheduled(): Promise<void>;
   /** Restart with current bindings, or replace overrides ({} restores test defaults). */
   restart(bindings?: WorkerOptions['bindings']): Promise<void>;
   close(): Promise<void>;
@@ -146,6 +148,8 @@ export async function startWorker(options: WorkerOptions): Promise<TestWorker> {
     const runtime = new Miniflare({
       cf: false,
       telemetry: { enabled: false },
+      // Serves /cdn-cgi/local/scheduled, which runs the scheduled handler as its cron trigger would.
+      unsafeTriggerHandlers: true,
       workers: [WorkerOptionsSchema.parse({ config: { ...built, env } })]
     });
     try {
@@ -179,6 +183,10 @@ export async function startWorker(options: WorkerOptions): Promise<TestWorker> {
         },
         body: JSON.stringify(grant)
       }),
+    async scheduled() {
+      const response = await request('/cdn-cgi/local/scheduled');
+      if (!response.ok) throw new Error(`The scheduled run answered ${response.status}: ${await response.text()}`);
+    },
     async restart(overrides = bindings) {
       await runtime.dispose();
       bindings = overrides;

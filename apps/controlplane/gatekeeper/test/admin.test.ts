@@ -1,7 +1,9 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { eq } from 'drizzle-orm';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { afterAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { grants } from '../src/db/schema.ts';
 import { connectTestDatabase, CONSUMER_TOKEN, startWorker } from './support/harness.ts';
 import { exchanged, moqGrant, relay, sessionId } from './support/relay.ts';
 
@@ -201,6 +203,21 @@ describe('grants', () => {
       expect.objectContaining({ id: grantId, revoked_by: 'developer@localhost' })
     ]);
     expect((await admin('/grants')).body).toHaveProperty('grants', []);
+  });
+
+  it('revokes the whole chain of renewals a grant belongs to', async () => {
+    const first = await liveSession('org-a/camera');
+    const renewal = await liveSession('org-a/camera');
+    const unrelated = await liveSession('org-a/camera');
+    // A renewal continues its first grant's chain.
+    await database.database.update(grants).set({ lineage: first.grantId }).where(eq(grants.id, renewal.grantId));
+    expect(await admin(`/grants/${renewal.grantId}/revoke`, { method: 'POST' })).toEqual({
+      status: 200,
+      body: { revoked: 2 }
+    });
+    expect(await relays.revalidate(first.session)).toBe(403);
+    expect(await relays.revalidate(renewal.session)).toBe(403);
+    expect(await relays.revalidate(unrelated.session)).toBe(200);
   });
 
   it('revokes every grant of a subject or an organisation in a namespace', async () => {

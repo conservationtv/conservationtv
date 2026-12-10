@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, gte, isNull, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { grants, irohActiveRelay, irohLeases, moqSessions, quotas, relayMachines, usage } from '../db/schema.ts';
 import { useEnvironment } from '../env/env.ts';
@@ -257,17 +257,19 @@ export interface RevocationTarget {
 }
 
 /**
- * Revoke unrevoked grants: their Iroh leases stop admitting at once, and their MoQ sessions close at their next
- * revalidation. Returns how many were revoked.
+ * Revoke unrevoked grants, each with the rest of its renewal chain (its lineage): their Iroh leases stop admitting at
+ * once, and their MoQ sessions close at their next revalidation, including those running on a credential renewed in
+ * band. Returns how many were revoked.
  */
 export async function revokeGrants(target: RevocationTarget, by: string): Promise<number> {
   const db = await useEnvironment().database();
   const now = new Date(useEnvironment().clock());
+  const revocation = { revokedAt: now, revokedBy: by, moqReservedUntil: null };
   const revoked = await db.transaction(async tx => {
     // Each part of the target given narrows what is revoked; already revoked grants are left as they were.
-    const rows = await tx
+    const targeted = await tx
       .update(grants)
-      .set({ revokedAt: now, revokedBy: by, moqReservedUntil: null })
+      .set(revocation)
       .where(
         and(
           isNull(grants.revokedAt),
@@ -277,7 +279,17 @@ export async function revokeGrants(target: RevocationTarget, by: string): Promis
           target.subject === undefined ? undefined : eq(grants.subject, target.subject)
         )
       )
-      .returning({ id: grants.id });
+      .returning({ id: grants.id, lineage: grants.lineage });
+    const lineages = [...new Set(targeted.map(row => row.lineage))];
+    const chained =
+      lineages.length === 0
+        ? []
+        : await tx
+            .update(grants)
+            .set(revocation)
+            .where(and(isNull(grants.revokedAt), inArray(grants.lineage, lineages)))
+            .returning({ id: grants.id });
+    const rows = [...targeted, ...chained];
     for (const { id } of rows) {
       await tx.update(irohLeases).set({ status: 'revoked' }).where(eq(irohLeases.grantId, id));
     }

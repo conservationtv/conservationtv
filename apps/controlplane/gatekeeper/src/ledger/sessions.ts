@@ -1,6 +1,6 @@
-import { and, eq, isNull, lt, sql } from 'drizzle-orm';
-import type { Database } from '../db/client.ts';
-import { grants, moqSessions, relayNodes, usage } from '../db/schema.ts';
+import { and, eq, exists, isNotNull, isNull, lt, sql } from 'drizzle-orm';
+import type { Database, Queryable } from '../db/client.ts';
+import { grants, moqSessionCredentials, moqSessions, relayNodes, usage } from '../db/schema.ts';
 import { useEnvironment } from '../env/env.ts';
 import type { SessionKind } from '../placement/weights.ts';
 import { periodOf, type Tenant } from '../tenants/tenant.ts';
@@ -77,6 +77,88 @@ export async function recordAdmission(
   }
 }
 
+/** The session is still running: a credential attached to it was admitted or revalidated. */
+async function touchSession(db: Queryable, session: ReportedSession, at: Date): Promise<void> {
+  await db
+    .update(moqSessions)
+    .set({ lastSeenAt: at })
+    .where(and(eq(moqSessions.node, session.node), eq(moqSessions.id, session.id), isNull(moqSessions.endedAt)));
+}
+
+/**
+ * Record a credential attached to a running session in band, on its `attach` or on a revalidation of one the ledger
+ * has not seen. It adds no weight (the session already carries its own), and its grant's reservation is released
+ * here as a connect releases its own: the session it joins is already counted.
+ */
+export async function recordAttachment(session: ReportedSession, auth: string, grantId: string): Promise<void> {
+  const environment = useEnvironment();
+  const db = await environment.database();
+  const now = new Date(environment.clock());
+  await touchNode(db, session.node, now);
+  await db
+    .insert(moqSessionCredentials)
+    .values({ node: session.node, sessionId: session.id, auth, grantId, attachedAt: now, lastSeenAt: now })
+    .onConflictDoUpdate({
+      target: [moqSessionCredentials.node, moqSessionCredentials.sessionId, moqSessionCredentials.auth],
+      set: { lastSeenAt: now }
+    });
+  await db.update(grants).set({ moqReservedUntil: null }).where(eq(grants.id, grantId));
+  await touchSession(db, session, now);
+}
+
+/**
+ * An attached credential revalidated: it, and so its session, is still running. Without a grant (a cluster peer's
+ * own credential, which the ledger does not keep), only the session is touched.
+ */
+export async function recordCredentialSeen(session: ReportedSession, auth: string, grantId?: string): Promise<void> {
+  if (grantId !== undefined) return recordAttachment(session, auth, grantId);
+  const environment = useEnvironment();
+  const db = await environment.database();
+  const now = new Date(environment.clock());
+  await touchNode(db, session.node, now);
+  await touchSession(db, session, now);
+}
+
+/** Close an attached credential the relay reported ended, once; its session goes on without it. */
+export async function recordCredentialEnd(session: ReportedSession, auth: string, reason: string): Promise<void> {
+  const environment = useEnvironment();
+  const db = await environment.database();
+  const now = new Date(environment.clock());
+  await touchNode(db, session.node, now);
+  await db
+    .update(moqSessionCredentials)
+    .set({ endedAt: now, lastSeenAt: now, endReason: reason })
+    .where(
+      and(
+        eq(moqSessionCredentials.node, session.node),
+        eq(moqSessionCredentials.sessionId, session.id),
+        eq(moqSessionCredentials.auth, auth),
+        isNull(moqSessionCredentials.endedAt)
+      )
+    );
+}
+
+/** Close the credentials still attached to sessions that have ended, with the session's own reason. */
+async function closeOrphanedCredentials(db: Queryable, at: Date): Promise<void> {
+  const ended = db
+    .select({ one: sql`1` })
+    .from(moqSessions)
+    .where(
+      and(
+        eq(moqSessions.node, moqSessionCredentials.node),
+        eq(moqSessions.id, moqSessionCredentials.sessionId),
+        isNotNull(moqSessions.endedAt)
+      )
+    );
+  await db
+    .update(moqSessionCredentials)
+    .set({
+      endedAt: at,
+      endReason: sql`(select ${moqSessions.endReason} from ${moqSessions} where ${moqSessions.node} = ${moqSessionCredentials.node} and ${moqSessions.id} = ${moqSessionCredentials.sessionId})`
+    })
+    .where(and(isNull(moqSessionCredentials.endedAt), exists(ended)));
+}
+
 /**
  * Close a session the relay reported ended, once: a repeated `end` changes nothing. What it moved and how long it was
  * admitted are added to its tenant's usage for the month it ended in.
@@ -99,6 +181,8 @@ export async function recordEnd(session: ReportedSession, ended: EndedSession): 
       })
       .where(and(eq(moqSessions.node, session.node), eq(moqSessions.id, session.id), isNull(moqSessions.endedAt)))
       .returning({ namespace: moqSessions.namespace, organisation: moqSessions.organisation });
+    // The session's end ends every credential attached to it.
+    if (closed) await closeOrphanedCredentials(tx, now);
     if (!closed?.namespace || !closed.organisation) return;
     await tx
       .insert(usage)
@@ -127,8 +211,8 @@ export async function recordEnd(session: ReportedSession, ended: EndedSession): 
 const LOST_AFTER_SILENCES = 4;
 
 /**
- * Close sessions that stopped revalidating long ago as `lost`, without usage (their relay never said what they moved),
- * and mark their relays silent if nothing else has been heard from them since. Run by the scheduled handler.
+ * Close sessions that stopped revalidating long ago as `lost`, with the credentials still attached to them and without
+ * usage (their relay never said what they moved), and mark their relays silent if nothing else has been heard from them since. Run by the scheduled handler.
  */
 export async function sweepLostSessions(): Promise<number> {
   const environment = useEnvironment();
@@ -142,6 +226,7 @@ export async function sweepLostSessions(): Promise<number> {
       .set({ endedAt: new Date(now), endReason: 'lost' })
       .where(and(isNull(moqSessions.endedAt), lt(moqSessions.lastSeenAt, cutoff)))
       .returning({ node: moqSessions.node });
+    if (lost.length > 0) await closeOrphanedCredentials(tx, new Date(now));
     const nodes = [...new Set(lost.map(session => session.node))];
     for (const node of nodes) {
       await tx

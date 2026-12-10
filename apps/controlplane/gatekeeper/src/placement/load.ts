@@ -1,4 +1,5 @@
-import { and, eq, gt, gte, isNotNull, isNull, like, lt, ne, or, sql, sum } from 'drizzle-orm';
+import { and, eq, gt, gte, isNotNull, isNull, like, lt, ne, notExists, or, sql, sum } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type { Queryable as Database } from '../db/client.ts';
 import { grants, moqSessions, relayNodes } from '../db/schema.ts';
 import { useEnvironment } from '../env/env.ts';
@@ -47,11 +48,18 @@ async function measuredLoads(db: Database, at: Moment): Promise<Map<string, Meas
  * Each relay node's load, in kbit/s. A node whose traffic was sampled lately (src/relays/traffic.ts) carries what it
  * measured, plus the weights of the sessions that connected too recently to be in that measure. Any other node carries
  * the weights of its live sessions (open and still revalidating). Either way, the credentials placed on it whose
- * sessions have not connected yet are added. `excludeGrant` leaves one grant's reservation out, for a session of that
- * grant being admitted, which replaces it.
+ * sessions have not connected yet are added, unless their chain (lineage) already has a session running: a renewal
+ * joins that session in band and adds nothing to what it carries. `excludeGrant` leaves one grant's reservation out,
+ * for a session of that grant being admitted, which replaces it.
  */
 export async function relayLoads(db: Database, at: Moment, excludeGrant?: string): Promise<Map<string, number>> {
   const measured = await measuredLoads(db, at);
+  const sessionGrants = alias(grants, 'session_grants');
+  const chainRunning = db
+    .select({ one: sql`1` })
+    .from(moqSessions)
+    .innerJoin(sessionGrants, eq(sessionGrants.id, moqSessions.grantId))
+    .where(and(eq(sessionGrants.lineage, grants.lineage), isNull(moqSessions.endedAt)));
   const sessions = await db
     .select({ node: moqSessions.node, connectedAt: moqSessions.connectedAt, weightKbps: moqSessions.weightKbps })
     .from(moqSessions)
@@ -64,7 +72,8 @@ export async function relayLoads(db: Database, at: Moment, excludeGrant?: string
         isNotNull(grants.moqNode),
         gt(grants.moqReservedUntil, at.now),
         isNull(grants.revokedAt),
-        excludeGrant === undefined ? undefined : ne(grants.id, excludeGrant)
+        excludeGrant === undefined ? undefined : ne(grants.id, excludeGrant),
+        notExists(chainRunning)
       )
     )
     .groupBy(grants.moqNode);
