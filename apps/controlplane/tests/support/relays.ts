@@ -246,6 +246,7 @@ export async function startMoqCluster(
         host: relay.getHost(),
         port: relay.getMappedPort(MOQ_INTERNAL_FORWARD_PORT)
       });
+      gatekeeper.registerPublic(node, { host: relay.getHost(), port: relay.getMappedPort(MOQ_PUBLIC_PORT), node, ca });
     }
     return { network, caPath: join(directory, 'ca.pem'), containers, stop };
   } catch (error) {

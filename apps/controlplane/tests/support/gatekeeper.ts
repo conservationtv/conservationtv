@@ -10,6 +10,8 @@ import {
 } from '@conservationtv/gatekeeper/testing';
 import { serve, type ServerType } from '@hono/node-server';
 import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import { Readable } from 'node:stream';
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import { migrate } from 'drizzle-orm/postgres/migrator';
 
@@ -46,6 +48,23 @@ export interface InternalTarget {
   port: number;
 }
 
+/** Where a relay's public HTTPS listener is reached from the test process, and the CA its certificate is issued by. */
+export interface PublicTarget {
+  host: string;
+  port: number;
+  /** The relay's node, which its certificate names. */
+  node: string;
+  ca: string;
+}
+
+/** A relay gatekeeper places on, as `MOQ_RELAYS` names it, less its URL. */
+export interface PublicRelay {
+  node: string;
+  latitude: number;
+  longitude: number;
+  capacity_kbps: number;
+}
+
 /** What the gatekeeper is started with beside its bindings. */
 export interface GatekeeperOptions {
   /**
@@ -53,6 +72,13 @@ export interface GatekeeperOptions {
    * (`registerInternal`): `MOQ_INTERNAL_URLS`, as a stack reads them through its tunnel.
    */
   internalNodes?: readonly string[];
+  /**
+   * Relays gatekeeper reads the stats of (`/fetch`) through this host's forwarder, once each is registered
+   * (`registerPublic`): `MOQ_RELAYS`, each URL this forwarder's, since the Worker trusts no test CA. Clients dial the
+   * relays by their names on the cluster's network, never by these URLs; a relay that dials peers would be given
+   * them too, so these suit a relay alone.
+   */
+  publicRelays?: readonly PublicRelay[];
 }
 
 export interface GatekeeperServer {
@@ -64,6 +90,8 @@ export interface GatekeeperServer {
   peerLists: PeerListFetch[];
   /** Where gatekeeper reaches `node`'s internal listener, now that it has started. */
   registerInternal(node: string, target: InternalTarget): void;
+  /** Where gatekeeper reaches `node`'s public HTTPS listener, now that it has started (`publicRelays`). */
+  registerPublic(node: string, target: PublicTarget): void;
   /** Run the scheduled handler once, as its cron trigger would. */
   scheduled(): Promise<void>;
   /** The SDK as the test consumer. */
@@ -85,6 +113,36 @@ function listen(fetch: (request: Request) => Promise<Response>): Promise<ServerT
 
 /** The path a relay's internal listener is forwarded beneath: `/internal/<node>/<path>`. */
 const INTERNAL_PATH = /^\/internal\/([^/]+)(\/.*)$/u;
+
+/** The path a relay's public HTTPS listener is forwarded beneath: `/public/<node>/<path>`. */
+const PUBLIC_PATH = /^\/public\/([^/]+)(\/.*)$/u;
+
+/**
+ * GET `path` (raw, its percent-encoding kept) from a relay's public HTTPS listener, trusting the cluster's CA, and stream
+ * the answer back as it arrives: a stats track's `/fetch` streams until the reader stops reading it.
+ */
+function readPublic(target: PublicTarget, path: string): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const outgoing = httpsRequest(
+      {
+        host: target.host,
+        port: target.port,
+        path,
+        ca: target.ca,
+        servername: target.node,
+        headers: { host: target.node }
+      },
+      incoming => {
+        const headers = { 'content-type': incoming.headers['content-type'] ?? 'application/octet-stream' };
+        // SAFETY: Node's web stream of an IncomingMessage is a byte stream, which a Response body takes.
+        const body = Readable.toWeb(incoming) as ReadableStream<Uint8Array>;
+        resolve(new Response(body, { status: incoming.statusCode ?? 502, headers }));
+      }
+    );
+    outgoing.on('error', reject);
+    outgoing.end();
+  });
+}
 
 /**
  * GET `path` from a relay's internal listener through its forwarder. The listener answers only requests whose `Host` is
@@ -129,16 +187,27 @@ export async function startGatekeeper(
   const callouts: RelayCallout[] = [];
   const peerLists: PeerListFetch[] = [];
   const internals = new Map<string, InternalTarget>();
+  const publics = new Map<string, PublicTarget>();
+  /** The Worker's read of a relay's internal or public listener, forwarded to it; undefined for anything else. */
+  const forwardRelayRead = (pathname: string, search: string): Promise<Response> | Response | undefined => {
+    const internal = INTERNAL_PATH.exec(pathname);
+    const publicPath = PUBLIC_PATH.exec(pathname);
+    const notFound = new Response(null, { status: 404 });
+    if (internal !== null) {
+      const target = internals.get(internal[1] ?? '');
+      return target === undefined ? notFound : readInternal(target, internal[2] ?? '/');
+    }
+    if (publicPath === null) return undefined;
+    const target = publics.get(publicPath[1] ?? '');
+    return target === undefined ? notFound : readPublic(target, `${publicPath[2] ?? '/'}${search}`);
+  };
   // The Worker starts once this listener has a port, which its internal URLs name.
   let worker: Awaited<ReturnType<typeof startWorker>> | undefined = undefined;
 
   const server = await listen(async request => {
     const { pathname, search, searchParams } = new URL(request.url);
-    const internal = INTERNAL_PATH.exec(pathname);
-    if (internal !== null) {
-      const target = internals.get(internal[1] ?? '');
-      return target === undefined ? new Response(null, { status: 404 }) : readInternal(target, internal[2] ?? '/');
-    }
+    const relayRead = forwardRelayRead(pathname, search);
+    if (relayRead !== undefined) return relayRead;
     if (worker === undefined) return new Response(null, { status: 503 });
     const body = await request.text();
     const response = await worker.request(pathname + search, {
@@ -168,9 +237,14 @@ export async function startGatekeeper(
     node,
     url: `http://127.0.0.1:${String(port)}/internal/${node}/`
   }));
+  const publicRelays = (options.publicRelays ?? []).map(relay => ({
+    ...relay,
+    url: `http://127.0.0.1:${String(port)}/public/${relay.node}/`
+  }));
+  const relayBindings = publicRelays.length > 0 ? { MOQ_RELAYS: JSON.stringify(publicRelays) } : {};
   const started = await startWorker({
     connectionString: postgres.getConnectionUri(),
-    bindings: { MOQ_INTERNAL_URLS: JSON.stringify(internalUrls), ...bindings }
+    bindings: { MOQ_INTERNAL_URLS: JSON.stringify(internalUrls), ...relayBindings, ...bindings }
   });
   worker = started;
   const client = new Client({ baseUrl: `http://127.0.0.1:${port}`, auth: bearer(CONSUMER_TOKEN) });
@@ -182,6 +256,7 @@ export async function startGatekeeper(
     callouts,
     peerLists,
     registerInternal: (node, target) => internals.set(node, target),
+    registerPublic: (node, target) => publics.set(node, target),
     scheduled: () => started.scheduled(),
     client,
     async exchange(grant) {

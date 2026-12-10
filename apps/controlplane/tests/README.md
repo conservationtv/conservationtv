@@ -1,6 +1,7 @@
 # Control plane end-to-end tests
 
-The gatekeeper against the published relay images, run with Testcontainers. Docker and OpenSSL 3 must be available.
+The gatekeeper against the published relay images, run with Testcontainers. Docker and OpenSSL 3 must be available,
+and ffmpeg (with libx264) for the stats suite's publisher.
 
 ```sh
 pnpm --filter @conservationtv/controlplane-tests test   # builds fleet, the Worker and SDK first
@@ -21,6 +22,11 @@ the generated SDK (`@conservationtv/controlplane-sdk`), and the relays call back
   placement, viewers joining their publisher's relay, spilling to the next nearest, refusal at connect over a hard
   budget, a paused relay passed over as silent and returned to, usage from QUIC end events, and a lowered quota
   closing the newest session at revalidation. `MOQ_TEST_LOGS=1` prints the relays' logs.
+- **a relay's stats** (`moq-stats.test.ts`): one relay on fleet's production TOML (`[stats] roots`), a real publisher
+  sending H.264 (ffmpeg's test pattern) to a real viewer through it, and gatekeeper's scheduled run reading the node's
+  `totals.json` (each tier's counters, the tenant's metered usage, the node's rate) and the live delivery's own view
+  (its rates and viewers) over the relay's HTTPS `/fetch`, through the host proxy (`publicRelays`, since the Worker
+  trusts no test CA); and a `stats: true` credential reading its organisation's `prefix.json` over MoQ with `moq fetch`.
 - **iroh-relay** (`iroh-relay.test.ts`): real iroh endpoints (`@number0/iroh`) homing on the relay, admitted only while
   gatekeeper holds a lease for them.
 
