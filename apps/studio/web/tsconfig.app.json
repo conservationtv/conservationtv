@@ -28,5 +28,5 @@
       "@conservationtv/ui/*": ["../../../packages/ui/src/*"]
     }
   },
-  "include": ["src", ".react-router/types/**/*"]
+  "include": ["src", ".react-router/types/**/*", "test/publishing.test.ts"]
 }

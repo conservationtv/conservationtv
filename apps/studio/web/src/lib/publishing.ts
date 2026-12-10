@@ -144,8 +144,9 @@ const STANDBY_COST = 100n;
  * another, to that one too, priced high: one publisher on two relays (moq-lite-07). Every relay routes through the
  * cheap link while it stands and resumes from the dear one, from the first frame it lacks, the moment it goes, so a
  * relay dying costs viewers well under a second rather than a redial. The standby carries nothing while the primary's
- * route wins: a relay pulls a track only while someone downstream wants it, and prefers the cheaper route. A relay
- * that reads its token from the URL's path is published to alone.
+ * route wins: a relay pulls a track only while someone downstream wants it, and prefers the cheaper route. A
+ * credential that names no other relay at first may on a renewal: the standby is dialed then. A relay that reads its
+ * token from the URL's path is published to alone.
  */
 export async function publishMoq(
   pipeline: BroadcastPipeline,
@@ -162,8 +163,9 @@ export async function publishMoq(
   const link = (url: URL, cost: bigint) =>
     new Publish.Net.Connection({ url, tokens, enabled: true, backoff, publish: origin.consume(), cost });
   const connection = link(dial.url, PRIMARY_COST);
-  const standbyUrl = standbyOf(target);
-  const standby = standbyUrl === undefined ? undefined : link(standbyUrl, STANDBY_COST);
+  // The standby link, once a credential names another relay: at the start, or on a later renewal of one that did not.
+  const standby = new Publish.Signals.Signal<Net.Connection | undefined>(undefined);
+  const watching = new Publish.Signals.Effect();
   // It reports on itself (`stats`): a track its catalog names, of what it sent and the placed link's round trip and
   // counters, read back through the relay by the agent covering it, which judges the uplink by it. A browser exposes no
   // WebTransport loss or sent bytes, so that is graded on its round trip alone.
@@ -176,20 +178,28 @@ export async function publishMoq(
     sample: connection.sample
   });
   // Each rendition's share is of the link carrying it: the placed one's while it is up, the standby's once it is not.
-  const bandwidth =
-    standby === undefined
-      ? connection.allocator
-      : new Publish.Signals.Derived([connection.allocator, standby.allocator], (placed, other) => placed ?? other);
+  const bandwidth = watching.computed(effect => {
+    const placed = effect.get(connection.allocator);
+    const other = effect.get(standby);
+    return placed ?? (other === undefined ? undefined : effect.get(other.allocator));
+  });
   const disconnect = pipeline.connect(moqSink(broadcast, { bandwidth }));
-  const watching = new Publish.Signals.Effect();
-  watching.run(effect => reportStatus(effect, connection, standby, events));
+  watching.run(effect => reportStatus(effect, connection, effect.get(standby), events));
   // A renewed credential for the same URL is presented in band on the live session (and carried by the next dial),
   // so the broadcast stays announced. A new URL (placed on another relay once the session had gone, or a relay that
   // reads its token from the URL) waits for its link to be down: dialing it at once would drop that link's route.
   // Once down (dropped, between retries, or refused for a credential that has since expired) it is dialed straight
   // away; a link a refusal stopped is restarted with the renewed credential.
   const primaryMoves = movesWhenDown(Publish.Signals, watching, connection);
-  const standbyMoves = standby && movesWhenDown(Publish.Signals, watching, standby);
+  const standBy = lazyLink({
+    open: url => {
+      const opened = link(url, STANDBY_COST);
+      standby.set(opened);
+      return opened;
+    },
+    follow: opened => movesWhenDown(Publish.Signals, watching, opened)
+  });
+  standBy(standbyOf(target));
   return {
     // Tokens are handed over at once; a new URL waits for its link to be down; the same URL, stopped by a refusal, is
     // dialed again with them.
@@ -198,17 +208,36 @@ export async function publishMoq(
       const dialed = relayDial(next);
       tokens.set(dialed.tokens);
       primaryMoves(dialed.url);
-      const nextStandby = standbyOf(next);
-      if (nextStandby !== undefined) standbyMoves?.(nextStandby);
+      standBy(standbyOf(next));
     },
     close: () => {
       watching.close();
       disconnect();
       broadcast.close();
       connection.close();
-      standby?.close();
+      standby.peek()?.close();
       origin.close();
     }
+  };
+}
+
+/** How a link is opened to a URL, and then moved to the URLs it is handed later. */
+export interface LinkOpener<Link> {
+  open: (url: URL) => Link;
+  /** What to call with each URL a renewal names after the link is open. */
+  follow: (link: Link) => (url: URL) => void;
+}
+
+/**
+ * A link opened the first time it is handed a URL, and moved after that (`follow`) to each URL it is handed: the
+ * standby, dialed whenever a credential first names another relay, at the start or on a later renewal.
+ */
+export function lazyLink<Link>(opener: LinkOpener<Link>): (url: URL | undefined) => void {
+  let moves: ((url: URL) => void) | undefined = undefined;
+  return url => {
+    if (url === undefined) return;
+    if (moves !== undefined) return moves(url);
+    moves = opener.follow(opener.open(url));
   };
 }
 
