@@ -64,6 +64,13 @@ const LABEL_FONT_SIZE = 26;
 const LABEL_OUTLINE = 2;
 const LABEL_INSET = 16;
 
+/**
+ * How far a frame moves every name down, in canvas pixels. A frame's bars are about 20 wide, centred on the slots'
+ * edges, so one covers the top 10 of the slot under it: a name clears it with room to spare. The bars are the same width
+ * in every layout, so this doesn't scale with the slot.
+ */
+const LABEL_FRAME_DROP = 16;
+
 /** A card's type size in a 2×2 slot. */
 const CARD_FONT_SIZE = 32;
 
@@ -222,7 +229,7 @@ const Grid: FC<GridProps> = ({ state, frame }) => {
     const camera = state.cameras[index];
     if (camera === undefined) return [];
     const id = `label-${String(index + 1)}`;
-    return [<Label key={id} id={id} text={camera.name} rect={rect} />];
+    return [<Label key={id} id={id} text={camera.name} rect={rect} framed={frame !== null} />];
   });
   return (
     <>
@@ -361,17 +368,26 @@ interface LabelProps {
   text: string;
   /** The slot it names. */
   rect: SlotRect;
+  /** Whether a frame is drawn over the slots, which the name sits below. */
+  framed: boolean;
 }
 
-/** A name centred across the top of its slot, white with a black outline, sized for the slot. */
-const Label: FC<LabelProps> = ({ id, text, rect }) => {
+/** A name centred across the top of its slot (below a frame's bar), white with a black outline, sized for the slot. */
+const Label: FC<LabelProps> = ({ id, text, rect, framed }) => {
   const scale = scaleOf(rect);
   const inset = LABEL_INSET * scale;
   const { left, top, width } = placement(rect);
+  const drop = framed ? LABEL_FRAME_DROP : 0;
   return (
     <Layer
       id={id}
-      style={{ position: 'absolute', top, left: left + inset, width: width - 2 * inset, height: LABEL_HEIGHT * scale }}
+      style={{
+        position: 'absolute',
+        top: top + drop,
+        left: left + inset,
+        width: width - 2 * inset,
+        height: LABEL_HEIGHT * scale
+      }}
     >
       <Text
         text={text}

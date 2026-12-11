@@ -135,6 +135,9 @@ The grid draws a frame for each layout of two to six slots: a picture over the w
 cameras show, over the cameras and their cards and under their names (packages/shows' `Broadcast`, item `frame`). A
 single camera, an empty grid and a takeover have none.
 
+- With a frame, every name moves down 16 pixels, below the bar along its slot's top (the bars are about 20 wide,
+  centred on the slots' edges, in every layout).
+
 - Each of those layouts has a default, in packages/shows (`src/assets/frames/frame-N-cams.png`, 1920×1080, drawn to
   the layouts' rectangles), served with the show's bundle like any of its assets.
 - A show can choose, per layout, no frame, or a picture of its own: `show_frame`, a row per layout that is not the
