@@ -40,6 +40,7 @@ import subjects from './routes/subjects.ts';
 import topology from './routes/topology.ts';
 import whoami from './routes/whoami.ts';
 import { SHOW_BUNDLE_PATH } from './shows/broadcast.ts';
+import { FRAME_ROUTE, frameFileHash, frameKey } from './shows/frames.ts';
 import { EMAIL_ASSETS_PATH } from './email/mailer.ts';
 import { useEnvironment } from './env/env.ts';
 
@@ -52,6 +53,25 @@ const serveStaticAsset = async (c: Context) => {
   const environment = useEnvironment();
   const asset = await environment.assets.fetch(new Request(c.req.url, { headers: c.req.raw.headers }));
   return new Response(asset.body, asset);
+};
+
+/** A UUID, as an organisation's ID in a frame's address. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+
+/**
+ * A show's own frame (src/shows/frames.ts), from the media bucket, for the targets of the show's base, which fetch
+ * assets with no session. Its address is its picture's hash, so it is cached for good; nothing else is served here.
+ */
+const serveFrame = async (c: Context) => {
+  const organisationId = c.req.param('organisationId') ?? '';
+  const hash = frameFileHash(c.req.param('file') ?? '');
+  if (!UUID.test(organisationId) || hash === undefined) return handleNotFound(c);
+  const environment = useEnvironment();
+  const stored = await environment.media.get(frameKey(organisationId, hash));
+  if (stored === null) return handleNotFound(c);
+  c.header('Content-Type', 'image/png');
+  c.header('Cache-Control', 'public, max-age=31536000, immutable');
+  return c.body(stored.body, 200);
 };
 
 /** Each operation the router selects: noted on the request's record, then run in a span of its own (src/tracing/). */
@@ -131,6 +151,8 @@ const app = new Hono({ router: operationRouter })
   .get(PUBLISHED_DOCUMENT_PATH, describeRoute({ hide: true }), serveStaticAsset)
   // The show's bundle (`pnpm bundle:show`, packages/shows): the frame page OBS and the studio open, and the fonts the
   // show is set in, which the studio web app fetches cross-origin.
+  // A show's own frames, which its base names among its assets, beside the bundle's.
+  .get(FRAME_ROUTE, describeRoute({ hide: true }), serveFrame)
   .get(`${SHOW_BUNDLE_PATH}*`, describeRoute({ hide: true }), serveStaticAsset)
   // The emails' images (`pnpm bundle:email`, packages/email), which mail clients load by absolute URL.
   .get(`${EMAIL_ASSETS_PATH}*`, describeRoute({ hide: true }), serveStaticAsset)

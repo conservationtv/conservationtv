@@ -325,6 +325,12 @@
     "organisations.shows.layers.remove": [
       1
     ],
+    "organisations.shows.frames.list": [
+      1
+    ],
+    "organisations.shows.frames.set": [
+      1
+    ],
     "organisations.outputs.list": [
       1,
       2

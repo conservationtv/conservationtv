@@ -26,6 +26,15 @@ export { WebLayer, type WebLayerParams } from './web.show.tsx';
 export { CtvStream } from './ctv-stream.ts';
 export { GRID_UNITS, LAYOUTS, MAX_SLOTS, layoutOf, type SlotRect } from './layouts.ts';
 export {
+  FRAMED_LAYOUTS,
+  MIN_FRAMED_SLOTS,
+  defaultFrame,
+  frameOf,
+  isFramedLayout,
+  type FramedLayout,
+  type ShowFrames
+} from './frames.ts';
+export {
   placedStreams,
   scenePictures,
   soundFrom,

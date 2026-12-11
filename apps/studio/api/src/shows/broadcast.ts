@@ -4,22 +4,25 @@ import type { StaticAssets } from '../env/config.ts';
 
 /**
  * One vignette show the show's object composes: the show's base, the grid, under the show's own ID, or one of its
- * layers, under the layer's; what it is, as vignette's show; and where what its targets fetch is served.
+ * layers, under the layer's; what it is, as vignette's show; where what its targets fetch is served; and the assets
+ * its targets download: the bundle's, and for the base the show's own frames too (src/shows/frames.ts).
  */
 export interface PresentedLayer {
   id: string;
   element: ReactElement;
   serve: Serve;
+  assets: AssetManifest;
 }
 
 /**
  * What a show is composed from: which show it is, its base and each layer this API composes, bottom first, and the
- * show's bundle as served (see `ShowBundle`). Not all it depends on: the compositions' code does too, which is why its
- * object composes afresh on every sync rather than comparing these (src/shows/host.tsx).
+ * build of the bundle's frame page (see `ShowBundle`). Not all it depends on: the compositions' code does too, which
+ * is why its object composes afresh on every sync rather than comparing these (src/shows/host.tsx).
  */
-export interface Presentation extends ShowBundle {
+export interface Presentation {
   showId: string;
   layers: PresentedLayer[];
+  frameBuild?: string;
 }
 
 /**

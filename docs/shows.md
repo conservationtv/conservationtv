@@ -41,6 +41,7 @@ is built, never where state lives. Nobody hands the show's object state: callers
 | A stream with no source             | Pushed: its deliveries are plumbing the API makes when someone publishes it, and keeps.                |
 | Who goes live                       | Holders of `streamPublisher`: administrators, and members one lets. It also reads and replaces keys.   |
 | What is drawn over the grid         | The grid is the show's base; layers stack over it, each a vignette stream, in an order members set.    |
+| Frames                              | Drawn inside the grid, between cameras and names: a default per layout, or none, or the show's own.    |
 
 ## Data
 
@@ -53,6 +54,7 @@ is built, never where state lives. Nobody hands the show's object state: callers
 | `stream_key`      | new: `stream_id` (primary key), `organisation_id`, `key` (encrypted), `key_sha256`, `created_at`: a pushed stream's encoder key                     |
 | `personal_stream` | new: `organisation_id`, `user_id`, `device` (`phone`, `computer`) (primary key together), `stream_id` (unique), `created_at`                        |
 | `show_layer`      | new: `id`, `organisation_id`, `show_id`, `position`, `enabled`, `name`, `composition` + `params`, or `url`, `created_at`: one over the grid         |
+| `show_frame`      | new: `id`, `organisation_id`, `show_id`, `slots` (2–6, unique per show), `hash` (nullable), `created_at`: a layout's frame, where not the default   |
 
 - `show_stream` is one stream's membership of one show. It is made the first time something needs it, and is gone with
   its show or its stream. Its audio columns outlive the stream's time on screen.
@@ -126,6 +128,31 @@ studio draws its layout picker from the same table.
 | 4     | `[0,0,3,3]` `[3,0,3,3]` `[0,3,3,3]` `[3,3,3,3]`                         |
 | 5     | `[2,0,4,3]` `[2,3,4,3]` `[0,0,2,2]` `[0,2,2,2]` `[0,4,2,2]`             |
 | 6     | `[2,0,4,4]` `[0,0,2,2]` `[0,2,2,2]` `[0,4,2,2]` `[2,4,2,2]` `[4,4,2,2]` |
+
+## Frames
+
+The grid draws a frame for each layout of two to six slots: a picture over the whole canvas, transparent where the
+cameras show, over the cameras and their cards and under their names (packages/shows' `Broadcast`, item `frame`). A
+single camera, an empty grid and a takeover have none.
+
+- Each of those layouts has a default, in packages/shows (`src/assets/frames/frame-N-cams.png`, 1920×1080, drawn to
+  the layouts' rectangles), served with the show's bundle like any of its assets.
+- A show can choose, per layout, no frame, or a picture of its own: `show_frame`, a row per layout that is not the
+  default. `hash` is the picture's SHA-256 (hex), or null for none. Members read them; administrators choose them.
+- A picture of a show's own is a PNG of the canvas's shape (16:9), 1280 to 3840 wide, at most 4 MiB, checked before it
+  is kept. It is stored in R2 by its hash under the organisation (`organisations/:id/show-frames/:hash.png`), so the
+  same picture is kept once, and served under the show's bundle's assets (`/show/assets/custom/:organisationId/
+:hash.png`, cached for good: its name is its content). A picture no layout of the organisation chooses any more is
+  deleted from R2 once the choice that dropped it commits; failing to delete it is logged, not an error.
+- The show's object composes the base with its frames (src/shows/host.tsx), and adds the show's own pictures to the
+  base's asset manifest, by hash, as vignette names every asset (src/shows/frames.ts). Every target downloads the
+  manifest's pictures before it is ready, and again when the manifest changes: a new picture is stored before the
+  frame that draws it is applied, and the stream is not restarted (vignette's "Changing assets"). So an output never
+  draws a frame it has not got, and choosing one is a poke, as any other change to the show.
+- A layout's frame is drawn stretched over the canvas: one made for another size of canvas, or other rectangles, will
+  not line up with the cameras.
+- The studio's show page has a Frames section: each layout's cells, with its frame over them; administrators choose
+  from a menu (the default, no frame, or upload a picture).
 
 ## The state a show is composed from
 
@@ -487,6 +514,8 @@ decode its picture for the sizes they make.
 | `organisations.shows.layers.remove`           | administrators   | the layer's followers are closed with 4404                                                |
 | `organisations.shows.layers.follow`           | members, devices | versionless WebSocket: one layer the API composes, as `follow` is the base                |
 | `deviceConfiguration.get` v6                  | devices          | `show.layers`: those shown over the base, bottom first, each `{ id, url, external }`      |
+| `organisations.shows.frames.list`             | members          | each layout of 2–6 slots: `frame` (`default`, `none`, `custom`) and its picture's `url`   |
+| `organisations.shows.frames.set`              | administrators   | `{ frame: 'default' }`, `{ frame: 'none' }`, or `{ frame: 'custom', data }` (PNG, base64) |
 
 `get` returns the show's `lineup`, in order: each stream with its `position` (from 1), or none while it is skipped
 (`absence: locked`), and its `show_stream` settings; and `addable`, the streams that could be added, each with its
@@ -558,6 +587,9 @@ it was, and everything else is only typechecked, linted and unit-tested.
   (cards, layouts, takeover, the lineup's order, chat's `!swap` and `!takeover`).
 - Whether an OBS media source goes transparent, or holds its last frame, when its relay stalls.
 - Whether OBS keeps an input playing in a scene that is not on programme.
+- Frames in OBS and the studio's stage: that each default lines up with its layout's cameras, that a changed picture
+  is downloaded before it is drawn, and the Frames section's menus and upload. Composing the grid with a default, no
+  and a custom frame was checked in Node, and the API's PNG checks against the 1080p and 4K renders.
 - `fit="contain"` when a picture is not the shape its source declares.
 - The relay's `/announced` answer from a deployed relay, and whether one node of a cluster announces what its peers
   have: it was read from moq-relay's source, never exercised.

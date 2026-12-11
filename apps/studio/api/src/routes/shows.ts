@@ -1,4 +1,11 @@
-import { LAYER_COMPOSITION_KEYS, LAYER_COMPOSITIONS, MAX_SLOTS } from '@conservationtv/shows';
+import {
+  defaultFrame,
+  FRAMED_LAYOUTS,
+  LAYER_COMPOSITION_KEYS,
+  LAYER_COMPOSITIONS,
+  MAX_SLOTS,
+  type FramedLayout
+} from '@conservationtv/shows';
 import { MAX_SYNC_OFFSET_MS, MIN_SYNC_OFFSET_MS } from '@strangecyan/vignette';
 import { Hono } from 'hono';
 import { describeRoute } from 'hono-openapi';
@@ -11,6 +18,23 @@ import { requirePrincipal, usePrincipal } from '../middleware/principal.ts';
 import { audited } from '../audit/audit.ts';
 import { selectDeviceOutput } from '../services/outputs.ts';
 import { checkLayerParams } from '../shows/layers.ts';
+import {
+  frameAsset,
+  frameHash,
+  frameIssue,
+  frameKey,
+  frameUrl,
+  MAX_FRAME_BYTES,
+  type KeptFrame
+} from '../shows/frames.ts';
+import {
+  chooseShowFrame,
+  frameInUse,
+  listShowFrames,
+  requireFrameChoice,
+  resetShowFrame,
+  type FrameChange
+} from '../services/show-frames.ts';
 import {
   addShowLayer,
   addToLineup,
@@ -125,6 +149,40 @@ const NewShowLayerSchema = NewShowLayerFieldsSchema.superRefine((layer, context)
   for (const issue of layerIssues(layer)) context.addIssue({ code: 'custom', ...issue });
 });
 export type NewShowLayer = z.output<typeof NewShowLayerSchema>;
+/** A frame's picture, from its base64. */
+function framePicture(data: string): Uint8Array<ArrayBuffer> {
+  return new Uint8Array(Buffer.from(data, 'base64'));
+}
+
+const ShowFrameParamsSchema = ShowParamsSchema.extend({
+  slots: z.coerce
+    .number()
+    .pipe(z.union(FRAMED_LAYOUTS.map(layout => z.literal(layout))))
+    .describe('The layout, by how many slots it has: 2 to 6.')
+});
+
+type ShowFrameParams = z.output<typeof ShowFrameParamsSchema>;
+
+const ShowFrameChoiceSchema = z
+  .discriminatedUnion('frame', [
+    z.strictObject({ frame: z.literal('default').describe("The layout's default frame.") }),
+    z.strictObject({ frame: z.literal('none').describe('No frame: the cameras alone.') }),
+    z.strictObject({
+      frame: z.literal('custom').describe("A picture of the show's own."),
+      data: z
+        .base64()
+        .min(1)
+        .max(Math.ceil((MAX_FRAME_BYTES * 4) / 3) + 4)
+        .describe("The picture, as base64: a PNG of the canvas's shape, from 1280×720 to 3840×2160, at most 4 MiB.")
+        .superRefine((data, context) => {
+          const issue = frameIssue(framePicture(data));
+          if (issue !== undefined) context.addIssue({ code: 'custom', message: issue });
+        })
+    })
+  ])
+  .describe("What a layout of the show is drawn with: its default frame, none, or a picture of the show's own.");
+type ShowFrameChoice = z.output<typeof ShowFrameChoiceSchema>;
+
 const AudioStreamSchema = z
   .uuid()
   .nullable()
@@ -172,6 +230,57 @@ function layerIssues(layer: NewShowLayerFields): LayerIssue[] {
   const checked = checkLayerParams(layer.composition, layer.params ?? {});
   if (checked.ok) return [];
   return checked.issues.map(issue => ({ path: ['params', ...issue.path], message: issue.message }));
+}
+
+/** What a layout of a show is drawn with, as the frame operations answer: its default, none, or the show's own. */
+interface FrameView {
+  slots: FramedLayout;
+  frame: 'default' | 'none' | 'custom';
+  /** Where its picture is served, for a page to show it; null for none. */
+  url: string | null;
+}
+
+/** Every layout that has a frame, with what the show draws it with. */
+function frameViews(organisationId: string, kept: readonly KeptFrame[], apiUrl: string): FrameView[] {
+  return FRAMED_LAYOUTS.map(slots => {
+    const own = kept.find(frame => frame.slots === slots);
+    if (own === undefined) return { slots, frame: 'default', url: frameUrl(apiUrl, defaultFrame(slots)) };
+    if (own.hash === null) return { slots, frame: 'none', url: null };
+    return { slots, frame: 'custom', url: frameUrl(apiUrl, frameAsset(organisationId, own.hash)) };
+  });
+}
+
+/**
+ * Forget the picture a layout had once no layout of the organisation's shows uses it. A failure leaves a picture
+ * nothing reads, and is logged.
+ */
+async function discardFrame(organisationId: string, change: FrameChange) {
+  const { before } = change;
+  if (before === undefined || before === null || change.frames.some(frame => frame.hash === before)) return;
+  try {
+    if (await transaction(() => frameInUse(organisationId, before))) return;
+    const environment = useEnvironment();
+    await environment.media.delete(frameKey(organisationId, before));
+  } catch (error) {
+    console.warn(JSON.stringify({ event: 'show_frame_discard_failed', hash: before, error: String(error) }));
+  }
+}
+
+/**
+ * Give a layout of the show what the caller chose: its default, none, or a picture, which is kept before the layout
+ * names it, so the show is never composed naming one that is not there yet. Who may choose is checked first, so nothing
+ * is kept for anyone else.
+ */
+async function applyFrameChoice({ id, showId, slots }: ShowFrameParams, choice: ShowFrameChoice): Promise<FrameChange> {
+  const principal = usePrincipal();
+  if (choice.frame === 'default') return transaction(() => resetShowFrame(principal, id, showId, slots));
+  if (choice.frame === 'none') return transaction(() => chooseShowFrame(principal, id, showId, slots, null));
+  const bytes = framePicture(choice.data);
+  await transaction(() => requireFrameChoice(principal, id, showId));
+  const hash = await frameHash(bytes);
+  const environment = useEnvironment();
+  await environment.media.put(frameKey(id, hash), bytes, 'image/png');
+  return transaction(() => chooseShowFrame(principal, id, showId, slots, hash));
 }
 
 /** Refuse any device but those of the outputs following the show (`not_found`), as trusted code. */
@@ -676,7 +785,7 @@ export default new Hono()
       ...operationVersion(1),
       summary: 'Remove a layer from a show',
       description:
-        "Administrators only. Anyone following the layer is told it is gone (code 4404). Removing the grid leaves the show's lineup, layout and takeover as they are, for a grid added later. Returns the show's layers after, bottom first.",
+        "Administrators only. Anyone following the layer is told it is gone (code 4404). Returns the show's layers after, bottom first.",
       responses: {
         200: { description: "The show's layers after" },
         400: invalidRequest,
@@ -695,6 +804,66 @@ export default new Hono()
       const layers = await transaction(() => removeShowLayer(id, showId, layerId));
       c.header('Cache-Control', 'no-store');
       return c.json({ layers }, 200);
+    }
+  )
+  .get(
+    '/:showId/frames',
+    describeRoute({
+      operationId: 'organisations.shows.frames.list',
+      ...operationVersion(1),
+      summary: "Read a show's frames",
+      description:
+        "Any member. What the grid draws over its cameras, under their names, for each layout of two to six slots: its default frame, none, or a picture of the show's own, with where that picture is served (`url`, null for none).",
+      responses: {
+        200: { description: "The show's frames, by layout" },
+        400: invalidRequest,
+        401: unauthenticated,
+        404: notFound,
+        412: versionMismatch,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    validator('param', ShowParamsSchema),
+    async c => {
+      const { id, showId } = c.req.valid('param');
+      const kept = await transaction(() => listShowFrames(id, showId));
+      const environment = useEnvironment();
+      c.header('Cache-Control', 'no-store');
+      return c.json({ frames: frameViews(id, kept, environment.variables.APP_URL) }, 200);
+    }
+  )
+  .put(
+    '/:showId/frames/:slots',
+    describeRoute({
+      operationId: 'organisations.shows.frames.set',
+      ...operationVersion(1),
+      summary: "Choose a show's frame for a layout",
+      description:
+        "Administrators only. What the grid draws over its cameras, under their names, while the show has this layout: its default frame, none, or a picture of the show's own. A picture is a PNG of the canvas's shape (16:9), from 1280×720 to 3840×2160 and at most 4 MiB, transparent wherever the cameras should show; it is drawn stretched over the whole canvas. Every output sending the show out downloads it before drawing it. Returns the show's frames after, by layout.",
+      responses: {
+        200: { description: "The show's frames after, by layout" },
+        400: invalidRequest,
+        401: unauthenticated,
+        403: forbidden,
+        404: notFound,
+        412: versionMismatch,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    audited('configuration'),
+    validator('param', ShowFrameParamsSchema),
+    validator('json', ShowFrameChoiceSchema),
+    async c => {
+      const params = c.req.valid('param');
+      const choice = c.req.valid('json');
+      const change = await applyFrameChoice(params, choice);
+      const { id } = params;
+      await discardFrame(id, change);
+      const environment = useEnvironment();
+      c.header('Cache-Control', 'no-store');
+      return c.json({ frames: frameViews(id, change.frames, environment.variables.APP_URL) }, 200);
     }
   )
   .get(

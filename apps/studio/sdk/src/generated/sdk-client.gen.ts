@@ -134,6 +134,8 @@ import type { PlanProposeV1Input, PlanProposeV1Output } from '../versions/organi
 import type { ControlUpdateV1Input, ControlUpdateV1Output } from '../versions/organisations.shows.controls.update-v1/flat-params.gen.js';
 import type { ShowCreateV1Input, ShowCreateV1Output } from '../versions/organisations.shows.create-v1/flat-params.gen.js';
 import type { ShowDeleteV1Input, ShowDeleteV1Output } from '../versions/organisations.shows.delete-v1/flat-params.gen.js';
+import type { FrameListV1Input, FrameListV1Output } from '../versions/organisations.shows.frames.list-v1/flat-params.gen.js';
+import type { FrameSetV1Input, FrameSetV1Output } from '../versions/organisations.shows.frames.set-v1/flat-params.gen.js';
 import type { ShowGetV1Input, ShowGetV1Output } from '../versions/organisations.shows.get-v1/flat-params.gen.js';
 import type { ShowGetV2Input, ShowGetV2Output } from '../versions/organisations.shows.get-v2/flat-params.gen.js';
 import type { LayerAddV1Input, LayerAddV1Output } from '../versions/organisations.shows.layers.add-v1/flat-params.gen.js';
@@ -368,7 +370,24 @@ export class Client extends ClientCore {
                     method: 'DELETE',
                     url: '/organisations/{id}/shows/{showId}',
                     fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'showId' }]
-                }) })
+                }) }),
+            frames: {
+                list: this.versioned('organisations.shows.frames.list', { v1: operation<FrameListV1Output, FrameListV1Input>({
+                        method: 'GET',
+                        url: '/organisations/{id}/shows/{showId}/frames',
+                        fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'showId' }]
+                    }) }),
+                set: this.versioned('organisations.shows.frames.set', { v1: operation<FrameSetV1Output, FrameSetV1Input>({
+                        method: 'PUT',
+                        url: '/organisations/{id}/shows/{showId}/frames/{slots}',
+                        fields: [
+                            { in: 'path', key: 'id' },
+                            { in: 'path', key: 'showId' },
+                            { in: 'path', key: 'slots' },
+                            { key: 'body', map: 'body' }
+                        ]
+                    }) })
+            }
         },
         list: this.versioned('organisations.list', { v1: operation<OrganisationListV1Output>({ method: 'GET', url: '/organisations' }) }),
         create: this.versioned('organisations.create', { v1: operation<OrganisationCreateV1Output, OrganisationCreateV1Input>({

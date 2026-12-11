@@ -1,10 +1,11 @@
 import { deviceSubject, exposureSubject } from '@conservationtv/reports';
 import type { BroadcastState, LayerShow } from '@conservationtv/shows';
 import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
-import { cameras, showLayers, shows, showStreams } from '../db/schema.ts';
+import { cameras, showFrames, showLayers, shows, showStreams } from '../db/schema.ts';
 import { useDB } from '../db/transaction.ts';
 import { listSubjectStates } from '../services/subjects.ts';
 import type { Settings } from '../topology/settings.ts';
+import type { KeptFrame } from './frames.ts';
 import { normalisation, resolveShow, withRanks, type RankChange, type ShowFact, type ShowFacts } from './resolve.ts';
 
 // Reading what a show is resolved from (src/shows/resolve.ts), in whichever transaction the caller is in: a member's
@@ -156,12 +157,13 @@ export interface SyncedLayer {
 }
 
 /**
- * A show synced: its organisation; its base's state, the grid (packages/shows' Broadcast); the show as every layer is
- * composed with it; and the layers this API composes, bottom first.
+ * A show synced: its organisation; its base's state, the grid (packages/shows' Broadcast), and its own frames; the
+ * show as every layer is composed with it; and the layers this API composes, bottom first.
  */
 export interface SyncedShow {
   organisationId: string;
   state: BroadcastState;
+  frames: KeptFrame[];
   show: LayerShow;
   layers: SyncedLayer[];
 }
@@ -192,5 +194,10 @@ export async function syncedShow(location: ShowLocation): Promise<SyncedShow | u
   const layers = rows.flatMap(({ id, composition, params }) =>
     composition === null || params === null ? [] : [{ id, composition, params }]
   );
-  return { organisationId, state: resolveShow(normal), show: { mix: { volumeDb, muted } }, layers };
+  const frames = await db
+    .select({ slots: showFrames.slots, hash: showFrames.hash })
+    .from(showFrames)
+    .where(and(eq(showFrames.organisationId, organisationId), eq(showFrames.showId, showId)))
+    .orderBy(showFrames.slots);
+  return { organisationId, state: resolveShow(normal), frames, show: { mix: { volumeDb, muted } }, layers };
 }
