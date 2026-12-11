@@ -1490,8 +1490,8 @@ export function buildCli<Commands extends Cli.CommandsMap, Vars extends z.ZodObj
             }
             return result;
         }
-    })).command(Cli.create('remove', { description: 'Remove a layer from a show\n\nAdministrators only. Anyone following the layer is told it is gone (code 4404). Removing the grid leaves the show\'s lineup, layout and takeover as they are, for a grid added later. Returns the show\'s layers after, bottom first.' }).command('v1', {
-        description: 'Remove a layer from a show\n\nAdministrators only. Anyone following the layer is told it is gone (code 4404). Removing the grid leaves the show\'s lineup, layout and takeover as they are, for a grid added later. Returns the show\'s layers after, bottom first.',
+    })).command(Cli.create('remove', { description: 'Remove a layer from a show\n\nAdministrators only. Anyone following the layer is told it is gone (code 4404). Returns the show\'s layers after, bottom first.' }).command('v1', {
+        description: 'Remove a layer from a show\n\nAdministrators only. Anyone following the layer is told it is gone (code 4404). Returns the show\'s layers after, bottom first.',
         options: cliOptions(LayerRemoveV1ParamsSchema),
         run: async ({ options }) => {
             const client = await resolveClient();
