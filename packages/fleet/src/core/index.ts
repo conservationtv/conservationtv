@@ -10,6 +10,7 @@ export { renderSshConfig, type SshConfigOptions } from './machines/sshConfig';
 
 export { ComposeDeployment } from './compose/deployment';
 export { ComposeWorkload } from './compose/workload';
+export { HANDOFF_LABEL } from './compose/lifecycle';
 export { endpointUrl, requireEndpoint } from './compose/endpoints';
 export { AddressRecords, type AddressRecordsArgs } from './dns';
 
@@ -26,6 +27,7 @@ export {
   type CloudflareMeshConnectorArgs,
   type CloudflareMeshNode
 } from './services/cloudflareMesh';
+export { CloudflareTunnel, type CloudflareTunnelArgs, type PrivateHttpServiceArgs } from './services/cloudflareTunnel';
 
 export { icmp, tcp, udp } from './firewall';
 export { ANYWHERE, readCidrs, readHostname, readHttpsUrl } from './validate';
@@ -34,6 +36,7 @@ export type {
   ComposeApp,
   ComposeDeploymentArgs,
   ComposeMapping,
+  ComposeRollout,
   ComposeValue,
   ComposeWorkloadArgs,
   DeploymentSummary,
@@ -49,6 +52,7 @@ export type {
   FirewallTarget,
   FleetContext,
   HealthCheck,
+  LogHealthCheck,
   HostClaimLedger,
   HostClaims,
   HostFirewallTarget,
@@ -56,10 +60,12 @@ export type {
   OpenStackFirewallTarget,
   PortRange,
   PublicTlsMaterial,
+  RemoteDirectory,
   RemoteFile,
   Rollout,
   ServiceEndpoint,
   ServiceEndpointDefinition,
   SshAccess,
+  UrlHealthCheck,
   WorkloadTarget
 } from './contracts';

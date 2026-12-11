@@ -184,7 +184,7 @@ async function ensureChain(organisationId: string, streamId: string, gateway: In
   await checkPlanned(organisationId, gatewayId, ingestId);
   const read = await selectGateway(organisationId, gatewayId);
   // Whether it also gets a delivery onward is a rule (`delivery.onward`, src/plan/rules.ts).
-  const onSite = isOnSite(recordOf(gatewayId, read.kind, false).host, gateway.networkId);
+  const onSite = isOnSite(recordOf(gatewayId, read.kind, read.settings, false).host, gateway.networkId);
   const fedAlready = await hasOnward(streamId, ONWARD_GATEWAY, ingestId);
   const onward = OnwardDeliveryRule({ gatewayId, onSite, fedAlready });
   if (onward !== null) await insertExposure(organisationId, streamId, onward.gatewayId, ingestId);

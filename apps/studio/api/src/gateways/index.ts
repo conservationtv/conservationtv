@@ -3,6 +3,7 @@ import { signingKey } from '../db/encrypted.ts';
 import { ApiFailure } from '../errors.ts';
 import type { GatewayRecord } from '../plan/facts.ts';
 import type { Settings } from '../topology/settings.ts';
+import { cloudflareMoq } from './cloudflare-moq.ts';
 import { conservationtv } from './conservationtv.ts';
 import { irlrelays } from './irlrelays.ts';
 import { mediamtx } from './mediamtx.ts';
@@ -17,7 +18,10 @@ import type { Credentials, GatewayOrigin, GatewayProvider, OrganisationProvider,
 export const BUILTIN_GATEWAYS = { conservationtv };
 
 /** The kinds of gateway organisations register, by kind: the only kinds there are. */
-export const GATEWAY_KINDS = { mediamtx, irlrelays } satisfies Record<string, OrganisationProvider>;
+export const GATEWAY_KINDS = { mediamtx, irlrelays, 'cloudflare/moq': cloudflareMoq } satisfies Record<
+  string,
+  OrganisationProvider
+>;
 
 /** An object's keys, as the non-empty tuple `z.enum` takes. */
 function keysOf<Registry extends Record<string, GatewayProvider>>(registry: Registry) {
@@ -172,10 +176,11 @@ export const builtinGateways = BUILTIN_GATEWAY_IDS.map((id): BuiltinGatewayListi
 
 /**
  * What a gateway is, as the plan reads it (src/plan/facts.ts): from its kind's provider alone, so the plan never asks
- * what kind it is. `paged` is whether it is registered with a stats page. A kind with no provider is somewhere nothing
+ * what kind it is. `settings` are what it is registered with, which decide what it is read by; `paged` is whether it is
+ * registered with a stats page. A kind with no provider is somewhere nothing
  * is published to or read from.
  */
-export function recordOf(gatewayId: string, kind: string, paged: boolean): GatewayRecord {
+export function recordOf(gatewayId: string, kind: string, settings: Settings, paged: boolean): GatewayRecord {
   if (!isBuiltinGateway(gatewayId) && !Object.hasOwn(GATEWAY_KINDS, kind)) {
     return { accepts: [], offers: [], capacity: 'many', host: 'hosted', observed: 'none' };
   }
@@ -184,7 +189,7 @@ export function recordOf(gatewayId: string, kind: string, paged: boolean): Gatew
   const watched = paged ? 'statsPage' : provider.agent ? 'hostAgent' : 'none';
   return {
     accepts: provider.ingest,
-    offers: provider.egress,
+    offers: provider.offers(settings),
     capacity: provider.singular === true ? 'one' : 'many',
     host,
     observed: provider.stats === undefined ? watched : 'stats'

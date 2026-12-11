@@ -628,7 +628,7 @@ grant select on "exposure" to "studio_app";
 --> statement-breakpoint
 grant insert, delete on "exposure" to "studio_app";
 --> statement-breakpoint
-grant update ("renditions", "publisher_device_id", "upstream_exposure_id", "params") on "exposure" to "studio_app";
+grant update ("renditions", "publisher_device_id", "upstream_exposure_id", "params", "sizes") on "exposure" to "studio_app";
 --> statement-breakpoint
 alter table "gateway_certificate" enable row level security;
 --> statement-breakpoint
@@ -1540,62 +1540,6 @@ create trigger "authz_immutable" before update on "reporter_opinion" for each ro
 revoke all on "reporter_opinion" from "studio_app";
 --> statement-breakpoint
 grant select on "reporter_opinion" to "studio_app";
---> statement-breakpoint
-alter table "show_layer" enable row level security;
---> statement-breakpoint
-create function "authz:showLayers:select:0"()
-    returns setof uuid language sql stable security definer set search_path = pg_catalog, public, pg_temp as $authz$ select case when "authz_role_assignments"."scope_name" = 'organisation'
-    then "authz_role_assignments"."scope_id"::uuid end from "authz_role_assignments" where "authz_role_assignments"."principal_kind" = current_setting('authz.principal_kind', true) and "authz_role_assignments"."principal_id" = current_setting('authz.principal_id', true)
-    and (("authz_role_assignments"."starts_at" is null or "authz_role_assignments"."starts_at" <= statement_timestamp()) and
-    ("authz_role_assignments"."expires_at" is null or "authz_role_assignments"."expires_at" > statement_timestamp())) and "authz_role_assignments"."scope_name" = 'organisation'
-    and ("authz_role_assignments"."resource", "authz_role_assignments"."role") in (('showLayers', 'member'), ('@shared', 'organisationMember'), ('showLayers', 'admin'), ('@shared', 'organisationAdmin')) $authz$;
---> statement-breakpoint
-create policy "authz_select" on "show_layer" for select using (("organisation_id" = any(array(select "authz:showLayers:select:0"()))));
---> statement-breakpoint
-create function "authz:showLayers:insert:0"()
-    returns setof uuid language sql stable security definer set search_path = pg_catalog, public, pg_temp as $authz$ select case when "authz_role_assignments"."scope_name" = 'organisation'
-    then "authz_role_assignments"."scope_id"::uuid end from "authz_role_assignments" where "authz_role_assignments"."principal_kind" = current_setting('authz.principal_kind', true) and "authz_role_assignments"."principal_id" = current_setting('authz.principal_id', true)
-    and (("authz_role_assignments"."starts_at" is null or "authz_role_assignments"."starts_at" <= statement_timestamp()) and
-    ("authz_role_assignments"."expires_at" is null or "authz_role_assignments"."expires_at" > statement_timestamp())) and "authz_role_assignments"."scope_name" = 'organisation'
-    and ("authz_role_assignments"."resource", "authz_role_assignments"."role") in (('showLayers', 'admin'), ('@shared', 'organisationAdmin')) $authz$;
---> statement-breakpoint
-create policy "authz_insert" on "show_layer" for insert with check (("organisation_id" = any(array(select "authz:showLayers:insert:0"()))));
---> statement-breakpoint
-create function "authz:showLayers:update:0"()
-    returns setof uuid language sql stable security definer set search_path = pg_catalog, public, pg_temp as $authz$ select case when "authz_role_assignments"."scope_name" = 'organisation'
-    then "authz_role_assignments"."scope_id"::uuid end from "authz_role_assignments" where "authz_role_assignments"."principal_kind" = current_setting('authz.principal_kind', true) and "authz_role_assignments"."principal_id" = current_setting('authz.principal_id', true)
-    and (("authz_role_assignments"."starts_at" is null or "authz_role_assignments"."starts_at" <= statement_timestamp()) and
-    ("authz_role_assignments"."expires_at" is null or "authz_role_assignments"."expires_at" > statement_timestamp())) and "authz_role_assignments"."scope_name" = 'organisation'
-    and ("authz_role_assignments"."resource", "authz_role_assignments"."role") in (('showLayers', 'member'), ('@shared', 'organisationMember'), ('showLayers', 'admin'), ('@shared', 'organisationAdmin')) $authz$;
---> statement-breakpoint
-create policy "authz_update" on "show_layer" for update using (("organisation_id" = any(array(select "authz:showLayers:update:0"())))) with check (("organisation_id" = any(array(select "authz:showLayers:update:0"()))));
---> statement-breakpoint
-create function "authz:showLayers:delete:0"()
-    returns setof uuid language sql stable security definer set search_path = pg_catalog, public, pg_temp as $authz$ select case when "authz_role_assignments"."scope_name" = 'organisation'
-    then "authz_role_assignments"."scope_id"::uuid end from "authz_role_assignments" where "authz_role_assignments"."principal_kind" = current_setting('authz.principal_kind', true) and "authz_role_assignments"."principal_id" = current_setting('authz.principal_id', true)
-    and (("authz_role_assignments"."starts_at" is null or "authz_role_assignments"."starts_at" <= statement_timestamp()) and
-    ("authz_role_assignments"."expires_at" is null or "authz_role_assignments"."expires_at" > statement_timestamp())) and "authz_role_assignments"."scope_name" = 'organisation'
-    and ("authz_role_assignments"."resource", "authz_role_assignments"."role") in (('showLayers', 'admin'), ('@shared', 'organisationAdmin')) $authz$;
---> statement-breakpoint
-create policy "authz_delete" on "show_layer" for delete using (("organisation_id" = any(array(select "authz:showLayers:delete:0"()))));
---> statement-breakpoint
-create function "authz:showLayers:immutable"() returns trigger language plpgsql as $authz$
-    begin
-      if coalesce(current_setting('authz.principal_kind', true), '') <> '' and (new."show_id" is distinct from old."show_id" or new."kind" is distinct from old."kind" or new."name" is distinct from old."name" or new."url" is distinct from old."url" or new."time_zone" is distinct from old."time_zone" or new."created_at" is distinct from old."created_at" or new."organisation_id" is distinct from old."organisation_id") then
-        raise exception 'Immutable access column on %', tg_table_name using errcode = '42501';
-      end if;
-      return new;
-    end $authz$;
---> statement-breakpoint
-create trigger "authz_immutable" before update on "show_layer" for each row execute function "authz:showLayers:immutable"();
---> statement-breakpoint
-revoke all on "show_layer" from "studio_app";
---> statement-breakpoint
-grant select on "show_layer" to "studio_app";
---> statement-breakpoint
-grant insert, delete on "show_layer" to "studio_app";
---> statement-breakpoint
-grant update ("position", "enabled") on "show_layer" to "studio_app";
 --> statement-breakpoint
 alter table "show_stream" enable row level security;
 --> statement-breakpoint

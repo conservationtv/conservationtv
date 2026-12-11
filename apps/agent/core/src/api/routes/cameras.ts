@@ -2,10 +2,11 @@ import { CAMERA_GRANT_HEADER, CameraCommandSchema } from '@conservationtv/camera
 import { operationVersion, validator, versionMismatch } from '@conservationtv/versioned-api/server';
 import { Hono } from 'hono';
 import { describeRoute } from 'hono-openapi';
+import { map } from 'rxjs';
 import { z } from 'zod';
-import { eventStream } from '../../cameras/events.ts';
 import { useCameraControl, verifyGrant } from '../../cameras/index.ts';
 import type { AgentEnv } from '../app.ts';
+import { eventStream } from '../event-stream.ts';
 import {
   cameraFailed,
   cameraHeld,
@@ -118,8 +119,9 @@ export default new Hono<AgentEnv>()
       const { cameraId } = c.req.valid('param');
       const control = useCameraControl();
       const states = control.watch(cameraId);
+      const events = states.pipe(map(state => ({ event: 'state', data: JSON.stringify(state) })));
       c.header('Content-Type', 'text/event-stream');
       c.header('Cache-Control', 'no-store');
-      return c.body(eventStream(states), 200);
+      return c.body(eventStream(events), 200);
     }
   );

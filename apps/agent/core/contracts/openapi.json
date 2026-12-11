@@ -40,10 +40,37 @@
           "status": {
             "type": "string",
             "const": "ok"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "const": "software_encoding"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "exposureIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "exposureIds"
+              ]
+            }
           }
         },
         "required": [
-          "status"
+          "status",
+          "warnings"
         ]
       },
       "System": {
@@ -2142,6 +2169,56 @@
           "holder",
           "observedAt"
         ]
+      },
+      "Log": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "sequence": {
+                  "type": "number"
+                },
+                "timestamp": {
+                  "type": "number"
+                },
+                "level": {
+                  "type": "string",
+                  "enum": [
+                    "error",
+                    "trace",
+                    "warning",
+                    "fatal",
+                    "debug",
+                    "info"
+                  ]
+                },
+                "category": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "sequence",
+                "timestamp",
+                "level",
+                "category",
+                "message"
+              ]
+            }
+          }
+        },
+        "required": [
+          "run",
+          "lines"
+        ]
       }
     }
   },
@@ -2149,9 +2226,9 @@
     "/status": {
       "get": {
         "operationId": "status.get",
-        "x-operation-version": 1,
+        "x-operation-version": 2,
         "summary": "Read the agent status",
-        "description": "Whether the agent is up and serving requests.",
+        "description": "Whether the agent is up and serving requests, and what its operators should know of how it is running (`warnings`): `software_encoding` when sizes it makes for exposures (`exposureIds`) are encoded in software, about a CPU core for each size while it is watched, since the machine has no hardware H.264 encoder its publisher can use.",
         "responses": {
           "200": {
             "description": "The agent is serving requests",
@@ -2175,7 +2252,8 @@
           }
         },
         "x-operation-versions": [
-          1
+          1,
+          2
         ]
       }
     },
@@ -2228,6 +2306,261 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "obs": {
+                      "type": "object",
+                      "properties": {
+                        "previews": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "previewId": {
+                                "type": "string"
+                              },
+                              "publish": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "protocol": {
+                                        "type": "string",
+                                        "const": "moq"
+                                      },
+                                      "connect": {
+                                        "type": "string"
+                                      },
+                                      "broadcast": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "protocol",
+                                      "connect",
+                                      "broadcast"
+                                    ]
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "url": {
+                                        "type": "string"
+                                      },
+                                      "protocol": {
+                                        "type": "string",
+                                        "enum": [
+                                          "rtmp",
+                                          "rtmps",
+                                          "srt"
+                                        ]
+                                      },
+                                      "whipBearerToken": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "url",
+                                      "protocol"
+                                    ]
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "previewId",
+                              "publish"
+                            ]
+                          }
+                        },
+                        "output": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "organisationId": {
+                              "type": "string"
+                            },
+                            "control": {
+                              "type": "string",
+                              "enum": [
+                                "external",
+                                "show"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "organisationId",
+                            "control"
+                          ]
+                        },
+                        "encoding": {
+                          "type": "object",
+                          "properties": {
+                            "width": {
+                              "type": "number"
+                            },
+                            "height": {
+                              "type": "number"
+                            },
+                            "fps": {
+                              "type": "number"
+                            },
+                            "bitrateKbps": {
+                              "type": "number"
+                            },
+                            "keyframeSeconds": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "width",
+                            "height",
+                            "fps",
+                            "bitrateKbps",
+                            "keyframeSeconds"
+                          ]
+                        },
+                        "forwards": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "organisationId": {
+                                "type": "string"
+                              },
+                              "channelId": {
+                                "type": "string"
+                              },
+                              "forwardId": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "organisationId",
+                              "channelId",
+                              "forwardId"
+                            ]
+                          }
+                        },
+                        "program": {
+                          "type": "object",
+                          "properties": {
+                            "subjectId": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "subjectId"
+                          ]
+                        },
+                        "recording": {
+                          "type": "object",
+                          "properties": {
+                            "recorderId": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "recorderId",
+                            "kind"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "previews",
+                        "output",
+                        "encoding",
+                        "forwards",
+                        "program"
+                      ]
+                    },
+                    "relayTraffic": {
+                      "type": "object",
+                      "properties": {
+                        "sources": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "connect": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "connect"
+                            ]
+                          }
+                        },
+                        "watched": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "exposureId": {
+                                "type": "string"
+                              },
+                              "connect": {
+                                "type": "string"
+                              },
+                              "broadcast": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "exposureId",
+                              "connect",
+                              "broadcast"
+                            ]
+                          }
+                        },
+                        "exposures": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "exposureId": {
+                                "type": "string"
+                              },
+                              "prefix": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "exposureId",
+                              "prefix"
+                            ]
+                          }
+                        },
+                        "pages": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "exposureId": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "exposureId",
+                              "url"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "sources",
+                        "watched",
+                        "exposures",
+                        "pages"
+                      ]
+                    },
                     "streams": {
                       "type": "object",
                       "properties": {
@@ -2275,6 +2608,89 @@
                             ]
                           }
                         },
+                        "publishers": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "string"
+                              },
+                              "exposureId": {
+                                "type": "string"
+                              },
+                              "connect": {
+                                "type": "string"
+                              },
+                              "sizes": {
+                                "type": "object",
+                                "properties": {
+                                  "camera": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "shortSide": {
+                                          "type": "number"
+                                        },
+                                        "width": {
+                                          "type": "number"
+                                        },
+                                        "height": {
+                                          "type": "number"
+                                        },
+                                        "bitrate": {
+                                          "type": "number"
+                                        },
+                                        "url": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "shortSide",
+                                        "width",
+                                        "height",
+                                        "bitrate",
+                                        "url"
+                                      ]
+                                    }
+                                  },
+                                  "transcoded": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "shortSide": {
+                                          "type": "number"
+                                        },
+                                        "bitrate": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "shortSide",
+                                        "bitrate"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "camera",
+                                  "transcoded"
+                                ]
+                              },
+                              "broadcast": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "exposureId",
+                              "connect",
+                              "broadcast"
+                            ]
+                          }
+                        },
                         "previews": {
                           "type": "array",
                           "items": {
@@ -2290,32 +2706,6 @@
                             "required": [
                               "name",
                               "previewId"
-                            ]
-                          }
-                        },
-                        "publishers": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "exposureId": {
-                                "type": "string"
-                              },
-                              "path": {
-                                "type": "string"
-                              },
-                              "connect": {
-                                "type": "string"
-                              },
-                              "broadcast": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "exposureId",
-                              "path",
-                              "connect",
-                              "broadcast"
                             ]
                           }
                         },
@@ -2388,8 +2778,8 @@
                       },
                       "required": [
                         "paths",
-                        "previews",
                         "publishers",
+                        "previews",
                         "forwards"
                       ]
                     },
@@ -2432,89 +2822,6 @@
                       "required": [
                         "intervalMs",
                         "paths"
-                      ]
-                    },
-                    "relayTraffic": {
-                      "type": "object",
-                      "properties": {
-                        "sources": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "connect": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "connect"
-                            ]
-                          }
-                        },
-                        "exposures": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "exposureId": {
-                                "type": "string"
-                              },
-                              "prefix": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "exposureId",
-                              "prefix"
-                            ]
-                          }
-                        },
-                        "watched": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "exposureId": {
-                                "type": "string"
-                              },
-                              "connect": {
-                                "type": "string"
-                              },
-                              "broadcast": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "exposureId",
-                              "connect",
-                              "broadcast"
-                            ]
-                          }
-                        },
-                        "pages": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "exposureId": {
-                                "type": "string"
-                              },
-                              "url": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "exposureId",
-                              "url"
-                            ]
-                          }
-                        }
-                      },
-                      "required": [
-                        "sources",
-                        "exposures",
-                        "watched",
-                        "pages"
                       ]
                     },
                     "probes": {
@@ -2642,178 +2949,6 @@
                       "required": [
                         "issuer",
                         "cameras"
-                      ]
-                    },
-                    "obs": {
-                      "type": "object",
-                      "properties": {
-                        "output": {
-                          "type": "object",
-                          "properties": {
-                            "id": {
-                              "type": "string"
-                            },
-                            "organisationId": {
-                              "type": "string"
-                            },
-                            "control": {
-                              "type": "string",
-                              "enum": [
-                                "external",
-                                "show"
-                              ]
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "organisationId",
-                            "control"
-                          ]
-                        },
-                        "encoding": {
-                          "type": "object",
-                          "properties": {
-                            "width": {
-                              "type": "number"
-                            },
-                            "height": {
-                              "type": "number"
-                            },
-                            "fps": {
-                              "type": "number"
-                            },
-                            "bitrateKbps": {
-                              "type": "number"
-                            },
-                            "keyframeSeconds": {
-                              "type": "number"
-                            }
-                          },
-                          "required": [
-                            "width",
-                            "height",
-                            "fps",
-                            "bitrateKbps",
-                            "keyframeSeconds"
-                          ]
-                        },
-                        "forwards": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "organisationId": {
-                                "type": "string"
-                              },
-                              "channelId": {
-                                "type": "string"
-                              },
-                              "forwardId": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "organisationId",
-                              "channelId",
-                              "forwardId"
-                            ]
-                          }
-                        },
-                        "previews": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "previewId": {
-                                "type": "string"
-                              },
-                              "publish": {
-                                "anyOf": [
-                                  {
-                                    "type": "object",
-                                    "properties": {
-                                      "protocol": {
-                                        "type": "string",
-                                        "const": "moq"
-                                      },
-                                      "connect": {
-                                        "type": "string"
-                                      },
-                                      "broadcast": {
-                                        "type": "string"
-                                      }
-                                    },
-                                    "required": [
-                                      "protocol",
-                                      "connect",
-                                      "broadcast"
-                                    ]
-                                  },
-                                  {
-                                    "type": "object",
-                                    "properties": {
-                                      "protocol": {
-                                        "type": "string",
-                                        "enum": [
-                                          "rtmp",
-                                          "rtmps",
-                                          "srt"
-                                        ]
-                                      },
-                                      "url": {
-                                        "type": "string"
-                                      },
-                                      "whipBearerToken": {
-                                        "type": "string"
-                                      }
-                                    },
-                                    "required": [
-                                      "protocol",
-                                      "url"
-                                    ]
-                                  }
-                                ]
-                              }
-                            },
-                            "required": [
-                              "previewId",
-                              "publish"
-                            ]
-                          }
-                        },
-                        "program": {
-                          "type": "object",
-                          "properties": {
-                            "subjectId": {
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "subjectId"
-                          ]
-                        },
-                        "recording": {
-                          "type": "object",
-                          "properties": {
-                            "recorderId": {
-                              "type": "string"
-                            },
-                            "kind": {
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "recorderId",
-                            "kind"
-                          ]
-                        }
-                      },
-                      "required": [
-                        "output",
-                        "encoding",
-                        "forwards",
-                        "previews",
-                        "program"
                       ]
                     },
                     "channels": {
@@ -3553,6 +3688,125 @@
           1
         ]
       }
+    },
+    "/logs": {
+      "get": {
+        "operationId": "logs.list",
+        "x-operation-version": 1,
+        "summary": "Read the agent's latest log lines",
+        "description": "The lines the agent has logged, oldest first, up to the last thousand, each with its `sequence` number: one more than the line before. With `run` and `after`, only the lines after that one. Sequence numbers start again when the agent does: `run` names the ones these are, and a `run` that is not the current one is ignored, with every line kept given instead.",
+        "responses": {
+          "200": {
+            "description": "The lines",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Log"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The selected operation version is not served",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "run",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The run `after` is a sequence number of, as the last answer named it."
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "description": "Only the lines after this sequence number: the last one heard, to carry on from it. Ignored unless `run` is the agent’s current run."
+          }
+        ],
+        "x-operation-versions": [
+          1
+        ]
+      }
+    },
+    "/logs/events": {
+      "get": {
+        "operationId": "logs.events",
+        "x-operation-version": 1,
+        "summary": "Follow the agent's log lines",
+        "description": "A `text/event-stream` of the agent’s log lines, each a `lines` event with the data `logs.list` answers (`{\"run\": …, \"lines\": […]}`): first one with every line kept, as `logs.list` would give them (perhaps none), then one for each line as it is logged, with a `ping` when nothing has been for a while. The stream ends after ten minutes: ask again with the `run` and the last `sequence` heard as `after` to carry on without hearing a line twice. A `run` other than the one asked about means the agent started again: its lines start over.",
+        "responses": {
+          "200": {
+            "description": "The events"
+          },
+          "400": {
+            "description": "The request is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The selected operation version is not served",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "run",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The run `after` is a sequence number of, as the last answer named it."
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "description": "Only the lines after this sequence number: the last one heard, to carry on from it. Ignored unless `run` is the agent’s current run."
+          }
+        ],
+        "x-operation-versions": [
+          1
+        ]
+      }
     }
   },
   "x-operation-contracts": [
@@ -3644,6 +3898,128 @@
                 "schema": {
                   "type": "string",
                   "const": "1"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Agent API",
+        "description": "The conservation.tv agent API, served by the agent itself.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "Status": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "ok"
+              },
+              "warnings": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "const": "software_encoding"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "exposureIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "exposureIds"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "status",
+              "warnings"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/status": {
+          "get": {
+            "operationId": "status.get",
+            "x-operation-version": 2,
+            "summary": "Read the agent status",
+            "description": "Whether the agent is up and serving requests, and what its operators should know of how it is running (`warnings`): `software_encoding` when sizes it makes for exposures (`exposureIds`) are encoded in software, about a CPU core for each size while it is watched, since the machine has no hardware H.264 encoder its publisher can use.",
+            "responses": {
+              "200": {
+                "description": "The agent is serving requests",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Status"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "2"
                 }
               }
             ]
@@ -10227,6 +10603,261 @@
           "System": {
             "type": "object",
             "properties": {
+              "obs": {
+                "type": "object",
+                "properties": {
+                  "previews": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "previewId": {
+                          "type": "string"
+                        },
+                        "publish": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "protocol": {
+                                  "type": "string",
+                                  "const": "moq"
+                                },
+                                "connect": {
+                                  "type": "string"
+                                },
+                                "broadcast": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "protocol",
+                                "connect",
+                                "broadcast"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "url": {
+                                  "type": "string"
+                                },
+                                "protocol": {
+                                  "type": "string",
+                                  "enum": [
+                                    "rtmp",
+                                    "rtmps",
+                                    "srt"
+                                  ]
+                                },
+                                "whipBearerToken": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "url",
+                                "protocol"
+                              ]
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "previewId",
+                        "publish"
+                      ]
+                    }
+                  },
+                  "output": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "organisationId": {
+                        "type": "string"
+                      },
+                      "control": {
+                        "type": "string",
+                        "enum": [
+                          "external",
+                          "show"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "organisationId",
+                      "control"
+                    ]
+                  },
+                  "encoding": {
+                    "type": "object",
+                    "properties": {
+                      "width": {
+                        "type": "number"
+                      },
+                      "height": {
+                        "type": "number"
+                      },
+                      "fps": {
+                        "type": "number"
+                      },
+                      "bitrateKbps": {
+                        "type": "number"
+                      },
+                      "keyframeSeconds": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "width",
+                      "height",
+                      "fps",
+                      "bitrateKbps",
+                      "keyframeSeconds"
+                    ]
+                  },
+                  "forwards": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "organisationId": {
+                          "type": "string"
+                        },
+                        "channelId": {
+                          "type": "string"
+                        },
+                        "forwardId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "organisationId",
+                        "channelId",
+                        "forwardId"
+                      ]
+                    }
+                  },
+                  "program": {
+                    "type": "object",
+                    "properties": {
+                      "subjectId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "subjectId"
+                    ]
+                  },
+                  "recording": {
+                    "type": "object",
+                    "properties": {
+                      "recorderId": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "recorderId",
+                      "kind"
+                    ]
+                  }
+                },
+                "required": [
+                  "previews",
+                  "output",
+                  "encoding",
+                  "forwards",
+                  "program"
+                ]
+              },
+              "relayTraffic": {
+                "type": "object",
+                "properties": {
+                  "sources": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "connect": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "connect"
+                      ]
+                    }
+                  },
+                  "watched": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "exposureId": {
+                          "type": "string"
+                        },
+                        "connect": {
+                          "type": "string"
+                        },
+                        "broadcast": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "exposureId",
+                        "connect",
+                        "broadcast"
+                      ]
+                    }
+                  },
+                  "exposures": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "exposureId": {
+                          "type": "string"
+                        },
+                        "prefix": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "exposureId",
+                        "prefix"
+                      ]
+                    }
+                  },
+                  "pages": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "exposureId": {
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "exposureId",
+                        "url"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "sources",
+                  "watched",
+                  "exposures",
+                  "pages"
+                ]
+              },
               "streams": {
                 "type": "object",
                 "properties": {
@@ -10274,6 +10905,89 @@
                       ]
                     }
                   },
+                  "publishers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string"
+                        },
+                        "exposureId": {
+                          "type": "string"
+                        },
+                        "connect": {
+                          "type": "string"
+                        },
+                        "sizes": {
+                          "type": "object",
+                          "properties": {
+                            "camera": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "shortSide": {
+                                    "type": "number"
+                                  },
+                                  "width": {
+                                    "type": "number"
+                                  },
+                                  "height": {
+                                    "type": "number"
+                                  },
+                                  "bitrate": {
+                                    "type": "number"
+                                  },
+                                  "url": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "shortSide",
+                                  "width",
+                                  "height",
+                                  "bitrate",
+                                  "url"
+                                ]
+                              }
+                            },
+                            "transcoded": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "shortSide": {
+                                    "type": "number"
+                                  },
+                                  "bitrate": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "shortSide",
+                                  "bitrate"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "camera",
+                            "transcoded"
+                          ]
+                        },
+                        "broadcast": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "exposureId",
+                        "connect",
+                        "broadcast"
+                      ]
+                    }
+                  },
                   "previews": {
                     "type": "array",
                     "items": {
@@ -10289,32 +11003,6 @@
                       "required": [
                         "name",
                         "previewId"
-                      ]
-                    }
-                  },
-                  "publishers": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "exposureId": {
-                          "type": "string"
-                        },
-                        "path": {
-                          "type": "string"
-                        },
-                        "connect": {
-                          "type": "string"
-                        },
-                        "broadcast": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "exposureId",
-                        "path",
-                        "connect",
-                        "broadcast"
                       ]
                     }
                   },
@@ -10387,8 +11075,8 @@
                 },
                 "required": [
                   "paths",
-                  "previews",
                   "publishers",
+                  "previews",
                   "forwards"
                 ]
               },
@@ -10431,89 +11119,6 @@
                 "required": [
                   "intervalMs",
                   "paths"
-                ]
-              },
-              "relayTraffic": {
-                "type": "object",
-                "properties": {
-                  "sources": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "connect": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "connect"
-                      ]
-                    }
-                  },
-                  "exposures": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "exposureId": {
-                          "type": "string"
-                        },
-                        "prefix": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "exposureId",
-                        "prefix"
-                      ]
-                    }
-                  },
-                  "watched": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "exposureId": {
-                          "type": "string"
-                        },
-                        "connect": {
-                          "type": "string"
-                        },
-                        "broadcast": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "exposureId",
-                        "connect",
-                        "broadcast"
-                      ]
-                    }
-                  },
-                  "pages": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "exposureId": {
-                          "type": "string"
-                        },
-                        "url": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "exposureId",
-                        "url"
-                      ]
-                    }
-                  }
-                },
-                "required": [
-                  "sources",
-                  "exposures",
-                  "watched",
-                  "pages"
                 ]
               },
               "probes": {
@@ -10641,178 +11246,6 @@
                 "required": [
                   "issuer",
                   "cameras"
-                ]
-              },
-              "obs": {
-                "type": "object",
-                "properties": {
-                  "output": {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "string"
-                      },
-                      "organisationId": {
-                        "type": "string"
-                      },
-                      "control": {
-                        "type": "string",
-                        "enum": [
-                          "external",
-                          "show"
-                        ]
-                      }
-                    },
-                    "required": [
-                      "id",
-                      "organisationId",
-                      "control"
-                    ]
-                  },
-                  "encoding": {
-                    "type": "object",
-                    "properties": {
-                      "width": {
-                        "type": "number"
-                      },
-                      "height": {
-                        "type": "number"
-                      },
-                      "fps": {
-                        "type": "number"
-                      },
-                      "bitrateKbps": {
-                        "type": "number"
-                      },
-                      "keyframeSeconds": {
-                        "type": "number"
-                      }
-                    },
-                    "required": [
-                      "width",
-                      "height",
-                      "fps",
-                      "bitrateKbps",
-                      "keyframeSeconds"
-                    ]
-                  },
-                  "forwards": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "organisationId": {
-                          "type": "string"
-                        },
-                        "channelId": {
-                          "type": "string"
-                        },
-                        "forwardId": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "organisationId",
-                        "channelId",
-                        "forwardId"
-                      ]
-                    }
-                  },
-                  "previews": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "previewId": {
-                          "type": "string"
-                        },
-                        "publish": {
-                          "anyOf": [
-                            {
-                              "type": "object",
-                              "properties": {
-                                "protocol": {
-                                  "type": "string",
-                                  "const": "moq"
-                                },
-                                "connect": {
-                                  "type": "string"
-                                },
-                                "broadcast": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "protocol",
-                                "connect",
-                                "broadcast"
-                              ]
-                            },
-                            {
-                              "type": "object",
-                              "properties": {
-                                "protocol": {
-                                  "type": "string",
-                                  "enum": [
-                                    "rtmp",
-                                    "rtmps",
-                                    "srt"
-                                  ]
-                                },
-                                "url": {
-                                  "type": "string"
-                                },
-                                "whipBearerToken": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "protocol",
-                                "url"
-                              ]
-                            }
-                          ]
-                        }
-                      },
-                      "required": [
-                        "previewId",
-                        "publish"
-                      ]
-                    }
-                  },
-                  "program": {
-                    "type": "object",
-                    "properties": {
-                      "subjectId": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "subjectId"
-                    ]
-                  },
-                  "recording": {
-                    "type": "object",
-                    "properties": {
-                      "recorderId": {
-                        "type": "string"
-                      },
-                      "kind": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "recorderId",
-                      "kind"
-                    ]
-                  }
-                },
-                "required": [
-                  "output",
-                  "encoding",
-                  "forwards",
-                  "previews",
-                  "program"
                 ]
               },
               "channels": {
@@ -11950,6 +12383,271 @@
                 },
                 "required": true,
                 "description": "The camera."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "1"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Agent API",
+        "description": "The conservation.tv agent API, served by the agent itself.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "Log": {
+            "type": "object",
+            "properties": {
+              "run": {
+                "type": "string"
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "sequence": {
+                      "type": "number"
+                    },
+                    "timestamp": {
+                      "type": "number"
+                    },
+                    "level": {
+                      "type": "string",
+                      "enum": [
+                        "error",
+                        "trace",
+                        "warning",
+                        "fatal",
+                        "debug",
+                        "info"
+                      ]
+                    },
+                    "category": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "sequence",
+                    "timestamp",
+                    "level",
+                    "category",
+                    "message"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "run",
+              "lines"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/logs": {
+          "get": {
+            "operationId": "logs.list",
+            "x-operation-version": 1,
+            "summary": "Read the agent's latest log lines",
+            "description": "The lines the agent has logged, oldest first, up to the last thousand, each with its `sequence` number: one more than the line before. With `run` and `after`, only the lines after that one. Sequence numbers start again when the agent does: `run` names the ones these are, and a `run` that is not the current one is ignored, with every line kept given instead.",
+            "responses": {
+              "200": {
+                "description": "The lines",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Log"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "query",
+                "name": "run",
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The run `after` is a sequence number of, as the last answer named it."
+              },
+              {
+                "in": "query",
+                "name": "after",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "description": "Only the lines after this sequence number: the last one heard, to carry on from it. Ignored unless `run` is the agent’s current run."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "1"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Agent API",
+        "description": "The conservation.tv agent API, served by the agent itself.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/logs/events": {
+          "get": {
+            "operationId": "logs.events",
+            "x-operation-version": 1,
+            "summary": "Follow the agent's log lines",
+            "description": "A `text/event-stream` of the agent’s log lines, each a `lines` event with the data `logs.list` answers (`{\"run\": …, \"lines\": […]}`): first one with every line kept, as `logs.list` would give them (perhaps none), then one for each line as it is logged, with a `ping` when nothing has been for a while. The stream ends after ten minutes: ask again with the `run` and the last `sequence` heard as `after` to carry on without hearing a line twice. A `run` other than the one asked about means the agent started again: its lines start over.",
+            "responses": {
+              "200": {
+                "description": "The events"
+              },
+              "400": {
+                "description": "The request is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "query",
+                "name": "run",
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The run `after` is a sequence number of, as the last answer named it."
+              },
+              {
+                "in": "query",
+                "name": "after",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "description": "Only the lines after this sequence number: the last one heard, to carry on from it. Ignored unless `run` is the agent’s current run."
               },
               {
                 "in": "header",

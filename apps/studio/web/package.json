@@ -10,6 +10,7 @@
     "lint": "oxlint",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
     "typecheck": "react-router typegen && tsc -b",
+    "test": "vitest run",
     "preview": "vite preview --outDir build/client"
   },
   "dependencies": {
@@ -19,13 +20,14 @@
     "@conservationtv/broadcast": "workspace:*",
     "@conservationtv/cameras": "workspace:*",
     "@conservationtv/chat": "workspace:*",
+    "@conservationtv/content": "workspace:*",
     "@conservationtv/protocols": "workspace:*",
     "@conservationtv/reports": "workspace:*",
     "@conservationtv/shows": "workspace:*",
     "@conservationtv/studio-sdk": "workspace:*",
     "@conservationtv/ui": "workspace:*",
-    "@moq/publish": "0.5.4",
-    "@moq/watch": "0.6.6",
+    "@moq/publish": "catalog:",
+    "@moq/watch": "catalog:",
     "@phosphor-icons/react": "^2.1.10",
     "@simplewebauthn/browser": "13.3.0",
     "@strangecyan/iroh-http-browser": "catalog:",
@@ -55,6 +57,7 @@
     "@vitejs/plugin-react": "6.1.2",
     "oxc-transform-react": "0.152.0",
     "typescript": "catalog:",
-    "vite": "^8"
+    "vite": "^8",
+    "vitest": "5.0.3"
   }
 }

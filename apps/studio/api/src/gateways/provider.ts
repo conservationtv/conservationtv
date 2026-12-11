@@ -17,6 +17,8 @@ import type { Settings } from '../topology/settings.ts';
 //   admission    how an encoder is admitted: by the stream's key (`streamKey`, the default), which the agent running it
 //                checks; or `own`, by secrets the provider makes, which `credentialsChanged` replaces;
 //   credentialsChanged  what the provider does when what admits a stream changes (a key replaced or removed): none;
+//   offers       which of its egress protocols a gateway of the kind is read by, given its settings: all of them, by
+//                default. What the plan routes readers by and what a read negotiates among, so the two agree;
 //   playable     which egress protocols each delivery can be read by now: all it serves, by default;
 //   live         which deliveries are live now, from the gateway's own source of truth: none says;
 //   health       where a delivery's health comes from: `agent`, what the agent delivering it reports (the default for
@@ -50,6 +52,15 @@ export type ConnectionAction = z.output<typeof ConnectionActionSchema>;
 /** The protocols one side of a gateway speaks. */
 type Protocols<P extends Protocol> = readonly P[];
 
+/** The broadcast a delivery is on a MoQ relay, in hang's format: its catalog lists the pictures it carries. */
+export const HANG_BROADCAST = 'live.hang';
+
+/**
+ * The broadcast upstream's `moq transcode` publishes beside a delivery's `HANG_BROADCAST` (its default `--output`): the
+ * made sizes, and a reference to every picture and sound of the broadcast it reads, so a reader of it has them all.
+ */
+export const TRANSCODE_BROADCAST = `${HANG_BROADCAST}/transcode.hang`;
+
 /** Connecting to a MoQ relay: dial `relay` at `path`, presenting `token`. */
 export interface MoqConnection {
   protocol: 'moq';
@@ -63,6 +74,11 @@ export interface MoqConnection {
   broadcast: string;
   /** Absent when the relay admits every connection. */
   token?: string;
+  /**
+   * Where `token` goes in the URL dialled. Left out, it is the URL's `jwt` query parameter, as moq-relay reads it;
+   * `path`, it is the last segment of the URL's path, after `path`, as Cloudflare's relays read it.
+   */
+  tokenIn?: 'path';
   /** When the token stops admitting connections; ask again before then. */
   expiresAt?: string;
   /**
@@ -72,14 +88,21 @@ export interface MoqConnection {
   fallbacks?: string[];
 }
 
-/** A MoQ connection as the versions from before it named `fallbacks` answer it. */
-export type SingleRelayMoqConnection = Omit<MoqConnection, 'fallbacks'>;
+/** A MoQ connection as the versions from before it named `fallbacks`, or where its token goes, answer it. */
+export type SingleRelayMoqConnection = Omit<MoqConnection, 'fallbacks' | 'tokenIn'>;
 
-/** The connection as the versions from before a MoQ connection named `fallbacks` answer it: without them. */
+/**
+ * The connection as the versions from before a MoQ connection named `fallbacks` answer it: without them. Those
+ * versions know a token only as the `jwt` query parameter, so one that goes in the path is answered as the end of
+ * `path`, with no token beside it: the URL their callers dial is then the one the relay reads.
+ */
 export function withoutFallbacks(connection: ConnectionDetails): SingleRelayMoqConnection | UrlConnection {
   if (!('relay' in connection)) return connection;
-  const { fallbacks: _fallbacks, ...single } = connection;
-  return single;
+  const { fallbacks: _fallbacks, tokenIn, ...single } = connection;
+  if (tokenIn !== 'path' || single.token === undefined) return single;
+  const { token, ...dialled } = single;
+  const segments = [single.path, token].filter(segment => segment !== '');
+  return { ...dialled, path: segments.join('/') };
 }
 
 /**
@@ -104,6 +127,11 @@ export type ConnectionDetails = MoqConnection | UrlConnection;
 /** What is being connected to at the gateway: a stream's exposure or a show's preview, by its ID, which names where it is there. */
 export interface ConnectionDelivery {
   id: string;
+  /**
+   * Whether it carries made sizes (src/topology/sizes.ts, `madeSizes`), which `moq transcode` publishes beside its
+   * broadcast on a MoQ relay: what a reader there watches, rather than the broadcast alone. Left out, it carries none.
+   */
+  made?: boolean;
 }
 
 /**
@@ -147,8 +175,18 @@ type ProviderRequest<Ingest extends Protocol, Egress extends Protocol, GatewaySe
 > &
   RegisteredSettings<GatewaySettings>;
 
-/** How long a connection's credentials admit it. Callers ask again before they expire. */
+/**
+ * How long a connection's credentials admit it, where a renewal means a new connection (a URL carrying its token, a
+ * gateway checking it only at connect). Callers ask again before they expire.
+ */
 export const CONNECTION_LIFETIME_SECONDS = 3_600;
+
+/**
+ * How long a conservation.tv relay's credentials admit a connection. Every holder presents its renewal in band on the
+ * live session (moq-lite-07 AUTH), so a short one costs no reconnects. Bounded below by the agent's configuration poll
+ * (a renewal must be asked for well inside it, apps/agent/core/src/studio.ts) and by gatekeeper's cost per exchange.
+ */
+export const MOQ_CONNECTION_LIFETIME_SECONDS = 900;
 
 /** How an encoder is admitted at a gateway: by the stream's key, or by secrets the provider makes of its own. */
 export type Admission = 'streamKey' | 'own';
@@ -192,6 +230,8 @@ interface ProviderDefinition<Ingest extends Protocol, Egress extends Protocol, G
   admission?: Admission;
   /** Replaces the provider's own secrets for streams whose credentials changed. */
   credentialsChanged?: (request: CredentialsRequest<GatewaySettings>) => Promise<void>;
+  /** Which of its egress protocols a gateway of the kind is read by, given its settings; all of them when left out. */
+  offers?: (settings: GatewaySettings) => readonly Egress[];
   /** Which egress protocols each delivery can be read by now; every one it serves when left out. */
   playable?: (request: PlayableRequest<GatewaySettings>) => Promise<Record<string, readonly Egress[]>>;
   /** Where a delivery's health comes from. `agent` when an agent runs it, otherwise `unknown`, when left out. */
@@ -347,6 +387,8 @@ export interface GatewayProvider {
   name: string;
   ingest: Protocols<Protocol>;
   egress: Protocols<Protocol>;
+  /** The protocols a gateway is read by, given its settings: of `egress`, and none for settings that no longer parse. */
+  offers: (settings: Settings) => Protocols<Protocol>;
   /** Connect by the first protocol asked for the action that the gateway speaks, preferring one it serves now. */
   connect: (
     request: RequestedConnection,
@@ -383,7 +425,7 @@ export function servedProtocols(
   registered: ReadonlySet<string>,
   settings: Settings
 ): Protocol[] {
-  const protocols = gatewayProvider[side];
+  const protocols = side === 'egress' ? gatewayProvider.offers(settings) : gatewayProvider.ingest;
   if (gatewayProvider.served === undefined) return [...protocols];
   try {
     const served = gatewayProvider.served(registered, settings);
@@ -440,7 +482,8 @@ function connector<Ingest extends Protocol, Egress extends Protocol, GatewaySett
 ): GatewayProvider['connect'] {
   return async (request, settings, registered) => {
     const parsed = parseSettings(settings);
-    const spoken: Protocols<Protocol> = request.action === 'read' ? definition.egress : definition.ingest;
+    const spoken: Protocols<Protocol> =
+      request.action === 'read' ? (definition.offers?.(parsed) ?? definition.egress) : definition.ingest;
     const served = servedOf(registered, settings);
     const protocol = negotiate(
       request.protocols,
@@ -487,6 +530,11 @@ export const provider = {
     };
     const servedOf = (registered: ReadonlySet<string>, settings: Settings) =>
       served && served(registered, parse(settings));
+    const offers = (settings: Settings) => {
+      const parsed = schema.safeParse(settings);
+      if (!parsed.success) return [];
+      return definition.offers?.(parsed.data) ?? egress;
+    };
     const withSettings = <Request extends RegisteredSettings<Settings>>(request: Request) => ({
       ...request,
       settings: parse(request.settings)
@@ -495,6 +543,7 @@ export const provider = {
       name,
       ingest,
       egress,
+      offers,
       ...capabilities(definition),
       origin: definition.origin ?? 'manual',
       live,
@@ -535,6 +584,7 @@ export const provider = {
       kind,
       ingest,
       egress,
+      offers: settings => definition.offers?.(settings) ?? egress,
       ...capabilities(definition),
       origin: 'manual',
       stats,

@@ -1,0 +1,1 @@
+ALTER TABLE "relay_nodes" ADD COLUMN "measured_bytes" bigint;

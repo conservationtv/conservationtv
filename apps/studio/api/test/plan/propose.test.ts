@@ -150,7 +150,15 @@ describe('proposeDelivery', () => {
     expect(kept?.refusal).toBeNull();
     const fed = proposeDelivery(facts({ streams: [phone] }), { ...change, feedDeliveryId: 'site' });
     expect(fed?.leg.id).toBe('at-relay');
-    expect(fed?.refusal).toBe('unsupported_delivery');
+    expect(fed?.refusal).toBeNull();
+  });
+
+  it('refuses a change that pins a device to a delivery at a gateway that takes publishers only', () => {
+    const phone = publisherStream('phone', [delivery('site', hideGateway.id), delivery('at-relay', relay.id)]);
+    const change = { streamId: 'phone', deliveryId: 'at-relay', gatewayId: relay.id, feedDeliveryId: null };
+    const pinned = proposeDelivery(facts({ streams: [phone] }), { ...change, pinnedDeviceId: 'browser' });
+    expect(pinned?.leg.id).toBe('at-relay');
+    expect(pinned?.refusal).toBe('unsupported_delivery');
   });
 
   it('answers nothing for a stream or a delivery that is not there', () => {

@@ -4,7 +4,10 @@ import type { CommandRunV1Input, CommandRunV1Output } from '../versions/cameras.
 import type { CameraEventsV1Input, CameraEventsV1Output } from '../versions/cameras.events-v1/flat-params.gen.js';
 import type { CameraListV1Output } from '../versions/cameras.list-v1/flat-params.gen.js';
 import type { StateGetV1Input, StateGetV1Output } from '../versions/cameras.state.get-v1/flat-params.gen.js';
+import type { LogEventsV1Input, LogEventsV1Output } from '../versions/logs.events-v1/flat-params.gen.js';
+import type { LogListV1Input, LogListV1Output } from '../versions/logs.list-v1/flat-params.gen.js';
 import type { StatusGetV1Output } from '../versions/status.get-v1/flat-params.gen.js';
+import type { StatusGetV2Output } from '../versions/status.get-v2/flat-params.gen.js';
 import type { SystemGetV1Output } from '../versions/system.get-v1/flat-params.gen.js';
 import type { SystemGetV2Output } from '../versions/system.get-v2/flat-params.gen.js';
 import type { SystemGetV3Output } from '../versions/system.get-v3/flat-params.gen.js';
@@ -24,7 +27,7 @@ export class Client extends ClientCore {
         buildClientParams
     };
     readonly status = {
-        get: this.versioned('status.get', { v1: operation<StatusGetV1Output>({ method: 'GET', url: '/status' }) })
+        get: this.versioned('status.get', { v1: operation<StatusGetV1Output>({ method: 'GET', url: '/status' }), v2: operation<StatusGetV2Output>({ method: 'GET', url: '/status' }) })
     };
     readonly system = {
         get: this.versioned('system.get', {
@@ -58,6 +61,18 @@ export class Client extends ClientCore {
                 method: 'GET',
                 url: '/cameras/{cameraId}/events',
                 fields: [{ in: 'path', key: 'cameraId' }]
+            }) })
+    };
+    readonly logs = {
+        list: this.versioned('logs.list', { v1: operation<LogListV1Output, LogListV1Input>({
+                method: 'GET',
+                url: '/logs',
+                fields: [{ in: 'query', key: 'run' }, { in: 'query', key: 'after' }]
+            }) }),
+        events: this.versioned('logs.events', { v1: operation<LogEventsV1Output, LogEventsV1Input>({
+                method: 'GET',
+                url: '/logs/events',
+                fields: [{ in: 'query', key: 'run' }, { in: 'query', key: 'after' }]
             }) })
     };
 }

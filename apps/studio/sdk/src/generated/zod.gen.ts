@@ -269,7 +269,7 @@ export const GatewaySchema = z.object({
                 attemptedAt: z.string().nullable(),
                 error: z.string().nullable()
             }).nullable(),
-            origin: z.enum(['manual', 'connected'])
+            origin: z.enum(['connected', 'manual'])
         }), z.object({
             id: z.literal('conservationtv'),
             builtin: z.literal(true),
@@ -278,7 +278,7 @@ export const GatewaySchema = z.object({
             networkId: z.null(),
             settings: z.record(z.string(), z.unknown()),
             createdAt: z.null(),
-            origin: z.enum(['manual', 'connected'])
+            origin: z.enum(['connected', 'manual'])
         })]))
 });
 
@@ -298,6 +298,12 @@ export const StreamSchema = z.object({
         publisherDeviceId: z.string().nullable(),
         upstreamExposureId: z.string().nullable(),
         params: z.record(z.string(), z.unknown()),
+        sizes: z.array(z.union([
+            z.literal(360),
+            z.literal(1080),
+            z.literal(720),
+            z.literal(540)
+        ])),
         createdAt: z.string()
     })),
     recorders: z.array(z.object({
@@ -373,6 +379,12 @@ export const ExposureSchema = z.object({
     publisherDeviceId: z.string().nullable(),
     upstreamExposureId: z.string().nullable(),
     params: z.record(z.string(), z.unknown()),
+    sizes: z.array(z.union([
+        z.literal(360),
+        z.literal(1080),
+        z.literal(720),
+        z.literal(540)
+    ])),
     createdAt: z.string()
 });
 
@@ -1443,6 +1455,12 @@ export const DeviceConfigurationSchema = z.object({
                 revision: z.string(),
                 keySha256: z.string().nullable()
             }),
+            sizes: z.array(z.union([
+                z.literal(360),
+                z.literal(1080),
+                z.literal(720),
+                z.literal(540)
+            ])),
             deliveryId: z.string(),
             streamId: z.string(),
             does: z.enum(['send', 'hold']),
@@ -2630,8 +2648,12 @@ export const PostOrganisationsByIdGatewaysBodySchema = z.object({
     name: z.string().min(1).max(120).register(z.globalRegistry, {
         description: 'The gateway name.'
     }),
-    kind: z.enum(['mediamtx', 'irlrelays']).register(z.globalRegistry, {
-        description: 'The gateway implementation, such as `mediamtx`, or `irlrelays` for an IRLrelays relay: one made from settings.'
+    kind: z.enum([
+        'mediamtx',
+        'irlrelays',
+        'cloudflare/moq'
+    ]).register(z.globalRegistry, {
+        description: 'The gateway implementation, such as `mediamtx`, `irlrelays` for an IRLrelays relay, or `cloudflare/moq` for a Cloudflare MoQ relay: one made from settings.'
     }),
     networkId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish().default(null),
     settings: z.record(z.string(), Schema0Schema).register(z.globalRegistry, {
@@ -2659,7 +2681,7 @@ export const PostOrganisationsByIdGatewaysResponseSchema = z.object({
     networkId: z.string().nullable(),
     settings: z.record(z.string(), z.unknown()),
     createdAt: z.string(),
-    origin: z.enum(['manual', 'connected'])
+    origin: z.enum(['connected', 'manual'])
 }).register(z.globalRegistry, {
     description: 'The new gateway'
 });
@@ -2703,7 +2725,7 @@ export const GetOrganisationsByIdGatewaysByGatewayIdResponseSchema = z.union([
         networkId: z.null(),
         settings: z.record(z.string(), z.unknown()),
         createdAt: z.null(),
-        origin: z.enum(['manual', 'connected'])
+        origin: z.enum(['connected', 'manual'])
     }),
     z.object({
         id: z.string(),
@@ -2721,7 +2743,7 @@ export const GetOrganisationsByIdGatewaysByGatewayIdResponseSchema = z.union([
             attemptedAt: z.string().nullable(),
             error: z.string().nullable()
         }).nullable(),
-        origin: z.enum(['manual', 'connected'])
+        origin: z.enum(['connected', 'manual'])
     })
 ]);
 
@@ -2759,7 +2781,7 @@ export const PatchOrganisationsByIdGatewaysByGatewayIdResponseSchema = z.object(
     networkId: z.string().nullable(),
     settings: z.record(z.string(), z.unknown()),
     createdAt: z.string(),
-    origin: z.enum(['manual', 'connected'])
+    origin: z.enum(['connected', 'manual'])
 }).register(z.globalRegistry, {
     description: 'The updated gateway'
 });
@@ -2826,7 +2848,13 @@ export const GetOrganisationsByIdStreamsResponseSchema = z.object({
             createdAt: z.string(),
             gatewayId: z.string(),
             publisherDeviceId: z.string().nullable(),
-            upstreamExposureId: z.string().nullable()
+            upstreamExposureId: z.string().nullable(),
+            sizes: z.array(z.union([
+                z.literal(360),
+                z.literal(1080),
+                z.literal(720),
+                z.literal(540)
+            ]))
         })),
         recorders: z.array(z.object({
             params: z.record(z.string(), z.unknown()),
@@ -2868,6 +2896,12 @@ export const PostOrganisationsByIdStreamsResponseSchema = z.object({
         publisherDeviceId: z.string().nullable(),
         upstreamExposureId: z.string().nullable(),
         params: z.record(z.string(), z.unknown()),
+        sizes: z.array(z.union([
+            z.literal(360),
+            z.literal(1080),
+            z.literal(720),
+            z.literal(540)
+        ])),
         createdAt: z.string()
     })),
     id: z.string(),
@@ -2996,6 +3030,7 @@ export const PostOrganisationsByIdStreamsByStreamIdConnectionsResponseSchema = z
             path: z.string(),
             broadcast: z.string(),
             token: z.string().optional(),
+            tokenIn: z.enum(['path']).optional(),
             expiresAt: z.string().optional(),
             fallbacks: z.array(z.string()).optional()
         }),
@@ -3064,7 +3099,15 @@ export const PostOrganisationsByIdStreamsByStreamIdExposuresBodySchema = z.objec
     ]),
     publisherDeviceId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish().default(null),
     upstreamExposureId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish().default(null),
-    params: z.record(z.string(), Schema0Schema).optional().default({})
+    params: z.record(z.string(), Schema0Schema).optional().default({}),
+    sizes: z.array(z.union([
+        z.literal(1080),
+        z.literal(720),
+        z.literal(540),
+        z.literal(360)
+    ])).max(4).register(z.globalRegistry, {
+        description: 'The smaller pictures it carries beside its source\'s own, each by its shorter side: made by the camera where it can, otherwise by the agent sending it. Only an exposure at a gateway published to by MoQ carries them (`sizes_not_carried`). One its source is no larger than is left out. Empty, the default, for the source\'s picture alone.'
+    }).optional()
 });
 
 export const PostOrganisationsByIdStreamsByStreamIdExposuresPathSchema = z.object({
@@ -3103,7 +3146,15 @@ export const DeleteOrganisationsByIdStreamsByStreamIdExposuresByExposureIdRespon
 export const PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdBodySchema = z.object({
     publisherDeviceId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish(),
     upstreamExposureId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish(),
-    params: z.record(z.string(), Schema0Schema).optional()
+    params: z.record(z.string(), Schema0Schema).optional(),
+    sizes: z.array(z.union([
+        z.literal(1080),
+        z.literal(720),
+        z.literal(540),
+        z.literal(360)
+    ])).max(4).register(z.globalRegistry, {
+        description: 'The smaller pictures it carries beside its source\'s own, each by its shorter side: made by the camera where it can, otherwise by the agent sending it. Only an exposure at a gateway published to by MoQ carries them (`sizes_not_carried`). One its source is no larger than is left out. Empty, the default, for the source\'s picture alone.'
+    }).optional()
 });
 
 export const PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdPathSchema = z.object({
@@ -3167,6 +3218,7 @@ export const PostOrganisationsByIdStreamsByStreamIdExposuresByExposureIdConnecti
         path: z.string(),
         broadcast: z.string(),
         token: z.string().optional(),
+        tokenIn: z.enum(['path']).optional(),
         expiresAt: z.string().optional(),
         fallbacks: z.array(z.string()).optional()
     }),
@@ -4609,6 +4661,7 @@ export const PostOrganisationsByIdOutputsByOutputIdPreviewsByPreviewIdConnection
         path: z.string(),
         broadcast: z.string(),
         token: z.string().optional(),
+        tokenIn: z.enum(['path']).optional(),
         expiresAt: z.string().optional(),
         fallbacks: z.array(z.string()).optional()
     }),

@@ -7,6 +7,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@c
 
 import { MonitorSoundContext } from '@/components/shows/monitor-sound';
 import { SOURCES } from '@/components/shows/show-sources';
+import { SyncGroup } from '@/components/streams/sync-group';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { api } from '@/lib/api';
 import { showOperationMutationKey, showQueryOptions, type ShowLayer } from '@/queries/shows';
@@ -41,20 +42,23 @@ export const ShowStage: FC<ShowStageProps> = ({ showId }) => {
   const [listening, setListening] = useState(false);
   if (streams.length === 0) return <NothingShown />;
   // Around the stack rather than inside it: sources placed for their sound alone, and sources placed in more than one
-  // scene, render in hosts of each `<Stream>`'s own beside its children, and must read it too.
+  // scene, render in hosts of each `<Stream>`'s own beside its children, and must read it too. So must the sync group,
+  // which has every camera on the stage show the same moment of capture.
   return (
     <MonitorSoundContext value={listening}>
-      <Stack streams={streams} sources={SOURCES}>
-        <div className="flex flex-col gap-2">
-          <div className="relative">
-            {/* Isolated, so the layers' own stacking stays inside it, under the sound button. */}
-            <StackStage className="isolate w-full overflow-hidden rounded-lg bg-black" />
-            <StageSound listening={listening} onListeningChange={setListening} />
+      <SyncGroup>
+        <Stack streams={streams} sources={SOURCES}>
+          <div className="flex flex-col gap-2">
+            <div className="relative">
+              {/* Isolated, so the layers' own stacking stays inside it, under the sound button. */}
+              <StackStage className="isolate w-full overflow-hidden rounded-lg bg-black" />
+              <StageSound listening={listening} onListeningChange={setListening} />
+            </div>
+            <StageStatus layers={layers} />
           </div>
-          <StageStatus layers={layers} />
-        </div>
-        <ShowReadRefresh showId={showId} />
-      </Stack>
+          <ShowReadRefresh showId={showId} />
+        </Stack>
+      </SyncGroup>
     </MonitorSoundContext>
   );
 };

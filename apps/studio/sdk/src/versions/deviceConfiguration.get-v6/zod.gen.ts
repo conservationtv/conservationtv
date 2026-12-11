@@ -61,6 +61,12 @@ export const DeviceConfigurationSchema = z.object({
                 revision: z.string(),
                 keySha256: z.string().nullable()
             }),
+            sizes: z.array(z.union([
+                z.literal(360),
+                z.literal(1080),
+                z.literal(720),
+                z.literal(540)
+            ])),
             deliveryId: z.string(),
             streamId: z.string(),
             does: z.enum(['send', 'hold']),

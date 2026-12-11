@@ -16,6 +16,7 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "lint": "oxlint",
+    "check:moq-generation": "node scripts/check-moq-generation.ts",
     "signoff": "node tools/runner/src/cli.ts",
     "signoff:lint": "node tools/runner/src/cli.ts lint",
     "signoff:typecheck": "node tools/runner/src/cli.ts typecheck",

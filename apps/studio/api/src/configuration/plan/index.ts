@@ -19,6 +19,7 @@ import {
   mediamtxAuth,
   selectActiveNetwork,
   selectCameras,
+  selectExposureSizes,
   selectGatewayIdentity,
   selectGatewayKinds,
   selectGatewaySigners,
@@ -285,10 +286,13 @@ async function planTopology(device: AuthenticatedDevice): Promise<PlannedTopolog
       if (projected === undefined) return { relays };
 
       const { gatewayId, previews, duties: planned, ...runs } = projected;
+      const sent = planned.filter(duty => duty.does === 'send').map(duty => duty.deliveryId);
+      const sized = await selectExposureSizes(sent);
       const duties = planned.map(({ deliveryId, streamId, does, source, gatewayId: at }): AgentDuty => {
         const keySha256 = keyDigests.get(streamId);
         const admission = { revision: credentialsRevision(keySha256), keySha256: keySha256 ?? null };
-        return { deliveryId, streamId, does, source, gatewayId: at, admission };
+        const sizes = does === 'send' ? (sized.get(deliveryId) ?? []) : [];
+        return { deliveryId, streamId, does, source, gatewayId: at, admission, sizes };
       });
       const configuration: PlannedMediamtxConfiguration = { gatewayId, auth: mediamtxAuth(gatewayId), ...runs };
       configuration.previews = previews;

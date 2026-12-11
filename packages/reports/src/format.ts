@@ -21,9 +21,13 @@ const BITRATE_SCALES = [
   { unit: 'kilobit-per-second', bits: 1e3, digits: 0 }
 ] as const;
 
-/** A metric's value in its unit (`MetricDefinition['unit']`): `2.4 Mb/s`, `62%`, `2 min`, `12 frames/s`. */
+/**
+ * A metric's value in its unit (`MetricDefinition['unit']`): `2.4 Mb/s`, `62%` (a `boolean`'s mean: how much of the
+ * time it held), `2.4%` (a `share`, such as loss, whose small values matter), `2 min`, `12 frames/s`.
+ */
 export function formatMetric(value: number, unit: string, locale?: string): string {
   if (unit === 'boolean') return formatShare(value, locale);
+  if (unit === 'share') return formatShare(value, locale, 1);
   if (unit === 'bits/s') return formatBitrate(value, locale);
   if (unit === 'seconds') return formatSeconds(value, locale);
   if (unit === 'percent') {
@@ -39,9 +43,9 @@ export function formatMetric(value: number, unit: string, locale?: string): stri
   return `${plain.format(value)} ${unit}`;
 }
 
-/** A share from 0 to 1, such as how much of a window a `boolean` metric held: `62%`. */
-export function formatShare(share: number, locale?: string): string {
-  const percent = numberFormat(locale, { style: 'percent', maximumFractionDigits: 0 });
+/** A share from 0 to 1, such as how much of a window a `boolean` metric held: `62%`, or with `digits`, `2.4%`. */
+export function formatShare(share: number, locale?: string, digits = 0): string {
+  const percent = numberFormat(locale, { style: 'percent', maximumFractionDigits: digits });
   return percent.format(share);
 }
 

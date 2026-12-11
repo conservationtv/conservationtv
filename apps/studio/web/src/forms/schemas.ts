@@ -395,53 +395,132 @@ function relayUrl(schemes: readonly string[], example: string, required = false)
     );
 }
 
+/** Whether any of a relay's fields for one pair is filled in: then the pair is given, and all of it is asked for. */
+const anyOf = (...values: string[]) => values.some(value => value !== '');
+
+/** A relay's form's fields, as typed, for the checks of each pair. */
+interface RelayFieldsInput {
+  protocol: 'srt' | 'rtmp';
+  srtla: string;
+  srt: string;
+  srtRead: string;
+  rtmpServer: string;
+  rtmpStreamKey: string;
+  rtmpRead: string;
+}
+
+/** What is missing from a pair, by the field it is asked at. */
+type Missing = [field: keyof RelayFieldsInput, message: string][];
+
+/** What SRT's pair lacks, when it is given (any of it is filled in) or is the one the relay is used by. */
+function srtMissing(relay: RelayFieldsInput): Missing {
+  if (!anyOf(relay.srtla, relay.srt, relay.srtRead) && relay.protocol !== 'srt') return [];
+  const missing: Missing = [];
+  if (!anyOf(relay.srtla, relay.srt)) missing.push(['srt', 'Enter where SRTLA or SRT publishes, or both.']);
+  if (relay.srtRead === '') missing.push(['srtRead', 'Enter the SRT playback URL.']);
+  return missing;
+}
+
+/** What RTMP's pair lacks, when it is given (any of it is filled in) or is the one the relay is used by. */
+function rtmpMissing(relay: RelayFieldsInput): Missing {
+  if (!anyOf(relay.rtmpServer, relay.rtmpStreamKey, relay.rtmpRead) && relay.protocol !== 'rtmp') return [];
+  const fields: Missing = [
+    ['rtmpServer', 'Enter the RTMP server.'],
+    ['rtmpStreamKey', 'Enter the RTMP stream key.'],
+    ['rtmpRead', 'Enter the RTMP playback URL.']
+  ];
+  return fields.filter(([field]) => relay[field] === '');
+}
+
 /**
- * An IRLrelays relay: its name, and everything its dashboard gives, which are its credentials: where each protocol
- * publishes (at least one), the OBS playback URL, and the private stats URL NOALBS reads.
+ * An IRLrelays relay: its name, the pair of its addresses it is used by (`protocol`), and everything its dashboard gives,
+ * which are its credentials: a pair of addresses by protocol, as a relay is read by the protocol it is published by.
+ * SRT's is where SRTLA, SRT or both publish (at least one) and its SRT playback URL; RTMP's is its server and stream key
+ * and its RTMP playback URL. At least the pair it is used by is given, whole. Then the private stats URL NOALBS reads.
  */
 export const RelayGatewaySchema = z
   .object({
     name: z.string().trim().min(1, 'Enter a name.').max(120, 'Use 120 characters or fewer.'),
+    protocol: z.enum(['srt', 'rtmp']),
     srtla: relayUrl(['srtla:'], 'srtla://relay.example.com:4002?streamid=…'),
     srt: relayUrl(['srt:'], 'srt://relay.example.com:4001?streamid=…'),
-    rist: relayUrl(['rist:'], 'rist://relay.example.com:5000'),
+    srtRead: relayUrl(['srt:'], 'srt://relay.example.com:4000?streamid=…'),
     rtmpServer: relayUrl(['rtmp:', 'rtmps:'], 'rtmp://relay.example.com/live'),
     rtmpStreamKey: z.string().trim(),
-    playback: relayUrl(['srt:'], 'srt://relay.example.com:4000?streamid=…', true),
+    rtmpRead: relayUrl(['rtmp:'], 'rtmp://relay.example.com/play/…'),
     stats: relayUrl(['https:'], 'https://relay.example.com/stats/…')
   })
-  .refine(relay => (relay.rtmpServer === '') === (relay.rtmpStreamKey === ''), {
-    message: 'Enter both the RTMP server and its stream key, or neither.',
-    path: ['rtmpStreamKey']
-  })
-  .refine(relay => [relay.srtla, relay.srt, relay.rist, relay.rtmpServer].some(url => url !== ''), {
-    message: 'Enter at least one address to publish to.',
-    path: ['srtla']
+  .superRefine((relay, context) => {
+    for (const [field, message] of [...srtMissing(relay), ...rtmpMissing(relay)]) {
+      context.addIssue({ code: 'custom', message, path: [field] });
+    }
   })
   .transform(relay => ({
     name: relay.name,
+    settings: { protocol: relay.protocol },
     credentials: {
-      // Only the addresses given: the API refuses an empty one.
-      publish: {
-        ...(relay.srtla !== '' && { srtla: relay.srtla }),
-        ...(relay.srt !== '' && { srt: relay.srt }),
-        ...(relay.rist !== '' && { rist: relay.rist }),
-        ...(relay.rtmpServer !== '' && { rtmp: { server: relay.rtmpServer, streamKey: relay.rtmpStreamKey } })
-      },
-      playback: relay.playback,
+      // Only the pairs given, and of SRT's only the addresses given: the API refuses an empty one.
+      ...(relay.srtRead !== '' && {
+        srt: {
+          publish: {
+            ...(relay.srtla !== '' && { srtla: relay.srtla }),
+            ...(relay.srt !== '' && { srt: relay.srt })
+          },
+          read: relay.srtRead
+        }
+      }),
+      ...(relay.rtmpRead !== '' && {
+        rtmp: { publish: { server: relay.rtmpServer, streamKey: relay.rtmpStreamKey }, read: relay.rtmpRead }
+      }),
       ...(relay.stats !== '' && { stats: relay.stats })
     }
   }));
 export type RelayGateway = z.output<typeof RelayGatewaySchema>;
 export type RelayGatewayInput = z.input<typeof RelayGatewaySchema>;
 
+/** A Cloudflare relay's connection token: a signed token in three parts, pasted whole. */
+function relayToken() {
+  return z
+    .string()
+    .trim()
+    .refine(token => token.split('.').length === 3, 'Paste the whole token from the relay’s page in Cloudflare.');
+}
+
+/**
+ * A Cloudflare MoQ relay: its name, and its two connection tokens, which are its credentials: the one that publishes
+ * and subscribes, and the one that only subscribes.
+ */
+export const CloudflareMoqGatewaySchema = z
+  .object({
+    name: z.string().trim().min(1, 'Enter a name.').max(120, 'Use 120 characters or fewer.'),
+    publish: relayToken(),
+    subscribe: relayToken()
+  })
+  .refine(relay => relay.publish !== relay.subscribe, {
+    message: 'Enter the relay’s subscribe-only token here, not the same token again.',
+    path: ['subscribe']
+  })
+  .transform(relay => ({ name: relay.name, credentials: { publish: relay.publish, subscribe: relay.subscribe } }));
+export type CloudflareMoqGateway = z.output<typeof CloudflareMoqGatewaySchema>;
+export type CloudflareMoqGatewayInput = z.input<typeof CloudflareMoqGatewaySchema>;
+
 /**
  * What can change about a delivery once it is made: what feeds it (another of the stream's exposures, or the empty
  * string for its source), and the device pinned to publish it (the empty string to let the system choose).
  */
+/** The smaller sizes a delivery may carry beside its source's picture, each by its shorter side, largest first. */
+export const EXPOSURE_SIZES = ['1080', '720', '540', '360'] as const;
+
 export const ExposureFeedSchema = z.object({
   upstreamExposureId: z.string().transform(id => id || null),
-  publisherDeviceId: z.string().transform(id => id || null)
+  publisherDeviceId: z.string().transform(id => id || null),
+  /** Chosen as the toggles name them; sent as numbers. */
+  sizes: z.array(
+    z
+      .enum(EXPOSURE_SIZES)
+      .pipe(z.coerce.number())
+      .pipe(z.literal([1080, 720, 540, 360]))
+  )
 });
 export type ExposureFeed = z.output<typeof ExposureFeedSchema>;
 export type ExposureFeedInput = z.input<typeof ExposureFeedSchema>;

@@ -409,6 +409,7 @@ function deliveriesOf(rng: Rng, created: Date, siteGateways: GatewayRow[], siteO
     upstream = rng.child('local').uuid(exposureCreated);
     exposures.push({
       params: {},
+      sizes: [],
       id: upstream,
       createdAt: exposureCreated.toISOString(),
       gatewayId: local.id,
@@ -423,6 +424,7 @@ function deliveriesOf(rng: Rng, created: Date, siteGateways: GatewayRow[], siteO
   const relayCreated = after(rng.child('relay'), created);
   exposures.push({
     params: {},
+    sizes: [],
     id: rng.child('relay').uuid(relayCreated),
     createdAt: relayCreated.toISOString(),
     gatewayId: BUILTIN_GATEWAY_ID,
@@ -601,6 +603,7 @@ function pushedDeliveriesOf(build: Build, rng: Rng, created: Date, throughGatewa
     upstream = rng.child('ingest').uuid(relayAfter);
     exposures.push({
       params: {},
+      sizes: [],
       id: upstream,
       createdAt: relayAfter.toISOString(),
       gatewayId: ingestAt.id,
@@ -611,6 +614,7 @@ function pushedDeliveriesOf(build: Build, rng: Rng, created: Date, throughGatewa
   const relayCreated = after(rng.child('relay'), relayAfter);
   exposures.push({
     params: {},
+    sizes: [],
     id: rng.child('relay').uuid(relayCreated),
     createdAt: relayCreated.toISOString(),
     gatewayId: BUILTIN_GATEWAY_ID,
@@ -630,7 +634,8 @@ function addRelay(build: Build, index: number): GatewayRow {
     name: index === 0 ? 'Backpack relay' : `Backpack relay ${index + 1}`,
     kind: 'irlrelays',
     networkId: null,
-    settings: {},
+    // Used by its SRT pair, as a backpack's bonded encoder publishes by SRTLA.
+    settings: { protocol: 'srt' },
     createdAt: created.toISOString(),
     tls: null
   };
@@ -644,6 +649,7 @@ function relayedDeliveryOf(rng: Rng, created: Date, relay: GatewayRow): StreamRo
   return [
     {
       params: {},
+      sizes: [],
       id: rng.child('relayed').uuid(deliveryCreated),
       createdAt: deliveryCreated.toISOString(),
       gatewayId: relay.id,

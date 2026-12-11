@@ -43,14 +43,19 @@ Each stack lists its relay sites in `relaySites` (`Pulumi.<stack>.yaml`): each `
 longitude, capacityKbps }` is a machine named `moq-<site>` whose MoQ relay is at `moq.<site>.nodes.<domain>`. `vps` is
 the VPS's OVH service name and `region` its datacentre. `capacityKbps` is the VPS's port speed, which OVH does not
 meter: 2 Gbit/s for a VPS-3 and 1 Gbit/s for a VPS-2. Gatekeeper's soft budget is 70% of it and its hard budget 90%, of
-what the relay receives and sends together; what a relay's CPU carries has not been measured, so lower it if a relay
-struggles below its budget. Gatekeeper receives the list as `MOQ_RELAYS` and places each credential on the nearest
+what the relay receives and sends together. Each machine's CPU and memory have limits of their own, which gatekeeper
+reads from the machine every minute (gatekeeper's README, Placement). Gatekeeper receives the list as `MOQ_RELAYS` and places each credential on the nearest
 relay with room. Each site's Iroh relay is at `iroh.<site>.nodes.<domain>` on port 8443, since MoQ has 443 on the
 machine. Iroh relays are independent, so every device is given the same URL, at `iroh.nodes.<domain>`, which resolves
 to the relay in use. This stack makes that record pointing at the first site's relay and then leaves it alone:
 gatekeeper moves it to another relay when the one in use stops answering, with a token this stack makes for it that
 may edit the zone's DNS records and nothing else. Making that token needs the stack's own Cloudflare token to hold
 `User: API Tokens: Edit`.
+
+Each machine also runs Netdata and a Cloudflare Tunnel. Nothing is published through the tunnel: the stack makes two
+VPC services on it, Netdata (port 19999) and the Iroh relay's metrics (9090), both on the machine's loopback, and
+gatekeeper binds to those to read the machine every minute. Making them needs the stack's Cloudflare token to hold
+`Cloudflare Tunnel: Edit` and `Connectivity Directory: Admin` on its account.
 
 | Stack     | Site   | VPS                        | Plan  | Datacentre  |
 | --------- | ------ | -------------------------- | ----- | ----------- |
@@ -93,6 +98,6 @@ MoQ calls `/relays/moq/admission` with its generated relay key as HTTP Basic cre
 
 ## Renewal
 
-Run `pulumi up --refresh` regularly to renew and redistribute public certificates when they have fewer than 30 days left. There is no background renewal service. To rotate the MoQ peer credential, increment `clusterTokenGeneration`, run `pulumi up`, and release gatekeeper.
+Run `pulumi up --refresh` regularly to renew and redistribute public certificates when they have fewer than 30 days left. There is no background renewal service. The MoQ relays have no shared peer credential to rotate: gatekeeper signs each link's token and rotates it through the peer list.
 
 Gatekeeper's MoQ signing keys are generated per generation (`controlplane-moq-<n>`, starting at 1): it signs with the current generation's key and still verifies the previous one's. To rotate, increment `moqSigningKeyGeneration` (`pulumi config set moqSigningKeyGeneration 2`) and push to `main`; tokens signed with the old key keep verifying until they expire. The previous key is dropped at the next rotation, so leave at least `MAX_CREDENTIAL_LIFETIME_SECONDS` (an hour) between rotations.

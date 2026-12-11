@@ -33,17 +33,28 @@ services:
     ports:
       - '3340:3340'
 
-  # moq-relay with a generated certificate: QUIC on :4433, plain HTTP (and /certificate.sha256) on :4443.
+  # moq-relay with a generated certificate: QUIC on :4433, plain HTTP (and /certificate.sha256) on :4443. The image is
+  # packages/moq-generation's MOQ_RELAY_IMAGE (scripts/check-moq-generation.ts holds this copy to it), offering only its
+  # MOQ_WIRE.
   moq-relay:
     profiles: [relays]
-    image: moqdev/moq-relay:0.17.18
+    image: moqdev/moq-relay:0.22.1@sha256:11f3dbec462a1c94c89d34deec1b906e0908e001974e42e97455e3615668aaf7
     environment:
       MOQ_LISTEN: '[::]:4433'
+      MOQ_LISTEN_VERSION: moq-lite-07
       MOQ_LISTEN_TLS_GENERATE: localhost
       MOQ_WEB_HTTP_LISTEN: '[::]:4443'
+      MOQ_STATS_ENABLED: 'true'
       MOQ_STATS_NODE: local
-      # moq-relay accepts plain HTTP auth URLs only on loopback, so the sidecar below forwards this one to the host.
+      # Each root reads its own stats beneath it (a stats capability's token), and gatekeeper each delivery's.
+      MOQ_STATS_ROOTS: 'true'
+      MOQ_STATS_DEPTH: '2'
+      # moq-relay accepts plain HTTP auth and peer-list URLs only on loopback, so the sidecar below forwards these to
+      # the host. The one local relay is the only one in gatekeeper's MOQ_RELAYS, so its peer list is empty.
       MOQ_AUTH_URL: http://moq-relay:local-moq-relay-token@127.0.0.1:4440/relays/moq/admission
+      MOQ_CLUSTER_NODE: https://localhost:4433/
+      MOQ_CLUSTER_TIER: cluster
+      MOQ_CLUSTER_API_URL: http://moq-relay:local-moq-relay-token@127.0.0.1:4440/relays/moq/peers?node=local
     extra_hosts:
       - 'host.docker.internal:host-gateway'
     ports:

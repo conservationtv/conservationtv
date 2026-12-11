@@ -82,6 +82,8 @@ export interface ObsRuntimeOptions {
   binary: ObsManifest;
   /** The moq CLI release streams delivered by MoQ are relayed by. */
   moq: MoqManifest;
+  /** A moq CLI to run in place of the release, such as a build of conservationtv/moq before it is released. */
+  moqBuild?: string;
   /** The MediaMTX release the programme and the streams go through, and streams delivered by URL are pulled by. */
   mediamtx: MediamtxManifest;
   /** Binaries installed ahead of time, looked in before downloading any. */
@@ -193,7 +195,12 @@ export class ObsRuntime {
       probe: signal => listening(options.websocketPort, signal),
       readyTimeoutMs: READY_TIMEOUT_MS
     });
-    this.program = new ProgramMediamtx(join(options.directory, 'program'), options.programPorts, options.node.env);
+    this.program = new ProgramMediamtx(
+      join(options.directory, 'program'),
+      options.programPorts,
+      options.reach,
+      options.node.env
+    );
     this.inputs = new InputRelays({
       studio: options.studio,
       reach: options.reach,
@@ -243,12 +250,14 @@ export class ObsRuntime {
     this.update({ output: output.id, control: output.control, collection });
     const installed = await this.installed(obsBinary, this.options.binary, signal);
     this.update({ version: installed.version });
-    const moq = await this.installed(moqBinary, this.options.moq, signal);
+    const { moqBuild } = this.options;
+    const moq = moqBuild === undefined ? await this.installed(moqBinary, this.options.moq, signal) : undefined;
+    const moqPath = moqBuild ?? moq!.path;
     const mediamtx = await this.installed(mediamtxBinary, this.options.mediamtx, signal);
-    await this.program.ensure(mediamtx, moq.path, signal);
+    await this.program.ensure(mediamtx, moqPath, signal);
     await this.forward(spec.forwards);
     await this.program.setPreviews(spec.previews);
-    await this.inputs.serve(output.organisationId, { moq: moq.path, mediamtx: mediamtx.path });
+    await this.inputs.serve(output.organisationId, { moq: moqPath, mediamtx: mediamtx.path });
     const { password } = await this.websocket();
     const launch = obsLaunch(installed.path, directory, collection);
     await writeObsSettings(launch.config, websocketPort, password);
@@ -273,7 +282,9 @@ export class ObsRuntime {
       sceneCollection: collection,
       inputUrl: this.program.inputTemplate
     });
-    for (const binary of [installed, moq, mediamtx]) await this.binaries.prune(binary, { spare: 1 });
+    for (const binary of [installed, moq, mediamtx]) {
+      if (binary !== undefined) await this.binaries.prune(binary, { spare: 1 });
+    }
   }
 
   /**

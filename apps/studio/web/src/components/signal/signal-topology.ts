@@ -20,7 +20,8 @@ export interface SignalLink {
   off?: boolean;
   /**
    * What it runs through, from `from` to `to`, instead of straight across: any joins first (a group's one point on
-   * the rail, which its members' links curve into), then the rail it runs along: `['join-main', 'gateway']`.
+   * the rail, which its members' links curve into), then the rail it runs along: `['join-main', 'gateway']`. Two
+   * links between the same two things run along different rails.
    */
   via: string[];
   /** Along a rail: meet it a little above both ends, curving, whichever side the rail gathers. */
@@ -75,7 +76,7 @@ export interface SignalTopology {
 
 const INGESTS_ID = 'ingests';
 
-/** A group's one point on its rail, which its members' links curve into. */
+/** A group's one point on a rail, which its members' links along that rail curve into: level with it on each. */
 export const joinId = (group: string) => `join-${group}`;
 
 const notSending = (sources: SourceView[]) => sources.filter(source => source.seen === 'failing').length;
@@ -158,20 +159,33 @@ function ingestGroup(system: SignalSystem): GroupView {
   };
 }
 
-/** A wire's source end: a network, a subgroup or a single source, and which broadcasts it reaches. */
+/** A wire's source end: a network, a subgroup or a single source, standing for the sources whose signal it carries. */
 interface Feed {
   id: string;
   group: string;
   status: SignalStatus;
-  /** The broadcasts it feeds, in the system's order. */
-  feeds: string[];
+  /** The sources it stands for: itself, for a single source. */
+  sources: SourceView[];
 }
 
-/** The broadcasts any of these sources feed, in the system's order. */
-function fedBy(system: SignalSystem, sources: SourceView[]): string[] {
-  return system.broadcasts
-    .filter(broadcast => sources.some(source => source.feeds.includes(broadcast.id)))
-    .map(broadcast => broadcast.id);
+/** A broadcast a feed reaches, along one rail: one for each rail its sources that feed the broadcast are read at. */
+interface Reach {
+  to: string;
+  rail: string;
+}
+
+/**
+ * The broadcasts any of these sources feed, in the system's order, each by every rail one of them is read at: a
+ * network whose cameras are read at two gateways has a wire along each.
+ */
+function reachOf(system: SignalSystem, sources: SourceView[], first: string): Reach[] {
+  return system.broadcasts.flatMap(broadcast => {
+    const feeding = sources.filter(source => source.feeds.includes(broadcast.id));
+    const rails = system.gateways
+      .map(gateway => gateway.id)
+      .filter(rail => feeding.some(source => (source.gateway ?? first) === rail));
+    return rails.map(rail => ({ to: broadcast.id, rail }));
+  });
 }
 
 /**
@@ -179,24 +193,22 @@ function fedBy(system: SignalSystem, sources: SourceView[]): string[] {
  * in no subgroup, and those in the subgroup that's open); and one per ingest. A camera that has stopped is on show
  * whatever's shut, so it has its own wire either way. `open` holds the open network and the open subgroup alike.
  */
-function feedsOf(system: SignalSystem, groups: GroupView[], open: string[]): Feed[] {
+function feedsOf(groups: GroupView[], open: string[]): Feed[] {
   return groups.flatMap((group): Feed[] => {
     const single = (source: SourceView): Feed => ({
       id: source.id,
       group: group.id,
       status: source.seen,
-      feeds: fedBy(system, [source])
+      sources: [source]
     });
-    // A network's own wire, from its label to the rail, is there whether it's open or shut: first, so the point
-    // where it meets the rail is its own, and its cameras' wires fan out from that.
+    // A network's own wire, from its label to each rail its cameras are read at, is there whether it's open or shut:
+    // first, so the point where it meets a rail is its own, and its cameras' wires fan out from that.
     const own: Feed[] =
-      group.network === null
-        ? []
-        : [{ id: group.id, group: group.id, status: group.status, feeds: fedBy(system, group.sources) }];
+      group.network === null ? [] : [{ id: group.id, group: group.id, status: group.status, sources: group.sources }];
     // The ingests are always listed one by one; a network is, only when open.
     if (group.network !== null && !open.includes(group.id)) return [...own, ...group.stopped.map(single)];
     const within = group.subgroups.flatMap((subgroup): Feed[] => [
-      { id: subgroup.id, group: group.id, status: subgroup.status, feeds: fedBy(system, subgroup.sources) },
+      { id: subgroup.id, group: group.id, status: subgroup.status, sources: subgroup.sources },
       ...(open.includes(subgroup.id) ? subgroup.sources : subgroup.stopped).map(single)
     ]);
     return [...own, ...within, ...group.ungrouped.map(single)];
@@ -214,10 +226,9 @@ function linksOf(system: SignalSystem, feeds: Feed[]): SignalLink[] {
     via: []
   }));
   const inward = feeds.flatMap(feed => {
-    const rail = system.routes[feed.group] ?? first;
-    // A network's cameras on show curve into its one point on the rail; anything else meets the rail on its own.
+    // A network's cameras on show curve into its one point on their rail; anything else meets the rail on its own.
     const within = feed.group !== feed.id && feed.group !== INGESTS_ID;
-    return feed.feeds.map((to): SignalLink => ({
+    return reachOf(system, feed.sources, first).map(({ to, rail }): SignalLink => ({
       from: feed.id,
       to,
       // Nothing reaches a broadcast that's down: its feeds are cut there.
@@ -234,7 +245,7 @@ export function topologyOf(system: SignalSystem, open: string[]): SignalTopology
   // The ingests are a group only while there are any: none, and there's nothing to list under it.
   const ingests = system.ingests.length > 0 ? [ingestGroup(system)] : [];
   const groups = [...system.networks.map(network => networkGroup(system, network)), ...ingests];
-  const feeds = feedsOf(system, groups, open);
+  const feeds = feedsOf(groups, open);
   return {
     system,
     groups,

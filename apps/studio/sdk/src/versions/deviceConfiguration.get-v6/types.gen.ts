@@ -63,6 +63,7 @@ export type DeviceConfiguration = {
                 revision: string;
                 keySha256: string | null;
             };
+            sizes: Array<360 | 1080 | 720 | 540>;
             deliveryId: string;
             streamId: string;
             does: 'send' | 'hold';

@@ -15,6 +15,7 @@ import type {
 
 import { api } from '@/lib/api';
 import { Batcher } from '@/lib/batcher';
+import { relayDial } from '@/lib/relay-url';
 
 /** How far back a stream card's chart reads, and the bucket it reads it in. */
 export const CHART_WINDOW_MS = 3 * 60 * 60 * 1000;
@@ -77,12 +78,15 @@ export const metricQueryQueryOptions = (
     queryFn: () => metricBatcher.load({ organisationId, names, range }, subjectIds)
   });
 
-/** How long before a read connection's credential expires to ask for a fresh one. */
-const RENEW_BEFORE_MS = 5 * 60 * 1000;
+/**
+ * How long before a read connection's credential expires to ask for a fresh one: it is presented in band on the session
+ * it renews, so it need not cover a redial.
+ */
+const RENEW_BEFORE_MS = 60 * 1000;
 
 /**
  * Where to watch an exposure over MoQ, with the short-lived credential that admits this account: the relay URL to dial
- * at the exposure's path, carrying the token as `?jwt=` as the relay reads it, and the broadcast under it to watch. A
+ * at the exposure's path, the tokens to present beside it (`relayDial`), and the broadcast under it to watch. A
  * refusal (no MoQ there, the gateway down) comes back as its message rather than thrown, so a preview can say so in
  * place. Asked again a little before the credential expires.
  */
@@ -176,6 +180,7 @@ interface MoqConnectionAnswer {
   path: string;
   broadcast: string;
   token?: string;
+  tokenIn?: 'path';
   expiresAt?: string;
   fallbacks?: string[];
 }
@@ -193,9 +198,12 @@ export interface ReadRefused {
   failure: string;
 }
 
-/** How to read over MoQ: the relay URL with the token in it, the broadcast, and when to ask again. */
+/** How to read over MoQ: the relay URL, the tokens that admit it, the broadcast, and when to ask again. */
 export interface MoqReadable {
+  /** The relay URL to dial, free of its credential (but for a relay that reads it from the path). */
   url: string;
+  /** What admits it, presented at connect and in band on renewal. */
+  tokens: string[];
   /** The same at each other relay that admits the token, in the order to try them when `url`'s cannot be reached. */
   fallbacks: string[];
   broadcast: string;
@@ -235,8 +243,15 @@ export function moqReadOf(result: ReadConnection | Error): MoqRead {
   if (result instanceof Error) return { failure: result.message };
   // A MoQ connection names a relay; any other protocol's is a URL.
   if (!('relay' in result)) return { failure: `The gateway offered ${result.protocol}, not MoQ.` };
-  const fallbacks = (result.fallbacks ?? []).map(relay => relayUrl({ ...result, relay }));
-  return { url: relayUrl(result), fallbacks, broadcast: result.broadcast, renewIn: renewalDelay(result.expiresAt) };
+  const fallbacks = (result.fallbacks ?? []).map(relay => relayDial({ ...result, relay }).url.href);
+  const { url, tokens } = relayDial(result);
+  return {
+    url: url.href,
+    tokens,
+    fallbacks,
+    broadcast: result.broadcast,
+    renewIn: renewalDelay(result.expiresAt)
+  };
 }
 
 /** A protocol's read from the API's answer, or why there isn't one. */
@@ -245,20 +260,6 @@ export function protocolReadOf(result: ReadConnection | Error): ProtocolRead {
   // A MoQ connection names a relay; every other protocol's is a URL.
   if ('relay' in result) return { failure: 'It is read over MoQ here.' };
   return { url: result.url, token: result.token, expiresAt: result.expiresAt, renewIn: renewalDelay(result.expiresAt) };
-}
-
-/** A MoQ connection as the API describes it: the relay, the exposure's path on it, and the token that admits. */
-interface MoqConnection {
-  relay: string;
-  path: string;
-  token?: string;
-}
-
-/** The relay URL to dial at the exposure's path, carrying the token as `?jwt=`, as the agent dials it too. */
-function relayUrl(connection: MoqConnection): string {
-  const url = new URL(connection.path, connection.relay);
-  if (connection.token !== undefined) url.searchParams.set('jwt', connection.token);
-  return url.href;
 }
 
 /** How long until the credential should be renewed: shortly before it expires, and never sooner than a minute. */

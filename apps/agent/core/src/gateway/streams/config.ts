@@ -10,6 +10,7 @@ import { server } from './builders/server.ts';
 import { tls } from './builders/tls.ts';
 import type { MediamtxPaths, MediamtxPreviewPath } from './paths.ts';
 import type { MediamtxPorts } from './ports.ts';
+import { SizesSchema } from './sizes.ts';
 import type { MediamtxReach } from './reach.ts';
 import type { TlsFiles } from './tls.ts';
 
@@ -24,22 +25,35 @@ export interface MediamtxListening {
 }
 
 /**
- * An exposure the agent publishes to a MoQ relay, from the path its own MediaMTX serves it at: the moq CLI pulls the
- * path over RTMP from MediaMTX itself (`reach.rtmp`) and publishes it as the one broadcast readers watch under the
- * exposure's path, with a catalog of its own saying what it carries. The agent reads that back through the relay
- * (relay-check.ts). `connect` carries its token as `?jwt=`, so new credentials restart the CLI: MediaMTX runs it for a
- * path with a source, from a path of its own whose config they change; the agent runs it for a pushed path (pushed.ts),
- * whose config they must not.
+ * An exposure the agent publishes to a MoQ relay, from the path its own MediaMTX serves it at: its publisher (the moq
+ * CLI) reads the path from MediaMTX itself, through a path of its own pulling it
+ * (builders/publishers.ts), and publishes it as the one broadcast readers watch under the exposure's path, with a
+ * catalog of its own saying what it carries. The agent reads that back through the relay
+ * (relay-check.ts). Its relay and token are never on its command line: it holds the relays the agent sends on its
+ * relays socket (sockets.ts), the URL with the token beside it, so a renewal reaches it in band, and neither MediaMTX's
+ * config (for a path with a source) nor the agent's run of it (for a pushed path, pushed.ts) changes with one.
  */
 export const MoqPublisherSchema = z
   .object({
     exposureId: z.string(),
     /** The path of this MediaMTX it reads the exposure from. */
     path: z.string(),
-    /** The relay URL to dial, with the exposure's path and token, in place of the `connect` ask it came from. */
+    /** The relay URL to dial at the exposure's path, in place of the `connect` ask it came from. */
     connect: z.url(),
+    /** What admits it there, presented at connect and in band on renewal; absent where `connect` carries it. */
+    token: z.string().optional(),
+    /**
+     * The same exposure's URL at a second relay that admits `token`, held at once as its standby (peers.ts): where it
+     * publishes from the moment the first goes. None for a relay held alone.
+     */
+    standby: z.url().optional(),
     /** The broadcast under it, which readers watch. */
-    broadcast: z.string().min(1)
+    broadcast: z.string().min(1),
+    /**
+     * The smaller pictures it carries beside its source's own (sizes.ts), each made by the camera (read by the
+     * publisher) or by `moq transcode`. None, and it carries its source's picture alone.
+     */
+    sizes: SizesSchema.optional()
   })
   .strict();
 export type MoqPublisher = z.output<typeof MoqPublisherSchema>;
@@ -61,10 +75,19 @@ export const MediamtxForwardSchema = z
   .strict();
 export type MediamtxForward = z.output<typeof MediamtxForwardSchema>;
 
-/** The exposures MediaMTX publishes, and the moq CLI, installed, that they run. */
+/** Where the agent hosts a publisher's sockets, by its exposure (sockets.ts). */
+export interface PublisherSockets {
+  pathOf(use: 'relays' | 'status', exposureId: string): string;
+}
+
+/**
+ * The exposures MediaMTX publishes, the moq CLI they run, installed (or the build the agent is given), and where each
+ * finds the sockets the agent hosts for it.
+ */
 export interface MoqPublishing {
   moq: string;
   publishers: MoqPublisher[];
+  sockets: PublisherSockets;
 }
 
 /** What MediaMTX serves, and who it admits. */
@@ -84,6 +107,11 @@ export interface MediamtxServing {
   available?: string;
   /** The certificate it serves TLS with (tls.ts); absent, it serves everything in the clear. */
   tls?: TlsFiles;
+  /**
+   * The cameras whose clocks are trusted now, by host (cameras/clock.ts): their paths pass on the camera's own capture
+   * times (`useAbsoluteTimestamp`, builders/clock.ts). None, and every frame is stamped as it reaches MediaMTX.
+   */
+  trustedClocks?: ReadonlySet<string>;
 }
 
 export const mediamtxConfig = pipeline(common, server, paths, publishers, forwards, auth, tls);

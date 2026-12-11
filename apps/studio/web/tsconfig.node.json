@@ -19,5 +19,7 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "react-router.config.ts"]
+  "include": ["vite.config.ts", "react-router.config.ts", "docs.config.ts", "vitest.config.ts", "test"],
+  // A test of browser code is checked with it, by tsconfig.app.json.
+  "exclude": ["test/publishing.test.ts"]
 }

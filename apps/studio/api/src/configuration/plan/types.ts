@@ -1,3 +1,4 @@
+import type { ExposureSize } from '../../topology/sizes.ts';
 import type { CarriedDuty } from '@conservationtv/duties';
 import type { Protocol } from '@conservationtv/protocols';
 import type { CameraCredentials, CameraSettings } from '@conservationtv/cameras';
@@ -624,9 +625,18 @@ export interface DutyAdmission {
   keySha256: string | null;
 }
 
-/** A duty as an agent is told it, from version 6: the plan's own, with what admits its stream. */
+/**
+ * A duty as an agent is told it, from version 6: the plan's own, with what admits its stream, and for one it sends,
+ * the sizes its delivery carries beside its source's picture.
+ */
 export interface AgentDuty extends CarriedDuty {
   admission: DutyAdmission;
+  /**
+   * The smaller pictures, by their shorter side, largest first, that a `send` duty's delivery carries beside its
+   * source's own (src/topology/sizes.ts): made by the camera where its driver can, otherwise by the agent. Empty for
+   * none, and for every `hold`, since a gateway an agent runs carries one picture.
+   */
+  sizes: ExposureSize[];
 }
 
 /**

@@ -13,9 +13,10 @@ import { FieldGroup } from '@conservationtv/ui/components/field';
 
 import type { Route } from './+types/gateway-new-relay';
 import { FormError } from '@/components/common/form-error';
-import { RelayFields } from '@/components/gateways/gateway-dialogs';
+import { RelayFields, RelayProtocolOptions } from '@/components/gateways/gateway-dialogs';
 import { EMPTY_RELAY, IRLRELAYS_KIND, RELAY_FIELDS, RELAY_REGISTERED } from '@/components/gateways/gateways';
 import { RelayGatewaySchema } from '@/forms/schemas';
+import { SelectField } from '@/forms/select-field';
 import { TextField } from '@/forms/text-field';
 import { useDialog } from '@/hooks/use-dialog';
 import { conflictAs } from '@/lib/conflict';
@@ -52,13 +53,20 @@ const GatewayNewRelayRoute: FC = () => {
           <DialogHeader>
             <DialogTitle>Add an IRLrelays relay</DialogTitle>
             <DialogDescription>
-              A hosted relay a phone or bonded encoder sends one stream to, which your outputs read by SRT. Copy each
-              address from the relay’s dashboard. They are kept secret, and never shown here again.
+              A hosted relay a phone or bonded encoder sends one stream to, which your outputs read back by the same
+              protocol. Copy each address from the relay’s dashboard. They are kept secret, and never shown here again.
             </DialogDescription>
           </DialogHeader>
           <FieldGroup className="py-4">
             <form.Field name="name">
               {field => <TextField field={field} label="Name" placeholder="Field relay" autoComplete="off" />}
+            </form.Field>
+            <form.Field name="protocol">
+              {field => (
+                <SelectField field={field} label="Used by">
+                  <RelayProtocolOptions />
+                </SelectField>
+              )}
             </form.Field>
             <RelayFields>
               {RELAY_FIELDS.map(({ name, label, placeholder }) => (

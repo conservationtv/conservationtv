@@ -21,6 +21,12 @@ export const ExposureSchema = z.object({
     publisherDeviceId: z.string().nullable(),
     upstreamExposureId: z.string().nullable(),
     params: z.record(z.string(), z.unknown()),
+    sizes: z.array(z.union([
+        z.literal(360),
+        z.literal(1080),
+        z.literal(720),
+        z.literal(540)
+    ])),
     createdAt: z.string()
 });
 
@@ -31,7 +37,15 @@ export const PostOrganisationsByIdStreamsByStreamIdExposuresBodySchema = z.objec
     ]),
     publisherDeviceId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish().default(null),
     upstreamExposureId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish().default(null),
-    params: z.record(z.string(), Schema0Schema).optional().default({})
+    params: z.record(z.string(), Schema0Schema).optional().default({}),
+    sizes: z.array(z.union([
+        z.literal(1080),
+        z.literal(720),
+        z.literal(540),
+        z.literal(360)
+    ])).max(4).register(z.globalRegistry, {
+        description: 'The smaller pictures it carries beside its source\'s own, each by its shorter side: made by the camera where it can, otherwise by the agent sending it. Only an exposure at a gateway published to by MoQ carries them (`sizes_not_carried`). One its source is no larger than is left out. Empty, the default, for the source\'s picture alone.'
+    }).optional()
 });
 
 export const PostOrganisationsByIdStreamsByStreamIdExposuresPathSchema = z.object({

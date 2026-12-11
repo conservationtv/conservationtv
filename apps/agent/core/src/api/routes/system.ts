@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { describeRoute } from 'hono-openapi';
 import type { MetricsSpec } from '../../gateway/metrics/runtime.ts';
 import type { RelayTrafficSpec } from '../../gateway/relay-traffic/runtime.ts';
+import { spokenConnect } from '../../gateway/streams/redact.ts';
 import type { StreamsSpec } from '../../gateway/streams/runtime.ts';
 import type {
   MoqPreviewPublish,
@@ -36,22 +37,78 @@ interface PublishedRendition {
 }
 
 // No version says a pushed path's key digest (`keySha256`, gateway/streams/paths.ts): it admits nothing, but nothing
-// reading the spec needs it either, and the versions released before it never named it.
+// reading the spec needs it either, and the versions released before it never named it. Nor does any say a token the
+// spec carries beside a relay URL (a publisher's, a stats source's, a watched exposure's, a MoQ preview's): a
+// credential is never read back, and the versions released before tokens went beside their URLs never named one. Nor
+// a MoQ publisher's or preview's standby relay (gateway/streams/peers.ts), which goes with its token. A relay URL with no
+// token beside it carries its token in its path (`tokenIn: 'path'`, Cloudflare's): it is read back with that hidden
+// (`spokenConnect`), still a URL.
 
 /** A path as every version says it: without its key's digest. */
 type SpokenPath = Omit<StreamsSpec['paths'][number], 'keySha256'>;
 
-/** The `streams` spec without any path's key digest. */
-function withoutKeyDigests({ paths, ...streams }: StreamsSpec) {
+/** A publisher as every version says it: without its token or its standby. */
+type SpokenPublisher = Omit<StreamsSpec['publishers'][number], 'token' | 'standby'>;
+
+/** The `streams` spec without any path's key digest or any publisher's token or standby. */
+function spokenStreams({ paths, publishers, ...streams }: StreamsSpec) {
   const spoken = paths.map(({ keySha256: _keySha256, ...path }): SpokenPath => path);
-  return { ...streams, paths: spoken };
+  const tokenless = publishers.map(({ token, standby: _standby, ...publisher }): SpokenPublisher => ({
+    ...publisher,
+    connect: spokenConnect({ connect: publisher.connect, token })
+  }));
+  return { ...streams, paths: spoken, publishers: tokenless };
 }
 
-/** The `streams` spec as those versions say it: without the exposures it pushes by URL, which they never named. */
+/** A relay's stats source as every version says it: without its token. */
+type SpokenSource = Omit<RelayTrafficSpec['sources'][number], 'token'>;
+
+/** A watched exposure as every version says it: without its token. */
+type SpokenWatched = Omit<RelayTrafficSpec['watched'][number], 'token'>;
+
+/** The `relayTraffic` spec as every version says it: without any token. */
+function spokenRelayTraffic({ sources, watched, ...relayTraffic }: RelayTrafficSpec) {
+  const tokenlessSources = sources.map(({ token, ...source }): SpokenSource => ({
+    ...source,
+    connect: spokenConnect({ connect: source.connect, token })
+  }));
+  const tokenlessWatched = watched.map(({ token, ...exposure }): SpokenWatched => ({
+    ...exposure,
+    connect: spokenConnect({ connect: exposure.connect, token })
+  }));
+  return { ...relayTraffic, sources: tokenlessSources, watched: tokenlessWatched };
+}
+
+/** The `relayTraffic` spec as every version says it. */
+type SpokenRelayTraffic = ReturnType<typeof spokenRelayTraffic>;
+
+/** A preview published by MoQ, as every version says it: without its token or its standby. */
+type SpokenMoqPublish = Omit<MoqPreviewPublish, 'token' | 'standby'>;
+
+/** Each member of a union without its token or standby, in the union's order (which the contract keeps). */
+type Tokenless<Publish> = Publish extends PreviewPublish ? Omit<Publish, 'token' | 'standby'> : never;
+
+/** A preview's publishing as every version says it: one by MoQ without its token. */
+function spokenPublish(publish: PreviewPublish): Tokenless<PreviewPublish> {
+  if (publish.protocol !== 'moq') return publish;
+  const { token, standby: _standby, ...spoken } = publish;
+  return { ...spoken, connect: spokenConnect({ connect: spoken.connect, token }) };
+}
+
+/** The `obs` spec as every version says it: no MoQ preview's token. */
+function spokenObs({ previews, ...obs }: ObsSpec) {
+  const spoken = previews.map(({ previewId, publish }) => ({ previewId, publish: spokenPublish(publish) }));
+  return { ...obs, previews: spoken };
+}
+
+/**
+ * The `streams` spec as those versions say it: without the exposures it pushes by URL, or the sizes a publisher
+ * carries, which they never named.
+ */
 function streamsWithRenditions(spec: StreamsSpec) {
-  const { paths, publishers, forwards: _forwards, ...streams } = withoutKeyDigests(spec);
+  const { paths, publishers, forwards: _forwards, ...streams } = spokenStreams(spec);
   const named: RenditionPath<SpokenPath>[] = paths;
-  const published = publishers.map(({ path, ...publisher }) => {
+  const published = publishers.map(({ path, sizes: _sizes, ...publisher }) => {
     const renditions: PublishedRendition[] = [{ rendition: 'default', path }];
     return { ...publisher, layout: 'tracks' as const, renditions };
   });
@@ -62,7 +119,7 @@ function streamsWithRenditions(spec: StreamsSpec) {
  * The `relayTraffic` spec as the versions before 3 say it: without the exposures the agent watches on the relay, which
  * it covers without publishing, and which those versions never named. Their traffic is in `exposures`, as anyone's.
  */
-function relayTrafficUnwatched({ watched: _watched, ...relayTraffic }: RelayTrafficSpec) {
+function relayTrafficUnwatched({ watched: _watched, ...relayTraffic }: SpokenRelayTraffic) {
   return relayTraffic;
 }
 
@@ -74,7 +131,7 @@ type RtmpPushedPublish = Omit<PushedPreviewPublish, 'protocol' | 'whipBearerToke
 
 /** A preview as those versions say it: published by MoQ, or pushed by RTMP(S) alone. */
 interface RtmpPreview extends Omit<ProgramPreview, 'publish'> {
-  publish: MoqPreviewPublish | RtmpPushedPublish;
+  publish: SpokenMoqPublish | RtmpPushedPublish;
 }
 
 /** How those versions say a preview is pushed: by RTMP(S). */
@@ -93,7 +150,10 @@ function isRtmpPush(publish: PreviewPublish): publish is PushedPreviewPublish & 
  */
 function obsByRtmp({ previews, ...obs }: ObsSpec) {
   const spoken = previews.flatMap(({ previewId, publish }): RtmpPreview[] => {
-    if (publish.protocol === 'moq') return [{ previewId, publish }];
+    if (publish.protocol === 'moq') {
+      const { token, ...spoken } = publish;
+      return [{ previewId, publish: { ...spoken, connect: spokenConnect({ connect: spoken.connect, token }) } }];
+    }
     if (!isRtmpPush(publish)) return [];
     return [{ previewId, publish: { protocol: publish.protocol, url: publish.url } }];
   });
@@ -196,7 +256,7 @@ export default new Hono()
       const named = {
         ...(streams && { streams: streamsWithRenditions(streams) }),
         ...(metrics && { metrics: metricsWithRenditions(metrics) }),
-        ...(relayTraffic && { relayTraffic: relayTrafficUnwatched(relayTraffic) }),
+        ...(relayTraffic && { relayTraffic: relayTrafficUnwatched(spokenRelayTraffic(relayTraffic)) }),
         ...(obs && { obs: obsByRtmp(obs) })
       };
       c.header('Cache-Control', 'no-store');
@@ -223,7 +283,7 @@ export default new Hono()
       const named = {
         ...(streams && { streams: streamsWithRenditions(streams) }),
         ...(metrics && { metrics: metricsWithRenditions(metrics) }),
-        ...(relayTraffic && { relayTraffic: relayTrafficUnwatched(relayTraffic) }),
+        ...(relayTraffic && { relayTraffic: relayTrafficUnwatched(spokenRelayTraffic(relayTraffic)) }),
         ...(obs && { obs: obsByRtmp(obs) })
       };
       c.header('Cache-Control', 'no-store');
@@ -249,9 +309,14 @@ export default new Hono()
     }),
     async c => {
       const system = useSystem();
-      const { streams, ...spec } = system.spec();
+      const { streams, relayTraffic, obs, ...spec } = system.spec();
+      const spoken = {
+        ...(streams && { streams: spokenStreams(streams) }),
+        ...(relayTraffic && { relayTraffic: spokenRelayTraffic(relayTraffic) }),
+        ...(obs && { obs: spokenObs(obs) })
+      };
       c.header('Cache-Control', 'no-store');
 
-      return c.json({ ...spec, ...(streams && { streams: withoutKeyDigests(streams) }) }, 200);
+      return c.json({ ...spec, ...spoken }, 200);
     }
   );

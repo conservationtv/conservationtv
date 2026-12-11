@@ -917,7 +917,8 @@ export class Client extends ClientCore {
                             { in: 'body', key: 'gatewayId' },
                             { in: 'body', key: 'publisherDeviceId' },
                             { in: 'body', key: 'upstreamExposureId' },
-                            { in: 'body', key: 'params' }
+                            { in: 'body', key: 'params' },
+                            { in: 'body', key: 'sizes' }
                         ]
                     }) }),
                 update: this.versioned('organisations.streams.exposures.update', { v1: operation<ExposureUpdateV1Output, ExposureUpdateV1Input>({
@@ -942,7 +943,8 @@ export class Client extends ClientCore {
                             { in: 'path', key: 'exposureId' },
                             { in: 'body', key: 'publisherDeviceId' },
                             { in: 'body', key: 'upstreamExposureId' },
-                            { in: 'body', key: 'params' }
+                            { in: 'body', key: 'params' },
+                            { in: 'body', key: 'sizes' }
                         ]
                     }) }),
                 delete: this.versioned('organisations.streams.exposures.delete', { v1: operation<ExposureDeleteV1Output, ExposureDeleteV1Input>({

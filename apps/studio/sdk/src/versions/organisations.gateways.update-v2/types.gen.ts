@@ -23,7 +23,7 @@ export type Gateway = {
         [key: string]: unknown;
     };
     createdAt: string;
-    origin: 'manual' | 'connected';
+    origin: 'connected' | 'manual';
 };
 
 export type PatchOrganisationsByIdGatewaysByGatewayIdData = {
@@ -43,7 +43,7 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdData = {
             [key: string]: Schema0;
         };
         /**
-         * Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's `publish` addresses by protocol (`srt`, `srtla`, `rist` URLs; `rtmp` as `server` and `streamKey`), its OBS `playback` SRT URL, and its private NOALBS `stats` URL. Null for none, as a `mediamtx` gateway has.
+         * Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's addresses in a pair by protocol, as a relay is read by the protocol it is published by: `srt` (`publish` as `srt` and `srtla` URLs, at least one, and the OBS playback URL it is `read` at) and `rtmp` (`publish` as `server` and `streamKey`, and the OBS playback URL it is `read` at), at least one pair, and its private NOALBS `stats` URL; which pair it is used by is its settings' `protocol`; a `cloudflare/moq` relay's two connection tokens, as Cloudflare issues them: `publish`, which publishes and subscribes, and `subscribe`, which only subscribes. Null for none, as a `mediamtx` gateway has.
          */
         credentials?: {
             [key: string]: Schema0;

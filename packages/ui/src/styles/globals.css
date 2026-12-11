@@ -68,3 +68,98 @@
     cursor: pointer;
   }
 }
+
+/*
+ * Menus and popovers open out of their trigger, and settle beside it so it stays in view. They start moved back onto
+ * the trigger (across it and the --morph-gap their positioner sets) and clipped to its box, blurred and transparent;
+ * opening moves them into place as the clip widens to the whole popup, and closing reverses it. --morph-t/r/b/l are
+ * how far in from each edge of the popup the trigger's box is, and --morph-x/y how far back onto it the popup moves.
+ */
+@layer components {
+  :is([data-slot='dropdown-menu-content'], [data-slot='popover-content']) {
+    --morph-w: calc(100% - var(--anchor-width));
+    --morph-h: calc(100% - var(--anchor-height));
+    --morph-t: 0px;
+    --morph-r: 0px;
+    --morph-b: 0px;
+    --morph-l: 0px;
+    --morph-x: 0px;
+    --morph-y: 0px;
+    --morph-across-y: calc(var(--anchor-height) + var(--morph-gap, 0px));
+    --morph-across-x: calc(var(--anchor-width) + var(--morph-gap, 0px));
+    clip-path: inset(-2rem round calc(var(--radius-lg) + 2rem));
+    /* Opening is a spring (damping 0.8): it leaves the trigger gently, overshoots by 1.5% and settles. It turns
+       opaque as it comes off the trigger, and sharpens as it grows. */
+    --morph-spring: linear(0, 0.0236, 0.0832, 0.1652, 0.2589, 0.3565, 0.4526, 0.5433, 0.6262, 0.7002, 0.7646, 0.8195,
+      0.8655, 0.9033, 0.9336, 0.9576, 0.976, 0.9898, 0.9998, 1.0067, 1.0112, 1.0138, 1.015, 1.0151, 1.0146, 1.0135,
+      1.0122, 1.0107, 1.0093, 1.0078, 1.0065, 1.0053, 1.0042, 1.0033, 1.0025, 1.0018, 1.0013, 1.0009, 1.0005, 1.0003, 1);
+    transition-property: clip-path, translate, opacity, filter;
+    transition-duration: 420ms, 420ms, 140ms, 280ms;
+    transition-timing-function: var(--morph-spring), var(--morph-spring), linear, cubic-bezier(0.22, 1, 0.36, 1);
+
+    &[data-side='bottom'] {
+      --morph-b: var(--morph-h);
+      --morph-y: calc(-1 * var(--morph-across-y));
+    }
+    &[data-side='top'] {
+      --morph-t: var(--morph-h);
+      --morph-y: var(--morph-across-y);
+    }
+    &:is([data-side='left'], [data-side='inline-start']) {
+      --morph-l: var(--morph-w);
+      --morph-x: var(--morph-across-x);
+    }
+    &:is([data-side='right'], [data-side='inline-end']) {
+      --morph-r: var(--morph-w);
+      --morph-x: calc(-1 * var(--morph-across-x));
+    }
+    &:is([data-side='top'], [data-side='bottom']) {
+      &[data-align='start'] {
+        --morph-r: var(--morph-w);
+      }
+      &[data-align='end'] {
+        --morph-l: var(--morph-w);
+      }
+      &[data-align='center'] {
+        --morph-l: calc(var(--morph-w) / 2);
+        --morph-r: calc(var(--morph-w) / 2);
+      }
+    }
+    &:not([data-side='top'], [data-side='bottom']) {
+      &[data-align='start'] {
+        --morph-b: var(--morph-h);
+      }
+      &[data-align='end'] {
+        --morph-t: var(--morph-h);
+      }
+      &[data-align='center'] {
+        --morph-t: calc(var(--morph-h) / 2);
+        --morph-b: calc(var(--morph-h) / 2);
+      }
+    }
+
+    &[data-starting-style],
+    &[data-ending-style] {
+      clip-path: inset(var(--morph-t) var(--morph-r) var(--morph-b) var(--morph-l) round var(--radius-md));
+      translate: var(--morph-x) var(--morph-y);
+      opacity: 0;
+      filter: blur(8px);
+    }
+    /* Closing falls back into the trigger, quickening as it goes, and fades only once it's nearly there. */
+    &[data-ending-style] {
+      transition-duration: 200ms, 200ms, 120ms, 160ms;
+      transition-delay: 0ms, 0ms, 80ms, 0ms;
+      transition-timing-function: cubic-bezier(0.4, 0, 0.8, 0.4), cubic-bezier(0.4, 0, 0.8, 0.4), linear, ease-in;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition-property: opacity;
+      &[data-starting-style],
+      &[data-ending-style] {
+        clip-path: inset(-2rem round calc(var(--radius-lg) + 2rem));
+        translate: none;
+        filter: none;
+      }
+    }
+  }
+}

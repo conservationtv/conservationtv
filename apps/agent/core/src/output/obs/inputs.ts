@@ -1,10 +1,12 @@
 import { join } from 'node:path';
 import type { Client } from '@conservationtv/studio-sdk';
 import { BehaviorSubject } from 'rxjs';
+import { MoqSockets } from '../../gateway/streams/sockets.ts';
 import { PathHolds } from '../../mediamtx/hold.ts';
+import { DrawnSizes, type DrawnSize } from './drawn-sizes.ts';
 import { inputOf, inputPath, type ProgramMediamtx } from './program.ts';
 import type { RelayReach } from '../../relays.ts';
-import { Relay, RESTART_SPACING_MS, RETRY_MS, StudioTooOldError } from './relay.ts';
+import { type Delivery, Relay, RETRY_MS, stillGood, StudioTooOldError } from './relay.ts';
 
 // The streams OBS plays, whoever drives its scenes: the show (output/show/ctv-stream.ts), or something outside the
 // studio. OBS reads any of its organisation's streams from the program MediaMTX, at `inputs/<stream>` (program.ts),
@@ -14,29 +16,35 @@ import { Relay, RESTART_SPACING_MS, RETRY_MS, StudioTooOldError } from './relay.
 //                               │ holds a request to the agent's hold server open while it runs
 //                               ▼
 //   a relay per stream (relay.ts), by whatever the studio API says delivers it:
-//     MoQ          moq --broadcast <name> export rtmp --connect rtmp://…/inputs/<s>       (MOQ_CONNECT=<relay?jwt=…>)
+//     MoQ          moq --broadcast <name> export rtmp --connect rtmp://…/inputs/<s>
+//                    MOQ_RELAYS_SOCKET               the relay and its token, renewed in band (relay.ts)
+//                    MOQ_STATUS_SOCKET               how its session is doing: an expired token is renewed at once
+//                    MOQ_RENDITION_SELECTION_SOCKET  the size the show draws it at (drawn-sizes.ts)
+//                    MOQ_SOCKET_SECRET               what admits it to them (gateway/streams/sockets.ts)
 //     RTSP, RTMP   mediamtx pull.yml: its one path pulling the gateway, forwarding to rtmp://…/inputs/<s>
 //
-// The launcher's one request says which path is wanted and, by staying open, for how long: MediaMTX stops it once
-// nothing reads the path, or once MediaMTX itself is gone. The first time a stream is wanted, its
-// relay asks the studio API how to read it, as its device (`organisations.streams.connect`): the API chooses the
-// delivery, and admits what the output may play (src/gateways/connect.ts). Either relay passes the stream's tracks
-// through as they are, with no offline segment of MediaMTX's behind them: one would have to declare exactly the tracks
-// the camera sends, codec, sample rate and channels, and MediaMTX can't make one for many a camera's audio. What OBS
-// shows while an input is down is the show's to decide. A relay is stopped once nothing has read it for
-// `RELEASE_AFTER_MS`.
+// The launcher's one request says which path is wanted and, by staying open, for how long: MediaMTX runs it when a
+// reader comes to the path while nothing publishes there, and stops it as soon as nothing reads the path for
+// `runOnDemandCloseAfter` (program.ts), as soon as what publishes there goes, or once MediaMTX itself is gone. Each
+// launcher's hold has a relay of its own, started as the hold comes and stopped as it goes, so a relay runs exactly as
+// long as MediaMTX takes the path for wanted. A relay never starts a process in place of its own (relay.ts): when it
+// ends, it is stopped and its launcher's request ended, OBS reconnects, and the next launcher's relay starts. Each
+// relay asks the studio API how to read the stream, as its device (`organisations.streams.connect`): the API chooses
+// the delivery, and admits what the output may play (src/gateways/connect.ts); unless the stream's last relay left a
+// read still good (`reads`), which the next starts with at once. Either relay passes the stream's tracks through as
+// they are, with no offline segment of MediaMTX's behind them: one would have to declare exactly the tracks the camera
+// sends, codec, sample rate and channels, and MediaMTX can't make one for many a camera's audio. What OBS shows while
+// an input is down is the show's to decide.
 //
-// No relay changes the program MediaMTX's config: each publishes into the one input pattern. Restarting a relay is a
-// gap in its input, so the relays' restarts are kept `RESTART_SPACING_MS` apart (`book`). A stream's relays share its
-// folder, and with it their processes' pidfiles, so a stream's next relay starts only once its last has stopped: one
-// still stopping would otherwise find the new one's process by its pidfile, and stop it.
+// No relay changes the program MediaMTX's config: each publishes into the one input pattern. A relay ending is a gap
+// in its input, which a renewed MoQ read never causes: it reaches `moq` on its relays socket. A stream's relays share
+// its folder and its sockets (one of each use, by the stream), and with them their processes' pidfiles, so a stream's
+// next relay starts only once its last has stopped: one still stopping would otherwise find the new one's process by
+// its pidfile, and stop it.
 //
 // A studio API that doesn't serve `organisations.streams.connect` is older than this agent: no stream can be relayed
-// until it is updated, so nothing is asked for `RETRY_MS` after it said so (each relay that asked logs why it failed),
-// rather than again on every reader OBS sends.
-
-/** How long a stream is relayed after the last reader goes. */
-const RELEASE_AFTER_MS = 30_000;
+// until it is updated, so every hold is refused for `RETRY_MS` after it said so (each relay that asked logs why it
+// failed), rather than asking again on every reader OBS sends.
 
 /**
  * What the relays need: the studio API, as the device, the program MediaMTX, the Node it runs the launcher with, and a
@@ -52,7 +60,7 @@ export interface InputRelaysOptions {
   directory: string;
 }
 
-/** What is relayed: for each stream's path, how many read it now. */
+/** What is relayed: each stream's path read now, as 1, the one launcher holding it. */
 export interface InputsStatus {
   reading: Record<string, number>;
 }
@@ -63,11 +71,10 @@ export interface RelayBinaries {
   mediamtx: string;
 }
 
-/** One stream being relayed: the relay, how many read it, and when it is let go of when none does. */
-interface Wanted {
-  relay: Relay;
-  readers: number;
-  release: ReturnType<typeof setTimeout> | undefined;
+/** A launcher's hold of a stream's path: its relay, until that ends or fails, and how to end the launcher. */
+interface Held {
+  relay: Relay | undefined;
+  end: () => void;
 }
 
 /**
@@ -76,10 +83,14 @@ interface Wanted {
  */
 export class InputRelays {
   readonly status$ = new BehaviorSubject<InputsStatus>({ reading: {} });
-  private readonly holds = new PathHolds(path => this.held(path));
-  private readonly wanted = new Map<string, Wanted>();
-  /** When each stream's relay restarts next, as booked: kept `RESTART_SPACING_MS` apart. */
-  private readonly restarts = new Map<string, number>();
+  private readonly holds = new PathHolds((path, end) => this.hold(path, end));
+  /** The sockets the relays' `moq` processes hold their relays on, hear sizes on and report on, by the stream. */
+  private readonly sockets = new MoqSockets();
+  private readonly sizes = new DrawnSizes(this.sockets);
+  /** Each path's hold, by the path. */
+  private readonly held = new Map<string, Held>();
+  /** The read each stream's last relay left, by the stream, for its next to start with while it is still good. */
+  private readonly reads = new Map<string, Delivery>();
   /** Each stream's relays stopping, by the stream, until they have: its next relay starts after. */
   private readonly stopping = new Map<string, Promise<void>>();
   /** Until when (epoch milliseconds) nothing is relayed, the studio API having said it is too old to ask. */
@@ -94,7 +105,10 @@ export class InputRelays {
    * written, and the program MediaMTX told to run it.
    */
   async serve(organisationId: string, binaries: RelayBinaries): Promise<void> {
-    if (this.organisationId !== undefined && this.organisationId !== organisationId) this.releaseAll();
+    if (this.organisationId !== undefined && this.organisationId !== organisationId) {
+      this.releaseAll();
+      this.reads.clear();
+    }
     this.organisationId = organisationId;
     this.binaries = binaries;
     const launcher = join(this.options.directory, 'demand.mjs');
@@ -107,50 +121,86 @@ export class InputRelays {
     return this.options.program.pathUrl(inputPath(streamId));
   }
 
+  /**
+   * How big each stream a show places is drawn, by its id, for the relays to send the rendition that suits; any other
+   * stream is sent at its best. `undefined` when no show is followed.
+   */
+  draw(sizes: ReadonlyMap<string, DrawnSize> | undefined): void {
+    this.sizes.draw(sizes);
+  }
+
   /** Stop relaying anything, and stop listening. */
   async stop(): Promise<void> {
     this.releaseAll();
     await this.options.program.setDemand(undefined);
     await this.holds.close();
+    await this.sizes.close();
+    await this.sockets.dispose();
   }
 
   dispose(): void {
     this.releaseAll();
     this.holds.dispose();
+    this.sizes.dispose();
+    void this.sockets.dispose();
   }
 
-  /** A launcher's request: an input's path is wanted until it closes. Any other path is refused. */
-  private held(path: string): (() => void) | undefined {
+  /**
+   * A launcher's request: an input's path is relayed until it closes, by a relay of its own, once the stream's last has
+   * stopped. A hold that comes while another holds the path takes over from it. Any other path is refused, and so is
+   * every path while nothing is served or the studio API is too old to ask.
+   */
+  private hold(path: string, end: () => void): (() => void) | undefined {
     const streamId = inputOf(path);
-    if (streamId === undefined) return undefined;
-    this.acquire(path, streamId);
-    return () => this.release(path);
+    const { binaries, organisationId } = this;
+    if (streamId === undefined || binaries === undefined || organisationId === undefined) return undefined;
+    if (Date.now() < this.unsupportedUntil) return undefined;
+    const { studio, reach, program, directory } = this.options;
+    const { sockets } = this;
+    const selection = this.sizes.path(streamId);
+    const options = { studio, reach, program, ...binaries, directory: join(directory, streamId), sockets, selection };
+    const relay = new Relay(options, { organisationId, streamId }, path);
+    const held: Held = { relay, end };
+    const before = this.held.get(path);
+    this.held.set(path, held);
+    if (before !== undefined) {
+      this.stopRelay(streamId, before, before.relay?.latest ?? this.reads.get(streamId));
+      before.end();
+    }
+    relay.store.on('ended', ({ read }) => this.ended(path, streamId, held, read));
+    const seed = this.reads.get(streamId);
+    const stopping = this.stopping.get(streamId);
+    const started = stopping === undefined ? relay.start(seed) : stopping.then(() => relay.start(seed));
+    // One that cannot start is let go of now. Its launcher is left to MediaMTX, which gives up on it once the reader
+    // has waited `runOnDemandStartTimeout`, and OBS's next reader tries afresh.
+    started.catch((error: Error) => {
+      if (error instanceof StudioTooOldError) this.unsupported();
+      this.reads.delete(streamId);
+      if (held.relay === relay) this.stopRelay(streamId, held, undefined);
+      this.report();
+    });
+    this.report();
+    return () => this.release(path, streamId, held);
   }
 
-  /** One more reader of the stream: its relay started if it isn't running, once the stream's last has stopped. */
-  private acquire(path: string, streamId: string): void {
-    const { binaries, organisationId } = this;
-    if (binaries === undefined || organisationId === undefined) return;
-    if (Date.now() < this.unsupportedUntil) return;
-    let wanted = this.wanted.get(path);
-    if (wanted === undefined) {
-      const { studio, reach, program, directory } = this.options;
-      const book = (at: number) => this.book(streamId, at);
-      const options = { studio, reach, program, ...binaries, directory: join(directory, streamId), book };
-      const relay = new Relay(options, { organisationId, streamId }, path);
-      wanted = { relay, readers: 0, release: undefined };
-      this.wanted.set(path, wanted);
-      const stopping = this.stopping.get(streamId);
-      const started = stopping === undefined ? relay.start() : stopping.then(() => relay.start());
-      // One that cannot start is let go of now, for the next reader to try afresh.
-      started.catch((error: Error) => {
-        if (error instanceof StudioTooOldError) this.unsupported();
-        if (this.wanted.get(path)?.relay === relay) this.drop(path);
-      });
-    }
-    clearTimeout(wanted.release);
-    wanted.release = undefined;
-    wanted.readers += 1;
+  /** The launcher's request closed: its relay stops, leaving its read for the next. */
+  private release(path: string, streamId: string, held: Held): void {
+    if (this.held.get(path) !== held) return;
+    this.held.delete(path);
+    const read = held.relay?.latest;
+    this.stopRelay(streamId, held, read);
+    this.report();
+  }
+
+  /**
+   * The hold's relay ended (relay.ts): it stops, leaving `read` for the next, and then the launcher is ended, for
+   * MediaMTX to run the next once OBS reads the path again.
+   */
+  private ended(path: string, streamId: string, held: Held, read: Delivery | undefined): void {
+    if (this.held.get(path) !== held) return;
+    this.held.delete(path);
+    const stopped = this.stopRelay(streamId, held, read);
+    void stopped.then(() => held.end());
     this.report();
   }
 
@@ -159,43 +209,28 @@ export class InputRelays {
     this.unsupportedUntil = Date.now() + RETRY_MS;
   }
 
-  /** One reader fewer: with none, the relay is stopped once none has come back for a while. */
-  private release(path: string): void {
-    const wanted = this.wanted.get(path);
-    if (wanted === undefined) return;
-    wanted.readers = Math.max(wanted.readers - 1, 0);
-    if (wanted.readers === 0) wanted.release = setTimeout(() => this.drop(path), RELEASE_AFTER_MS);
-    this.report();
-  }
-
   /**
-   * When the stream's relay may restart, wanted at `at`: the soonest from then at least `RESTART_SPACING_MS` from every
-   * other relay's booked restart. Restarts long past are forgotten.
+   * The hold's relay stopped, if it has one, with `read` left for the stream's next relay (or none). Resolves once
+   * every relay of the stream stopping has.
    */
-  private book(streamId: string, at: number): number {
-    this.restarts.delete(streamId);
-    for (const [other, booked] of this.restarts) if (booked < at - RESTART_SPACING_MS) this.restarts.delete(other);
-    const slot = spacedFrom([...this.restarts.values()], at, RESTART_SPACING_MS);
-    this.restarts.set(streamId, slot);
-    return slot;
+  private stopRelay(streamId: string, held: Held, read: Delivery | undefined): Promise<void> {
+    const { relay } = held;
+    held.relay = undefined;
+    this.remember(streamId, read);
+    if (relay === undefined) return this.stopping.get(streamId) ?? Promise.resolve();
+    return this.stopped(streamId, relay.stop());
   }
 
-  private drop(path: string): void {
-    const wanted = this.wanted.get(path);
-    if (wanted === undefined) return;
-    clearTimeout(wanted.release);
-    this.wanted.delete(path);
-    const streamId = inputOf(path);
-    const stopped = wanted.relay.stop();
-    if (streamId !== undefined) {
-      this.restarts.delete(streamId);
-      this.stopped(streamId, stopped);
-    }
-    this.report();
+  /** Keep `read` for the stream's next relay; forget reads no longer good for any. */
+  private remember(streamId: string, read: Delivery | undefined): void {
+    if (read === undefined) this.reads.delete(streamId);
+    else this.reads.set(streamId, read);
+    const now = Date.now();
+    for (const [other, kept] of this.reads) if (!stillGood(kept, now)) this.reads.delete(other);
   }
 
   /** The stream's relays stopping, `stopped` among them, until all have: forgotten once they have. */
-  private stopped(streamId: string, stopped: Promise<void>): void {
+  private stopped(streamId: string, stopped: Promise<void>): Promise<void> {
     const earlier = this.stopping.get(streamId);
     const all = Promise.all([earlier, stopped]).then(
       () => undefined,
@@ -205,21 +240,22 @@ export class InputRelays {
     void all.then(() => {
       if (this.stopping.get(streamId) === all) this.stopping.delete(streamId);
     });
+    return all;
   }
 
+  /** Every relay stopped; the launchers are left to MediaMTX. */
   private releaseAll(): void {
-    for (const path of this.wanted.keys()) this.drop(path);
+    for (const [path, held] of this.held) {
+      const streamId = inputOf(path);
+      if (streamId !== undefined) this.stopRelay(streamId, held, held.relay?.latest);
+    }
+    this.held.clear();
+    this.report();
   }
 
   private report(): void {
-    const reading = Object.fromEntries([...this.wanted].map(([path, wanted]) => [path, wanted.readers]));
+    const reading: Record<string, number> = {};
+    for (const [path, held] of this.held) if (held.relay !== undefined) reading[path] = 1;
     this.status$.next({ reading });
   }
-}
-
-/** The soonest time from `at` at least `spacing` from every one of `booked`. */
-export function spacedFrom(booked: number[], at: number, spacing: number): number {
-  let slot = at;
-  for (const other of [...booked].sort((a, b) => a - b)) if (Math.abs(other - slot) < spacing) slot = other + spacing;
-  return slot;
 }

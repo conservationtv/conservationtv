@@ -45,6 +45,20 @@ catalog:
   '@cloudflare/vite-plugin': 2.0.0-rc.1
   cf: 1.0.0-rc.1
   miniflare: 5.20261117.0-beta
+  # MoQ, at the one generation packages/moq-generation names (MOQ_GENERATION): scripts/check-moq-generation.ts holds
+  # these to it. One copy of each across the workspace: @moq/watch, @moq/publish and @moq/json exchange @moq/net's
+  # Track, Origin and Signal objects, and two copies fail in ways that look like logic bugs. Two are versioned apart
+  # upstream: @moq/qmux (@moq/net's WebSocket transport) and @moq/web-transport (the agent's Node polyfill).
+  '@moq/auth': 0.22.0
+  '@moq/clock': 0.22.0
+  '@moq/hang': 0.22.0
+  '@moq/json': 0.22.0
+  '@moq/net': 0.22.0
+  '@moq/publish': 0.22.0
+  '@moq/qmux': 0.4.0
+  '@moq/signals': 0.22.0
+  '@moq/watch': 0.22.0
+  '@moq/web-transport': 0.1.6
 
 # Keep providers and workspace packages on the same Pulumi runtime.
 overrides:

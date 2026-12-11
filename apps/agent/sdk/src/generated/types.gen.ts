@@ -11,6 +11,11 @@ export type Error = {
 
 export type Status = {
     status: 'ok';
+    warnings: Array<{
+        code: 'software_encoding';
+        message: string;
+        exposureIds: Array<string>;
+    }>;
 };
 
 export type System = {
@@ -357,6 +362,17 @@ export type State = {
     observedAt: string;
 };
 
+export type Log = {
+    run: string;
+    lines: Array<{
+        sequence: number;
+        timestamp: number;
+        level: 'error' | 'trace' | 'warning' | 'fatal' | 'debug' | 'info';
+        category: string;
+        message: string;
+    }>;
+};
+
 export type GetStatusData = {
     body?: never;
     path?: never;
@@ -428,6 +444,62 @@ export type GetSystemSpecResponses = {
      * The current system specification
      */
     200: {
+        obs?: {
+            previews: Array<{
+                previewId: string;
+                publish: {
+                    protocol: 'moq';
+                    connect: string;
+                    broadcast: string;
+                } | {
+                    url: string;
+                    protocol: 'rtmp' | 'rtmps' | 'srt';
+                    whipBearerToken?: string;
+                };
+            }>;
+            output: {
+                id: string;
+                organisationId: string;
+                control: 'external' | 'show';
+            };
+            encoding: {
+                width: number;
+                height: number;
+                fps: number;
+                bitrateKbps: number;
+                keyframeSeconds: number;
+            };
+            forwards: Array<{
+                organisationId: string;
+                channelId: string;
+                forwardId: string;
+            }>;
+            program: {
+                subjectId: string;
+            };
+            recording?: {
+                recorderId: string;
+                kind: string;
+            };
+        };
+        relayTraffic?: {
+            sources: Array<{
+                connect: string;
+            }>;
+            watched: Array<{
+                exposureId: string;
+                connect: string;
+                broadcast: string;
+            }>;
+            exposures: Array<{
+                exposureId: string;
+                prefix: string;
+            }>;
+            pages: Array<{
+                exposureId: string;
+                url: string;
+            }>;
+        };
         streams?: {
             paths: Array<{
                 exposureId: string;
@@ -438,15 +510,28 @@ export type GetSystemSpecResponses = {
                     path: string;
                 };
             }>;
+            publishers: Array<{
+                path: string;
+                exposureId: string;
+                connect: string;
+                sizes?: {
+                    camera: Array<{
+                        shortSide: number;
+                        width: number;
+                        height: number;
+                        bitrate: number;
+                        url: string;
+                    }>;
+                    transcoded: Array<{
+                        shortSide: number;
+                        bitrate: number;
+                    }>;
+                };
+                broadcast: string;
+            }>;
             previews: Array<{
                 name: string;
                 previewId: string;
-            }>;
-            publishers: Array<{
-                exposureId: string;
-                path: string;
-                connect: string;
-                broadcast: string;
             }>;
             forwards: Array<{
                 exposureId: string;
@@ -476,24 +561,6 @@ export type GetSystemSpecResponses = {
                 name: string;
             }>;
         };
-        relayTraffic?: {
-            sources: Array<{
-                connect: string;
-            }>;
-            exposures: Array<{
-                exposureId: string;
-                prefix: string;
-            }>;
-            watched: Array<{
-                exposureId: string;
-                connect: string;
-                broadcast: string;
-            }>;
-            pages: Array<{
-                exposureId: string;
-                url: string;
-            }>;
-        };
         probes?: {
             intervalMs: number;
             cameras: Array<{
@@ -520,44 +587,6 @@ export type GetSystemSpecResponses = {
                     password: string;
                 };
             }>;
-        };
-        obs?: {
-            output: {
-                id: string;
-                organisationId: string;
-                control: 'external' | 'show';
-            };
-            encoding: {
-                width: number;
-                height: number;
-                fps: number;
-                bitrateKbps: number;
-                keyframeSeconds: number;
-            };
-            forwards: Array<{
-                organisationId: string;
-                channelId: string;
-                forwardId: string;
-            }>;
-            previews: Array<{
-                previewId: string;
-                publish: {
-                    protocol: 'moq';
-                    connect: string;
-                    broadcast: string;
-                } | {
-                    protocol: 'rtmp' | 'rtmps' | 'srt';
-                    url: string;
-                    whipBearerToken?: string;
-                };
-            }>;
-            program: {
-                subjectId: string;
-            };
-            recording?: {
-                recorderId: string;
-                kind: string;
-            };
         };
         channels?: {
             channels: Array<{
@@ -801,6 +830,80 @@ export type GetCamerasByCameraIdEventsErrors = {
 export type GetCamerasByCameraIdEventsError = GetCamerasByCameraIdEventsErrors[keyof GetCamerasByCameraIdEventsErrors];
 
 export type GetCamerasByCameraIdEventsResponses = {
+    /**
+     * The events
+     */
+    200: unknown;
+};
+
+export type GetLogsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The run `after` is a sequence number of, as the last answer named it.
+         */
+        run?: string;
+        /**
+         * Only the lines after this sequence number: the last one heard, to carry on from it. Ignored unless `run` is the agent’s current run.
+         */
+        after?: number;
+    };
+    url: '/logs';
+};
+
+export type GetLogsErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+};
+
+export type GetLogsError = GetLogsErrors[keyof GetLogsErrors];
+
+export type GetLogsResponses = {
+    /**
+     * The lines
+     */
+    200: Log;
+};
+
+export type GetLogsResponse = GetLogsResponses[keyof GetLogsResponses];
+
+export type GetLogsEventsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The run `after` is a sequence number of, as the last answer named it.
+         */
+        run?: string;
+        /**
+         * Only the lines after this sequence number: the last one heard, to carry on from it. Ignored unless `run` is the agent’s current run.
+         */
+        after?: number;
+    };
+    url: '/logs/events';
+};
+
+export type GetLogsEventsErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+};
+
+export type GetLogsEventsError = GetLogsEventsErrors[keyof GetLogsEventsErrors];
+
+export type GetLogsEventsResponses = {
     /**
      * The events
      */

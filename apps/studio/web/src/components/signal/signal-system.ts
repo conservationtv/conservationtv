@@ -56,6 +56,8 @@ export interface SignalSource {
   feeds: string[];
   /** The network a camera sits on; ingests push from anywhere and have none. */
   network?: string;
+  /** The gateway its broadcasts read it at, when that isn't the first: its links run along that one's rail. */
+  gateway?: string;
 }
 
 /** Somewhere with cameras, and the agent serving it. */
@@ -89,7 +91,7 @@ export interface SignalGateway {
 export interface SignalSystem {
   channels: SignalChannel[];
   broadcasts: SignalBroadcast[];
-  /** The first is the one everything is reached through, unless `routes` says otherwise. */
+  /** The first is the one every source is read at, unless the source names another (`gateway`). */
   gateways: SignalGateway[];
   networks: SignalNetwork[];
   /** Cameras, each on a network. */
@@ -98,6 +100,4 @@ export interface SignalSystem {
   subgroups: SignalSubgroup[];
   /** Pushed from anywhere; never grouped. */
   ingests: SignalSource[];
-  /** The gateway a network is reached through, by the network's id, when it isn't the first. */
-  routes: Record<string, string>;
 }

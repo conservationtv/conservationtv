@@ -1,7 +1,8 @@
 import { withAccess } from '@conservationtv/umbrella';
 import { sql } from 'drizzle-orm';
-import { check, foreignKey, index, jsonb, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { check, foreignKey, index, jsonb, pgTable, smallint, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 import { type ExposureParams, type Settings } from '../../topology/settings.ts';
+import { EXPOSURE_SIZES, type ExposureSize } from '../../topology/sizes.ts';
 import { devices } from './devices.ts';
 import { organisations } from './organisations.ts';
 import { topologyActions, topologyRoles } from './topology-access.ts';
@@ -55,8 +56,8 @@ export const streams = withAccess(
 /**
  * How a stream is delivered: to a gateway, built in or the organisation's own, which decides where it can be read (its
  * network, or the internet) and by which protocols. It carries the one picture its source gives, and, where its
- * protocol can (a MoQ broadcast's catalog), smaller ones the system decides from what the source can do: never
- * configured here (docs/shows.md, Delivery). Its publisher is the device that sends it there: the pinned
+ * protocol can (a MoQ broadcast's catalog), the smaller `sizes` chosen for it (src/topology/sizes.ts, docs/shows.md,
+ * Sizes). Its publisher is the device that sends it there: the pinned
  * `publisher_device_id`, or (null) whichever the configuration builders choose, the source camera itself when it can
  * or an agent on its network. What it publishes is the stream's source, or `upstream_exposure_id`'s delivery of the
  * same stream, so exposures chain: camera, MediaMTX on its network, then a relay on the internet. An exposure another
@@ -89,10 +90,17 @@ export const exposures = withAccess(
       publisherDeviceId: uuid('publisher_device_id'),
       upstreamExposureId: uuid('upstream_exposure_id'),
       params: jsonb('params').$type<ExposureParams>().default({}).notNull(),
+      /** The smaller pictures it carries beside its source's own, by their shorter side, largest first: none by default. */
+      sizes: smallint('sizes')
+        .$type<ExposureSize>()
+        .array()
+        .default(sql`'{}'`)
+        .notNull(),
       createdAt: timestamp('created_at').defaultNow().notNull()
     },
     t => [
       unique('exposure_stream_id').on(t.streamId, t.id),
+      check('exposure_sizes', sql`${t.sizes} <@ ${sql.raw(`'{${EXPOSURE_SIZES.join(',')}}'::smallint[]`)}`),
       check('exposure_upstream_other', sql`${t.upstreamExposureId} <> ${t.id}`),
       foreignKey({
         name: 'exposure_stream_fk',

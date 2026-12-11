@@ -1,21 +1,25 @@
 import { Client, DeviceIdentity, deviceSignature } from '@conservationtv/studio-sdk';
 import { getLogger } from '@logtape/logtape';
 import type { IrohHttpServer } from '@strangecyan/iroh-http-node';
+import { CameraClocks, withCameraClocks } from './cameras/clock.ts';
 import { CameraControl } from './cameras/index.ts';
 import type { AgentConfiguration, ConservationTvConfiguration } from './config.ts';
 import { AgentDialler } from './iroh/dial.ts';
 import { PeerList } from './iroh/peers.ts';
 import { gatewaySetup, withMediamtxClient, type GatewaySetup } from './gateway/index.ts';
+import type { IrohLeaseRenewal } from './iroh/lease.ts';
 import { serveOverIroh } from './iroh/serve.ts';
 import type { Sink } from '@logtape/logtape';
 import type { SystemStatus } from '@conservationtv/converge';
 import { BehaviorSubject, catchError, map, of, switchMap, type Observable, type Subscription } from 'rxjs';
 import { journalSystem } from './reporting/events.ts';
 import { Journal, withJournal } from './reporting/journal.ts';
+import { LogTail } from './reporting/log-tail.ts';
 import { RelayReach, withRelayReach } from './relays.ts';
 import { MetricReporter, withMetricReporter } from './reporting/reporter.ts';
 import { withStudio } from './studio.ts';
 import { startSystem, type AgentControllers, type AgentSystem } from './system/system.ts';
+import { installWebTransport } from './web-transport.ts';
 
 // The agent, as the runner starts and stops it:
 //
@@ -49,6 +53,7 @@ interface Lifecycle {
 /** The agent: the app, served as HTTP over iroh on an endpoint whose identity is the configured secret key. */
 export class Agent {
   private server: IrohHttpServer | undefined = undefined;
+  private lease: IrohLeaseRenewal | undefined = undefined;
   private system: AgentSystem | undefined = undefined;
   private gateway: GatewaySetup | undefined = undefined;
   private journal: Journal | undefined = undefined;
@@ -80,11 +85,18 @@ export class Agent {
     this.lifecycle$.next({ state, system: this.system });
   }
 
+  /** The latest lines the host logged through `logSink`, kept while the agent stops and starts again. */
+  readonly logs = new LogTail();
+
   /**
-   * A logtape sink for the host to log through: the agent's warnings and errors go to the studio API with its events,
-   * once it has started. Before that, and after it has stopped, records are dropped.
+   * A logtape sink for the host to log through: every line is kept for peers to read and follow over the agent API,
+   * and the agent's warnings and errors go to the studio API with its events, once it has started. Before that, and
+   * after it has stopped, those are dropped.
    */
-  readonly logSink: Sink = record => this.journal?.sink(record);
+  readonly logSink: Sink = record => {
+    this.logs.sink(record);
+    this.journal?.sink(record);
+  };
 
   /** Start the runtimes and an iroh session, and serve on its endpoint. Resolves once requests are being accepted. */
   async start() {
@@ -117,16 +129,23 @@ export class Agent {
     const journal = new Journal(reporter);
     this.journal = journal;
     const reach = new RelayReach();
+    // Which cameras' clocks are trusted: the probes say, and the gateway's MediaMTX config follows.
+    const clocks = new CameraClocks();
+    // Before anything dials a relay: what does looks for it as it connects.
+    await installWebTransport();
     try {
       await withStudio(studio, () =>
         withMediamtxClient(gateway.mediamtx, () =>
           withMetricReporter(reporter, () =>
-            withJournal(journal, () => withRelayReach(reach, () => this.serve(config, identity, gateway)))
+            withJournal(journal, () =>
+              withRelayReach(reach, () => withCameraClocks(clocks, () => this.serve(config, identity, gateway)))
+            )
           )
         )
       );
     } finally {
       reach.dispose();
+      clocks.dispose();
     }
   }
 
@@ -146,7 +165,17 @@ export class Agent {
     this.moveTo('starting');
     if (journal !== undefined) this.journalled = journalSystem(this.system.status$, journal);
     // A failure from here is stopped by `start`, which undoes all of this.
-    this.server = await serveOverIroh(config, { system: this.system, identity, cameras, peers, dialler });
+    const serving = await serveOverIroh(config, {
+      system: this.system,
+      identity,
+      cameras,
+      logs: this.logs,
+      peers,
+      dialler,
+      encoder: gateway.encoder
+    });
+    this.server = serving.server;
+    this.lease = serving.lease;
   }
 
   /**
@@ -169,6 +198,8 @@ export class Agent {
     this.gateway = undefined;
     const server = this.server;
     this.server = undefined;
+    this.lease?.dispose();
+    this.lease = undefined;
     this.dialler?.detach();
     this.dialler = undefined;
     await Promise.all([registration?.close(), server?.[Symbol.asyncDispose]()]);

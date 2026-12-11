@@ -57,6 +57,12 @@
     ],
     "admin.relays.list": [
       1
+    ],
+    "admin.relays.drain": [
+      1
+    ],
+    "admin.iroh.list": [
+      1
     ]
   }
 }

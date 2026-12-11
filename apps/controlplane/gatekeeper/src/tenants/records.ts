@@ -1,10 +1,23 @@
-import { and, asc, desc, eq, gte, isNull, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { grants, irohLeases, moqSessions, quotas, usage } from '../db/schema.ts';
+import {
+  grants,
+  irohActiveRelay,
+  irohLeases,
+  moqSessions,
+  quotas,
+  relayLinks,
+  relayMachines,
+  relayNodes,
+  usage
+} from '../db/schema.ts';
 import { useEnvironment } from '../env/env.ts';
+import { isLive } from '../ledger/sessions.ts';
 import { GatekeeperError } from '../errors.ts';
-import { moment } from '../placement/load.ts';
-import { relayStandings, type RelayStanding } from '../placement/place.ts';
+import { MEASURED_FRESH_MS, moment } from '../placement/load.ts';
+import { limitedBy, relayStandings, type RelayStanding } from '../placement/place.ts';
+import { activeIrohRelay } from '../relays/iroh-active.ts';
+import { machineStandings, type MachineStanding } from '../relays/machines.ts';
 import { liveSessions, monthlyBytes } from './quotas.ts';
 import { periodFromMonth, periodOf, type Tenant } from './tenant.ts';
 
@@ -79,6 +92,43 @@ export interface UsageFilter {
 
 /** Bytes and minutes per organisation for a month, from the sessions that ended in it. */
 export async function readUsage(filter: UsageFilter) {
+  const { month, organisations } = await usageRows(filter);
+  return {
+    month,
+    organisations: organisations.map(row => ({
+      namespace: row.namespace,
+      organisation: row.organisation,
+      bytes_sent: row.bytesSent,
+      bytes_received: row.bytesReceived,
+      minutes: Math.round((row.sessionSeconds / 60) * 100) / 100,
+      sessions: row.sessions
+    }))
+  };
+}
+
+/**
+ * Usage as an administrator reads it: what ended sessions reported, beside what the relays metered of each
+ * organisation's stats tier, live and lost sessions included, which billing is to move to once the two are compared.
+ */
+export async function readMeteredUsage(filter: UsageFilter) {
+  const { month, organisations } = await usageRows(filter);
+  return {
+    month,
+    organisations: organisations.map(row => ({
+      namespace: row.namespace,
+      organisation: row.organisation,
+      bytes_sent: row.bytesSent,
+      bytes_received: row.bytesReceived,
+      metered_bytes_sent: row.meteredBytesSent,
+      metered_bytes_received: row.meteredBytesReceived,
+      minutes: Math.round((row.sessionSeconds / 60) * 100) / 100,
+      sessions: row.sessions
+    }))
+  };
+}
+
+/** The month's usage rows, by organisation. */
+async function usageRows(filter: UsageFilter) {
   const db = await useEnvironment().database();
   const period =
     filter.month === undefined ? periodOf(new Date(useEnvironment().clock())) : periodFromMonth(filter.month);
@@ -94,17 +144,7 @@ export async function readUsage(filter: UsageFilter) {
       )
     )
     .orderBy(asc(usage.namespace), asc(usage.organisation));
-  return {
-    month: period.slice(0, 7),
-    organisations: rows.map(row => ({
-      namespace: row.namespace,
-      organisation: row.organisation,
-      bytes_sent: row.bytesSent,
-      bytes_received: row.bytesReceived,
-      minutes: Math.round((row.sessionSeconds / 60) * 100) / 100,
-      sessions: row.sessions
-    }))
-  };
+  return { month: period.slice(0, 7), organisations: rows };
 }
 
 /** Each organisation's limits in a namespace (or every namespace), with what counts against them now. */
@@ -255,17 +295,19 @@ export interface RevocationTarget {
 }
 
 /**
- * Revoke unrevoked grants: their Iroh leases stop admitting at once, and their MoQ sessions close at their next
- * revalidation. Returns how many were revoked.
+ * Revoke unrevoked grants, each with the rest of its renewal chain (its lineage): their Iroh leases stop admitting at
+ * once, and their MoQ sessions close at their next revalidation, including those running on a credential renewed in
+ * band. Returns how many were revoked.
  */
 export async function revokeGrants(target: RevocationTarget, by: string): Promise<number> {
   const db = await useEnvironment().database();
   const now = new Date(useEnvironment().clock());
+  const revocation = { revokedAt: now, revokedBy: by, moqReservedUntil: null };
   const revoked = await db.transaction(async tx => {
     // Each part of the target given narrows what is revoked; already revoked grants are left as they were.
-    const rows = await tx
+    const targeted = await tx
       .update(grants)
-      .set({ revokedAt: now, revokedBy: by, moqReservedUntil: null })
+      .set(revocation)
       .where(
         and(
           isNull(grants.revokedAt),
@@ -275,7 +317,17 @@ export async function revokeGrants(target: RevocationTarget, by: string): Promis
           target.subject === undefined ? undefined : eq(grants.subject, target.subject)
         )
       )
-      .returning({ id: grants.id });
+      .returning({ id: grants.id, lineage: grants.lineage });
+    const lineages = [...new Set(targeted.map(row => row.lineage))];
+    const chained =
+      lineages.length === 0
+        ? []
+        : await tx
+            .update(grants)
+            .set(revocation)
+            .where(and(isNull(grants.revokedAt), inArray(grants.lineage, lineages)))
+            .returning({ id: grants.id });
+    const rows = [...targeted, ...chained];
     for (const { id } of rows) {
       await tx.update(irohLeases).set({ status: 'revoked' }).where(eq(irohLeases.grantId, id));
     }
@@ -285,26 +337,71 @@ export async function revokeGrants(target: RevocationTarget, by: string): Promis
   return revoked;
 }
 
-/** A relay's state: silent, over a budget (hard first), or within both. */
+/**
+ * A relay's state: being drained, silent, cut off from every other relay, over a hard limit, over a soft one, or within
+ * them all. Placement passes over the first three.
+ */
 function relayState(standing: RelayStanding) {
+  if (standing.drainingSince !== null) return 'draining' as const;
   if (standing.silent) return 'silent' as const;
-  if (standing.load > standing.hard) return 'over_hard' as const;
-  if (standing.load > standing.soft) return 'over_soft' as const;
+  if (standing.isolated) return 'isolated' as const;
+  if (limitedBy(standing, 'hard') !== undefined) return 'over_hard' as const;
+  if (limitedBy(standing, 'soft') !== undefined) return 'over_soft' as const;
   return 'ok' as const;
 }
 
-/** Every configured relay: its budgets, expected load and health, and how many sessions it carries. */
+/** A machine's reading as the admin operations give it: shares as fractions of the whole. */
+function machineOf(machine: MachineStanding | undefined) {
+  if (machine === undefined) return null;
+  return {
+    cpu: machine.cpu,
+    memory: machine.memory,
+    memory_total_mb: machine.memoryTotalMb,
+    load1: machine.load1,
+    read_at: timestamp(machine.at)
+  };
+}
+
+/**
+ * Every configured relay: its budgets, expected load and health, how many sessions it carries, and what its machine
+ * was lately read to be using of its CPU and memory, against their limits.
+ */
 export async function listRelays() {
   const db = await useEnvironment().database();
   const at = moment();
   const standings = await relayStandings(db, at);
+  const links = await db
+    .select({
+      dialer: relayLinks.dialer,
+      peer: relayLinks.peer,
+      connected: relayLinks.connected,
+      lastConnectedAt: relayLinks.lastConnectedAt,
+      observedAt: relayLinks.observedAt
+    })
+    .from(relayLinks)
+    .orderBy(asc(relayLinks.dialer), asc(relayLinks.peer));
+  /** A relay's links, whichever end dials, as the dialer last said of them. */
+  const linksOf = (node: string) =>
+    links
+      .filter(link => link.dialer === node || link.peer === node)
+      .map(link => ({
+        /** The relay at the other end. */
+        node: link.dialer === node ? link.peer : link.dialer,
+        /** Whether this relay dials it (`out`) or it dials this relay (`in`). */
+        direction: link.dialer === node ? ('out' as const) : ('in' as const),
+        /** Null until the dialer's `/nodes` has been read with the link in it. */
+        connected: link.connected,
+        last_connected_at: optionalTimestamp(link.lastConnectedAt),
+        observed_at: optionalTimestamp(link.observedAt)
+      }));
   const counts = await db
     .select({ node: moqSessions.node, sessions: sql<number>`count(*)`.mapWith(Number) })
     .from(moqSessions)
-    .where(and(isNull(moqSessions.endedAt), gte(moqSessions.lastSeenAt, at.freshSince)))
+    .where(isLive(at))
     .groupBy(moqSessions.node);
   const sessionsOn = new Map(counts.map(row => [row.node, row.sessions]));
   const sessionsOf = (node: string) => sessionsOn.get(node) ?? 0;
+  const limits = useEnvironment().variables.MOQ_RESOURCE_LIMITS;
   return standings.map(standing => ({
     node: standing.relay.node,
     url: standing.relay.url,
@@ -317,6 +414,98 @@ export async function listRelays() {
     sessions: sessionsOf(standing.relay.node),
     /** Silent relays have stopped revalidating their sessions and are passed over by placement. */
     silent: standing.silent,
-    state: relayState(standing)
+    /** Cut off from every other relay, as their links were last read: passed over by placement as if silent. */
+    isolated: standing.isolated,
+    /** Since when an administrator has been draining it (`admin.relays.drain`); null when they are not. */
+    draining_since: optionalTimestamp(standing.drainingSince),
+    links: linksOf(standing.relay.node),
+    state: relayState(standing),
+    /** Which limit the state is for: the budget of traffic, or the machine's CPU or memory. Null within them all. */
+    limited_by: limitedBy(standing, 'hard') ?? limitedBy(standing, 'soft') ?? null,
+    /** The machine's reading; null without one in the last few minutes, when only the budget limits the relay. */
+    machine: machineOf(standing.machine),
+    resource_limits: limits
   }));
+}
+
+/** An Iroh relay's reading as it was recorded. */
+interface IrohReadingRow {
+  clients: number | null;
+  kbps: number | null;
+  at: Date | null;
+}
+
+/** Endpoints connected, and what the relay carried between its last two readings: null without a recent reading. */
+function irohReadingOf(reading: IrohReadingRow | undefined) {
+  return {
+    clients: reading?.clients ?? null,
+    kbps: reading?.kbps ?? null,
+    read_at: optionalTimestamp(reading?.at ?? null)
+  };
+}
+
+/**
+ * The Iroh relays: the URL every endpoint is given, how many leases admit endpoints to it now, and each relay behind
+ * it, with whether it is the one in use, what it was lately read to be carrying, and its machine's reading.
+ */
+export async function listIrohRelays() {
+  const environment = useEnvironment();
+  const db = await environment.database();
+  const now = new Date(environment.clock());
+  const freshSince = new Date(now.getTime() - MEASURED_FRESH_MS);
+  const [active, machines] = await Promise.all([activeIrohRelay(db), machineStandings(db, freshSince)]);
+  const [moved] = await db.select({ node: irohActiveRelay.node, since: irohActiveRelay.since }).from(irohActiveRelay);
+  const [leased] = await db
+    .select({ leases: sql<number>`count(*)`.mapWith(Number) })
+    .from(irohLeases)
+    .where(and(eq(irohLeases.status, 'active'), gt(irohLeases.expiresAt, now)));
+  const readings = await db
+    .select({
+      node: relayMachines.node,
+      clients: relayMachines.irohClients,
+      kbps: relayMachines.irohKbps,
+      at: relayMachines.irohAt
+    })
+    .from(relayMachines)
+    .where(gte(relayMachines.irohAt, freshSince));
+  const readingOf = new Map(readings.map(reading => [reading.node, reading]));
+  return {
+    url: environment.variables.IROH_RELAY_URL,
+    /** Leases that admit an endpoint now: active and unexpired. */
+    leases: leased?.leases ?? 0,
+    relays: environment.variables.IROH_RELAYS.map(relay => ({
+      node: relay.node,
+      url: relay.url,
+      address: relay.address,
+      /** Whether the shared URL resolves to this relay, which alone admits endpoints. The others stand by. */
+      in_use: relay.node === active?.node,
+      /** When it took over from another; null for the first relay, in use from the start, and for one standing by. */
+      in_use_since: relay.node === active?.node && moved?.node === relay.node ? timestamp(moved.since) : null,
+      ...irohReadingOf(readingOf.get(relay.node)),
+      machine: machineOf(machines.get(relay.node))
+    }))
+  };
+}
+
+/**
+ * Start or stop draining a configured relay: while it drains, placement passes over it and every link to or from it
+ * is quoted at a high cost, so routes through it lose to any other. Its sessions are left to end. Draining a relay
+ * already draining keeps when it started.
+ */
+export async function setRelayDraining(node: string, draining: boolean, by: string) {
+  const environment = useEnvironment();
+  if (!environment.variables.MOQ_RELAYS.some(relay => relay.node === node)) throw new GatekeeperError('not_found');
+  const db = await environment.database();
+  const now = new Date(environment.clock());
+  const drainingSince = draining ? now : null;
+  const [row] = await db
+    .insert(relayNodes)
+    .values({ node, firstSeenAt: now, lastSeenAt: now, drainingSince })
+    .onConflictDoUpdate({
+      target: relayNodes.node,
+      set: { drainingSince: draining ? sql`coalesce(${relayNodes.drainingSince}, excluded.draining_since)` : null }
+    })
+    .returning({ drainingSince: relayNodes.drainingSince });
+  console.info(JSON.stringify({ event: 'moq_relay_draining', node, draining, by }));
+  return { node, draining_since: optionalTimestamp(row?.drainingSince ?? null) };
 }

@@ -1,10 +1,11 @@
 import type { DeviceIdentity } from '@conservationtv/studio-sdk';
-import type { TargetPhase } from '@strangecyan/vignette';
+import type { Snapshot, TargetPhase } from '@strangecyan/vignette';
 import { obsStack, type ObsStack, type ObsStackLayer, type ObsStackStatus } from '@strangecyan/vignette/obs';
 import { BehaviorSubject } from 'rxjs';
 import { z } from 'zod';
+import type { DrawnSize } from '../obs/drawn-sizes.ts';
 import type { ObsRuntime } from '../obs/runtime.ts';
-import { ctvStreamObs } from './ctv-stream.ts';
+import { ctvStreamObs, drawnSizesOf } from './ctv-stream.ts';
 import { showStream } from './show-stream.ts';
 
 /**
@@ -52,12 +53,18 @@ interface Stacking {
  * and their inputs with them: a layer removed or turned off, the layers of a show the output stopped following, or the
  * single show agents before layers followed. Anything else an operator adds in OBS stays. It reconnects to OBS by itself
  * whenever OBS restarts, so it needs no more of the `obs` key than where OBS is.
+ *
+ * It tells the `obs` runtime's relays how big each exposure is drawn, for them to send the rendition that suits: the
+ * largest any layer the studio API composes draws it at, on the scene that layer goes out on. A stream from elsewhere
+ * places none of the organisation's exposures, so it draws none.
  */
 export class ShowRuntime {
   readonly status$ = new BehaviorSubject<ShowStatus>(STOPPED);
   private stacking: Stacking | undefined = undefined;
   /** The show the layers are of, as the spec last named it. */
   private showId: string | null = null;
+  /** How big each layer the studio API composes draws each exposure, by the stack's layer ID, from its last snapshot. */
+  private readonly drawn = new Map<string, ReadonlyMap<string, DrawnSize>>();
 
   constructor(
     private readonly obs: ObsRuntime,
@@ -68,8 +75,11 @@ export class ShowRuntime {
   async execute(spec: ShowSpec): Promise<void> {
     const { stack } = await this.stacked();
     this.showId = spec.id;
-    const layers = spec.layers ?? [{ id: spec.id, url: spec.url, external: false }];
-    stack.set(layers.map(layer => this.layer(layer)));
+    const layers = (spec.layers ?? [{ id: spec.id, url: spec.url, external: false }]).map(layer => this.layer(layer));
+    const ids = new Set(layers.map(layer => layer.id));
+    for (const id of this.drawn.keys()) if (!ids.has(id)) this.drawn.delete(id);
+    stack.set(layers);
+    this.draw();
     this.report(stack.status);
   }
 
@@ -110,7 +120,21 @@ export class ShowRuntime {
   private layer(layer: ShowLayer): ObsStackLayer {
     const id = `${layer.id} ${layer.url}`;
     if (layer.external) return { id, stream: showStream(layer.url), sources: [] };
-    return { id, show: layer.id, stream: showStream(layer.url, this.identity) };
+    const stream = showStream(layer.url, this.identity, snapshot => {
+      this.drawn.set(id, drawnSizesOf(snapshot, programmeOf(snapshot)));
+      this.draw();
+    });
+    return { id, show: layer.id, stream };
+  }
+
+  /** Every exposure the layers draw, at the largest any of them draws it: none drawn while nothing is followed. */
+  private draw(): void {
+    if (this.stacking === undefined) return this.obs.inputs.draw(undefined);
+    const sizes = new Map<string, DrawnSize>();
+    for (const layer of this.drawn.values()) {
+      for (const [streamId, size] of layer) sizes.set(streamId, larger(sizes.get(streamId), size));
+    }
+    this.obs.inputs.draw(sizes);
   }
 
   private async stop(): Promise<void> {
@@ -119,6 +143,8 @@ export class ShowRuntime {
     if (stacking === undefined) return;
     stacking.watching();
     this.obs.driveProgram(undefined);
+    this.drawn.clear();
+    this.obs.inputs.draw(undefined);
     this.showId = null;
     this.status$.next(STOPPED);
     await stacking.stack.dispose();
@@ -133,4 +159,19 @@ export class ShowRuntime {
     const phase = status.phase === 'error' ? 'error' : (behind?.target.phase ?? status.phase);
     this.status$.next({ show: this.showId, phase });
   }
+}
+
+/** The id of the scene a snapshot goes out on: its active scene, or its first when it names none. */
+function programmeOf(snapshot: Snapshot): string | undefined {
+  return snapshot.activeScene ?? snapshot.scenes[0]?.id;
+}
+
+/**
+ * The larger of two drawn sizes in each dimension; `null` (sent the best) wins, and a stream no layer has drawn yet
+ * takes the other's.
+ */
+function larger(a: DrawnSize | undefined, b: DrawnSize): DrawnSize {
+  if (a === undefined) return b;
+  if (a === null || b === null) return null;
+  return { width: Math.max(a.width, b.width), height: Math.max(a.height, b.height) };
 }

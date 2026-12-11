@@ -14,6 +14,8 @@ export const UsageSchema = z.object({
         organisation: z.string(),
         bytes_sent: z.number(),
         bytes_received: z.number(),
+        metered_bytes_sent: z.number(),
+        metered_bytes_received: z.number(),
         minutes: z.number(),
         sessions: z.number()
     }))

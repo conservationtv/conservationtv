@@ -1,11 +1,12 @@
 import { and, eq, sql } from 'drizzle-orm';
-import { exposures, gateways, outputPreviews, outputs } from '../db/schema.ts';
+import { cameras, exposures, gateways, outputPreviews, outputs, streams } from '../db/schema.ts';
 import { ApiFailure } from '../errors.ts';
 import { useDB } from '../db/transaction.ts';
 import { isBuiltinGateway, isSingularGateway } from '../gateways/index.ts';
 import { loadTopology } from '../plan/load.ts';
 import { legInto, plan } from '../plan/plan.ts';
 import { RefusalRule } from '../plan/rules.ts';
+import { madeSizes, takesSizes } from './sizes.ts';
 
 // What the database cannot check about exposures and previews on its own. Two kinds of check.
 //
@@ -102,4 +103,32 @@ export async function checkChain(streamId: string, exposureId: string) {
     select 1 from chain where id = ${exposureId} limit 1
   `);
   if (rows.length > 0) throw new ApiFailure('exposure_cycle');
+}
+
+/**
+ * Refuses sizes, already written, at a gateway that carries one picture (`sizes_not_carried`): any but one published
+ * to by MoQ (src/topology/sizes.ts). None are always taken.
+ */
+export async function checkSizes(organisationId: string, gatewayId: string, sizes: readonly number[]) {
+  if (sizes.length === 0) return;
+  const facts = await loadTopology(organisationId);
+  const gateway = facts.gateways.find(candidate => candidate.id === gatewayId);
+  if (gateway === undefined || !takesSizes(gateway.record.accepts)) throw new ApiFailure('sizes_not_carried');
+}
+
+/**
+ * The sizes the exposure carries that are made by `moq transcode` (`madeSizes`), by it and its stream's source camera:
+ * none for an exposure with no sizes. Trusted code: in a member's session, row-level security could hide the camera
+ * (a member without the cameras role), whose own sizes would then all read as made.
+ */
+export async function selectMadeSizes(organisationId: string, exposureId: string): Promise<number[]> {
+  const db = useDB({ trusted: true });
+  const [row] = await db
+    .select({ sizes: exposures.sizes, settings: cameras.settings })
+    .from(exposures)
+    .innerJoin(streams, and(eq(streams.organisationId, exposures.organisationId), eq(streams.id, exposures.streamId)))
+    .leftJoin(cameras, and(eq(cameras.organisationId, streams.organisationId), eq(cameras.id, streams.sourceDeviceId)))
+    .where(and(eq(exposures.organisationId, organisationId), eq(exposures.id, exposureId)));
+  if (row === undefined || row.sizes.length === 0) return [];
+  return madeSizes(row.sizes, row.settings ?? undefined);
 }

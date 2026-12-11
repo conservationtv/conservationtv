@@ -7,7 +7,9 @@ import { getLogger } from '@logtape/logtape';
 // answers (`GET /health` on the relay's HTTP listener, which shares its address with QUIC), every `PROBE_EVERY_MS`, and
 // takes one that has not answered `DOWN_AFTER` times running to be down: what dials it is then given the next that
 // answers, and stays there until the connection is asked for again, rather than going back the moment the first
-// recovers, which would be a second gap. Whoever dials is told when a relay goes down or comes back (`onChange`).
+// recovers, which would be a second gap. Whoever dials is told when a relay goes down or comes back (`onChange`). A moq
+// CLI the agent runs holds two relays at once instead (`ranked`, gateway/streams/peers.ts), and is told the pair again
+// whenever one goes down or comes back, so it moves without restarting; `choose` is for what dials one URL.
 
 const logger = getLogger(['agent', 'relays']);
 
@@ -52,6 +54,23 @@ export class RelayReach {
   /** The holds there are, each the relays it keeps asked whether or not they are chosen from. */
   private readonly holds = new Set<string[]>();
   private timer: NodeJS.Timeout | undefined = undefined;
+  /** The leases whose credentials a relay refused as expired, by their IDs, until they are asked for again. */
+  private readonly expiredLeases = new Set<string>();
+
+  /**
+   * A relay refused the credential kept under `lease` as expired (a moq CLI's status socket says so): it is asked for
+   * again at once, rather than when it was due, and whoever asks is woken to (`onChange`).
+   */
+  expired(lease: string): void {
+    this.expiredLeases.add(lease);
+    logger.warn('A relay refused the credential for {lease} as expired, so it is asked for again', { lease });
+    for (const listener of this.listeners) listener();
+  }
+
+  /** Whether the credential kept under `lease` was refused as expired since this was last asked. */
+  takeExpired(lease: string): boolean {
+    return this.expiredLeases.delete(lease);
+  }
 
   /** Whether `relay` is taken to be down. One never asked is not. */
   down(relay: string): boolean {
@@ -73,7 +92,21 @@ export class RelayReach {
     return next;
   }
 
-  /** Calls `listener` whenever a relay goes down or comes back, until the returned function is called. */
+  /**
+   * The relays `connection` may dial, those that answer first, each in the order the connection names them: what a
+   * dual-homed moq CLI takes its standby from (gateway/streams/peers.ts). Each is asked from now on, as by `choose`, but
+   * nothing is kept: the order follows the relays as they go down and come back.
+   */
+  ranked(connection: Relayed): string[] {
+    const candidates = [connection.relay, ...(connection.fallbacks ?? [])];
+    for (const relay of candidates) this.want(relay);
+    return [...candidates.filter(relay => !this.down(relay)), ...candidates.filter(relay => this.down(relay))];
+  }
+
+  /**
+   * Calls `listener` whenever a relay goes down or comes back, or refuses a credential as expired, until the returned
+   * function is called.
+   */
   onChange(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);

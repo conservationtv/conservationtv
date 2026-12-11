@@ -9,7 +9,7 @@ import { z } from 'zod';
 // Who MediaMTX admits, answered by the agent itself: MediaMTX asks over HTTP (`authMethod: http`) before every read
 // and publish. A reader or publisher on this machine is admitted as it is: anything running here already has the
 // camera's credentials (in MediaMTX's config) and the agent's identity, so a token would add nothing. That is how the
-// moq CLI publishers read their paths over RTMP, which cannot carry a token. Anyone else needs a token the studio API
+// moq CLI publishers read their paths, over RTSP (`import rtsp`), without one. Anyone else needs a token the studio API
 // signed for this gateway with the agent's own identity, admitting that action on that path, checked as MediaMTX's
 // own JWT method would against the agent's public key: the agent holds it, so nothing is fetched from anywhere. It
 // serves that key as a JWKS beside the answers, for a MediaMTX that checks tokens itself (`authJWTJWKS`).

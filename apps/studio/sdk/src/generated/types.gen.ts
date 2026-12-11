@@ -241,7 +241,7 @@ export type Gateway = {
             attemptedAt: string | null;
             error: string | null;
         } | null;
-        origin: 'manual' | 'connected';
+        origin: 'connected' | 'manual';
     } | {
         id: 'conservationtv';
         builtin: true;
@@ -252,7 +252,7 @@ export type Gateway = {
             [key: string]: unknown;
         };
         createdAt: null;
-        origin: 'manual' | 'connected';
+        origin: 'connected' | 'manual';
     }>;
 };
 
@@ -274,6 +274,7 @@ export type Stream = {
         params: {
             [key: string]: unknown;
         };
+        sizes: Array<360 | 1080 | 720 | 540>;
         createdAt: string;
     }>;
     recorders: Array<{
@@ -342,6 +343,7 @@ export type Exposure = {
     params: {
         [key: string]: unknown;
     };
+    sizes: Array<360 | 1080 | 720 | 540>;
     createdAt: string;
 };
 
@@ -1088,6 +1090,7 @@ export type DeviceConfiguration = {
                 revision: string;
                 keySha256: string | null;
             };
+            sizes: Array<360 | 1080 | 720 | 540>;
             deliveryId: string;
             streamId: string;
             does: 'send' | 'hold';
@@ -3996,9 +3999,9 @@ export type PostOrganisationsByIdGatewaysData = {
          */
         name: string;
         /**
-         * The gateway implementation, such as `mediamtx`, or `irlrelays` for an IRLrelays relay: one made from settings.
+         * The gateway implementation, such as `mediamtx`, `irlrelays` for an IRLrelays relay, or `cloudflare/moq` for a Cloudflare MoQ relay: one made from settings.
          */
-        kind: 'mediamtx' | 'irlrelays';
+        kind: 'mediamtx' | 'irlrelays' | 'cloudflare/moq';
         /**
          * A network of the organisation, or null for the internet.
          */
@@ -4010,7 +4013,7 @@ export type PostOrganisationsByIdGatewaysData = {
             [key: string]: Schema0;
         };
         /**
-         * Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's `publish` addresses by protocol (`srt`, `srtla`, `rist` URLs; `rtmp` as `server` and `streamKey`), its OBS `playback` SRT URL, and its private NOALBS `stats` URL. Null for none, as a `mediamtx` gateway has.
+         * Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's addresses in a pair by protocol, as a relay is read by the protocol it is published by: `srt` (`publish` as `srt` and `srtla` URLs, at least one, and the OBS playback URL it is `read` at) and `rtmp` (`publish` as `server` and `streamKey`, and the OBS playback URL it is `read` at), at least one pair, and its private NOALBS `stats` URL; which pair it is used by is its settings' `protocol`; a `cloudflare/moq` relay's two connection tokens, as Cloudflare issues them: `publish`, which publishes and subscribes, and `subscribe`, which only subscribes. Null for none, as a `mediamtx` gateway has.
          */
         credentials?: {
             [key: string]: Schema0;
@@ -4073,7 +4076,7 @@ export type PostOrganisationsByIdGatewaysResponses = {
             [key: string]: unknown;
         };
         createdAt: string;
-        origin: 'manual' | 'connected';
+        origin: 'connected' | 'manual';
     };
 };
 
@@ -4192,7 +4195,7 @@ export type GetOrganisationsByIdGatewaysByGatewayIdResponses = {
             [key: string]: unknown;
         };
         createdAt: null;
-        origin: 'manual' | 'connected';
+        origin: 'connected' | 'manual';
     } | {
         id: string;
         builtin: boolean;
@@ -4211,7 +4214,7 @@ export type GetOrganisationsByIdGatewaysByGatewayIdResponses = {
             attemptedAt: string | null;
             error: string | null;
         } | null;
-        origin: 'manual' | 'connected';
+        origin: 'connected' | 'manual';
     };
 };
 
@@ -4234,7 +4237,7 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdData = {
             [key: string]: Schema0;
         };
         /**
-         * Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's `publish` addresses by protocol (`srt`, `srtla`, `rist` URLs; `rtmp` as `server` and `streamKey`), its OBS `playback` SRT URL, and its private NOALBS `stats` URL. Null for none, as a `mediamtx` gateway has.
+         * Secrets validated by the gateway's kind, never returned: an `irlrelays` relay's addresses in a pair by protocol, as a relay is read by the protocol it is published by: `srt` (`publish` as `srt` and `srtla` URLs, at least one, and the OBS playback URL it is `read` at) and `rtmp` (`publish` as `server` and `streamKey`, and the OBS playback URL it is `read` at), at least one pair, and its private NOALBS `stats` URL; which pair it is used by is its settings' `protocol`; a `cloudflare/moq` relay's two connection tokens, as Cloudflare issues them: `publish`, which publishes and subscribes, and `subscribe`, which only subscribes. Null for none, as a `mediamtx` gateway has.
          */
         credentials?: {
             [key: string]: Schema0;
@@ -4305,7 +4308,7 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdResponses = {
             [key: string]: unknown;
         };
         createdAt: string;
-        origin: 'manual' | 'connected';
+        origin: 'connected' | 'manual';
     };
 };
 
@@ -4476,6 +4479,7 @@ export type GetOrganisationsByIdStreamsResponses = {
                 gatewayId: string;
                 publisherDeviceId: string | null;
                 upstreamExposureId: string | null;
+                sizes: Array<360 | 1080 | 720 | 540>;
             }>;
             recorders: Array<{
                 params: {
@@ -4571,6 +4575,7 @@ export type PostOrganisationsByIdStreamsResponses = {
             params: {
                 [key: string]: unknown;
             };
+            sizes: Array<360 | 1080 | 720 | 540>;
             createdAt: string;
         }>;
         id: string;
@@ -4943,6 +4948,7 @@ export type PostOrganisationsByIdStreamsByStreamIdConnectionsResponses = {
             path: string;
             broadcast: string;
             token?: string;
+            tokenIn?: 'path';
             expiresAt?: string;
             fallbacks?: Array<string>;
         } | {
@@ -5143,6 +5149,10 @@ export type PostOrganisationsByIdStreamsByStreamIdExposuresData = {
         params?: {
             [key: string]: Schema0;
         };
+        /**
+         * The smaller pictures it carries beside its source's own, each by its shorter side: made by the camera where it can, otherwise by the agent sending it. Only an exposure at a gateway published to by MoQ carries them (`sizes_not_carried`). One its source is no larger than is left out. Empty, the default, for the source's picture alone.
+         */
+        sizes?: Array<1080 | 720 | 540 | 360>;
     };
     path: {
         /**
@@ -5279,6 +5289,10 @@ export type PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdData = {
         params?: {
             [key: string]: Schema0;
         };
+        /**
+         * The smaller pictures it carries beside its source's own, each by its shorter side: made by the camera where it can, otherwise by the agent sending it. Only an exposure at a gateway published to by MoQ carries them (`sizes_not_carried`). One its source is no larger than is left out. Empty, the default, for the source's picture alone.
+         */
+        sizes?: Array<1080 | 720 | 540 | 360>;
     };
     path: {
         /**
@@ -5416,6 +5430,7 @@ export type PostOrganisationsByIdStreamsByStreamIdExposuresByExposureIdConnectio
         path: string;
         broadcast: string;
         token?: string;
+        tokenIn?: 'path';
         expiresAt?: string;
         fallbacks?: Array<string>;
     } | {
@@ -8766,6 +8781,7 @@ export type PostOrganisationsByIdOutputsByOutputIdPreviewsByPreviewIdConnections
         path: string;
         broadcast: string;
         token?: string;
+        tokenIn?: 'path';
         expiresAt?: string;
         fallbacks?: Array<string>;
     } | {

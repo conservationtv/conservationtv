@@ -44,6 +44,11 @@ interface BaseConfiguration {
   /** How the agent runs MediaMTX; without it, as its own child on MediaMTX's own ports. */
   mediamtx?: MediamtxSettings;
   /**
+   * A moq CLI to run in place of its release (binaries/moq.ts), for every MoQ job the agent has: a build of
+   * conservationtv/moq, for development before it is released. Run as it is, never installed or removed.
+   */
+  moq?: string;
+  /**
    * The port the agent's OBS serves obs-websocket on, on this machine, when its own (4455) will not do: another OBS
    * there has it, say. Only for an agent that is a show's output.
    */

@@ -47,6 +47,7 @@ export function outputControllers(config: AgentConfiguration, identity: DeviceId
     directory: join(config.directory, 'obs'),
     binary: OBS_MANIFEST,
     moq: MOQ_MANIFEST,
+    ...(config.moq && { moqBuild: config.moq }),
     mediamtx: MEDIAMTX_MANIFEST,
     binaryCache: config.binaryCache,
     programPorts: DEFAULT_PROGRAM_PORTS,

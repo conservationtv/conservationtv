@@ -2,8 +2,8 @@
 
 import * as z from 'zod';
 
-import type { DeleteAdminApiConsumersByNamespaceResponse, DeleteAdminApiQuotasByNamespaceByOrganisationResponse, GetAdminApiConsumersResponse, GetAdminApiGrantsResponse, GetAdminApiIdentityResponse, GetAdminApiQuotasResponse, GetAdminApiRelaysResponse, GetAdminApiSessionsResponse, GetAdminApiUsageResponse, GetHealthResponse, GetQuotasResponse, GetSessionsResponse, GetUsageResponse, PatchAdminApiConsumersByNamespaceResponse, PostAdminApiGrantsByIdRevokeResponse, PostAdminApiGrantsRevokeResponse, PostGrantsExchangeResponse, PutAdminApiConsumersByNamespaceResponse, PutAdminApiQuotasByNamespaceByOrganisationResponse, PutQuotasByOrganisationResponse } from './types.gen.js';
-import { DeleteAdminApiConsumersByNamespacePathSchema, DeleteAdminApiQuotasByNamespaceByOrganisationPathSchema, GetAdminApiGrantsQuerySchema, GetAdminApiQuotasQuerySchema, GetAdminApiSessionsQuerySchema, GetAdminApiUsageQuerySchema, GetSessionsQuerySchema, GetUsageQuerySchema, PatchAdminApiConsumersByNamespaceBodySchema, PatchAdminApiConsumersByNamespacePathSchema, PostAdminApiGrantsByIdRevokePathSchema, PostAdminApiGrantsRevokeBodySchema, PostGrantsExchangeBodySchema, PutAdminApiConsumersByNamespaceBodySchema, PutAdminApiConsumersByNamespacePathSchema, PutAdminApiQuotasByNamespaceByOrganisationBodySchema, PutAdminApiQuotasByNamespaceByOrganisationPathSchema, PutQuotasByOrganisationBodySchema, PutQuotasByOrganisationPathSchema } from './zod.gen.js';
+import type { DeleteAdminApiConsumersByNamespaceResponse, DeleteAdminApiQuotasByNamespaceByOrganisationResponse, GetAdminApiConsumersResponse, GetAdminApiGrantsResponse, GetAdminApiIdentityResponse, GetAdminApiIrohResponse, GetAdminApiQuotasResponse, GetAdminApiRelaysResponse, GetAdminApiSessionsResponse, GetAdminApiUsageResponse, GetHealthResponse, GetQuotasResponse, GetSessionsResponse, GetUsageResponse, PatchAdminApiConsumersByNamespaceResponse, PostAdminApiGrantsByIdRevokeResponse, PostAdminApiGrantsRevokeResponse, PostGrantsExchangeResponse, PutAdminApiConsumersByNamespaceResponse, PutAdminApiQuotasByNamespaceByOrganisationResponse, PutAdminApiRelaysByNodeDrainResponse, PutQuotasByOrganisationResponse } from './types.gen.js';
+import { DeleteAdminApiConsumersByNamespacePathSchema, DeleteAdminApiQuotasByNamespaceByOrganisationPathSchema, GetAdminApiGrantsQuerySchema, GetAdminApiQuotasQuerySchema, GetAdminApiSessionsQuerySchema, GetAdminApiUsageQuerySchema, GetSessionsQuerySchema, GetUsageQuerySchema, PatchAdminApiConsumersByNamespaceBodySchema, PatchAdminApiConsumersByNamespacePathSchema, PostAdminApiGrantsByIdRevokePathSchema, PostAdminApiGrantsRevokeBodySchema, PostGrantsExchangeBodySchema, PutAdminApiConsumersByNamespaceBodySchema, PutAdminApiConsumersByNamespacePathSchema, PutAdminApiQuotasByNamespaceByOrganisationBodySchema, PutAdminApiQuotasByNamespaceByOrganisationPathSchema, PutAdminApiRelaysByNodeDrainBodySchema, PutAdminApiRelaysByNodeDrainPathSchema, PutQuotasByOrganisationBodySchema, PutQuotasByOrganisationPathSchema } from './zod.gen.js';
 
 export const HealthGetParamsSchema = z.object({});
 
@@ -282,3 +282,23 @@ export const AdminRelayListParamsSchema = z.object({});
 export type AdminRelayListParams = z.infer<typeof AdminRelayListParamsSchema>;
 
 export type AdminRelayListOutput = GetAdminApiRelaysResponse;
+
+export const AdminRelayDrainParamsSchema = z.object({
+    node: PutAdminApiRelaysByNodeDrainPathSchema.shape.node.nonoptional(),
+    draining: PutAdminApiRelaysByNodeDrainBodySchema.shape.draining.nonoptional()
+});
+
+export type AdminRelayDrainParams = z.infer<typeof AdminRelayDrainParamsSchema>;
+
+export type AdminRelayDrainInput = {
+    node: string;
+    draining: boolean;
+};
+
+export type AdminRelayDrainOutput = PutAdminApiRelaysByNodeDrainResponse;
+
+export const AdminIrohListParamsSchema = z.object({});
+
+export type AdminIrohListParams = z.infer<typeof AdminIrohListParamsSchema>;
+
+export type AdminIrohListOutput = GetAdminApiIrohResponse;

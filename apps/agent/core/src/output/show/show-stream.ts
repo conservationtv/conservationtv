@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { DeviceIdentity } from '@conservationtv/studio-sdk';
 import { getLogger } from '@logtape/logtape';
-import { createAsyncQueue, StreamMessageSchema, type StreamMessage } from '@strangecyan/vignette';
+import { createAsyncQueue, type Snapshot, StreamMessageSchema, type StreamMessage } from '@strangecyan/vignette';
 
 // A layer of the show an output's OBS is driven by, as a vignette stream: the studio API's show object
 // (apps/studio/api/src/shows) sends one JSON stream message per WebSocket frame, the bootstrap (setup, then the latest
@@ -32,14 +32,18 @@ const MAXIMUM_DELAY_MS = 10_000;
 
 /**
  * The stream at `url` (its `https:` or `http:` address, or `wss:` or `ws:`), for a target to follow: signed as
- * `identity`, for the studio API, or unsigned without it. Each iteration opens its own socket; stopping iteration
- * closes it.
+ * `identity`, for the studio API, or unsigned without it; with each snapshot passed to `onSnapshot`, if given, as it
+ * goes by. Each iteration opens its own socket; stopping iteration closes it.
  */
-export function showStream(url: string, identity?: DeviceIdentity): AsyncIterable<StreamMessage> {
+export function showStream(
+  url: string,
+  identity?: DeviceIdentity,
+  onSnapshot?: (snapshot: Snapshot) => void
+): AsyncIterable<StreamMessage> {
   return {
     [Symbol.asyncIterator]: () => {
       const stop = new AbortController();
-      const messages = follow(url, identity, stop.signal);
+      const messages = follow(url, identity, onSnapshot, stop.signal);
       return {
         next: () => messages.next(),
         return: () => {
@@ -58,6 +62,7 @@ export function showStream(url: string, identity?: DeviceIdentity): AsyncIterabl
 async function* follow(
   url: string,
   identity: DeviceIdentity | undefined,
+  onSnapshot: ((snapshot: Snapshot) => void) | undefined,
   signal: AbortSignal
 ): AsyncGenerator<StreamMessage> {
   let attempt = 0;
@@ -67,6 +72,7 @@ async function* follow(
     try {
       for await (const message of connection(url, identity, signal)) {
         delivered = true;
+        if (message.kind === 'update') onSnapshot?.(message.snapshot);
         yield message;
       }
     } catch (error) {

@@ -1,8 +1,13 @@
 import { index, layout, route, type RouteConfig } from '@react-router/dev/routes';
 
 export default [
-  // The public homepage: what conservation.tv is, with a way into the app.
-  index('./routes/about.tsx'),
+  // The public site, under one header that stays put from page to page.
+  layout('./routes/site-layout.tsx', [
+    // The homepage: what conservation.tv is, with a way into the app.
+    index('./routes/about.tsx'),
+    // The documents under apps/studio/docs, pre-rendered like the homepage: the list, and each at its id.
+    route('docs', './routes/docs-layout.tsx', [index('./routes/docs.tsx'), route('*', './routes/doc.tsx')])
+  ]),
   // Everything under this layout is signed in: it checks the session once, before rendering any of it.
   layout('./routes/authenticated-layout.tsx', [
     // The app's rail, around everything that lives in the app.
@@ -44,7 +49,8 @@ export default [
           route('agents', './routes/agents.tsx', [route('new', './routes/agent-new.tsx')]),
           route('gateways', './routes/gateways.tsx', [
             route('new', './routes/gateway-new.tsx'),
-            route('new/irlrelays', './routes/gateway-new-relay.tsx')
+            route('new/irlrelays', './routes/gateway-new-relay.tsx'),
+            route('new/cloudflare-moq', './routes/gateway-new-cloudflare-moq.tsx')
           ]),
           route('publishers', './routes/publishers.tsx'),
           route('devices', './routes/devices.tsx'),

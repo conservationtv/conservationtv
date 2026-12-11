@@ -51,6 +51,11 @@ export const config = {
     .transform(text => MediamtxPortPinsSchema.parse(JSON.parse(text)))
     .optional(),
   /**
+   * A moq CLI to run in place of its release, for every MoQ job the agent has: a build of conservationtv/moq
+   * (`cargo build --release -p moq-cli --features transcode`), for development before it is released.
+   */
+  AGENT_MOQ: z.string().min(1).optional(),
+  /**
    * The port the agent's OBS serves obs-websocket on, when OBS's own (4455) is taken, such as by another OBS on the
    * machine. Only matters for an agent that is a show's output.
    */
@@ -60,6 +65,11 @@ export const config = {
 };
 
 export type Variables = ReturnType<typeof arkenv<typeof config>>;
+
+/** The moq CLI build the agent runs, given one, by its absolute path. */
+function moqOf(path: string | undefined) {
+  return path === undefined ? {} : { moq: resolve(path) };
+}
 
 export const services = (variables: Variables) => {
   /*
@@ -82,9 +92,20 @@ export const services = (variables: Variables) => {
       return PeersSchema.parse(json);
     })();
     const mediamtx = { ports: variables.AGENT_MEDIAMTX_PORTS };
+    const moq = moqOf(variables.AGENT_MOQ);
     const obsWebsocketPort = variables.AGENT_OBS_WEBSOCKET_PORT;
     if (variables.AGENT_MODE === 'direct') {
-      return new Agent({ type: 'direct', name, secretKey, directory, binaryCache, peers, mediamtx, obsWebsocketPort });
+      return new Agent({
+        type: 'direct',
+        name,
+        secretKey,
+        directory,
+        binaryCache,
+        peers,
+        mediamtx,
+        ...moq,
+        obsWebsocketPort
+      });
     }
 
     if (variables.STUDIO_API_URL === undefined) {
@@ -99,6 +120,7 @@ export const services = (variables: Variables) => {
       binaryCache,
       peers,
       mediamtx,
+      ...moq,
       obsWebsocketPort,
       studioUrl: variables.STUDIO_API_URL
     });

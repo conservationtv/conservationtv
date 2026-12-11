@@ -1,9 +1,17 @@
-import { formatMetric, formatShare, pathMetrics, relayMetrics } from '@conservationtv/reports';
+import {
+  formatMetric,
+  formatShare,
+  type MetricDefinition,
+  pathMetrics,
+  relayMetrics,
+  uplinkMetrics
+} from '@conservationtv/reports';
 import { and, eq } from 'drizzle-orm';
 import { cameras, exposures, streams } from '../db/schema.ts';
 import { useDB } from '../db/transaction.ts';
-import { evidenceOf, period } from './checks.ts';
+import { ceiling, evidenceOf, floor, period, share as shareCheck } from './checks.ts';
 import {
+  type Check,
   type EvaluationInput,
   inactive,
   type Subject,
@@ -31,7 +39,14 @@ import type { Reading } from './metrics.ts';
 //               through the relay by the agent covering it, whether it publishes it or only watches it. That holds
 //               whether or not anyone watches, so a published exposure is never idle. For one the agent only watches,
 //               being announced is the only sign anyone is publishing it at all. How much the relay carries, and for
-//               how many, is charted, not judged: it is how much is watched.
+//               how many, is charted, not judged: it is how much is watched. But of what it had for viewers, the
+//               share it skipped because they could not take it in time is judged: viewers falling behind;
+//   the uplink  by what its publisher reports of it (the agent reads the report the catalog names back through the
+//               relay): its round trip, loss, and headroom (the rate it could send over the rate it does), and
+//               whether it reports at all, since a publisher whose link falls below its media rate goes silent. Only
+//               while the relay has the exposure and sends it on to viewers: headroom is measured against what is
+//               sent, and an exposure nobody watches sends next to nothing. Each reading missing is `unknown`; a
+//               publisher that reports nothing (an agent from before, a publisher without reports) isn't judged by it.
 //
 // An agent from before an exposure was one path names each path's series by a `rendition` dimension, always `default`
 // now (src/topology/renditions.ts), and its relay's by the same: each series is judged on its own, by the worst of
@@ -49,6 +64,16 @@ const WINDOW = 120;
 
 /** The least share of the window something must be asked for to be judged: a reader that only just arrived isn't. */
 const MIN_DEMAND = 0.25;
+
+/**
+ * What the relay must send on of an exposure, on average over the window, for it to be watched: well above what the
+ * agent covering it reads itself (its catalog and its publisher's reports, a few kilobits a second), and below any
+ * picture or sound. Not `relay.viewers`, which counts the agent's own reading session too.
+ */
+const WATCHED_BITRATE = 16_000;
+
+/** Whether the relay sent an exposure on to viewers over the window (`WATCHED_BITRATE`), by its egress readings. */
+const isWatched = (egress: readonly Reading[]) => egress.some(reading => reading.summary.avg >= WATCHED_BITRATE);
 
 /** What the topology expects of an exposure. */
 export interface ExposureContext {
@@ -96,8 +121,12 @@ interface Part {
   findings: Finding[];
 }
 
-/** What a part is judged from: the reporter's metrics, what the topology expects, and the seconds back to judge. */
+/**
+ * What a part is judged from: the evaluation, the reporter's metrics, what the topology expects, and the seconds back
+ * to judge.
+ */
 interface Judged {
+  input: EvaluationInput<ExposureContext>;
   metrics: EvaluationInput<ExposureContext>['metrics'];
   context: ExposureContext;
   window: number;
@@ -107,10 +136,11 @@ export async function evaluateExposure(input: EvaluationInput<ExposureContext>):
   // Off before anything else; then each hop that reported, judged only where something asked for it. With none
   // reporting there is nothing to judge by, and with none asked for the exposure is idle.
   if (input.context.sourceOff) return inactive('off', 'source', 'Its camera is switched off');
-  const judged: Judged = { metrics: input.metrics, context: input.context, window: windowOf(input, WINDOW) };
+  const judged: Judged = { input, metrics: input.metrics, context: input.context, window: windowOf(input, WINDOW) };
   const paths = await pathPart(judged);
   const relay = await relayPart(judged);
-  const parts = [paths, relay].filter(part => part !== undefined);
+  const uplink = await uplinkPart(judged);
+  const parts = [paths, relay, uplink].filter(part => part !== undefined);
   if (parts.length === 0)
     return verdictOf([unknownFinding('reports', `Nothing reported in the last ${period(judged.window)}`)]);
   const demanded = parts.filter(part => part.demanded);
@@ -295,18 +325,95 @@ function announcedFinding(reading: Reading, window: number): Finding {
  * it reports only what the relay carried, which says how much was watched, not whether it works: then there is
  * nothing to judge by.
  */
-async function relayPart({ metrics, window, context }: Judged): Promise<Part | undefined> {
-  const [announced, carried] = await Promise.all([
+async function relayPart(judged: Judged): Promise<Part | undefined> {
+  const { metrics, window, context } = judged;
+  const [announced, carried, egress] = await Promise.all([
     metrics.over(relayMetrics.announced, window),
-    metrics.over(relayMetrics.ingestBitrate, window)
+    metrics.over(relayMetrics.ingestBitrate, window),
+    metrics.over(relayMetrics.egressBitrate, window)
   ]);
   if (announced.length > 0) {
     // A pushed stream's relay is asked for only while someone publishes it, as long as it was there for a while.
     const asked = context.pushed ? announced.filter(reading => reading.summary.avg >= MIN_DEMAND) : announced;
-    const findings = asked.map(reading => announcedFinding(reading, window));
-    return { demanded: asked.length > 0, findings: worstOfEach(findings) };
+    const findings = worstOfEach(asked.map(reading => announcedFinding(reading, window)));
+    // Viewers fall behind only where there are viewers: the agent's own catalog and report reads skip frames too.
+    if (asked.length > 0 && isWatched(egress)) findings.push(await judgedCause(judged.input, STALE));
+    return { demanded: asked.length > 0, findings };
   }
   if (carried.length === 0) return undefined;
   const summary = "Its agent doesn't say whether the relay has it";
   return { demanded: true, findings: [unknownFinding(relayMetrics.announced.name, summary)] };
+}
+
+/** A check whose finding, when it is not healthy, says what it means rather than what it measured. */
+interface CauseCheck {
+  metric: MetricDefinition;
+  check: Check<unknown>;
+  /** What is wrong, given the value the finding cites. */
+  cause: (value: number) => string;
+}
+
+/** A metric's value as findings write it. */
+function formatted(metric: MetricDefinition, value: number): string {
+  return formatMetric(value, metric.unit, FINDINGS_LOCALE);
+}
+
+/** Of what the relay had for viewers, what it skipped as they fell behind: more than 5% over the window is a finding. */
+const STALE: CauseCheck = {
+  metric: relayMetrics.staleShare,
+  check: ceiling(relayMetrics.staleShare, { over: WINDOW, degradedAbove: 0.05 }),
+  cause: value =>
+    `Viewers are falling behind (${formatted(relayMetrics.staleShare, value)} skipped for slow viewers in the last ${period(WINDOW)})`
+};
+
+/** The uplink's checks, by `@moq/hang`'s publisher thresholds: can it carry what is asked of it. */
+const UPLINK: CauseCheck[] = [
+  {
+    metric: uplinkMetrics.rtt,
+    check: ceiling(uplinkMetrics.rtt, { over: WINDOW, degradedAbove: 300, unhealthyAbove: 800 }),
+    cause: value => `The uplink is slow to answer (round trip ${formatted(uplinkMetrics.rtt, value)})`
+  },
+  {
+    metric: uplinkMetrics.loss,
+    check: ceiling(uplinkMetrics.loss, { over: WINDOW, degradedAbove: 0.02, unhealthyAbove: 0.1 }),
+    cause: value => `The uplink is losing what it sends (loss ${formatted(uplinkMetrics.loss, value)})`
+  },
+  {
+    metric: uplinkMetrics.headroom,
+    check: floor(uplinkMetrics.headroom, { over: WINDOW, degradedBelow: 1.5, unhealthyBelow: 1 }),
+    cause: value => `The uplink cannot carry this stream (headroom ${formatted(uplinkMetrics.headroom, value)})`
+  },
+  {
+    // Announced and watched, yet the publisher has stopped reporting: its link is below its media rate.
+    metric: uplinkMetrics.reported,
+    check: shareCheck(uplinkMetrics.reported, { over: WINDOW, degradedBelow: 0.9, unhealthyBelow: 0.5 }),
+    cause: value =>
+      `The publisher has stopped reporting, as when its uplink is below the stream's rate (reported ${formatShare(value, FINDINGS_LOCALE)} of the time)`
+  }
+];
+
+/** `check`'s finding, as its cause where it is not healthy; `unknown` with nothing to judge by. */
+async function judgedCause(input: EvaluationInput<ExposureContext>, { metric, check, cause }: CauseCheck) {
+  const finding = (await check(input)) ?? unknownFinding(metric.name, `${metric.label}: nothing reported`);
+  const value = finding.evidence[0]?.value;
+  const failing = finding.health === 'degraded' || finding.health === 'unhealthy';
+  return failing && value !== undefined ? { ...finding, summary: cause(value) } : finding;
+}
+
+/**
+ * The uplink's findings, while the relay has the exposure and sends it on to viewers. Undefined when it doesn't, or
+ * when its publisher reported nothing of its uplink in the window.
+ */
+async function uplinkPart(judged: Judged): Promise<Part | undefined> {
+  const { metrics, window } = judged;
+  const [announced, egress, ...reported] = await Promise.all([
+    metrics.over(relayMetrics.announced, window),
+    metrics.over(relayMetrics.egressBitrate, window),
+    ...UPLINK.map(({ metric }) => metrics.over(metric, window))
+  ]);
+  if (reported.every(readings => readings.length === 0)) return undefined;
+  const there = announced.some(reading => reading.summary.avg >= MIN_DEMAND);
+  if (!there || !isWatched(egress)) return undefined;
+  const findings = await Promise.all(UPLINK.map(each => judgedCause(judged.input, each)));
+  return { demanded: true, findings };
 }
