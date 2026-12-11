@@ -1,7 +1,28 @@
 export { Broadcast, type BroadcastProps } from './broadcast.show.tsx';
 export { Clock, type ClockParams } from './clock.frame.tsx';
-export { ClockLayer, type ClockLayerProps, type ClockLayerState } from './clock.show.tsx';
-export { WebLayer, type WebLayerMix, type WebLayerProps, type WebLayerState } from './web.show.tsx';
+export { ClockLayer, DEFAULT_TIME_ZONE, type ClockLayerParams } from './clock.show.tsx';
+export {
+  defineLayer,
+  FILL,
+  LAYER_CANVAS,
+  type JsonObject,
+  type JsonValue,
+  type LayerComposition,
+  type LayerDefinition,
+  type LayerDrawProps,
+  type LayerMix,
+  type LayerShow
+} from './layer.tsx';
+export {
+  isLayerCompositionKey,
+  LAYER_COMPOSITION_KEYS,
+  LAYER_COMPOSITIONS,
+  layerComposition,
+  type LayerCompositionKey,
+  type LayerParams,
+  type LayerParamsInput
+} from './layers.ts';
+export { WebLayer, type WebLayerParams } from './web.show.tsx';
 export { CtvStream } from './ctv-stream.ts';
 export { GRID_UNITS, LAYOUTS, MAX_SLOTS, layoutOf, type SlotRect } from './layouts.ts';
 export {

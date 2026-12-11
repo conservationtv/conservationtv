@@ -1,12 +1,14 @@
 import { Suspense, type FC } from 'react';
 import { useSuspenseQuery } from '@tanstack/react-query';
-import { MonitorPlayIcon, ScreencastIcon } from '@phosphor-icons/react';
+import { BroadcastIcon, ClockIcon, GlobeIcon, MonitorPlayIcon, ScreencastIcon } from '@phosphor-icons/react';
 import { Link } from 'react-router';
 
+import { DropdownMenuSeparator } from '@conservationtv/ui/components/dropdown-menu';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@conservationtv/ui/components/empty';
 import { Item, ItemContent, ItemGroup, ItemMedia, ItemTitle } from '@conservationtv/ui/components/item';
 
 import type { Route } from './+types/show';
+import { AdministratorsOnly } from '@/components/app/organisation';
 import { PinButton } from '@/components/app/pins';
 import {
   BackLink,
@@ -27,13 +29,29 @@ import {
 } from '@/components/common/page';
 import { PageLoading } from '@/components/common/page-loading';
 import { QuietBoundary } from '@/components/common/quiet-boundary';
-import { ShowStage } from '@/components/shows/show-stage';
-import { ShowControls, ShowControlsSection, ShowDesk, ShowMix, WithGrid } from '@/components/shows/show-controls';
+import { AddShowLayer, AddShowLayerItem, AddShowLayerMenu } from '@/components/shows/layers/add-show-layer';
+import { AddClockLayerDialog } from '@/components/shows/layers/clock';
+import {
+  NoShowLayers,
+  ShowLayerHandle,
+  ShowLayerIcon,
+  ShowLayerList,
+  ShowLayerMenu,
+  ShowLayerMoveItems,
+  ShowLayerRemoveDialog,
+  ShowLayerRemoveItem,
+  ShowLayerRow,
+  ShowLayerSwitch,
+  ShowLayerTitle
+} from '@/components/shows/layers/show-layer-list';
+import { AddStreamLayerDialog } from '@/components/shows/layers/stream';
+import { AddWebLayerDialog } from '@/components/shows/layers/web';
+import { ShowControls, ShowControlsSection, ShowDesk, ShowMix } from '@/components/shows/show-controls';
 import { DeleteShowDialog, RenameShowDialog } from '@/components/shows/show-dialogs';
-import { ShowLayers } from '@/components/shows/show-layers';
 import { ShowLayoutMap, ShowLayoutPicker } from '@/components/shows/show-layout';
 import { ShowLineup } from '@/components/shows/show-lineup';
 import { ShowLiveSources } from '@/components/shows/show-live-sources';
+import { ShowReadRefresh, ShowStack, ShowStackStage, StageSound, StageStatus } from '@/components/shows/show-stage';
 import { ShowTakeover } from '@/components/shows/show-takeover';
 import { StreamReadRefresh } from '@/components/shows/stream-read-refresh';
 import { useIsAdministrator, useOrganisationId } from '@/hooks/use-organisation';
@@ -43,9 +61,9 @@ import { showListQueryOptions, type ListedShow } from '@/queries/shows';
 export const meta: Route.MetaFunction = () => [{ title: 'Show · conservation.tv studio' }];
 
 /**
- * One show: what is on screen, on its stage, with its controls beside it (its layers; its sound; and, while it has a
- * grid, the grid's layout, lineup and takeover); its name; and the outputs following it, each opening its own page, where how it goes out is. Everyone
- * reads and operates it; administrators rename and delete it.
+ * One show: what is on screen, on its stage, with its controls beside it (its layers, its sound, and its base's
+ * layout, lineup and takeover); its name; and the outputs following it, each opening its own page, where how it goes
+ * out is. Everyone reads and operates it; administrators add and remove its layers, and rename and delete it.
  */
 const ShowRoute: FC<Route.ComponentProps> = ({ params }) => {
   return (
@@ -65,6 +83,68 @@ export default ShowRoute;
 interface ShowViewProps {
   showId: string;
 }
+
+interface ShowLayersControlsProps {
+  showId: string;
+}
+
+/**
+ * The show's layers, over its grid, top first: every member turns them on and off and moves them; administrators add
+ * a clock, a web page or a vignette stream from elsewhere, and remove one.
+ */
+const ShowLayersControls: FC<ShowLayersControlsProps> = ({ showId }) => {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-custom-13 text-muted-foreground">Layers</span>
+        <AdministratorsOnly>
+          <AddShowLayer showId={showId}>
+            <AddShowLayerMenu>
+              <AddShowLayerItem dialog="clock">
+                <ClockIcon />
+                Clock…
+              </AddShowLayerItem>
+              <AddShowLayerItem dialog="web">
+                <GlobeIcon />
+                Web page…
+              </AddShowLayerItem>
+              <AddShowLayerItem dialog="stream">
+                <BroadcastIcon />
+                Vignette stream…
+              </AddShowLayerItem>
+            </AddShowLayerMenu>
+            <AddClockLayerDialog dialog="clock" />
+            <AddWebLayerDialog dialog="web" />
+            <AddStreamLayerDialog dialog="stream" />
+          </AddShowLayer>
+        </AdministratorsOnly>
+      </div>
+      <NoShowLayers showId={showId}>
+        <p className="text-custom-12 text-muted-foreground">No layers: the grid is all that is on screen.</p>
+      </NoShowLayers>
+      <ShowLayerList showId={showId}>
+        {() => (
+          <ShowLayerRow>
+            <ShowLayerHandle />
+            <ShowLayerIcon />
+            <ShowLayerTitle />
+            <ShowLayerSwitch />
+            <ShowLayerMenu>
+              <ShowLayerMoveItems />
+              <AdministratorsOnly>
+                <DropdownMenuSeparator />
+                <ShowLayerRemoveItem />
+              </AdministratorsOnly>
+            </ShowLayerMenu>
+            <AdministratorsOnly>
+              <ShowLayerRemoveDialog />
+            </AdministratorsOnly>
+          </ShowLayerRow>
+        )}
+      </ShowLayerList>
+    </div>
+  );
+};
 
 /** The show, from the organisation's list, read from the cache that the shows page shares. */
 const ShowView: FC<ShowViewProps> = ({ showId }) => {
@@ -86,31 +166,39 @@ const ShowView: FC<ShowViewProps> = ({ showId }) => {
         </PageActions>
       </PageHeader>
       <ShowDesk>
-        <ShowStage key={show.id} showId={show.id} />
+        {/* Another show is other streams, so the stack starts over. */}
+        <ShowStack key={show.id} showId={show.id}>
+          <div className="flex flex-col gap-2">
+            <div className="relative">
+              <ShowStackStage />
+              <StageSound className="absolute right-2 bottom-2" />
+            </div>
+            <StageStatus showId={show.id} />
+          </div>
+          <ShowReadRefresh showId={show.id} />
+        </ShowStack>
         <ShowControls>
           <ShowControlsSection>
-            <ShowLayers showId={show.id} />
+            <ShowLayersControls showId={show.id} />
             <ShowMix showId={show.id} />
           </ShowControlsSection>
-          <WithGrid showId={show.id}>
-            <ShowControlsSection>
-              <ShowLayoutPicker showId={show.id} />
-              <ShowLayoutMap showId={show.id} />
-            </ShowControlsSection>
-            <ShowControlsSection>
-              <ShowLineup showId={show.id} />
-            </ShowControlsSection>
-            <ShowControlsSection>
-              {/* What the controls can go without: the live list failing to load leaves the rest running. */}
-              <QuietBoundary>
-                <Suspense fallback={null}>
-                  <ShowLiveSources showId={show.id} />
-                  <StreamReadRefresh />
-                </Suspense>
-              </QuietBoundary>
-              <ShowTakeover showId={show.id} />
-            </ShowControlsSection>
-          </WithGrid>
+          <ShowControlsSection>
+            <ShowLayoutPicker showId={show.id} />
+            <ShowLayoutMap showId={show.id} />
+          </ShowControlsSection>
+          <ShowControlsSection>
+            <ShowLineup showId={show.id} />
+          </ShowControlsSection>
+          <ShowControlsSection>
+            {/* What the controls can go without: the live list failing to load leaves the rest running. */}
+            <QuietBoundary>
+              <Suspense fallback={null}>
+                <ShowLiveSources showId={show.id} />
+                <StreamReadRefresh />
+              </Suspense>
+            </QuietBoundary>
+            <ShowTakeover showId={show.id} />
+          </ShowControlsSection>
         </ShowControls>
       </ShowDesk>
       <Section>

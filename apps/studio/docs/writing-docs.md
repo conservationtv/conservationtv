@@ -17,9 +17,9 @@ Every document starts with its frontmatter, then its one `#` title, then a summa
 ```md
 ---
 description: One line, for lists and link previews.
-category: guide        # guide, fix or tip
-layout: steps          # sections (the default), steps or folds
-checked: 2026-12-06    # only when every claim was checked that day
+category: guide # guide, fix or tip
+layout: steps # sections (the default), steps or folds
+checked: 2026-12-06 # only when every claim was checked that day
 ---
 
 # Add your first camera

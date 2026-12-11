@@ -56,12 +56,14 @@ export type Show = {
     }>;
     layers: Array<{
         name: string;
+        params: {
+            [key: string]: unknown;
+        } | null;
         id: string;
-        kind: 'clock' | 'grid' | 'web' | 'vignette';
         url: string | null;
         enabled: boolean;
         position: number;
-        timeZone: string | null;
+        composition: string | null;
     }>;
 };
 

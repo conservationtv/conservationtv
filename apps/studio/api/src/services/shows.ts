@@ -1,10 +1,12 @@
+import { DEFAULT_TIME_ZONE, LAYER_COMPOSITIONS, layerComposition } from '@conservationtv/shows';
 import type { Principal } from '@conservationtv/umbrella';
 import { and, asc, eq, max, sql } from 'drizzle-orm';
 import { outputs, showLayers, shows, showStreams } from '../db/schema.ts';
 import { useAccess, useDB } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
 import { selectGatewayNetworks, selectShowReaders } from '../gateways/connect.ts';
-import { DEFAULT_TIME_ZONE, type LayerKind } from '../shows/layers.ts';
+import { checkLayerParams, STREAM_LAYER_NAME } from '../shows/layers.ts';
+import type { Settings } from '../topology/settings.ts';
 import { unreachableStreams } from '../shows/reach.ts';
 import {
   addableStreams,
@@ -26,8 +28,8 @@ import { organisationScope } from './organisations.ts';
 // An organisation's shows (src/db/schemas/shows.ts), in the principal's request session: members read and operate
 // them, administrators create, name and delete them. A show is what is on screen, composed by its object
 // (src/shows/host.tsx) from what these write; how it goes out is each output's that follows it
-// (src/services/outputs.ts). A show is its layers, bottom first (src/shows/layers.ts): members turn them on and off
-// and move them, administrators add and remove them. Each write here is followed by a poke of the show's object once it commits
+// (src/services/outputs.ts). A show is its base, the grid, with its layers over it, bottom first (src/shows/layers.ts):
+// members turn layers on and off and move them, administrators add and remove them. Each write here is followed by a poke of the show's object once it commits
 // (src/shows/pokes.ts), so it looks again; nothing hands it state.
 
 export interface NewShow {
@@ -47,12 +49,15 @@ export interface ShowControls {
   takeoverLive?: boolean;
 }
 
-/** A layer to add to a show: what it is, what it is called, and what its kind needs. */
+/**
+ * A layer to add to a show, and what it is called: one of packages/shows' compositions with its params, or a vignette
+ * stream composed elsewhere, at its URL; one or the other.
+ */
 export interface NewShowLayer {
-  kind: LayerKind;
   name?: string;
+  composition?: string;
+  params?: Settings;
   url?: string;
-  timeZone?: string;
 }
 
 /** What operating a layer changes. */
@@ -83,12 +88,12 @@ const SHOW_COLUMNS = {
 /** A show's layer, as its reads return it. */
 const LAYER_COLUMNS = {
   id: true,
-  kind: true,
   name: true,
   position: true,
   enabled: true,
-  url: true,
-  timeZone: true
+  composition: true,
+  params: true,
+  url: true
 } as const;
 
 /** The outputs following a show, and its layers bottom first, as its reads return them. */
@@ -173,7 +178,7 @@ export async function selectShowIds(organisationId: string) {
   return rows.map(row => row.id);
 }
 
-/** A new show, with the layers every show started with: its grid, and the clock over it. */
+/** A new show: its base, the grid, with the layer every show started with over it, a clock reading Central Time. */
 export async function createShow(organisationId: string, payload: NewShow) {
   const db = useDB();
   const [row] = await db
@@ -181,27 +186,17 @@ export async function createShow(organisationId: string, payload: NewShow) {
     .values({ organisationId, name: payload.name })
     .returning({ id: shows.id, name: shows.name, createdAt: shows.createdAt });
   const show = row!;
-  await db.insert(showLayers).values([
-    { organisationId, showId: show.id, kind: 'grid', position: 0, name: LAYER_NAMES.grid },
-    {
-      organisationId,
-      showId: show.id,
-      kind: 'clock',
-      position: 1,
-      name: LAYER_NAMES.clock,
-      timeZone: DEFAULT_TIME_ZONE
-    }
-  ]);
+  const { clock } = LAYER_COMPOSITIONS;
+  await db.insert(showLayers).values({
+    organisationId,
+    showId: show.id,
+    position: 0,
+    name: clock.name,
+    composition: 'clock',
+    params: { timeZone: DEFAULT_TIME_ZONE }
+  });
   return show;
 }
-
-/** What a layer is called unless it is given a name. */
-const LAYER_NAMES = {
-  grid: 'Grid',
-  clock: 'Clock',
-  web: 'Web page',
-  vignette: 'Vignette stream'
-} as const satisfies Record<LayerKind, string>;
 
 /** The show's layers, bottom first, as the transaction sees them. */
 function selectShowLayers(organisationId: string, showId: string) {
@@ -215,12 +210,12 @@ function selectShowLayers(organisationId: string, showId: string) {
 
 /**
  * The show's layers shown now, bottom first, as trusted code reads them for the agents of the outputs following it
- * (src/configuration/plan): each with its kind, and its URL if it has one.
+ * (src/configuration/plan): each with its URL if it is a stream from elsewhere, none if this API composes it.
  */
 export function selectShownLayers(organisationId: string, showId: string) {
   const db = useDB();
   return db
-    .select({ id: showLayers.id, kind: showLayers.kind, url: showLayers.url })
+    .select({ id: showLayers.id, url: showLayers.url })
     .from(showLayers)
     .where(
       and(eq(showLayers.organisationId, organisationId), eq(showLayers.showId, showId), eq(showLayers.enabled, true))
@@ -234,28 +229,46 @@ async function requireVisibleShow(organisationId: string, showId: string): Promi
 }
 
 /**
- * Add a layer to the top of the show. A grid only where the show has none, and a page or stream with its URL
- * (`conflict` otherwise, as the database refuses it); a clock reads Central Time unless given a zone. `not_found` for a
- * show the caller cannot see; `forbidden` for one who may not add layers. Returns the show's layers after.
+ * Add a layer to the top of the show: a composition, kept with its params as its schema makes them, or a stream at its
+ * URL. `invalid_reference` for a composition that is not there or params it refuses (the route checks both first);
+ * `not_found` for a show the caller cannot see; `forbidden` for one who may not add layers. Returns the show's layers
+ * after.
  */
 export async function addShowLayer(organisationId: string, showId: string, layer: NewShowLayer) {
   await requireVisibleShow(organisationId, showId);
+  const source = layerSource(layer);
   const db = useDB();
   const [top] = await db
     .select({ position: max(showLayers.position) })
     .from(showLayers)
     .where(and(eq(showLayers.organisationId, organisationId), eq(showLayers.showId, showId)));
   const position = (top?.position ?? -1) + 1;
-  await db.insert(showLayers).values({
-    organisationId,
-    showId,
-    kind: layer.kind,
-    position,
-    name: layer.name ?? LAYER_NAMES[layer.kind],
-    url: layer.url ?? null,
-    timeZone: layer.kind === 'clock' ? (layer.timeZone ?? DEFAULT_TIME_ZONE) : null
-  });
+  await db
+    .insert(showLayers)
+    .values({ organisationId, showId, position, name: layer.name ?? source.name, ...source.row });
   return selectShowLayers(organisationId, showId);
+}
+
+/**
+ * What a new layer draws, as its row keeps it, and what it is called unless it is given a name: a stream at its URL,
+ * or a composition with its params. `invalid_reference` for both, neither, or a composition that isn't there or
+ * refuses its params (the route refuses all of these first).
+ */
+function layerSource({ composition: key, params, url }: NewShowLayer) {
+  if (url !== undefined) {
+    if (key !== undefined || params !== undefined) throw new ApiFailure('invalid_reference');
+    return { name: STREAM_LAYER_NAME, row: { url } };
+  }
+  if (key === undefined) throw new ApiFailure('invalid_reference');
+  return composedSource(key, params ?? {});
+}
+
+/** A composition's layer, with its params as its schema makes them. */
+function composedSource(key: string, params: Settings) {
+  const composition = layerComposition(key);
+  const checked = checkLayerParams(key, params);
+  if (composition === undefined || !checked.ok) throw new ApiFailure('invalid_reference');
+  return { name: composition.name, row: { composition: key, params: checked.params } };
 }
 
 /**

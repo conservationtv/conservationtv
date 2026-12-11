@@ -9,36 +9,44 @@ export type Error = {
     error_description: string;
 };
 
+export type Schema0 = string | number | boolean | null | Array<Schema0> | {
+    [key: string]: Schema0;
+};
+
 export type Layer = {
     layers: Array<{
         name: string;
+        params: {
+            [key: string]: unknown;
+        } | null;
         id: string;
-        kind: 'clock' | 'grid' | 'web' | 'vignette';
         url: string | null;
         enabled: boolean;
         position: number;
-        timeZone: string | null;
+        composition: string | null;
     }>;
 };
 
 export type PostOrganisationsByIdShowsByShowIdLayersData = {
     body: {
         /**
-         * What the layer is: `grid`, the show's lineup, layout and takeover (at most one per show); `clock`, the time in a zone, in the top right corner; `web`, a page over the whole canvas, such as an overlay from Pogly or StreamElements; `vignette`, a vignette stream composed elsewhere, at its URL.
-         */
-        kind: 'grid' | 'clock' | 'web' | 'vignette';
-        /**
-         * What the layer is called in the studio.
+         * What the layer is called in the studio: its composition's name, or `Vignette stream`, unless given.
          */
         name?: string;
         /**
-         * A `web` layer's page, by `https:` (or `http:`); a `vignette` layer's stream, by `wss:` (or `ws:`). Followed by every member watching the show and every output sending it out, so it is no secret.
+         * The composition it draws, from packages/shows' registry: `clock`, the time in a zone (`timeZone`), in the top right corner; `web`, a page (`url`) over the whole canvas, such as an overlay from Pogly or StreamElements.
+         */
+        composition?: 'clock' | 'web';
+        /**
+         * Its composition's params, as that composition's schema in packages/shows takes them.
+         */
+        params?: {
+            [key: string]: Schema0;
+        };
+        /**
+         * A vignette stream composed elsewhere, by `wss:` (or `ws:`). Followed by every member watching the show and every output sending it out, so it is no secret.
          */
         url?: string;
-        /**
-         * The IANA time zone a `clock` layer reads, such as `Europe/London`: `America/Chicago` unless given.
-         */
-        timeZone?: string;
     };
     path: {
         /**

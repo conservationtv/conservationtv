@@ -1,4 +1,4 @@
-import type { ComponentProps, FC, ReactNode } from 'react';
+import type { ComponentProps, FC } from 'react';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { cn } from '@conservationtv/ui/lib/utils';
 
@@ -6,8 +6,8 @@ import { SoundControl } from '@/components/shows/sound-control';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { showQueryOptions, useUpdateShowControls } from '@/queries/shows';
 
-// The frame of a show's controls, beside its stage, which the page fills with the controls it places (its layers, the
-// layout, the lineup, the takeover): any member operates a show.
+// The frame of a show's controls, beside its stage, which the page fills with the controls it places (its layers, its
+// sound, and its base's layout, lineup and takeover): any member operates a show.
 
 /** A show's stage and its controls, side by side where there is room, the controls below it where there isn't. */
 export const ShowDesk: FC<ComponentProps<'div'>> = ({ className, ...props }) => {
@@ -27,21 +27,6 @@ export const ShowControlsSection: FC<ComponentProps<'section'>> = ({ className, 
       {...props}
     />
   );
-};
-
-export interface WithGridProps {
-  showId: string;
-  children: ReactNode;
-}
-
-/** Its children while the show has a grid layer, which is what its layout, lineup and takeover are shown in. */
-export const WithGrid: FC<WithGridProps> = ({ showId, children }) => {
-  const organisationId = useOrganisationId();
-  const gridQuery = useSuspenseQuery({
-    ...showQueryOptions(organisationId, showId),
-    select: show => show.layers.some(layer => layer.kind === 'grid')
-  });
-  return gridQuery.data ? children : null;
 };
 
 export interface ShowMixProps {

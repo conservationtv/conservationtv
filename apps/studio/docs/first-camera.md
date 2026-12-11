@@ -57,14 +57,16 @@ The camera keeps the stream it came with, so it's only added once.
 - -> Not loading? See [a camera that won't load](fix/camera-not-loading).
 
 :::checklist
+
 - The site is added under Networks, with an agent on it.
 - The camera is added under Cameras.
 - Its picture loads in Controls.
-:::
+  :::
 
 :::sources
+
 - [The studio's routes](https://github.com/conservationtv/conservationtv/blob/main/apps/studio/web/src/routes.ts)
-:::
+  :::
 
 :::else
 You want several cameras in one picture: that's a [[show]].

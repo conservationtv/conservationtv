@@ -1,4 +1,4 @@
-import { MAX_SLOTS } from '@conservationtv/shows';
+import { LAYER_COMPOSITION_KEYS, LAYER_COMPOSITIONS, MAX_SLOTS } from '@conservationtv/shows';
 import { MAX_SYNC_OFFSET_MS, MIN_SYNC_OFFSET_MS } from '@strangecyan/vignette';
 import { Hono } from 'hono';
 import { describeRoute } from 'hono-openapi';
@@ -10,7 +10,7 @@ import { useDevice } from '../middleware/device.ts';
 import { requirePrincipal, usePrincipal } from '../middleware/principal.ts';
 import { audited } from '../audit/audit.ts';
 import { selectDeviceOutput } from '../services/outputs.ts';
-import { LAYER_KINDS } from '../shows/layers.ts';
+import { checkLayerParams } from '../shows/layers.ts';
 import {
   addShowLayer,
   addToLineup,
@@ -90,36 +90,39 @@ const SyncOffsetSchema = z
 export type SyncOffset = z.output<typeof SyncOffsetSchema>;
 const ShowLayerParamsSchema = ShowParamsSchema.extend({ layerId: z.uuid().describe('The layer.') });
 export type ShowLayerParams = z.output<typeof ShowLayerParamsSchema>;
-const LayerKindSchema = z
-  .enum(LAYER_KINDS)
+const LayerCompositionSchema = z
+  .enum(LAYER_COMPOSITION_KEYS)
   .describe(
-    "What the layer is: `grid`, the show's lineup, layout and takeover (at most one per show); `clock`, the time in a zone, in the top right corner; `web`, a page over the whole canvas, such as an overlay from Pogly or StreamElements; `vignette`, a vignette stream composed elsewhere, at its URL."
+    `The composition it draws, from packages/shows' registry: ${LAYER_COMPOSITION_KEYS.map(key => `\`${key}\`, ${LAYER_COMPOSITIONS[key].description}`).join('; ')}.`
   );
-export type LayerKind = z.output<typeof LayerKindSchema>;
-const LayerNameSchema = z.string().trim().min(1).max(120).describe('What the layer is called in the studio.');
+export type LayerComposition = z.output<typeof LayerCompositionSchema>;
+const LayerParamsSchema = z
+  .record(z.string().max(120), z.json())
+  .describe("Its composition's params, as that composition's schema in packages/shows takes them.");
+export type LayerParams = z.output<typeof LayerParamsSchema>;
+const LayerNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(120)
+  .describe("What the layer is called in the studio: its composition's name, or `Vignette stream`, unless given.");
 export type LayerName = z.output<typeof LayerNameSchema>;
-const LayerUrlSchema = z
-  .url({ protocol: /^(https?|wss?)$/u })
+const StreamUrlSchema = z
+  .url({ protocol: /^wss?$/u })
   .max(2048)
   .describe(
-    "A `web` layer's page, by `https:` (or `http:`); a `vignette` layer's stream, by `wss:` (or `ws:`). Followed by every member watching the show and every output sending it out, so it is no secret."
+    'A vignette stream composed elsewhere, by `wss:` (or `ws:`). Followed by every member watching the show and every output sending it out, so it is no secret.'
   );
-export type LayerUrl = z.output<typeof LayerUrlSchema>;
-const TimeZoneSchema = z
-  .string()
-  .refine(isTimeZone, 'Not a time zone')
-  .describe('The IANA time zone a `clock` layer reads, such as `Europe/London`: `America/Chicago` unless given.');
-export type TimeZone = z.output<typeof TimeZoneSchema>;
+export type StreamUrl = z.output<typeof StreamUrlSchema>;
 const NewShowLayerFieldsSchema = z.strictObject({
-  kind: LayerKindSchema,
   name: LayerNameSchema.optional(),
-  url: LayerUrlSchema.optional(),
-  timeZone: TimeZoneSchema.optional()
+  composition: LayerCompositionSchema.optional(),
+  params: LayerParamsSchema.optional(),
+  url: StreamUrlSchema.optional()
 });
 export type NewShowLayerFields = z.output<typeof NewShowLayerFieldsSchema>;
 const NewShowLayerSchema = NewShowLayerFieldsSchema.superRefine((layer, context) => {
-  const issue = layerIssue(layer);
-  if (issue !== undefined) context.addIssue({ code: 'custom', ...issue });
+  for (const issue of layerIssues(layer)) context.addIssue({ code: 'custom', ...issue });
 });
 export type NewShowLayer = z.output<typeof NewShowLayerSchema>;
 const AudioStreamSchema = z
@@ -136,11 +139,11 @@ export type AudioStream = z.output<typeof AudioStreamSchema>;
 // src/shows/pokes.ts), so it looks again; any other change to what it is composed from reaches it from where that
 // change is made.
 //
-// A show is its layers, bottom first (src/shows/layers.ts): members turn them on and off and put them in order,
-// administrators add and remove them. Each layer this API composes is followed as a vignette stream over a WebSocket of
-// its own, by members signed in by their session cookie and by the agents of the outputs following the show, signed as
-// their devices; the show's own `…/follow` is its grid's, as agents from before layers follow it. The first follow since the show's object started syncs
-// it first. Following is a versionless operation: it is a WebSocket, which the SDK gives the address of (`webSocket`).
+// A show is its base, the grid, with its layers over it, bottom first (src/shows/layers.ts): members turn layers on and
+// off and put them in order, administrators add and remove them. The base, at the show's own `…/follow`, and each
+// layer this API composes, at `…/layers/:layerId/follow`, is followed as a vignette stream over a WebSocket of its own,
+// by members signed in by their session cookie and by the agents of the outputs following the show, signed as their
+// devices. The first follow since the show's object started syncs it first. Following is a versionless operation: it is a WebSocket, which the SDK gives the address of (`webSocket`).
 // A frame page (packages/shows' `*.frame.tsx`, as OBS or an iframe opens it) follows its own source over a WebSocket
 // too, with no session at all, so that socket serves frame sources only (src/shows/host.tsx). The show's bundle names
 // that address (src/shows/broadcast.ts), so it is no operation: its route is hidden.
@@ -152,39 +155,23 @@ export type AudioStream = z.output<typeof AudioStreamSchema>;
 
 /** A field of a new layer, and what is wrong with it. */
 interface LayerIssue {
-  path: string[];
+  path: PropertyKey[];
   message: string;
 }
 
 /**
- * What is wrong with a new layer's fields for its kind, if anything: a URL for a page (by HTTP) or a stream (by
- * WebSocket) and for nothing else, and a zone for a clock alone.
+ * What is wrong with a new layer, if anything: it is a composition with its params, which its schema in packages/shows
+ * takes, or a stream from elsewhere at its URL, and not both.
  */
-function layerIssue(layer: NewShowLayerFields): LayerIssue | undefined {
-  if (layer.kind !== 'clock' && layer.timeZone !== undefined) {
-    return { path: ['timeZone'], message: 'Only a `clock` layer has a time zone' };
+function layerIssues(layer: NewShowLayerFields): LayerIssue[] {
+  if (layer.url !== undefined) {
+    const composed = layer.composition !== undefined || layer.params !== undefined;
+    return composed ? [{ path: ['url'], message: 'A stream from elsewhere has a URL, and no composition' }] : [];
   }
-  const message = urlIssue(layer.kind, layer.url);
-  return message === undefined ? undefined : { path: ['url'], message };
-}
-
-/** What is wrong with a new layer's URL for its kind, if anything. */
-function urlIssue(kind: LayerKind, url: string | undefined): string | undefined {
-  if (kind === 'web')
-    return url !== undefined && /^https?:/u.test(url) ? undefined : 'A page is by `https:` or `http:`';
-  if (kind === 'vignette')
-    return url !== undefined && /^wss?:/u.test(url) ? undefined : 'A stream is by `wss:` or `ws:`';
-  return url === undefined ? undefined : 'Only a `web` or `vignette` layer has a URL';
-}
-
-/** Whether `zone` is an IANA time zone this runtime knows. */
-function isTimeZone(zone: string): boolean {
-  try {
-    new Intl.DateTimeFormat('en', { timeZone: zone });
-    return true;
-  } catch {
-    return false;
-  }
+  if (layer.composition === undefined) return [{ path: ['composition'], message: 'Give a composition, or a URL' }];
+  const checked = checkLayerParams(layer.composition, layer.params ?? {});
+  if (checked.ok) return [];
+  return checked.issues.map(issue => ({ path: ['params', ...issue.path], message: issue.message }));
 }
 
 /** Refuse any device but those of the outputs following the show (`not_found`), as trusted code. */
@@ -592,7 +579,7 @@ export default new Hono()
       ...operationVersion(1),
       summary: 'Add a layer to a show',
       description:
-        "Administrators only. Adds a layer at the top of the show, over every other, shown at once: a `grid` (refused, `conflict`, for a show that has one), a `clock` (reading `timeZone`, Central Time unless given), a `web` page at `url`, or a `vignette` stream composed elsewhere at `url`. A page or stream from elsewhere runs in every OBS sending the show out and on every member's screen watching it, so add only what you trust. What a layer is cannot be changed: remove it and add another. Returns the show's layers after, bottom first.",
+        "Administrators only. Adds a layer at the top of the show, over its base and every other layer, shown at once: one of the compositions in packages/shows' registry (`composition`, with its `params`, which its schema checks), or a vignette stream composed elsewhere (`url`). A page or stream from elsewhere runs in every OBS sending the show out and on every member's screen watching it, so add only what you trust. What a layer is cannot be changed: remove it and add another. Returns the show's layers after, bottom first.",
       responses: {
         200: { description: "The show's layers after" },
         400: invalidRequest,

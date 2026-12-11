@@ -60,17 +60,12 @@ export const ShowSchema = z.object({
     })),
     layers: z.array(z.object({
         name: z.string(),
+        params: z.record(z.string(), z.unknown()).nullable(),
         id: z.string(),
-        kind: z.enum([
-            'clock',
-            'grid',
-            'web',
-            'vignette'
-        ]),
         url: z.string().nullable(),
         enabled: z.boolean(),
         position: z.number(),
-        timeZone: z.string().nullable()
+        composition: z.string().nullable()
     }))
 });
 

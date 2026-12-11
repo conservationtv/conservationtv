@@ -1,45 +1,48 @@
 import type { FC } from 'react';
-import { Frame, Layer, Scene, Show } from '@strangecyan/vignette';
+import { Frame, Layer } from '@strangecyan/vignette';
+import { z } from 'zod';
 
 import { Clock } from './clock.frame.tsx';
+import { defineLayer, FILL, type LayerDrawProps } from './layer.tsx';
 
-// A show's clock layer (docs/shows.md): the time in a zone, in the top right corner, over whatever is under it in the
-// show's layers. It draws nothing else, so the layers under it show through: one scene, `main`, with no background.
-//
-// Each of a show's layers is a vignette show of its own, stacked by the output's agent in OBS and by the studio's stage
-// in a browser, so each is composed under its layer's ID. Like every show it is a pure function of its state (the lint
-// rules for `*.show.tsx` refuse hooks and timers); the clock keeps time in its own page.
+// A clock, as a layer of a show (layer.tsx): the time in a zone, in the top right corner, over whatever is under it.
+// Like every show it is a pure function of its params (the lint rules for `*.show.tsx` refuse hooks and timers); the
+// clock keeps time in its own page (clock.frame.tsx), which vignette lays out over the whole canvas and which puts the
+// time in its own top right corner.
 
-/** The layer's frame: every layer's, so they stack exactly. */
-const CANVAS = { width: 1920, height: 1080 };
+/** The zone a clock reads unless it is given another: Central Time, as the broadcast's clock always read. */
+export const DEFAULT_TIME_ZONE = 'America/Chicago';
 
-/**
- * Where the clock's page sits: over the whole canvas, as vignette lays a frame out at its layer's size and the page
- * puts the time in its own top right corner (clock.frame.tsx).
- */
-const CLOCK_PLACEMENT = { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' } as const;
-
-/** What a clock layer is composed from. */
-export interface ClockLayerState {
-  /** The IANA zone it reads, such as `America/Chicago`. */
-  timeZone: string;
+/** Whether `zone` is an IANA time zone this runtime knows. */
+function isTimeZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-export interface ClockLayerProps {
-  /** The layer's ID: vignette's show ID, so its resources in OBS are its own (`vignette/<id>/…`). */
-  id: string;
-  state: ClockLayerState;
-}
+const ClockLayerParamsSchema = z.strictObject({
+  timeZone: z
+    .string()
+    .trim()
+    .refine(isTimeZone, 'Choose a time zone, such as Europe/London.')
+    .describe('The IANA time zone it reads, such as `Europe/London`.')
+});
+export type ClockLayerParams = z.output<typeof ClockLayerParamsSchema>;
 
-/** The clock, on nothing, for the layers under it to show through. */
-export const ClockLayer: FC<ClockLayerProps> = ({ id, state }) => {
+const ClockDraw: FC<LayerDrawProps<ClockLayerParams>> = ({ params }) => {
   return (
-    <Show id={id} canvas={CANVAS} activeScene="main">
-      <Scene id="main">
-        <Layer id="clock" style={CLOCK_PLACEMENT}>
-          <Frame id="clock" of={Clock} params={{ timeZone: state.timeZone }} />
-        </Layer>
-      </Scene>
-    </Show>
+    <Layer id="clock" style={FILL}>
+      <Frame id="clock" of={Clock} params={{ timeZone: params.timeZone }} />
+    </Layer>
   );
 };
+
+export const ClockLayer = defineLayer({
+  name: 'Clock',
+  description: 'the time in a zone (`timeZone`), in the top right corner',
+  params: ClockLayerParamsSchema,
+  Draw: ClockDraw
+});

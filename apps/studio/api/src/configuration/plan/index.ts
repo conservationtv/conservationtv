@@ -14,7 +14,6 @@ import { selectListenedCommands, selectListenedStandardCommands } from '../../se
 import { selectDeviceOutput, selectOutputPlan } from '../../services/outputs.ts';
 import { selectStreamKeyDigests } from '../../services/publishing.ts';
 import { selectShownLayers } from '../../services/shows.ts';
-import { isComposedLayer } from '../../shows/layers.ts';
 import {
   mediamtxAuth,
   selectActiveNetwork,
@@ -69,7 +68,8 @@ export type * from './types.ts';
 //
 // An output's agent runs OBS (`obs`): the output's encoding, its enabled forwards, its previews and its recorder, and
 // who drives its scenes; and, while the output follows a show under `show` control, the show (`show`), which drives
-// them: from version 6, its layers shown now, each a vignette stream its agent stacks in OBS. While that output goes out to a Twitch channel and the organisation has chat commands, the agent listens to
+// them: from version 6, the layers shown now over its base, each a vignette stream its agent stacks in OBS over the
+// show's own. While that output goes out to a Twitch channel and the organisation has chat commands, the agent listens to
 // the channel's chat for them (`chat`). The active agent also controls the cameras on its network (`cameras`), for
 // whoever presents a grant this API signed (src/cameras/grants.ts), and every agent serves the organisation's other
 // agents and browsers over iroh (`peers`).
@@ -377,7 +377,7 @@ async function planOutput(device: AuthenticatedDevice): Promise<PlannedOutput> {
   const show = `/organisations/${organisationId}/shows/${showId}`;
   const url = new URL(`${show}/follow`, apiUrl);
   const layers = shown.map(layer => {
-    if (!isComposedLayer(layer.kind)) return { id: layer.id, url: layer.url!, external: true };
+    if (layer.url !== null) return { id: layer.id, url: layer.url, external: true };
     return { id: layer.id, url: new URL(`${show}/layers/${layer.id}/follow`, apiUrl).href, external: false };
   });
   return { obs, show: { id: showId, url: url.href }, layers, chat };
