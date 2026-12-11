@@ -1279,6 +1279,24 @@ export const LayerSchema = z.object({
     }))
 });
 
+export const FrameSchema = z.object({
+    frames: z.array(z.object({
+        slots: z.union([
+            z.literal(2),
+            z.literal(4),
+            z.literal(6),
+            z.literal(3),
+            z.literal(5)
+        ]),
+        frame: z.enum([
+            'default',
+            'custom',
+            'none'
+        ]),
+        url: z.string().nullable()
+    }))
+});
+
 export const OutputSchema = z.object({
     name: z.string(),
     id: z.string(),
@@ -4115,6 +4133,61 @@ export const PatchOrganisationsByIdShowsByShowIdLayersByLayerIdPathSchema = z.ob
  * The show's layers after
  */
 export const PatchOrganisationsByIdShowsByShowIdLayersByLayerIdResponseSchema = LayerSchema;
+
+export const GetOrganisationsByIdShowsByShowIdFramesPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    }),
+    showId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The show.'
+    })
+});
+
+/**
+ * The show's frames, by layout
+ */
+export const GetOrganisationsByIdShowsByShowIdFramesResponseSchema = FrameSchema;
+
+/**
+ * What a layout of the show is drawn with: its default frame, none, or a picture of the show's own.
+ */
+export const PutOrganisationsByIdShowsByShowIdFramesBySlotsBodySchema = z.union([
+    z.object({
+        frame: z.literal('default').register(z.globalRegistry, {
+            description: 'The layout\'s default frame.'
+        })
+    }),
+    z.object({
+        frame: z.literal('none').register(z.globalRegistry, {
+            description: 'No frame: the cameras alone.'
+        })
+    }),
+    z.object({
+        frame: z.literal('custom').register(z.globalRegistry, {
+            description: 'A picture of the show\'s own.'
+        }),
+        data: z.string().min(1).max(5592410).regex(/^$|^(?:[0-9a-zA-Z+\/]{4})*(?:(?:[0-9a-zA-Z+\/]{2}==)|(?:[0-9a-zA-Z+\/]{3}=))?$/).register(z.globalRegistry, {
+            description: 'The picture, as base64: a PNG of the canvas\'s shape, from 1280×720 to 3840×2160, at most 4 MiB.'
+        })
+    })
+]);
+
+export const PutOrganisationsByIdShowsByShowIdFramesBySlotsPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    }),
+    showId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The show.'
+    }),
+    slots: z.number().register(z.globalRegistry, {
+        description: 'The layout, by how many slots it has: 2 to 6.'
+    })
+});
+
+/**
+ * The show's frames after, by layout
+ */
+export const PutOrganisationsByIdShowsByShowIdFramesBySlotsResponseSchema = FrameSchema;
 
 export const GetOrganisationsByIdShowsByShowIdLayersByLayerIdFollowPathSchema = z.object({
     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {

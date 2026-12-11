@@ -1,6 +1,8 @@
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type {
   ControlUpdateParams,
+  FrameListOutput,
+  FrameSetParams,
   LayerAddParams,
   ShowCreateParams,
   ShowGetOutput,
@@ -387,6 +389,36 @@ export function useAddShowLayer(organisationId: string, showId: string) {
       return result;
     },
     onSettled: () => readAgainWhenSettled(client, organisationId, showId)
+  });
+}
+
+/** What a layout of the show is drawn with, as the API answers: its default frame, none, or the show's own. */
+export type ShowFrame = FrameListOutput['frames'][number];
+
+/** What a layout is given: its default frame, none, or a picture of the show's own, as base64. */
+export type FrameChoice = FrameSetParams['body'];
+
+/** The show's frames, one for each layout of two to six slots. */
+export const showFramesQueryOptions = (organisationId: string, showId: string) =>
+  queryOptions({
+    queryKey: ['shows', organisationId, 'frames', showId] as const,
+    queryFn: async () => {
+      const result = await api.organisations.shows.frames.list.v1({ id: organisationId, showId });
+      if (result instanceof Error) throw result;
+      return result.frames;
+    }
+  });
+
+/** Choose what a layout of the show is drawn with. Administrators only; shown as the API answers. */
+export function useSetShowFrame(organisationId: string, showId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ slots, body }: Pick<FrameSetParams, 'slots' | 'body'>) => {
+      const result = await api.organisations.shows.frames.set.v1({ id: organisationId, showId, slots, body });
+      if (result instanceof Error) throw result;
+      return result.frames;
+    },
+    onSuccess: frames => client.setQueryData(showFramesQueryOptions(organisationId, showId).queryKey, frames)
   });
 }
 

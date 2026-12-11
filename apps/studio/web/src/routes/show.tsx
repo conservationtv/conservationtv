@@ -29,6 +29,15 @@ import {
 } from '@/components/common/page';
 import { PageLoading } from '@/components/common/page-loading';
 import { QuietBoundary } from '@/components/common/quiet-boundary';
+import {
+  ShowFrameCard,
+  ShowFrameChoiceItems,
+  ShowFrameError,
+  ShowFrameMenu,
+  ShowFramePreview,
+  ShowFrames,
+  ShowFrameTitle
+} from '@/components/shows/frames/show-frames';
 import { AddShowLayer, AddShowLayerItem, AddShowLayerMenu } from '@/components/shows/layers/add-show-layer';
 import { AddClockLayerDialog } from '@/components/shows/layers/clock';
 import {
@@ -201,6 +210,7 @@ const ShowView: FC<ShowViewProps> = ({ showId }) => {
           </ShowControlsSection>
         </ShowControls>
       </ShowDesk>
+      <ShowFramesSection showId={show.id} />
       <Section>
         <Facts>
           <Fact>
@@ -231,6 +241,48 @@ const ShowView: FC<ShowViewProps> = ({ showId }) => {
         </Section>
       )}
     </>
+  );
+};
+
+interface ShowFramesSectionProps {
+  showId: string;
+}
+
+/**
+ * What the grid draws over its cameras, under their names, for each layout of two to six cameras. Every member sees
+ * them; administrators choose each: its default, none, or a picture of the show's own.
+ */
+const ShowFramesSection: FC<ShowFramesSectionProps> = ({ showId }) => {
+  return (
+    <Section>
+      <SectionHeader>
+        <SectionHeading>
+          <SectionTitle>Frames</SectionTitle>
+          <SectionDescription>
+            What the grid draws over its cameras for each layout: the default frame, none, or a picture of the show’s
+            own, a 16:9 PNG that is transparent wherever the cameras show.
+          </SectionDescription>
+        </SectionHeading>
+      </SectionHeader>
+      <Suspense fallback={null}>
+        <ShowFrames showId={showId}>
+          {() => (
+            <ShowFrameCard>
+              <ShowFramePreview />
+              <div className="flex items-start justify-between gap-2">
+                <ShowFrameTitle />
+                <AdministratorsOnly>
+                  <ShowFrameMenu>
+                    <ShowFrameChoiceItems />
+                  </ShowFrameMenu>
+                </AdministratorsOnly>
+              </div>
+              <ShowFrameError />
+            </ShowFrameCard>
+          )}
+        </ShowFrames>
+      </Suspense>
+    </Section>
   );
 };
 

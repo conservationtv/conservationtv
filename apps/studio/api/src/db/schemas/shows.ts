@@ -170,6 +170,60 @@ export const showStreams = withAccess(
  * session, so a layer that should be another is removed, and another added. Its params and URL are read by every member
  * and by the agents of the outputs sending the show out, so they are no secret.
  */
+/**
+ * A show's own frame for one of its layouts (packages/shows' frames): a picture of its own, kept in the media bucket
+ * by its SHA-256 (`hash`, lowercase hex), or none at all (`hash` null). A layout with no row has its default frame.
+ * Members read them; administrators choose them.
+ */
+export const showFrames = withAccess(
+  pgTable(
+    'show_frame',
+    {
+      id: uuid('id')
+        .primaryKey()
+        .default(sql`uuidv7()`),
+      organisationId: uuid('organisation_id')
+        .notNull()
+        .references(() => organisations.id, { onDelete: 'cascade' }),
+      showId: uuid('show_id').notNull(),
+      slots: integer('slots').notNull(),
+      hash: text('hash'),
+      createdAt: timestamp('created_at').defaultNow().notNull()
+    },
+    t => [
+      foreignKey({
+        name: 'show_frame_show_fk',
+        columns: [t.organisationId, t.showId],
+        foreignColumns: [shows.organisationId, shows.id]
+      }).onDelete('cascade'),
+      check('show_frame_slots', sql`${t.slots} between 2 and 6`),
+      check('show_frame_hash', sql`${t.hash} is null or ${t.hash} ~ '^[0-9a-f]{64}$'`),
+      unique('show_frame_layout').on(t.showId, t.slots),
+      index('show_frame_organisation_idx').on(t.organisationId, t.hash)
+    ]
+  ),
+  t => ({
+    name: 'showFrames',
+    scope: organisations.$access.scope.via(t.organisationId),
+    immutable: [t.showId, t.slots, t.createdAt],
+    actions: { read: ['select'], create: ['insert'], edit: ['update'], remove: ['delete'] },
+    roles: {
+      member: {
+        label: 'Operator',
+        permissions: ['read'],
+        assignableScopes: ['organisation'],
+        includedIn: [organisationMember]
+      },
+      admin: {
+        label: 'Administrator',
+        permissions: ['read', 'create', 'edit', 'remove'],
+        assignableScopes: ['organisation'],
+        includedIn: [organisationAdmin]
+      }
+    }
+  })
+);
+
 export const showLayers = withAccess(
   pgTable(
     'show_layer',

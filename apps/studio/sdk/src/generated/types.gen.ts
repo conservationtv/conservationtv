@@ -964,6 +964,14 @@ export type Layer = {
     }>;
 };
 
+export type Frame = {
+    frames: Array<{
+        slots: 2 | 4 | 6 | 3 | 5;
+        frame: 'default' | 'custom' | 'none';
+        url: string | null;
+    }>;
+};
+
 export type Output = {
     name: string;
     id: string;
@@ -7445,6 +7453,136 @@ export type PatchOrganisationsByIdShowsByShowIdLayersByLayerIdResponses = {
 };
 
 export type PatchOrganisationsByIdShowsByShowIdLayersByLayerIdResponse = PatchOrganisationsByIdShowsByShowIdLayersByLayerIdResponses[keyof PatchOrganisationsByIdShowsByShowIdLayersByLayerIdResponses];
+
+export type GetOrganisationsByIdShowsByShowIdFramesData = {
+    body?: never;
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+        /**
+         * The show.
+         */
+        showId: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/shows/{showId}/frames';
+};
+
+export type GetOrganisationsByIdShowsByShowIdFramesErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type GetOrganisationsByIdShowsByShowIdFramesError = GetOrganisationsByIdShowsByShowIdFramesErrors[keyof GetOrganisationsByIdShowsByShowIdFramesErrors];
+
+export type GetOrganisationsByIdShowsByShowIdFramesResponses = {
+    /**
+     * The show's frames, by layout
+     */
+    200: Frame;
+};
+
+export type GetOrganisationsByIdShowsByShowIdFramesResponse = GetOrganisationsByIdShowsByShowIdFramesResponses[keyof GetOrganisationsByIdShowsByShowIdFramesResponses];
+
+export type PutOrganisationsByIdShowsByShowIdFramesBySlotsData = {
+    /**
+     * What a layout of the show is drawn with: its default frame, none, or a picture of the show's own.
+     */
+    body: {
+        /**
+         * The layout's default frame.
+         */
+        frame: 'default';
+    } | {
+        /**
+         * No frame: the cameras alone.
+         */
+        frame: 'none';
+    } | {
+        /**
+         * A picture of the show's own.
+         */
+        frame: 'custom';
+        /**
+         * The picture, as base64: a PNG of the canvas's shape, from 1280×720 to 3840×2160, at most 4 MiB.
+         */
+        data: string;
+    };
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+        /**
+         * The show.
+         */
+        showId: string;
+        /**
+         * The layout, by how many slots it has: 2 to 6.
+         */
+        slots: number;
+    };
+    query?: never;
+    url: '/organisations/{id}/shows/{showId}/frames/{slots}';
+};
+
+export type PutOrganisationsByIdShowsByShowIdFramesBySlotsErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource is visible, but this account may not do this to it
+     */
+    403: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type PutOrganisationsByIdShowsByShowIdFramesBySlotsError = PutOrganisationsByIdShowsByShowIdFramesBySlotsErrors[keyof PutOrganisationsByIdShowsByShowIdFramesBySlotsErrors];
+
+export type PutOrganisationsByIdShowsByShowIdFramesBySlotsResponses = {
+    /**
+     * The show's frames after, by layout
+     */
+    200: Frame;
+};
+
+export type PutOrganisationsByIdShowsByShowIdFramesBySlotsResponse = PutOrganisationsByIdShowsByShowIdFramesBySlotsResponses[keyof PutOrganisationsByIdShowsByShowIdFramesBySlotsResponses];
 
 export type GetOrganisationsByIdShowsByShowIdLayersByLayerIdFollowData = {
     body?: never;

@@ -13,7 +13,8 @@ import yoga from '@strangecyan/vignette/yoga.wasm';
 import { trustedTransaction } from '../db/transaction.ts';
 import { workerEnvironment } from '../env/bindings.ts';
 import { withEnvironment } from '../env/env.ts';
-import { broadcastBundle, showServe, type PresentedLayer, type Presentation, type ShowBundle } from './broadcast.ts';
+import { broadcastBundle, showServe, type PresentedLayer, type Presentation } from './broadcast.ts';
+import { showFramesOf, withFrames } from './frames.ts';
 import { syncedShow } from './lineup.ts';
 
 // One show, composed here and followed over hibernating WebSockets (docs/shows.md): its base, the grid, is a vignette
@@ -122,10 +123,14 @@ function layoutEngine() {
 }
 
 /** The layer composed, its first snapshot at `revision`. */
-async function composeLayer(layer: PresentedLayer, bundle: ShowBundle, revision: number): Promise<Bootstrap> {
+async function composeLayer(
+  layer: PresentedLayer,
+  frameBuild: string | undefined,
+  revision: number
+): Promise<Bootstrap> {
   const engine = await layoutEngine();
-  const { assets, frameBuild } = bundle;
-  const composer = compose(layer.element, { revision, assets, serve: layer.serve, frameBuild, layout: engine });
+  const { assets, serve } = layer;
+  const composer = compose(layer.element, { revision, assets, serve, frameBuild, layout: engine });
   try {
     return await composer.bootstrap();
   } finally {
@@ -165,12 +170,12 @@ function changes(previous: Bootstrap | undefined, next: Bootstrap): StreamMessag
 async function recomposeLayer(
   ctx: DurableObjectState,
   layer: PresentedLayer,
-  bundle: ShowBundle
+  frameBuild: string | undefined
 ): Promise<StreamMessage[]> {
   const key = composedKey(layer.id);
   const previous = await ctx.storage.get<Composed>(key);
   const revision = (previous?.bootstrap[1].snapshot.revision ?? 0) + 1;
-  const bootstrap = await composeLayer(layer, bundle, revision);
+  const bootstrap = await composeLayer(layer, frameBuild, revision);
   if (previous && sameComposition(previous.bootstrap, bootstrap)) return [];
   await ctx.storage.put<Composed>(key, { bootstrap });
   return changes(previous?.bootstrap, bootstrap);
@@ -183,7 +188,9 @@ async function recomposeLayer(
 async function recompose(ctx: DurableObjectState, presentation: Presentation): Promise<Map<string, StreamMessage[]>> {
   const before = await ctx.storage.get<ComposedLayers>(LAYERS_KEY);
   const sent = new Map<string, StreamMessage[]>();
-  for (const layer of presentation.layers) sent.set(layer.id, await recomposeLayer(ctx, layer, presentation));
+  for (const layer of presentation.layers) {
+    sent.set(layer.id, await recomposeLayer(ctx, layer, presentation.frameBuild));
+  }
   const ids = presentation.layers.map(layer => layer.id);
   const kept: ComposedLayers = { ids };
   if (!same(before, kept)) await ctx.storage.put<ComposedLayers>(LAYERS_KEY, kept);
@@ -373,11 +380,13 @@ export class ShowHost extends DurableObject<Env> {
         if (synced === undefined) return undefined;
         const apiUrl = environment.variables.APP_URL;
         const bundle = await broadcastBundle(environment.assets, apiUrl);
-        const { organisationId, state, show } = synced;
+        const { organisationId, state, frames, show } = synced;
+        // The base lists the show's own frames among its assets, beside the bundle's; its layers the bundle's alone.
         const base: PresentedLayer = {
           id: showId,
-          element: <Broadcast id={showId} state={state} />,
-          serve: showServe(organisationId, showId, undefined, apiUrl)
+          element: <Broadcast id={showId} state={state} frames={showFramesOf(organisationId, frames)} />,
+          serve: showServe(organisationId, showId, undefined, apiUrl),
+          assets: await withFrames(bundle.assets, organisationId, frames)
         };
         // The base, then each layer its composition composes; one whose composition is gone, or that refuses the
         // params it was kept with, is left out and logged, so the rest of the show still goes out.
@@ -390,9 +399,10 @@ export class ShowHost extends DurableObject<Env> {
             console.warn(JSON.stringify(event));
             continue;
           }
-          layers.push({ id: layer.id, element, serve: showServe(organisationId, showId, layer.id, apiUrl) });
+          const serve = showServe(organisationId, showId, layer.id, apiUrl);
+          layers.push({ id: layer.id, element, serve, assets: bundle.assets });
         }
-        return { showId, layers, ...bundle };
+        return { showId, layers, frameBuild: bundle.frameBuild };
       });
     } finally {
       await close();

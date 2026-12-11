@@ -1,6 +1,7 @@
 import type { FC } from 'react';
 import {
   Color,
+  Image,
   Layer,
   Pending,
   Scene,
@@ -11,13 +12,15 @@ import {
 } from '@strangecyan/vignette';
 
 import { CtvStream } from './ctv-stream.ts';
+import { frameOf, type ShowFrames } from './frames.ts';
 import { GRID_UNITS, layoutOf, type SlotRect } from './layouts.ts';
 import { outline } from './outline.ts';
 import { soundFrom, soundSources, type BroadcastCard, type BroadcastState, type BroadcastStream } from './state.ts';
 
 // An organisation's broadcast (docs/shows.md), in two scenes. `main` is the grid: the show's layout (src/layouts.ts),
-// each position holding a lineup camera's stream over its card, with its name centred across its top, or the empty
-// card where there are fewer cameras than slots. `takeover` is one stream, fitted whole on black over its card. Both
+// each position holding a lineup camera's stream over its card, or the empty card where there are fewer cameras than
+// slots; over them the layout's frame (src/frames.ts: its default, the show's own, or none), and over that each
+// camera's name, centred across the top of its slot. `takeover` is one stream, fitted whole on black over its card. Both
 // are opaque. It is the show's base, composed under the show's own ID: what else the show draws, such as a clock
 // (clock.show.tsx) or a page (web.show.tsx), are its layers (layer.tsx), each a show of its own composed under its
 // layer's ID, stacked over it by the output's agent in OBS and by the studio's stage. The show is on whichever scene
@@ -60,6 +63,13 @@ const LABEL_HEIGHT = 48;
 const LABEL_FONT_SIZE = 26;
 const LABEL_OUTLINE = 2;
 const LABEL_INSET = 16;
+
+/**
+ * How far a frame moves every name down, in canvas pixels. A frame's bars are about 20 wide, centred on the slots'
+ * edges, so one covers the top 10 of the slot under it: a name clears it with room to spare. The bars are the same width
+ * in every layout, so this doesn't scale with the slot.
+ */
+const LABEL_FRAME_DROP = 16;
 
 /** A card's type size in a 2×2 slot. */
 const CARD_FONT_SIZE = 32;
@@ -115,10 +125,15 @@ export interface BroadcastProps {
   /** The grid layer's ID: vignette's show ID, so its resources in OBS are its own (`vignette/<id>/…`). */
   id: string;
   state: BroadcastState;
+  /**
+   * The show's own frames, by layout: each an asset its setup lists, or null for none. A layout left out has its
+   * default (src/frames.ts).
+   */
+  frames?: ShowFrames;
 }
 
 /** The broadcast: the grid and the takeover, on whichever the takeover says. */
-export const Broadcast: FC<BroadcastProps> = ({ id, state }) => {
+export const Broadcast: FC<BroadcastProps> = ({ id, state, frames }) => {
   const live = state.takeover?.live ?? false;
   const grid = live ? [] : state.cameras;
   const takeover = state.takeover === null ? [] : [state.takeover];
@@ -130,7 +145,7 @@ export const Broadcast: FC<BroadcastProps> = ({ id, state }) => {
         <Layer id="background" style={FILL}>
           <Color color="#000000" />
         </Layer>
-        {live ? null : <Grid state={state} />}
+        {live ? null : <Grid state={state} frame={frameOf(frames, state.slots)} />}
         <Sounds state={state} pictured={grid} prefix="sound" />
       </Scene>
       <Scene id={TAKEOVER}>
@@ -193,18 +208,40 @@ const Sounds: FC<SoundsProps> = ({ state, pictured, prefix }) => {
 
 interface GridProps {
   state: BroadcastState;
+  /** The layout's frame: an asset of the show's, or null for none. */
+  frame: string | null;
 }
 
-/** The layout's positions in order, each a camera, or the empty card past the last camera. */
-const Grid: FC<GridProps> = ({ state }) => {
+/**
+ * The layout's positions in order, each a camera, or the empty card past the last camera; the frame over them all; and
+ * each camera's name over that, so a frame never covers one.
+ */
+const Grid: FC<GridProps> = ({ state, frame }) => {
   const rects = layoutOf(state.slots);
-  return rects.map((rect, index) => {
+  const slots = rects.map((rect, index) => {
     const camera = state.cameras[index];
     if (camera === undefined) return <EmptySlot key={`empty-${String(index)}`} rect={rect} position={index + 1} />;
     return (
       <CameraSlot key={`slot-${String(index + 1)}`} state={state} camera={camera} rect={rect} position={index + 1} />
     );
   });
+  const labels = rects.flatMap((rect, index) => {
+    const camera = state.cameras[index];
+    if (camera === undefined) return [];
+    const id = `label-${String(index + 1)}`;
+    return [<Label key={id} id={id} text={camera.name} rect={rect} framed={frame !== null} />];
+  });
+  return (
+    <>
+      {slots}
+      {frame === null ? null : (
+        <Layer id="frame" style={FILL}>
+          <Image src={frame} />
+        </Layer>
+      )}
+      {labels}
+    </>
+  );
 };
 
 interface CameraSlotProps {
@@ -216,8 +253,9 @@ interface CameraSlotProps {
 }
 
 /**
- * One camera in its slot: its card, its video over it, and its name across its top. The slot's layers are named for
- * its position, so the video's boundary is the same one when the slot's stream is swapped (`holdOf`). The video's layer
+ * One camera in its slot: its card, and its video over it (its name is drawn apart, over the frame: `Grid`). The
+ * slot's layers are named for its position, so the video's boundary is the same one when the slot's stream is swapped
+ * (`holdOf`). The video's layer
  * and source are named for its stream, so a stream that moves to another slot keeps playing where it moved, at its new
  * size, rather than its player being replaced. The video is cropped to fill the slot, centred.
  */
@@ -240,7 +278,6 @@ const CameraSlot: FC<CameraSlotProps> = ({ state, camera, rect, position }) => {
           />
         </Layer>
       </Pending>
-      <Label id={`${slot}-label`} text={camera.name} scale={scale} />
     </Layer>
   );
 };
@@ -329,14 +366,29 @@ const Card: FC<CardProps> = ({ id, kind, scale }) => {
 interface LabelProps {
   id: string;
   text: string;
-  scale: number;
+  /** The slot it names. */
+  rect: SlotRect;
+  /** Whether a frame is drawn over the slots, which the name sits below. */
+  framed: boolean;
 }
 
-/** A name centred across the top of its slot, white with a black outline, sized for the slot. */
-const Label: FC<LabelProps> = ({ id, text, scale }) => {
+/** A name centred across the top of its slot (below a frame's bar), white with a black outline, sized for the slot. */
+const Label: FC<LabelProps> = ({ id, text, rect, framed }) => {
+  const scale = scaleOf(rect);
   const inset = LABEL_INSET * scale;
+  const { left, top, width } = placement(rect);
+  const drop = framed ? LABEL_FRAME_DROP : 0;
   return (
-    <Layer id={id} style={{ position: 'absolute', top: 0, left: inset, right: inset, height: LABEL_HEIGHT * scale }}>
+    <Layer
+      id={id}
+      style={{
+        position: 'absolute',
+        top: top + drop,
+        left: left + inset,
+        width: width - 2 * inset,
+        height: LABEL_HEIGHT * scale
+      }}
+    >
       <Text
         text={text}
         font={FONT}

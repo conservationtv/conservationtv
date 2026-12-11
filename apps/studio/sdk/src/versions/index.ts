@@ -171,6 +171,8 @@ export * from './organisations.shows.layers.add-v1/index.js';
 export * from './organisations.shows.layers.order-v1/index.js';
 export * from './organisations.shows.layers.update-v1/index.js';
 export * from './organisations.shows.layers.remove-v1/index.js';
+export * from './organisations.shows.frames.list-v1/index.js';
+export * from './organisations.shows.frames.set-v1/index.js';
 export * from './organisations.outputs.list-v2/index.js';
 export * from './organisations.outputs.create-v2/index.js';
 export * from './organisations.outputs.get-v2/index.js';
