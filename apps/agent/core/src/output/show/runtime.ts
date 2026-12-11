@@ -16,9 +16,10 @@ const ShowLayerSchema = z.object({ id: z.string(), url: z.url(), external: z.boo
 type ShowLayer = z.output<typeof ShowLayerSchema>;
 
 /**
- * The show to drive OBS with: its ID, its stream's URL, and its layers shown now, bottom first (src/configuration in
- * the studio API). Without `layers`, from an API before shows had them, the show's stream is its one layer. Present
- * only while the output follows a show under `show` control; without it, nothing in the agent touches OBS's scenes.
+ * The show to drive OBS with: its ID, its stream's URL, which is its base, and the layers shown now over that base,
+ * bottom first (src/configuration in the studio API). Without `layers`, from an API before shows had them, the base is
+ * all there is. Present only while the output follows a show under `show` control; without it, nothing in the agent
+ * touches OBS's scenes.
  */
 export const ShowSpecSchema = z.object({ id: z.string(), url: z.url(), layers: z.array(ShowLayerSchema).optional() });
 export type ShowSpec = z.output<typeof ShowSpecSchema>;
@@ -42,16 +43,18 @@ interface Stacking {
 }
 
 /**
- * The `show` key: vignette's OBS stack, converging the `obs` runtime's OBS to the layers of the show the spec names,
- * each a vignette stream with a target of its own: those the studio API composes followed as the agent's device, with
- * the `ctv-stream` plugin playing the exposures they place from the `obs` runtime's relays; those composed elsewhere
- * followed unsigned, with nothing but vignette's own sources, so they can place none of the organisation's exposures.
+ * The `show` key: vignette's OBS stack, converging the `obs` runtime's OBS to the show the spec names: its base, the
+ * grid, at the bottom, under the show's ID as agents before layers followed it, so its scenes carry over, and its
+ * layers over it. Each is a vignette stream with a target of its own: those the studio API composes followed as the
+ * agent's device, with the `ctv-stream` plugin playing the exposures they place from the `obs` runtime's relays; those
+ * composed elsewhere followed unsigned, with nothing but vignette's own sources, so they can place none of the
+ * organisation's exposures.
  * The stack nests each layer's scenes in one, `vignette/program`, which it puts on program, and which the `obs`
  * runtime's watchdog restores after a crash.
  *
  * The stack is all that converges vignette shows in the agent's OBS, so the scenes of a layer it no longer follows go,
- * and their inputs with them: a layer removed or turned off, the layers of a show the output stopped following, or the
- * single show agents before layers followed. Anything else an operator adds in OBS stays. It reconnects to OBS by itself
+ * and their inputs with them: a layer removed or turned off, or the base and layers of a show the output stopped
+ * following. Anything else an operator adds in OBS stays. It reconnects to OBS by itself
  * whenever OBS restarts, so it needs no more of the `obs` key than where OBS is.
  *
  * It tells the `obs` runtime's relays how big each exposure is drawn, for them to send the rendition that suits: the
@@ -71,11 +74,12 @@ export class ShowRuntime {
     private readonly identity: DeviceIdentity
   ) {}
 
-  /** Follow the spec's layers: each keeps its target while its URL is the same. */
+  /** Follow the spec's base, and its layers over it: each keeps its target while its URL is the same. */
   async execute(spec: ShowSpec): Promise<void> {
     const { stack } = await this.stacked();
     this.showId = spec.id;
-    const layers = (spec.layers ?? [{ id: spec.id, url: spec.url, external: false }]).map(layer => this.layer(layer));
+    const base: ShowLayer = { id: spec.id, url: spec.url, external: false };
+    const layers = [base, ...(spec.layers ?? [])].map(layer => this.layer(layer));
     const ids = new Set(layers.map(layer => layer.id));
     for (const id of this.drawn.keys()) if (!ids.has(id)) this.drawn.delete(id);
     stack.set(layers);

@@ -1,10 +1,10 @@
 import { deviceSubject, exposureSubject } from '@conservationtv/reports';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import type { BroadcastState, LayerShow } from '@conservationtv/shows';
+import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { cameras, showLayers, shows, showStreams } from '../db/schema.ts';
 import { useDB } from '../db/transaction.ts';
-import type { ComposedLayer, LayerComposition } from './broadcast.ts';
-import { isComposedLayer } from './layers.ts';
 import { listSubjectStates } from '../services/subjects.ts';
+import type { Settings } from '../topology/settings.ts';
 import { normalisation, resolveShow, withRanks, type RankChange, type ShowFact, type ShowFacts } from './resolve.ts';
 
 // Reading what a show is resolved from (src/shows/resolve.ts), in whichever transaction the caller is in: a member's
@@ -148,50 +148,49 @@ export async function writeLineup(facts: ShowFacts, changes: readonly RankChange
   return withRanks(normal, changes);
 }
 
-/** A show synced: its organisation, and the layers composed here, bottom first, each with its state. */
-export interface SyncedShow {
-  organisationId: string;
-  layers: ComposedLayer[];
+/** One of the show's layers this API composes: its ID, which is vignette's show ID for it, its composition and params. */
+export interface SyncedLayer {
+  id: string;
+  composition: string;
+  params: Settings;
 }
 
 /**
- * The show's layers this API composes, each with its state, after normalising its lineup in a transaction that holds
- * the show's row: what its object composes. Layers turned off are composed too, so turning one on shows it at once.
- * None when the show is not there.
+ * A show synced: its organisation; its base's state, the grid (packages/shows' Broadcast); the show as every layer is
+ * composed with it; and the layers this API composes, bottom first.
+ */
+export interface SyncedShow {
+  organisationId: string;
+  state: BroadcastState;
+  show: LayerShow;
+  layers: SyncedLayer[];
+}
+
+/**
+ * What the show's object composes, after normalising its lineup in a transaction that holds the show's row: its base,
+ * and each layer composed here (not a stream from elsewhere). Layers turned off are composed too, so turning one on
+ * shows it at once. None when the show is not there.
  */
 export async function syncedShow(location: ShowLocation): Promise<SyncedShow | undefined> {
   const facts = await readShowFacts(location, true);
   if (facts === undefined) return undefined;
   const normal = await normaliseLineup(facts);
-  const { show } = normal;
+  const { organisationId, id: showId, volumeDb, muted } = normal.show;
   const db = useDB();
   const rows = await db
-    .select({ id: showLayers.id, kind: showLayers.kind, url: showLayers.url, timeZone: showLayers.timeZone })
+    .select({ id: showLayers.id, composition: showLayers.composition, params: showLayers.params })
     .from(showLayers)
-    .where(and(eq(showLayers.organisationId, show.organisationId), eq(showLayers.showId, show.id)))
+    .where(
+      and(
+        eq(showLayers.organisationId, organisationId),
+        eq(showLayers.showId, showId),
+        isNotNull(showLayers.composition)
+      )
+    )
     .orderBy(showLayers.position, showLayers.id);
-  const layers: ComposedLayer[] = [];
-  for (const row of rows) {
-    const composition = layerComposition(row, normal);
-    if (composition !== undefined) layers.push({ id: row.id, composition });
-  }
-  return { organisationId: show.organisationId, layers };
-}
-
-/** What a layer is read with to compose it. */
-interface LayerRow {
-  kind: (typeof showLayers.$inferSelect)['kind'];
-  url: string | null;
-  timeZone: string | null;
-}
-
-/** A layer's state, by its kind; none for a layer composed elsewhere, or one missing what its kind needs. */
-function layerComposition(row: LayerRow, facts: ShowFacts): LayerComposition | undefined {
-  if (!isComposedLayer(row.kind)) return undefined;
-  if (row.kind === 'grid') return { kind: 'grid', state: resolveShow(facts) };
-  if (row.kind === 'clock')
-    return row.timeZone === null ? undefined : { kind: 'clock', state: { timeZone: row.timeZone } };
-  if (row.url === null) return undefined;
-  const { volumeDb, muted } = facts.show;
-  return { kind: 'web', state: { url: row.url, mix: { volumeDb, muted } } };
+  // The database keeps params with every composition, and with nothing else.
+  const layers = rows.flatMap(({ id, composition, params }) =>
+    composition === null || params === null ? [] : [{ id, composition, params }]
+  );
+  return { organisationId, state: resolveShow(normal), show: { mix: { volumeDb, muted } }, layers };
 }

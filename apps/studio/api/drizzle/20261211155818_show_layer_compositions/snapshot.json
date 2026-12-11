@@ -1,0 +1,307 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b2fcbecb-6e27-4502-a826-d7e84b4bc816",
+  "prevIds": [
+    "5e9f1fbd-51d3-4c06-83fc-ca17045e91ae"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "show_layer"
+      ],
+      "writes": [
+        "s|ck|public.show_layer.show_layer_kind",
+        "n|ck|public.show_layer.show_layer_kind",
+        "e|ck|public.show_layer.show_layer_kind",
+        "n|con|public.show_layer.show_layer_kind"
+      ],
+      "reads": [
+        "n|tbl|public.show_layer",
+        "n|sch|public",
+        "e|col|public.show_layer.kind"
+      ]
+    },
+    {
+      "statementType": "drop_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "show_layer"
+      ],
+      "writes": [
+        "s|ck|public.show_layer.show_layer_url",
+        "n|ck|public.show_layer.show_layer_url",
+        "e|ck|public.show_layer.show_layer_url",
+        "n|con|public.show_layer.show_layer_url"
+      ],
+      "reads": [
+        "n|tbl|public.show_layer",
+        "n|sch|public",
+        "e|col|public.show_layer.kind",
+        "e|col|public.show_layer.url"
+      ]
+    },
+    {
+      "statementType": "drop_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "show_layer"
+      ],
+      "writes": [
+        "s|ck|public.show_layer.show_layer_time_zone",
+        "n|ck|public.show_layer.show_layer_time_zone",
+        "e|ck|public.show_layer.show_layer_time_zone",
+        "n|con|public.show_layer.show_layer_time_zone"
+      ],
+      "reads": [
+        "n|tbl|public.show_layer",
+        "n|sch|public",
+        "e|col|public.show_layer.kind",
+        "e|col|public.show_layer.time_zone"
+      ]
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "show_layer",
+        "show_layer_grid"
+      ],
+      "writes": [
+        "s|idx|public.show_layer_grid",
+        "n|idx|public.show_layer_grid",
+        "e|idx|public.show_layer_grid",
+        "n|rel|public.show_layer_grid"
+      ],
+      "reads": [
+        "e|tbl|public.show_layer",
+        "n|sch|public",
+        "e|col|public.show_layer.show_id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "show_layer",
+        "composition"
+      ],
+      "writes": [
+        "s|col|public.show_layer.composition",
+        "n|col|public.show_layer.composition",
+        "e|col|public.show_layer.composition"
+      ],
+      "reads": [
+        "n|tbl|public.show_layer",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "show_layer",
+        "params"
+      ],
+      "writes": [
+        "s|col|public.show_layer.params",
+        "n|col|public.show_layer.params",
+        "e|col|public.show_layer.params"
+      ],
+      "reads": [
+        "n|tbl|public.show_layer",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "show_layer",
+        "kind"
+      ],
+      "writes": [
+        "s|col|public.show_layer.kind",
+        "n|col|public.show_layer.kind",
+        "e|col|public.show_layer.kind"
+      ],
+      "reads": [
+        "n|tbl|public.show_layer",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "show_layer",
+        "time_zone"
+      ],
+      "writes": [
+        "s|col|public.show_layer.time_zone",
+        "n|col|public.show_layer.time_zone",
+        "e|col|public.show_layer.time_zone"
+      ],
+      "reads": [
+        "n|tbl|public.show_layer",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "show_layer"
+      ],
+      "writes": [
+        "s|ck|public.show_layer.show_layer_source",
+        "n|ck|public.show_layer.show_layer_source",
+        "e|ck|public.show_layer.show_layer_source",
+        "n|con|public.show_layer.show_layer_source"
+      ],
+      "reads": [
+        "n|tbl|public.show_layer",
+        "n|sch|public",
+        "n|col|public.show_layer.composition",
+        "n|col|public.show_layer.url"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "show_layer"
+      ],
+      "writes": [
+        "s|ck|public.show_layer.show_layer_params",
+        "n|ck|public.show_layer.show_layer_params",
+        "e|ck|public.show_layer.show_layer_params",
+        "n|con|public.show_layer.show_layer_params"
+      ],
+      "reads": [
+        "n|tbl|public.show_layer",
+        "n|sch|public",
+        "n|col|public.show_layer.composition",
+        "n|col|public.show_layer.params"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "show_layer"
+      ],
+      "writes": [
+        "s|ck|public.show_layer.show_layer_url_scheme",
+        "n|ck|public.show_layer.show_layer_url_scheme",
+        "e|ck|public.show_layer.show_layer_url_scheme",
+        "n|con|public.show_layer.show_layer_url_scheme"
+      ],
+      "reads": [
+        "n|tbl|public.show_layer",
+        "n|sch|public",
+        "n|col|public.show_layer.url"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "composition",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "params",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "show_layer_source",
+        "value": "(\"composition\" is null) <> (\"url\" is null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "show_layer_params",
+        "value": "(\"composition\" is null) = (\"params\" is null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"show_layer\",\"kind\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"show_layer\",\"time_zone\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"show_layer_grid\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"show_layer\",\"show_layer_kind\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"show_layer\",\"show_layer_url\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"show_layer\",\"show_layer_time_zone\"]"
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"show_layer\",\"show_layer_url_scheme\"]",
+      "set": {
+        "value": "\"url\" is null or \"url\" ~ '^wss?://'"
+      }
+    }
+  ]
+}

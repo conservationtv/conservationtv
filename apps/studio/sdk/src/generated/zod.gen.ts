@@ -1244,17 +1244,12 @@ export const ShowSchema = z.object({
     })),
     layers: z.array(z.object({
         name: z.string(),
+        params: z.record(z.string(), z.unknown()).nullable(),
         id: z.string(),
-        kind: z.enum([
-            'clock',
-            'grid',
-            'web',
-            'vignette'
-        ]),
         url: z.string().nullable(),
         enabled: z.boolean(),
         position: z.number(),
-        timeZone: z.string().nullable()
+        composition: z.string().nullable()
     }))
 });
 
@@ -1275,17 +1270,12 @@ export const LineupSchema = z.object({
 export const LayerSchema = z.object({
     layers: z.array(z.object({
         name: z.string(),
+        params: z.record(z.string(), z.unknown()).nullable(),
         id: z.string(),
-        kind: z.enum([
-            'clock',
-            'grid',
-            'web',
-            'vignette'
-        ]),
         url: z.string().nullable(),
         enabled: z.boolean(),
         position: z.number(),
-        timeZone: z.string().nullable()
+        composition: z.string().nullable()
     }))
 });
 
@@ -3723,17 +3713,12 @@ export const GetOrganisationsByIdShowsResponseSchema = z.object({
         })),
         layers: z.array(z.object({
             name: z.string(),
+            params: z.record(z.string(), z.unknown()).nullable(),
             id: z.string(),
-            kind: z.enum([
-                'clock',
-                'grid',
-                'web',
-                'vignette'
-            ]),
             url: z.string().nullable(),
             enabled: z.boolean(),
             position: z.number(),
-            timeZone: z.string().nullable()
+            composition: z.string().nullable()
         }))
     }))
 }).register(z.globalRegistry, {
@@ -4043,22 +4028,17 @@ export const PatchOrganisationsByIdShowsByShowIdStreamsByStreamIdResponseSchema 
 });
 
 export const PostOrganisationsByIdShowsByShowIdLayersBodySchema = z.object({
-    kind: z.enum([
-        'grid',
-        'clock',
-        'web',
-        'vignette'
-    ]).register(z.globalRegistry, {
-        description: 'What the layer is: `grid`, the show\'s lineup, layout and takeover (at most one per show); `clock`, the time in a zone, in the top right corner; `web`, a page over the whole canvas, such as an overlay from Pogly or StreamElements; `vignette`, a vignette stream composed elsewhere, at its URL.'
-    }),
     name: z.string().min(1).max(120).register(z.globalRegistry, {
-        description: 'What the layer is called in the studio.'
+        description: 'What the layer is called in the studio: its composition\'s name, or `Vignette stream`, unless given.'
+    }).optional(),
+    composition: z.enum(['clock', 'web']).register(z.globalRegistry, {
+        description: 'The composition it draws, from packages/shows\' registry: `clock`, the time in a zone (`timeZone`), in the top right corner; `web`, a page (`url`) over the whole canvas, such as an overlay from Pogly or StreamElements.'
+    }).optional(),
+    params: z.record(z.string(), Schema0Schema).register(z.globalRegistry, {
+        description: 'Its composition\'s params, as that composition\'s schema in packages/shows takes them.'
     }).optional(),
     url: z.url().max(2048).register(z.globalRegistry, {
-        description: 'A `web` layer\'s page, by `https:` (or `http:`); a `vignette` layer\'s stream, by `wss:` (or `ws:`). Followed by every member watching the show and every output sending it out, so it is no secret.'
-    }).optional(),
-    timeZone: z.string().register(z.globalRegistry, {
-        description: 'The IANA time zone a `clock` layer reads, such as `Europe/London`: `America/Chicago` unless given.'
+        description: 'A vignette stream composed elsewhere, by `wss:` (or `ws:`). Followed by every member watching the show and every output sending it out, so it is no secret.'
     }).optional()
 });
 

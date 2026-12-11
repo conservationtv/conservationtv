@@ -12,12 +12,14 @@ export type Error = {
 export type Layer = {
     layers: Array<{
         name: string;
+        params: {
+            [key: string]: unknown;
+        } | null;
         id: string;
-        kind: 'clock' | 'grid' | 'web' | 'vignette';
         url: string | null;
         enabled: boolean;
         position: number;
-        timeZone: string | null;
+        composition: string | null;
     }>;
 };
 

@@ -554,18 +554,17 @@ function showsOf(build: Build, streams: StreamRow[]): Shows {
   return { shows, showStreams };
 }
 
-/** The layers a show is created with (src/services/shows.ts): its grid, and the clock over it, reading Central Time. */
+/** The layers a show is created with (src/services/shows.ts): the clock over its base, reading Central Time. */
 function startingLayers(rng: Rng, created: Date): ShowRow['layers'] {
-  const base = { enabled: true, url: null };
   return [
-    { ...base, id: rng.child('grid').uuid(created), kind: 'grid', name: 'Grid', position: 0, timeZone: null },
     {
-      ...base,
       id: rng.child('clock').uuid(created),
-      kind: 'clock',
       name: 'Clock',
-      position: 1,
-      timeZone: 'America/Chicago'
+      position: 0,
+      enabled: true,
+      composition: 'clock',
+      params: { timeZone: 'America/Chicago' },
+      url: null
     }
   ];
 }

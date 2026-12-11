@@ -656,8 +656,8 @@ export interface GatewayDutiesConfiguration {
 }
 
 /**
- * One of the show's layers, from version 6, as its agent stacks it in OBS: by its ID, the vignette stream at `url`. A
- * layer this API composes (`external: false`) is followed as the show is, its `https:` (or, locally, `http:`) URL
+ * One of the show's layers, from version 6, as its agent stacks it in OBS over the show's base: by its ID, the vignette
+ * stream at `url`. A layer this API composes (`external: false`) is followed as the show is, its `https:` (or, locally, `http:`) URL
  * signed as the device and dialled as `wss:` (`ws:`); a stream composed elsewhere (`external: true`) is dialled at its
  * `wss:` (or `ws:`) URL as it is, unsigned, and its sources are vignette's own alone.
  */
@@ -668,8 +668,9 @@ export interface ShowLayerConfiguration {
 }
 
 /**
- * The `show` runtime from version 6: the show, and its `layers` shown now, bottom first, each over those before it. A
- * layer turned off is left out; a show with none shown has none.
+ * The `show` runtime from version 6: the show, whose stream (`url`) is its base, the grid, and its `layers` shown now
+ * over that base, bottom first, each over those before it. A layer turned off is left out; a show with none shown has
+ * none, and is its base alone.
  */
 export interface LayeredShowConfiguration extends ShowConfiguration {
   layers: ShowLayerConfiguration[];

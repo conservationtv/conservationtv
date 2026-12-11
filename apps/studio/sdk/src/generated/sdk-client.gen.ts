@@ -227,10 +227,10 @@ export class Client extends ClientCore {
                         fields: [
                             { in: 'path', key: 'id' },
                             { in: 'path', key: 'showId' },
-                            { in: 'body', key: 'kind' },
                             { in: 'body', key: 'name' },
-                            { in: 'body', key: 'url' },
-                            { in: 'body', key: 'timeZone' }
+                            { in: 'body', key: 'composition' },
+                            { in: 'body', key: 'params' },
+                            { in: 'body', key: 'url' }
                         ]
                     }) }),
                 order: this.versioned('organisations.shows.layers.order', { v1: operation<LayerOrderV1Output, LayerOrderV1Input>({

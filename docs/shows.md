@@ -40,7 +40,7 @@ is built, never where state lives. Nobody hands the show's object state: callers
 | Sizes                               | No named renditions. Readers say what size they need; a delivery gives the closest it has.             |
 | A stream with no source             | Pushed: its deliveries are plumbing the API makes when someone publishes it, and keeps.                |
 | Who goes live                       | Holders of `streamPublisher`: administrators, and members one lets. It also reads and replaces keys.   |
-| What is drawn over the grid         | Layers of the show, each a vignette stream of its own, in an order members set. The clock is one.      |
+| What is drawn over the grid         | The grid is the show's base; layers stack over it, each a vignette stream, in an order members set.    |
 
 ## Data
 
@@ -52,7 +52,7 @@ is built, never where state lives. Nobody hands the show's object state: callers
 | `output`          | `input_gateway_id` (text, nullable): read every stream from this gateway; null chooses per stream                                                   |
 | `stream_key`      | new: `stream_id` (primary key), `organisation_id`, `key` (encrypted), `key_sha256`, `created_at`: a pushed stream's encoder key                     |
 | `personal_stream` | new: `organisation_id`, `user_id`, `device` (`phone`, `computer`) (primary key together), `stream_id` (unique), `created_at`                        |
-| `show_layer`      | new: `id`, `organisation_id`, `show_id`, `kind`, `position`, `enabled` (default true), `name`, `url`, `time_zone`, `created_at`: one of its layers  |
+| `show_layer`      | new: `id`, `organisation_id`, `show_id`, `position`, `enabled`, `name`, `composition` + `params`, or `url`, `created_at`: one over the grid         |
 
 - `show_stream` is one stream's membership of one show. It is made the first time something needs it, and is gone with
   its show or its stream. Its audio columns outlive the stream's time on screen.
@@ -228,54 +228,67 @@ also saying `takeoverLive` ends a live takeover (the new stream is armed, off ai
 
 ## Layers
 
-A show is its layers, bottom first (`show_layer`, by `position`, then ID), each a vignette stream of its own, drawn
-over those under it. What a layer is (`kind`) is fixed when it is added:
+A show is its base, the grid (packages/shows' `Broadcast`: the lineup in its layout, and the takeover), with its
+layers stacked over it, bottom first (`show_layer`, by `position`, then ID). Each layer is a vignette stream of its own,
+drawn over the base and the layers under it. What a layer draws is fixed when it is added, and is one of:
 
-| Kind       | What it draws                                                                                     | Composed by       |
-| ---------- | ------------------------------------------------------------------------------------------------- | ----------------- |
-| `grid`     | everything above: the lineup in its layout, and the takeover. At most one per show                | the show's object |
-| `clock`    | the time in `time_zone`, in the top right corner                                                  | the show's object |
-| `web`      | the page at `url` (`https:`), over the whole canvas: an overlay from Pogly or StreamElements, say | the show's object |
-| `vignette` | a vignette stream composed elsewhere, at `url` (`wss:`)                                           | whoever serves it |
+- **a composition**, from packages/shows' registry (`packages/shows/src/layers.ts`), by its key in `composition`, with
+  its `params`; composed by the show's object. The registry has:
+
+  | Composition | What it draws                                                              | Params               |
+  | ----------- | -------------------------------------------------------------------------- | -------------------- |
+  | `clock`     | the time in a zone, in the top right corner                                | `{ timeZone }`       |
+  | `web`       | a page over the whole canvas: an overlay from Pogly or StreamElements, say | `{ url }` (`https:`) |
+
+- **a stream from elsewhere**: a vignette stream composed by whoever serves it, at its `url` (`wss:`).
 
 ```
  OBS on the output's agent                       vignette
 ┌───────────────────────────────────┐
-│ vignette/program        (program) │  obsStack: one scene nesting each layer's,
-│ ├─ vignette/<clock layer>/main    │  bottom first, only each layer's active
-│ ├─ vignette/<grid layer>/takeover │  scene shown: a takeover is a cut inside it
-│ └─ vignette/<grid layer>/main     │
-│ vignette/<grid layer>/…           │  obsTarget per layer (program: false),
+│ vignette/program        (program) │  obsStack: one scene nesting each one's,
+│ ├─ vignette/<clock layer>/main    │  bottom first, only each one's active
+│ ├─ vignette/<show>/takeover       │  scene shown: a takeover is a cut inside
+│ └─ vignette/<show>/main           │  the base
+│ vignette/<show>/…                 │  obsTarget per stream (program: false),
 │ vignette/<clock layer>/…          │  each converging its own namespace
 └───────────────────────────────────┘
 ```
 
-- Each layer the API composes is a vignette show under the layer's ID, so every layer has its own scenes and inputs in
-  OBS. The show's one object composes them all, keeps each one's bootstrap, and serves each at its own address
-  (`…/layers/:layerId/follow`, and `…/layers/:layerId/stream` for its frame pages). The grid's is the show's own
-  `…/follow` too, which agents from before layers follow: they show the grid alone until they are updated.
-- `enabled` turns a layer off without taking it out: it keeps its place, and is still composed, so turning it on
-  shows it at once, but nothing follows it. A show with every layer off is a show with nothing on screen.
+- A composition is only what it draws: `defineLayer` (`packages/shows/src/layer.tsx`) wraps it in what every layer
+  is, the base's canvas, one scene with no background, and the show's level as its master bus. Its params schema is
+  its own: the API checks a new layer's params with it (`src/shows/layers.ts`), and the show's object checks them
+  again whenever it composes, so a layer kept with params a newer schema refuses, or with a composition that is gone,
+  is left out and logged, not composed to junk. Adding a composition is a registry entry in packages/shows and its
+  parts in the studio (a view in `src/components/shows/layers/views.ts`, which the type requires, and an add dialog):
+  no migration, and no change to the API.
+- The base is a vignette show under the show's own ID, as it was before layers, so its scenes in OBS carry over; each
+  layer the API composes is one under the layer's ID. The show's one object composes them all, keeps each one's
+  bootstrap, and serves each at its own address: the base at `…/follow` (and `…/stream` for its frame pages), a layer
+  at `…/layers/:layerId/follow` (`…/layers/:layerId/stream`).
+- The base is always shown. `enabled` turns a layer off without taking it out: it keeps its place, and is still
+  composed, so turning it on shows it at once, but nothing follows it.
 - Members turn layers on and off and set their order (the whole list, bottom first, so two orders at once cannot
-  leave a mix of both); administrators add a layer, at the top, and remove one. What a layer is (kind, name, URL,
-  zone) cannot change: remove it and add another.
-- The agent follows the show's layers shown now, each with a target of its own, and nests them in `vignette/program`,
-  which goes on program once (the watchdog restores it after a crash). Its stack is all that converges vignette shows
-  in that OBS, so the scenes of a layer it no longer follows are removed, and their inputs with them: a layer removed
-  or turned off, the layers of a show the output stopped following, and the scenes of the one show agents from before
-  layers followed.
-- `deviceConfiguration.get` v6 says the layers shown in `show.layers`, bottom first, each `{ id, url, external }`. An
-  agent from before layers follows `show.url`, the grid.
-- A `vignette` layer is followed at its own URL, unsigned: the device's signature is for the API alone. It is given
-  vignette's own sources only (no `ctv-stream`), so it can show pages, text and pictures but none of the
+  leave a mix of both); administrators add a layer, at the top, and remove one. What a layer is (composition and
+  params, URL, name) cannot change: remove it and add another.
+- The agent follows the base and the layers shown now, each with a target of its own, and nests them in
+  `vignette/program`, which goes on program once (the watchdog restores it after a crash). Its stack is all that
+  converges vignette shows in that OBS, so the scenes of a layer it no longer follows are removed, and their inputs
+  with them: a layer removed or turned off, and the base and layers of a show the output stopped following.
+- `deviceConfiguration.get` v6 says the layers shown over the base in `show.layers`, bottom first, each
+  `{ id, url, external }`; `show.url` is the base. An agent from before layers follows `show.url` alone.
+- A stream from elsewhere is followed at its own URL, unsigned: the device's signature is for the API alone. It is
+  given vignette's own sources only (no `ctv-stream`), so it can show pages, text and pictures but none of the
   organisation's exposures. A `web` layer's page runs in every OBS sending the show out and on every member's screen
-  watching it. Both URLs are read by every member, so neither is a place for a secret, and both run third-party
-  content: only administrators add them.
-- The show's mix is every layer's master: a web page's sound is heard through it.
-- A layer places no streams but through the grid, so only the grid changes what an output reads or must reach.
-- The studio stacks the same layers in the browser (vignette's `<Stack>`), on the show's page and an output's.
-- Moving to layers, every show was given the two layers it had drawn: its grid at the bottom, and a clock reading
-  Central Time over it, so what went out looked as it had. A new show starts with the same two.
+  watching it. Every member reads params and URLs, so neither is a place for a secret, and both of these run
+  third-party content: only administrators add them.
+- The show's mix is every layer's master: a web page's sound is heard through it, and muting the show mutes it.
+- A layer places no streams: only the base changes what an output reads or must reach, and only its exposures are
+  drawn at sizes the relays are told.
+- The studio stacks the same in the browser (vignette's `<Stack>`), on the show's page and an output's. The page
+  places the stack's parts (`ShowStack`, `ShowStackStage`, `StageSound`, `StageStatus`) and writes each layer's row
+  from the list's parts (`ShowLayerList`, `ShowLayerRow`, …), choosing what administrators alone see.
+- Moving to layers, every show was given the clock it had drawn over the grid, reading Central Time, so what went
+  out looked as it had. A new show starts with the same clock.
 
 ## Sync
 
@@ -468,12 +481,12 @@ decode its picture for the sizes they make.
 | `deviceConfiguration.get` v5                  | devices          | publishers and previews without a protocol; publishers at any gateway, with `credentials` |
 | `organisations.gateways.*` v2                 | as v1            | `list`, `get`, `create`, `update` gain `origin`: `manual` or `connected`                  |
 | `organisations.shows.list`, `get` v2          | members          | gain `layers`, bottom first                                                               |
-| `organisations.shows.layers.add`              | administrators   | `{ kind, name?, url?, timeZone? }`: at the top                                            |
+| `organisations.shows.layers.add`              | administrators   | `{ name?, composition, params }` or `{ name?, url }`: at the top                          |
 | `organisations.shows.layers.update`           | members          | `{ enabled }`                                                                             |
 | `organisations.shows.layers.order`            | members          | `{ layerIds }`: every one of the show's layers, bottom first                              |
 | `organisations.shows.layers.remove`           | administrators   | the layer's followers are closed with 4404                                                |
-| `organisations.shows.layers.follow`           | members, devices | versionless WebSocket: one layer the API composes, as `follow` was the show               |
-| `deviceConfiguration.get` v6                  | devices          | `show.layers`: those shown, bottom first, each `{ id, url, external }`                    |
+| `organisations.shows.layers.follow`           | members, devices | versionless WebSocket: one layer the API composes, as `follow` is the base                |
+| `deviceConfiguration.get` v6                  | devices          | `show.layers`: those shown over the base, bottom first, each `{ id, url, external }`      |
 
 `get` returns the show's `lineup`, in order: each stream with its `position` (from 1), or none while it is skipped
 (`absence: locked`), and its `show_stream` settings; and `addable`, the streams that could be added, each with its

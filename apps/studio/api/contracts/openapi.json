@@ -4761,17 +4761,19 @@
                 "name": {
                   "type": "string"
                 },
+                "params": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": {}
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "id": {
                   "type": "string"
-                },
-                "kind": {
-                  "type": "string",
-                  "enum": [
-                    "clock",
-                    "grid",
-                    "web",
-                    "vignette"
-                  ]
                 },
                 "url": {
                   "anyOf": [
@@ -4789,7 +4791,7 @@
                 "position": {
                   "type": "number"
                 },
-                "timeZone": {
+                "composition": {
                   "anyOf": [
                     {
                       "type": "string"
@@ -4802,12 +4804,12 @@
               },
               "required": [
                 "name",
+                "params",
                 "id",
-                "kind",
                 "url",
                 "enabled",
                 "position",
-                "timeZone"
+                "composition"
               ]
             }
           }
@@ -4925,17 +4927,19 @@
                 "name": {
                   "type": "string"
                 },
+                "params": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": {}
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "id": {
                   "type": "string"
-                },
-                "kind": {
-                  "type": "string",
-                  "enum": [
-                    "clock",
-                    "grid",
-                    "web",
-                    "vignette"
-                  ]
                 },
                 "url": {
                   "anyOf": [
@@ -4953,7 +4957,7 @@
                 "position": {
                   "type": "number"
                 },
-                "timeZone": {
+                "composition": {
                   "anyOf": [
                     {
                       "type": "string"
@@ -4966,12 +4970,12 @@
               },
               "required": [
                 "name",
+                "params",
                 "id",
-                "kind",
                 "url",
                 "enabled",
                 "position",
-                "timeZone"
+                "composition"
               ]
             }
           }
@@ -18295,17 +18299,19 @@
                                 "name": {
                                   "type": "string"
                                 },
+                                "params": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "additionalProperties": {}
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "id": {
                                   "type": "string"
-                                },
-                                "kind": {
-                                  "type": "string",
-                                  "enum": [
-                                    "clock",
-                                    "grid",
-                                    "web",
-                                    "vignette"
-                                  ]
                                 },
                                 "url": {
                                   "anyOf": [
@@ -18323,7 +18329,7 @@
                                 "position": {
                                   "type": "number"
                                 },
-                                "timeZone": {
+                                "composition": {
                                   "anyOf": [
                                     {
                                       "type": "string"
@@ -18336,12 +18342,12 @@
                               },
                               "required": [
                                 "name",
+                                "params",
                                 "id",
-                                "kind",
                                 "url",
                                 "enabled",
                                 "position",
-                                "timeZone"
+                                "composition"
                               ]
                             }
                           }
@@ -20074,7 +20080,7 @@
         "operationId": "organisations.shows.layers.add",
         "x-operation-version": 1,
         "summary": "Add a layer to a show",
-        "description": "Administrators only. Adds a layer at the top of the show, over every other, shown at once: a `grid` (refused, `conflict`, for a show that has one), a `clock` (reading `timeZone`, Central Time unless given), a `web` page at `url`, or a `vignette` stream composed elsewhere at `url`. A page or stream from elsewhere runs in every OBS sending the show out and on every member's screen watching it, so add only what you trust. What a layer is cannot be changed: remove it and add another. Returns the show's layers after, bottom first.",
+        "description": "Administrators only. Adds a layer at the top of the show, over its base and every other layer, shown at once: one of the compositions in packages/shows' registry (`composition`, with its `params`, which its schema checks), or a vignette stream composed elsewhere (`url`). A page or stream from elsewhere runs in every OBS sending the show out and on every member's screen watching it, so add only what you trust. What a layer is cannot be changed: remove it and add another. Returns the show's layers after, bottom first.",
         "responses": {
           "200": {
             "description": "The show's layers after",
@@ -20188,36 +20194,38 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "kind": {
-                    "type": "string",
-                    "enum": [
-                      "grid",
-                      "clock",
-                      "web",
-                      "vignette"
-                    ],
-                    "description": "What the layer is: `grid`, the show's lineup, layout and takeover (at most one per show); `clock`, the time in a zone, in the top right corner; `web`, a page over the whole canvas, such as an overlay from Pogly or StreamElements; `vignette`, a vignette stream composed elsewhere, at its URL."
-                  },
                   "name": {
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 120,
-                    "description": "What the layer is called in the studio."
+                    "description": "What the layer is called in the studio: its composition's name, or `Vignette stream`, unless given."
+                  },
+                  "composition": {
+                    "type": "string",
+                    "enum": [
+                      "clock",
+                      "web"
+                    ],
+                    "description": "The composition it draws, from packages/shows' registry: `clock`, the time in a zone (`timeZone`), in the top right corner; `web`, a page (`url`) over the whole canvas, such as an overlay from Pogly or StreamElements."
+                  },
+                  "params": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "maxLength": 120
+                    },
+                    "additionalProperties": {
+                      "$ref": "#/components/schemas/__schema0"
+                    },
+                    "description": "Its composition's params, as that composition's schema in packages/shows takes them."
                   },
                   "url": {
                     "type": "string",
                     "maxLength": 2048,
                     "format": "uri",
-                    "description": "A `web` layer's page, by `https:` (or `http:`); a `vignette` layer's stream, by `wss:` (or `ws:`). Followed by every member watching the show and every output sending it out, so it is no secret."
-                  },
-                  "timeZone": {
-                    "type": "string",
-                    "description": "The IANA time zone a `clock` layer reads, such as `Europe/London`: `America/Chicago` unless given."
+                    "description": "A vignette stream composed elsewhere, by `wss:` (or `ws:`). Followed by every member watching the show and every output sending it out, so it is no secret."
                   }
                 },
-                "required": [
-                  "kind"
-                ],
                 "additionalProperties": false
               }
             }
@@ -57787,17 +57795,19 @@
                           "name": {
                             "type": "string"
                           },
+                          "params": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "additionalProperties": {}
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "id": {
                             "type": "string"
-                          },
-                          "kind": {
-                            "type": "string",
-                            "enum": [
-                              "clock",
-                              "grid",
-                              "web",
-                              "vignette"
-                            ]
                           },
                           "url": {
                             "anyOf": [
@@ -57815,7 +57825,7 @@
                           "position": {
                             "type": "number"
                           },
-                          "timeZone": {
+                          "composition": {
                             "anyOf": [
                               {
                                 "type": "string"
@@ -57828,12 +57838,12 @@
                         },
                         "required": [
                           "name",
+                          "params",
                           "id",
-                          "kind",
                           "url",
                           "enabled",
                           "position",
-                          "timeZone"
+                          "composition"
                         ]
                       }
                     }
@@ -58612,17 +58622,19 @@
                     "name": {
                       "type": "string"
                     },
+                    "params": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "id": {
                       "type": "string"
-                    },
-                    "kind": {
-                      "type": "string",
-                      "enum": [
-                        "clock",
-                        "grid",
-                        "web",
-                        "vignette"
-                      ]
                     },
                     "url": {
                       "anyOf": [
@@ -58640,7 +58652,7 @@
                     "position": {
                       "type": "number"
                     },
-                    "timeZone": {
+                    "composition": {
                       "anyOf": [
                         {
                           "type": "string"
@@ -58653,12 +58665,12 @@
                   },
                   "required": [
                     "name",
+                    "params",
                     "id",
-                    "kind",
                     "url",
                     "enabled",
                     "position",
-                    "timeZone"
+                    "composition"
                   ]
                 }
               }
@@ -60686,6 +60698,37 @@
               "error_description"
             ]
           },
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/__schema0"
+                }
+              }
+            ]
+          },
           "Layer": {
             "type": "object",
             "properties": {
@@ -60697,17 +60740,19 @@
                     "name": {
                       "type": "string"
                     },
+                    "params": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "id": {
                       "type": "string"
-                    },
-                    "kind": {
-                      "type": "string",
-                      "enum": [
-                        "clock",
-                        "grid",
-                        "web",
-                        "vignette"
-                      ]
                     },
                     "url": {
                       "anyOf": [
@@ -60725,7 +60770,7 @@
                     "position": {
                       "type": "number"
                     },
-                    "timeZone": {
+                    "composition": {
                       "anyOf": [
                         {
                           "type": "string"
@@ -60738,12 +60783,12 @@
                   },
                   "required": [
                     "name",
+                    "params",
                     "id",
-                    "kind",
                     "url",
                     "enabled",
                     "position",
-                    "timeZone"
+                    "composition"
                   ]
                 }
               }
@@ -60760,7 +60805,7 @@
             "operationId": "organisations.shows.layers.add",
             "x-operation-version": 1,
             "summary": "Add a layer to a show",
-            "description": "Administrators only. Adds a layer at the top of the show, over every other, shown at once: a `grid` (refused, `conflict`, for a show that has one), a `clock` (reading `timeZone`, Central Time unless given), a `web` page at `url`, or a `vignette` stream composed elsewhere at `url`. A page or stream from elsewhere runs in every OBS sending the show out and on every member's screen watching it, so add only what you trust. What a layer is cannot be changed: remove it and add another. Returns the show's layers after, bottom first.",
+            "description": "Administrators only. Adds a layer at the top of the show, over its base and every other layer, shown at once: one of the compositions in packages/shows' registry (`composition`, with its `params`, which its schema checks), or a vignette stream composed elsewhere (`url`). A page or stream from elsewhere runs in every OBS sending the show out and on every member's screen watching it, so add only what you trust. What a layer is cannot be changed: remove it and add another. Returns the show's layers after, bottom first.",
             "responses": {
               "200": {
                 "description": "The show's layers after",
@@ -60884,36 +60929,38 @@
                   "schema": {
                     "type": "object",
                     "properties": {
-                      "kind": {
-                        "type": "string",
-                        "enum": [
-                          "grid",
-                          "clock",
-                          "web",
-                          "vignette"
-                        ],
-                        "description": "What the layer is: `grid`, the show's lineup, layout and takeover (at most one per show); `clock`, the time in a zone, in the top right corner; `web`, a page over the whole canvas, such as an overlay from Pogly or StreamElements; `vignette`, a vignette stream composed elsewhere, at its URL."
-                      },
                       "name": {
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 120,
-                        "description": "What the layer is called in the studio."
+                        "description": "What the layer is called in the studio: its composition's name, or `Vignette stream`, unless given."
+                      },
+                      "composition": {
+                        "type": "string",
+                        "enum": [
+                          "clock",
+                          "web"
+                        ],
+                        "description": "The composition it draws, from packages/shows' registry: `clock`, the time in a zone (`timeZone`), in the top right corner; `web`, a page (`url`) over the whole canvas, such as an overlay from Pogly or StreamElements."
+                      },
+                      "params": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "maxLength": 120
+                        },
+                        "additionalProperties": {
+                          "$ref": "#/components/schemas/__schema0"
+                        },
+                        "description": "Its composition's params, as that composition's schema in packages/shows takes them."
                       },
                       "url": {
                         "type": "string",
                         "maxLength": 2048,
                         "format": "uri",
-                        "description": "A `web` layer's page, by `https:` (or `http:`); a `vignette` layer's stream, by `wss:` (or `ws:`). Followed by every member watching the show and every output sending it out, so it is no secret."
-                      },
-                      "timeZone": {
-                        "type": "string",
-                        "description": "The IANA time zone a `clock` layer reads, such as `Europe/London`: `America/Chicago` unless given."
+                        "description": "A vignette stream composed elsewhere, by `wss:` (or `ws:`). Followed by every member watching the show and every output sending it out, so it is no secret."
                       }
                     },
-                    "required": [
-                      "kind"
-                    ],
                     "additionalProperties": false
                   }
                 }
@@ -60970,17 +61017,19 @@
                     "name": {
                       "type": "string"
                     },
+                    "params": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "id": {
                       "type": "string"
-                    },
-                    "kind": {
-                      "type": "string",
-                      "enum": [
-                        "clock",
-                        "grid",
-                        "web",
-                        "vignette"
-                      ]
                     },
                     "url": {
                       "anyOf": [
@@ -60998,7 +61047,7 @@
                     "position": {
                       "type": "number"
                     },
-                    "timeZone": {
+                    "composition": {
                       "anyOf": [
                         {
                           "type": "string"
@@ -61011,12 +61060,12 @@
                   },
                   "required": [
                     "name",
+                    "params",
                     "id",
-                    "kind",
                     "url",
                     "enabled",
                     "position",
-                    "timeZone"
+                    "composition"
                   ]
                 }
               }
@@ -61228,17 +61277,19 @@
                     "name": {
                       "type": "string"
                     },
+                    "params": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "id": {
                       "type": "string"
-                    },
-                    "kind": {
-                      "type": "string",
-                      "enum": [
-                        "clock",
-                        "grid",
-                        "web",
-                        "vignette"
-                      ]
                     },
                     "url": {
                       "anyOf": [
@@ -61256,7 +61307,7 @@
                     "position": {
                       "type": "number"
                     },
-                    "timeZone": {
+                    "composition": {
                       "anyOf": [
                         {
                           "type": "string"
@@ -61269,12 +61320,12 @@
                   },
                   "required": [
                     "name",
+                    "params",
                     "id",
-                    "kind",
                     "url",
                     "enabled",
                     "position",
-                    "timeZone"
+                    "composition"
                   ]
                 }
               }
@@ -61480,17 +61531,19 @@
                     "name": {
                       "type": "string"
                     },
+                    "params": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "id": {
                       "type": "string"
-                    },
-                    "kind": {
-                      "type": "string",
-                      "enum": [
-                        "clock",
-                        "grid",
-                        "web",
-                        "vignette"
-                      ]
                     },
                     "url": {
                       "anyOf": [
@@ -61508,7 +61561,7 @@
                     "position": {
                       "type": "number"
                     },
-                    "timeZone": {
+                    "composition": {
                       "anyOf": [
                         {
                           "type": "string"
@@ -61521,12 +61574,12 @@
                   },
                   "required": [
                     "name",
+                    "params",
                     "id",
-                    "kind",
                     "url",
                     "enabled",
                     "position",
-                    "timeZone"
+                    "composition"
                   ]
                 }
               }

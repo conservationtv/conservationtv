@@ -18,10 +18,10 @@ import { soundFrom, soundSources, type BroadcastCard, type BroadcastState, type 
 // An organisation's broadcast (docs/shows.md), in two scenes. `main` is the grid: the show's layout (src/layouts.ts),
 // each position holding a lineup camera's stream over its card, with its name centred across its top, or the empty
 // card where there are fewer cameras than slots. `takeover` is one stream, fitted whole on black over its card. Both
-// are opaque. It is a show's grid layer: what else the show draws, such as the clock (clock.show.tsx) or a page
-// (web.show.tsx), are other layers, each a show of its own composed under its layer's ID, stacked over or under it by
-// the output's agent in OBS and by the studio's stage. The show is on whichever scene its takeover says: `takeover`
-// while one is live, else `main`. An armed takeover is placed in its
+// are opaque. It is the show's base, composed under the show's own ID: what else the show draws, such as a clock
+// (clock.show.tsx) or a page (web.show.tsx), are its layers (layer.tsx), each a show of its own composed under its
+// layer's ID, stacked over it by the output's agent in OBS and by the studio's stage. The show is on whichever scene
+// its takeover says: `takeover` while one is live, else `main`. An armed takeover is placed in its
 // scene off air, so its picture is already playing when it is cut to; while one is live the grid is not placed, so its
 // cameras' inputs are released, and ending it brings the grid back through their cards.
 //

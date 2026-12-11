@@ -1,5 +1,5 @@
 import { DurableObject, tracing } from 'cloudflare:workers';
-import { Broadcast, ClockLayer, WebLayer } from '@conservationtv/shows';
+import { Broadcast, layerComposition } from '@conservationtv/shows';
 import {
   compose,
   encodeStreamMessage,
@@ -13,20 +13,15 @@ import yoga from '@strangecyan/vignette/yoga.wasm';
 import { trustedTransaction } from '../db/transaction.ts';
 import { workerEnvironment } from '../env/bindings.ts';
 import { withEnvironment } from '../env/env.ts';
-import {
-  broadcastBundle,
-  layerServe,
-  type ComposedLayer,
-  type PresentedLayer,
-  type Presentation,
-  type ShowBundle
-} from './broadcast.ts';
+import { broadcastBundle, showServe, type PresentedLayer, type Presentation, type ShowBundle } from './broadcast.ts';
 import { syncedShow } from './lineup.ts';
 
-// One show, composed here and followed over hibernating WebSockets (docs/shows.md): each of its layers this API
-// composes (its grid, clocks and web pages, src/shows/layers.ts) is a vignette show of its own, under the layer's ID,
-// followed on its own. The show's state lives in the database; what the object keeps is a cache of what each layer
-// last composed (what a new socket is sent first: setup, then the latest update), and which layers those are. Nobody hands it state: `sync()` takes none, and reads the show
+// One show, composed here and followed over hibernating WebSockets (docs/shows.md): its base, the grid, is a vignette
+// show under the show's own ID, and each of its layers this API composes (one of packages/shows' compositions, with
+// its params) is another, under the layer's ID, each followed on its own. Here they are all layers, the base the
+// bottom one. The show's state lives in the database; what the object keeps is a cache of what each layer last
+// composed (what a new socket is sent first: setup, then the latest update), and which layers those are. Nobody hands
+// it state: `sync()` takes none, and reads the show
 // and its streams itself, as trusted code, normalising the lineup in a transaction that holds the show's row
 // (src/shows/lineup.ts). Every sync composes afresh and compares what that composed to with what is kept, so a change
 // to the composition's code counts as much as a change to its state; followers are sent only what differs.
@@ -47,9 +42,9 @@ import { syncedShow } from './lineup.ts';
 // layer gone closes that layer's sockets and forgets it.
 //
 // Two kinds of socket follow a layer, told apart by their tag, which names the layer. A member's or an output agent's
-// follows the whole layer, signed in by its session or signature at the route (src/routes/shows.ts); the show's grid
-// is followed at the show's own `…/follow` too, as agents from before layers follow it. A frame page's (a clock, say, as OBS or an
-// iframe opens it) follows only its own source, with no session, since such a page can't carry one: it is accepted
+// follows the whole layer, signed in by its session or signature at the route (src/routes/shows.ts): the base at the
+// show's own `…/follow`, a layer at `…/layers/:layerId/follow`. A frame page's (a clock, say, as OBS or an iframe opens
+// it) follows only its own source, with no session, since such a page can't carry one: it is accepted
 // only for a frame source the layer's composition places, and sent that source alone (vignette's `sourceStream`), whose params
 // are what the page shows anyway, never the rest of the show. Its source is kept on the socket, so it survives
 // hibernation.
@@ -63,10 +58,9 @@ interface Composed {
   bootstrap: Bootstrap;
 }
 
-/** Which layers are composed, so those gone are found, and which is the grid, followed at the show's `…/follow`. */
+/** Which layers are composed, the base first, so those gone are found. */
 interface ComposedLayers {
   ids: string[];
-  grid?: string;
 }
 
 const LAYERS_KEY = 'layers';
@@ -102,7 +96,7 @@ interface FrameAttachment {
   source: string;
 }
 
-/** What a follow asks for: a layer by its ID, or the grid (`…/follow`, `…/stream`), and whether a frame page asks. */
+/** What a follow asks for: a layer by its ID, or the base (`…/follow`, `…/stream`), and whether a frame page asks. */
 interface FollowRequest {
   layerId: string | undefined;
   frame: boolean;
@@ -127,19 +121,11 @@ function layoutEngine() {
   return layout;
 }
 
-/** A layer as its kind composes it: vignette's show ID is the layer's own, so each has its own resources in OBS. */
-function layerElement({ id, composition }: ComposedLayer) {
-  if (composition.kind === 'clock') return <ClockLayer id={id} state={composition.state} />;
-  if (composition.kind === 'web') return <WebLayer id={id} state={composition.state} />;
-  return <Broadcast id={id} state={composition.state} />;
-}
-
 /** The layer composed, its first snapshot at `revision`. */
 async function composeLayer(layer: PresentedLayer, bundle: ShowBundle, revision: number): Promise<Bootstrap> {
   const engine = await layoutEngine();
-  const element = layerElement(layer);
   const { assets, frameBuild } = bundle;
-  const composer = compose(element, { revision, assets, serve: layer.serve, frameBuild, layout: engine });
+  const composer = compose(layer.element, { revision, assets, serve: layer.serve, frameBuild, layout: engine });
   try {
     return await composer.bootstrap();
   } finally {
@@ -199,8 +185,7 @@ async function recompose(ctx: DurableObjectState, presentation: Presentation): P
   const sent = new Map<string, StreamMessage[]>();
   for (const layer of presentation.layers) sent.set(layer.id, await recomposeLayer(ctx, layer, presentation));
   const ids = presentation.layers.map(layer => layer.id);
-  const grid = presentation.layers.find(layer => layer.composition.kind === 'grid')?.id;
-  const kept: ComposedLayers = grid === undefined ? { ids } : { ids, grid };
+  const kept: ComposedLayers = { ids };
   if (!same(before, kept)) await ctx.storage.put<ComposedLayers>(LAYERS_KEY, kept);
   for (const gone of before?.ids.filter(id => !ids.includes(id)) ?? []) {
     for (const socket of ctx.getWebSockets(memberTag(gone))) socket.close(GONE_CODE, 'The layer is gone');
@@ -272,7 +257,7 @@ export class ShowHost extends DurableObject<Env> {
 
   /**
    * A WebSocket following a layer: a member's or an agent's, or a frame page's following the source `?source=` names
-   * (`…/stream`); the grid's, at the show's own `…/follow` and `…/stream`. The first follow since the object started
+   * (`…/stream`); the base's, at the show's own `…/follow` and `…/stream`. The first follow since the object started
    * syncs first, so nobody is sent a composition older code made, and a member following a show never composed has it
    * composed. Sent what a new socket needs, and accepted for hibernation; 404 while the layer is not composed, as for a
    * show or layer that is gone.
@@ -284,9 +269,9 @@ export class ShowHost extends DurableObject<Env> {
     // composed, or forgot, is refused without reading the database for whoever asks.
     if (!this.current && (!follow.frame || (await this.ctx.storage.get(LAYERS_KEY)) !== undefined)) await this.sync();
     const response = await this.inTurn(async () => {
-      // The layer the path names, or the grid for the show's own path; a member or frame page follows it.
-      const layerId = follow.layerId ?? (await this.ctx.storage.get<ComposedLayers>(LAYERS_KEY))?.grid;
-      if (layerId === undefined) return new Response('The show has no grid', { status: 404 });
+      // The layer the path names, or the base, under the show's own ID, for the show's own path.
+      const layerId = follow.layerId ?? (await this.showId());
+      if (layerId === undefined) return new Response('The show is not there', { status: 404 });
       return follow.frame ? this.followFrame(layerId, follow.source) : this.followMember(layerId);
     });
     if (response.status !== 101) return response;
@@ -372,9 +357,10 @@ export class ShowHost extends DurableObject<Env> {
   }
 
   /**
-   * What the show is composed from now, read in an environment of the object's own: its layers' states, the grid's
-   * resolved after normalising its lineup, the bundle and where each layer is served. None for a show that is gone; throws when it cannot be
-   * read.
+   * What the show is composed from now, read in an environment of the object's own: its base, from the grid's state
+   * resolved after normalising its lineup; each layer this API composes, from its composition and params (left out,
+   * and logged, when its composition is gone or refuses the params it was kept with); the bundle; and where each is
+   * served. None for a show that is gone; throws when it cannot be read.
    */
   private async present(showId: string | undefined): Promise<Presentation | undefined> {
     if (showId === undefined) return undefined;
@@ -387,10 +373,25 @@ export class ShowHost extends DurableObject<Env> {
         if (synced === undefined) return undefined;
         const apiUrl = environment.variables.APP_URL;
         const bundle = await broadcastBundle(environment.assets, apiUrl);
-        const layers = synced.layers.map(layer => ({
-          ...layer,
-          serve: layerServe(synced.organisationId, showId, layer.id, apiUrl)
-        }));
+        const { organisationId, state, show } = synced;
+        const base: PresentedLayer = {
+          id: showId,
+          element: <Broadcast id={showId} state={state} />,
+          serve: showServe(organisationId, showId, undefined, apiUrl)
+        };
+        // The base, then each layer its composition composes; one whose composition is gone, or that refuses the
+        // params it was kept with, is left out and logged, so the rest of the show still goes out.
+        const layers: PresentedLayer[] = [base];
+        for (const layer of synced.layers) {
+          const composition = layerComposition(layer.composition);
+          const element = composition?.compose(layer.id, layer.params, show);
+          if (element === undefined) {
+            const event = { event: 'show_layer_refused', showId, layerId: layer.id, composition: layer.composition };
+            console.warn(JSON.stringify(event));
+            continue;
+          }
+          layers.push({ id: layer.id, element, serve: showServe(organisationId, showId, layer.id, apiUrl) });
+        }
         return { showId, layers, ...bundle };
       });
     } finally {

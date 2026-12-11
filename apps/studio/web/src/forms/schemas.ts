@@ -59,53 +59,27 @@ export const NameSchema = z.object({
 export type Name = z.output<typeof NameSchema>;
 export type NameInput = z.input<typeof NameSchema>;
 
-/** A layer's name: none, left empty, for the name its kind gives it. */
-const LayerNameSchema = z
+/** A layer's name: none, left empty, for the name its composition gives it. */
+export const LayerNameSchema = z
   .string()
   .trim()
   .max(120, 'Use 120 characters or fewer.')
   .transform(name => (name === '' ? undefined : name));
 export type LayerName = z.output<typeof LayerNameSchema>;
 
-/** Whether `zone` is an IANA time zone this browser knows. */
-function isTimeZone(zone: string): boolean {
-  try {
-    new Intl.DateTimeFormat('en', { timeZone: zone });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** A clock layer to add: what it is called, and the zone it reads. */
-export const ClockLayerSchema = z.object({
-  name: LayerNameSchema,
-  timeZone: z.string().trim().refine(isTimeZone, 'Choose a time zone, such as Europe/London.')
-});
-export type ClockLayer = z.output<typeof ClockLayerSchema>;
-export type ClockLayerInput = z.input<typeof ClockLayerSchema>;
-
-/** A web layer to add: what it is called, and its page. */
-export const WebLayerSchema = z.object({
-  name: LayerNameSchema,
-  url: z
-    .string()
-    .trim()
-    .pipe(z.url({ protocol: /^https?$/u, error: 'Enter the page’s address, such as https://example.com/overlay.' }))
-});
-export type WebLayer = z.output<typeof WebLayerSchema>;
-export type WebLayerInput = z.input<typeof WebLayerSchema>;
-
-/** A vignette layer to add: what it is called, and its stream, by WebSocket. */
-export const VignetteLayerSchema = z.object({
+/**
+ * A vignette stream from elsewhere to add as a layer: what it is called, and its address, by WebSocket. A composition's
+ * params are checked by its own schema, in packages/shows (src/components/shows/layers/add-show-layer.tsx).
+ */
+export const StreamLayerSchema = z.object({
   name: LayerNameSchema,
   url: z
     .string()
     .trim()
     .pipe(z.url({ protocol: /^wss?$/u, error: 'Enter the stream’s address, such as wss://example.com/stream.' }))
 });
-export type VignetteLayer = z.output<typeof VignetteLayerSchema>;
-export type VignetteLayerInput = z.input<typeof VignetteLayerSchema>;
+export type StreamLayer = z.output<typeof StreamLayerSchema>;
+export type StreamLayerInput = z.input<typeof StreamLayerSchema>;
 
 /** The choice that has an output driven from outside the studio, among the shows it can follow. */
 export const EXTERNAL_DRIVER = 'external';

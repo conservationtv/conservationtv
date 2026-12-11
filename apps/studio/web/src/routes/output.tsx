@@ -91,7 +91,7 @@ import {
   PageTabsList,
   PageTabsTrigger
 } from '@/components/common/page-tabs';
-import { ShowStage } from '@/components/shows/show-stage';
+import { ShowReadRefresh, ShowStack, ShowStackStage, StageSound, StageStatus } from '@/components/shows/show-stage';
 import { DeliveryRow } from '@/components/streams/delivery-list';
 import { LocalRead } from '@/components/streams/local-read';
 import { MoqRead } from '@/components/streams/output-read';
@@ -258,8 +258,15 @@ const OutputTabs: FC<OutputTabsProps> = ({ detail, choices }) => {
           ref={element => element?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })}
           className="flex w-full max-w-3xl flex-col gap-2 self-center"
         >
-          {/* Another show is another stream, so the stage starts over. */}
-          <ShowStage key={show.id} showId={show.id} />
+          {/* Another show is other streams, so the stack starts over. */}
+          <ShowStack key={show.id} showId={show.id}>
+            <div className="relative">
+              <ShowStackStage />
+              <StageSound className="absolute right-2 bottom-2" />
+            </div>
+            <StageStatus showId={show.id} />
+            <ShowReadRefresh showId={show.id} />
+          </ShowStack>
           <p className="text-custom-12 text-muted-foreground">
             {show.name}, which this output follows: what it sends out, as its channels see it.
           </p>

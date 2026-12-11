@@ -1,48 +1,38 @@
 import type { FC } from 'react';
-import { Browser, Layer, Scene, Show } from '@strangecyan/vignette';
+import { Browser, Layer } from '@strangecyan/vignette';
+import { z } from 'zod';
 
-// A show's web layer (docs/shows.md): a page someone else makes, such as an overlay from Pogly or StreamElements, over
-// the whole canvas and over whatever is under it in the show's layers. vignette's `<Browser>` is a transparent browser
-// source in OBS and a sandboxed iframe in a browser, so the page shows only what it draws itself.
-//
-// Its sound, such as an alert's, is heard through the show's mix: the show's level is its master bus, and muting the
-// show mutes it. Like every show it is a pure function of its state (the lint rules for `*.show.tsx` refuse hooks and
-// timers).
+import { defineLayer, FILL, type LayerDrawProps } from './layer.tsx';
 
-/** The layer's frame: every layer's, so they stack exactly. */
-const CANVAS = { width: 1920, height: 1080 };
+// A web page, as a layer of a show (layer.tsx): a page someone else makes, such as an overlay from Pogly or
+// StreamElements, over the whole canvas and over whatever is under it. vignette's `<Browser>` is a transparent browser
+// source in OBS and a sandboxed iframe in a browser, so the page shows only what it draws itself. Its sound, such as an
+// alert's, is heard through the show's mix: the show's level is its master, and muting the show mutes it. Like every
+// show it is a pure function of its params (the lint rules for `*.show.tsx` refuse hooks and timers).
 
-const FILL = { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' } as const;
+const WebLayerParamsSchema = z.strictObject({
+  url: z
+    .string()
+    .trim()
+    .max(2048)
+    .pipe(z.url({ protocol: /^https?$/u, error: 'Enter the page’s address, such as https://example.com/overlay.' }))
+    .describe(
+      "The page, by `https:` (or `http:`). It runs in every OBS sending the show out and on every member's screen watching it, so it is no secret."
+    )
+});
+export type WebLayerParams = z.output<typeof WebLayerParamsSchema>;
 
-/** The show's own mix, which a web layer is heard through. */
-export interface WebLayerMix {
-  volumeDb: number;
-  muted: boolean;
-}
-
-/** What a web layer is composed from. */
-export interface WebLayerState {
-  /** The page's `https:` (or `http:`) URL. */
-  url: string;
-  /** The show's own mix. */
-  mix: WebLayerMix;
-}
-
-export interface WebLayerProps {
-  /** The layer's ID: vignette's show ID, so its resources in OBS are its own (`vignette/<id>/…`). */
-  id: string;
-  state: WebLayerState;
-}
-
-/** The page over the whole canvas, for the layers under it to show through wherever it draws nothing. */
-export const WebLayer: FC<WebLayerProps> = ({ id, state }) => {
+const WebDraw: FC<LayerDrawProps<WebLayerParams>> = ({ params, show }) => {
   return (
-    <Show id={id} canvas={CANVAS} activeScene="main" mix={{ volumeDb: state.mix.volumeDb }}>
-      <Scene id="main">
-        <Layer id="page" style={FILL}>
-          <Browser id="page" url={state.url} audio={{ muted: state.mix.muted }} />
-        </Layer>
-      </Scene>
-    </Show>
+    <Layer id="page" style={FILL}>
+      <Browser id="page" url={params.url} audio={{ muted: show.mix.muted }} />
+    </Layer>
   );
 };
+
+export const WebLayer = defineLayer({
+  name: 'Web page',
+  description: 'a page (`url`) over the whole canvas, such as an overlay from Pogly or StreamElements',
+  params: WebLayerParamsSchema,
+  Draw: WebDraw
+});

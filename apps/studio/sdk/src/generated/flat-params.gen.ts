@@ -1594,10 +1594,10 @@ export type StreamMixOutput = PatchOrganisationsByIdShowsByShowIdStreamsByStream
 export const LayerAddParamsSchema = z.object({
     id: PostOrganisationsByIdShowsByShowIdLayersPathSchema.shape.id.nonoptional().describe('The organisation.'),
     showId: PostOrganisationsByIdShowsByShowIdLayersPathSchema.shape.showId.nonoptional().describe('The show.'),
-    kind: PostOrganisationsByIdShowsByShowIdLayersBodySchema.shape.kind.nonoptional().describe('What the layer is: `grid`, the show\'s lineup, layout and takeover (at most one per show); `clock`, the time in a zone, in the top right corner; `web`, a page over the whole canvas, such as an overlay from Pogly or StreamElements; `vignette`, a vignette stream composed elsewhere, at its URL.'),
-    name: PostOrganisationsByIdShowsByShowIdLayersBodySchema.shape.name.optional().describe('What the layer is called in the studio.'),
-    url: PostOrganisationsByIdShowsByShowIdLayersBodySchema.shape.url.optional().describe('A `web` layer\'s page, by `https:` (or `http:`); a `vignette` layer\'s stream, by `wss:` (or `ws:`). Followed by every member watching the show and every output sending it out, so it is no secret.'),
-    timeZone: PostOrganisationsByIdShowsByShowIdLayersBodySchema.shape.timeZone.optional().describe('The IANA time zone a `clock` layer reads, such as `Europe/London`: `America/Chicago` unless given.')
+    name: PostOrganisationsByIdShowsByShowIdLayersBodySchema.shape.name.optional().describe('What the layer is called in the studio: its composition\'s name, or `Vignette stream`, unless given.'),
+    composition: PostOrganisationsByIdShowsByShowIdLayersBodySchema.shape.composition.optional().describe('The composition it draws, from packages/shows\' registry: `clock`, the time in a zone (`timeZone`), in the top right corner; `web`, a page (`url`) over the whole canvas, such as an overlay from Pogly or StreamElements.'),
+    params: PostOrganisationsByIdShowsByShowIdLayersBodySchema.shape.params.optional().describe('Its composition\'s params, as that composition\'s schema in packages/shows takes them.'),
+    url: PostOrganisationsByIdShowsByShowIdLayersBodySchema.shape.url.optional().describe('A vignette stream composed elsewhere, by `wss:` (or `ws:`). Followed by every member watching the show and every output sending it out, so it is no secret.')
 });
 
 export type LayerAddParams = z.infer<typeof LayerAddParamsSchema>;
@@ -1605,10 +1605,12 @@ export type LayerAddParams = z.infer<typeof LayerAddParamsSchema>;
 export type LayerAddInput = {
     id: string;
     showId: string;
-    kind: 'grid' | 'clock' | 'web' | 'vignette';
     name?: string;
+    composition?: 'clock' | 'web';
+    params?: {
+        [key: string]: Schema0;
+    };
     url?: string;
-    timeZone?: string;
 };
 
 export type LayerAddOutput = PostOrganisationsByIdShowsByShowIdLayersResponse;
