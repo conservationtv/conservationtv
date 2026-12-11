@@ -40,6 +40,7 @@ is built, never where state lives. Nobody hands the show's object state: callers
 | Sizes                               | No named renditions. Readers say what size they need; a delivery gives the closest it has.             |
 | A stream with no source             | Pushed: its deliveries are plumbing the API makes when someone publishes it, and keeps.                |
 | Who goes live                       | Holders of `streamPublisher`: administrators, and members one lets. It also reads and replaces keys.   |
+| What is drawn over the grid         | Layers of the show, each a vignette stream of its own, in an order members set. The clock is one.      |
 
 ## Data
 
@@ -51,6 +52,7 @@ is built, never where state lives. Nobody hands the show's object state: callers
 | `output`          | `input_gateway_id` (text, nullable): read every stream from this gateway; null chooses per stream                                                   |
 | `stream_key`      | new: `stream_id` (primary key), `organisation_id`, `key` (encrypted), `key_sha256`, `created_at`: a pushed stream's encoder key                     |
 | `personal_stream` | new: `organisation_id`, `user_id`, `device` (`phone`, `computer`) (primary key together), `stream_id` (unique), `created_at`                        |
+| `show_layer`      | new: `id`, `organisation_id`, `show_id`, `kind`, `position`, `enabled` (default true), `name`, `url`, `time_zone`, `created_at`: one of its layers  |
 
 - `show_stream` is one stream's membership of one show. It is made the first time something needs it, and is gone with
   its show or its stream. Its audio columns outlive the stream's time on screen.
@@ -217,12 +219,63 @@ What goes on air is only ever what someone asked to put there: a command that ar
 also saying `takeoverLive` ends a live takeover (the new stream is armed, off air). One that says both, as chat's
 `!takeover` does, cuts straight to the new stream. Arming the stream already armed changes nothing.
 
-- `main` scene: the grid, then the overlay.
-- `takeover` scene: black, the stream fitted whole (`fit="contain"`), its card under it, then the same overlay.
-- The overlay is the show's own layers, placed in both scenes: the clock today.
+- `main` scene: the grid.
+- `takeover` scene: black, the stream fitted whole (`fit="contain"`), its card under it.
+- Nothing is drawn over either: that is the layers' over the grid's (see [Layers](#layers)).
 - While a takeover is live the grid is not placed, so its inputs are released. Ending it brings the grid back through
   its cards.
 - Any stream can take over. A camera stream taking over is "solo".
+
+## Layers
+
+A show is its layers, bottom first (`show_layer`, by `position`, then ID), each a vignette stream of its own, drawn
+over those under it. What a layer is (`kind`) is fixed when it is added:
+
+| Kind       | What it draws                                                                                     | Composed by       |
+| ---------- | ------------------------------------------------------------------------------------------------- | ----------------- |
+| `grid`     | everything above: the lineup in its layout, and the takeover. At most one per show                | the show's object |
+| `clock`    | the time in `time_zone`, in the top right corner                                                  | the show's object |
+| `web`      | the page at `url` (`https:`), over the whole canvas: an overlay from Pogly or StreamElements, say | the show's object |
+| `vignette` | a vignette stream composed elsewhere, at `url` (`wss:`)                                           | whoever serves it |
+
+```
+ OBS on the output's agent                       vignette
+┌───────────────────────────────────┐
+│ vignette/program        (program) │  obsStack: one scene nesting each layer's,
+│ ├─ vignette/<clock layer>/main    │  bottom first, only each layer's active
+│ ├─ vignette/<grid layer>/takeover │  scene shown: a takeover is a cut inside it
+│ └─ vignette/<grid layer>/main     │
+│ vignette/<grid layer>/…           │  obsTarget per layer (program: false),
+│ vignette/<clock layer>/…          │  each converging its own namespace
+└───────────────────────────────────┘
+```
+
+- Each layer the API composes is a vignette show under the layer's ID, so every layer has its own scenes and inputs in
+  OBS. The show's one object composes them all, keeps each one's bootstrap, and serves each at its own address
+  (`…/layers/:layerId/follow`, and `…/layers/:layerId/stream` for its frame pages). The grid's is the show's own
+  `…/follow` too, which agents from before layers follow: they show the grid alone until they are updated.
+- `enabled` turns a layer off without taking it out: it keeps its place, and is still composed, so turning it on
+  shows it at once, but nothing follows it. A show with every layer off is a show with nothing on screen.
+- Members turn layers on and off and set their order (the whole list, bottom first, so two orders at once cannot
+  leave a mix of both); administrators add a layer, at the top, and remove one. What a layer is (kind, name, URL,
+  zone) cannot change: remove it and add another.
+- The agent follows the show's layers shown now, each with a target of its own, and nests them in `vignette/program`,
+  which goes on program once (the watchdog restores it after a crash). Its stack is all that converges vignette shows
+  in that OBS, so the scenes of a layer it no longer follows are removed, and their inputs with them: a layer removed
+  or turned off, the layers of a show the output stopped following, and the scenes of the one show agents from before
+  layers followed.
+- `deviceConfiguration.get` v6 says the layers shown in `show.layers`, bottom first, each `{ id, url, external }`. An
+  agent from before layers follows `show.url`, the grid.
+- A `vignette` layer is followed at its own URL, unsigned: the device's signature is for the API alone. It is given
+  vignette's own sources only (no `ctv-stream`), so it can show pages, text and pictures but none of the
+  organisation's exposures. A `web` layer's page runs in every OBS sending the show out and on every member's screen
+  watching it. Both URLs are read by every member, so neither is a place for a secret, and both run third-party
+  content: only administrators add them.
+- The show's mix is every layer's master: a web page's sound is heard through it.
+- A layer places no streams but through the grid, so only the grid changes what an output reads or must reach.
+- The studio stacks the same layers in the browser (vignette's `<Stack>`), on the show's page and an output's.
+- Moving to layers, every show was given the two layers it had drawn: its grid at the bottom, and a clock reading
+  Central Time over it, so what went out looked as it had. A new show starts with the same two.
 
 ## Sync
 
@@ -253,7 +306,8 @@ The first follow since the object started syncs it first, which is after every d
 itself, and one composed by older code is brought up to date before anyone is sent it. A frame page's follow, which
 has no session, syncs only an object that has composed something, so nobody can make the API read the database for a
 show that is not there. A sync that finds the show gone closes every socket (code 4404) and forgets everything,
-alarm included: from then on its object answers 404.
+alarm included: from then on its object answers 404. One that finds a layer gone closes that layer's sockets the same
+way and forgets it.
 
 A camera locked and unlocked again before the lock's poke has run comes back at its old place, not last: ranks are
 cleared by the next sync, not in the transaction that locks it.
@@ -413,6 +467,13 @@ decode its picture for the sizes they make.
 | `organisations.outputs.previews.connect` v3   | as v2            | `protocols`, in the caller's order of preference, in place of one `protocol`              |
 | `deviceConfiguration.get` v5                  | devices          | publishers and previews without a protocol; publishers at any gateway, with `credentials` |
 | `organisations.gateways.*` v2                 | as v1            | `list`, `get`, `create`, `update` gain `origin`: `manual` or `connected`                  |
+| `organisations.shows.list`, `get` v2          | members          | gain `layers`, bottom first                                                               |
+| `organisations.shows.layers.add`              | administrators   | `{ kind, name?, url?, timeZone? }`: at the top                                            |
+| `organisations.shows.layers.update`           | members          | `{ enabled }`                                                                             |
+| `organisations.shows.layers.order`            | members          | `{ layerIds }`: every one of the show's layers, bottom first                              |
+| `organisations.shows.layers.remove`           | administrators   | the layer's followers are closed with 4404                                                |
+| `organisations.shows.layers.follow`           | members, devices | versionless WebSocket: one layer the API composes, as `follow` was the show               |
+| `deviceConfiguration.get` v6                  | devices          | `show.layers`: those shown, bottom first, each `{ id, url, external }`                    |
 
 `get` returns the show's `lineup`, in order: each stream with its `position` (from 1), or none while it is skipped
 (`absence: locked`), and its `show_stream` settings; and `addable`, the streams that could be added, each with its

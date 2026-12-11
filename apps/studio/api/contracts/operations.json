@@ -313,6 +313,18 @@
     "organisations.shows.delete": [
       1
     ],
+    "organisations.shows.layers.add": [
+      1
+    ],
+    "organisations.shows.layers.order": [
+      1
+    ],
+    "organisations.shows.layers.update": [
+      1
+    ],
+    "organisations.shows.layers.remove": [
+      1
+    ],
     "organisations.outputs.list": [
       1,
       2

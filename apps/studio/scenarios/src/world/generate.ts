@@ -540,7 +540,8 @@ function showsOf(build: Build, streams: StreamRow[]): Shows {
       muted: false,
       takeoverStreamId: null,
       takeoverLive: false,
-      outputs: []
+      outputs: [],
+      layers: startingLayers(rng, created)
     };
     // Ranked in the order it was set up with, its cameras' streams (a locked one keeping its place); normalising ranks
     // any new camera after them.
@@ -551,6 +552,22 @@ function showsOf(build: Build, streams: StreamRow[]): Shows {
     shows.push(show);
   }
   return { shows, showStreams };
+}
+
+/** The layers a show is created with (src/services/shows.ts): its grid, and the clock over it, reading Central Time. */
+function startingLayers(rng: Rng, created: Date): ShowRow['layers'] {
+  const base = { enabled: true, url: null };
+  return [
+    { ...base, id: rng.child('grid').uuid(created), kind: 'grid', name: 'Grid', position: 0, timeZone: null },
+    {
+      ...base,
+      id: rng.child('clock').uuid(created),
+      kind: 'clock',
+      name: 'Clock',
+      position: 1,
+      timeZone: 'America/Chicago'
+    }
+  ];
 }
 
 /** Whether a member may go live: given the right on its own, or as an administrator. */

@@ -10,18 +10,23 @@ import { useDevice } from '../middleware/device.ts';
 import { requirePrincipal, usePrincipal } from '../middleware/principal.ts';
 import { audited } from '../audit/audit.ts';
 import { selectDeviceOutput } from '../services/outputs.ts';
+import { LAYER_KINDS } from '../shows/layers.ts';
 import {
+  addShowLayer,
   addToLineup,
   createShow,
   deleteShow,
   getShow,
   getShowLineup,
   listShows,
+  orderShowLayers,
   removeFromLineup,
+  removeShowLayer,
   renameShow,
   showVisible,
   swapLineup,
   updateShowControls,
+  updateShowLayer,
   updateShowStream,
   withoutControls
 } from '../services/shows.ts';
@@ -83,6 +88,40 @@ const SyncOffsetSchema = z
     'How far its sound is shifted against its picture, in milliseconds: later when positive, and when negative its picture is held back instead, by at most 950.'
   );
 export type SyncOffset = z.output<typeof SyncOffsetSchema>;
+const ShowLayerParamsSchema = ShowParamsSchema.extend({ layerId: z.uuid().describe('The layer.') });
+export type ShowLayerParams = z.output<typeof ShowLayerParamsSchema>;
+const LayerKindSchema = z
+  .enum(LAYER_KINDS)
+  .describe(
+    "What the layer is: `grid`, the show's lineup, layout and takeover (at most one per show); `clock`, the time in a zone, in the top right corner; `web`, a page over the whole canvas, such as an overlay from Pogly or StreamElements; `vignette`, a vignette stream composed elsewhere, at its URL."
+  );
+export type LayerKind = z.output<typeof LayerKindSchema>;
+const LayerNameSchema = z.string().trim().min(1).max(120).describe('What the layer is called in the studio.');
+export type LayerName = z.output<typeof LayerNameSchema>;
+const LayerUrlSchema = z
+  .url({ protocol: /^(https?|wss?)$/u })
+  .max(2048)
+  .describe(
+    "A `web` layer's page, by `https:` (or `http:`); a `vignette` layer's stream, by `wss:` (or `ws:`). Followed by every member watching the show and every output sending it out, so it is no secret."
+  );
+export type LayerUrl = z.output<typeof LayerUrlSchema>;
+const TimeZoneSchema = z
+  .string()
+  .refine(isTimeZone, 'Not a time zone')
+  .describe('The IANA time zone a `clock` layer reads, such as `Europe/London`: `America/Chicago` unless given.');
+export type TimeZone = z.output<typeof TimeZoneSchema>;
+const NewShowLayerFieldsSchema = z.strictObject({
+  kind: LayerKindSchema,
+  name: LayerNameSchema.optional(),
+  url: LayerUrlSchema.optional(),
+  timeZone: TimeZoneSchema.optional()
+});
+export type NewShowLayerFields = z.output<typeof NewShowLayerFieldsSchema>;
+const NewShowLayerSchema = NewShowLayerFieldsSchema.superRefine((layer, context) => {
+  const issue = layerIssue(layer);
+  if (issue !== undefined) context.addIssue({ code: 'custom', ...issue });
+});
+export type NewShowLayer = z.output<typeof NewShowLayerSchema>;
 const AudioStreamSchema = z
   .uuid()
   .nullable()
@@ -97,8 +136,10 @@ export type AudioStream = z.output<typeof AudioStreamSchema>;
 // src/shows/pokes.ts), so it looks again; any other change to what it is composed from reaches it from where that
 // change is made.
 //
-// A show is followed as a vignette stream over a WebSocket, by members signed in by their session cookie and by the
-// agents of the outputs following it, signed as their devices. The first follow since the show's object started syncs
+// A show is its layers, bottom first (src/shows/layers.ts): members turn them on and off and put them in order,
+// administrators add and remove them. Each layer this API composes is followed as a vignette stream over a WebSocket of
+// its own, by members signed in by their session cookie and by the agents of the outputs following the show, signed as
+// their devices; the show's own `…/follow` is its grid's, as agents from before layers follow it. The first follow since the show's object started syncs
 // it first. Following is a versionless operation: it is a WebSocket, which the SDK gives the address of (`webSocket`).
 // A frame page (packages/shows' `*.frame.tsx`, as OBS or an iframe opens it) follows its own source over a WebSocket
 // too, with no session at all, so that socket serves frame sources only (src/shows/host.tsx). The show's bundle names
@@ -108,6 +149,43 @@ export type AudioStream = z.output<typeof AudioStreamSchema>;
 // Cross-site requests are left to Better Auth's session cookie, which is `SameSite=Lax`: no other site's page can send
 // it with a WebSocket handshake or a POST. Same-site pages can, and a WebSocket has no CORS to keep them from reading
 // it, so this relies on every host under conservation.tv being ours, gateways' included.
+
+/** A field of a new layer, and what is wrong with it. */
+interface LayerIssue {
+  path: string[];
+  message: string;
+}
+
+/**
+ * What is wrong with a new layer's fields for its kind, if anything: a URL for a page (by HTTP) or a stream (by
+ * WebSocket) and for nothing else, and a zone for a clock alone.
+ */
+function layerIssue(layer: NewShowLayerFields): LayerIssue | undefined {
+  if (layer.kind !== 'clock' && layer.timeZone !== undefined) {
+    return { path: ['timeZone'], message: 'Only a `clock` layer has a time zone' };
+  }
+  const message = urlIssue(layer.kind, layer.url);
+  return message === undefined ? undefined : { path: ['url'], message };
+}
+
+/** What is wrong with a new layer's URL for its kind, if anything. */
+function urlIssue(kind: LayerKind, url: string | undefined): string | undefined {
+  if (kind === 'web')
+    return url !== undefined && /^https?:/u.test(url) ? undefined : 'A page is by `https:` or `http:`';
+  if (kind === 'vignette')
+    return url !== undefined && /^wss?:/u.test(url) ? undefined : 'A stream is by `wss:` or `ws:`';
+  return url === undefined ? undefined : 'Only a `web` or `vignette` layer has a URL';
+}
+
+/** Whether `zone` is an IANA time zone this runtime knows. */
+function isTimeZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** Refuse any device but those of the outputs following the show (`not_found`), as trusted code. */
 async function requireFollower(organisationId: string, showId: string) {
@@ -157,7 +235,7 @@ export default new Hono()
       ...operationVersion(2),
       summary: "List an organisation's shows",
       description:
-        'Each with how it is operated (its layout, its mix and its takeover) and the outputs following it, as `organisations.shows.get` reads one, without its lineup. Empty for organisations you are not a member of.',
+        'Each with how it is operated (its layout, its mix and its takeover), the outputs following it and its layers, as `organisations.shows.get` reads one, without its lineup. Empty for organisations you are not a member of.',
       responses: {
         200: { description: 'The shows, oldest first' },
         400: invalidRequest,
@@ -182,7 +260,7 @@ export default new Hono()
       ...operationVersion(1),
       summary: 'Create a show',
       description:
-        'Administrators only. It is on screen once it is composed, and goes out through each output that follows it (`organisations.outputs.update`).',
+        'Administrators only. It starts with a grid and a clock over it (`organisations.shows.layers.add` adds more). It is on screen once it is composed, and goes out through each output that follows it (`organisations.outputs.update`).',
       responses: {
         201: { description: 'The new show' },
         400: invalidRequest,
@@ -507,6 +585,173 @@ export default new Hono()
       return c.body(null, 204);
     }
   )
+  .post(
+    '/:showId/layers',
+    describeRoute({
+      operationId: 'organisations.shows.layers.add',
+      ...operationVersion(1),
+      summary: 'Add a layer to a show',
+      description:
+        "Administrators only. Adds a layer at the top of the show, over every other, shown at once: a `grid` (refused, `conflict`, for a show that has one), a `clock` (reading `timeZone`, Central Time unless given), a `web` page at `url`, or a `vignette` stream composed elsewhere at `url`. A page or stream from elsewhere runs in every OBS sending the show out and on every member's screen watching it, so add only what you trust. What a layer is cannot be changed: remove it and add another. Returns the show's layers after, bottom first.",
+      responses: {
+        200: { description: "The show's layers after" },
+        400: invalidRequest,
+        401: unauthenticated,
+        403: forbidden,
+        404: notFound,
+        409: conflict,
+        412: versionMismatch,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    audited('configuration'),
+    validator('param', ShowParamsSchema),
+    validator('json', NewShowLayerSchema),
+    async c => {
+      const { id, showId } = c.req.valid('param');
+      const body = c.req.valid('json');
+      const layers = await transaction(() => addShowLayer(id, showId, body));
+      c.header('Cache-Control', 'no-store');
+      return c.json({ layers }, 200);
+    }
+  )
+  .put(
+    '/:showId/layers/order',
+    describeRoute({
+      operationId: 'organisations.shows.layers.order',
+      ...operationVersion(1),
+      summary: "Put a show's layers in order",
+      description:
+        "Any member. `layerIds` is every one of the show's layers, each once, bottom first: each is drawn over those before it. Refused (`invalid_reference`) for a list that is not exactly the show's layers, as when someone added or removed one meanwhile: read the show again, and order what it has. Returns the show's layers after, bottom first.",
+      responses: {
+        200: { description: "The show's layers after" },
+        400: invalidRequest,
+        401: unauthenticated,
+        403: forbidden,
+        404: notFound,
+        412: versionMismatch,
+        422: invalidReference,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    audited('configuration'),
+    validator('param', ShowParamsSchema),
+    validator(
+      'json',
+      z.strictObject({
+        layerIds: z.array(z.uuid()).min(1).max(64).describe("Every one of the show's layers, bottom first.")
+      })
+    ),
+    async c => {
+      const { id, showId } = c.req.valid('param');
+      const { layerIds } = c.req.valid('json');
+      const layers = await transaction(() => orderShowLayers(id, showId, layerIds));
+      c.header('Cache-Control', 'no-store');
+      return c.json({ layers }, 200);
+    }
+  )
+  .patch(
+    '/:showId/layers/:layerId',
+    describeRoute({
+      operationId: 'organisations.shows.layers.update',
+      ...operationVersion(1),
+      summary: 'Turn a layer of a show on or off',
+      description:
+        "Any member. A layer turned off keeps its place in the show, and is left out of what every output sends and every member watching sees until it is turned on. Returns the show's layers after, bottom first.",
+      responses: {
+        200: { description: "The show's layers after" },
+        400: invalidRequest,
+        401: unauthenticated,
+        403: forbidden,
+        404: notFound,
+        412: versionMismatch,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    audited('configuration'),
+    validator('param', ShowLayerParamsSchema),
+    validator('json', z.strictObject({ enabled: z.boolean().describe('Whether the layer is shown.') })),
+    async c => {
+      const { id, showId, layerId } = c.req.valid('param');
+      const body = c.req.valid('json');
+      const layers = await transaction(() => updateShowLayer(id, showId, layerId, body));
+      c.header('Cache-Control', 'no-store');
+      return c.json({ layers }, 200);
+    }
+  )
+  .delete(
+    '/:showId/layers/:layerId',
+    describeRoute({
+      operationId: 'organisations.shows.layers.remove',
+      ...operationVersion(1),
+      summary: 'Remove a layer from a show',
+      description:
+        "Administrators only. Anyone following the layer is told it is gone (code 4404). Removing the grid leaves the show's lineup, layout and takeover as they are, for a grid added later. Returns the show's layers after, bottom first.",
+      responses: {
+        200: { description: "The show's layers after" },
+        400: invalidRequest,
+        401: unauthenticated,
+        403: forbidden,
+        404: notFound,
+        412: versionMismatch,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    audited('configuration'),
+    validator('param', ShowLayerParamsSchema),
+    async c => {
+      const { id, showId, layerId } = c.req.valid('param');
+      const layers = await transaction(() => removeShowLayer(id, showId, layerId));
+      c.header('Cache-Control', 'no-store');
+      return c.json({ layers }, 200);
+    }
+  )
+  .get(
+    '/:showId/layers/:layerId/follow',
+    describeRoute({
+      operationId: 'organisations.shows.layers.follow',
+      ...webSocket(),
+      summary: "Follow a show's layer",
+      description:
+        "A WebSocket, sent one of the layers this API composes (a `grid`, `clock` or `web` layer) as a vignette stream: its setup and latest update first, then each update as it is composed. Followed by the organisation's members, and by the agents of the outputs following the show, signed as their devices. A show never composed is composed first. Closed with code 4404 once the layer or the show is gone. A `vignette` layer is followed at its own URL.",
+      responses: {
+        101: { description: 'Following the layer' },
+        400: invalidRequest,
+        401: unauthenticated,
+        404: notFound,
+        426: { description: 'The request is not a WebSocket handshake' },
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    validator('param', ShowLayerParamsSchema),
+    async c => {
+      const { id, showId } = c.req.valid('param');
+      if (c.req.header('Upgrade') !== 'websocket') return c.text('Expected a WebSocket', 426);
+      const principal = usePrincipal();
+      if (principal.kind === 'device') await requireFollower(id, showId);
+      else await requireShow(id, showId);
+      const environment = useEnvironment();
+      const broadcast = environment.broadcasts.get(showId);
+      return broadcast.fetch(c.req.raw);
+    }
+  )
+  .get(
+    '/:showId/layers/:layerId/stream',
+    describeRoute({ hide: true }),
+    validator('param', ShowLayerParamsSchema),
+    async c => {
+      const { showId } = c.req.valid('param');
+      if (c.req.header('Upgrade') !== 'websocket') return c.text('Expected a WebSocket', 426);
+      const environment = useEnvironment();
+      const broadcast = environment.broadcasts.get(showId);
+      return broadcast.fetch(c.req.raw);
+    }
+  )
   .get(
     '/:showId/follow',
     describeRoute({
@@ -514,7 +759,7 @@ export default new Hono()
       ...webSocket(),
       summary: 'Follow a show',
       description:
-        "A WebSocket, sent the show as a vignette stream: its setup and latest update first, then each update as it is composed. Followed by the organisation's members, and by the agents of the outputs following it, signed as their devices. A show never composed is composed first. Closed with code 4404 once the show is deleted.",
+        "A WebSocket, sent the show's grid layer as a vignette stream, as `organisations.shows.layers.follow` sends it: its setup and latest update first, then each update as it is composed. For agents from before shows had layers: follow each layer instead. Followed by the organisation's members, and by the agents of the outputs following it, signed as their devices. A show never composed is composed first; 404 for a show with no grid. Closed with code 4404 once the show or its grid is gone.",
       responses: {
         101: { description: 'Following the show' },
         400: invalidRequest,

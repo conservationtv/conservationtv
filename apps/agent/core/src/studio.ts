@@ -95,12 +95,24 @@ export interface MediamtxSection extends Omit<NegotiatingMediamtx, 'paths' | 'pr
   publishers: AgentPublisher[];
 }
 
+/** The `show` section as version 6 gives it: the show, and its layers shown now, bottom first. */
+type LayeredShow = NonNullable<Exclude<Awaited<ReturnType<Client['deviceConfiguration']['get']['v6']>>, Error>['show']>;
+
+/**
+ * The `show` section the agent works from: the show, and from version 6 its layers, each a stream to stack in OBS.
+ * Earlier versions name the show alone, which is its one layer.
+ */
+export interface ShowSection extends Omit<LayeredShow, 'layers'> {
+  layers?: LayeredShow['layers'];
+}
+
 /**
  * What only version 3 and later say: the cameras to control, the chat to listen to, and the peers to serve; and who
- * signs each preview's tokens, as signed by no one before it.
+ * signs each preview's tokens, as signed by no one before it. And the show, as any version says it.
  */
-type Reach = Partial<Pick<NegotiatingConfiguration, 'cameras' | 'chat' | 'peers'>> &
-  Pick<NegotiatingConfiguration, 'show'>;
+interface Reach extends Partial<Pick<NegotiatingConfiguration, 'cameras' | 'chat' | 'peers'>> {
+  show?: ShowSection;
+}
 
 /**
  * The `relays` section as version 4 gives it: where to read the relays' stats, and the exposures the agent covers but

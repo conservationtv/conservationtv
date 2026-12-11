@@ -1,15 +1,47 @@
-import type { BroadcastState } from '@conservationtv/shows';
+import type { BroadcastState, ClockLayerState, WebLayerState } from '@conservationtv/shows';
 import { AssetManifestSchema, FramesJsonSchema, type AssetManifest, type Serve } from '@strangecyan/vignette';
 import type { StaticAssets } from '../env/config.ts';
 
+/** A grid layer's state: the show's lineup, layout and takeover. */
+export interface GridComposition {
+  kind: 'grid';
+  state: BroadcastState;
+}
+
+/** A clock layer's state: the zone it reads. */
+export interface ClockComposition {
+  kind: 'clock';
+  state: ClockLayerState;
+}
+
+/** A web layer's state: the page, and the show's mix it is heard through. */
+export interface WebComposition {
+  kind: 'web';
+  state: WebLayerState;
+}
+
+/** A layer's state, by the kind of layer this API composes (src/shows/layers.ts). */
+export type LayerComposition = GridComposition | ClockComposition | WebComposition;
+
+/** One of the show's layers this API composes: its ID, which is vignette's show ID for it, and its state. */
+export interface ComposedLayer {
+  id: string;
+  composition: LayerComposition;
+}
+
+/** A layer as it is composed: with where what its targets fetch is served. */
+export interface PresentedLayer extends ComposedLayer {
+  serve: Serve;
+}
+
 /**
- * What a broadcast is composed from: its state, the show's bundle as served (see `ShowBundle`), and where what targets
- * fetch for it is served. Not all it depends on: the composition's code does too, which is why its object composes
- * afresh on every sync rather than comparing these (src/shows/host.tsx).
+ * What a show is composed from: which show it is, each layer this API composes with its state and where it is served,
+ * and the show's bundle as served (see `ShowBundle`). Not all it depends on: the layers' code does too, which is why
+ * its object composes afresh on every sync rather than comparing these (src/shows/host.tsx).
  */
 export interface Presentation extends ShowBundle {
-  state: BroadcastState;
-  serve: Serve;
+  showId: string;
+  layers: PresentedLayer[];
 }
 
 /**
@@ -31,8 +63,9 @@ export interface Broadcast {
    */
   sync(): Promise<void>;
   /**
-   * Hand a WebSocket upgrade to the show, to follow it, or a frame page's to follow its source
-   * (`…/stream?source=`). The first follow since the object started syncs first; 404 for a show that is not composed.
+   * Hand a WebSocket upgrade to the show, to follow one of its layers (`…/layers/:layerId/follow`, or its grid at
+   * `…/follow`), or a frame page's to follow its source (`…/stream?source=`). The first follow since the object started
+   * syncs first; 404 for a show or layer that is not composed.
    */
   fetch(request: Request): Promise<Response>;
 }
@@ -46,13 +79,13 @@ export interface Broadcasts {
 export const SHOW_BUNDLE_PATH = '/show/';
 
 /**
- * Where what the broadcast's targets fetch is served, all by this API: the bundle's assets and frame page, and the
- * stream a frame page follows (narrowed to its own source), at the show's. The stream is a WebSocket (`wss:`, or `ws:`
- * for a local API on `http:`), which is how a frame page knows to follow it by one.
+ * Where what a layer's targets fetch is served, all by this API: the bundle's assets and frame page, and the stream a
+ * frame page follows (narrowed to its own source), at the layer's. The stream is a WebSocket (`wss:`, or `ws:` for a
+ * local API on `http:`), which is how a frame page knows to follow it by one.
  */
-export function broadcastServe(organisationId: string, showId: string, apiUrl: string): Serve {
+export function layerServe(organisationId: string, showId: string, layerId: string, apiUrl: string): Serve {
   const bundle = new URL(SHOW_BUNDLE_PATH, apiUrl);
-  const stream = new URL(`/organisations/${organisationId}/shows/${showId}/stream`, apiUrl);
+  const stream = new URL(`/organisations/${organisationId}/shows/${showId}/layers/${layerId}/stream`, apiUrl);
   stream.protocol = stream.protocol === 'https:' ? 'wss:' : 'ws:';
   return {
     assets: new URL('assets/', bundle).href,

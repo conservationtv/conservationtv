@@ -27,9 +27,10 @@ import {
 } from '@/components/common/page';
 import { PageLoading } from '@/components/common/page-loading';
 import { QuietBoundary } from '@/components/common/quiet-boundary';
-import { BroadcastStage } from '@/components/shows/broadcast-stage';
-import { ShowControls, ShowControlsSection, ShowDesk, ShowMix } from '@/components/shows/show-controls';
+import { ShowStage } from '@/components/shows/show-stage';
+import { ShowControls, ShowControlsSection, ShowDesk, ShowMix, WithGrid } from '@/components/shows/show-controls';
 import { DeleteShowDialog, RenameShowDialog } from '@/components/shows/show-dialogs';
+import { ShowLayers } from '@/components/shows/show-layers';
 import { ShowLayoutMap, ShowLayoutPicker } from '@/components/shows/show-layout';
 import { ShowLineup } from '@/components/shows/show-lineup';
 import { ShowLiveSources } from '@/components/shows/show-live-sources';
@@ -42,8 +43,8 @@ import { showListQueryOptions, type ListedShow } from '@/queries/shows';
 export const meta: Route.MetaFunction = () => [{ title: 'Show · conservation.tv studio' }];
 
 /**
- * One show: what is on screen, on its stage, with its controls beside it (its layout, its lineup and their sound, its
- * takeover); its name; and the outputs following it, each opening its own page, where how it goes out is. Everyone
+ * One show: what is on screen, on its stage, with its controls beside it (its layers; its sound; and, while it has a
+ * grid, the grid's layout, lineup and takeover); its name; and the outputs following it, each opening its own page, where how it goes out is. Everyone
  * reads and operates it; administrators rename and delete it.
  */
 const ShowRoute: FC<Route.ComponentProps> = ({ params }) => {
@@ -85,26 +86,31 @@ const ShowView: FC<ShowViewProps> = ({ showId }) => {
         </PageActions>
       </PageHeader>
       <ShowDesk>
-        <BroadcastStage key={show.id} showId={show.id} />
+        <ShowStage key={show.id} showId={show.id} />
         <ShowControls>
           <ShowControlsSection>
-            <ShowLayoutPicker showId={show.id} />
-            <ShowLayoutMap showId={show.id} />
-          </ShowControlsSection>
-          <ShowControlsSection>
+            <ShowLayers showId={show.id} />
             <ShowMix showId={show.id} />
-            <ShowLineup showId={show.id} />
           </ShowControlsSection>
-          <ShowControlsSection>
-            {/* What the controls can go without: the live list failing to load leaves the rest running. */}
-            <QuietBoundary>
-              <Suspense fallback={null}>
-                <ShowLiveSources showId={show.id} />
-                <StreamReadRefresh />
-              </Suspense>
-            </QuietBoundary>
-            <ShowTakeover showId={show.id} />
-          </ShowControlsSection>
+          <WithGrid showId={show.id}>
+            <ShowControlsSection>
+              <ShowLayoutPicker showId={show.id} />
+              <ShowLayoutMap showId={show.id} />
+            </ShowControlsSection>
+            <ShowControlsSection>
+              <ShowLineup showId={show.id} />
+            </ShowControlsSection>
+            <ShowControlsSection>
+              {/* What the controls can go without: the live list failing to load leaves the rest running. */}
+              <QuietBoundary>
+                <Suspense fallback={null}>
+                  <ShowLiveSources showId={show.id} />
+                  <StreamReadRefresh />
+                </Suspense>
+              </QuietBoundary>
+              <ShowTakeover showId={show.id} />
+            </ShowControlsSection>
+          </WithGrid>
         </ShowControls>
       </ShowDesk>
       <Section>

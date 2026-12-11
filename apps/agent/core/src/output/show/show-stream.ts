@@ -3,10 +3,12 @@ import type { DeviceIdentity } from '@conservationtv/studio-sdk';
 import { getLogger } from '@logtape/logtape';
 import { createAsyncQueue, type Snapshot, StreamMessageSchema, type StreamMessage } from '@strangecyan/vignette';
 
-// The show an output's OBS is driven by, as a vignette stream: the studio API's show object (apps/studio/api/src/shows)
-// sends one JSON stream message per WebSocket frame, the bootstrap (setup, then the latest update) first on every
-// connection, which is all a reconnect needs. Each upgrade is signed as the agent's device, as every call to the
-// studio API is; the API refuses it (404) until the show has been composed, and then this keeps dialling, with backoff.
+// A layer of the show an output's OBS is driven by, as a vignette stream: the studio API's show object
+// (apps/studio/api/src/shows) sends one JSON stream message per WebSocket frame, the bootstrap (setup, then the latest
+// update) first on every connection, which is all a reconnect needs. Each upgrade to the studio API is signed as the
+// agent's device, as every call to it is; the API refuses it (404) until the layer has been composed, and then this
+// keeps dialling, with backoff. A stream composed elsewhere is dialled the same way, unsigned: the device's signature
+// is for the studio API alone.
 
 const logger = getLogger(['agent', 'obs', 'show']);
 
@@ -29,13 +31,14 @@ const INITIAL_DELAY_MS = 500;
 const MAXIMUM_DELAY_MS = 10_000;
 
 /**
- * The show at `url` (its `https:` or `http:` address, as the configuration gives it), for a target to follow, with each
- * snapshot passed to `onSnapshot` as it goes by. Each iteration opens its own socket; stopping iteration closes it.
+ * The stream at `url` (its `https:` or `http:` address, or `wss:` or `ws:`), for a target to follow: signed as
+ * `identity`, for the studio API, or unsigned without it; with each snapshot passed to `onSnapshot`, if given, as it
+ * goes by. Each iteration opens its own socket; stopping iteration closes it.
  */
 export function showStream(
   url: string,
-  identity: DeviceIdentity,
-  onSnapshot: (snapshot: Snapshot) => void
+  identity?: DeviceIdentity,
+  onSnapshot?: (snapshot: Snapshot) => void
 ): AsyncIterable<StreamMessage> {
   return {
     [Symbol.asyncIterator]: () => {
@@ -58,8 +61,8 @@ export function showStream(
  */
 async function* follow(
   url: string,
-  identity: DeviceIdentity,
-  onSnapshot: (snapshot: Snapshot) => void,
+  identity: DeviceIdentity | undefined,
+  onSnapshot: ((snapshot: Snapshot) => void) | undefined,
   signal: AbortSignal
 ): AsyncGenerator<StreamMessage> {
   let attempt = 0;
@@ -69,7 +72,7 @@ async function* follow(
     try {
       for await (const message of connection(url, identity, signal)) {
         delivered = true;
-        if (message.kind === 'update') onSnapshot(message.snapshot);
+        if (message.kind === 'update') onSnapshot?.(message.snapshot);
         yield message;
       }
     } catch (error) {
@@ -82,22 +85,30 @@ async function* follow(
   }
 }
 
-/** The headers of a signed upgrade to `url`: the device's signature over a `GET` with an empty body. */
-async function signedHeaders(url: string, identity: DeviceIdentity): Promise<Record<string, string>> {
+/**
+ * The headers of an upgrade to `url`: the device's signature over a `GET` with an empty body, or none unsigned. Signed
+ * as the URL is given, which for the studio API is its `https:` (`http:`) address.
+ */
+async function upgradeHeaders(url: string, identity: DeviceIdentity | undefined): Promise<Record<string, string>> {
+  if (identity === undefined) return {};
   const signed = await identity.sign(new Request(url));
   return Object.fromEntries(signed.headers);
 }
 
-/** `url` as the WebSocket it is dialled as. */
+/** `url` as the WebSocket it is dialled as: `wss:` for `https:` or `wss:`, `ws:` otherwise. */
 function socketUrl(url: string): URL {
   const socket = new URL(url);
-  socket.protocol = socket.protocol === 'https:' ? 'wss:' : 'ws:';
+  socket.protocol = socket.protocol === 'https:' || socket.protocol === 'wss:' ? 'wss:' : 'ws:';
   return socket;
 }
 
 /** One socket's messages, ending when it closes or `signal` aborts. A frame that is not a stream message ends it. */
-async function* connection(url: string, identity: DeviceIdentity, signal: AbortSignal): AsyncGenerator<StreamMessage> {
-  const headers = await signedHeaders(url, identity);
+async function* connection(
+  url: string,
+  identity: DeviceIdentity | undefined,
+  signal: AbortSignal
+): AsyncGenerator<StreamMessage> {
+  const headers = await upgradeHeaders(url, identity);
   const queue = createAsyncQueue<StreamMessage>();
   const socket = new NodeWebSocket(socketUrl(url), { headers });
   const close = () => socket.close();

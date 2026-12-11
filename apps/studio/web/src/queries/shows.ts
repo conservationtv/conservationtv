@@ -1,6 +1,7 @@
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type {
   ControlUpdateParams,
+  LayerAddParams,
   ShowCreateParams,
   ShowGetOutput,
   ShowListOutput,
@@ -10,9 +11,10 @@ import type {
 
 import { api } from '@/lib/api';
 
-// An organisation's shows (apps/studio/api/src/routes/shows.ts, docs/shows.md): what is on screen, each composed by an
-// object of its own from what is in the database and followed by name, with the outputs following it. Any member
-// operates one: its layout, its lineup's order, its sound and its takeover. How a show goes out is each of those
+// An organisation's shows (apps/studio/api/src/routes/shows.ts, docs/shows.md): what is on screen, each its layers,
+// composed by an object of its own from what is in the database and followed by name, with the outputs following it.
+// Any member operates one: its layout, its lineup's order, its sound, its takeover, and which of its layers are shown
+// in what order. Administrators add and remove layers. How a show goes out is each of those
 // outputs' (src/queries/outputs.ts).
 
 /** A show as the organisation's list has it: how it is operated, and the outputs following it, without its lineup. */
@@ -26,6 +28,21 @@ export type OperatedShow = ShowGetOutput;
  * `slots` are on screen), or skipped while its camera is locked (`absence`), and how the show mixes its sound.
  */
 export type LineupStream = OperatedShow['lineup'][number];
+
+/**
+ * One of a show's layers, bottom first in the show's `layers`: what it is (`kind`), where it is (`position`), whether
+ * it is shown (`enabled`), and what its kind needs (`url`, `timeZone`).
+ */
+export type ShowLayer = OperatedShow['layers'][number];
+
+/** A layer to add to a show: its kind, and what that needs. */
+export type NewShowLayer = Omit<LayerAddParams, 'id' | 'showId'>;
+
+/** A layer turned on or off. */
+export interface ShowLayerSwitch {
+  layerId: string;
+  enabled: boolean;
+}
 
 /** What operating a show changes: its layout, its own mix, its takeover. Only the fields given change. */
 export type ShowControls = Omit<ControlUpdateParams, 'id' | 'showId'>;
@@ -55,7 +72,7 @@ export const showListQueryOptions = (organisationId: string) =>
 
 /**
  * One show with its lineup, as its controls read it. Read again whenever anyone operates it from here, whenever its
- * broadcast is composed again (src/components/shows/broadcast-stage.tsx), and every half minute besides, since a
+ * layers are composed again (src/components/shows/show-stage.tsx), and every half minute besides, since a
  * camera locked off screen changes the lineup without changing what is on screen.
  */
 export const showQueryOptions = (organisationId: string, showId: string) =>
@@ -288,6 +305,108 @@ export function useMixShowStream(organisationId: string, showId: string) {
       })),
     onSuccess: (_result, _mix, rollback) => answered(rollback),
     onError: (_error, _mix, rollback) => {
+      answered(rollback);
+      rollBack(client, organisationId, showId, rollback);
+    },
+    onSettled: () => readAgainWhenSettled(client, organisationId, showId)
+  });
+}
+
+/** The layers as the API keeps them after a change: in order, bottom first, each at its place. */
+function placed(layers: ShowLayer[]): ShowLayer[] {
+  return layers.map((layer, position) => ({ ...layer, position }));
+}
+
+/**
+ * Put the show's layers in order, by their IDs, bottom first: every one of them, each once. Any member; shown at once.
+ * Refused, and put back, when someone added or removed a layer meanwhile.
+ */
+export function useOrderShowLayers(organisationId: string, showId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationKey: showOperationMutationKey(organisationId, showId),
+    mutationFn: async (layerIds: string[]) => {
+      const result = await api.organisations.shows.layers.order.v1({ id: organisationId, showId, layerIds });
+      if (result instanceof Error) throw result;
+      return result;
+    },
+    onMutate: layerIds =>
+      changeOptimistically(client, organisationId, showId, show => ({
+        ...show,
+        layers: ordered(show.layers, layerIds)
+      })),
+    onSuccess: (_result, _layerIds, rollback) => answered(rollback),
+    onError: (_error, _layerIds, rollback) => {
+      answered(rollback);
+      rollBack(client, organisationId, showId, rollback);
+    },
+    onSettled: () => readAgainWhenSettled(client, organisationId, showId)
+  });
+}
+
+/** The layers in the order of `layerIds`, any it leaves out after them as they were. */
+function ordered(layers: ShowLayer[], layerIds: string[]): ShowLayer[] {
+  const byId = new Map(layers.map(layer => [layer.id, layer]));
+  const named = layerIds.flatMap(id => byId.get(id) ?? []);
+  const rest = layers.filter(layer => !layerIds.includes(layer.id));
+  return placed([...named, ...rest]);
+}
+
+/** Turn one of the show's layers on or off. Any member; shown at once. */
+export function useSwitchShowLayer(organisationId: string, showId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationKey: showOperationMutationKey(organisationId, showId),
+    mutationFn: async ({ layerId, enabled }: ShowLayerSwitch) => {
+      const result = await api.organisations.shows.layers.update.v1({ id: organisationId, showId, layerId, enabled });
+      if (result instanceof Error) throw result;
+      return result;
+    },
+    onMutate: ({ layerId, enabled }) =>
+      changeOptimistically(client, organisationId, showId, show => ({
+        ...show,
+        layers: show.layers.map(layer => (layer.id === layerId ? { ...layer, enabled } : layer))
+      })),
+    onSuccess: (_result, _switch, rollback) => answered(rollback),
+    onError: (_error, _switch, rollback) => {
+      answered(rollback);
+      rollBack(client, organisationId, showId, rollback);
+    },
+    onSettled: () => readAgainWhenSettled(client, organisationId, showId)
+  });
+}
+
+/** Add a layer at the top of the show. Administrators only; shown as the API answers, with the layer's new ID. */
+export function useAddShowLayer(organisationId: string, showId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationKey: showOperationMutationKey(organisationId, showId),
+    mutationFn: async (layer: NewShowLayer) => {
+      const result = await api.organisations.shows.layers.add.v1({ id: organisationId, showId, ...layer });
+      if (result instanceof Error) throw result;
+      return result;
+    },
+    onSettled: () => readAgainWhenSettled(client, organisationId, showId)
+  });
+}
+
+/** Take a layer out of the show. Administrators only; shown at once. */
+export function useRemoveShowLayer(organisationId: string, showId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationKey: showOperationMutationKey(organisationId, showId),
+    mutationFn: async (layerId: string) => {
+      const result = await api.organisations.shows.layers.remove.v1({ id: organisationId, showId, layerId });
+      if (result instanceof Error) throw result;
+      return result;
+    },
+    onMutate: layerId =>
+      changeOptimistically(client, organisationId, showId, show => ({
+        ...show,
+        layers: placed(show.layers.filter(layer => layer.id !== layerId))
+      })),
+    onSuccess: (_result, _layerId, rollback) => answered(rollback),
+    onError: (_error, _layerId, rollback) => {
       answered(rollback);
       rollBack(client, organisationId, showId, rollback);
     },

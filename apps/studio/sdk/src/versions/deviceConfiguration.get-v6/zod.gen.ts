@@ -117,6 +117,15 @@ export const DeviceConfigurationSchema = z.object({
             params: z.record(z.string(), z.unknown())
         }).optional()
     }).optional(),
+    show: z.object({
+        layers: z.array(z.object({
+            id: z.string(),
+            url: z.string(),
+            external: z.boolean()
+        })),
+        id: z.string(),
+        url: z.string()
+    }).optional(),
     relays: z.object({
         stats: z.array(StatsConnectSchema),
         watched: z.array(WatchedExposureSchema),
@@ -150,10 +159,6 @@ export const DeviceConfigurationSchema = z.object({
         grants: z.object({
             issuer: z.string()
         })
-    }).optional(),
-    show: z.object({
-        id: z.string(),
-        url: z.string()
     }).optional(),
     chat: z.object({
         standard: z.array(z.object({

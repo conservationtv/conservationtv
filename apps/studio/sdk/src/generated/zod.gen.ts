@@ -1241,6 +1241,20 @@ export const ShowSchema = z.object({
     outputs: z.array(z.object({
         name: z.string(),
         id: z.string()
+    })),
+    layers: z.array(z.object({
+        name: z.string(),
+        id: z.string(),
+        kind: z.enum([
+            'clock',
+            'grid',
+            'web',
+            'vignette'
+        ]),
+        url: z.string().nullable(),
+        enabled: z.boolean(),
+        position: z.number(),
+        timeZone: z.string().nullable()
     }))
 });
 
@@ -1255,6 +1269,23 @@ export const LineupSchema = z.object({
         muted: z.boolean(),
         syncOffsetMs: z.number(),
         audioStreamId: z.string().nullable()
+    }))
+});
+
+export const LayerSchema = z.object({
+    layers: z.array(z.object({
+        name: z.string(),
+        id: z.string(),
+        kind: z.enum([
+            'clock',
+            'grid',
+            'web',
+            'vignette'
+        ]),
+        url: z.string().nullable(),
+        enabled: z.boolean(),
+        position: z.number(),
+        timeZone: z.string().nullable()
     }))
 });
 
@@ -1480,6 +1511,15 @@ export const DeviceConfigurationSchema = z.object({
             params: z.record(z.string(), z.unknown())
         }).optional()
     }).optional(),
+    show: z.object({
+        layers: z.array(z.object({
+            id: z.string(),
+            url: z.string(),
+            external: z.boolean()
+        })),
+        id: z.string(),
+        url: z.string()
+    }).optional(),
     relays: z.object({
         stats: z.array(StatsConnectSchema),
         watched: z.array(WatchedExposureSchema),
@@ -1513,10 +1553,6 @@ export const DeviceConfigurationSchema = z.object({
         grants: z.object({
             issuer: z.string()
         })
-    }).optional(),
-    show: z.object({
-        id: z.string(),
-        url: z.string()
     }).optional(),
     chat: z.object({
         standard: z.array(z.object({
@@ -3684,6 +3720,20 @@ export const GetOrganisationsByIdShowsResponseSchema = z.object({
         outputs: z.array(z.object({
             name: z.string(),
             id: z.string()
+        })),
+        layers: z.array(z.object({
+            name: z.string(),
+            id: z.string(),
+            kind: z.enum([
+                'clock',
+                'grid',
+                'web',
+                'vignette'
+            ]),
+            url: z.string().nullable(),
+            enabled: z.boolean(),
+            position: z.number(),
+            timeZone: z.string().nullable()
         }))
     }))
 }).register(z.globalRegistry, {
@@ -3990,6 +4040,112 @@ export const PatchOrganisationsByIdShowsByShowIdStreamsByStreamIdResponseSchema 
     audioStreamId: z.string().nullable()
 }).register(z.globalRegistry, {
     description: 'The stream\'s settings in the show'
+});
+
+export const PostOrganisationsByIdShowsByShowIdLayersBodySchema = z.object({
+    kind: z.enum([
+        'grid',
+        'clock',
+        'web',
+        'vignette'
+    ]).register(z.globalRegistry, {
+        description: 'What the layer is: `grid`, the show\'s lineup, layout and takeover (at most one per show); `clock`, the time in a zone, in the top right corner; `web`, a page over the whole canvas, such as an overlay from Pogly or StreamElements; `vignette`, a vignette stream composed elsewhere, at its URL.'
+    }),
+    name: z.string().min(1).max(120).register(z.globalRegistry, {
+        description: 'What the layer is called in the studio.'
+    }).optional(),
+    url: z.url().max(2048).register(z.globalRegistry, {
+        description: 'A `web` layer\'s page, by `https:` (or `http:`); a `vignette` layer\'s stream, by `wss:` (or `ws:`). Followed by every member watching the show and every output sending it out, so it is no secret.'
+    }).optional(),
+    timeZone: z.string().register(z.globalRegistry, {
+        description: 'The IANA time zone a `clock` layer reads, such as `Europe/London`: `America/Chicago` unless given.'
+    }).optional()
+});
+
+export const PostOrganisationsByIdShowsByShowIdLayersPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    }),
+    showId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The show.'
+    })
+});
+
+/**
+ * The show's layers after
+ */
+export const PostOrganisationsByIdShowsByShowIdLayersResponseSchema = LayerSchema;
+
+export const PutOrganisationsByIdShowsByShowIdLayersOrderBodySchema = z.object({
+    layerIds: z.array(z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)).min(1).max(64).register(z.globalRegistry, {
+        description: 'Every one of the show\'s layers, bottom first.'
+    })
+});
+
+export const PutOrganisationsByIdShowsByShowIdLayersOrderPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    }),
+    showId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The show.'
+    })
+});
+
+/**
+ * The show's layers after
+ */
+export const PutOrganisationsByIdShowsByShowIdLayersOrderResponseSchema = LayerSchema;
+
+export const DeleteOrganisationsByIdShowsByShowIdLayersByLayerIdPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    }),
+    showId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The show.'
+    }),
+    layerId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The layer.'
+    })
+});
+
+/**
+ * The show's layers after
+ */
+export const DeleteOrganisationsByIdShowsByShowIdLayersByLayerIdResponseSchema = LayerSchema;
+
+export const PatchOrganisationsByIdShowsByShowIdLayersByLayerIdBodySchema = z.object({
+    enabled: z.boolean().register(z.globalRegistry, {
+        description: 'Whether the layer is shown.'
+    })
+});
+
+export const PatchOrganisationsByIdShowsByShowIdLayersByLayerIdPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    }),
+    showId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The show.'
+    }),
+    layerId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The layer.'
+    })
+});
+
+/**
+ * The show's layers after
+ */
+export const PatchOrganisationsByIdShowsByShowIdLayersByLayerIdResponseSchema = LayerSchema;
+
+export const GetOrganisationsByIdShowsByShowIdLayersByLayerIdFollowPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    }),
+    showId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The show.'
+    }),
+    layerId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The layer.'
+    })
 });
 
 export const GetOrganisationsByIdShowsByShowIdFollowPathSchema = z.object({

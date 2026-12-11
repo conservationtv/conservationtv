@@ -41,7 +41,7 @@
     "@moq/web-transport": "catalog:",
     "@number0/iroh": "catalog:",
     "@strangecyan/iroh-http-node": "catalog:",
-    "@strangecyan/vignette": "3.2.0",
+    "@strangecyan/vignette": "3.3.0",
     "@xstate/store": "catalog:",
     "hono": "4.13.8",
     "hono-openapi": "1.3.3",

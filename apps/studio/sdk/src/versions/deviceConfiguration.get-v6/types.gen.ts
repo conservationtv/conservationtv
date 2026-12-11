@@ -112,6 +112,15 @@ export type DeviceConfiguration = {
             };
         };
     };
+    show?: {
+        layers: Array<{
+            id: string;
+            url: string;
+            external: boolean;
+        }>;
+        id: string;
+        url: string;
+    };
     relays?: {
         stats: Array<StatsConnect>;
         watched: Array<WatchedExposure>;
@@ -138,10 +147,6 @@ export type DeviceConfiguration = {
         grants: {
             issuer: string;
         };
-    };
-    show?: {
-        id: string;
-        url: string;
     };
     chat?: {
         standard: Array<{
