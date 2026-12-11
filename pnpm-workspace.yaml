@@ -63,9 +63,6 @@ catalog:
 # Keep providers and workspace packages on the same Pulumi runtime.
 overrides:
   '@pulumi/pulumi': 'catalog:'
-  # TEMPORARY: the unreleased vignette with stacked streams (obsStack, <Stack>), from its worktree, until it is
-  # released; then back to a version.
-  '@strangecyan/vignette': 'file:/Volumes/Orchard SSD R1/T3/worktrees/vignette/changebyjames-layered-compositions/packages/vignette'
   # Better Auth accepts two kysely majors; one resolution keeps a single drizzle-orm instance across the workspace.
   kysely: 0.29.6
   # valibot's optional TypeScript peer would split hono-openapi by each package's TypeScript. Route metadata is keyed
@@ -98,6 +95,6 @@ minimumReleaseAgeExclude:
   - '@strangecyan/iroh-http-browser@0.4.0'
   - '@strangecyan/iroh-http-core@0.4.0'
   - '@strangecyan/iroh-http-node@0.4.0'
-  - '@strangecyan/vignette@3.2.0'
+  - '@strangecyan/vignette@3.3.0'
   - drizzle-kit@1.0.0-rc.6
   - drizzle-orm@1.0.0-rc.6
