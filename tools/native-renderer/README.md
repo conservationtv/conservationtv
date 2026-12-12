@@ -1276,6 +1276,25 @@ the duration and decode the last two seconds of its output. Compare
 both join times with Tear. Distinguish the fMP4 consumer from the
 programme recording and from clients that can replace a rendition.
 
+Keep a separate receiver probe. In the two-step `preview-join` model
+the real MoQ CLI first sees the offline programme. After startup it
+rejects the new AVC configuration and exits. Both replays reproduced
+the error. The live join passed with the last 30 decoded pixels green,
+and the planted header-only result failed on both replays.
+
+The installed CLI is 0.22.2-ctv.1. Studio uses `@moq/watch` instead
+of this exporter. The experiment does not establish that Studio loses
+the preview. Keep the programme and standby path unchanged. Run the
+early join separately as a known failing integration diagnostic.
+The normal live probe needs the same `MEDIAMTX`, `MOQ`, runtime and
+programme example as stage 35.
+
+```sh
+tear test preview.tear.ts --test preview-join --replay tpbt1_VFBCVAEBAAAAAAAAACoCAAACAAAAAAAAAQAAAAD3OBiE --twice
+tear test preview.tear.ts --test preview-join --plant-bug --replay tpbt1_VFBCVAEDAAAAAAAAACoCAAECAAAAAAAAAQAAAAC2mdMM --twice
+tear test preview.tear.ts --runs 1 --seed 42 --weight early=0 --jobs 1
+```
+
 ## 38. Holding the last picture of a clip
 
 Hypothesis. A non-looping video with B-frames can stop on the wrong
@@ -1372,3 +1391,16 @@ allow time for Chromium to paint ahead of composition, and skip missed
 ticks instead of queuing them. Compare per-layer counters over long
 recordings, CPU, static pages, sound, hidden navigation and overload.
 The compositor must never wait for Chromium.
+
+Use CEF's external BeginFrame only for a browser created under the
+programme clock. Leave standalone browsers on their own timers.
+Sweep requests made 0%, 20%, 36%, 50% and 75% of a frame after each
+programme deadline. The 20% first trial had only 58.7 paints/s and
+58.7 distinct changes/s at 1080p60. The animation still advanced
+60 steps/s. All eight layers missed almost exactly the same ticks.
+
+Hypothesis. A 60 Hz capture ceiling in addition to the 60 Hz external
+clock can discard on-time frames after a delayed tick. Keep requests at
+programme rate and vary just the CEF capture ceiling. Reject an apparent
+win if the pages themselves run faster, use more CPU for the same
+motion, render while hidden or stall when idle.
