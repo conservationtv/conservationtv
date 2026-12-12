@@ -4,6 +4,19 @@ Run from the repository root on macOS. Keep the simulator and show steady. Build
 CPU is process CPU time divided by elapsed time (100% = one core). RSS sums can count shared
 pages more than once. Do not interpret them as physical memory freed.
 
+## Current paired build
+
+Use the agent changes together with Vignette `a253bf2d` on
+`changebyjames/vignette-4-native-stack`. The programme still defaults
+to H.264. Use `AGENT_NATIVE_VIDEO_CODEC=hevc` only with compatible
+destinations. MediaMTX and FFmpeg remain in the path. This checkout's
+lab app is separate from the desktop distribution.
+
+* [Building the pair](#using-the-paired-builds)
+* [Browser scaling](#24-scaling-many-transparent-overlays) and [Windows results](#27-windows-portability)
+* [Live programme harness](#35-sustained-programme-output) and [known preview limitation](#37-preview-joins-at-the-standby-transition)
+* [Browser timing](#39-chromium-scheduling) and [final verification](#41-final-paired-verification)
+
 ## 1. Where to optimise
 
 Hypothesis: the input relay chain dominates the running show's CPU and warrants a native MoQ path.
@@ -1363,7 +1376,8 @@ wakeups, CPU, visible updates, simultaneous layers, navigation,
 sound-only playback and shutdown. Keep the native window event loop
 responsive. No browser work should run on a callback thread.
 
-Keep the callback change for resource use and responsiveness. The old
+Initially keep the callback change for resource use and responsiveness.
+Stage 41 reverses this decision after a paired overload test. The old
 poll and new scheduler ran in A/B/B/A order. At 1080p30 the empty
 renderer tree went from 7.35% to 4.69% of a core. With eight static
 pages recording it went from 16.34% to 14.65%. Interrupt wakeups in
@@ -1423,14 +1437,14 @@ against the callback pair's mean of 14.65%. Navigation and retained
 state were correct and audio continued on the hidden audio bus.
 Opening a page again after shutdown showed one black frame. The
 callback build showed the expected picture immediately in that case.
-Prioritise steady programme delivery and clean cuts. Keep the callback
-build without the exploratory clock settings or extra pipeline wiring.
+Prioritise steady programme delivery and clean cuts. Take only the
+callback build into the final overload comparison without the
+exploratory clock settings or extra pipeline wiring.
 
 Under overload the external clock produced 60 FPS recordings with
 both 16 small-change overlays and eight full-damage overlays at
 4K60 HEVC. The latter only painted 22.9 times/s with 22.8 visible
-changes/s. Single-digit shutdown tenths did not require waiting for
-every browser to finish a frame.
+changes/s. Both trials shut down in under 0.35 s.
 
 ## 41. Final paired verification
 
@@ -1440,3 +1454,76 @@ replacing outputs and finishing file playback. Check the combined
 build after removing the clock candidate. Keep performance sampling
 separate from compilation. Re-run the original failing traces and
 the model suites on the paired build.
+
+The overload control found a regression. At eight constantly changing
+4K borders the earlier four-millisecond loop painted 31.0 and 32.4
+times/s. The immediate callback loop painted only 9.7 and 9.3 in the
+same A/B/B/A trial. Hypothesis. When GPU imports already occupied a
+whole polling interval, servicing the next callback immediately makes
+contention worse. Try the old brief yield only after an expensive
+pump. Keep command wakeups and normal idle waits. Reject the change
+if it cannot restore overloaded motion.
+
+One yield after one expensive batch recovered only 24 paints/s.
+Check whether briefly keeping the normal polling interval across
+the gaps between GPU batches restores throughput while leaving the
+idle and ordinary moving scenes on callbacks.
+
+Discard the new scheduling path. Holding the four-millisecond yield
+for 100 ms after expensive work recovered only 24.5 paints/s with
+9.5 visible updates/s, against roughly 32 paints and 11–12 visible
+updates/s before callbacks. Immediate callbacks had produced just
+4–5 visible updates/s. All three approaches struggled with eight
+simultaneous full-page updates. The idle CPU and shutdown gains of
+stage 39 do not justify making that case worse. Commit a253bf2d
+reverts 90c23d90. The file-boundary fix in f74dd45e is retained.
+
+The last 20 s callback control with four cameras and eight moving
+pages recorded and previewed 1080p60 H.264 at 60 FPS, with 4,560
+matching camera checks, no late frames or audio gaps and 57.33
+visible updates/s. Its four-camera 4K60 HEVC check also recorded
+60 FPS with 54.02 visible updates/s. These numbers describe the
+discarded scheduler. See stage 35 for the same live path with the
+retained scheduler. The only difference between b033763a and the
+final paired runtime is in file decoding and presentation.
+
+The macOS release at a253bf2d was rebuilt and bundled after the
+revert. The copy in `target/native-lab/vignette-native.app` has
+executable SHA-256
+`58820e12092ca7c4c35324089eb62082559ffa3099086c701b838ccb1992697e`.
+All 31 Vignette native and process checks passed, along with Clippy,
+Rust formatting and the library build without default features.
+The x86_64 Windows MSVC release cross-build passed. Stage 27's
+Application Control restriction still prevents a Windows runtime
+comparison. The temporary remote lab was removed after collecting
+the logs. The agent, desktop check and both examples built locally.
+The agent debug linker warned about compact unwind table size. The
+agent output library test target contained zero tests. The Tear host
+checks exercise the real executables separately.
+
+The final Tear run passed 127/127 trials across 12 models, 964 steps
+in total, seed 42. Creation, updates, recovery, layer exit and single
+pipeline ownership had 20 trials each. Browser layers and clip holds
+had six each. Busy shutdown, readback and paced live sources had four
+each. Two programme trials and one live preview trial passed. The
+original four-layer setup and 10 FPS live input traces also passed
+on replay twice each. The preview count covers the settled join only.
+The early fMP4 exporter failure in stage 37 remains a separate known
+failure and is excluded from the passing total.
+
+Final checks on the retained binary after compilation and Tear had
+finished, with four camera players and eight animated pages each:
+
+| Sample | Recorded FPS | Visible changes/s per page, mean / minimum | Tree CPU | Summed RSS |
+| --- | ---: | ---: | ---: | ---: |
+| 10 s 1080p60 H.264 live programme | 60.00 | 59.86 / 59.22 | 114.31% | 1,091 MiB |
+| 5 s 4K60 HEVC local grid with tone | 60.00 | 44.31 / 42.75 | 109.71% | 1,116 MiB |
+
+The first includes the agent's relays and a 60 FPS loopback preview.
+The second isolates the renderer, so CPU columns are not comparable.
+Both had zero late frames, video drops, dropped audio, packet gaps
+and silent 50 ms windows. Camera colour checks passed on 2,164 and
+964 samples. Both used VideoToolbox via FFmpeg. The 4K counters
+advanced about 60 steps/s, with repeats paired with two-step jumps.
+The file's 60 FPS does not imply 60 distinct overlay updates/s.
+These quick checks complement the longer measurements in stage 35.
