@@ -199,3 +199,41 @@ export AGENT_VIGNETTE_NATIVE="$PWD/target/release/vignette-native.app/Contents/M
 The locally built app uses Homebrew FFmpeg. A distributable desktop build still needs
 Vignette's packaged runtime with its bundled libraries. The local experiment leaves the
 original unpacked distribution and the running desktop app in place.
+
+## 10. Residual shutdown and steady cost
+
+Hypotheses: the embedded web engine accounts for most of the remaining empty-show
+shutdown delay. Separately, avoidable CPU work in the native frame path may limit
+steady throughput. Compare empty control runs with web enabled and disabled, then
+sample the existing renderer's call stacks outside timed trials.
+
+Empty control runs after hello took 1.946 and 0.929 s with web enabled and 1.009 and
+1.006 s with --no-web. Reject the web-only explanation. The reporter retains a sender
+and can skip its completion check when the last watch closes. A five-second stack sample
+of the live renderer found memory copies in the upload, compositor and encoder paths.
+FFmpeg Video::clone also copies every decoded picture before a second copy into YUV
+planes. Use a repeatable 1080p30 test pattern and tone alongside the real programme.
+
+The layer-exit model sends eight stack changes, restores two layers, closes stdin
+and checks final-layer-disposed for both. Five baseline trials passed. Omitting the
+last layer failed. A replay initially diverged on the retired default layer, whose
+last observed state can vary. Restricting observations to the two final layers made
+the planted failure repeatable. The rebuilt reporter passed 100/100 runs (1,000 steps).
+From this directory, with the rebuilt binary in AGENT_VIGNETTE_NATIVE:
+
+```sh
+tear test layers.tear.ts --runs 100 --seed 42
+tear test layers.tear.ts --test layer-exit --plant-bug --replay tpbt1_VFBCVAEBAAAAAAAAACoKAAAEAAAAAAAABAAAAAAAAAQAAAAAAAAEAAAAAAAABAAAAAAAAAQAAAAAAAAEAAAAAAAABAAAAAAAAAEAAAAAAAABAAAAAKrY8UI
+```
+
+Keep direct layer watches. The reporter identifies subscriptions by channel and
+drains them on close. Shutdown was 0.958 and 0.930 s with web enabled and 0.004 and
+0.002 s without. No change to web support or the timeout safeguard.
+
+## 11. Decoded frame ownership
+
+Hypothesis: transferring decoded pictures to the queue and borrowing their planes for
+upload will reduce CPU without reducing source FPS or changing colours. First baseline
+with a 1920×1080 30 Hz H.264 testsrc2 and AAC tone, 720p30 output, 12 s after 6 s warmup:
+42.95% renderer CPU, 243.5 MiB median RSS and 30.00 encoded FPS. Compare alternating
+builds with matching inputs. Check colour separately with known bars.
