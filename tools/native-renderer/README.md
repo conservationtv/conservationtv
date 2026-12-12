@@ -442,3 +442,110 @@ pnpm --ignore-workspace run test:tear:pages
 tear test pages.tear.ts --test browser-layers --plant-bug --replay tpbt1_VFBCVAEDAAAAAAAAACoIAAEGAAAAAAABBgAAAAAAAAYAAAAAAAAGAAAAAAAEBgAAAAAAAAYAAAAAAAEGAAAAAAAAAgAAAABomSKM --twice
 tear test pages.tear.ts --test browser-layers --fixed --replay tpbt1_VFBCVAEDAAAAAAAAACoIAAEGAAAAAAABBgAAAAAAAAYAAAAAAAAGAAAAAAAEBgAAAAAAAAYAAAAAAAEGAAAAAAAAAgAAAABomSKM --twice
 ```
+
+## 15. Retaining hidden pages
+
+Hypothesis. Telling offscreen Chromium when a page is hidden will suppress
+hidden animations and texture imports while preserving the page instance.
+On reveal the original picture should be available immediately and the
+animation should resume. A hidden navigation must not flash the obsolete
+picture. Check static content, explicit shutdown, audio-only routing and
+the recorded sound before, during and after hiding. Compare CPU and RSS
+with cee44124, alternating the two builds after compilation.
+
+The first visibility implementation reduced eight-page CPU with one visible
+from 80.24/66.73 to 29.80/32.94% and stopped all seven hidden paint streams.
+That is 73.49 to 31.37% on average, with summed median RSS 798.3 to 800.7 MiB.
+All retained pages resumed. The visible tone peak changed from 3284 to 0 to
+3283. Audio-only routing kept it above 3280. The retained page returned in
+the first frame without a reload. Explicit shutdown reopened it two frames
+later. A silent page with a URL change flashed the previous URL for one frame
+in both the static and animated trials. Baseline did not. A sounding page
+still delivered 30 paints/s while hidden. Reject this first implementation.
+
+Hypothesis. Warming a replacement document before suspending it can avoid
+stale pictures. Gate paint imports independently so Chromium's exceptions for
+audio do not copy hidden textures. Recheck first frames and audio after the
+4K measurements.
+
+Keep Vignette f72a002a. Gate software and accelerated callbacks, resume a
+hidden document for a new picture once loading finishes, and invalidate
+on reveal. The silent static and animated URL switches and the sounding
+static switch had no stale or missing frame at the cut. The sounding page
+stopped presenting while hidden, its audio peaked at 3284/0/3283, and the
+audio-only route stayed audible (3283/3283/3281). Closing instead of retaining
+the page took two frames on reveal. One first launch missed the three-second
+gate and was discarded. Wait up to ten seconds for the first paint and
+output report now. The browser Tear model passed 10/10 more trials (80
+steps, seed 42). Expect Chromium visibility events on retained hidden pages.
+An audio-only route still counts as shown, as required by the kernel.
+
+```sh
+python3 -B tools/native-renderer/pages.py --count 8 --visible 1
+python3 -B tools/native-renderer/pages.py --lifecycle --seconds 3
+python3 -B tools/native-renderer/pages.py --lifecycle --seconds 3 --navigate --static --silent
+python3 -B tools/native-renderer/pages.py --lifecycle --seconds 3 --audio-only
+python3 -B tools/native-renderer/pages.py --lifecycle --seconds 3 --shutdown
+```
+
+## 16. Browser capacity at 4K60
+
+Hypothesis. Offscreen paint and import costs will limit visible motion before
+the encoder misses its target. Use a 3840×2160 canvas, 60 Hz, full-size
+transparent viewports in separate layers and a 35 Mb/s H.264 recording.
+Start with no page, increase the count geometrically, then repeat around
+the first sustained slowdown. Track encoder FPS, late frames, per-page
+paint rates, actual marker changes per second from encoded timestamps, CPU
+and summed median RSS. Separate static and animated overlays, and compare
+with and without decoded video. Treat <57 encoded FPS or >1% late or lost
+frames as a missed 60 Hz target. Look for visible animation degradation
+separately even when the encoder keeps up.
+
+First finding. Even with zero overlays, the compositor ran at 59.98 FPS and
+the VideoToolbox encoder at 46.85 FPS. Twelve video frames and four audio
+blocks were dropped over 7.23 seconds. Renderer peak RSS was 1,997.2 MiB.
+An MP4 can contain a smooth 60 FPS prefix while the encoder is falling
+behind. Removing the recording output stops consuming that backlog. Do not
+use the recorded prefix to infer sustainable throughput.
+
+Hypothesis. The hardware encoder's throughput under the current concurrent
+show and simulator load limits 4K60. Run a black-frame FFmpeg control with
+matching NV12, H.264 profile, no B frames, GOP, bitrate and realtime options
+without Vignette or browser layers. Compare speed priority and bitrate before
+changing the encoder. Also isolate browser painting with the same 4K60 canvas
+without a live sink and measure an end-to-end lower-resolution control.
+
+With 300 NV12 black frames in standalone FFmpeg, the four wall times were
+6.560 s at 35 Mb/s, 6.533 with -prio_speed 1, 6.542 at 6 Mb/s and 6.529
+at 35 Mb/s again. All four reported 46 FPS with the other software running.
+Reject bitrate and speed priority as sufficient fixes. These are throughput
+measurements under the concurrent load, not a hardware specification.
+
+```sh
+ffmpeg -nostdin -hide_banner -benchmark -nostats -f lavfi -i 'color=black:size=3840x2160:rate=60,format=nv12' \
+  -frames:v 300 -an -c:v h264_videotoolbox -profile:v high -bf 0 -realtime 1 -g 120 -b:v 35M -f null -
+```
+
+Without encoding and readback, one, two, four and six animated full-size
+pages painted about 60 times/s each, with tree CPU of 47.52%, 57.38%,
+77.04% and 102.03%. Eight pages timed out on shutdown twice, with a
+helper process change during the recorded test. Discard these as capacity
+samples. Hypothesis. Large batches of expensive paint callbacks can starve
+the main thread's control and shutdown work. Sample a slow exit before
+choosing a remedy.
+
+The eight-page diagnostic on cee44124 reported about 23–32 paints per
+second per page while the compositor still drew 60 frames/s. Every layer
+reported disposed. In a macOS sample taken four seconds into shutdown,
+413 of 421 main thread samples were inside accelerated paint and 331 inside
+the synchronous GPU copy wait. The main thread was still inside CEF's
+message loop and had not handled the queued close commands. This run had
+no encoder or output. Review command delivery and per-paint costs separately.
+
+## 17. Encoder pressure
+
+Hypothesis. Limit outstanding video to three frames, including work in the
+encoder, and skip CPU readback when it has no room. This should protect the
+shared channel for audio, keep the original video timestamps and reduce
+queue memory from GiB to tens of MiB even if throughput does not improve.
+Verify at 4K60 with a browser-generated tone, and at sustainable frame rates.
