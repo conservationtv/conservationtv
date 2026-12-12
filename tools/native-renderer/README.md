@@ -684,6 +684,18 @@ buffer the audio lead-in. Compare repeated cold starts with Web Audio at
 4K60 and measure gaps at PTS zero separately from subsequent continuity.
 Trace a short run to tell which kind of packet wakes the receiver.
 
+Keep Vignette e9060624. A trace at 1080p60 showed that the packet waking
+the sink was the first keyframe (PTS zero). At 4K60 it was sometimes an
+AAC packet at −1024 samples followed by more audio ahead of the picture.
+Preserving one packet covers the first case. Start after the keyframe
+as before in the second case. The traced 4K recording had a 363 ms gap
+at zero. In subsequent ABBA trials with two pages and a tone, the two
+original 4K60 recordings both had 180 ms initial gaps and the two
+1080p60 originals had 137 ms gaps. All four candidates had 21.33 ms
+maximum spacing, with no skipped audio after warmup. The fix is
+deliberately limited to a single packet and cannot guarantee gapless
+startup with early audio.
+
 ## 22. Isolating the 4K60 encoder
 
 Hypothesis. The default realtime H.264 session might run slower than
@@ -696,6 +708,32 @@ compression session directly as a second control. Keep the existing show
 and simulators running. Require actual encoded 3840×2160 frames and a
 continuous 60 Hz timeline in the final check.
 
+Reject the settings hypothesis. The 300-frame 4K FFmpeg tests all
+took 6.520–6.545 seconds (46 FPS), including the two controls and
+`-realtime 0`, `-realtime 0 -bf 2`, `-constant_bit_rate 1`,
+`-max_ref_frames 1 -prio_speed 1 -power_efficient 0 -spatial_aq 0`
+and `-coder cavlc`. Use each option group after the flags in stage 16.
+
+The direct harness requires hardware and reuses four immutable NV12
+buffers from the session pool. Count the completed samples through flush.
+Of 300 frames, none were missing. On this M4 with the 1080p29.97 show
+active, H.264 ran at 46.83 FPS, 46.92 offline, 47.22 with reordering
+offline, 46.75 with speed priority, 46.66 on repeat and 44.26–44.39
+with low-delay rate control. In 1080p the control ran at 172.96 FPS.
+HEVC at 4K reached 77.61 and 77.40 FPS. Discard low-delay with speed
+priority and the one-frame delay request. Each returned OSStatus -12900.
+The local AppleAVE2Driver lists AVCEncoderMaxPixelRate = 248832000 and
+HEVCEncoderMaxPixelRate = 497664000. Neither is a hard observed ceiling.
+
+```sh
+clang -fobjc-arc -O2 -Wall -Wextra -Werror tools/native-renderer/vtbench.m \
+  -framework VideoToolbox -framework Foundation -framework CoreMedia -framework CoreVideo -o target/native-lab/vtbench
+target/native-lab/vtbench
+target/native-lab/vtbench --offline --reorder
+target/native-lab/vtbench --low-delay
+target/native-lab/vtbench --hevc
+```
+
 ## 23. 4K60 codec controls
 
 Hypothesis. The native HEVC control has enough headroom to sustain 60 FPS
@@ -704,3 +742,65 @@ Use the existing explicit encoder setting only for local recordings.
 Check codec, keyframe, clock, delivered motion and tone. Also measure the
 existing CPU H.264 alternative separately. The agent normally sends H.264
 to the rest of the video stack. Do not change the published format.
+
+Keep the explicit encoder benchmark. The video is the same local
+H.264 4K60 testsrc2 file with a 35 Mb/s output request, recorded beside
+a tone. FFprobe checked dimensions, first keyframe and codec. Decode
+and check all identity markers after timing. All six runs below had
+zero audio drops, zero late frames and zero gaps after audio warmup.
+
+| Encoder | Pages | Video | Tree CPU % | File FPS | Video drops | Mean marker changes/s |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| HEVC VideoToolbox | 8 | No | 88.58 | 60 | 0 | 53.9 |
+| libx264 | 8 | No | 276.67 | 60 | 0 | 58.0 |
+| HEVC VideoToolbox | 4 | Yes | 126.63 | 60 | 0 | 58.9 |
+| libx264 | 4 | Yes | 386.66 | 59.88 | 1 | 52.6 |
+| HEVC VideoToolbox | 8 | Yes | 161.81 | 60 | 0 | 48.5 |
+| libx264 | 8 | Yes | 446.39 | 59.88 | 1 | 41.8 |
+
+Eight to nine seconds per timed window. These are separate trials on
+a busy host. The Homebrew FFmpeg build has libx264. The macOS distribution
+uses a different FFmpeg build without it. Keep published H.264 as the
+default. Test explicit HEVC over the actual programme path before relying
+on it for delivery.
+
+```sh
+clip=target/native-lab/media/55555555-5555-4555-8555-555555555555.mp4
+ffmpeg -v error -n -f lavfi -i testsrc2=size=3840x2160:rate=60 -t 28 -c:v h264_videotoolbox \
+  -realtime 1 -allow_sw 0 -b:v 30M -g 60 -colorspace bt709 -pix_fmt yuv420p "$clip"
+python3 -B tools/native-renderer/pages.py --count 8 --format 2160p60 --tone --seconds 9 --video "$clip" --encoder hevc_videotoolbox
+```
+
+## 24. Scaling many transparent overlays
+
+Hypothesis. With small updates, the 4K60 limit will move beyond eight
+full-size layers, while large dirty regions will still encounter the old
+copy limit. Use the same local page per layer with a different URL at one
+site. Every viewport covers the canvas, even though the marker's footprint
+shrinks as the stack grows. Measure 60 Hz animation and actual file timing
+independently using hardware HEVC so that the H.264 limit cannot mask
+browser scaling. Cross-check without a sink, with a video and at lower
+resolutions. Repeat on either side of a slowdown, including full damage.
+Keep the tone off in scaling runs unless noted. Use a mean of less than
+95% of target for the page paint threshold and inspect per-page minima.
+For delivery, also inspect the longest PTS gap, late frames and lost
+frames. An animation can miss changes even with perfect timestamps.
+
+## 25. H.264 decode
+
+Hypothesis. The H.264 camera currently goes through the normal FFmpeg
+decoder. VideoToolbox decoding could reduce CPU and decoded image memory,
+but transferring every frame back to the CPU may eat the gains. Compare
+the same 600 frames on the 4K60 clip in software, in VideoToolbox with
+NV12 transfer and without a transfer. Keep output encoding out of this
+measurement. A viable production change must retain software decoding,
+RTSP, RTMP, files, non-AVC inputs, colour and sound-only mode.
+
+## 26. Choosing the native programme codec
+
+Hypothesis. A single explicit choice can select Apple HEVC for the
+native programme and the same MediaMTX offline track, with H.264 as the
+default. Verify actual RTMP ingest, loopback RTSP playback, previews,
+recording and publisher loss/replacement with both codecs in isolation
+before enabling it. Check what a switch back to OBS does to the offline
+track. Do not change input selection or send to any external destination.
