@@ -15,8 +15,14 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
-/** The version lives in the root package.json; the CLI's carries the same, as npm publishes it. */
+/**
+ * The version lives in the root package.json; the CLI's carries the same, as npm publishes it, and so does the agent's
+ * crate, which reports it (`ctv-agent --version`, and to the studio) from every image and build, and the desktop app's
+ * crate, whose version Tauri gives the app (apps/agent/desktop/src-tauri: tauri.conf.json leaves it out).
+ */
 const VERSIONED = ['package.json', 'apps/cli/package.json'];
+const AGENT_CRATE = { name: 'ctv-agent', manifest: 'apps/agent/rust/agent/Cargo.toml' };
+const DESKTOP_CRATE = { name: 'ctv-agent-desktop', manifest: 'apps/agent/desktop/src-tauri/Cargo.toml' };
 const RELEASE = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
 type Bump = 'major' | 'minor' | 'patch';
@@ -57,6 +63,21 @@ function bumped(version: string, bump: Bump): string {
 
 function versionOf(file: string): string {
   return JSON.parse(readFileSync(join(root, file), 'utf8')).version;
+}
+
+/**
+ * Set a workspace crate's version: its manifest's `version` line, and its entry in Cargo.lock, which `--locked` builds
+ * otherwise refuse as out of date.
+ */
+function setCrateVersion(crate: { name: string; manifest: string }, version: string): void {
+  const rewrite = (file: string, pattern: RegExp) => {
+    const path = join(root, file);
+    const text = readFileSync(path, 'utf8');
+    if (!pattern.test(text)) throw new Error(`${file} has no version to set for ${crate.name}`);
+    writeFileSync(path, text.replace(pattern, `$1"${version}"`));
+  };
+  rewrite(crate.manifest, /^(version = )"[^"]*"/m);
+  rewrite('Cargo.lock', new RegExp(`^(name = "${crate.name}"\nversion = )"[^"]*"`, 'm'));
 }
 
 /** Rewrite only the version line, so each file keeps its formatting. */
@@ -145,6 +166,8 @@ function prepare(requested: string | undefined): void {
     console.log(`${api.name}: ${result}`);
   }
   for (const file of VERSIONED) setVersion(file, version);
+  setCrateVersion(AGENT_CRATE, version);
+  setCrateVersion(DESKTOP_CRATE, version);
   console.log(`
 Prepared ${tag}${last ? ` (last release ${last}; the contracts suggest a ${suggested} release)` : ''}.
 Commit the snapshots and versions as "Release ${tag}" in a pull request. Once it merges, publish the release from the

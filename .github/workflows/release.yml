@@ -105,9 +105,12 @@ jobs:
           fi
           npm publish --access public
 
-  # The agent image, one per variant: which binaries it carries in its cache (apps/agent/docker/Dockerfile). Each
-  # variant's platforms are built on a runner of their own architecture, with nothing emulated, and pushed by digest
-  # alone, each with its SBOM and provenance; agent-image then puts each variant's platforms under its tags and signs it.
+  # The agent image, one per variant: the Rust agent (ctv-agent, docs/rust-agent.md) and which binaries it carries in
+  # its cache (apps/agent/docker/Dockerfile). Each variant's platforms are built on a runner of their own architecture,
+  # so the Dockerfile neither cross-compiles nor emulates, and pushed by digest alone, each with its SBOM and provenance;
+  # agent-image then puts each variant's platforms under its tags and signs it. The layer cache keeps the compiled agent
+  # while the workspace's sources are unchanged, but not Cargo's own cache mounts, so a release that changed them
+  # compiles the agent from scratch.
   agent-image-platform:
     needs: verify
     strategy:
