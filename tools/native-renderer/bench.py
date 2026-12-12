@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 
-def sample(root):
+def sample(root, services=None):
     if os.name == 'nt':
         # psutil reads the Windows process table without starting PowerShell for each tick.
         import psutil
@@ -47,6 +47,8 @@ def sample(root):
         # disappearing (even into this state) still invalidates the measurement.
         if name == '<defunct>' and not seconds and not int(rss):
             continue
+        if services is not None and name in ('VTEncoderXPCService', 'VTDecoderXPCService'):
+            services[int(pid)] = (name, seconds)
         rows[int(pid)] = int(parent), seconds, int(rss), name
     tree = {root}
     while True:
@@ -57,15 +59,34 @@ def sample(root):
     return {pid: rows[pid] for pid in tree}
 
 
-def measure(root, seconds, tick=None):
-    initial = sample(root)
+def measure(root, seconds, tick=None, activity=None):
+    services = {} if activity is not None else None
+    initial = sample(root, services)
     start = time.monotonic()
+    previous = start
     memory = collections.defaultdict(list)
     for i in range(seconds):
         if tick:
             tick(i)
         time.sleep(max(0, start + i + 1 - time.monotonic()))
-        current = sample(root)
+        next_services = {} if services is not None else None
+        current = sample(root, next_services)
+        if services is not None and (services or next_services):
+            now = time.monotonic()
+            # macOS hosts hardware codec sessions outside their clients' process trees.
+            # Count only services with a positive CPU-time delta. Do not attribute them
+            # to our renderer or assume an idle service represents an active encoder.
+            active = collections.Counter()
+            used = 0
+            for pid, (name, cpu) in next_services.items():
+                before = services.get(pid, (name, 0))
+                if name == before[0] and cpu > before[1]:
+                    active[name] += 1
+                    used += cpu - before[1]
+            activity.append(dict(encoding=active['VTEncoderXPCService'], decoding=active['VTDecoderXPCService'],
+                                 cpu=round(100 * used / (now - previous), 2)))
+            previous = now
+        services = next_services
         if initial.keys() != current.keys():
             added = [(pid, current[pid][3]) for pid in current.keys() - initial.keys()]
             gone = [(pid, initial[pid][3]) for pid in initial.keys() - current.keys()]

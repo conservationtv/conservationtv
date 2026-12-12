@@ -353,7 +353,8 @@ def drive(args, directory):
         tree = sample(proc.pid)
         reports.clear()
         started_measurement = time.monotonic()
-        usage = measure(proc.pid, args.seconds)
+        activity = []
+        usage = measure(proc.pid, args.seconds, activity=activity)
         measured = reports.copy()
         elapsed = time.monotonic() - started_measurement
         if args.verbose:
@@ -409,7 +410,7 @@ def drive(args, directory):
         frames, times, codec = read_frames(directory)
         if args.encoder and args.encoder not in ('h264', 'hevc') and args.encoder != result['encoder']:
             raise RuntimeError(f"Unexpected encoder {result['encoder']}")
-        if codec != ('hevc' if (args.encoder or '').startswith('hevc') else 'h264'):
+        if codec != ('hevc' if (args.encoder or '').startswith('hevc') or args.encoder == 'libx265' else 'h264'):
             raise RuntimeError(f'Unexpected recorded video codec {codec}')
         result['codec'] = codec
         result['recordedSeconds'] = round(times[-1] - times[0], 3)
@@ -440,6 +441,12 @@ def drive(args, directory):
             result['audio'] = audio_continuity(directory)
     for key in ('fps', 'encodedFps', 'drawMs', 'readbackMs', 'encodeMs'):
         result[key] = round(statistics.mean(r[key] for r in measured), 3)
+    for key in ('drawMaxMs', 'readbackMaxMs', 'encodeMaxMs'):
+        result[key] = max(r[key] for r in measured)
+    result['intervals'] = [{k: r[k] for k in ('seconds', 'fps', 'encodedFps', 'lateFrames', 'droppedFrames',
+                                               'drawMaxMs', 'readbackMaxMs', 'encodeMaxMs')} for r in measured]
+    if activity:
+        result['systemVideoServices'] = activity
     for key in ('lateFrames', 'droppedFrames', 'audioDropped'):
         result[key] = sum(r[key] for r in measured)
     result['intervalSeconds'] = round(sum(r['seconds'] for r in measured), 2)
@@ -457,7 +464,7 @@ if __name__ == '__main__':
     parser.add_argument('--format', default='720p30',
                         choices=['720p30', '720p60', '1080p30', '1080p60', '2160p30', '2160p60'])
     parser.add_argument('--video-kbps', type=int, help='default 35000 at 4K, 6000 otherwise')
-    parser.add_argument('--encoder', choices=['h264', 'hevc', 'h264_videotoolbox', 'hevc_videotoolbox', 'libx264',
+    parser.add_argument('--encoder', choices=['h264', 'hevc', 'h264_videotoolbox', 'hevc_videotoolbox', 'libx264', 'libx265',
                                               'h264_amf', 'hevc_amf', 'h264_nvenc', 'h264_qsv', 'h264_mf'],
                         help='override the encoder for a local recording')
     parser.add_argument('--render-only', action='store_true', help='composite without readback, encoding or recording')

@@ -7,6 +7,7 @@
     "test:tear:pages": "tear test pages.tear.ts --runs 10",
     "test:tear:paint": "tear test paint.tear.ts --runs 6 --jobs 1",
     "test:tear:live": "tear test live.tear.ts --runs 6 --jobs 1",
+    "test:tear:readback": "tear test readback.tear.ts --runs 8 --jobs 1",
     "test:tear:program": "tear test program.tear.ts --runs 4 --jobs 1"
   },
   "devDependencies": {

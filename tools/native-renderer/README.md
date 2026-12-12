@@ -1119,3 +1119,85 @@ CPU and free the compositor earlier without delaying audio, increasing
 backlog or making shutdown fragile. Check aligned and padded strides,
 planar output, changing formats, slow encodes, colour and active shutdown.
 Run the same workloads on a frozen build before and after the change.
+
+Tear checks recorded output across two changes of format and EOF
+while encoding. Use three fresh directories to avoid reusing a file
+name. A deliberate 16-pixel width error was caught at step four on
+padded → small → padded → finish and reproduced on replay. With no
+fault, the frozen decoder build passed 2/2 runs and the candidate
+passed 8/8 (32 steps, 24 files). Inspect the MP4, require an initial
+keyframe, increasing PTS, the correct dimensions, all frames decodable
+and the expected red and blue sides through the middle of each clip.
+
+```sh
+cd tools/native-renderer
+export PATH="$PWD/node_modules/.bin:$PATH"
+tear test readback.tear.ts --runs 1 --seed 42 --plant-bug --jobs 1
+tear test readback.tear.ts --test readback --plant-bug --replay tpbt1_VFBCVAEBAAAAAAAAACoEAAACAAAAAAAAAgAAAAAAAAIAAAAAAAABAAAAAKsHCbQ --twice
+tear test readback.tear.ts --fixed --runs 8 --seed 42 --jobs 1
+```
+
+Keep Vignette b033763a. Each picture owns a GPU buffer until its
+encoder call ends. The compositor can reuse the buffer only when
+that reference is gone. Stop at three and skip conversion when busy.
+On drop, release or cancel the mapping. Give a stalled GPU submission
+500 ms on the encoder thread. Preserve a keyframe request on a missed
+readback. `readbackMs` now measures residual GPU wait plus the copy
+into libavcodec. It used to include the wait on the compositor and
+only the first copy. `encodeMs` no longer includes a second copy.
+Times on different threads can overlap.
+
+With 4K60 input and output and eight animated overlays, the HEVC
+controls recorded 55.75 and 60 FPS on 134 and 126% tree CPU. The new
+path recorded 60 and 59.38 FPS on 118 and 115%. With hardware H.264
+on the same input, the four recordings all reached 44.39–44.53 FPS.
+Mean readback went from 7.50 to 1.19 ms and renderer CPU from 62%
+to 57%. Full tree CPU was similar. All four had complete audio and
+estimated 188–213 ms of pipeline time outside the recording. Throughput
+was still limited by hardware encoding. With four cameras at 1080p60
+output, H.264 recorded 59.67 / 60 before and 60 / 60 after. Median
+renderer RSS rose about 11 MiB in that case.
+
+The Homebrew build's libx264 recorded 58.86 FPS at 4K with eight
+overlays and about 396% CPU. This encoder accepts NV12. Also force
+libx265 for a planar encoder with padded 1920-pixel input rows.
+It produced 30 FPS with no drops and passed 121 decoded colour checks.
+At 4K, translucent overlap passed 421 hidden and 25 revealed frames.
+The 31 Rust tests and Clippy passed. Keep both NV12 and planar paths.
+
+## 34. Separating host load from renderer costs
+
+Hypothesis. Changes in concurrent hardware video activity can move
+throughput on the same binary, even when no Rust build runs. The four
+camera control recorded 37.89 FPS and 60 FPS in one mirrored sequence.
+The other two runs reached 60 and 56.85. All four clocks stayed near
+live, with no audio drops, but the worst recording had an 883 ms gap.
+Record the range of active system video services, aggregate CPU, per-stage
+maximum times and per-second frame rates alongside each run. The
+services are external to the measured process tree and can include
+other applications. Keep their usage separate, log no other process
+identifiers and leave other sessions running. Repeat before drawing
+conclusions about GPU and encoder headroom.
+
+Keep the extra telemetry. The repeat observed two active encoder
+service processes and one active decoder service process throughout
+all eight trials. These are process counts from nonzero CPU deltas,
+not a count of streams. Each of the eight recordings reached 60 FPS
+without dropped frames or sound. The four-camera tree used 115 / 122%
+before and 100 / 101% after. Renderer RSS averaged 378 vs 401 MiB.
+With one 4K input the two builds were close at 122 / 105 vs 109 / 118%.
+One candidate four-camera readback reached 28 ms without losing a
+frame. The instrumentation did not capture the earlier stall. Leave
+the cause open. A single burst or a single clean run is not conclusive.
+
+## 35. Sustained programme output
+
+Hypothesis. Passing a short direct recording does not establish 4K60
+capacity with the agent, its own MediaMTX, live input probes, the
+preview publisher and multiple simultaneous outputs. Feed either one
+4K60 H.264 input or four independent 1080p30 H.264 inputs over loopback
+RTMP, with a single audio track between them. Put eight moving local
+pages above the video. Compare HEVC and H.264 under the same load.
+Measure the agent's actual output and a separate local preview, decode
+the recording, and look for missed camera frames, repeated page updates,
+missing sound and accumulated delay. Keep timings separate from builds.
