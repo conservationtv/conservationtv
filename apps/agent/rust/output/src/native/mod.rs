@@ -20,7 +20,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use ctv_agent_core::binaries::manifests::vignette_native_path;
-use ctv_agent_core::config::AgentConfig;
+use ctv_agent_core::config::{AgentConfig, NativeVideoCodec};
 use parking_lot::Mutex;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -78,6 +78,7 @@ struct State {
 struct Inner {
     /// The runtime's executable, or why there is none.
     binary: Result<PathBuf, String>,
+    codec: NativeVideoCodec,
     directory: PathBuf,
     program: Arc<ProgramMediamtx>,
     state: Mutex<State>,
@@ -100,6 +101,7 @@ impl NativeRenderer {
         Self {
             inner: Arc::new(Inner {
                 binary,
+                codec: config.native_video_codec,
                 directory,
                 program,
                 state: Mutex::new(State::default()),
@@ -246,7 +248,7 @@ impl Inner {
                     });
                 }
                 ProgramConfig {
-                    encoding: Some(encoding_of(&plan.encoding)),
+                    encoding: Some(encoding_of(&plan.encoding, self.codec)),
                     outputs,
                 }
             }
@@ -441,10 +443,13 @@ impl ProgramRenderer for NativeRenderer {
     }
 }
 
-/// The plan's encoding as the runtime takes it: H.264 at the plan's size, rate, bitrate and keyframe interval, with
-/// the platform's hardware encoder; AAC at 48 kHz stereo, at the runtime's default bitrate.
-fn encoding_of(encoding: &Encoding) -> NativeEncoding {
+/// Preserve the runtime's platform selection. An absent encoder uses its existing H.264 defaults.
+fn encoding_of(encoding: &Encoding, codec: NativeVideoCodec) -> NativeEncoding {
     NativeEncoding {
+        encoder: match codec {
+            NativeVideoCodec::H264 => None,
+            NativeVideoCodec::Hevc => Some("hevc".to_owned()),
+        },
         width: Some(encoding.width),
         height: Some(encoding.height),
         frame_rate: Some(f64::from(encoding.fps)),

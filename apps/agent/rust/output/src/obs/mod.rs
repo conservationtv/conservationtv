@@ -33,6 +33,7 @@ use conservationtv_studio_sdk::versions::organisations_outputs_control_report_v1
 use ctv_agent_core::Ctx;
 use ctv_agent_core::binaries::BinaryStore;
 use ctv_agent_core::binaries::manifests::{binary_store, mediamtx, moq_manifest, moq_path};
+use ctv_agent_core::config::NativeVideoCodec;
 use ctv_agent_core::converge::{Cancel, Runtime};
 use ctv_agent_core::process::ProcessState;
 use parking_lot::Mutex;
@@ -243,8 +244,20 @@ impl Runtime for ObsRuntime {
                 mediamtx(&core.binaries, cancel.clone()),
             )
             .await?;
+        let codec = if native {
+            core.ctx.config.native_video_codec
+        } else {
+            NativeVideoCodec::H264
+        };
+        if codec == NativeVideoCodec::Hevc
+            && (!spec.forwards.is_empty() || !spec.previews.is_empty())
+        {
+            tracing::warn!(
+                "Native HEVC is enabled. Each forward and preview must support HEVC. Use AGENT_NATIVE_VIDEO_CODEC=h264 for AVC-only destinations."
+            );
+        }
         core.program
-            .ensure(&mediamtx, moq.clone(), cancel.clone())
+            .ensure(&mediamtx, moq.clone(), codec, cancel.clone())
             .await?;
         Core::forward(core, spec.forwards.clone()).await?;
         core.program.set_previews(spec.previews.clone()).await?;

@@ -40,6 +40,28 @@ pub struct PeerAllow {
     pub direct: bool,
 }
 
+/// The native programme and its MediaMTX standby track must use the same video codec.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum NativeVideoCodec {
+    #[default]
+    H264,
+    Hevc,
+}
+
+impl NativeVideoCodec {
+    /// Shared by the desktop and CLI hosts. Leave encoder selection to the runtime.
+    pub fn from_env() -> anyhow::Result<Self> {
+        let Some(value) = std::env::var_os("AGENT_NATIVE_VIDEO_CODEC") else {
+            return Ok(Self::default());
+        };
+        match value.to_str() {
+            Some("" | "h264") => Ok(Self::H264),
+            Some("hevc") => Ok(Self::Hevc),
+            _ => anyhow::bail!("AGENT_NATIVE_VIDEO_CODEC must be h264 or hevc"),
+        }
+    }
+}
+
 /// What the agent is started with.
 #[derive(Clone)]
 pub struct AgentConfig {
@@ -61,6 +83,8 @@ pub struct AgentConfig {
     pub moq: Option<PathBuf>,
     /// vignette's native runtime, `vignette-native` (inside its app bundle on macOS), for an output drawn by it.
     pub vignette_native: Option<PathBuf>,
+    /// Only affects programmes drawn by the native renderer. OBS continues to publish H.264.
+    pub native_video_codec: NativeVideoCodec,
     /// The OBS the programme goes out through, when the agent is an output's.
     pub obs: ObsConnection,
 }

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ctv_agent::{Host, KeyApply, RunningAgent, key_applies};
-use ctv_agent_core::config::{AgentConfig, ObsConnection};
+use ctv_agent_core::config::{AgentConfig, NativeVideoCodec, ObsConnection};
 use parking_lot::Mutex;
 use serde::Serialize;
 use tokio::task::JoinHandle;
@@ -205,6 +205,7 @@ impl Runner {
             mediamtx_ports: None,
             moq: None,
             vignette_native: vignette_native(),
+            native_video_codec: NativeVideoCodec::from_env()?,
             obs: ObsConnection {
                 url: format!("ws://127.0.0.1:{OBS_PORT}"),
                 password: Some(self.store.obs_password(&settings.id)?),

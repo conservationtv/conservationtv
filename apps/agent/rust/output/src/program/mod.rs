@@ -7,7 +7,7 @@
 //!                    long as the path's demand launcher holds it (crate::inputs). Read on demand: its `runOnDemand`
 //!                    tells the agent it is wanted. No offline segment: while a relay is down there is nothing to play.
 //!   show/program     what the renderer publishes (OBS's custom server `rtmp://…/show`, key `program`), forwarded to
-//!                    each channel's ingest. Always available, with the programme's own tracks (H.264 and AAC-LC 48 kHz
+//!                    each channel's ingest. Always available, with the programme's own tracks (H.264 or HEVC and AAC-LC 48 kHz
 //!                    stereo), so while the renderer is gone the forwards carry the offline segment.
 //!   previews/<id>    a preview published by MoQ: the path pulls `show/program`, and runs the moq CLI reading it over
 //!                    RTSP and publishing it as the preview's broadcast, holding the relays the agent sends on the
@@ -32,6 +32,7 @@ use std::time::Duration;
 use conservationtv_schema::reports::{SubjectKind, subject};
 use ctv_agent_core::binaries::Installed;
 use ctv_agent_core::binaries::manifests::{MoqCliSockets, moq_publish_command};
+use ctv_agent_core::config::NativeVideoCodec;
 use ctv_agent_core::converge::Cancel;
 use ctv_agent_core::process::{AttachedProcess, ProcessDefinition, ProcessStatus, Run};
 use ctv_agent_core::relays::RelayReach;
@@ -162,6 +163,7 @@ pub struct ProgramStatus {
 /// What the config is made from.
 struct Serving {
     ports: ProgramPorts,
+    codec: NativeVideoCodec,
     forwards: Vec<ProgramForward>,
     previews: Vec<ProgramPreview>,
     /// The moq CLI the MoQ previews are published by; none until it is installed.
@@ -211,6 +213,7 @@ impl ProgramMediamtx {
             redactor: Redactor::new(),
             serving: Mutex::new(Serving {
                 ports: defaults,
+                codec: NativeVideoCodec::default(),
                 forwards: Vec::new(),
                 previews: Vec::new(),
                 moq: None,
@@ -296,11 +299,13 @@ impl ProgramMediamtx {
         &self,
         mediamtx: &Installed,
         moq: PathBuf,
+        codec: NativeVideoCodec,
         cancel: Cancel,
     ) -> anyhow::Result<()> {
         let recall = {
             let mut serving = self.shared.serving.lock();
             serving.moq = Some(moq);
+            serving.codec = codec;
             !std::mem::replace(&mut serving.recalled, true)
         };
         if recall {
@@ -643,9 +648,13 @@ fn config_of(serving: &Serving, sockets: &MoqSockets) -> anyhow::Result<Mediamtx
     program
         .other
         .insert("alwaysAvailable".to_owned(), Value::Bool(true));
+    let video = match serving.codec {
+        NativeVideoCodec::H264 => "H264",
+        NativeVideoCodec::Hevc => "H265",
+    };
     program.other.insert(
         "alwaysAvailableTracks".to_owned(),
-        json!([{ "codec": "H264" }, { "codec": "MPEG4Audio", "sampleRate": 48_000, "channelCount": 2 }]),
+        json!([{ "codec": video }, { "codec": "MPEG4Audio", "sampleRate": 48_000, "channelCount": 2 }]),
     );
     config.paths.insert(PROGRAM_PATH.to_owned(), program);
 

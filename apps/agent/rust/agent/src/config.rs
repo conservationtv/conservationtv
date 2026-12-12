@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context as _, bail};
-use ctv_agent_core::config::{AgentConfig, ObsConnection, Peer};
+use ctv_agent_core::config::{AgentConfig, NativeVideoCodec, ObsConnection, Peer};
 
 /// The agent's configuration, and how the process around it behaves.
 pub struct Environment {
@@ -118,6 +118,7 @@ pub fn from_env() -> anyhow::Result<Environment> {
         mediamtx_ports,
         moq,
         vignette_native,
+        native_video_codec: NativeVideoCodec::from_env()?,
         obs,
     };
     Ok(Environment {
