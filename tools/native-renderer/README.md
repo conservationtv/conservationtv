@@ -549,3 +549,67 @@ encoder, and skip CPU readback when it has no room. This should protect the
 shared channel for audio, keep the original video timestamps and reduce
 queue memory from GiB to tens of MiB even if throughput does not improve.
 Verify at 4K60 with a browser-generated tone, and at sustainable frame rates.
+
+Keep Vignette 229dd11a. In alternating ten-second runs of one animated
+4K60 page with Web Audio, encoder throughput was lower than the earlier
+control (29.55–31.77 FPS). Another VideoToolbox encoder process was active.
+Compare only inside the group. Per-run renderer RSS is the median.
+
+| Build | Renderer MiB | Encoded FPS | Video drops | Audio drops | AAC gaps over 32 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original | 1991.5 | 29.55 | 291 | 221 | 52 |
+| Bounded | 333.2 | 30.64 | 272 | 0 | 1 |
+| Bounded | 323.5 | 31.77 | 289 | 0 | 0 |
+| Original | 2005.1 | 30.45 | 280 | 217 | 56 |
+
+The original recordings were 4.59 and 4.09 seconds shorter than the time
+between the first open report and requesting stop. Both bounded recordings
+covered that interval. This is a backlog indicator, not end-to-end latency.
+One candidate still had a 683 ms audio timestamp gap. Add gap position to the
+harness. Five follow-up runs found no gaps over 32 ms after warmup, no
+silent 50 ms windows and zero audio drops. Four had a gap from PTS zero
+(296–505 ms). The muxer currently discards audio before the first keyframe.
+Investigate startup separately. With four layers, 720p30, 1080p60 and 4K30
+ran at 29.97, 59.93 and 29.99 encoded FPS with zero late or dropped frames.
+4K60 ran at 28.29, with 23 late frames and 264 video drops. Preserve original
+timestamps when skipping work. The queue change does not make the encoder
+keep up with 60 Hz.
+
+```sh
+python3 -B tools/native-renderer/pages.py --format 2160p60 --count 1 --tone --seconds 10
+python3 -B tools/native-renderer/pages.py --format 2160p60 --count 4 --tone --seconds 9
+python3 -B tools/native-renderer/pages.py --format 2160p60 --count 6 --render-only --seconds 6
+```
+
+## 18. Busy browser control
+
+Hypothesis. If the CEF paint callback can see a page's retirement and
+queued control work immediately, it can stop admitting expensive imports
+long enough for the pump to return. Invalidate any skipped live page
+after processing the commands so a static repaint cannot be lost. Recheck
+a busy stack at shutdown and during a hide/reveal cut. Keep the actual
+texture-copy experiment separate.
+
+Keep Vignette 1db4b599. Six, seven, eight and ten fully animated 4K60
+viewports shut down in 0.96–0.98 seconds without a sink. With eight,
+hiding seven reduced those to zero paints and the remaining page ran at
+59.96 Hz. With all eight and recording plus tone, shutdown took 1.13 seconds
+and the eight encoded identity checks passed. The pages reported 35–37
+paints/s each, but only 9–11 marker changes/s made it to the recording.
+Even the no-sink runs varied with concurrent GPU load, with six pages at
+about 42 paints/s this time. Control responsiveness and page motion need
+separate checks.
+
+The harness rejects Rust builds and process turnover. On macOS, ignore a
+transient zero-time, zero-RSS `<defunct>` entry when no live PID changed.
+Report added and lost processes on failure. Only the first stats interval
+may predate the timer. Allow rounding of subsequent interval lengths.
+
+## 19. Partial browser paints
+
+Hypothesis. An animated patch on an otherwise transparent page can reuse
+the last complete texture. Check what damage and frame sequence CEF reports
+before trying a smaller copy. Test against the full import on the same
+machine, including eight visible 4K60 pages. Verify the cleared region,
+translucent overlap, changing content, initial frames, navigation, resize,
+and recovery after skipped paints. A full-screen animation must still work.

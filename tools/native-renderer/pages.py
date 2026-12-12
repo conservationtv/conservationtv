@@ -297,11 +297,14 @@ def drive(args, directory):
         time.sleep(2)
         tree = sample(proc.pid)
         reports.clear()
+        started_measurement = time.monotonic()
         usage = measure(proc.pid, args.seconds)
         measured = reports.copy()
+        elapsed = time.monotonic() - started_measurement
         if args.verbose:
             print(dict(measuredUsage=usage, reportCount=len(measured)), flush=True)
-        if sum(r['seconds'] for r in measured) > args.seconds + 1.2:
+        # The first report may include time before sampling. Allow for centisecond rounding.
+        if sum(r['seconds'] for r in measured[1:]) > elapsed + .005 * len(measured):
             raise RuntimeError('Overlapping stats intervals, check for duplicate pipelines')
         if len(measured) < args.seconds - 1 or errors:
             raise RuntimeError(f'Missing stats or runtime errors {errors}')

@@ -24,6 +24,10 @@ def sample(root):
         seconds = 0
         for part in cpu.split(':'):
             seconds = seconds * 60 + float(part)
+        # macOS can briefly report a reaped helper as an empty zombie. A live PID
+        # disappearing (even into this state) still invalidates the measurement.
+        if name == '<defunct>' and not seconds and not int(rss):
+            continue
         rows[int(pid)] = int(parent), seconds, int(rss), name
     tree = {root}
     while True:
@@ -44,7 +48,9 @@ def measure(root, seconds, tick=None):
         time.sleep(max(0, start + i + 1 - time.monotonic()))
         current = sample(root)
         if initial.keys() != current.keys():
-            raise RuntimeError('Process tree changed, discard this run')
+            added = [(pid, current[pid][3]) for pid in current.keys() - initial.keys()]
+            gone = [(pid, initial[pid][3]) for pid in initial.keys() - current.keys()]
+            raise RuntimeError(f'Process tree changed, discard this run (started {added}, exited {gone})')
         totals = collections.Counter()
         for _, _, rss, name in current.values():
             totals[name] += rss
