@@ -1527,3 +1527,32 @@ and silent 50 ms windows. Camera colour checks passed on 2,164 and
 advanced about 60 steps/s, with repeats paired with two-step jumps.
 The file's 60 FPS does not imply 60 distinct overlay updates/s.
 These quick checks complement the longer measurements in stage 35.
+
+## 42. Vignette 4.0.0 release candidate
+
+**Hypothesis.** The packaged renderer can run inside another macOS app bundle and deliver the same
+programme as the development build. A successful `--version` alone does not exercise Chromium, the
+codec libraries, the agent plugin or the preview.
+
+**Check.** Use the Apple silicon archive from [the release build](https://github.com/changesbyjames/vignette/actions/runs/49006041030)
+at `47bc1881`. Verify its SHA-256 and code signature, then place the complete renderer bundle in
+`Conservation Agent.app/Contents/Helpers` in the lab. Build the agent harness against the same Vignette
+commit. Finish Rust builds before sampling. Use four local H.264 inputs and eight animated pages with
+the real MediaMTX path, recording and a live MoQ viewer. Test the two codecs separately for 20 seconds
+each after warmup.
+
+| Programme | Recording and preview FPS | Page changes/s, mean / minimum | Tree CPU | Summed RSS |
+| --- | ---: | ---: | ---: | ---: |
+| 1080p60 H.264 | 60.00 | 59.62 / 57.42 | 110.86% | 1,083 MiB |
+| 2160p60 HEVC | 60.00 | 50.29 / 42.00 | 122.79% | 1,228 MiB |
+
+Both runs used VideoToolbox through FFmpeg. Each passed 4,564 camera colour checks, recorded no
+late or dropped video, audio packet gaps or silent 50 ms windows, and shut down in 0.401 seconds.
+A separate H.264 run deliberately stopped the only publisher with audio for three seconds. Packets
+kept their cadence while the mixer produced silence, and audible sound returned after reconnect.
+Tear passed four browser-layer runs, three paint-and-exit runs and the original four-layer
+resize replay in the nested bundle.
+
+**Conclusion.** Keep the packaged runtime and the nested-bundle fix. These short checks establish
+that both programme paths work on this Mac. The 4K overlays still repeat frames, and the HEVC
+measurement says nothing about the H.264 encoder's 4K throughput.
