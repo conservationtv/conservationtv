@@ -48,11 +48,10 @@ ctv-agent = { path = "apps/agent/rust/agent" }
 ctv-agent-contract = { path = "apps/agent/contract" }
 ctv-agent-moq = { path = "apps/agent/rust/moq" }
 iroh-http = { path = "apps/agent/rust/vendor/iroh-http" }
-# vignette's Rust OBS runtime (changesbyjames/vignette#48) and the native runtime's driver (#49, stacking in #52), at
-# #52's head, until they are released.
-vignette-native-process = { git = "https://github.com/changesbyjames/vignette", rev = "1987e1c58bc35ebd5c4219b5b15f07703eb17131" }
-vignette-obs = { git = "https://github.com/changesbyjames/vignette", rev = "1987e1c58bc35ebd5c4219b5b15f07703eb17131" }
-vignette-target = { git = "https://github.com/changesbyjames/vignette", rev = "1987e1c58bc35ebd5c4219b5b15f07703eb17131" }
+# Keep the OBS runtime, shared target and native driver on the same release as the standalone renderer.
+vignette-native-process = { git = "https://github.com/changesbyjames/vignette", tag = "v4.0.0" }
+vignette-obs = { git = "https://github.com/changesbyjames/vignette", tag = "v4.0.0" }
+vignette-target = { git = "https://github.com/changesbyjames/vignette", tag = "v4.0.0" }
 # conservationtv/moq at the generation every other part of the platform runs (packages/moq-generation): the agent's
 # own MoQ reads (ctv-agent-moq). moq-tokio's TLS runs on rustls' process default, which the bin installs as ring.
 moq-net = { git = "https://github.com/conservationtv/moq", tag = "v0.22.2-ctv.1", features = ["async"] }

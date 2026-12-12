@@ -8091,8 +8091,8 @@ dependencies = [
 
 [[package]]
 name = "vignette-native-process"
-version = "0.1.0"
-source = "git+https://github.com/changesbyjames/vignette?rev=1987e1c58bc35ebd5c4219b5b15f07703eb17131#1987e1c58bc35ebd5c4219b5b15f07703eb17131"
+version = "4.0.0"
+source = "git+https://github.com/changesbyjames/vignette?tag=v4.0.0#b5e3e89758808dfbafb11d7bbf7dcd342a5d7baa"
 dependencies = [
  "futures-util",
  "indexmap 2.14.2",
@@ -8107,8 +8107,8 @@ dependencies = [
 
 [[package]]
 name = "vignette-obs"
-version = "0.1.0"
-source = "git+https://github.com/changesbyjames/vignette?rev=1987e1c58bc35ebd5c4219b5b15f07703eb17131#1987e1c58bc35ebd5c4219b5b15f07703eb17131"
+version = "4.0.0"
+source = "git+https://github.com/changesbyjames/vignette?tag=v4.0.0#b5e3e89758808dfbafb11d7bbf7dcd342a5d7baa"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -8131,8 +8131,8 @@ dependencies = [
 
 [[package]]
 name = "vignette-target"
-version = "0.1.0"
-source = "git+https://github.com/changesbyjames/vignette?rev=1987e1c58bc35ebd5c4219b5b15f07703eb17131#1987e1c58bc35ebd5c4219b5b15f07703eb17131"
+version = "4.0.0"
+source = "git+https://github.com/changesbyjames/vignette?tag=v4.0.0#b5e3e89758808dfbafb11d7bbf7dcd342a5d7baa"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
@@ -8141,6 +8141,7 @@ dependencies = [
  "jsonschema",
  "regress 0.10.5",
  "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
