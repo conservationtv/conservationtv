@@ -1299,6 +1299,14 @@ tear test clip.tear.ts --test clip --replay tpbt1_VFBCVAEBAAAAAAAAACoBAAMEAAAAAC
 tear test clip.tear.ts --test clip --plant-bug --replay tpbt1_VFBCVAEBAAAAAAAAACoBAAAEAAAAABI5EsI --twice
 ```
 
+Hypothesis. Draining both file decoders and carrying the end time
+of the last sample into the next pass should restore the tail at
+every boundary. The last blue frame of a 12 FPS clip should last
+two or three 30 FPS programme frames, each cycle should stay on the
+source clock, and an explicit restart after the hold should produce
+red followed by blue again. Check the sound in the recording, including
+the join between loops, with a 48 kHz tone. Leave live reconnects separate.
+
 ## 39. Chromium scheduling
 
 Hypothesis. Unconditionally sleeping four milliseconds between pumps
@@ -1308,3 +1316,32 @@ fallback timer. Wake the same wait for host commands. Measure idle
 wakeups, CPU, visible updates, simultaneous layers, navigation,
 sound-only playback and shutdown. Keep the native window event loop
 responsive. No browser work should run on a callback thread.
+
+Keep the callback change for resource use and responsiveness. The old
+poll and new scheduler ran in A/B/B/A order. At 1080p30 the empty
+renderer tree went from 7.35% to 4.69% of a core. With eight static
+pages recording it went from 16.34% to 14.65%. Interrupt wakeups in
+the renderer process fell from 241 to 149/s idle, 240 to 149/s static,
+565 to 437/s with four cameras and eight moving overlays at 1080p60.
+The latter runs took 0.34–0.39 s to exit against 1.02 s. Hidden URL
+replacement, retained state, shutdown when hidden and audio-only
+playback all produced the expected first picture and sound.
+
+Reject a general motion improvement. In the short four-camera 4K60
+HEVC runs the pages averaged 51.5 then 58.6 distinct changes/s. One
+baseline had 13 late frames. At 1080p60 H.264 the short samples
+averaged 59.5 then 58.5. The 45 s live programme held 60 FPS with
+no late or missing pictures or audio gaps. Page motion averaged 56.19,
+with the worst at 45.68 and a longest hold of 50 ms. Helper turnover
+invalidates CPU and RSS for that run. At 1080p30 the 15 s programme
+recorded 29.96 distinct changes/s on average and no drops.
+
+## 40. Aligning browser frames to programme time
+
+Hypothesis. Supplying one external BeginFrame to each visible browser
+from the same clock used to compose the programme can avoid sampling
+unfinished updates. Use the pipeline's start instant and frame rate,
+allow time for Chromium to paint ahead of composition, and skip missed
+ticks instead of queuing them. Compare per-layer counters over long
+recordings, CPU, static pages, sound, hidden navigation and overload.
+The compositor must never wait for Chromium.
