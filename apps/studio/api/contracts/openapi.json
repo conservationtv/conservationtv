@@ -5076,6 +5076,13 @@
               "show"
             ]
           },
+          "renderer": {
+            "type": "string",
+            "enum": [
+              "obs",
+              "native"
+            ]
+          },
           "inputGatewayId": {
             "anyOf": [
               {
@@ -5224,6 +5231,7 @@
           "createdAt",
           "showId",
           "control",
+          "renderer",
           "inputGatewayId",
           "width",
           "height",
@@ -5739,6 +5747,13 @@
           "output": {
             "type": "object",
             "properties": {
+              "renderer": {
+                "type": "string",
+                "enum": [
+                  "obs",
+                  "native"
+                ]
+              },
               "previews": {
                 "type": "array",
                 "items": {
@@ -5881,6 +5896,7 @@
               }
             },
             "required": [
+              "renderer",
               "previews",
               "output",
               "encoding",
@@ -21227,7 +21243,7 @@
         "operationId": "organisations.outputs.list",
         "x-operation-version": 2,
         "summary": "List an organisation's outputs",
-        "description": "Each with its input gateway, device (null for none), forwards, control channels, previews and recorders, as `organisations.outputs.get` reads one. Empty for organisations you are not a member of.",
+        "description": "Each with its renderer, input gateway, device (null for none), forwards, control channels, previews and recorders, as `organisations.outputs.get` reads one. Empty for organisations you are not a member of.",
         "responses": {
           "200": {
             "description": "The outputs, oldest first, each with its forwards, previews and recorders, oldest first",
@@ -21265,6 +21281,13 @@
                             "enum": [
                               "external",
                               "show"
+                            ]
+                          },
+                          "renderer": {
+                            "type": "string",
+                            "enum": [
+                              "obs",
+                              "native"
                             ]
                           },
                           "inputGatewayId": {
@@ -21415,6 +21438,7 @@
                           "createdAt",
                           "showId",
                           "control",
+                          "renderer",
                           "inputGatewayId",
                           "width",
                           "height",
@@ -21500,7 +21524,7 @@
         "operationId": "organisations.outputs.create",
         "x-operation-version": 2,
         "summary": "Create an output",
-        "description": "Administrators only. Under `show` control (the default) it follows the show given, if any; under `external`, none. The programme's encoding defaults to 1920×1080 at 30 fps, 6000 kbps, with 2-second keyframes. It reads every stream from its `inputGatewayId` when that names one (built in, or the organisation's own: `invalid_reference` otherwise), and each from whichever suits it when null, the default. It goes out once it has a device.",
+        "description": "Administrators only. Under `show` control (the default) it follows the show given, if any; under `external`, none. OBS draws its programme unless `renderer` is `native`, vignette's experimental native runtime, which only an output under `show` control can use. The programme's encoding defaults to 1920×1080 at 30 fps, 6000 kbps, with 2-second keyframes. It reads every stream from its `inputGatewayId` when that names one (built in, or the organisation's own: `invalid_reference` otherwise), and each from whichever suits it when null, the default. It goes out once it has a device.",
         "responses": {
           "201": {
             "description": "The new output",
@@ -21530,6 +21554,13 @@
                         {
                           "type": "null"
                         }
+                      ]
+                    },
+                    "renderer": {
+                      "type": "string",
+                      "enum": [
+                        "obs",
+                        "native"
                       ]
                     },
                     "inputGatewayId": {
@@ -21566,6 +21597,7 @@
                     "name",
                     "control",
                     "showId",
+                    "renderer",
                     "inputGatewayId",
                     "width",
                     "height",
@@ -21686,6 +21718,14 @@
                     ],
                     "description": "The show the output follows: one of the organisation's, or null for none. Only under `show` control."
                   },
+                  "renderer": {
+                    "type": "string",
+                    "enum": [
+                      "obs",
+                      "native"
+                    ],
+                    "description": "What draws the programme: `obs`, OBS driven by its scenes, or `native`, vignette's experimental native runtime, which draws the show without OBS. Only under `show` control: an externally controlled output is always `obs`."
+                  },
                   "inputGatewayId": {
                     "anyOf": [
                       {
@@ -21762,7 +21802,7 @@
         "operationId": "organisations.outputs.get",
         "x-operation-version": 2,
         "summary": "Read an output",
-        "description": "With its input gateway (`inputGatewayId`, null for none), its device (null for none), forwards, previews and recorders, and its `controlChannels`: the channels whose chat controls it besides those it goes out to (`organisations.outputs.controlChannels.create`).",
+        "description": "With its renderer (`renderer`), input gateway (`inputGatewayId`, null for none), its device (null for none), forwards, previews and recorders, and its `controlChannels`: the channels whose chat controls it besides those it goes out to (`organisations.outputs.controlChannels.create`).",
         "responses": {
           "200": {
             "description": "The output",
@@ -21858,7 +21898,7 @@
         "operationId": "organisations.outputs.update",
         "x-operation-version": 2,
         "summary": "Update an output",
-        "description": "Administrators only: rename it, change its programme's encoding, the show it follows, who drives it, or the one gateway it reads every stream from (`inputGatewayId`: built in, or the organisation's own, else `invalid_reference`; null to let each stream's read choose). Changes only the fields given; `external` control leaves the show it followed, and a show under `external` control is a conflict.",
+        "description": "Administrators only: rename it, change its programme's encoding, the show it follows, who drives it, what draws it (`renderer`), or the one gateway it reads every stream from (`inputGatewayId`: built in, or the organisation's own, else `invalid_reference`; null to let each stream's read choose). Changes only the fields given; `external` control leaves the show it followed and goes back to the `obs` renderer, and a show or the `native` renderer under `external` control is a conflict.",
         "responses": {
           "200": {
             "description": "The updated output, without its device, forwards, previews and recorders",
@@ -21888,6 +21928,13 @@
                         {
                           "type": "null"
                         }
+                      ]
+                    },
+                    "renderer": {
+                      "type": "string",
+                      "enum": [
+                        "obs",
+                        "native"
                       ]
                     },
                     "inputGatewayId": {
@@ -21924,6 +21971,7 @@
                     "name",
                     "control",
                     "showId",
+                    "renderer",
                     "inputGatewayId",
                     "width",
                     "height",
@@ -22074,6 +22122,14 @@
                       }
                     ],
                     "description": "The show the output follows: one of the organisation's, or null for none. Only under `show` control."
+                  },
+                  "renderer": {
+                    "type": "string",
+                    "enum": [
+                      "obs",
+                      "native"
+                    ],
+                    "description": "What draws the programme: `obs`, OBS driven by its scenes, or `native`, vignette's experimental native runtime, which draws the show without OBS. Only under `show` control: an externally controlled output is always `obs`."
                   },
                   "inputGatewayId": {
                     "anyOf": [
@@ -28775,7 +28831,7 @@
         "operationId": "deviceConfiguration.get",
         "x-operation-version": 6,
         "summary": "Read the signing device's configuration",
-        "description": "What the plan has the signing device do (`organisations.plan.get`), in the plan's words: a section for each part it has, and none for those it hasn't. Nothing here names what a device runs to do it: that is the device's own. `gateway`, for the agent that runs a gateway: the gateway, its organisation, how it checks readers' tokens (`auth`) and its certificate (`tls`), and its `duties`, one for each delivery that is its business. A duty says what it `does` (`hold`: serve the delivery at the gateway it runs; `send`: publish it to the gateway it is at, `gatewayId`, which someone else runs) and its `source` (a `camera` it pulls, a `publisher` that pushes to its gateway, or another `delivery` it already has), with what admits the stream (`admission`): the `revision` to ask for a credential again under when it changes, and the digest of the stream's key, if it has one, which admits its publisher; and for a `send`, the `sizes` its delivery carries beside its source's picture, each by its shorter side, largest first: made by the camera where its driver can, otherwise by the agent, and none when empty. To send, it asks `organisations.streams.exposures.connect` (version 3, `action: publish`) with every protocol it can send. What a gateway serves to do its duties is one rule, `agent.serve` (`plan.rules.list`). `cameraIds`: the cameras its duties come from, to probe, each in `cameras`. `previewIds`: the previews of outputs' programmes delivered to its gateway, which it holds for whoever publishes them. `output`, for the agent an output runs on: the `output` and who drives its scenes, the `encoding`, the `forwards`, the `previews` it publishes the programme to, the `recording`, and the `program`'s subject, as version 5's `obs` says them. `relays`, `show`, `cameras`, `chat` and `peers` are as version 5 says them. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`, over an empty body.",
+        "description": "What the plan has the signing device do (`organisations.plan.get`), in the plan's words: a section for each part it has, and none for those it hasn't. Nothing here names what a device runs to do it: that is the device's own. `gateway`, for the agent that runs a gateway: the gateway, its organisation, how it checks readers' tokens (`auth`) and its certificate (`tls`), and its `duties`, one for each delivery that is its business. A duty says what it `does` (`hold`: serve the delivery at the gateway it runs; `send`: publish it to the gateway it is at, `gatewayId`, which someone else runs) and its `source` (a `camera` it pulls, a `publisher` that pushes to its gateway, or another `delivery` it already has), with what admits the stream (`admission`): the `revision` to ask for a credential again under when it changes, and the digest of the stream's key, if it has one, which admits its publisher; and for a `send`, the `sizes` its delivery carries beside its source's picture, each by its shorter side, largest first: made by the camera where its driver can, otherwise by the agent, and none when empty. To send, it asks `organisations.streams.exposures.connect` (version 3, `action: publish`) with every protocol it can send. What a gateway serves to do its duties is one rule, `agent.serve` (`plan.rules.list`). `cameraIds`: the cameras its duties come from, to probe, each in `cameras`. `previewIds`: the previews of outputs' programmes delivered to its gateway, which it holds for whoever publishes them. `output`, for the agent an output runs on: the `output` and who drives its scenes, the `encoding`, the `forwards`, the `previews` it publishes the programme to, the `recording`, and the `program`'s subject, as version 5's `obs` says them; and its `renderer`, what draws the programme: `obs`, OBS, or `native`, vignette's experimental native runtime, which draws the `show` itself without OBS, only ever under `show` control. `relays`, `show`, `cameras`, `chat` and `peers` are as version 5 says them. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`, over an empty body.",
         "responses": {
           "200": {
             "description": "The configuration",
@@ -62922,6 +62978,13 @@
                         "show"
                       ]
                     },
+                    "renderer": {
+                      "type": "string",
+                      "enum": [
+                        "obs",
+                        "native"
+                      ]
+                    },
                     "inputGatewayId": {
                       "anyOf": [
                         {
@@ -63070,6 +63133,7 @@
                     "createdAt",
                     "showId",
                     "control",
+                    "renderer",
                     "inputGatewayId",
                     "width",
                     "height",
@@ -63097,7 +63161,7 @@
             "operationId": "organisations.outputs.list",
             "x-operation-version": 2,
             "summary": "List an organisation's outputs",
-            "description": "Each with its input gateway, device (null for none), forwards, control channels, previews and recorders, as `organisations.outputs.get` reads one. Empty for organisations you are not a member of.",
+            "description": "Each with its renderer, input gateway, device (null for none), forwards, control channels, previews and recorders, as `organisations.outputs.get` reads one. Empty for organisations you are not a member of.",
             "responses": {
               "200": {
                 "description": "The outputs, oldest first, each with its forwards, previews and recorders, oldest first",
@@ -63516,6 +63580,13 @@
                   }
                 ]
               },
+              "renderer": {
+                "type": "string",
+                "enum": [
+                  "obs",
+                  "native"
+                ]
+              },
               "inputGatewayId": {
                 "anyOf": [
                   {
@@ -63550,6 +63621,7 @@
               "name",
               "control",
               "showId",
+              "renderer",
               "inputGatewayId",
               "width",
               "height",
@@ -63567,7 +63639,7 @@
             "operationId": "organisations.outputs.create",
             "x-operation-version": 2,
             "summary": "Create an output",
-            "description": "Administrators only. Under `show` control (the default) it follows the show given, if any; under `external`, none. The programme's encoding defaults to 1920×1080 at 30 fps, 6000 kbps, with 2-second keyframes. It reads every stream from its `inputGatewayId` when that names one (built in, or the organisation's own: `invalid_reference` otherwise), and each from whichever suits it when null, the default. It goes out once it has a device.",
+            "description": "Administrators only. Under `show` control (the default) it follows the show given, if any; under `external`, none. OBS draws its programme unless `renderer` is `native`, vignette's experimental native runtime, which only an output under `show` control can use. The programme's encoding defaults to 1920×1080 at 30 fps, 6000 kbps, with 2-second keyframes. It reads every stream from its `inputGatewayId` when that names one (built in, or the organisation's own: `invalid_reference` otherwise), and each from whichever suits it when null, the default. It goes out once it has a device.",
             "responses": {
               "201": {
                 "description": "The new output",
@@ -63696,6 +63768,14 @@
                           }
                         ],
                         "description": "The show the output follows: one of the organisation's, or null for none. Only under `show` control."
+                      },
+                      "renderer": {
+                        "type": "string",
+                        "enum": [
+                          "obs",
+                          "native"
+                        ],
+                        "description": "What draws the programme: `obs`, OBS driven by its scenes, or `native`, vignette's experimental native runtime, which draws the show without OBS. Only under `show` control: an externally controlled output is always `obs`."
                       },
                       "inputGatewayId": {
                         "anyOf": [
@@ -64136,6 +64216,13 @@
                   "show"
                 ]
               },
+              "renderer": {
+                "type": "string",
+                "enum": [
+                  "obs",
+                  "native"
+                ]
+              },
               "inputGatewayId": {
                 "anyOf": [
                   {
@@ -64284,6 +64371,7 @@
               "createdAt",
               "showId",
               "control",
+              "renderer",
               "inputGatewayId",
               "width",
               "height",
@@ -64305,7 +64393,7 @@
             "operationId": "organisations.outputs.get",
             "x-operation-version": 2,
             "summary": "Read an output",
-            "description": "With its input gateway (`inputGatewayId`, null for none), its device (null for none), forwards, previews and recorders, and its `controlChannels`: the channels whose chat controls it besides those it goes out to (`organisations.outputs.controlChannels.create`).",
+            "description": "With its renderer (`renderer`), input gateway (`inputGatewayId`, null for none), its device (null for none), forwards, previews and recorders, and its `controlChannels`: the channels whose chat controls it besides those it goes out to (`organisations.outputs.controlChannels.create`).",
             "responses": {
               "200": {
                 "description": "The output",
@@ -64773,6 +64861,13 @@
                   }
                 ]
               },
+              "renderer": {
+                "type": "string",
+                "enum": [
+                  "obs",
+                  "native"
+                ]
+              },
               "inputGatewayId": {
                 "anyOf": [
                   {
@@ -64807,6 +64902,7 @@
               "name",
               "control",
               "showId",
+              "renderer",
               "inputGatewayId",
               "width",
               "height",
@@ -64824,7 +64920,7 @@
             "operationId": "organisations.outputs.update",
             "x-operation-version": 2,
             "summary": "Update an output",
-            "description": "Administrators only: rename it, change its programme's encoding, the show it follows, who drives it, or the one gateway it reads every stream from (`inputGatewayId`: built in, or the organisation's own, else `invalid_reference`; null to let each stream's read choose). Changes only the fields given; `external` control leaves the show it followed, and a show under `external` control is a conflict.",
+            "description": "Administrators only: rename it, change its programme's encoding, the show it follows, who drives it, what draws it (`renderer`), or the one gateway it reads every stream from (`inputGatewayId`: built in, or the organisation's own, else `invalid_reference`; null to let each stream's read choose). Changes only the fields given; `external` control leaves the show it followed and goes back to the `obs` renderer, and a show or the `native` renderer under `external` control is a conflict.",
             "responses": {
               "200": {
                 "description": "The updated output, without its device, forwards, previews and recorders",
@@ -64984,6 +65080,14 @@
                           }
                         ],
                         "description": "The show the output follows: one of the organisation's, or null for none. Only under `show` control."
+                      },
+                      "renderer": {
+                        "type": "string",
+                        "enum": [
+                          "obs",
+                          "native"
+                        ],
+                        "description": "What draws the programme: `obs`, OBS driven by its scenes, or `native`, vignette's experimental native runtime, which draws the show without OBS. Only under `show` control: an externally controlled output is always `obs`."
                       },
                       "inputGatewayId": {
                         "anyOf": [
@@ -79804,6 +79908,13 @@
               "output": {
                 "type": "object",
                 "properties": {
+                  "renderer": {
+                    "type": "string",
+                    "enum": [
+                      "obs",
+                      "native"
+                    ]
+                  },
                   "previews": {
                     "type": "array",
                     "items": {
@@ -79946,6 +80057,7 @@
                   }
                 },
                 "required": [
+                  "renderer",
                   "previews",
                   "output",
                   "encoding",
@@ -80303,7 +80415,7 @@
             "operationId": "deviceConfiguration.get",
             "x-operation-version": 6,
             "summary": "Read the signing device's configuration",
-            "description": "What the plan has the signing device do (`organisations.plan.get`), in the plan's words: a section for each part it has, and none for those it hasn't. Nothing here names what a device runs to do it: that is the device's own. `gateway`, for the agent that runs a gateway: the gateway, its organisation, how it checks readers' tokens (`auth`) and its certificate (`tls`), and its `duties`, one for each delivery that is its business. A duty says what it `does` (`hold`: serve the delivery at the gateway it runs; `send`: publish it to the gateway it is at, `gatewayId`, which someone else runs) and its `source` (a `camera` it pulls, a `publisher` that pushes to its gateway, or another `delivery` it already has), with what admits the stream (`admission`): the `revision` to ask for a credential again under when it changes, and the digest of the stream's key, if it has one, which admits its publisher; and for a `send`, the `sizes` its delivery carries beside its source's picture, each by its shorter side, largest first: made by the camera where its driver can, otherwise by the agent, and none when empty. To send, it asks `organisations.streams.exposures.connect` (version 3, `action: publish`) with every protocol it can send. What a gateway serves to do its duties is one rule, `agent.serve` (`plan.rules.list`). `cameraIds`: the cameras its duties come from, to probe, each in `cameras`. `previewIds`: the previews of outputs' programmes delivered to its gateway, which it holds for whoever publishes them. `output`, for the agent an output runs on: the `output` and who drives its scenes, the `encoding`, the `forwards`, the `previews` it publishes the programme to, the `recording`, and the `program`'s subject, as version 5's `obs` says them. `relays`, `show`, `cameras`, `chat` and `peers` are as version 5 says them. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`, over an empty body.",
+            "description": "What the plan has the signing device do (`organisations.plan.get`), in the plan's words: a section for each part it has, and none for those it hasn't. Nothing here names what a device runs to do it: that is the device's own. `gateway`, for the agent that runs a gateway: the gateway, its organisation, how it checks readers' tokens (`auth`) and its certificate (`tls`), and its `duties`, one for each delivery that is its business. A duty says what it `does` (`hold`: serve the delivery at the gateway it runs; `send`: publish it to the gateway it is at, `gatewayId`, which someone else runs) and its `source` (a `camera` it pulls, a `publisher` that pushes to its gateway, or another `delivery` it already has), with what admits the stream (`admission`): the `revision` to ask for a credential again under when it changes, and the digest of the stream's key, if it has one, which admits its publisher; and for a `send`, the `sizes` its delivery carries beside its source's picture, each by its shorter side, largest first: made by the camera where its driver can, otherwise by the agent, and none when empty. To send, it asks `organisations.streams.exposures.connect` (version 3, `action: publish`) with every protocol it can send. What a gateway serves to do its duties is one rule, `agent.serve` (`plan.rules.list`). `cameraIds`: the cameras its duties come from, to probe, each in `cameras`. `previewIds`: the previews of outputs' programmes delivered to its gateway, which it holds for whoever publishes them. `output`, for the agent an output runs on: the `output` and who drives its scenes, the `encoding`, the `forwards`, the `previews` it publishes the programme to, the `recording`, and the `program`'s subject, as version 5's `obs` says them; and its `renderer`, what draws the programme: `obs`, OBS, or `native`, vignette's experimental native runtime, which draws the `show` itself without OBS, only ever under `show` control. `relays`, `show`, `cameras`, `chat` and `peers` are as version 5 says them. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`, over an empty body.",
             "responses": {
               "200": {
                 "description": "The configuration",

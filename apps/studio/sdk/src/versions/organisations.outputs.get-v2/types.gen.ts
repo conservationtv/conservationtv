@@ -15,6 +15,7 @@ export type Output = {
     createdAt: string;
     showId: string | null;
     control: 'external' | 'show';
+    renderer: 'obs' | 'native';
     inputGatewayId: string | null;
     width: number;
     height: number;

@@ -14,6 +14,7 @@ export type Output = {
     name: string;
     control: 'external' | 'show';
     showId: string | null;
+    renderer: 'obs' | 'native';
     inputGatewayId: string | null;
     width: number;
     height: number;
@@ -37,6 +38,10 @@ export type PostOrganisationsByIdOutputsData = {
          * The show the output follows: one of the organisation's, or null for none. Only under `show` control.
          */
         showId?: string | null;
+        /**
+         * What draws the programme: `obs`, OBS driven by its scenes, or `native`, vignette's experimental native runtime, which draws the show without OBS. Only under `show` control: an externally controlled output is always `obs`.
+         */
+        renderer?: 'obs' | 'native';
         /**
          * The one gateway the output reads every stream from, built in or the organisation's own, whatever else delivers them; null lets each stream's read choose (`organisations.streams.connect`).
          */

@@ -9,6 +9,7 @@ import { loadFacts } from '../../plan/load.ts';
 import { plan } from '../../plan/plan.ts';
 import { credentialsRevision, projectGateway, projectRelays } from '../../plan/project.ts';
 import { ONLY_RENDITION } from '../../topology/renditions.ts';
+import type { OutputRenderer } from '../../topology/output-recorder-kinds.ts';
 import { useEnvironment } from '../../env/env.ts';
 import { selectListenedCommands, selectListenedStandardCommands } from '../../services/chat-commands.ts';
 import { selectDeviceOutput, selectOutputPlan } from '../../services/outputs.ts';
@@ -83,12 +84,13 @@ export type * from './types.ts';
 
 /**
  * A device's configuration as planned, with its gateway's duties as the plan says them, and the layers of the show
- * its output follows, which version 6 tells it.
+ * its output follows and what draws its output's programme, which version 6 tells it.
  */
 interface PlannedDevice {
   configuration: PlannedDeviceConfiguration;
   duties?: AgentDuty[];
   layers?: ShowLayerConfiguration[];
+  renderer?: OutputRenderer;
 }
 
 /** The signing device's configuration, read by trusted code: a device principal cannot read the topology. */
@@ -98,10 +100,10 @@ async function planDevice(device: AuthenticatedDevice): Promise<PlannedDevice> {
   }
   // One after the other: each is a trusted transaction, on the one admin connection.
   const { gateway, relays } = await planTopology(device);
-  const { obs, show, layers, chat } = await planOutput(device);
+  const { obs, show, layers, renderer, chat } = await planOutput(device);
   const { cameras, peers } = await planReach(device, gateway?.cameras ?? []);
   const configuration = { mediamtx: gateway?.configuration, relays, cameras, obs, show, chat, peers };
-  return { configuration, duties: gateway?.duties, layers };
+  return { configuration, duties: gateway?.duties, layers, renderer };
 }
 
 /** The signing device's configuration as the released versions say it, each its own way. */
@@ -115,10 +117,10 @@ export async function planConfiguration(device: AuthenticatedDevice): Promise<Pl
  * nothing named for what it runs. The same plan as the versions before it are said from.
  */
 export async function planDuties(device: AuthenticatedDevice): Promise<DutiesConfiguration> {
-  const { configuration, duties, layers } = await planDevice(device);
+  const { configuration, duties, layers, renderer } = await planDevice(device);
   const { mediamtx, obs, show, ...rest } = withNegotiation(configuration);
   const told: DutiesConfiguration = rest;
-  if (obs !== undefined) told.output = obs;
+  if (obs !== undefined) told.output = { ...obs, renderer: renderer ?? 'obs' };
   if (show !== undefined) told.show = { ...show, layers: layers ?? [] };
   if (mediamtx === undefined || duties === undefined) return told;
   const { gatewayId, auth, tls, probes, previews } = mediamtx;
@@ -319,9 +321,13 @@ function namedCameras(configuration: PlannedMediamtxConfiguration): string[] {
   return [...named];
 }
 
-/** The output's runtimes, for the agent it runs on: `obs`, and `show` while it follows a show, with its layers. */
+/**
+ * The output's runtimes, for the agent it runs on: `obs`, with what draws its programme, and `show` while it follows a
+ * show, with its layers.
+ */
 interface PlannedOutput {
   obs?: PlannedObsConfiguration;
+  renderer?: OutputRenderer;
   show?: ShowConfiguration;
   layers?: ShowLayerConfiguration[];
   chat?: StandardChatConfiguration;
@@ -348,7 +354,7 @@ async function planOutput(device: AuthenticatedDevice): Promise<PlannedOutput> {
   );
   if (planned === undefined) return {};
   const { output, plan, gatewayKinds, commands, standard, signers, shown } = planned;
-  const { outputId, organisationId, control, showId } = output;
+  const { outputId, organisationId, control, showId, renderer } = output;
   const { forwards, controlChannels, previews, recorders, ...encoding } = plan;
   const [recorder] = recorders;
   const obs: PlannedObsConfiguration = {
@@ -371,7 +377,7 @@ async function planOutput(device: AuthenticatedDevice): Promise<PlannedOutput> {
     program: { subjectId: programSubject(outputId) }
   };
   const chat = planChat(organisationId, [...forwards, ...controlChannels], commands, standard);
-  if (control !== 'show' || showId === null) return { obs, chat };
+  if (control !== 'show' || showId === null) return { obs, renderer, chat };
   const environment = useEnvironment();
   const apiUrl = environment.variables.APP_URL;
   const show = `/organisations/${organisationId}/shows/${showId}`;
@@ -380,7 +386,7 @@ async function planOutput(device: AuthenticatedDevice): Promise<PlannedOutput> {
     if (layer.url !== null) return { id: layer.id, url: layer.url, external: true };
     return { id: layer.id, url: new URL(`${show}/layers/${layer.id}/follow`, apiUrl).href, external: false };
   });
-  return { obs, show: { id: showId, url: url.href }, layers, chat };
+  return { obs, renderer, show: { id: showId, url: url.href }, layers, chat };
 }
 
 /**

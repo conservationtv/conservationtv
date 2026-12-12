@@ -14,6 +14,7 @@ export const OutputSchema = z.object({
         createdAt: z.string(),
         showId: z.string().nullable(),
         control: z.enum(['external', 'show']),
+        renderer: z.enum(['obs', 'native']),
         inputGatewayId: z.string().nullable(),
         width: z.number(),
         height: z.number(),

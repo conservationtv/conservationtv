@@ -15,7 +15,7 @@ import { useAccess, useDB } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
 import { checkGateway, checkPlanned } from '../topology/exposures.ts';
 import { checkImmutable } from '../topology/immutable.ts';
-import type { OutputControl, OutputRecorderKind } from '../topology/output-recorder-kinds.ts';
+import type { OutputControl, OutputRecorderKind, OutputRenderer } from '../topology/output-recorder-kinds.ts';
 import type { Settings } from '../topology/settings.ts';
 import { unchanged } from '../topology/transaction.ts';
 import { organisationScope } from './organisations.ts';
@@ -40,6 +40,7 @@ export interface NewOutput extends Partial<OutputEncoding> {
   name: string;
   control?: OutputControl;
   showId?: string | null;
+  renderer?: OutputRenderer;
   inputGatewayId?: string | null;
 }
 
@@ -47,6 +48,7 @@ export interface OutputChanges extends Partial<OutputEncoding> {
   name?: string;
   control?: OutputControl;
   showId?: string | null;
+  renderer?: OutputRenderer;
   inputGatewayId?: string | null;
 }
 
@@ -85,6 +87,7 @@ const OUTPUT_COLUMNS = {
   name: true,
   control: true,
   showId: true,
+  renderer: true,
   inputGatewayId: true,
   width: true,
   height: true,
@@ -109,6 +112,7 @@ const OUTPUT_RETURNING = {
   name: outputs.name,
   control: outputs.control,
   showId: outputs.showId,
+  renderer: outputs.renderer,
   inputGatewayId: outputs.inputGatewayId,
   width: outputs.width,
   height: outputs.height,
@@ -134,9 +138,14 @@ export function withoutControlChannels<Output extends ControlChannelled>(output:
   return rest;
 }
 
-/** An output as the operations before outputs had an input gateway, or control channels, return it. */
-export function withoutInputGateway<Output extends InputGatewayed & ControlChannelled>(output: Output) {
-  const { inputGatewayId: _inputGatewayId, ...rest } = withoutControlChannels(output);
+/** What an output is read with from the versions that say what draws its programme. */
+interface Rendered {
+  renderer?: OutputRenderer;
+}
+
+/** An output as the operations before outputs had an input gateway, control channels or a renderer, return it. */
+export function withoutInputGateway<Output extends InputGatewayed & ControlChannelled & Rendered>(output: Output) {
+  const { inputGatewayId: _inputGatewayId, renderer: _renderer, ...rest } = withoutControlChannels(output);
   return rest;
 }
 
@@ -173,33 +182,42 @@ export async function outputVisible(organisationId: string, outputId: string) {
 
 /**
  * Create an output, its encoding the defaults where not given: following the show given, under `show` control (the
- * default), and none when `external`; reading every stream from the input gateway given, or each from whichever suits
+ * default), and none when `external`; drawn by the renderer given, or OBS, and always OBS when `external`; reading every stream from the input gateway given, or each from whichever suits
  * it. The show and the gateway (unless built in) must be the organisation's (`invalid_reference`).
  */
 export async function createOutput(organisationId: string, payload: NewOutput) {
   const db = useDB();
   const [row] = await db
     .insert(outputs)
-    .values({ organisationId, ...payload, showId: payload.control === 'external' ? null : payload.showId })
+    .values({
+      organisationId,
+      ...payload,
+      showId: payload.control === 'external' ? null : payload.showId,
+      renderer: payload.control === 'external' ? 'obs' : payload.renderer
+    })
     .returning(OUTPUT_RETURNING);
   if (row!.inputGatewayId !== null) await checkGateway(organisationId, row!.inputGatewayId);
   return row!;
 }
 
 /**
- * Rename the output, change its encoding, who drives it, or its input gateway: `external` leaves the show it followed;
- * a show given under `external` control is a `conflict`; an input gateway that is neither built in nor the
+ * Rename the output, change its encoding, who drives it, what draws it, or its input gateway: `external` leaves the
+ * show it followed and goes back to OBS; a show, or the `native` renderer, given under `external` control is a
+ * `conflict` (the table's checks); an input gateway that is neither built in nor the
  * organisation's is an `invalid_reference`. `forbidden` or `not_found` when the write reaches no row.
  */
 export async function updateOutput(organisationId: string, outputId: string, changes: OutputChanges) {
   const db = useDB();
-  const showId = changes.control === 'external' && changes.showId === undefined ? null : changes.showId;
+  const external = changes.control === 'external';
+  const showId = external && changes.showId === undefined ? null : changes.showId;
+  const renderer = external && changes.renderer === undefined ? 'obs' : changes.renderer;
   const [row] = await db
     .update(outputs)
     .set({
       name: changes.name,
       control: changes.control,
       showId,
+      renderer,
       inputGatewayId: changes.inputGatewayId,
       width: changes.width,
       height: changes.height,
@@ -479,7 +497,7 @@ export async function getOutputControl(organisationId: string, outputId: string)
   return row;
 }
 
-/** The output the device runs, if any: who drives it, and the show it follows. Trusted code: a device cannot read the topology. */
+/** The output the device runs, if any: who drives it, the show it follows, and what draws it. Trusted code: a device cannot read the topology. */
 export async function selectDeviceOutput(deviceId: string) {
   const db = useDB({ trusted: true });
   const [row] = await db
@@ -487,7 +505,8 @@ export async function selectDeviceOutput(deviceId: string) {
       outputId: outputs.id,
       organisationId: outputs.organisationId,
       control: outputs.control,
-      showId: outputs.showId
+      showId: outputs.showId,
+      renderer: outputs.renderer
     })
     .from(outputDevices)
     .innerJoin(outputs, eq(outputs.id, outputDevices.outputId))

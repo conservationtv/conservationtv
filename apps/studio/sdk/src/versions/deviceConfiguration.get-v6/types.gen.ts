@@ -77,6 +77,7 @@ export type DeviceConfiguration = {
         previewIds: Array<string>;
     };
     output?: {
+        renderer: 'obs' | 'native';
         previews: Array<{
             connect: PreviewPublishConnect;
             gatewayId: string;

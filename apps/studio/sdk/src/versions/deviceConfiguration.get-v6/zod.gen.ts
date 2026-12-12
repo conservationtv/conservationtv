@@ -84,6 +84,7 @@ export const DeviceConfigurationSchema = z.object({
         previewIds: z.array(z.string())
     }).optional(),
     output: z.object({
+        renderer: z.enum(['obs', 'native']),
         previews: z.array(z.object({
             connect: PreviewPublishConnectSchema,
             gatewayId: z.string(),

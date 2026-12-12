@@ -606,6 +606,11 @@ export const InputGatewaySchema = z.object({ inputGatewayId: z.string().transfor
 export type InputGateway = z.output<typeof InputGatewaySchema>;
 export type InputGatewayInput = z.input<typeof InputGatewaySchema>;
 
+/** What draws an output's programme, chosen from a select: OBS, or vignette's experimental native renderer. */
+export const RendererSchema = z.object({ renderer: z.enum(['obs', 'native']) });
+export type Renderer = z.output<typeof RendererSchema>;
+export type RendererInput = z.input<typeof RendererSchema>;
+
 /** Who may use a chat command: everyone, or only those who are at least this in the channel. */
 const ChatAudienceSchema = z.enum(['everyone', 'subscriber', 'vip', 'moderator', 'broadcaster']);
 export type ChatAudience = z.output<typeof ChatAudienceSchema>;

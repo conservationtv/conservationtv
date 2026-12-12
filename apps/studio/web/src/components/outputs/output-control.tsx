@@ -16,7 +16,7 @@ import { Button } from '@conservationtv/ui/components/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@conservationtv/ui/components/empty';
 import { NativeSelect, NativeSelectOption } from '@conservationtv/ui/components/native-select';
 
-import { CopyButton } from '@/components/common/copy-button';
+import { CopyButton } from '@conservationtv/ui/common/copy-button';
 import { FormError } from '@/components/common/form-error';
 import { Fact, FactLabel, Facts, FactValue } from '@/components/common/page';
 import { useDialog } from '@/hooks/use-dialog';
@@ -91,7 +91,7 @@ export const ControlDialog: FC<ControlDialogProps> = ({ output }) => {
           <AlertDialogDescription>
             {external
               ? 'OBS restarts on the studio’s own scene collection, following no show until you choose one, and its agent reads only what that show places. The external scene collection stays, for when you switch back.'
-              : 'An advanced mode: OBS restarts on a scene collection of its own, for something outside the studio to drive over obs-websocket, and its agent may read any of the organisation’s streams. It stops following its show. It keeps going out to its channels, previews and recorder.'}
+              : 'An advanced mode: OBS restarts on a scene collection of its own, for something outside the studio to drive over obs-websocket, and its agent may read any of the organisation’s streams. It stops following its show, and OBS draws it again if the native renderer did. It keeps going out to its channels, previews and recorder.'}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <FormError error={update.error} />

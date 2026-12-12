@@ -28,14 +28,16 @@ import { FieldGroup } from '@conservationtv/ui/components/field';
 import { NativeSelect, NativeSelectOption } from '@conservationtv/ui/components/native-select';
 
 import { FormError } from '@/components/common/form-error';
-import { inputGatewayHintOf } from '@/components/outputs/output-detail';
+import { inputGatewayHintOf, RENDERERS } from '@/components/outputs/output-detail';
 import {
   EncodingSchema,
   InputGatewaySchema,
   NameSchema,
+  RendererSchema,
   type EncodingInput,
   type InputGatewayInput,
-  type NameInput
+  type NameInput,
+  type RendererInput
 } from '@/forms/schemas';
 import { SelectField } from '@/forms/select-field';
 import { TextField } from '@/forms/text-field';
@@ -48,7 +50,7 @@ import { useClearOutputDevice, useDeleteOutput, useSetOutputDevice, useUpdateOut
 
 // What an administrator changes about an output itself, beside its forwards, previews and recorder (making one is its
 // own route, output-new; what drives it is output-control): whether it exists, its name, how its programme is encoded,
-// where it reads the show's streams from, and the agent it runs on.
+// what draws it, where it reads the show's streams from, and the agent it runs on.
 
 export interface OutputDialogProps {
   output: Output;
@@ -291,6 +293,59 @@ export const InputGatewayDialog: FC<OutputDialogProps> = ({ output }) => {
               )}
             </form.Field>
             <FormError error={inputGatewayRefusalOf(update.error)} />
+          </FieldGroup>
+          <DialogFooter>
+            <Button type="submit" loading={update.isPending}>
+              Save
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+/**
+ * Changes what draws the programme: OBS, or vignette's experimental native renderer, which draws the show without OBS.
+ * Only for an output that follows a show: one driven from outside is driven through OBS, so its page offers no choice.
+ */
+export const RendererDialog: FC<OutputDialogProps> = ({ output }) => {
+  const organisationId = useOrganisationId();
+  const update = useUpdateOutput(organisationId);
+  const defaultValues: RendererInput = { renderer: output.renderer };
+  const form = useForm({
+    defaultValues,
+    validators: { onSubmit: RendererSchema },
+    onSubmit: ({ value }) => dialog.mutate({ outputId: output.id, ...RendererSchema.parse(value) })
+  });
+  const dialog = useDialog(update, { onOpen: () => form.reset() });
+  return (
+    <Dialog {...dialog.props}>
+      <DialogTrigger render={<Button variant="ghost" size="sm" />}>Edit</DialogTrigger>
+      <DialogContent>
+        <form
+          onSubmit={event => {
+            event.preventDefault();
+            form.handleSubmit();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>What draws {output.name}</DialogTitle>
+            <DialogDescription>
+              The renderer draws the show it follows into the programme. Changing it restarts the programme; channels
+              show the holding picture meanwhile.
+            </DialogDescription>
+          </DialogHeader>
+          <FieldGroup className="py-4">
+            <form.Field name="renderer">
+              {field => (
+                <SelectField field={field} label="Renderer" description={RENDERERS[field.state.value].hint}>
+                  <NativeSelectOption value="obs">{RENDERERS.obs.label}</NativeSelectOption>
+                  <NativeSelectOption value="native">{RENDERERS.native.label}</NativeSelectOption>
+                </SelectField>
+              )}
+            </form.Field>
+            <FormError error={update.error} />
           </FieldGroup>
           <DialogFooter>
             <Button type="submit" loading={update.isPending}>
