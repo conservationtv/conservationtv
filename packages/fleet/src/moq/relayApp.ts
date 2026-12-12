@@ -10,7 +10,10 @@ export { MOQ_RELAY_IMAGE };
 export const MOQ_HTTPS_ENDPOINT = 'moq.https';
 export const MOQ_WEBTRANSPORT_ENDPOINT = 'moq.webtransport';
 export const MOQ_PROMETHEUS_ENDPOINT = 'moq.prometheus';
-/** The line a relay prints once its QUIC listener is up, taken over or bound cold: the field is printed quoted. */
+/**
+ * The line a relay prints once its QUIC listener is up, taken over or bound cold: the field is printed quoted. The
+ * relay colours the line; a log check reads it as plain text.
+ */
 export const MOQ_LISTENING_LOG = 'listening addr=.* kind="quic"';
 
 const dir = '/opt/moq';
