@@ -1307,6 +1307,33 @@ source clock, and an explicit restart after the hold should produce
 red followed by blue again. Check the sound in the recording, including
 the join between loops, with a 48 kHz tone. Leave live reconnects separate.
 
+Keep Vignette f74dd45e. The original eight-frame replay failed twice
+in both hold and loop modes on b033763a. The first drain candidate
+restored blue but sometimes held it for four frames with AAC. FFprobe
+showed 1,024 decoded samples for a final packet lasting 256 samples.
+Counting the padding added 16 ms each pass. Respect a shorter audio
+duration only for files with sample-accurate timestamps. Video uses
+the frame duration, falling back to the stream frame rate. Carry the
+later end of the two streams into each rewind. A restart clears the
+mixer, while a normal loop keeps its buffered sound.
+
+The final candidate passed the original replay with the hardware
+device requested and six software holds, eight software loops with
+AAC, four hardware loops and four hardware restarts with sound.
+Each complete blue interval lasted two or three programme frames,
+with cycle starts within one frame of the source clock. No silent
+10 ms window appeared between loops in the eight AAC traces. The
+restart traces each had two bursts separated by the requested pause.
+The planted missing tail still failed on both replays. Set
+`CLIP_TRACE=1` and pass `--host-stderr` to inspect the raw sequence.
+
+```sh
+VIGNETTE_HW_DECODE=off tear test clip.tear.ts --fixed --runs 6 --seed 42 --jobs 1
+CLIP_MODE=loop CLIP_SOUND=1 VIGNETTE_HW_DECODE=off tear test clip.tear.ts --fixed --runs 8 --seed 42 --jobs 1
+CLIP_MODE=loop VIGNETTE_HW_DECODE=auto tear test clip.tear.ts --fixed --runs 4 --seed 42 --jobs 1
+CLIP_MODE=restart CLIP_SOUND=1 VIGNETTE_HW_DECODE=auto tear test clip.tear.ts --fixed --runs 4 --seed 42 --jobs 1
+```
+
 ## 39. Chromium scheduling
 
 Hypothesis. Unconditionally sleeping four milliseconds between pumps
