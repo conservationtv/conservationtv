@@ -6,16 +6,16 @@ pages more than once. Do not interpret them as physical memory freed.
 
 ## Current paired build
 
-Use the agent changes together with Vignette `a253bf2d` on
-`changebyjames/vignette-4-native-stack`. The programme still defaults
-to H.264. Use `AGENT_NATIVE_VIDEO_CODEC=hevc` only with compatible
-destinations. MediaMTX and FFmpeg remain in the path. This checkout's
-lab app is separate from the desktop distribution.
+Use the agent with [Vignette 4.0.0](https://github.com/changesbyjames/vignette/releases/tag/v4.0.0).
+It includes the tested changes through `a253bf2d`, the nested macOS bundle fix and the ring TLS provider.
+The agent installs the runtime on demand. For the standalone lab tools, set `AGENT_VIGNETTE_NATIVE` to
+the executable in a verified release archive. H.264 remains the default. Use `AGENT_NATIVE_VIDEO_CODEC=hevc`
+only with compatible destinations. The earlier experiments below identify their original builds.
 
-* [Building the pair](#using-the-paired-builds)
-* [Browser scaling](#24-scaling-many-transparent-overlays) and [Windows results](#27-windows-portability)
-* [Live programme harness](#35-sustained-programme-output) and [known preview limitation](#37-preview-joins-at-the-standby-transition)
-* [Browser timing](#39-chromium-scheduling) and [final verification](#41-final-paired-verification)
+- [Building the pair](#using-the-paired-builds)
+- [Browser scaling](#24-scaling-many-transparent-overlays) and [Windows results](#27-windows-portability)
+- [Live programme harness](#35-sustained-programme-output) and [known preview limitation](#37-preview-joins-at-the-standby-transition)
+- [Browser timing](#39-chromium-scheduling) and [final verification](#41-final-paired-verification)
 
 ## 1. Where to optimise
 
@@ -91,7 +91,7 @@ publisher. The UUID is only a query parameter here. The harness encodes to a tem
 and removes it on exit. Use --mode steady, resize (one size change per second) or sound.
 
 ```sh
-python3 tools/native-renderer/bench.py --runtime target/vignette-native/*/vignette-native.app/Contents/MacOS/vignette-native \
+python3 tools/native-renderer/bench.py --runtime target/vignette-native/vignette-native-4.0.0-aarch64-apple-darwin/vignette-native.app/Contents/MacOS/vignette-native \
   --stream 00000000-0000-0000-0000-000000000000 --seconds 12 --mode resize \
   --template 'rtmp://127.0.0.1:19350/show/program?bench={streamId}'
 ```
@@ -115,12 +115,12 @@ The full debug agent passed both models (100/100 each, 1,000 steps each). For pl
 the same release Vignette on Apple M4 read the live programme with both example builds.
 One 12 s sample per case after 6 s warmup, 720p30 VideoToolbox, no Rust builds.
 
-| Case | Camera FPS¹ | Encoded FPS | Renderer CPU | Median RSS MiB |
-| --- | ---: | ---: | ---: | ---: |
-| Resize, original | 3.29 | 29.98 | 22.70% | 205.0 |
-| Resize, reuse | 29.90 | 29.97 | 40.09% | 249.9 |
-| Sound, original | 29.97 | 30.03 | 39.42% | 247.7 |
-| Sound, audio decoder only | 0 | 29.91 | 18.96% | 192.2 |
+| Case                      | Camera FPS¹ | Encoded FPS | Renderer CPU | Median RSS MiB |
+| ------------------------- | ----------: | ----------: | -----------: | -------------: |
+| Resize, original          |        3.29 |       29.98 |       22.70% |          205.0 |
+| Resize, reuse             |       29.90 |       29.97 |       40.09% |          249.9 |
+| Sound, original           |       29.97 |       30.03 |       39.42% |          247.7 |
+| Sound, audio decoder only |           0 |       29.91 |       18.96% |          192.2 |
 
 ¹ Mean of the per-interval presentation rates. All four runs reported zero late frames,
 dropped frames and audio drops. The original player lost pictures in ten of twelve resize
@@ -200,10 +200,9 @@ zero late frames, dropped frames and audio drops. The full debug agent also pass
 
 ## Using the paired builds
 
-The agent driver protocol is unchanged. Deploy the renderer fixes alongside the agent
-plugin change. The old executable can spin on a video-only camera used for sound.
-The initial paired Vignette branch was changebyjames/vignette-4-native-stack at fc0e8498,
-including 4b51585a and cb982004. From that checkout on this Mac, run
+For a released pair, follow the [agent installation instructions](../../docs/rust-agent.md#the-native-renderer).
+For local development, run the build below from a Vignette checkout at the `v4.0.0` tag.
+The old executable can spin on a video-only camera used for sound.
 
 ```sh
 nice -n 10 cargo build --locked --release -j 2 -p vignette-native --bins
@@ -305,12 +304,12 @@ colour samples each second). Reject a new stale-frame regression for these cases
 The synthetic hard cut has no Pending hold and does not establish the live show's
 switch time.
 
-| Four players | Baseline 1 | Candidate 1 | Candidate 2 | Baseline 2 |
-| --- | ---: | ---: | ---: | ---: |
-| CPU, % of one core | 60.89 | 59.66 | 63.74 | 63.29 |
-| Median RSS, MiB | 408.3 | 410.6 | 405.6 | 414.8 |
-| Total source FPS | 120.08 | 120.02 | 119.90 | 120.03 |
-| Encoded FPS | 29.96 | 29.93 | 29.97 | 29.98 |
+| Four players       | Baseline 1 | Candidate 1 | Candidate 2 | Baseline 2 |
+| ------------------ | ---------: | ----------: | ----------: | ---------: |
+| CPU, % of one core |      60.89 |       59.66 |       63.74 |      63.29 |
+| Median RSS, MiB    |      408.3 |       410.6 |       405.6 |      414.8 |
+| Total source FPS   |     120.08 |      120.02 |      119.90 |     120.03 |
+| Encoded FPS        |      29.96 |       29.93 |       29.97 |      29.98 |
 
 All four runs reported zero late frames, dropped frames and audio drops. Mean CPU
 changed from 62.09% to 61.70%, within run-to-run variation. Mean median RSS went
@@ -469,8 +468,7 @@ with cee44124, alternating the two builds after compilation.
 The first visibility implementation reduced eight-page CPU with one visible
 from 80.24/66.73 to 29.80/32.94% and stopped all seven hidden paint streams.
 That is 73.49 to 31.37% on average, with summed median RSS 798.3 to 800.7 MiB.
-All retained pages resumed. The visible tone peak changed from 3284 to 0 to
-3283. Audio-only routing kept it above 3280. The retained page returned in
+All retained pages resumed. The visible tone peak changed from 3284 to 0 to 3283. Audio-only routing kept it above 3280. The retained page returned in
 the first frame without a reload. Explicit shutdown reopened it two frames
 later. A silent page with a URL change flashed the previous URL for one frame
 in both the static and animated trials. Baseline did not. A sounding page
@@ -568,12 +566,12 @@ Keep Vignette 229dd11a. In alternating ten-second runs of one animated
 control (29.55–31.77 FPS). Another VideoToolbox encoder process was active.
 Compare only inside the group. Per-run renderer RSS is the median.
 
-| Build | Renderer MiB | Encoded FPS | Video drops | Audio drops | AAC gaps over 32 ms |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Original | 1991.5 | 29.55 | 291 | 221 | 52 |
-| Bounded | 333.2 | 30.64 | 272 | 0 | 1 |
-| Bounded | 323.5 | 31.77 | 289 | 0 | 0 |
-| Original | 2005.1 | 30.45 | 280 | 217 | 56 |
+| Build    | Renderer MiB | Encoded FPS | Video drops | Audio drops | AAC gaps over 32 ms |
+| -------- | -----------: | ----------: | ----------: | ----------: | ------------------: |
+| Original |       1991.5 |       29.55 |         291 |         221 |                  52 |
+| Bounded  |        333.2 |       30.64 |         272 |           0 |                   1 |
+| Bounded  |        323.5 |       31.77 |         289 |           0 |                   0 |
+| Original |       2005.1 |       30.45 |         280 |         217 |                  56 |
 
 The original recordings were 4.59 and 4.09 seconds shorter than the time
 between the first open report and requesting stop. Both bounded recordings
@@ -641,16 +639,16 @@ CPU covers the whole process tree. Marker rate is the mean number of colour
 changes per second per page in the decoded recording. Lower is less motion,
 even when two encoder rates agree.
 
-| Sink | Copy | Tree CPU % | Mean paints/s | Encoded FPS | Marker changes/s |
-| --- | --- | ---: | ---: | ---: | ---: |
-| None | Full | 142.80 | 43.1 | — | — |
-| None | Patch | 79.95 | 59.9 | — | — |
-| None | Patch | 74.33 | 60.0 | — | — |
-| None | Full | 151.69 | 36.7 | — | — |
-| H.264 + tone | Full | 176.34 | 35.8 | 44.54 | 9.7 |
-| H.264 + tone | Patch | 100.69 | 60.0 | 44.51 | 41.1 |
-| H.264 + tone | Patch | 95.51 | 60.0 | 44.57 | 42.9 |
-| H.264 + tone | Full | 174.58 | 37.2 | 44.58 | 10.3 |
+| Sink         | Copy  | Tree CPU % | Mean paints/s | Encoded FPS | Marker changes/s |
+| ------------ | ----- | ---------: | ------------: | ----------: | ---------------: |
+| None         | Full  |     142.80 |          43.1 |           — |                — |
+| None         | Patch |      79.95 |          59.9 |           — |                — |
+| None         | Patch |      74.33 |          60.0 |           — |                — |
+| None         | Full  |     151.69 |          36.7 |           — |                — |
+| H.264 + tone | Full  |     176.34 |          35.8 |       44.54 |              9.7 |
+| H.264 + tone | Patch |     100.69 |          60.0 |       44.51 |             41.1 |
+| H.264 + tone | Patch |      95.51 |          60.0 |       44.57 |             42.9 |
+| H.264 + tone | Full  |     174.58 |          37.2 |       44.58 |             10.3 |
 
 The reduced CPU cost (44% with recording) and motion gain are repeatable.
 The H.264 limit is unchanged. Two overlapping pages put a 50% blue shape
@@ -762,14 +760,14 @@ a tone. FFprobe checked dimensions, first keyframe and codec. Decode
 and check all identity markers after timing. All six runs below had
 zero audio drops, zero late frames and zero gaps after audio warmup.
 
-| Encoder | Pages | Video | Tree CPU % | File FPS | Video drops | Mean marker changes/s |
-| --- | ---: | --- | ---: | ---: | ---: | ---: |
-| HEVC VideoToolbox | 8 | No | 88.58 | 60 | 0 | 53.9 |
-| libx264 | 8 | No | 276.67 | 60 | 0 | 58.0 |
-| HEVC VideoToolbox | 4 | Yes | 126.63 | 60 | 0 | 58.9 |
-| libx264 | 4 | Yes | 386.66 | 59.88 | 1 | 52.6 |
-| HEVC VideoToolbox | 8 | Yes | 161.81 | 60 | 0 | 48.5 |
-| libx264 | 8 | Yes | 446.39 | 59.88 | 1 | 41.8 |
+| Encoder           | Pages | Video | Tree CPU % | File FPS | Video drops | Mean marker changes/s |
+| ----------------- | ----: | ----- | ---------: | -------: | ----------: | --------------------: |
+| HEVC VideoToolbox |     8 | No    |      88.58 |       60 |           0 |                  53.9 |
+| libx264           |     8 | No    |     276.67 |       60 |           0 |                  58.0 |
+| HEVC VideoToolbox |     4 | Yes   |     126.63 |       60 |           0 |                  58.9 |
+| libx264           |     4 | Yes   |     386.66 |    59.88 |           1 |                  52.6 |
+| HEVC VideoToolbox |     8 | Yes   |     161.81 |       60 |           0 |                  48.5 |
+| libx264           |     8 | Yes   |     446.39 |    59.88 |           1 |                  41.8 |
 
 Eight to nine seconds per timed window. These are separate trials on
 a busy host. The Homebrew FFmpeg build has libx264. The macOS distribution
@@ -805,18 +803,18 @@ HEVC trials used separate moving overlays. Each cell gives mean paint
 FPS across the visible pages. Repeated counts show both trials.
 
 | Viewports | Small changes | Full damage | Small changes without a sink |
-| ---: | ---: | ---: | ---: |
-| 1 | 60.1 | 60.2 | |
-| 2 | 60.0 | 60.0 | |
-| 4 | 60.0 | 60.1 | |
-| 6 | | 41.7 | |
-| 8 | 60.0 | 33.1 | |
-| 12 | 59.9 | | |
-| 16 | 59.9 / 60.0 | | 60.0 |
-| 18 | 51.6 | | 56.9 |
-| 20 | 46.1 / 45.9 | | 52.2 |
-| 22 | 41.0 | | |
-| 24 | 36.7 / 36.3 | | 41.6 |
+| --------: | ------------: | ----------: | ---------------------------: |
+|         1 |          60.1 |        60.2 |                              |
+|         2 |          60.0 |        60.0 |                              |
+|         4 |          60.0 |        60.1 |                              |
+|         6 |               |        41.7 |                              |
+|         8 |          60.0 |        33.1 |                              |
+|        12 |          59.9 |             |                              |
+|        16 |   59.9 / 60.0 |             |                         60.0 |
+|        18 |          51.6 |             |                         56.9 |
+|        20 |   46.1 / 45.9 |             |                         52.2 |
+|        22 |          41.0 |             |                              |
+|        24 |   36.7 / 36.3 |             |                         41.6 |
 
 Keep the small-patch optimization. The threshold was between 16 and 18
 4K60 viewports, or four and six with a full-canvas changing border.
@@ -1273,8 +1271,7 @@ In the full 45 s 1080p60 programme the eight levels advanced at 60.01
 steps/s but only 55.85 distinct changes/s on average. The worst page
 showed 47.68. Every repeated tick was essentially paired with a jump
 of two steps. The longest hold was 33.33 ms, grey levels decoded within
-three units of their intended values and all camera rates stayed near
-30. The timing issue can be absent on a short trial.
+three units of their intended values and all camera rates stayed near 30. The timing issue can be absent on a short trial.
 
 ## 37. Preview joins at the standby transition
 
@@ -1514,10 +1511,10 @@ failure and is excluded from the passing total.
 Final checks on the retained binary after compilation and Tear had
 finished, with four camera players and eight animated pages each:
 
-| Sample | Recorded FPS | Visible changes/s per page, mean / minimum | Tree CPU | Summed RSS |
-| --- | ---: | ---: | ---: | ---: |
-| 10 s 1080p60 H.264 live programme | 60.00 | 59.86 / 59.22 | 114.31% | 1,091 MiB |
-| 5 s 4K60 HEVC local grid with tone | 60.00 | 44.31 / 42.75 | 109.71% | 1,116 MiB |
+| Sample                             | Recorded FPS | Visible changes/s per page, mean / minimum | Tree CPU | Summed RSS |
+| ---------------------------------- | -----------: | -----------------------------------------: | -------: | ---------: |
+| 10 s 1080p60 H.264 live programme  |        60.00 |                              59.86 / 59.22 |  114.31% |  1,091 MiB |
+| 5 s 4K60 HEVC local grid with tone |        60.00 |                              44.31 / 42.75 |  109.71% |  1,116 MiB |
 
 The first includes the agent's relays and a 60 FPS loopback preview.
 The second isolates the renderer, so CPU columns are not comparable.
@@ -1541,10 +1538,10 @@ commit. Finish Rust builds before sampling. Use four local H.264 inputs and eigh
 the real MediaMTX path, recording and a live MoQ viewer. Test the two codecs separately for 20 seconds
 each after warmup.
 
-| Programme | Recording and preview FPS | Page changes/s, mean / minimum | Tree CPU | Summed RSS |
-| --- | ---: | ---: | ---: | ---: |
-| 1080p60 H.264 | 60.00 | 59.62 / 57.42 | 110.86% | 1,083 MiB |
-| 2160p60 HEVC | 60.00 | 50.29 / 42.00 | 122.79% | 1,228 MiB |
+| Programme     | Recording and preview FPS | Page changes/s, mean / minimum | Tree CPU | Summed RSS |
+| ------------- | ------------------------: | -----------------------------: | -------: | ---------: |
+| 1080p60 H.264 |                     60.00 |                  59.62 / 57.42 |  110.86% |  1,083 MiB |
+| 2160p60 HEVC  |                     60.00 |                  50.29 / 42.00 |  122.79% |  1,228 MiB |
 
 Both runs used VideoToolbox through FFmpeg. Each passed 4,564 camera colour checks, recorded no
 late or dropped video, audio packet gaps or silent 50 ms windows, and shut down in 0.401 seconds.
@@ -1556,3 +1553,25 @@ resize replay in the nested bundle.
 **Conclusion.** Keep the packaged runtime and the nested-bundle fix. These short checks establish
 that both programme paths work on this Mac. The 4K overlays still repeat frames, and the HEVC
 measurement says nothing about the H.264 encoder's 4K throughput.
+
+## 43. Linux container startup
+
+**Hypothesis.** The pinned Debian slim image can run a native output after installing Chromium's
+system libraries and a graphics driver. A version check alone may miss failures when a page first paints.
+
+**Check.** Run the Linux ARM64 distribution in a clean container without a display, network or GPU
+passthrough, as UID 1000. Limit it to two CPUs and 2 GiB. Record a red local page at 320 × 180, 15 FPS,
+then decode the recording. Check the separate lite image for the absence of the graphics packages.
+
+The original image lacked 25 shared libraries. Installing Chromium's dependencies and Vulkan let
+`--version` run, but the GPU process aborted. With Mesa EGL and DRI added, publisher and heavy recorded
+H.264 and AAC with a red final frame. The public ARM64 release displayed the page in 100 of 103 frames
+on publisher. The first frames precede page load. Lite retained its CA certificates and tini without
+Chromium or Mesa.
+
+On this Mac, the public x64 build under Linux emulation aborted in Chromium's GPU process on three of
+five starts without a display. Forcing surfaceless EGL still failed on one of four starts. A virtual
+display passed three of three starts. These checks do not measure native x64 hardware.
+
+**Conclusion.** Keep the graphics libraries in publisher and heavy and the Vignette download on demand.
+Use a GPU for production. GPU-less rendering is best effort. Leave Xvfb out of the image.
