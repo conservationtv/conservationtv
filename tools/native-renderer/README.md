@@ -613,3 +613,94 @@ before trying a smaller copy. Test against the full import on the same
 machine, including eight visible 4K60 pages. Verify the cleared region,
 translucent overlap, changing content, initial frames, navigation, resize,
 and recovery after skipped paints. A full-screen animation must still work.
+
+Keep Vignette a3e4e07b. At 4K the two-layer probe supplied one
+480×432 dirty rectangle per page (2.5% of the surface) after a full paint.
+Use the previous owned texture only for a single in-bounds rectangle up
+to a quarter of the surface and a consecutive capture of the same size
+and format on macOS. Copy the bytes under a read lock into wgpu staging
+memory during the callback. No CEF surface escapes it. Use the existing
+complete import on gaps, skipped paints, large changes and any uncertainty.
+The final code releases the read lock as soon as staging has copied the bytes.
+
+Eight animated 3840×2160 pages at 60 Hz, seven-second samples in ABBA order.
+CPU covers the whole process tree. Marker rate is the mean number of colour
+changes per second per page in the decoded recording. Lower is less motion,
+even when two encoder rates agree.
+
+| Sink | Copy | Tree CPU % | Mean paints/s | Encoded FPS | Marker changes/s |
+| --- | --- | ---: | ---: | ---: | ---: |
+| None | Full | 142.80 | 43.1 | — | — |
+| None | Patch | 79.95 | 59.9 | — | — |
+| None | Patch | 74.33 | 60.0 | — | — |
+| None | Full | 151.69 | 36.7 | — | — |
+| H.264 + tone | Full | 176.34 | 35.8 | 44.54 | 9.7 |
+| H.264 + tone | Patch | 100.69 | 60.0 | 44.51 | 41.1 |
+| H.264 + tone | Patch | 95.51 | 60.0 | 44.57 | 42.9 |
+| H.264 + tone | Full | 174.58 | 37.2 | 44.58 | 10.3 |
+
+The reduced CPU cost (44% with recording) and motion gain are repeatable.
+The H.264 limit is unchanged. Two overlapping pages put a 50% blue shape
+over red, switching sides every three animation frames. Verify that the
+previous location is pure red and only one side is purple. All 612 checked
+candidate frames passed, including 4K, hide/reveal and a full-viewport border.
+The browser-layers Tear probe passed 10/10 trials (80 steps, seed 42).
+
+```sh
+python3 -B tools/native-renderer/pages.py --count 8 --format 2160p60 --tone --seconds 7
+python3 -B tools/native-renderer/pages.py --count 2 --format 2160p60 --overlap --seconds 4
+python3 -B tools/native-renderer/pages.py --count 2 --format 1080p60 --overlap --full-damage --seconds 4
+python3 -B tools/native-renderer/pages.py --count 2 --overlap --visible 1 --seconds 4
+```
+
+## 20. Exit during active Chromium paints
+
+Hypothesis. Even a full-page invalidation on every animation frame must
+let the control owner react to a cut or EOF within the agent's five-second
+grace period. Exercise a burst of real 4K60 layers, wait for concurrent
+paints from every page, then either keep the stack or remove layers while
+the pages are active. Run this Tear model separately from timing samples.
+
+Keep the isolated paint-exit probe. The stdin reader is serial while CEF
+and the layers paint concurrently. The initial pass with seed 42 passed
+3/3 (9 steps). Omitting EOF triggered graceful-paint-exit on single, keep,
+finish. Replay reproduced it and --fixed passed 3/3 (9 steps). The token
+controls the command sequence. The external process and GPU run in real time.
+
+```sh
+cd tools/native-renderer
+export PATH="$PWD/node_modules/.bin:$PATH"
+tear test paint.tear.ts --runs 3 --seed 42 --jobs 1
+tear test paint.tear.ts --test paint-exit --plant-bug --replay tpbt1_VFBCVAEBAAAAAAAAACoDAAADAAAAAAAAAgAAAAAAAAEAAAAASr1sdw --twice
+tear test paint.tear.ts --test paint-exit --fixed --runs 3 --seed 42 --jobs 1
+```
+
+## 21. First output packet
+
+Hypothesis. The packet that wakes a sink waiting for codec setup can be its
+first usable keyframe. The same applies when the encoder reopens. Preserve
+that one packet for the matching generation and count it only once. Do not
+buffer the audio lead-in. Compare repeated cold starts with Web Audio at
+4K60 and measure gaps at PTS zero separately from subsequent continuity.
+Trace a short run to tell which kind of packet wakes the receiver.
+
+## 22. Isolating the 4K60 encoder
+
+Hypothesis. The default realtime H.264 session might run slower than
+other configurations of the same hardware encoder. Compare the same
+NV12 frames at 35 Mb/s with the realtime hint disabled, with reordering,
+with explicit CBR, and with reduced reference or entropy costs. OBS sets
+the realtime hint to false in its [VideoToolbox plugin](https://github.com/obsproject/obs-studio/blob/master/plugins/mac-videotoolbox/encoder.c).
+Isolate the codec from both Vignette and FFmpeg by feeding the native
+compression session directly as a second control. Keep the existing show
+and simulators running. Require actual encoded 3840×2160 frames and a
+continuous 60 Hz timeline in the final check.
+
+## 23. 4K60 codec controls
+
+Hypothesis. The native HEVC control has enough headroom to sustain 60 FPS
+with the same browser stack, even where the H.264 session runs below 47.
+Use the existing explicit encoder setting only for local recordings.
+Check codec, keyframe, clock, delivered motion and tone. Also measure the
+existing CPU H.264 alternative separately. The agent normally sends H.264
+to the rest of the video stack. Do not change the published format.

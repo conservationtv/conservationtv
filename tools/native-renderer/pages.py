@@ -33,7 +33,7 @@ def item(index, source, frame, visible=True):
                 visible=visible, opacity=1, rotation=0)
 
 
-def page(path, index, box, moving, probe=False, silent=False):
+def page(path, index, box, moving, probe=False, silent=False, overlap=False, full_damage=False):
     # A colour identifies the page. The neighbouring grey patch changes on every animation frame.
     path.write_text(f"""<!doctype html><meta charset="utf-8">
 <style>
@@ -46,9 +46,23 @@ span {{position:absolute;top:61%;left:20%;color:white;font:bold 24px sans-serif}
 <section><div></div><div id="tick"></div><span>Camera {index + 1}</span></section>
 <script>
 let i = 0;
+const patch = document.createElement('aside');
+if ({json.dumps(overlap)}) {{
+  patch.style.cssText = 'position:fixed;left:33%;top:8%;height:14%;' +
+    ({index} === 0 ? 'width:34%;background:red' : 'width:14%;background:rgba(0,0,255,.5)');
+  document.body.appendChild(patch);
+}}
+const border = document.createElement('aside');
+if ({json.dumps(full_damage)}) {{
+  border.style.cssText = 'position:fixed;inset:0;border:4px solid gray';
+  document.body.appendChild(border);
+}}
 function paint() {{
   const grey = 20 + (i++ % 8) * 30;
-  document.getElementById('tick').style.background = 'rgb(' + [grey,grey,grey] + ')';
+  const colour = 'rgb(' + [grey,grey,grey] + ')';
+  document.getElementById('tick').style.background = colour;
+  if ({json.dumps(overlap and index == 1)}) patch.style.left = (i % 6 < 3 ? '33%' : '53%');
+  if ({json.dumps(full_damage)}) border.style.borderColor = colour;
   requestAnimationFrame(paint);
 }}
 if ({json.dumps(moving)}) requestAnimationFrame(paint);
@@ -76,11 +90,13 @@ def read_frames(directory):
     recording, = directory.glob('*.mp4')
     info = json.loads(subprocess.check_output([
         'ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries',
-        'stream=width,height:packet=pts_time', '-of', 'json', str(recording),
+        'stream=codec_name,width,height:packet=pts_time,flags', '-of', 'json', str(recording),
     ]))
-    if info['streams'] != [dict(width=CANVAS['width'], height=CANVAS['height'])]:
+    if len(info['streams']) != 1 or any(info['streams'][0][k] != CANVAS[k] for k in ('width', 'height')):
         raise RuntimeError(f"Wrong recorded size {info['streams']}")
-    # H.264 packet order can differ from presentation order.
+    if not info['packets'] or 'K' not in info['packets'][0]['flags']:
+        raise RuntimeError('Recording did not start with a keyframe')
+    # Packet order can differ from presentation order.
     times = sorted(float(packet['pts_time']) for packet in info['packets'])
     data = subprocess.check_output([
         'ffmpeg', '-v', 'error', '-threads', '3', '-filter_threads', '2', '-i', str(recording),
@@ -91,7 +107,7 @@ def read_frames(directory):
     stride = 160 * 90 * 3
     if not data or len(data) != len(times) * stride:
         raise RuntimeError('Missing or incomplete recording')
-    return [memoryview(data)[i:i + stride] for i in range(0, len(data), stride)], times
+    return [memoryview(data)[i:i + stride] for i in range(0, len(data), stride)], times, info['streams'][0]['codec_name']
 
 
 def audio_continuity(directory):
@@ -124,6 +140,22 @@ def marker(frame, box, fraction):
 
 def matches(rgb, colour):
     return max(abs(a - b) for a, b in zip(rgb, bytes.fromhex(colour))) < 32
+
+
+def check_blend(frames, visible):
+    # Exactly one side should be purple. Its previous location must show only the red page.
+    states = []
+    band = dict(x=0, y=0, width=CANVAS['width'], height=CANVAS['height'] * .30)
+    for frame in frames:
+        pair = [marker(frame, band, x) for x in (.40, .60)]
+        cleared = [matches(rgb, 'ff0000') for rgb in pair]
+        blended = [matches(rgb, '800080') for rgb in pair]
+        if sum(blended) != visible - 1 or sum(cleared) != 3 - visible:
+            raise RuntimeError(f'Wrong transparent overlap at frame {len(states)}: {pair}')
+        states.append(blended[0])
+    if visible == 2 and len(set(states)) != 2:
+        raise RuntimeError('Blended patch did not move')
+    return dict(frames=len(states), switches=sum(a != b for a, b in zip(states, states[1:])))
 
 
 def check(frames, times, args, visible):
@@ -187,6 +219,8 @@ def drive(args, directory):
     layers = {}
     full = rect(0, 1)
     encoding = dict(CANVAS, videoKbps=args.video_kbps)
+    if args.encoder:
+        encoding['encoder'] = args.encoder
     if args.video:
         props = dict(organisationId='00000000-0000-0000-0000-000000000000',
                      streamId=args.video.stem, size=dict(width=full['width'], height=full['height']), video=True)
@@ -201,7 +235,8 @@ def drive(args, directory):
         if i == 0 or args.layout != 'shared':
             content = box if args.layout == 'stack' else dict(box, x=0, y=0)
             probe = (args.lifecycle and i == 1) or (args.tone and i == 0)
-            url = page(directory / f'page-{i}.html', i, content, not args.static, probe, args.silent)
+            url = page(directory / f'page-{i}.html', i, content, not args.static, probe, args.silent,
+                       args.overlap, args.full_damage)
             sources.append(dict(id=source, kind='browser',
                                 size=dict(width=viewport['width'], height=viewport['height']),
                                 props=dict(url=url, shutdownWhenHidden=args.shutdown)))
@@ -344,7 +379,12 @@ def drive(args, directory):
                   rssMiB=round(sum(u['medianMiB'] for u in usage.values()), 1),
                   usage=usage, shutdownSeconds=round(shutdown, 3), renderOnly=args.render_only)
     if not args.render_only:
-        frames, times = read_frames(directory)
+        frames, times, codec = read_frames(directory)
+        if args.encoder and args.encoder != result['encoder']:
+            raise RuntimeError(f"Unexpected encoder {result['encoder']}")
+        if codec != ('hevc' if args.encoder == 'hevc_videotoolbox' else 'h264'):
+            raise RuntimeError(f'Unexpected recorded video codec {codec}')
+        result['codec'] = codec
         result['recordedSeconds'] = round(times[-1] - times[0], 3)
         # The open report can lag the first encoded PTS. Estimate the pipeline start from stats as well.
         result['openToStopSeconds'] = round(recording_time, 3)
@@ -361,6 +401,10 @@ def drive(args, directory):
         result['outputDrops'] = sum(r['outputs']['bench']['dropped'] for r in measured)
         if hidden:
             result['afterReveal'] = check(frames[-25:], times[-25:], args, args.count)
+        if args.overlap:
+            result['overlap'] = check_blend([frames[i] for i in indexes], args.visible)
+            if hidden:
+                result['revealedOverlap'] = check_blend(frames[-25:], args.count)
         if args.lifecycle:
             result['lifecycle'] = lifecycle(directory, frames, args)
         if args.tone:
@@ -384,10 +428,14 @@ if __name__ == '__main__':
     parser.add_argument('--format', default='720p30',
                         choices=['720p30', '720p60', '1080p30', '1080p60', '2160p30', '2160p60'])
     parser.add_argument('--video-kbps', type=int, help='default 35000 at 4K, 6000 otherwise')
+    parser.add_argument('--encoder', choices=['h264_videotoolbox', 'hevc_videotoolbox', 'libx264'],
+                        help='override the encoder for a local recording')
     parser.add_argument('--render-only', action='store_true', help='composite without readback, encoding or recording')
     parser.add_argument('--layout', choices=['tiles', 'stack', 'shared'], default='stack',
                         help='independent tiles, full transparent layers, or placements of one shared page')
     parser.add_argument('--static', action='store_true')
+    parser.add_argument('--overlap', action='store_true', help='check moving translucent pixels over a red page')
+    parser.add_argument('--full-damage', action='store_true', help='animate a full-viewport border as well as the patch')
     parser.add_argument('--serial-start', action='store_true', help='wait for the first pipeline before other setups')
     parser.add_argument('--shutdown', action='store_true', help='close pages when hidden')
     parser.add_argument('--lifecycle', action='store_true', help='probe reveal timing, page reload and sound in two layers')
@@ -408,6 +456,8 @@ if __name__ == '__main__':
         args.video_kbps = 35000 if height == 2160 else 6000
     if not 0 <= args.count <= len(COLOURS):
         parser.error('choose between 0 and 64 pages')
+    if args.render_only and args.encoder:
+        parser.error('--encoder needs a recording')
     if args.lifecycle:
         if args.render_only:
             parser.error('--lifecycle needs a recording')
@@ -416,6 +466,11 @@ if __name__ == '__main__':
         parser.error('--silent, --audio-only and --navigate require --lifecycle')
     if args.visible is None:
         args.visible = args.count
+    if args.overlap and (args.lifecycle or args.render_only or args.static or args.layout != 'stack'
+                         or args.count != 2 or args.visible == 0):
+        parser.error('--overlap needs two animated recorded layers with at least one visible')
+    if args.full_damage and (args.static or args.lifecycle):
+        parser.error('--full-damage needs animated pages outside the lifetime probe')
     if args.tone and (args.lifecycle or args.render_only or not args.visible):
         parser.error('--tone needs a recorded layout with a visible page, separate from --lifecycle')
     if args.seconds < 3 or not 0 <= args.visible <= args.count:
