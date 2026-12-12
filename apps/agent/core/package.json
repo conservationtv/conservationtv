@@ -5,20 +5,14 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./binaries": "./src/binaries/variants.ts",
-    "./openapi.json": "./contracts/openapi.json"
+    "./binaries": "./src/binaries/variants.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
-    "test": "vitest run",
-    "generate": "api-contracts generate",
-    "snapshot": "api-contracts snapshot",
-    "check:release": "api-contracts check-release",
-    "check:snapshot": "api-contracts check-snapshot",
-    "snapshot:required": "api-contracts check-snapshot --required",
-    "ci:contracts": "api-contracts ci"
+    "test": "vitest run"
   },
   "dependencies": {
+    "@conservationtv/agent-contract": "workspace:*",
     "@conservationtv/cameras": "workspace:*",
     "@conservationtv/chat": "workspace:*",
     "@conservationtv/converge": "workspace:*",
