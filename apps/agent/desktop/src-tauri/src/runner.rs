@@ -17,9 +17,8 @@ use crate::store::{OBS_PORT, Settings, Store};
 /// How long stopping waits for the agent before stopping what it runs anyway: the runner's SHUTDOWN_DELAY_MS.
 pub const STOP_DEADLINE: Duration = Duration::from_secs(10);
 
-/// vignette's native runtime, for an output it draws, until the agent downloads a release of it: the app's
-/// `AGENT_VIGNETTE_NATIVE`, or the runtime bundled into the app's `Contents/Helpers` (`pnpm build:native`, from the CI
-/// build in `target/vignette-native`).
+/// Prefer an explicit runtime, then the app's bundled copy. Without either, the agent installs the
+/// pinned release when a native output first needs it.
 fn vignette_native() -> Option<PathBuf> {
     if let Some(path) = std::env::var_os("AGENT_VIGNETTE_NATIVE").filter(|path| !path.is_empty()) {
         return Some(PathBuf::from(path));

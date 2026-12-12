@@ -1,7 +1,7 @@
 # The Rust agent
 
-The Rust agent is one binary that runs every key the
-studio configures. Splitting it into a gateway agent and an output agent stays possible, but only when a use case
+The Rust agent is one binary that runs every key the studio configures.
+Splitting it into a gateway agent and an output agent stays possible, but only when a use case
 needs it: each key's crate takes its spec and its services and runs anywhere. The same agent runs in process in the
 desktop app (apps/agent/desktop, [below](#the-desktop-app)).
 
@@ -18,15 +18,15 @@ desktop app (apps/agent/desktop, [below](#the-desktop-app)).
   OBS uses, and reports a mismatch with the plan in `obs.lastError` instead of rewriting it. Profiles and scene
   collections belong to the user. What the agent does change (the stream's service, the record directory) it puts
   back when it is done with them. `AGENT_OBS_URL` must be on this machine: OBS streams to the program MediaMTX on
-  loopback and records into the agent's directories. The `obs` status keeps its contract shape: `installing` is
-  always false, `pid` is null, and `version` is OBS's own, from `GetVersion`.
+  loopback and records into the agent's directories. The `obs` status reports `installing` during binary
+  downloads. For an OBS output, `pid` is null and `version` comes from `GetVersion`.
 
 - **Stopping leaves nothing running.** Every key stops at once, and MediaMTX is stopped with SIGINT, the only signal
   it shuts down gracefully on: on SIGTERM it dies outright, leaving the moq publishers it runs (in process groups of
   their own) behind. Once the agent is stopping nothing is started or restarted, and whatever a key didn't get to stop
   by the shutdown delay is stopped then, and killed with what it started if it doesn't go (`process::stop_all`). A
   MediaMTX that crashes outright still orphans its hooks; running moq in the agent ends that.
-- **The show runs on vignette's Rust OBS runtime.** It uses `vignette-obs` (changesbyjames/vignette#48): `ObsRuntime`
+- **OBS shows use Vignette 4.** The `vignette-obs` crate's `ObsRuntime`
   follows the show's layer streams, and `stack::ObsStack` stacks them. `ctv-stream` is a source plugin
   (`ObsSourcePlugin`) in this crate, which places each exposure as an input reading its relay.
 - **One generation of contracts.** The agent asks only for `deviceConfiguration` v6, where the API has already worked
@@ -37,15 +37,19 @@ desktop app (apps/agent/desktop, [below](#the-desktop-app)).
 
 An output's `renderer` (studio: `output.renderer`, `obs` or `native`; `native` only under `show` control) reaches the
 agent in the device configuration's `output` section and the `obs` key's spec (`output.renderer`, `system.spec` v3).
-Under `native`, vignette's native runtime (`vignette-native`, changesbyjames/vignette#49, stacking in #52, both open)
-draws the programme instead of OBS. The agent pins vignette at #52's head for `vignette-native-process`, `vignette-obs`
-and `vignette-target`.
+Under `native`, the agent uses [Vignette 4.0.0](https://github.com/changesbyjames/vignette/releases/tag/v4.0.0).
+Its driver, OBS runtime and shared target crates all come from that tag.
 
-- **The runtime.** `AGENT_VIGNETTE_NATIVE` names its executable (`AgentConfig::vignette_native`; the desktop app reads
-  the same variable from its environment, or else uses the runtime bundled into its `Contents/Helpers` by
-  `pnpm --filter @conservationtv/agent-desktop build:native`, from the copy unpacked in `target/vignette-native`): on macOS, `vignette-native.app/Contents/MacOS/vignette-native` inside the
-  unpacked archive. Without it, under `native`, the `obs` and `show` keys fail with "vignette's native runtime isn't
-  installed: set AGENT_VIGNETTE_NATIVE".
+- **Runtime selection.** An explicit `AGENT_VIGNETTE_NATIVE` executable takes priority. On macOS the desktop app
+  next looks for a bundled copy in `Contents/Helpers`. Otherwise the first native output checks the agent's binary
+  cache and local installs, then downloads the matching archive for macOS or Linux (arm64 and x64) or Windows
+  (x64). The store verifies its pinned SHA-256, extracts the complete directory, and runs `--version` before
+  committing the install. A failed download leaves the existing renderer selected. An output using OBS alone
+  never downloads the native renderer.
+- **Offline desktop builds.** To include the runtime in the Apple silicon app, verify and extract
+  `vignette-native-4.0.0-aarch64-apple-darwin.tar.gz` under `target/vignette-native`, then run
+  `pnpm --filter @conservationtv/agent-desktop build:native`. Keep the app bundle intact. Its executable is
+  `vignette-native.app/Contents/MacOS/vignette-native`.
 - **The driver.** `vignette-native-process` (tokio and `vignette-target`; no FFmpeg, Chromium or wgpu):
   `NativeProcess` runs `vignette-native - --control --dir <agent>/obs/native`, speaks its JSON-lines protocol on
   stdio, and supervises it: a runtime that exits, or reports nothing for three statistics intervals, is started again
@@ -53,7 +57,8 @@ and `vignette-target`.
 - **The renderer** (`ctv_agent_output::native::NativeRenderer`), a second `ProgramRenderer` beside `ObsRenderer`, owned
   by the `obs` key, which runs whichever the spec says and stops the other when it changes:
   - `configure`'s `encoding` is the plan's (size, frame rate, video bitrate, keyframe interval; AAC at the runtime's
-    default), with the platform's hardware H.264 encoder (VideoToolbox on macOS);
+    default). H.264 is the default video codec. Set `AGENT_NATIVE_VIDEO_CODEC=hevc` only for destinations that
+    accept HEVC. FFmpeg selects the encoder for the host.
   - a `stream` output to the program target (`rtmp://127.0.0.1:<port>/show/program`), and a `record` output into the
     recorder's directory while there is one; a configuration is sent only when it changes;
   - the process's phase, `outputs` and `stats` give `RendererStatus` (`version` is `vignette-native <version> (<GPU>)`,
@@ -79,21 +84,21 @@ and `vignette-target`.
   with the new template, and the show follows into it. The plugin serves every layer, so a layer composed elsewhere
   has its `ctv-stream` sources (and the items placing them) taken out of its stream first.
 
-What is left:
+### Deployment considerations
 
-1. **A release to pin.** The native workflow builds all five targets (about 180–290 MB each, Chromium and FFmpeg
-   included) but only as pull request artifacts, which need a login and expire. The agent should download published
-   archives with their SHA-256 on demand, like MediaMTX and moq (a TODO beside them in
-   `ctv_agent_core::binaries::manifests`): #49 and #52 released, or a prerelease cut from them. Until then
-   `AGENT_VIGNETTE_NATIVE` names a local copy, downloaded from a pull request's run with
-   `gh run download <run> -R changesbyjames/vignette -n vignette-native-<target>`.
-2. **Linux and Windows.** Only macOS (arm64) has been run. Elsewhere it needs a GPU, or a software Vulkan or GL driver
-   on a server, and on Linux Chromium's system libraries, in the agent's images too.
-3. **The desktop app**: its OBS block should hide under `native`.
-4. **Open on vignette's side** (#52): whether a stack keeps the canvas it started with; that plugins are loaded once
-   per process, not per layer (hence the filter above); a repeated identical `configure` starts a second statistics
-   timer, which splits each report's source rates (the agent sends each configuration once); and the runtime can take
-   longer than the agent's 5 s grace to exit once its stdin closes, so it is killed then.
+- **GPU access.** Use a GPU-backed host for native output and make the GPU available inside the container.
+  Running without a GPU is supported on a best-effort basis. Software rendering can fall behind or fail
+  during Chromium startup, as seen in [Linux container checks](../tools/native-renderer/README.md#43-linux-container-startup).
+- **Docker.** Set `AGENT_VARIANT=publisher` or `AGENT_VARIANT=heavy` when building with Compose, or pass
+  `--build-arg VARIANT=publisher` or `--build-arg VARIANT=heavy` to Docker. Both images include Chromium's
+  required libraries, fonts, EGL and Mesa software Vulkan for hosts without GPU access. Use the default
+  `lite` for gateways. Each image carries MediaMTX and moq. Mount a persistent volume at `/app/data` to
+  retain the downloaded native runtime when replacing a container.
+- **Other Linux hosts.** Install the system libraries listed in the [agent Dockerfile](../apps/agent/docker/Dockerfile)
+  and provide a compatible graphics driver.
+- **External layers.** Each plugin loads once for the entire stack. The agent filters external layers before
+  they reach the process so they cannot request local camera inputs.
+- **Desktop settings.** The app still exposes OBS settings when the output uses native rendering.
 
 ## The agent API's contract
 
@@ -163,7 +168,7 @@ Output hosts can also set the following variables.
 
 - `AGENT_OBS_URL`: obs-websocket, `ws://127.0.0.1:4455` by default;
 - `AGENT_OBS_PASSWORD`: its password, when it has authentication on;
-- `AGENT_VIGNETTE_NATIVE`: vignette's native runtime, for an output it draws ([above](#the-native-renderer)).
+- Set `AGENT_VIGNETTE_NATIVE` to override the [native executable](#the-native-renderer).
 
 The agent's directory (`AGENT_DATA_DIR`, `data` in the runner) is laid out as the TypeScript agent's, so its
 `spec.json` and binaries carry over.

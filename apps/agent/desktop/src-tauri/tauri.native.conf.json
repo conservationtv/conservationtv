@@ -3,7 +3,7 @@
   "bundle": {
     "macOS": {
       "files": {
-        "Helpers/vignette-native.app": "../../../../target/vignette-native/vignette-native-0.1.0-aarch64-apple-darwin/vignette-native.app"
+        "Helpers/vignette-native.app": "../../../../target/vignette-native/vignette-native-4.0.0-aarch64-apple-darwin/vignette-native.app"
       }
     }
   }
