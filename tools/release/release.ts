@@ -65,11 +65,16 @@ function versionOf(file: string): string {
   return JSON.parse(readFileSync(join(root, file), 'utf8')).version;
 }
 
+interface VersionedCrate {
+  name: string;
+  manifest: string;
+}
+
 /**
  * Set a workspace crate's version: its manifest's `version` line, and its entry in Cargo.lock, which `--locked` builds
  * otherwise refuse as out of date.
  */
-function setCrateVersion(crate: { name: string; manifest: string }, version: string): void {
+function setCrateVersion(crate: VersionedCrate, version: string): void {
   const rewrite = (file: string, pattern: RegExp) => {
     const path = join(root, file);
     const text = readFileSync(path, 'utf8');

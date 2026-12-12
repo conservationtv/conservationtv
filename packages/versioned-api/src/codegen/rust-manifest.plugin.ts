@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { definePluginConfig, type DefinePlugin, type Plugin } from '@hey-api/openapi-ts';
 import { z } from 'zod';
+import type { Json } from '../server/json.js';
 import { operationParams, type ParamField } from './operation-params.js';
 
 /**
@@ -11,11 +12,15 @@ import { operationParams, type ParamField } from './operation-params.js';
  */
 type ReadAsInput = Record<string, Record<string, z.ZodType>>;
 
+const JsonObjectSchema = z.record(z.string(), z.json());
+type JsonObject = z.output<typeof JsonObjectSchema>;
+
 /**
  * The same, already as JSON Schemas of the input side, by operationId: a property with a default says it (`default`).
  * For an API whose schemas aren't Zod, such as the Rust agent's, which writes them beside its bundle.
  */
-type InputSchemas = Record<string, Record<string, unknown>>;
+export const InputSchemasSchema = z.record(z.string(), JsonObjectSchema);
+export type InputSchemas = z.output<typeof InputSchemasSchema>;
 
 interface RustManifestUserOptions {
   name: 'rust-manifest';
@@ -63,103 +68,123 @@ export interface ManifestField extends Omit<ParamField, 'schema'> {
 export interface Manifest {
   source: string;
   operations: ManifestOperation[];
-  document: unknown;
+  document: JsonObject;
 }
 
-type Json = Record<string, unknown>;
+// Only values that have passed JsonObjectSchema reach the walker. Arrays and scalars cannot hold schema fields.
+function isObject(value: Json | undefined): value is JsonObject {
+  return value instanceof Object && !Array.isArray(value);
+}
 
-const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
+const TextSchema = z.string();
+type Text = z.output<typeof TextSchema>;
 
-/** `schema`, through any local `$ref`s, within `root`. */
-function resolve(root: Json, schema: Json): Json {
-  const seen = new Set<string>();
+/** Follow local JSON pointers, stopping at external references, missing members or a cycle. */
+function resolve(root: JsonObject, schema: JsonObject): JsonObject {
+  const seen = new Set<Text>();
   let current = schema;
-  while (typeof current.$ref === 'string' && current.$ref.startsWith('#') && !seen.has(current.$ref)) {
-    seen.add(current.$ref);
-    const target = current.$ref
+  for (;;) {
+    // A reference can point to another reference. Keep the last valid node if a hop cannot be followed.
+    const { data: ref } = TextSchema.safeParse(current.$ref);
+    if (!ref?.startsWith('#') || seen.has(ref)) return current;
+    seen.add(ref);
+    const target = ref
       .slice(1)
       .split('/')
       .filter(Boolean)
       .map(part => part.replaceAll('~1', '/').replaceAll('~0', '~'))
-      .reduce<unknown>((node, key) => (isObject(node) ? node[key] : undefined), root);
-    if (!isObject(target)) break;
+      .reduce<Json | undefined>((node, key) => (isObject(node) ? node[key] : undefined), root);
+    if (!isObject(target)) return current;
     current = target;
   }
-  return current;
 }
 
-/** A union's branches other than `null`. */
-function branches(schema: Json): Json[] {
-  return [schema.anyOf, schema.oneOf]
+/** The non-null branches of a union, or just the schema itself when there is no union. */
+function branches(schema: JsonObject): JsonObject[] {
+  const members = [schema.anyOf, schema.oneOf]
     .flatMap(list => (Array.isArray(list) ? list : []))
     .filter(isObject)
     .filter(branch => branch.type !== 'null');
+  return members.length ? members : [schema];
 }
 
-/** The string literals an object schema's properties are, as `key=value`: how a discriminated union's branch is told. */
-function literals(root: Json, schema: Json): Set<string> {
+/** A singleton enum is a discriminator just like a string constant. */
+function literal(property: JsonObject): string | undefined {
+  const single = Array.isArray(property.enum) && property.enum.length === 1 ? property.enum[0] : undefined;
+  return TextSchema.safeParse(property.const ?? single).data;
+}
+
+/** Identify a branch by its string literals so union order can differ between input and response. */
+function literals(root: JsonObject, schema: JsonObject): Set<string> {
   const properties = resolve(root, schema).properties;
-  if (!isObject(properties)) return new Set();
-  return new Set(
-    Object.entries(properties).flatMap(([key, property]) => {
-      if (!isObject(property)) return [];
-      const single = Array.isArray(property.enum) && property.enum.length === 1 ? property.enum[0] : undefined;
-      const value = property.const ?? single;
-      return typeof value === 'string' ? [`${key}=${value}`] : [];
-    })
-  );
+  const tags = new Set<string>();
+  if (!isObject(properties)) return tags;
+  for (const [key, property] of Object.entries(properties)) {
+    if (!isObject(property)) continue;
+    const value = literal(property);
+    if (value !== undefined) tags.add(`${key}=${value}`);
+  }
+  return tags;
 }
 
-/**
- * Writes the defaults of `input` (a Zod input JSON Schema, within `inputRoot`) into `target` (a schema of the document
- * `root`, changed in place), matching them up by property, item, map value and, in a union, by the branch with the same
- * tag. A property given a default isn't required: typify then fills it in when it's left out, and still writes it.
- */
-function writeDefaults(root: Json, target: unknown, inputRoot: Json, input: unknown, seen: WeakMap<Json, WeakSet<Json>>) {
-  if (!isObject(target) || !isObject(input)) return;
-  const schema = resolve(root, target);
-  const from = resolve(inputRoot, input);
-  const visited = seen.get(schema) ?? new WeakSet<Json>();
-  if (visited.has(from)) return;
-  visited.add(from);
-  seen.set(schema, visited);
+type Visit = (target: Json | undefined, input: Json | undefined) => void;
 
-  const own = branches(schema);
-  const theirs = branches(from);
-  if (own.length > 0 || theirs.length > 0) {
-    const ours = own.length > 0 ? own : [schema];
-    const inputs = theirs.length > 0 ? theirs : [from];
-    if (ours.length === 1 && inputs.length === 1) {
-      if (ours[0] !== schema || inputs[0] !== from) writeDefaults(root, ours[0], inputRoot, inputs[0], seen);
-    } else {
-      for (const branch of inputs) {
-        const tags = literals(inputRoot, branch);
-        const matched = ours.filter(candidate => [...literals(root, candidate)].some(tag => tags.has(tag)));
-        if (matched.length === 1) writeDefaults(root, matched[0], inputRoot, branch, seen);
-      }
-    }
-    if (ours[0] !== schema || inputs[0] !== from) return;
-  }
+/** Copy only missing defaults. A defaulted property may be omitted on input, but typify still writes its value. */
+function copyDefault(schema: JsonObject, key: string, property: JsonObject, input: JsonObject) {
+  if (!('default' in input) || 'default' in property) return;
+  property.default = input.default;
+  if (Array.isArray(schema.required)) schema.required = schema.required.filter(name => name !== key);
+}
 
+/** Recurse only through properties present on both sides. Leave unrelated response fields unchanged. */
+function visitProperties(schema: JsonObject, from: JsonObject, visit: Visit) {
   const properties = schema.properties;
-  const inputProperties = from.properties;
-  if (isObject(properties) && isObject(inputProperties)) {
-    for (const [key, inputProperty] of Object.entries(inputProperties)) {
-      const property = properties[key];
-      if (!isObject(property) || !isObject(inputProperty)) continue;
-      if ('default' in inputProperty && !('default' in property)) {
-        property.default = inputProperty.default;
-        if (Array.isArray(schema.required)) schema.required = schema.required.filter(name => name !== key);
-      }
-      writeDefaults(root, property, inputRoot, inputProperty, seen);
+  if (!isObject(properties) || !isObject(from.properties)) return;
+  for (const [key, input] of Object.entries(from.properties)) {
+    const property = properties[key];
+    if (!isObject(property) || !isObject(input)) continue;
+    copyDefault(schema, key, property, input);
+    visit(property, input);
+  }
+}
+
+/** Match the input schema to the response in place. Remember pairs of resolved schemas to stop recursive references. */
+function writeDefaults(root: JsonObject, target: JsonObject, inputRoot: JsonObject) {
+  const seen = new WeakMap<JsonObject, WeakSet<JsonObject>>();
+
+  // A nullable wrapper can have one concrete member. For larger unions only a unique discriminator match is safe.
+  function visitUnion(ours: JsonObject[], inputs: JsonObject[]) {
+    if (ours.length === 1 && inputs.length === 1) return visit(ours[0], inputs[0]);
+    for (const branch of inputs) {
+      const tags = literals(inputRoot, branch);
+      const matched = ours.filter(candidate => [...literals(root, candidate)].some(tag => tags.has(tag)));
+      if (matched.length === 1) visit(matched[0], branch);
     }
   }
-  writeDefaults(root, schema.items, inputRoot, from.items, seen);
-  writeDefaults(root, schema.additionalProperties, inputRoot, from.additionalProperties, seen);
+
+  // Unwrap unions before descending into objects, arrays or maps. Boolean schemas have no defaults to copy.
+  function visit(response: Json | undefined, input: Json | undefined): void {
+    if (!isObject(response) || !isObject(input)) return;
+    const schema = resolve(root, response);
+    const from = resolve(inputRoot, input);
+    const visited = seen.get(schema) ?? new WeakSet<JsonObject>();
+    if (visited.has(from)) return;
+    visited.add(from);
+    seen.set(schema, visited);
+
+    const ours = branches(schema);
+    const inputs = branches(from);
+    if (ours[0] !== schema || inputs[0] !== from) return visitUnion(ours, inputs);
+    visitProperties(schema, from, visit);
+    visit(schema.items, from.items);
+    visit(schema.additionalProperties, from.additionalProperties);
+  }
+
+  visit(target, inputRoot);
 }
 
 /** The lowest 2xx response's JSON schema, as the Rust generator takes it. */
-function successSchema(document: Json, path: string, method: string): Json | undefined {
+function successSchema(document: JsonObject, path: string, method: string): JsonObject | undefined {
   const item = isObject(document.paths) ? document.paths[path] : undefined;
   const operation = isObject(item) ? resolve(document, item)[method] : undefined;
   if (!isObject(operation) || !isObject(operation.responses)) return undefined;
@@ -185,19 +210,19 @@ export const rustManifest = definePluginConfig<RustManifestPlugin['Types']>({
     if (!file || !source) throw new Error('rust-manifest requires file and source');
     // Request bodies are already their input side (a defaulted property is optional, with its `default`); responses
     // are their output side, and those read as input are given their defaults here.
-    const document = structuredClone(plugin.context.spec) as unknown as Json;
+    const document = JsonObjectSchema.parse(plugin.context.spec);
     const operations: ManifestOperation[] = [];
     plugin.forEach('operation', ({ operation }) => {
       const { id, base, fields } = operationParams(operation);
       const description = [...new Set([operation.summary, operation.description].filter(Boolean))].join('\n\n');
       const read = inputs[id];
       const input = read
-        ? (z.toJSONSchema(z.object(read).partial(), { io: 'input', unrepresentable: 'any' }) as Json)
+        ? JsonObjectSchema.parse(z.object(read).partial().toJSONSchema({ io: 'input', unrepresentable: 'any' }))
         : inputSchemas[id];
       if (input) {
         const success = successSchema(document, operation.path, operation.method);
         if (!success) throw new Error(`rust-manifest: ${id} has no JSON response to read as input`);
-        writeDefaults(document, success, input, input, new WeakMap());
+        writeDefaults(document, success, input);
       }
       operations.push({
         operationId: id,

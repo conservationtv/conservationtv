@@ -30,7 +30,13 @@ export interface ContractFilesConfig {
    * predate the move: a PR's base bundle is read from there when it isn't here, and each snapshot frozen there must be
    * here, unchanged.
    */
-  movedFrom?: { document: string; snapshots: string };
+  movedFrom?: ContractPaths;
+}
+
+/** Locations of the document and its release history, both relative to the config file. */
+export interface ContractPaths {
+  document: string;
+  snapshots: string;
 }
 
 /** An API on Hono: `generate` describes it from its routes and its handlers' types. */
@@ -53,7 +59,12 @@ export interface HonoContractsConfig extends ContractFilesConfig {
  * directory, which writes the bundle and the manifest at `document` and `manifest`. The rest reads what it wrote.
  */
 export interface GeneratedContractsConfig extends ContractFilesConfig {
-  generator: { command: string; args?: readonly string[] };
+  generator: GeneratorCommand;
+}
+
+export interface GeneratorCommand {
+  command: string;
+  args?: readonly string[];
 }
 
 /** What an API's `contracts.config.ts` exports. */
@@ -117,7 +128,29 @@ function isGenerated(config: ContractsConfig): config is GeneratedContractsConfi
   return 'generator' in config;
 }
 
-/** Apply the defaults and make every path absolute; Git paths come from the work tree the config lives in. */
+/** Resolve only the configuration for the selected generator. Hono reads source files relative to the API directory. */
+function resolveOrigin(dir: string, config: ContractsConfig): ContractsProject['origin'] {
+  if (isGenerated(config)) {
+    const { command, args = [] } = config.generator;
+    return { kind: 'generated', command, args };
+  }
+  const { app, router, schemas, spec, source, tsconfig = 'tsconfig.json' } = config;
+  return {
+    kind: 'hono',
+    app,
+    router,
+    spec,
+    schemas,
+    tsconfig: resolve(dir, tsconfig),
+    source: {
+      dir: `${resolve(dir, source?.dir ?? 'src')}/`,
+      app: source?.app ?? './app',
+      schemas: source?.schemas ?? './schemas'
+    }
+  };
+}
+
+/** Apply the defaults and make every path absolute. Git paths come from the work tree the config lives in. */
 function resolveProject(configPath: string, config: ContractsConfig): ContractsProject {
   const dir = dirname(configPath);
   const at = (path: string) => resolve(dir, path);
@@ -130,23 +163,8 @@ function resolveProject(configPath: string, config: ContractsConfig): ContractsP
     snapshots: `${toGitPath(root, snapshots)}/`
   });
   const moved = config.movedFrom && gitPaths(at(config.movedFrom.document), at(config.movedFrom.snapshots));
-  const origin: ContractsProject['origin'] = isGenerated(config)
-    ? { kind: 'generated', command: config.generator.command, args: config.generator.args ?? [] }
-    : {
-        kind: 'hono',
-        app: config.app,
-        router: config.router,
-        spec: config.spec,
-        schemas: config.schemas,
-        tsconfig: at(config.tsconfig ?? 'tsconfig.json'),
-        source: {
-          dir: `${at(config.source?.dir ?? 'src')}/`,
-          app: config.source?.app ?? './app',
-          schemas: config.source?.schemas ?? './schemas'
-        }
-      };
   return {
-    origin,
+    origin: resolveOrigin(dir, config),
     dir,
     document,
     manifest,

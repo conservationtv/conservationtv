@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { defineConfig, type UserConfig } from '@hey-api/openapi-ts';
-import { CURRENT, readOperations, rustManifest } from '@conservationtv/versioned-api/codegen';
+import { CURRENT, InputSchemasSchema, readOperations, rustManifest } from '@conservationtv/versioned-api/codegen';
 import { minimumVersions } from '@conservationtv/agent-sdk/minimum-versions';
 
 // Writes .generate: the manifests the Rust generator (packages/versioned-api/rust/codegen) renders src/generated from.
@@ -36,8 +36,8 @@ writeFileSync(
 // The Rust agent's runtimes take their specs as `system.spec`'s types, from the studio's configuration or a spec file
 // written by hand, so its response is also read as input: with the defaults each key's spec has. The agent contract
 // writes that input side beside its bundle (apps/agent/contract: `SystemSpecV3`, on its input side).
-const inputSchemas: Record<string, Record<string, unknown>> = JSON.parse(
-  readFileSync(require.resolve('@conservationtv/agent-contract/inputs.json'), 'utf8')
+const inputSchemas = InputSchemasSchema.parse(
+  JSON.parse(readFileSync(require.resolve('@conservationtv/agent-contract/inputs.json'), 'utf8'))
 );
 
 const job = (source: string, input: UserConfig['input'], keys: string[]): UserConfig => ({
