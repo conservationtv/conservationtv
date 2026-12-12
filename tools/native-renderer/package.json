@@ -1,0 +1,11 @@
+{
+  "name": "@conservationtv/native-renderer-lab",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:tear": "tear test --runs 100"
+  },
+  "devDependencies": {
+    "@anomaly/tear": "0.3.1"
+  }
+}
