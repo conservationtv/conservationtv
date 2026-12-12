@@ -1404,3 +1404,39 @@ clock can discard on-time frames after a delayed tick. Keep requests at
 programme rate and vary just the CEF capture ceiling. Reject an apparent
 win if the pages themselves run faster, use more CPU for the same
 motion, render while hidden or stall when idle.
+
+Discard the raised ceiling. At 1080p60 the 60, 72 and 120 FPS caps
+produced 59.44, 59.63 and 59.48 changes/s respectively. The animation
+step rate stayed at 60/s. At 4K60 a 120 FPS cap had a worst layer of
+49.5 visible changes/s. There is no reliable win here.
+
+Discard external BeginFrame as a production change. The best of the
+five phases in the short sweep was 20%, about 3.3 ms after the
+compositor tick at 60 Hz. This avoids competing directly with the
+compositor while leaving most of the frame interval to paint. The
+45 s programme with four cameras and eight overlays improved from
+56.19 to 58.81 visible changes/s, with a minimum of 58.16 instead
+of 45.68. But it also ran six frames late, recorded 59.86 FPS and
+showed a longest hold of 83 ms. The preview averaged 59.9 FPS. Audio
+stayed continuous. The static eight-page scene took 17.59% of a core
+against the callback pair's mean of 14.65%. Navigation and retained
+state were correct and audio continued on the hidden audio bus.
+Opening a page again after shutdown showed one black frame. The
+callback build showed the expected picture immediately in that case.
+Prioritise steady programme delivery and clean cuts. Keep the callback
+build without the exploratory clock settings or extra pipeline wiring.
+
+Under overload the external clock produced 60 FPS recordings with
+both 16 small-change overlays and eight full-damage overlays at
+4K60 HEVC. The latter only painted 22.9 times/s with 22.8 visible
+changes/s. Single-digit shutdown tenths did not require waiting for
+every browser to finish a frame.
+
+## 41. Final paired verification
+
+Hypothesis. The retained changes should work together, including
+opening the real programme and preview, closing busy browsers,
+replacing outputs and finishing file playback. Check the combined
+build after removing the clock candidate. Keep performance sampling
+separate from compilation. Re-run the original failing traces and
+the model suites on the paired build.
