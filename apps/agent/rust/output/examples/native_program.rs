@@ -88,6 +88,9 @@ async fn run() -> Result<()> {
     ));
     let renderer = NativeRenderer::new(&config, directory.join("native"), program.clone());
     let result: Result<()> = async {
+        // The harness supplies the publishers directly. Register the usual input
+        // paths without launching the studio's on-demand relay command.
+        program.set_demand(Some(String::new())).await?;
         program
             .ensure(&installed, moq.clone(), codec, Cancel::new())
             .await?;
@@ -102,7 +105,12 @@ async fn run() -> Result<()> {
         let mut lines = BufReader::new(tokio::io::stdin()).lines();
         while let Some(command) = lines.next_line().await? {
             match command.as_str() {
-                "start" => {
+                "start" | "start 1" | "start 4" => {
+                    let cameras = match command.as_str() {
+                        "start 1" => 1,
+                        "start 4" => 4,
+                        _ => 0,
+                    };
                     let plan = RenderPlan {
                         target: ProgramTarget {
                             server: program.server(),
@@ -115,7 +123,7 @@ async fn run() -> Result<()> {
                         }),
                     };
                     renderer.render(plan).await?;
-                    start_pages(&renderer, &pages, &encoding).await?;
+                    start_layers(&renderer, &pages, &encoding, cameras).await?;
                 }
                 "stats" => {
                     let (_, process) = renderer.processes().borrow().clone().context("stopped")?;
@@ -167,10 +175,11 @@ async fn run() -> Result<()> {
     result
 }
 
-async fn start_pages(
+async fn start_layers(
     renderer: &NativeRenderer,
     pages: &[PathBuf],
     encoding: &Encoding,
+    cameras: usize,
 ) -> Result<()> {
     let (_, process) = renderer
         .processes()
@@ -179,23 +188,56 @@ async fn start_pages(
         .context("no renderer")?;
     let canvas =
         json!({"width":encoding.width, "height":encoding.height, "frameRate": encoding.fps});
-    let frame = json!({"x":0, "y":0, "width":encoding.width, "height":encoding.height});
-    let layers: Vec<_> = (0..pages.len()).map(|i| format!("layer-{i}")).collect();
-    process.set_layers(layers.clone());
-    for (layer, page) in layers.iter().zip(pages) {
-        let url =
-            url::Url::from_file_path(page).map_err(|_| anyhow::anyhow!("expected a local file"))?;
+    let mut layers: Vec<_> = (0..pages.len()).map(|i| format!("layer-{i}")).collect();
+    if cameras > 0 {
+        layers.insert(0, "cameras".into());
+    }
+    process.set_layers(layers);
+    let publish = |layer: &str,
+                   sources: Vec<serde_json::Value>,
+                   items: Vec<serde_json::Value>|
+     -> Result<()> {
         let setup = json!({"kind":"setup","id":layer,"canvas":canvas,"assets":{"version":"v","entries":[]},"serve":{}});
-        let placement = json!({"destination":frame,"fit":"stretch","sourceCrop":{"top":0,"left":0,"bottom":0,"right":0},
-                                "alignment":{"horizontal":"center","vertical":"center"}});
-        let item = json!({"id":"picture","sourceId":"page","frame":frame,"placement":placement,
-                          "visible":true,"opacity":1,"rotation":0});
-        let page = json!({"id":"page","kind":"browser","size":{"width":encoding.width,"height":encoding.height},
-                          "props":{"url":url.as_str()}});
         let update = json!({"kind":"update","snapshot":{"id":layer,"revision":1,"canvas":canvas,
-            "activeScene":"main","sources":[page],"scenes":[{"id":"main","items":[item],"audio":[]}]}});
+            "activeScene":"main","sources":sources,"scenes":[{"id":"main","items":items,"audio":[]}]}});
         process.apply_layer(layer, serde_json::from_value(setup)?);
         process.apply_layer(layer, serde_json::from_value(update)?);
+        Ok(())
+    };
+    let item = |id: &str, frame: serde_json::Value| {
+        let placement = json!({"destination":frame,"fit":"stretch","sourceCrop":{"top":0,"left":0,"bottom":0,"right":0},
+                                "alignment":{"horizontal":"center","vertical":"center"}});
+        json!({"id":id,"sourceId":id,"frame":frame,"placement":placement,
+                "visible":true,"opacity":1,"rotation":0})
+    };
+    if cameras > 0 {
+        let side = if cameras == 1 { 1 } else { 2 };
+        let (width, height) = (encoding.width / side, encoding.height / side);
+        let size = json!({"width":width,"height":height});
+        let mut sources = Vec::new();
+        let mut items = Vec::new();
+        for i in 0..cameras {
+            let id = format!("camera-{i}");
+            let props = json!({"streamId":format!("00000000-0000-4000-8000-{i:012}"),
+                        "organisationId":"00000000-0000-4000-8000-000000000000","size":size,"video":true});
+            let mut source = json!({"id":id,"kind":"ctv-stream","size":size,"props":props});
+            if i == 0 {
+                source["audio"] = json!({"balance":0,"filters":[],"monitor":"off","mono":false,
+                    "muted":false,"syncOffsetMs":0,"tracks":[1],"volumeDb":0});
+            }
+            sources.push(source);
+            let frame = json!({"x":i as u32 % side * width,"y":i as u32 / side * height,"width":width,"height":height});
+            items.push(item(&id, frame));
+        }
+        publish("cameras", sources, items)?;
+    }
+    for (i, page) in pages.iter().enumerate() {
+        let url =
+            url::Url::from_file_path(page).map_err(|_| anyhow::anyhow!("expected a local file"))?;
+        let page = json!({"id":"page","kind":"browser","size":{"width":encoding.width,"height":encoding.height},
+                          "props":{"url":url.as_str()}});
+        let frame = json!({"x":0, "y":0, "width":encoding.width, "height":encoding.height});
+        publish(&format!("layer-{i}"), vec![page], vec![item("page", frame)])?;
     }
     let mut outputs = process.outputs();
     let opened = outputs.wait_for(|outputs| {

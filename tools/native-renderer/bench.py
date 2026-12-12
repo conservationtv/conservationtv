@@ -59,12 +59,13 @@ def sample(root, services=None):
     return {pid: rows[pid] for pid in tree}
 
 
-def measure(root, seconds, tick=None, activity=None):
+def measure(root, seconds, tick=None, activity=None, changes=None):
     services = {} if activity is not None else None
     initial = sample(root, services)
     start = time.monotonic()
     previous = start
     memory = collections.defaultdict(list)
+    previous_tree = initial
     for i in range(seconds):
         if tick:
             tick(i)
@@ -87,15 +88,20 @@ def measure(root, seconds, tick=None, activity=None):
                                  cpu=round(100 * used / (now - previous), 2)))
             previous = now
         services = next_services
-        if initial.keys() != current.keys():
-            added = [(pid, current[pid][3]) for pid in current.keys() - initial.keys()]
-            gone = [(pid, initial[pid][3]) for pid in initial.keys() - current.keys()]
-            raise RuntimeError(f'Process tree changed, discard this run (started {added}, exited {gone})')
+        if previous_tree.keys() != current.keys():
+            added = [current[pid][3] for pid in current.keys() - previous_tree.keys()]
+            gone = [previous_tree[pid][3] for pid in previous_tree.keys() - current.keys()]
+            if changes is None:
+                raise RuntimeError(f'Process tree changed, discard this run (started {added}, exited {gone})')
+            changes.append(dict(second=i+1, started=added, exited=gone))
+            previous_tree = current
         totals = collections.Counter()
         for _, _, rss, name in current.values():
             totals[name] += rss
         for name, rss in totals.items():
             memory[name].append(rss / 1024)
+    if changes:
+        return None
     elapsed = time.monotonic() - start
     cpu = collections.Counter()
     for pid, (_, used, _, name) in current.items():

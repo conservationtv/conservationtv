@@ -1201,3 +1201,110 @@ pages above the video. Compare HEVC and H.264 under the same load.
 Measure the agent's actual output and a separate local preview, decode
 the recording, and look for missed camera frames, repeated page updates,
 missing sound and accumulated delay. Keep timings separate from builds.
+
+Use `native_program` with `start 1` or `start 4` to add one or four
+camera slots beneath the pages. The input path uses the normal demand
+configuration with no relay command because the local harness supplies
+its publishers. Supply a seekable AVC clip to `program.py`. The sender
+loops and remuxes that video in real time, adding an AAC tone only on
+the first publisher. The local MoQ receiver and the senders are outside
+the measured agent tree. The tree includes its MediaMTX and MoQ publisher.
+All ports are loopback only. Wait until all sources have reported.
+
+```sh
+nice -n 10 cargo build --locked -j 2 -p ctv-agent-output --example native_program
+python3 -B tools/native-renderer/program.py --format 1080p30 --count 8 --cameras 4 --video <clip> --preview --seconds 20
+python3 -B tools/native-renderer/program.py --format 1080p60 --count 8 --cameras 4 --video <testsrc2.mp4> --check-pattern --preview --settle 25 --seconds 45
+```
+
+At 1080p30 with four 1080p30 inputs and eight animated pages the 20 s
+H.264 programme and its preview both measured 30 FPS, CPU 77%, summed
+median RSS 1076 MiB. At 1080p60 the 45 s sample reached 60 FPS with
+no late frames or dropped video, AAC or output packets. CPU 102%, RSS
+1027 MiB. The preview supplied 73.98 s at 60 FPS including warmup.
+10,564 camera pictures passed colour checks in the programme. With
+the first camera disconnected for three seconds, the 30 FPS programme
+and preview continued. One recording contained 112 silent 50 ms
+windows (5.6 seconds). The audio track itself had continuous PTS.
+Treat recovery separately from packet loss.
+
+Discard the first 25 s 1080p60 and 45 s 4K CPU comparisons. Chromium
+helpers left or joined during those samples. Do not reject the media
+checks when only CPU and memory are invalid. A Rust build still
+invalidates the entire run.
+
+Keep the full programme harness. On a repeat 4K60 HEVC recording
+and preview both measured 59.98 FPS, one late frame, no video,
+audio or muxer drops, no silent windows and 10,560 matching camera
+pictures in the programme. CPU and RSS unavailable due to process
+turnover. The pages advanced 60 steps/s but averaged 54.42 visible
+changes/s. Long samples may cross a helper restart. In that case
+`program.py` returns null CPU and RSS and the timing and media
+checks still apply. A preview that exits before unsubscribe fails.
+Some versions of the local receiver log a disconnect on unsubscribe.
+
+## 36. Browser motion through a steady encoder
+
+Hypothesis. Independent Chromium and compositor clocks can repeat one
+animation frame and skip the next even with perfect encoder timestamps.
+Use the existing eight-level animation counter as a modulo-eight clock,
+decode its phase steps and compare the inferred advance rate, repeated
+frames, jumps, longest hold and source presentations. The estimate
+aliases stalls of eight or more animation ticks. Inspect one, four and
+eight moving pages, a shared page, and a four-camera scene at 1080p30
+and 1080p60. Use the 4K test as a stress case.
+
+Keep the counter probe. With eight pages and four cameras the short
+1080p30 and 1080p60 trials had 29.57 and 59.95 visible changes/s.
+In the full 45 s 1080p60 programme the eight levels advanced at 60.01
+steps/s but only 55.85 distinct changes/s on average. The worst page
+showed 47.68. Every repeated tick was essentially paired with a jump
+of two steps. The longest hold was 33.33 ms, grey levels decoded within
+three units of their intended values and all camera rates stayed near
+30. The timing issue can be absent on a short trial.
+
+## 37. Preview joins at the standby transition
+
+Hypothesis. An immediate fMP4 receiver can see an initial standby
+configuration followed by the live AVC parameter sets. Even if both
+tracks are named H.264, the exporter can reject that change. The
+first programme probe reported a valid 1920×1080 and AAC header yet
+the receiver had exited with a codec configuration error less than
+two seconds after joining. In the next trial subscribe after the first
+five-second stats interval and require the receiver to stay up. Check
+the duration and decode the last two seconds of its output. Compare
+both join times with Tear. Distinguish the fMP4 consumer from the
+programme recording and from clients that can replace a rendition.
+
+## 38. Holding the last picture of a clip
+
+Hypothesis. A non-looping video with B-frames can stop on the wrong
+picture because the input ends before libavcodec gives up delayed
+frames. Use a short red clip whose last frame alone is blue. Compare
+the recorded hold to a direct decode of that file. Vary reordering
+and clip length. Exercise the native video asset path with software
+decoding first, then hardware and looping playback if it fails.
+
+The eight-frame clip with two B-frames failed in one step. FFmpeg
+decoded a blue final frame but Vignette held red. Both the previous
+build and b033763a reproduced this with the software decoder. It
+also failed with `VIGNETTE_HW_DECODE=auto`. The ordered control held
+blue, and deliberately holding the first visible picture failed and
+replayed. Generate the tiny inputs at runtime with FFmpeg and put
+the verified asset in the runtime's own temporary cache.
+
+```sh
+tear test clip.tear.ts --runs 1 --seed 42 --weight ordered=0 --jobs 1
+tear test clip.tear.ts --test clip --replay tpbt1_VFBCVAEBAAAAAAAAACoBAAMEAAAAACaF2Rg --twice
+tear test clip.tear.ts --test clip --plant-bug --replay tpbt1_VFBCVAEBAAAAAAAAACoBAAAEAAAAABI5EsI --twice
+```
+
+## 39. Chromium scheduling
+
+Hypothesis. Unconditionally sleeping four milliseconds between pumps
+can bunch callbacks on the wrong side of a compositor deadline. Use
+Chromium's scheduling callback with a main-thread deadline and a
+fallback timer. Wake the same wait for host commands. Measure idle
+wakeups, CPU, visible updates, simultaneous layers, navigation,
+sound-only playback and shutdown. Keep the native window event loop
+responsive. No browser work should run on a callback thread.

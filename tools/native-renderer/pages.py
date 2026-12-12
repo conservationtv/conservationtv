@@ -6,6 +6,7 @@ import json
 import os
 import statistics
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -17,6 +18,19 @@ CANVAS = dict(width=1280, height=720, frameRate=30)
 COLOURS = ['e63939', '33da45', '3354eb', 'f5de25', 'e339d3', '20dce6', 'f38a20', '8535ca']
 COLOURS += [bytes(round(c * 255) for c in colorsys.hsv_to_rgb(i / 56, .78, .85)).hex() for i in range(56)]
 GATE = dict(x=896, y=64, width=128, height=64)
+
+
+def wakeups(pid):
+    if sys.platform != 'darwin':
+        return None
+    import ctypes
+    # Darwin rusage_info_v0 contains a 16-byte UUID followed by ten 64-bit
+    # counters. ri_interrupt_wkups is the fourth. This covers the entire
+    # renderer process, including the frame and audio clocks.
+    info = (ctypes.c_uint64 * 12)()
+    if ctypes.CDLL(None).proc_pid_rusage(pid, 0, ctypes.byref(info)):
+        return None
+    return info[5]
 
 
 def rect(index, count):
@@ -125,10 +139,14 @@ def audio_continuity(directory):
     peaks = [max(map(abs, pcm[i:i + 400])) for i in range(16000, len(pcm) - 800, 400)]
     if not peaks or max(peaks) < 500:
         raise RuntimeError('Missing recorded tone')
+    silent = [i for i, peak in enumerate(peaks) if peak < 100]
     return dict(packetGaps=sum(gap > .032 for gap in gaps), largestGapMs=round(max(gaps) * 1000, 2),
                 largestGapAt=round(pts[gaps.index(max(gaps))], 3),
                 gapsAfterWarmup=sum(gap > .032 and t >= 2 for t, gap in zip(pts, gaps)),
-                silent50ms=sum(level < 100 for level in peaks), minPeak=min(peaks))
+                silent50ms=len(silent), minPeak=min(peaks),
+                firstSilent=round(2 + silent[0]*.05, 2) if silent else None,
+                lastSilentEnd=round(2 + (silent[-1]+1)*.05, 2) if silent else None,
+                finalHalfSecondPeak=min(peaks[-10:]))
 
 
 def marker(frame, box, fraction, height=.5):
@@ -193,6 +211,23 @@ def check(frames, times, args, visible):
                 raise RuntimeError(f'Frozen marker for page {i}')
             result.append(round(changes / (times[-1] - times[0]), 2))
     return result
+
+
+def motion(frames, times, count, visible):
+    # The grey patch advances 30 levels on each requestAnimationFrame, wrapping at eight.
+    # A repeated value can hide a full turn, so the advance rate is a lower bound.
+    pages = []
+    for i in range(visible):
+        box = rect(i, count)
+        values = [marker(frame, box, .67)[1] for frame in frames]
+        phases = [max(0, min(7, round((value - 20) / 30))) for value in values]
+        steps = [(b - a) % 8 for a, b in zip(phases, phases[1:])]
+        changes = [times[0]] + [pts for pts, step in zip(times[1:], steps) if step] + [times[-1]]
+        pages.append(dict(advancesPerSecond=round(sum(steps) / (times[-1] - times[0]), 2),
+                          repeats=steps.count(0), jumps=sum(step > 1 for step in steps),
+                          peakStep=max(steps), longestHoldMs=round(max(b-a for a, b in zip(changes, changes[1:]))*1000, 2),
+                          maxQuantizationError=max(abs(value - 20 - phase*30) for value, phase in zip(values, phases))))
+    return pages
 
 
 def lifecycle(directory, frames, args):
@@ -352,11 +387,13 @@ def drive(args, directory):
         time.sleep(2)
         tree = sample(proc.pid)
         reports.clear()
+        start_wakes = wakeups(proc.pid)
         started_measurement = time.monotonic()
         activity = []
         usage = measure(proc.pid, args.seconds, activity=activity)
         measured = reports.copy()
         elapsed = time.monotonic() - started_measurement
+        end_wakes = wakeups(proc.pid)
         if args.verbose:
             print(dict(measuredUsage=usage, reportCount=len(measured)), flush=True)
         # The first report may include time before sampling. Allow for centisecond rounding.
@@ -424,6 +461,8 @@ def drive(args, directory):
         indexes = [i for i, pts in enumerate(times) if start <= pts <= end]
         window = [times[i] for i in indexes]
         result['markerChangesPerSecond'] = check([frames[i] for i in indexes], window, args, args.visible)
+        if not args.static:
+            result['motion'] = motion([frames[i] for i in indexes], window, args.count, args.visible)
         if args.check_pattern:
             result['checkedPictures'] = check_pattern([frames[i] for i in indexes], args.cameras)
         result['recordedFps'] = round((len(window) - 1) / (window[-1] - window[0]), 2)
@@ -447,6 +486,8 @@ def drive(args, directory):
                                                'drawMaxMs', 'readbackMaxMs', 'encodeMaxMs')} for r in measured]
     if activity:
         result['systemVideoServices'] = activity
+    if start_wakes is not None and end_wakes is not None:
+        result['rendererInterruptWakeupsPerSecond'] = round((end_wakes - start_wakes) / elapsed, 1)
     for key in ('lateFrames', 'droppedFrames', 'audioDropped'):
         result[key] = sum(r[key] for r in measured)
     result['intervalSeconds'] = round(sum(r['seconds'] for r in measured), 2)
