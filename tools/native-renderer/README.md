@@ -57,3 +57,39 @@ Hypothesis: linking only the output crate's plugin example shortens warm iterati
 a build after a source edit with the full agent and avoid rebuilding Vignette. Use the same
 entry point before and after the change. Hypothesis: avoiding player churn improves delivered
 source FPS under repeated dimension changes, and sound-only playback reduces decoder work.
+
+The first example build took 11.48 s. After the same plugin edit the example took 1.34 s and
+the full debug agent took 6.91 s. Keep the small link target for development. Both use the
+existing incremental target directory. The full link warned about the size of __eh_frame.
+
+```sh
+nice -n 10 cargo build --locked -j 2 -p ctv-agent-output --example native_source
+export AGENT="$PWD/target/debug/examples/native_source"
+(cd tools/native-renderer && pnpm --ignore-workspace run test:tear)
+```
+
+For the playback comparison, copy that example before editing and use --plugin to alternate
+builds. Pass an active stream UUID with --stream. The default template reads the programme
+server's input on port 19350. To isolate the player from variations between cameras, the
+following reads the composed local programme as a single input. It adds a reader, never a
+publisher. The UUID is only a query parameter here. The harness encodes to a temporary MP4
+and removes it on exit. Use --mode steady, resize (one size change per second) or sound.
+
+```sh
+python3 tools/native-renderer/bench.py --runtime target/vignette-native/*/vignette-native.app/Contents/MacOS/vignette-native \
+  --stream 00000000-0000-0000-0000-000000000000 --seconds 12 --mode resize \
+  --template 'rtmp://127.0.0.1:19350/show/program?bench={streamId}'
+```
+
+Discarded the first camera comparison. FFmpeg reported missing codec parameters and the
+source could show zero FPS through warmup even with the output encoding at 30 FPS.
+The harness now requires positive picture FPS during video warmup. The audible count
+measures routed channels, not the amplitude of the resulting sound.
+
+## 5. Missing track
+
+Hypothesis: disabling picture decoding on an H.264-only camera can leave no selected
+decoder. In the pinned Vignette player this skips reading packets and repeatedly checks
+an empty queue. With --mode sound on a real video-only input, CPU reached 102.1% of a
+core (78.53% average over 8 s including startup), even with 29.98 encoded FPS and no
+dropped frames. Reject unconditional sound-only decoding on this runtime.

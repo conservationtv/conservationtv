@@ -6,6 +6,9 @@ import os
 import statistics
 import subprocess
 import time
+import tempfile
+import threading
+from pathlib import Path
 
 
 def sample(root):
@@ -53,9 +56,99 @@ def measure(root, seconds, tick=None):
                        peakMiB=round(max(values), 1)) for name, values in memory.items()}
 
 
+def drive(args, directory):
+    canvas = dict(width=1280, height=720, frameRate=30)
+    audio = dict(balance=0, filters=[], monitor='off', mono=False, muted=False,
+                 syncOffsetMs=0, tracks=[1], volumeDb=0)
+    rect = dict(x=0, y=0, width=1280, height=720)
+    placement = dict(destination=rect, sourceCrop=dict(top=0, left=0, bottom=0, right=0),
+                     alignment=dict(horizontal='center', vertical='center'), fit='stretch')
+    item = dict(id='picture', sourceId='camera', frame=rect, placement=placement,
+                visible=True, opacity=1, rotation=0)
+    video = args.mode != 'sound'
+    scene = dict(id='main', items=[item] if video else [], audio=['camera'])
+    env = dict(os.environ, CTV_AGENT_NATIVE_INPUTS=args.template)
+    command = [args.runtime, '-', '--control', '--dir', directory, '--source', str(args.plugin.resolve())]
+    proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
+    reports = []
+
+    def read():
+        for line in proc.stdout:
+            event = json.loads(line)
+            if args.verbose:
+                print(event, flush=True)
+            if event['type'] == 'stats':
+                reports.append(event['stats'])
+
+    def send(**event):
+        print(json.dumps(event), file=proc.stdin, flush=True)
+
+    def update(revision):
+        size = dict(width=1280 if revision % 2 else 640, height=720 if revision % 2 else 360)
+        props = dict(organisationId='00000000-0000-0000-0000-000000000000',
+                     streamId=args.stream, size=size, video=video)
+        source = dict(id='camera', kind='ctv-stream', size=size, props=props, audio=audio)
+        snapshot = dict(id='bench', revision=revision, canvas=canvas, activeScene='main',
+                        sources=[source], scenes=[scene])
+        send(type='stream', message=dict(kind='update', snapshot=snapshot))
+
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    try:
+        send(type='configure', statsSeconds=1, encoding=canvas,
+             outputs=[dict(id='bench', kind='record', directory=directory)])
+        send(type='stream', message=dict(kind='setup', id='bench', canvas=canvas,
+                                         assets=dict(version='v', entries=[]), serve={}))
+        update(1)
+        time.sleep(6)
+        if not reports or not reports[-1]['encodedFps'] or not reports[-1]['audible']:
+            raise RuntimeError('No encoded output during warmup')
+        if video and not any(v['fps'] > 0 for r in reports for v in r['sources'].values()):
+            raise RuntimeError('No camera frames during warmup')
+        reports.clear()
+        tick = (lambda i: update(i + 2)) if args.mode == 'resize' else None
+        result = measure(proc.pid, args.seconds, tick)
+        measured = reports.copy()
+        if len(measured) < args.seconds - 1:
+            raise RuntimeError('Missing renderer reports')
+        for key in ('fps', 'encodedFps', 'audible'):
+            result[key] = round(statistics.mean(r[key] for r in measured), 2)
+        for key in ('lateFrames', 'droppedFrames', 'audioDropped'):
+            result[key] = sum(r[key] for r in measured)
+        result['sourceFps'] = [round(sum(v['fps'] for v in r.get('sources', {}).values()), 1)
+                               for r in measured]
+        return result
+    finally:
+        proc.stdin.close()
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+            raise
+        reader.join()
+        if proc.returncode:
+            raise RuntimeError(f'renderer exited {proc.returncode}')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--pid', type=int, required=True)
+    parser.add_argument('--pid', type=int)
     parser.add_argument('--seconds', type=int, default=20)
+    parser.add_argument('--runtime', default=os.getenv('AGENT_VIGNETTE_NATIVE'))
+    parser.add_argument('--plugin', type=Path, default=Path('target/debug/examples/native_source'))
+    parser.add_argument('--template', default='rtmp://127.0.0.1:19350/inputs/{streamId}')
+    parser.add_argument('--stream')
+    parser.add_argument('--mode', choices=['steady', 'resize', 'sound'], default='steady')
+    parser.add_argument('--verbose', action='store_true')
     args = parser.parse_args()
-    print(json.dumps(measure(args.pid, args.seconds), indent=2))
+    if args.seconds < 3:
+        parser.error('measure for at least three seconds')
+    if args.pid:
+        data = measure(args.pid, args.seconds)
+    elif args.runtime and args.stream:
+        with tempfile.TemporaryDirectory() as directory:
+            data = drive(args, directory)
+    else:
+        parser.error('pass --pid or both --runtime and --stream')
+    print(json.dumps(data, indent=2))
