@@ -1,6 +1,5 @@
-//! What the agent is started with, from the environment: the same variables as the TypeScript runner
-//! (apps/agent/runner/src/env/config.ts), plus `AGENT_OBS_URL` and `AGENT_OBS_PASSWORD` for the OBS the agent connects
-//! to rather than runs (docs/rust-agent.md). An invalid environment fails at startup rather than serving.
+//! The agent reads its configuration from the environment. Output hosts can set `AGENT_OBS_URL` and
+//! `AGENT_OBS_PASSWORD` for the OBS instance they run. Invalid configuration fails at startup.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

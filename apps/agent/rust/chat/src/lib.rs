@@ -1,5 +1,4 @@
-//! The agent's chat: the `chat` key, listening to Twitch for the commands its uses run (docs/chat.md). It ports
-//! `apps/agent/core/src/output/chat`.
+//! The agent's chat: the `chat` key, listening to Twitch for the commands its uses run (docs/chat.md).
 //!
 //! The public surface, for the agent binary:
 //!

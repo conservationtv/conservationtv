@@ -1,4 +1,4 @@
-//! The agent's cameras (`apps/agent/core/src/cameras`, and the `@conservationtv/cameras` logic it relies on): the
+//! The agent's cameras share their contract with `@conservationtv/cameras`. This crate handles the
 //! `probes` key, asking each camera the agent's streams come from whether it is there (probes.rs, over RTSP in rtsp.rs),
 //! and the `cameras` key, controlling each for whoever the studio API granted it to (control.rs, grants.rs, through the
 //! drivers in driver.rs and axis.rs).

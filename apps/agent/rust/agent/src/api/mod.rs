@@ -1,6 +1,6 @@
 //! The agent API: what peers ask the agent over iroh (iroh/serve.rs). It reads the running system (system/), its
 //! camera control, its latest log lines and what it finds on its network, and nothing else. Every route serves the versions the agent's contracts
-//! (apps/agent/core/contracts) say, selected by the `Operation-Version` header (versions.rs).
+//! (apps/agent/contract/contracts) say, selected by the `Operation-Version` header (versions.rs).
 //!
 //! Every request arrives over iroh, from a peer the QUIC handshake authenticated: iroh-http puts its endpoint ID in the
 //! request's extensions (`iroh_http::PeerInfo`).
