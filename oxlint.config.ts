@@ -142,6 +142,7 @@ const reactFiles = [
   'apps/studio/web/**/*.{ts,tsx}',
   'apps/controlplane/admin/**/*.{ts,tsx}',
   'packages/ui/**/*.{ts,tsx}',
+  'apps/agent/desktop/src/**/*.{ts,tsx}',
   'tools/review/src/app/**/*.{ts,tsx}'
 ];
 

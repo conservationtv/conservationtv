@@ -41,8 +41,8 @@ import {
 import { useSidebar } from '@conservationtv/ui/hooks/use-sidebar';
 
 import { PublishersOnly } from '@/components/app/organisation';
-import { BrandLockup, BrandName } from '@/components/brand/brand-lockup';
-import { BrandMark } from '@/components/brand/brand-mark';
+import { BrandLockup, BrandName } from '@conservationtv/ui/brand/brand-lockup';
+import { BrandMark } from '@conservationtv/ui/brand/brand-mark';
 import { useOrganisation, useOrganisationId } from '@/hooks/use-organisation';
 import { usePagePrefetch } from '@/lib/page-prefetch';
 import { organisationListQueryOptions } from '@/queries/organisations';

@@ -5,7 +5,7 @@ import type { CameraCredentials, CameraSettings } from '@conservationtv/cameras'
 import type { ChatAudience, StandardCommandName, StandardTarget } from '@conservationtv/chat';
 import { z } from 'zod';
 import type { CameraState } from '../../cameras/states.ts';
-import type { OutputControl } from '../../topology/output-recorder-kinds.ts';
+import type { OutputControl, OutputRenderer } from '../../topology/output-recorder-kinds.ts';
 import { RenditionSchema, type Rendition } from '../../topology/renditions.ts';
 import type { Settings } from '../../topology/settings.ts';
 
@@ -677,11 +677,20 @@ export interface LayeredShowConfiguration extends ShowConfiguration {
 }
 
 /**
+ * The `output` section from version 6: what `obs` was, with what draws the programme. `obs`, OBS, as ever; `native`,
+ * vignette's experimental native runtime (vignette#49/#52), drawing the show (the `show` section) itself without OBS,
+ * only ever while the output is under `show` control. Agents that don't read it draw with OBS.
+ */
+export interface OutputDutiesConfiguration extends NegotiatingObsConfiguration {
+  renderer: OutputRenderer;
+}
+
+/**
  * A device's configuration from version 6: what the plan has it do, with nothing named for what it runs. `gateway` is
- * what `mediamtx` was, as duties; `output` is what `obs` was, unchanged; `show` names the show's layers.
+ * what `mediamtx` was, as duties; `output` is what `obs` was, with its `renderer`; `show` names the show's layers.
  */
 export interface DutiesConfiguration extends Omit<NegotiatingConfiguration, 'mediamtx' | 'obs' | 'show'> {
   gateway?: GatewayDutiesConfiguration;
-  output?: NegotiatingObsConfiguration;
+  output?: OutputDutiesConfiguration;
   show?: LayeredShowConfiguration;
 }

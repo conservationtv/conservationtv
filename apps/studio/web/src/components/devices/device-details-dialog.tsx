@@ -10,7 +10,7 @@ import {
   DialogTrigger
 } from '@conservationtv/ui/components/dialog';
 
-import { CopyButton } from '@/components/common/copy-button';
+import { CopyButton } from '@conservationtv/ui/common/copy-button';
 import { Fact, FactLabel, Facts, FactValue } from '@/components/common/page';
 import { DeviceAddresses } from '@/components/devices/device-addresses';
 import { DEVICE_KINDS } from '@/components/devices/device-kind';

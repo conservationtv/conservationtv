@@ -1,0 +1,20 @@
+[package]
+name = "conservationtv-agent-sdk"
+version = "0.1.0"
+description = "A generated version-aware SDK for the conservation.tv agent API: what one agent calls another with, over iroh."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+reqwest = ["versioned-api-client/reqwest"]
+
+[dependencies]
+versioned-api-client.workspace = true
+chrono.workspace = true
+regress.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true

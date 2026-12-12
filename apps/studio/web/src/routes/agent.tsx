@@ -34,7 +34,7 @@ import { AgentLive } from '@/components/agents/agent-live';
 import { AgentLogs, AgentLogsLines, AgentLogsLink, AgentLogsFilter } from '@/components/agents/agent-logs';
 import { AgentSetup } from '@/components/agents/agent-setup';
 import { PinButton } from '@/components/app/pins';
-import { CopyButton } from '@/components/common/copy-button';
+import { CopyButton } from '@conservationtv/ui/common/copy-button';
 import { FormError } from '@/components/common/form-error';
 import { PendingNote } from '@/components/common/pending-note';
 import {
@@ -212,8 +212,9 @@ const AgentView: FC<AgentViewProps> = ({ agentId }) => {
               <SectionHeading>
                 <SectionTitle>Run it</SectionTitle>
                 <SectionDescription>
-                  Open it in the desktop app on a machine at its site, or start it there with this environment. One
-                  machine at a time: a second one started with the same key takes over from the first.
+                  Sign in from the desktop agent app on a machine at its site and pick this agent, or start it there
+                  with this environment. One machine at a time: a second one started with the same key takes over from
+                  the first.
                 </SectionDescription>
               </SectionHeading>
             </SectionHeader>

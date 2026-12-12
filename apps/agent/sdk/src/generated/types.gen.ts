@@ -373,6 +373,48 @@ export type Log = {
     }>;
 };
 
+export type Neighbour = {
+    neighbours: Array<{
+        /**
+         * What it is: `axis`, an Axis camera.
+         */
+        kind: 'axis';
+        /**
+         * The IPv4 address it answered from.
+         */
+        address: string;
+        /**
+         * Its web server, as it advertised it, such as `http://192.168.1.10/`.
+         */
+        webUrl: string;
+        /**
+         * Its own host name on the link, such as `axis-accc8e123456.local`.
+         */
+        hostname?: string;
+        /**
+         * What it calls itself.
+         */
+        name?: string;
+        model?: string;
+        /**
+         * An Axis camera's serial number, which is its MAC address: `ACCC8E123456`.
+         */
+        serialNumber?: string;
+        /**
+         * Its RTSP server's port, as ONVIF's `GetNetworkProtocols` says it, asked without credentials: absent when it didn't say.
+         */
+        rtspPort?: number;
+        /**
+         * How it was found.
+         */
+        via: Array<'mdns' | 'ssdp' | 'wsDiscovery'>;
+        /**
+         * When it was last heard from.
+         */
+        seenAt: string;
+    }>;
+};
+
 export type GetStatusData = {
     body?: never;
     path?: never;
@@ -461,6 +503,7 @@ export type GetSystemSpecResponses = {
                 id: string;
                 organisationId: string;
                 control: 'external' | 'show';
+                renderer: 'obs' | 'native';
             };
             encoding: {
                 width: number;
@@ -909,3 +952,28 @@ export type GetLogsEventsResponses = {
      */
     200: unknown;
 };
+
+export type GetNeighboursData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/neighbours';
+};
+
+export type GetNeighboursErrors = {
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+};
+
+export type GetNeighboursError = GetNeighboursErrors[keyof GetNeighboursErrors];
+
+export type GetNeighboursResponses = {
+    /**
+     * The devices
+     */
+    200: Neighbour;
+};
+
+export type GetNeighboursResponse = GetNeighboursResponses[keyof GetNeighboursResponses];

@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 // The contract cameras are controlled by, whatever kind they are: what a camera can do (its capabilities), where it
 // points (its position), and the commands it takes. A driver (control/) translates it to one kind of camera; the agent
-// that reaches the camera serves it over iroh (apps/agent/core/src/cameras), and the studio builds its controls from
+// that reaches the camera serves it over iroh (apps/agent/rust/cameras/src), and the studio builds its controls from
 // it. A camera that cannot move is one whose capabilities list no moves: there is no separate kind for it.
 //
 // Units are the contract's, the same for every camera, and each driver converts:

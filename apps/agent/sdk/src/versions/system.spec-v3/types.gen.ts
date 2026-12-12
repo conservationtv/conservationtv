@@ -27,6 +27,7 @@ export type System = {
             id: string;
             organisationId: string;
             control: 'external' | 'show';
+            renderer: 'obs' | 'native';
         };
         encoding: {
             width: number;

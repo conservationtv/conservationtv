@@ -16,7 +16,7 @@ import { useSidebar } from '@conservationtv/ui/hooks/use-sidebar';
 import { cn } from '@conservationtv/ui/lib/utils';
 
 import { PinIcon } from '@/components/app/pins';
-import { BrandMark } from '@/components/brand/brand-mark';
+import { BrandMark } from '@conservationtv/ui/brand/brand-mark';
 import { useSignOutOfStudio } from '@/hooks/use-sign-out-of-studio';
 import { appHomePath } from '@/lib/route-guards';
 import { pinListQueryOptions } from '@/queries/this-device';

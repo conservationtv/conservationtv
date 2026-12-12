@@ -3,13 +3,20 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
-// The renderer: one page, served by Vite in development and loaded from dist/renderer/ when packaged, so its assets
-// are addressed relative to it.
+// The window: one page, served by Vite to `tauri dev` and built into dist/ for the bundle (src-tauri/tauri.conf.json's
+// `build`). React Compiler as in the studio web app, through the native compiler in `@vitejs/plugin-react`.
 export default defineConfig({
-  root: resolve(import.meta.dirname, 'src/renderer'),
+  plugins: [tailwindcss(), react({ compiler: true })],
+  // Assets addressed relative to the page, which Tauri serves from its own origin.
   base: './',
-  plugins: [tailwindcss(), react()],
-  // Beside the studio's dev servers (6420 up, apps/studio/web/vite.config.ts), on a port of its own.
-  server: { port: 6430, strictPort: true },
-  build: { outDir: resolve(import.meta.dirname, 'dist/renderer'), emptyOutDir: true }
+  // Beside the studio's dev servers (6420 up, apps/studio/web/vite.config.ts), on a port of its own: devUrl.
+  server: {
+    port: 6430,
+    strictPort: true,
+    // Cargo's side reloads itself; Vite only watches the window.
+    watch: { ignored: ['**/src-tauri/**'] }
+  },
+  clearScreen: false,
+  // One bundle, read from the app's own files rather than the network, so its size doesn't hold up the window.
+  build: { outDir: resolve(import.meta.dirname, 'dist'), emptyOutDir: true, chunkSizeWarningLimit: 1024 }
 });

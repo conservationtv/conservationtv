@@ -19,7 +19,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@conservationtv/agent-api": "workspace:*",
+    "@conservationtv/agent-contract": "workspace:*",
     "@hey-api/openapi-ts": "0.99.0",
     "typescript": "catalog:",
     "@types/node": "24.10.1"

@@ -9,7 +9,7 @@ import { Tabs, TabsContent } from '@conservationtv/ui/components/tabs';
 import { cn } from '@conservationtv/ui/lib/utils';
 
 import type { Route } from './+types/devices';
-import { CopyButton } from '@/components/common/copy-button';
+import { CopyButton } from '@conservationtv/ui/common/copy-button';
 import { PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
 import { PageLoading } from '@/components/common/page-loading';
 import { PageTabsBar, PageTabsList, PageTabsTrigger } from '@/components/common/page-tabs';

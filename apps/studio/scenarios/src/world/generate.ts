@@ -935,6 +935,8 @@ function outputsOf(build: Build, shows: ShowRow[], channels: ChannelRow[]) {
       createdAt: created.toISOString(),
       control: show ? 'show' : 'external',
       showId: show?.id ?? null,
+      // Every generated output draws through OBS: the native renderer is experimental.
+      renderer: 'obs',
       inputGatewayId: inputGatewayOf(build, rng.child('input-gateway'), deviceId),
       width: 1920,
       height: 1080,

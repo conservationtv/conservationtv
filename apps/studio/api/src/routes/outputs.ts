@@ -35,7 +35,7 @@ import {
   updateOutputRecorder,
   withoutInputGateway
 } from '../services/outputs.ts';
-import { OUTPUT_CONTROLS, OUTPUT_RECORDER_KINDS } from '../topology/output-recorder-kinds.ts';
+import { OUTPUT_CONTROLS, OUTPUT_RECORDER_KINDS, OUTPUT_RENDERERS } from '../topology/output-recorder-kinds.ts';
 import { checkOffered, RenditionSchema, withRenditions } from '../topology/renditions.ts';
 import { SettingsSchema } from '../topology/settings.ts';
 import { GatewayIdSchema } from './gateways.ts';
@@ -87,6 +87,12 @@ const OutputShowSchema = z
   .nullable()
   .describe("The show the output follows: one of the organisation's, or null for none. Only under `show` control.");
 export type OutputShow = z.output<typeof OutputShowSchema>;
+const OutputRendererSchema = z
+  .enum(OUTPUT_RENDERERS)
+  .describe(
+    "What draws the programme: `obs`, OBS driven by its scenes, or `native`, vignette's experimental native runtime, which draws the show without OBS. Only under `show` control: an externally controlled output is always `obs`."
+  );
+export type OutputRenderer = z.output<typeof OutputRendererSchema>;
 const WidthSchema = z.int().min(160).max(3840).multipleOf(2).describe("The programme's width in pixels: even.");
 export type Width = z.output<typeof WidthSchema>;
 const HeightSchema = z.int().min(90).max(2160).multipleOf(2).describe("The programme's height in pixels: even.");
@@ -167,15 +173,20 @@ const EncodingFields = {
   keyframeSeconds: KeyframeSchema.optional()
 };
 
-/** Who drives an output and the show it follows, as a body may give them. */
+/** Who drives an output, the show it follows and what draws it, as a body may give them. */
 interface OutputDriving {
   control?: OutputControl;
   showId?: OutputShow;
+  renderer?: OutputRenderer;
 }
 
 /** Whether a body names no show under `external` control, which follows none. */
 const noShowWhenExternal = (body: OutputDriving) =>
   body.control !== 'external' || body.showId === undefined || body.showId === null;
+
+/** Whether a body asks for no renderer but OBS under `external` control, which is driven through OBS. */
+const obsWhenExternal = (body: OutputDriving) =>
+  body.control !== 'external' || body.renderer === undefined || body.renderer === 'obs';
 
 // An organisation's outputs (src/services/outputs.ts): each one OBS on one agent, with the forwards that send its
 // programme to channels, the previews that publish it to gateways to be read, and the recorders that record it, in the
@@ -222,7 +233,7 @@ export default new Hono()
       ...operationVersion(2),
       summary: "List an organisation's outputs",
       description:
-        'Each with its input gateway, device (null for none), forwards, control channels, previews and recorders, as `organisations.outputs.get` reads one. Empty for organisations you are not a member of.',
+        'Each with its renderer, input gateway, device (null for none), forwards, control channels, previews and recorders, as `organisations.outputs.get` reads one. Empty for organisations you are not a member of.',
       responses: {
         200: { description: 'The outputs, oldest first, each with its forwards, previews and recorders, oldest first' },
         400: invalidRequest,
@@ -287,7 +298,7 @@ export default new Hono()
       ...operationVersion(2),
       summary: 'Create an output',
       description:
-        "Administrators only. Under `show` control (the default) it follows the show given, if any; under `external`, none. The programme's encoding defaults to 1920×1080 at 30 fps, 6000 kbps, with 2-second keyframes. It reads every stream from its `inputGatewayId` when that names one (built in, or the organisation's own: `invalid_reference` otherwise), and each from whichever suits it when null, the default. It goes out once it has a device.",
+        "Administrators only. Under `show` control (the default) it follows the show given, if any; under `external`, none. OBS draws its programme unless `renderer` is `native`, vignette's experimental native runtime, which only an output under `show` control can use. The programme's encoding defaults to 1920×1080 at 30 fps, 6000 kbps, with 2-second keyframes. It reads every stream from its `inputGatewayId` when that names one (built in, or the organisation's own: `invalid_reference` otherwise), and each from whichever suits it when null, the default. It goes out once it has a device.",
       responses: {
         201: { description: 'The new output' },
         400: invalidRequest,
@@ -308,10 +319,12 @@ export default new Hono()
           name: OutputNameSchema,
           control: OutputControlSchema.optional(),
           showId: OutputShowSchema.optional(),
+          renderer: OutputRendererSchema.optional(),
           inputGatewayId: InputGatewaySchema.optional(),
           ...EncodingFields
         })
         .refine(noShowWhenExternal, 'An externally controlled output follows no show')
+        .refine(obsWhenExternal, 'An externally controlled output is drawn by OBS')
     ),
     async c => {
       const { id } = c.req.valid('param');
@@ -354,7 +367,7 @@ export default new Hono()
       ...operationVersion(2),
       summary: 'Read an output',
       description:
-        'With its input gateway (`inputGatewayId`, null for none), its device (null for none), forwards, previews and recorders, and its `controlChannels`: the channels whose chat controls it besides those it goes out to (`organisations.outputs.controlChannels.create`).',
+        'With its renderer (`renderer`), input gateway (`inputGatewayId`, null for none), its device (null for none), forwards, previews and recorders, and its `controlChannels`: the channels whose chat controls it besides those it goes out to (`organisations.outputs.controlChannels.create`).',
       responses: {
         200: { description: 'The output' },
         400: invalidRequest,
@@ -424,7 +437,7 @@ export default new Hono()
       ...operationVersion(2),
       summary: 'Update an output',
       description:
-        "Administrators only: rename it, change its programme's encoding, the show it follows, who drives it, or the one gateway it reads every stream from (`inputGatewayId`: built in, or the organisation's own, else `invalid_reference`; null to let each stream's read choose). Changes only the fields given; `external` control leaves the show it followed, and a show under `external` control is a conflict.",
+        "Administrators only: rename it, change its programme's encoding, the show it follows, who drives it, what draws it (`renderer`), or the one gateway it reads every stream from (`inputGatewayId`: built in, or the organisation's own, else `invalid_reference`; null to let each stream's read choose). Changes only the fields given; `external` control leaves the show it followed and goes back to the `obs` renderer, and a show or the `native` renderer under `external` control is a conflict.",
       responses: {
         200: { description: 'The updated output, without its device, forwards, previews and recorders' },
         400: invalidRequest,
@@ -447,11 +460,13 @@ export default new Hono()
           name: OutputNameSchema.optional(),
           control: OutputControlSchema.optional(),
           showId: OutputShowSchema.optional(),
+          renderer: OutputRendererSchema.optional(),
           inputGatewayId: InputGatewaySchema.optional(),
           ...EncodingFields
         })
         .refine(changes => Object.keys(changes).length > 0, 'Provide at least one field to change')
         .refine(noShowWhenExternal, 'An externally controlled output follows no show')
+        .refine(obsWhenExternal, 'An externally controlled output is drawn by OBS')
     ),
     async c => {
       const { id, outputId } = c.req.valid('param');

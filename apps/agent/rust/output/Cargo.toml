@@ -1,0 +1,39 @@
+[package]
+name = "ctv-agent-output"
+version = "0.1.0"
+description = "The agent's output, to an OBS it does not manage: the obs, channels and show keys, through vignette's OBS runtime."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ctv-agent-core.workspace = true
+conservationtv-schema.workspace = true
+conservationtv-studio-sdk.workspace = true
+conservationtv-agent-sdk.workspace = true
+ctv-mediamtx.workspace = true
+vignette-native-process.workspace = true
+vignette-obs.workspace = true
+vignette-target.workspace = true
+anyhow.workspace = true
+async-trait.workspace = true
+base64.workspace = true
+bytes.workspace = true
+chrono = { workspace = true, features = ["clock"] }
+futures-util = { workspace = true, features = ["sink"] }
+hex.workspace = true
+http.workspace = true
+parking_lot.workspace = true
+rand.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["full"] }
+tokio-tungstenite.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+url.workspace = true
+uuid.workspace = true

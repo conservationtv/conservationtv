@@ -7,7 +7,7 @@ import { minimumVersions } from '@conservationtv/agent-sdk/minimum-versions';
 // Generates the command builder (src/generated) from the API's OpenAPI spec. Commands parse their input with the
 // client's `*ParamsSchema` exports, so the builder shares the client's operation naming and minimum versions.
 // Run `pnpm generate` after changing a route, so the spec, SDK and CLI stay in step.
-const spec = createRequire(import.meta.url).resolve('@conservationtv/agent-api/openapi.json');
+const spec = createRequire(import.meta.url).resolve('@conservationtv/agent-contract/openapi.json');
 
 export default defineConfig({
   input: spec,

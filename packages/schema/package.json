@@ -1,0 +1,24 @@
+{
+  "name": "@conservationtv/schema",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "What the studio and the agent share as static data and JSON Schema, emitted from the TypeScript packages that define it (json/), for other languages to read: the Rust crate under rust/ generates its constants and types from it.",
+  "scripts": {
+    "generate": "node src/emit.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@conservationtv/cameras": "workspace:*",
+    "@conservationtv/chat": "workspace:*",
+    "@conservationtv/moq-generation": "workspace:*",
+    "@conservationtv/protocols": "workspace:*",
+    "@conservationtv/reports": "workspace:*",
+    "@conservationtv/shows": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "typescript": "catalog:"
+  }
+}

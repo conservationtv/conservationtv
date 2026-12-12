@@ -1,0 +1,106 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "c243875c-ddb9-427b-a812-33fc03d4923c",
+  "prevIds": [
+    "fa8147c1-fdd9-4de7-8b98-8c8ed50b9293"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "output",
+        "renderer"
+      ],
+      "writes": [
+        "s|col|public.output.renderer",
+        "n|col|public.output.renderer",
+        "e|col|public.output.renderer"
+      ],
+      "reads": [
+        "n|tbl|public.output",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "output"
+      ],
+      "writes": [
+        "s|ck|public.output.output_renderer",
+        "n|ck|public.output.output_renderer",
+        "e|ck|public.output.output_renderer",
+        "n|con|public.output.output_renderer"
+      ],
+      "reads": [
+        "n|tbl|public.output",
+        "n|sch|public",
+        "n|col|public.output.renderer"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "output"
+      ],
+      "writes": [
+        "s|ck|public.output.output_external_renderer",
+        "n|ck|public.output.output_external_renderer",
+        "e|ck|public.output.output_external_renderer",
+        "n|con|public.output.output_external_renderer"
+      ],
+      "reads": [
+        "n|tbl|public.output",
+        "n|sch|public",
+        "n|col|public.output.control",
+        "n|col|public.output.renderer"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "output",
+        "name": "renderer",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'obs'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "output",
+        "name": "output_renderer",
+        "value": "renderer in ('obs', 'native')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "output",
+        "name": "output_external_renderer",
+        "value": "\"control\" = 'show' or \"renderer\" = 'obs'",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

@@ -15,7 +15,7 @@ import {
 import { Skeleton } from '@conservationtv/ui/components/skeleton';
 import { cn } from '@conservationtv/ui/lib/utils';
 
-import { CopyButton } from '@/components/common/copy-button';
+import { CopyButton } from '@conservationtv/ui/common/copy-button';
 import { FormError } from '@/components/common/form-error';
 import { Section, SectionDescription, SectionHeader, SectionHeading, SectionTitle } from '@/components/common/page';
 import { StatusLabel } from '@/components/common/status';

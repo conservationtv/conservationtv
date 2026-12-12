@@ -41,7 +41,7 @@ export function takesSizes(accepts: readonly Protocol[]): boolean {
  * The sizes of `sizes` that are made (by `moq transcode`), not given by the camera the exposure's picture comes from:
  * each the camera encodes itself is left out, its own picture's included (`cameraShortSides`). Every size is made for
  * an exposure whose picture comes from no camera (a pushed stream), or from one whose sizes are not known. As the agent
- * sending it splits them (apps/agent/core, gateway/streams/sizes.ts).
+ * sending it splits them (apps/agent/rust/gateway/src/sizes.rs).
  */
 export function madeSizes(sizes: readonly number[], camera: CameraSettings | undefined): number[] {
   const given = new Set(camera === undefined ? [] : cameraShortSides(camera));

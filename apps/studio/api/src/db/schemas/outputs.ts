@@ -18,8 +18,10 @@ import {
 import {
   OUTPUT_CONTROLS,
   OUTPUT_RECORDER_KINDS,
+  OUTPUT_RENDERERS,
   type OutputControl,
-  type OutputRecorderKind
+  type OutputRecorderKind,
+  type OutputRenderer
 } from '../../topology/output-recorder-kinds.ts';
 import type { Settings } from '../../topology/settings.ts';
 import { encrypted, Utf8Schema } from '../encrypted.ts';
@@ -39,7 +41,8 @@ const oneOf = (column: string, values: readonly string[]) =>
  * this says, with the programme MediaMTX behind it that forwards, previews and records it. Who drives OBS's scenes is
  * its `control`: `show`, the show it follows (`show_id`, none to follow nothing yet), or `external`, something outside
  * the studio, for which the output reads any of its organisation's exposures (src/gateways/connect.ts). An external
- * output follows no show. Its `input_gateway_id`, when set, is the one gateway (built in, or the organisation's own) it
+ * output follows no show. Its `renderer` draws the programme: `obs` (the default), or `native`, vignette's experimental
+ * native runtime, drawing the show without OBS, for an output under `show` control only. Its `input_gateway_id`, when set, is the one gateway (built in, or the organisation's own) it
  * reads every stream from, whatever else delivers them; none lets each stream's read choose (src/gateways/connect.ts).
  * The programme's encoding defaults to 1080p30 at 6000 kbps with 2-second keyframes, Twitch's
  * ceiling for unpartnered channels, and the size of MediaMTX's built-in offline slate, which the programme's fallback
@@ -61,6 +64,7 @@ export const outputs = withAccess(
       name: text('name').notNull(),
       control: text('control').$type<OutputControl>().default('show').notNull(),
       showId: uuid('show_id'),
+      renderer: text('renderer').$type<OutputRenderer>().default('obs').notNull(),
       // A built-in gateway's slug or one of the organisation's gateways, as an exposure's is.
       inputGatewayId: text('input_gateway_id'),
       width: integer('width').default(1920).notNull(),
@@ -75,6 +79,9 @@ export const outputs = withAccess(
       check('output_control', oneOf('control', OUTPUT_CONTROLS)),
       // An externally controlled output follows no show.
       check('output_external_show', sql`${t.control} = 'show' or ${t.showId} is null`),
+      check('output_renderer', oneOf('renderer', OUTPUT_RENDERERS)),
+      // An externally controlled output is driven through OBS.
+      check('output_external_renderer', sql`${t.control} = 'show' or ${t.renderer} = 'obs'`),
       foreignKey({
         name: 'output_show_fk',
         columns: [t.organisationId, t.showId],

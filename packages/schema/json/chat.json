@@ -1,0 +1,249 @@
+{
+  "audiences": [
+    "everyone",
+    "subscriber",
+    "vip",
+    "moderator",
+    "broadcaster"
+  ],
+  "statuses": [
+    "notRun",
+    "ran",
+    "planned"
+  ],
+  "reasons": [
+    "disabled",
+    "audience",
+    "resting",
+    "unresolved",
+    "unavailable"
+  ],
+  "carryResults": [
+    "carried",
+    "held",
+    "unreachable",
+    "refused",
+    "failed"
+  ],
+  "standardTargets": [
+    "camera",
+    "show"
+  ],
+  "standardGroups": [
+    "camera",
+    "layout",
+    "audio"
+  ],
+  "standardCommands": [
+    {
+      "name": "ptzhome",
+      "aliases": [],
+      "group": "camera",
+      "target": "camera",
+      "usage": "ptzhome <camera>",
+      "description": "Point the camera at its `home` preset.",
+      "audience": "subscriber",
+      "cooldownSeconds": 5
+    },
+    {
+      "name": "ptzload",
+      "aliases": [],
+      "group": "camera",
+      "target": "camera",
+      "usage": "ptzload <camera> <preset>",
+      "description": "Point the camera at one of its presets.",
+      "audience": "subscriber",
+      "cooldownSeconds": 5
+    },
+    {
+      "name": "ptzlist",
+      "aliases": [],
+      "group": "camera",
+      "target": "camera",
+      "usage": "ptzlist <camera>",
+      "description": "List the camera's presets.",
+      "audience": "subscriber",
+      "cooldownSeconds": 5
+    },
+    {
+      "name": "ptzpan",
+      "aliases": [],
+      "group": "camera",
+      "target": "camera",
+      "usage": "ptzpan <camera> <degrees>",
+      "description": "Pan the camera by that many degrees: positive is to the right.",
+      "audience": "moderator",
+      "cooldownSeconds": 5
+    },
+    {
+      "name": "ptztilt",
+      "aliases": [],
+      "group": "camera",
+      "target": "camera",
+      "usage": "ptztilt <camera> <degrees>",
+      "description": "Tilt the camera by that many degrees: positive is upwards.",
+      "audience": "moderator",
+      "cooldownSeconds": 5
+    },
+    {
+      "name": "ptzzoom",
+      "aliases": [],
+      "group": "camera",
+      "target": "camera",
+      "usage": "ptzzoom <camera> <zoom>",
+      "description": "Zoom the camera: above 100 zooms in, below 100 zooms out.",
+      "audience": "moderator",
+      "cooldownSeconds": 5
+    },
+    {
+      "name": "ptzset",
+      "aliases": [],
+      "group": "camera",
+      "target": "camera",
+      "usage": "ptzset <camera> <pan> <tilt> <zoom>",
+      "description": "Pan and tilt by degrees, and zoom as `ptzzoom` does, together.",
+      "audience": "moderator",
+      "cooldownSeconds": 5
+    },
+    {
+      "name": "ptzseta",
+      "aliases": [],
+      "group": "camera",
+      "target": "camera",
+      "usage": "ptzseta <camera> <pan> <tilt> <zoom> [focus]",
+      "description": "Point the camera at a pan and tilt in degrees, a zoom from 0 to 100, and a focus from 0 to 100.",
+      "audience": "moderator",
+      "cooldownSeconds": 5
+    },
+    {
+      "name": "ptzmove",
+      "aliases": [],
+      "group": "camera",
+      "target": "camera",
+      "usage": "ptzmove <camera> <up|down|left|right|upleft|upright|downleft|downright>",
+      "description": "Move the camera a step in that direction.",
+      "audience": "moderator",
+      "cooldownSeconds": 5
+    },
+    {
+      "name": "ptzcenter",
+      "aliases": [],
+      "group": "camera",
+      "target": "camera",
+      "usage": "ptzcenter <camera> <x> <y> [zoom]",
+      "description": "Centre the camera on a point of its picture, from 0 to 100 across and down, zooming as `ptzzoom` does.",
+      "audience": "moderator",
+      "cooldownSeconds": 5
+    },
+    {
+      "name": "ptzfocusa",
+      "aliases": [],
+      "group": "camera",
+      "target": "camera",
+      "usage": "ptzfocusa <camera> <focus>",
+      "description": "Focus the camera, from 0 (nearest) to 100.",
+      "audience": "moderator",
+      "cooldownSeconds": 5
+    },
+    {
+      "name": "swap",
+      "aliases": [],
+      "group": "layout",
+      "target": "show",
+      "usage": "swap <camera|position> <camera|position>",
+      "description": "Swap two cameras in the layout, by name or position.",
+      "audience": "moderator",
+      "cooldownSeconds": 5
+    },
+    {
+      "name": "slots",
+      "aliases": [],
+      "group": "layout",
+      "target": "show",
+      "usage": "slots <0-6>",
+      "description": "Set how many slots the layout has: 1 is one camera, 6 the most.",
+      "audience": "moderator",
+      "cooldownSeconds": 5
+    },
+    {
+      "name": "scenecams",
+      "aliases": [],
+      "group": "layout",
+      "target": "show",
+      "usage": "scenecams",
+      "description": "List the cameras on screen, by position.",
+      "audience": "subscriber",
+      "cooldownSeconds": 5
+    },
+    {
+      "name": "takeover",
+      "aliases": [],
+      "group": "layout",
+      "target": "show",
+      "usage": "takeover <stream|off>",
+      "description": "Put one stream on screen on its own, or `off` to go back to the layout.",
+      "audience": "moderator",
+      "cooldownSeconds": 5
+    },
+    {
+      "name": "livecams",
+      "aliases": [],
+      "group": "layout",
+      "target": "show",
+      "usage": "livecams",
+      "description": "End a takeover: back to the layout.",
+      "audience": "moderator",
+      "cooldownSeconds": 5
+    },
+    {
+      "name": "mute",
+      "aliases": [],
+      "group": "audio",
+      "target": "show",
+      "usage": "mute <camera|all>",
+      "description": "Mute a camera's sound, or every camera's.",
+      "audience": "moderator",
+      "cooldownSeconds": 5
+    },
+    {
+      "name": "unmute",
+      "aliases": [],
+      "group": "audio",
+      "target": "show",
+      "usage": "unmute <camera|all>",
+      "description": "Unmute a camera's sound, or every camera's and the show's.",
+      "audience": "moderator",
+      "cooldownSeconds": 5
+    },
+    {
+      "name": "setvolume",
+      "aliases": [],
+      "group": "audio",
+      "target": "show",
+      "usage": "setvolume <camera> <volume>",
+      "description": "Set a camera's volume: 100 is standard, 0 the quietest.",
+      "audience": "moderator",
+      "cooldownSeconds": 5
+    },
+    {
+      "name": "getvolume",
+      "aliases": [],
+      "group": "audio",
+      "target": "show",
+      "usage": "getvolume <camera|all>",
+      "description": "Say a camera's volume, or every camera's.",
+      "audience": "subscriber",
+      "cooldownSeconds": 5
+    },
+    {
+      "name": "resetvolume",
+      "aliases": [],
+      "group": "audio",
+      "target": "show",
+      "usage": "resetvolume",
+      "description": "Put every camera back to standard volume, unmuted.",
+      "audience": "moderator",
+      "cooldownSeconds": 5
+    }
+  ]
+}

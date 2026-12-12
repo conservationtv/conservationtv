@@ -9,7 +9,7 @@ import { minimumVersions } from './minimum-versions.js';
 // still need). Client holds each contract as a descriptor, so a contract's folder is only loaded for its Params. The
 // oldest versions kept are set in minimum-versions.ts. Run `pnpm generate` after changing a route, so the spec,
 // SDK and CLI stay in step.
-const spec = createRequire(import.meta.url).resolve('@conservationtv/agent-api/openapi.json');
+const spec = createRequire(import.meta.url).resolve('@conservationtv/agent-contract/openapi.json');
 
 const operations = readOperations(spec, { minimumVersions });
 const snapshots = Map.groupBy(

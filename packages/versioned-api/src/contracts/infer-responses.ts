@@ -5,7 +5,7 @@ import type { generateSpecs } from 'hono-openapi';
 import pluralize from 'pluralize';
 import ts from 'typescript-api';
 import { z } from 'zod';
-import type { ContractsProject } from './config.js';
+import type { HonoOrigin } from './config.js';
 
 /** The subset of JSON Schema this script writes. */
 interface JsonSchema {
@@ -62,7 +62,7 @@ interface JsonBody {
   media: MediaType;
 }
 
-type Project = Pick<ContractsProject, 'tsconfig' | 'source' | 'schemas'>;
+type Project = Pick<HonoOrigin, 'tsconfig' | 'source' | 'schemas'>;
 
 function entrySource(project: Project): string {
   // Schemas with a `meta({ id })` name the same types wherever they appear in a response.

@@ -978,6 +978,7 @@ export type Output = {
     createdAt: string;
     showId: string | null;
     control: 'external' | 'show';
+    renderer: 'obs' | 'native';
     inputGatewayId: string | null;
     width: number;
     height: number;
@@ -1116,6 +1117,7 @@ export type DeviceConfiguration = {
         previewIds: Array<string>;
     };
     output?: {
+        renderer: 'obs' | 'native';
         previews: Array<{
             connect: PreviewPublishConnect;
             gatewayId: string;
@@ -7760,6 +7762,7 @@ export type GetOrganisationsByIdOutputsResponses = {
             createdAt: string;
             showId: string | null;
             control: 'external' | 'show';
+            renderer: 'obs' | 'native';
             inputGatewayId: string | null;
             width: number;
             height: number;
@@ -7813,6 +7816,10 @@ export type PostOrganisationsByIdOutputsData = {
          * The show the output follows: one of the organisation's, or null for none. Only under `show` control.
          */
         showId?: string | null;
+        /**
+         * What draws the programme: `obs`, OBS driven by its scenes, or `native`, vignette's experimental native runtime, which draws the show without OBS. Only under `show` control: an externally controlled output is always `obs`.
+         */
+        renderer?: 'obs' | 'native';
         /**
          * The one gateway the output reads every stream from, built in or the organisation's own, whatever else delivers them; null lets each stream's read choose (`organisations.streams.connect`).
          */
@@ -7886,6 +7893,7 @@ export type PostOrganisationsByIdOutputsResponses = {
         name: string;
         control: 'external' | 'show';
         showId: string | null;
+        renderer: 'obs' | 'native';
         inputGatewayId: string | null;
         width: number;
         height: number;
@@ -8017,6 +8025,10 @@ export type PatchOrganisationsByIdOutputsByOutputIdData = {
          */
         showId?: string | null;
         /**
+         * What draws the programme: `obs`, OBS driven by its scenes, or `native`, vignette's experimental native runtime, which draws the show without OBS. Only under `show` control: an externally controlled output is always `obs`.
+         */
+        renderer?: 'obs' | 'native';
+        /**
          * The one gateway the output reads every stream from, built in or the organisation's own, whatever else delivers them; null lets each stream's read choose (`organisations.streams.connect`).
          */
         inputGatewayId?: 'conservationtv' | string | null;
@@ -8101,6 +8113,7 @@ export type PatchOrganisationsByIdOutputsByOutputIdResponses = {
         name: string;
         control: 'external' | 'show';
         showId: string | null;
+        renderer: 'obs' | 'native';
         inputGatewayId: string | null;
         width: number;
         height: number;

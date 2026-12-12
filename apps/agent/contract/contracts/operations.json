@@ -1,0 +1,39 @@
+{
+  "operations": {
+    "status.get": [
+      1,
+      2
+    ],
+    "system.get": [
+      1,
+      2,
+      3
+    ],
+    "system.spec": [
+      1,
+      2,
+      3
+    ],
+    "cameras.list": [
+      1
+    ],
+    "cameras.state.get": [
+      1
+    ],
+    "cameras.commands.run": [
+      1
+    ],
+    "cameras.events": [
+      1
+    ],
+    "logs.list": [
+      1
+    ],
+    "logs.events": [
+      1
+    ],
+    "neighbours.list": [
+      1
+    ]
+  }
+}

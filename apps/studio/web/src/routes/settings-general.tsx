@@ -25,7 +25,7 @@ import {
   ItemTitle
 } from '@conservationtv/ui/components/item';
 
-import { CopyButton } from '@/components/common/copy-button';
+import { CopyButton } from '@conservationtv/ui/common/copy-button';
 import { FormError } from '@/components/common/form-error';
 import {
   Fact,

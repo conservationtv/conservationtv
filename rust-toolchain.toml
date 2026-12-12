@@ -1,0 +1,5 @@
+[toolchain]
+# The same toolchain as conservationtv/moq, whose crates the agent links: they need at least 1.95 (sfv 0.16, through
+# web-transport-proto), and below 1.98 rustc strips Mach-O debuginfo into images macOS 27's dyld refuses to load.
+channel = "1.98.1"
+components = ["rustfmt", "clippy"]

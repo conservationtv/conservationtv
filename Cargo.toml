@@ -1,0 +1,138 @@
+# The Rust half of the workspace: the versioned-API runtime and generator, the SDKs generated with them, what the
+# studio and the agent share (packages/schema), and the agent (apps/agent/rust, docs/rust-agent.md).
+[workspace]
+resolver = "3"
+members = [
+  "packages/schema/rust",
+  "packages/versioned-api/rust/client",
+  "packages/versioned-api/rust/codegen",
+  "apps/studio/sdk-rust",
+  "apps/agent/sdk-rust",
+  "apps/agent/rust/core",
+  "apps/agent/rust/mediamtx",
+  "apps/agent/rust/gateway",
+  "apps/agent/rust/telemetry",
+  "apps/agent/rust/cameras",
+  "apps/agent/rust/discovery",
+  "apps/agent/rust/output",
+  "apps/agent/rust/chat",
+  "apps/agent/rust/agent",
+  "apps/agent/contract",
+  "apps/agent/contract/derive",
+  "apps/agent/rust/moq",
+  "apps/agent/rust/vendor/iroh-http",
+  "apps/agent/desktop/src-tauri",
+]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.95"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+indexmap = "2"
+# This workspace's own crates.
+conservationtv-schema = { path = "packages/schema/rust" }
+conservationtv-studio-sdk = { path = "apps/studio/sdk-rust" }
+conservationtv-agent-sdk = { path = "apps/agent/sdk-rust" }
+ctv-agent-core = { path = "apps/agent/rust/core" }
+ctv-mediamtx = { path = "apps/agent/rust/mediamtx" }
+ctv-agent-gateway = { path = "apps/agent/rust/gateway" }
+ctv-agent-telemetry = { path = "apps/agent/rust/telemetry" }
+ctv-agent-cameras = { path = "apps/agent/rust/cameras" }
+ctv-agent-discovery = { path = "apps/agent/rust/discovery" }
+ctv-agent-output = { path = "apps/agent/rust/output" }
+ctv-agent-chat = { path = "apps/agent/rust/chat" }
+ctv-agent = { path = "apps/agent/rust/agent" }
+ctv-agent-contract = { path = "apps/agent/contract" }
+ctv-agent-moq = { path = "apps/agent/rust/moq" }
+iroh-http = { path = "apps/agent/rust/vendor/iroh-http" }
+# Keep the OBS runtime, shared target and native driver on the same release as the standalone renderer.
+vignette-native-process = { git = "https://github.com/changesbyjames/vignette", tag = "v4.0.0" }
+vignette-obs = { git = "https://github.com/changesbyjames/vignette", tag = "v4.0.0" }
+vignette-target = { git = "https://github.com/changesbyjames/vignette", tag = "v4.0.0" }
+# conservationtv/moq at the generation every other part of the platform runs (packages/moq-generation): the agent's
+# own MoQ reads (ctv-agent-moq). moq-tokio's TLS runs on rustls' process default, which the bin installs as ring.
+moq-net = { git = "https://github.com/conservationtv/moq", tag = "v0.22.2-ctv.1", features = ["async"] }
+moq-json = { git = "https://github.com/conservationtv/moq", tag = "v0.22.2-ctv.1", features = ["async"] }
+moq-tokio = { git = "https://github.com/conservationtv/moq", tag = "v0.22.2-ctv.1", default-features = false }
+hang = { git = "https://github.com/conservationtv/moq", tag = "v0.22.2-ctv.1" }
+# The agent's.
+anyhow = "1"
+async-trait = "0.1"
+axum = { version = "0.8", default-features = false, features = ["json", "query", "tokio", "http1"] }
+clap = { version = "4.6", features = ["derive", "env"] }
+dotenvy = "0.15"
+flate2 = "1"
+hyper = "1"
+iroh = { version = "1", default-features = false, features = ["tls-ring"] }
+jsonwebtoken = { version = "10", default-features = false, features = ["use_pem", "rust_crypto"] }
+libc = "0.2"
+# What the agent finds on its network (ctv-agent-discovery): Bonjour, and the interfaces SSDP and WS-Discovery ask on.
+mdns-sd = { version = "0.22", default-features = false, features = ["async"] }
+if-addrs = "0.15"
+socket2 = "0.6"
+n0-future = "0.3"
+parking_lot = "0.12"
+rand = "0.9"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+sysinfo = { version = "0.38", default-features = false, features = ["system", "disk", "network"] }
+tar = "0.4"
+tokio-stream = { version = "0.1", features = ["sync", "net"] }
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-native-roots"] }
+tokio-util = { version = "0.7", features = ["rt", "io"] }
+tower = { version = "0.5", features = ["util"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
+unicode-normalization = "0.1"
+url = { version = "2", features = ["serde"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+versioned-api-client = { path = "packages/versioned-api/rust/client", default-features = false }
+base64 = "0.23.1"
+bytes = "1.12.1"
+chrono = { version = "0.4.45", default-features = false, features = ["serde", "std"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+form_urlencoded = "1.2.2"
+ed25519-dalek = { version = "2.2", features = ["rand_core"] }
+heck = "0.5.0"
+hex = "0.4"
+sha2 = "0.10"
+http = "1.5.0"
+http-body = "1.1.0"
+http-body-util = "0.1.5"
+percent-encoding = "2.3.2"
+prettyplease = "0.3.0"
+proc-macro2 = "1.0.107"
+quote = "1.0.47"
+regress = "0.12.0"
+# rustls without its aws-lc-rs provider (a C build): the agent installs ring as rustls' process default before any client
+# is made (ctv_agent::prelude), and reqwest takes that.
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "query", "rustls-no-provider"] }
+schemars = "0.8.22"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+syn = { version = "3.0.9", features = ["full"] }
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", default-features = false }
+tokio-full = { package = "tokio", version = "1.54.1", features = ["full"] }
+tower-service = "0.3.3"
+typify = "0.8.0"
+uuid = { version = "1.29.1", features = ["serde"] }
+
+# iroh with the fork's NAT-traversal switch (Incoming::accept_with + disable_nat_traversal), as the Node binding has it
+# (@strangecyan/iroh 1.1.0-relayed.1): a peer allowed only through the relay never learns the agent's addresses.
+[patch.crates-io]
+iroh = { git = "https://github.com/changesbyjames/iroh.git", tag = "v1.4.1-relayed.1" }
+iroh-base = { git = "https://github.com/changesbyjames/iroh.git", tag = "v1.4.1-relayed.1" }
+iroh-dns = { git = "https://github.com/changesbyjames/iroh.git", tag = "v1.4.1-relayed.1" }
+iroh-relay = { git = "https://github.com/changesbyjames/iroh.git", tag = "v1.4.1-relayed.1" }
+
+# Development builds keep file and line numbers for panics and backtraces, and no more: the workspace's own crates
+# with line tables, its dependencies without debug info. Binaries are a fraction of the size and link far faster.
+# For a debugger, set `debug = true` here for the session.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

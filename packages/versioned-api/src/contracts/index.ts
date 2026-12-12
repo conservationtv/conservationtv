@@ -3,8 +3,13 @@ export {
   loadProject,
   compareReleases,
   releaseName,
+  type ContractFilesConfig,
   type ContractsConfig,
   type ContractsProject,
+  type GeneratedContractsConfig,
+  type GeneratedOrigin,
+  type HonoContractsConfig,
+  type HonoOrigin,
   type ResponseSchemas,
   type SourceConfig
 } from './config.js';

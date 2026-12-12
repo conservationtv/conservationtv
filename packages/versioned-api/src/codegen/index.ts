@@ -15,4 +15,12 @@ export {
   type SpecEntry
 } from './operation-versions.js';
 export { flatParams } from './flat-params.plugin.js';
+export {
+  rustManifest,
+  InputSchemasSchema,
+  type InputSchemas,
+  type Manifest,
+  type ManifestField,
+  type ManifestOperation
+} from './rust-manifest.plugin.js';
 export { sdkClient } from './sdk-client.plugin.js';

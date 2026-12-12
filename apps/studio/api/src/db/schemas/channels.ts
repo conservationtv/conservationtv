@@ -9,7 +9,7 @@ import { topologyActions, topologyRoles } from './topology-access.ts';
 
 /**
  * Somewhere an organisation's outputs go out to, such as a Twitch channel (src/channels). An output's agent forwards
- * its programme to each channel the output has an enabled forward to (`output_forward`, apps/agent/core/src/output/obs).
+ * its programme to each channel the output has an enabled forward to (`output_forward`, apps/agent/rust/output/src/obs).
  * What reaches it, its stream key or OAuth tokens, is kept apart in `channel_credential`, under a role of its own.
  */
 export const channels = withAccess(

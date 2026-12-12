@@ -8,6 +8,7 @@ import {
   HardDrivesIcon,
   MonitorPlayIcon,
   NetworkIcon,
+  PaintBrushIcon,
   PlayIcon,
   PlugsConnectedIcon,
   RecordIcon,
@@ -60,6 +61,7 @@ import { ControlDialog, OutputControlDetails, ShowSelect } from '@/components/ou
 import {
   inputGatewayHintOf,
   outputDetailOf,
+  RENDERERS,
   type ForwardPart,
   type OutputDetail,
   type PreviewPart
@@ -70,7 +72,8 @@ import {
   DeviceSelect,
   EncodingDialog,
   InputGatewayDialog,
-  RenameOutputDialog
+  RenameOutputDialog,
+  RendererDialog
 } from '@/components/outputs/output-dialogs';
 import { OutputLive } from '@/components/outputs/output-live';
 import {
@@ -319,6 +322,7 @@ const ConfigurationPanel: FC<OutputTabsProps> = ({ detail, choices }) => {
         </div>
         <ItemGroup className="gap-2">
           <DriverRow detail={detail} shows={choices.shows} />
+          <RendererRow detail={detail} />
           <AgentRow detail={detail} choices={choices} />
           <InputGatewayRow detail={detail} />
           <ProgrammeRow detail={detail} />
@@ -647,6 +651,39 @@ const DriverRow: FC<DriverRowProps> = ({ detail, shows }) => {
         <ItemActions>
           {!external && <ShowSelect output={output} shows={shows} />}
           <ControlDialog output={output} />
+        </ItemActions>
+      )}
+    </Item>
+  );
+};
+
+/**
+ * What draws the programme: OBS, or vignette's experimental native renderer, and for administrators, changing it. Only
+ * an output that follows a show has the choice: one driven from outside is driven through OBS.
+ */
+const RendererRow: FC<RowProps> = ({ detail }) => {
+  const administrator = useIsAdministrator();
+  const { output } = detail;
+  const external = output.control === 'external';
+  return (
+    <Item variant="outline">
+      <ItemMedia variant="icon">
+        <PaintBrushIcon />
+      </ItemMedia>
+      <ItemContent className="min-w-0">
+        <ItemTitle className="flex-wrap">
+          Renderer
+          <span className="font-normal text-muted-foreground">{RENDERERS[output.renderer].label}</span>
+        </ItemTitle>
+        <ItemDescription>
+          {external
+            ? 'OBS, since something outside the studio drives it through OBS. Follow a show to choose another.'
+            : RENDERERS[output.renderer].hint}
+        </ItemDescription>
+      </ItemContent>
+      {administrator && !external && (
+        <ItemActions>
+          <RendererDialog output={output} />
         </ItemActions>
       )}
     </Item>

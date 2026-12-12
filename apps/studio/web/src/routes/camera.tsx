@@ -25,7 +25,7 @@ import { CameraStateBadge } from '@/components/cameras/camera-state-badge';
 import { CameraStateSelect } from '@/components/cameras/camera-state-select';
 import { cameraChatNamesOf, cameraDriverLabelOf, cameraStateDetailsOf } from '@/components/cameras/cameras';
 import { DeleteCameraDialog } from '@/components/cameras/delete-camera-dialog';
-import { CopyButton } from '@/components/common/copy-button';
+import { CopyButton } from '@conservationtv/ui/common/copy-button';
 import {
   Fact,
   FactLabel,

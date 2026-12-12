@@ -24,13 +24,14 @@ that also stops the signoffs after it, which would no longer be of the commit. T
 2. One that passed is given with `gh signoff <name> --commit <sha> --url <its result>`, so the commit status links to
    the log. `gh signoff` keeps its own guards: it refuses a commit that isn't pushed, or a tree with changes.
 
-| Signoff     | Runs                                                       |
-| ----------- | ---------------------------------------------------------- |
-| `lint`      | `pnpm lint`                                                |
-| `typecheck` | every package's `typecheck`                                |
-| `generated` | every API's `generate` (document, SDK, CLI): nothing moves |
-| `test`      | every package's `test`, but the control plane's end-to-end |
-| `contracts` | `pnpm contracts` and `pnpm contracts:snapshots`            |
+| Signoff     | Runs                                                                         |
+| ----------- | ---------------------------------------------------------------------------- |
+| `lint`      | `pnpm lint`                                                                  |
+| `typecheck` | every package's `typecheck`                                                  |
+| `generated` | every API's `generate` (document, SDK, CLI): nothing moves                   |
+| `rust`      | the Cargo workspace's `cargo fmt --check`, `clippy -D warnings` and `build`  |
+| `test`      | every package's `test`, but the control plane's end-to-end                   |
+| `contracts` | `pnpm contracts` and `pnpm contracts:snapshots`                              |
 
 Reports give no commit status: they are uploaded for the review tool, and fail only when they can't be made.
 

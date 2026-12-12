@@ -139,7 +139,7 @@ export const Broadcast: FC<BroadcastProps> = ({ id, state, frames }) => {
   const takeover = state.takeover === null ? [] : [state.takeover];
   return (
     // An output's agent nests the active scene in its stack's scene, which it keeps on program
-    // (apps/agent/core/src/output/show/runtime.ts); a browser shows it.
+    // (apps/agent/rust/output/src/show/mod.rs); a browser shows it.
     <Show id={id} canvas={CANVAS} activeScene={live ? TAKEOVER : MAIN} mix={{ volumeDb: state.mix.volumeDb }}>
       <Scene id={MAIN}>
         <Layer id="background" style={FILL}>

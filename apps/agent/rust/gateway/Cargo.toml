@@ -1,0 +1,36 @@
+[package]
+name = "ctv-agent-gateway"
+version = "0.1.0"
+description = "The agent's gateway: the streams key (MediaMTX paths, previews, publishers, forwards, transcodes, uplink and relay checks) and the configuration's gateway and relays sections turned into specs."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ctv-agent-core.workspace = true
+ctv-mediamtx.workspace = true
+ctv-agent-moq.workspace = true
+conservationtv-schema.workspace = true
+conservationtv-studio-sdk.workspace = true
+conservationtv-agent-sdk.workspace = true
+anyhow.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+base64.workspace = true
+chrono = { workspace = true, features = ["clock"] }
+ed25519-dalek.workspace = true
+futures-util.workspace = true
+hex.workspace = true
+parking_lot.workspace = true
+percent-encoding.workspace = true
+rand.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["full"] }
+tokio-util.workspace = true
+tracing.workspace = true
+url.workspace = true
+uuid.workspace = true

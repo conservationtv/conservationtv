@@ -1,0 +1,31 @@
+[package]
+name = "conservationtv-studio-sdk"
+version = "0.1.0"
+description = "A generated version-aware SDK for the conservation.tv studio API."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = ["reqwest", "device"]
+# Send with reqwest by default. Without it, give the Client a transport: `ClientConfig::from_service` takes any
+# `tower::Service` over `http` types, such as an `iroh_http::Client`.
+reqwest = ["versioned-api-client/reqwest"]
+# Acting as a device: RFC 9421 signatures by its Ed25519 identity (`DeviceIdentity`, `device_signature`).
+device = ["dep:ed25519-dalek", "dep:sha2", "dep:base64", "dep:hex", "dep:bytes", "dep:http", "dep:futures-util", "uuid/v4"]
+
+[dependencies]
+versioned-api-client.workspace = true
+chrono.workspace = true
+regress.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+ed25519-dalek = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+base64 = { workspace = true, optional = true }
+hex = { workspace = true, optional = true }
+bytes = { workspace = true, optional = true }
+http = { workspace = true, optional = true }
+futures-util = { workspace = true, optional = true }

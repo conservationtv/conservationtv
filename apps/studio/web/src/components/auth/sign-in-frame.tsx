@@ -1,7 +1,7 @@
 import type { ReactNode, FC } from 'react';
 import { motion } from 'motion/react';
 
-import { BrushedBrandMark } from '@/components/brand/brushed-brand-mark';
+import { BrushedBrandMark } from '@conservationtv/ui/brand/brushed-brand-mark';
 import { PanelCard, PanelColumn } from '@/components/common/panel';
 import './brand-glow.css';
 

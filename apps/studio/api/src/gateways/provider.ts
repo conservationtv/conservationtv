@@ -184,7 +184,7 @@ export const CONNECTION_LIFETIME_SECONDS = 3_600;
 /**
  * How long a conservation.tv relay's credentials admit a connection. Every holder presents its renewal in band on the
  * live session (moq-lite-07 AUTH), so a short one costs no reconnects. Bounded below by the agent's configuration poll
- * (a renewal must be asked for well inside it, apps/agent/core/src/studio.ts) and by gatekeeper's cost per exchange.
+ * (a renewal must be asked for well inside it, apps/agent/rust/core/src/studio.rs) and by gatekeeper's cost per exchange.
  */
 export const MOQ_CONNECTION_LIFETIME_SECONDS = 900;
 
