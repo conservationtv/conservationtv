@@ -4,6 +4,7 @@ import array
 import collections
 import json
 import os
+import socket
 import statistics
 import subprocess
 import tempfile
@@ -129,6 +130,7 @@ def drive(args, directory):
         result['sourceFps'] = [round(sum(v['fps'] for v in r.get('sources', {}).values()), 1)
                                for r in measured]
     finally:
+        stopping = time.monotonic()
         proc.stdin.close()
         try:
             proc.wait(timeout=10)
@@ -139,6 +141,7 @@ def drive(args, directory):
         reader.join()
         if proc.returncode:
             raise RuntimeError(f'renderer exited {proc.returncode}')
+    result['shutdownSeconds'] = round(time.monotonic() - stopping, 3)
     if args.check_audio:
         result['audioPeakS16'] = audio_peak(directory)
     return result
@@ -153,6 +156,7 @@ if __name__ == '__main__':
     parser.add_argument('--template', default='rtmp://127.0.0.1:19350/inputs/{streamId}')
     parser.add_argument('--stream')
     parser.add_argument('--mode', choices=['steady', 'resize', 'sound'], default='steady')
+    parser.add_argument('--stall', action='store_true', help='stall a local TCP probe until the renderer stops')
     parser.add_argument('--check-audio', action='store_true', help='measure recorded peak with FFmpeg after sampling')
     parser.add_argument('--verbose', action='store_true')
     args = parser.parse_args()
@@ -160,6 +164,17 @@ if __name__ == '__main__':
         parser.error('measure for at least three seconds')
     if args.pid:
         data = measure(args.pid, args.seconds)
+    elif args.runtime and args.stall:
+        with socket.socket() as server, tempfile.TemporaryDirectory() as directory:
+            server.bind(('127.0.0.1', 0))
+            server.listen()
+            args.stream = '00000000-0000-0000-0000-000000000000'
+            args.template = f'tcp://127.0.0.1:{server.getsockname()[1]}?id={{streamId}}'
+            args.mode = 'sound'
+            data = drive(args, directory)
+            server.settimeout(1)
+            connection, _ = server.accept()
+            connection.close()
     elif args.runtime and args.stream:
         with tempfile.TemporaryDirectory() as directory:
             data = drive(args, directory)

@@ -141,4 +141,61 @@ Hypothesis: returning StreamNotFound when neither decoder exists lets the live p
 existing reconnect delay prevent a busy loop while retaining sound when AAC is available.
 Repeat the silent camera case and compare programme playback with the same plugin. Use
 --check-audio to decode the temporary recording with FFmpeg after measurement, excluding
-warmup. A positive signed 16-bit peak distinguishes sound from a merely routed channel.
+warmup. Compare the signed 16-bit peak with a known tone and silence.
+
+With the new runtime (Vignette 4b51585a), the same video-only camera used 11.52% CPU
+and 183.8 MiB median RSS over 8 s, with 29.92 encoded FPS and zero audio peak. Keep the
+missing-stream guard. The live programme in sound mode used 18.31% CPU at 30.01 encoded
+FPS. Its peak was just 2, also seen with video, so it was too quiet to validate audible
+content. A 440 Hz AAC tone with H.264 video produced a peak of 4,244 with zero picture
+FPS. The first 12 s camera run hit the harness shutdown timeout and was discarded.
+
+## 9. Bounded shutdown
+
+Hypothesis: the RPC writer keeps the plugin pipe open for the whole 5 s plugin grace
+period. An empty run (close stdin after hello) exited in 1.93 s without the plugin and
+6.93 s with it. Tokio Unix child pipe shutdown is a no-op until the writer is dropped.
+An FFmpeg probe can independently block the player join. Compare a server that accepts
+a connection and sends no media, then repeat against the rebuilt runtime.
+
+The stalled-input probe is reproducible without a camera. It opens a loopback listener,
+keeps the TCP connection queued without sending bytes and checks for that connection on
+exit. With Vignette 4b51585a the renderer failed to exit within the 10 s harness timeout.
+For the RPC path, a direct Rust probe against the rebuilt release library started 16
+unanswered calls with each of two duplex pipe capacities (1 and 4096 bytes). Both closed
+within the two-second deadline, released all callers, delivered EOF, tolerated a second
+close and rejected a subsequent call.
+
+```sh
+export AGENT_VIGNETTE_NATIVE="$PWD/target/native-lab/vignette-native.app/Contents/MacOS/vignette-native"
+python3 tools/native-renderer/bench.py --stall --seconds 3
+```
+
+Keep both fixes. With the same plugin and no layers, shutdown took 1.928 s after
+Vignette cb982004 and fc0e8498. The stalled probe shut down in 2.014 s, inside the
+agent's 5 s grace period. The shared RPC change also affects OBS process plugins.
+All 66 Rust checks passed across vignette-native, vignette-target and vignette-obs.
+The local release rebuild took 11.44 s with two jobs. No compilation during measurement.
+
+Final paired run at fc0e8498: 29.86 source FPS and 30.02 encoded FPS during resizes,
+12.15% CPU for the video-only camera in sound mode, and a peak of 4,222 for the tone.
+Shutdown took 1.99–2.10 s across these cases. All three plus the stalled input reported
+zero late frames, dropped frames and audio drops. The full debug agent also passed
+100/100 per Tear model at width 3.
+
+## Using the paired builds
+
+The agent driver protocol is unchanged. Deploy the renderer fixes alongside the agent
+plugin change. The old executable can spin on a video-only camera used for sound.
+The tested Vignette branch is changebyjames/vignette-4-native-stack at fc0e8498,
+including 4b51585a and cb982004. From that checkout on this Mac, run
+
+```sh
+nice -n 10 cargo build --locked --release -j 2 -p vignette-native --bins
+target/release/vignette-native-bundle
+export AGENT_VIGNETTE_NATIVE="$PWD/target/release/vignette-native.app/Contents/MacOS/vignette-native"
+```
+
+The locally built app uses Homebrew FFmpeg. A distributable desktop build still needs
+Vignette's packaged runtime with its bundled libraries. The local experiment leaves the
+original unpacked distribution and the running desktop app in place.
