@@ -786,6 +786,44 @@ Keep the tone off in scaling runs unless noted. Use a mean of less than
 For delivery, also inspect the longest PTS gap, late frames and lost
 frames. An animation can miss changes even with perfect timestamps.
 
+On this M4 with the desktop and simulators running, a complete overlay
+viewport does not imply every pixel changes. These seven-second
+HEVC trials used separate moving overlays. Each cell gives mean paint
+FPS across the visible pages. Repeated counts show both trials.
+
+| Viewports | Small changes | Full damage | Small changes without a sink |
+| ---: | ---: | ---: | ---: |
+| 1 | 60.1 | 60.2 | |
+| 2 | 60.0 | 60.0 | |
+| 4 | 60.0 | 60.1 | |
+| 6 | | 41.7 | |
+| 8 | 60.0 | 33.1 | |
+| 12 | 59.9 | | |
+| 16 | 59.9 / 60.0 | | 60.0 |
+| 18 | 51.6 | | 56.9 |
+| 20 | 46.1 / 45.9 | | 52.2 |
+| 22 | 41.0 | | |
+| 24 | 36.7 / 36.3 | | 41.6 |
+
+Keep the small-patch optimization. The threshold was between 16 and 18
+4K60 viewports, or four and six with a full-canvas changing border.
+The six and eight full-damage trials still recorded 60 FPS but only
+14.9 and 12.3 marker changes/s per page. Reducing encoder load alone
+cannot fix these repeats. At 24 small overlays the renderer itself
+was late 7 and 8 times and recorded 58.83 and 59.50 FPS. At 16
+the two trees used 150% and 183% CPU and 888 and 884 MiB summed RSS.
+These are local same-site pages. A page with video, filters or a
+different renderer process can be substantially more expensive.
+For these runs use `pages.py --format 2160p60 --count N --encoder hevc_videotoolbox --seconds 7`
+and add `--full-damage` or `--render-only` for the controls.
+
+At 1080p60 with H.264, the mean page rates were 60.0 at 32,
+57.7 / 59.5 at 40, 52.4 at 42, 50.7 / 50.3 at 44, 44.9 at 48,
+38.6 at 56 and 36.3 at 64. All of those recordings still measured
+60 FPS. At 720p30 the sweep reached 64 without crossing the threshold.
+Six to seven seconds per window after warmup. Use the visible
+updates and the recording together when judging motion.
+
 ## 25. H.264 decode
 
 Hypothesis. The H.264 camera currently goes through the normal FFmpeg
@@ -928,3 +966,32 @@ Hypothesis. A separate bound on the decoded queue will lower surface
 retention on all platforms. Check the limit separately from decoder
 selection, including how far live inputs get behind and whether audio
 becomes discontinuous.
+
+## 30. First live picture
+
+Hypothesis. A live camera cannot meet a read-ahead target that advances
+at wall-clock speed. At 15 FPS a 90-picture cap should then cost six
+seconds even before probe time. With no video there is no picture cap.
+Run one real live source and inspect the native frame counters after four
+seconds of incoming MPEG-TS over a loopback TCP socket. Compare real time
+with a fast sender, keeping the connection open in both cases.
+
+The two-step `first-live-picture` check failed on the original player at
+10 FPS. Replay reproduced the absence of frames. The fast control
+passed 2/2. Withholding its bytes failed in two steps, replay
+reproduced that failure and the restored control passed 2/2. The
+model uses an in-memory local stream from FFmpeg with libx264,
+the native source example and a headless renderer with web disabled.
+
+```sh
+tear test live.tear.ts --jobs 1 --runs 2 --seed 42 --weight paced=0
+tear test live.tear.ts --test live-picture --replay tpbt1_VFBCVAEBAAAAAAAAACoCAAEDAAAAAAAAAQAAAAD2m_TR --twice
+tear test live.tear.ts --test live-picture --plant-bug --replay tpbt1_VFBCVAEBAAAAAAAAACoCAAADAAAAAAAAAQAAAADGScy0 --twice
+```
+
+Hypothesis. One bounded packet reader per live source can let timed
+delivery run independently of network stalls. Deliver due media before
+requesting more, cap retained pictures and sound, and keep the file
+player's existing read-ahead. Compare a paced source, audio-only,
+short stalls, disconnects, a late track and a fast 4K file via the
+live plugin. Check picture and sound timing on actual recordings.
