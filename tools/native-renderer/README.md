@@ -1573,5 +1573,49 @@ On this Mac, the public x64 build under Linux emulation aborted in Chromium's GP
 five starts without a display. Forcing surfaceless EGL still failed on one of four starts. A virtual
 display passed three of three starts. These checks do not measure native x64 hardware.
 
+Build the complete ARM64 images with the release pins. All three reported the expected agent,
+MediaMTX and moq versions offline. None preinstalled Vignette. Mount the verified runtime read-only
+and register the image's own `ctv-agent` executable as a source plugin. With no GPU, one of three
+publisher runs and two of three heavy runs recorded the expected red page. The other three aborted
+in Chromium's GPU process. Both images registered `ctv-stream`. GPU passthrough was unavailable here.
+
 **Conclusion.** Keep the graphics libraries in publisher and heavy and the Vignette download on demand.
 Use a GPU for production. GPU-less rendering is best effort. Leave Xvfb out of the image.
+
+## 44. Public release and installation
+
+**Hypothesis.** Conservation can use Vignette 4.0.0 directly from the public releases without a manual
+runtime install or the old Node agent. A source build can conceal archive layout, permission or packaging
+problems, so test the published files.
+
+**Check.** Compare both public npm tarballs to the release workflow's artifacts and registry SHA-512.
+All ten OBS executables were present with execute permissions. The studio and shows installed from a
+frozen lockfile, type-checked, and built the broadcast bundle with its seven assets. The ARM64 Mac
+agent harness installed the complete runtime into an empty store, checked its version and reused that
+store from a second directory with network access blocked. A blocked download with no cache and an
+intentionally wrong checksum in an isolated build each left no install record or staging directory.
+The nested app's ad hoc signature passed local verification.
+
+With the public ARM64 Mac runtime, Tear passed 140 trials (1,024 steps) plus the four-layer resize
+and slow live input replays. This includes two preview joins after startup. Early joins remain outside
+the passing set, as described in stage 37. With the helper embedded in the rebuilt desktop app, four
+page trials, three paint-and-exit trials and the resize replay passed. The desktop executable also
+served as the source plugin in the create, update and recovery trials without opening a window.
+
+On Windows, the published x64 archive passed its SHA-256 check and ran over SSH on the Radeon RX 580
+with Direct3D 12 and FFmpeg's `h264_amf`. One local page and a separate four-layer 720p60 run both
+recorded and stopped cleanly. All four colours were present in 684 of 697 frames including the last.
+Decode the picture to RGB before checking the centres of the four quadrants. Reducing a YUV 4:2:0 frame
+to 2 × 2 first shares chroma across all four samples and produces false negatives.
+
+Repeat stage 42 with the public Apple silicon build while the existing show and simulators continue.
+No Rust compiler ran during sampling. The 20-second 1080p60 H.264 recording and MoQ preview ran at
+59.95 FPS with one late frame and zero drops. The two 4K60 HEVC recordings ran at 56.79 and 55.96 FPS
+over 20 and 25 seconds with 64 and 90 video drops. The previews measured 56.13 and 55.65 FPS.
+All three recordings had continuous audio packets. The last had one 50 ms silent interval at 2.65 s.
+A browser helper exited at second 21 of the last run, so discard that run's process-tree resource totals.
+The public and stage 42 Mac renderer executables were byte-identical. The system had up to four active
+VideoToolbox encoder services during these runs. The measurements cannot isolate their effect.
+
+**Conclusion.** Keep the 4.0.0 pins and on-demand installation. H.264 remains the default. Treat 4K60
+HEVC as dependent on workload and available encoder capacity, even on this Mac.
