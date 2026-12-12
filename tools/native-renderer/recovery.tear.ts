@@ -25,7 +25,7 @@ export default test<Action, undefined, { source: typeof source }>({
   id: 'native-recovery',
   hosts: { source },
   maxSteps: 10,
-  concurrency: 2,
+  concurrency: 3,
   choices: () => (['malformed', 'switch', 'resize'] as const).map(op => choice<Action>({ op })),
   act: (w, a) => {
     w.hosts.source.send(a);

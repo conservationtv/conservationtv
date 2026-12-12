@@ -127,6 +127,14 @@ steps total) with the full debug agent. Both real failure tokens now pass. The d
 bad template still fails. The new checks are reject-invalid, request-replacement,
 original-still-readable and disposed-handle-rejected.
 
+### Wider rounds
+
+Hypothesis: three concurrent requests might expose lost replies or misrouted handles.
+Tear 0.3.1 refused CLI concurrency 3 against a declared width of 2 (host protocol error).
+After setting the width in each declaration, `tear test --seed 10 --runs 200` against the
+example passed 200/200 per model (6,000 steps total). Keep width 3. Both original failures
+still replay with the old plugin and pass with the new one. No shadow state was needed.
+
 ## 8. Rebuilt runtime
 
 Hypothesis: returning StreamNotFound when neither decoder exists lets the live player's

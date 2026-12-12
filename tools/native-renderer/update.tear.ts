@@ -29,7 +29,7 @@ export default test<Action, undefined, { source: typeof source }>({
   id: 'native-update',
   hosts: { source },
   maxSteps: 10,
-  concurrency: 2,
+  concurrency: 3,
   choices: () =>
     (['resize', 'switch', 'toggle'] as const).flatMap(op => [true, false].map(video => choice<Action>({ op, video }))),
   act: (w, a) => {

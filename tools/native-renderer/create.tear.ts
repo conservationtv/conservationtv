@@ -14,7 +14,7 @@ export default test<Action, undefined, { source: typeof source }>({
   bug: 'wrong-path',
   hosts: { source },
   maxSteps: 10,
-  concurrency: 2,
+  concurrency: 3,
   choices: () =>
     streams.flatMap(stream => [undefined, false].map(video => choice<Action>({ op: 'create', stream, video }))),
   act: (w, a) => {
