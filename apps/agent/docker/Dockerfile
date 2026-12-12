@@ -6,11 +6,9 @@
 # or `docker compose up --build` from this directory. CI publishes each variant as ghcr.io/conservationtv/agent
 # (.github/workflows/release.yml).
 #
-# VARIANT is which binaries the image carries in its cache, for its platform (`BinaryVariant`,
-# apps/agent/rust/core/src/binaries/manifests.rs): lite (the default), publisher or heavy. With OBS unmanaged (the agent
-# connects to an OBS the machine runs, and no OBS runs in a container), every variant carries MediaMTX and the moq CLI;
-# the names stay so deployments keep theirs. The agent looks in the cache before downloading one, so the image starts
-# without fetching anything it carries, and still downloads what it doesn't.
+# Every variant carries MediaMTX and the moq CLI in its cache. Use lite (the default) for gateways.
+# Publisher and heavy also include Chromium's system libraries, fonts and Vulkan for native output.
+# The agent downloads Vignette itself only when a native output first needs it.
 #
 # The agent is compiled on the build's own platform and cross-compiled for the target's, so a build for the other
 # architecture compiles natively and only the seeding below runs emulated. CI builds each platform on a runner of its
@@ -75,12 +73,25 @@ RUN --mount=type=cache,id=agent-cargo-registry,target=/usr/local/cargo/registry 
 FROM scratch AS binary
 COPY --from=build /out/ctv-agent /ctv-agent
 
-# Debian's slim image, for what the agent and the binaries it runs need: glibc, certificates (the agent's, MediaMTX's
-# and moq's TLS read the system's), and tini.
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS runtime
-RUN apt-get update \
- && apt-get install --yes --no-install-recommends ca-certificates tini \
- && rm -rf /var/lib/apt/lists/*
+# Keep the system layer independent of the Rust build. Mesa provides software Vulkan on hosts
+# without a GPU. Chromium paints offscreen and needs no display server.
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS system
+ARG VARIANT=lite
+RUN set -eu; \
+    set -- ca-certificates tini; \
+    case "$VARIANT" in \
+      lite) ;; \
+      publisher|heavy) \
+        set -- "$@" fonts-dejavu-core libvulkan1 mesa-vulkan-drivers libegl1 libgl1-mesa-dri \
+          libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libdrm2 libxkbcommon0 \
+          libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libasound2t64 ;; \
+      *) echo "Unknown agent variant: $VARIANT" >&2; exit 1 ;; \
+    esac; \
+    apt-get update; \
+    apt-get install --yes --no-install-recommends "$@"; \
+    rm -rf /var/lib/apt/lists/*
+
+FROM system AS runtime
 COPY --from=build /out/ctv-agent /usr/local/bin/ctv-agent
 
 # The variant's binaries, installed by the agent's own store for the platform being built (`ctv-agent seed`, seed.rs),
