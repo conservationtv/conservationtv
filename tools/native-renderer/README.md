@@ -995,3 +995,52 @@ requesting more, cap retained pictures and sound, and keep the file
 player's existing read-ahead. Compare a paced source, audio-only,
 short stalls, disconnects, a late track and a fast 4K file via the
 live plugin. Check picture and sound timing on actual recordings.
+
+Stage 30 timing hypothesis. The four-second replay now sees pictures
+and six fresh trials passed. With the original 70 ms audio lead a
+flashing test signal led its picture by 48–51 ms on a steady socket
+and by 39–64 ms with some writes held 65 ms. Given two 1024-sample
+blocks of prebuffer and a mixer pull every 21.33 ms, a live lead of
+about 32 ms should better align the two edges. Compare recordings,
+including a forced disconnect. Keep the file player's lead unchanged.
+
+Keep Vignette 344afdcd. The first 30 Hz flash moved from PTS 4.067 s
+to 1.133 s. The 11 s sound-only control decoded to silence. The new
+player delivered all ten tones. The first live pacing trial with eight
+4K overlays and a 4K60 input used 435 and 411 MiB of renderer RSS
+against 1436 and 1451 MiB before. Tree CPU was similar and all four
+runs had continuous audio. The new runs recorded 59.86 and 60 FPS,
+the controls 60 and 55.85. The memory result is much more decisive
+than the throughput comparison.
+
+Keep the 32 ms live audio lead. One early file had eight flashes
+and nine tones instead of ten each. Recheck using each decoded frame's
+PTS and both timelines. Four further 11 s recordings, two with writes
+delayed 65 ms, each had ten flashes and ten tones, median audio lead
+7 ms, worst 42 ms, zero output drops and last video PTS 10.967 to
+11.033. Disconnect at 8 s and the next connection arrived at 9.10 s,
+with flashes and tones back at 10.23 / 10.21 s. A sound-only reader
+also recovered. With 150 ms of injected jitter the maximum audio lag
+rose to 59 ms. The stalled probe exited in 1.04 s. Four independent
+1080p30 players delivered about 120 source frames/s with a nonzero
+recorded tone. One additional scoped reader thread per live source
+allows deadlines during blocking reads. It can hold eight compressed
+packets. Stop reading ahead at six pictures, 32 total queued frames
+or 200 ms, and rebase large timestamp discontinuities. The file path
+continues to use its 400 ms horizon.
+
+```sh
+python3 -B tools/native-renderer/bench.py --paced --seconds 5
+python3 -B tools/native-renderer/bench.py --paced --jitter-ms 65 --reconnect --seconds 10
+python3 -B tools/native-renderer/bench.py --paced --mode sound --jitter-ms 65 --reconnect --seconds 10
+```
+
+## 31. Picture acquisition and mixed video layers
+
+Hypothesis. With FFmpeg's no-buffer probe a live H.264 stream may
+begin on a predicted frame. Asking libavcodec to discard dependent
+frames until a keyframe should prevent VideoToolbox from submitting
+undecodable frames while still parsing headers. Check FFmpeg diagnostics
+and actual picture timing, including sources that cannot use hardware.
+Compare one 4K60 input and four independent 1080p30 players under eight
+full-size local pages. Check colour in each tile after encoding.

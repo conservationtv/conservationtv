@@ -107,6 +107,105 @@ def picture_samples(directory):
             for start in range(0, len(pixels), 420)]
 
 
+def signal_edges(directory):
+    """Compare actual recording timestamps, even if packets went missing at startup."""
+    recording, = Path(directory).glob('*.mp4')
+    info = json.loads(subprocess.check_output([
+        'ffprobe', '-v', 'error', '-show_entries', 'frame=media_type,pts_time,nb_samples',
+        '-of', 'json', str(recording),
+    ]))['frames']
+    decode = ['ffmpeg', '-v', 'error', '-threads', '2', '-i', str(recording)]
+    pixels = subprocess.check_output(decode + [
+        '-map', '0:v', '-vf', 'scale=1:1:flags=area', '-pix_fmt', 'gray', '-fps_mode', 'passthrough',
+        '-f', 'rawvideo', '-',
+    ])
+    samples = array.array('h', subprocess.check_output(decode + [
+        '-map', '0:a', '-ac', '1', '-ar', '48000', '-f', 's16le', '-',
+    ]))
+    flashes, tones = [], []
+    timestamps = {'audio': [], 'video': []}
+    white = loud = False
+    vi = ai = 0
+    for frame in info:
+        pts = float(frame['pts_time'])
+        timestamps[frame['media_type']].append(pts)
+        if frame['media_type'] == 'video':
+            lit = pixels[vi] > 128
+            if lit and not white:
+                flashes.append(round(pts, 3))
+            white = lit
+            vi += 1
+        else:
+            n = frame['nb_samples']
+            for i in range(0, n, 240):
+                sound = max(map(abs, samples[ai+i:ai+min(n, i+240)])) > 1000
+                if sound and not loud:
+                    tones.append(round(pts + i/48000, 3))
+                loud = sound
+            ai += n
+    if vi != len(pixels) or ai != len(samples):
+        raise RuntimeError('Signal and timestamp counts differ')
+    # Compare only pairs from the same one-second cycle. Keep all observed edges in the report.
+    nearest = [min(tones, key=lambda t: abs(t-f)) - f for f in flashes if tones]
+    intervals = {kind: dict(first=round(times[0], 3), last=round(times[-1], 3), frames=len(times),
+                            maxGap=round(max(b-a for a, b in zip(times, times[1:])), 3))
+                 for kind, times in timestamps.items() if len(times) > 1}
+    return dict(flashes=flashes, tones=tones, timelines=intervals,
+                audioMinusVideoMs=[round(d*1000) for d in nearest if abs(d) < .5])
+
+
+def paced(args, directory):
+    """Send 20 ms of constant-rate MPEG-TS per write. Encode once before measurement."""
+    args.stream = '00000000-0000-0000-0000-000000000000'
+    media = subprocess.check_output([
+        'ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
+        "color=black:size=320x180:rate=30,drawbox=color=white:t=fill:enable='lt(mod(t,1),0.2)'",
+        '-f', 'lavfi', '-i', "aevalsrc='0.25*sin(2*PI*880*t)*lt(mod(t,1),0.2)':s=48000",
+        '-t', str(args.seconds + 12), '-c:v', 'libx264', '-threads', '1', '-preset', 'ultrafast',
+        '-tune', 'zerolatency', '-g', '15', '-c:a', 'aac', '-b:a', '96k', '-f', 'mpegts',
+        '-muxdelay', '0', '-muxrate', '1504000', '-',
+    ])
+    starts = []
+    stopping = threading.Event()
+    chunk = 20 * 188
+    with socket.socket() as listener:
+        listener.bind(('127.0.0.1', 0))
+        listener.listen()
+        listener.settimeout(.1)
+        args.template = f'tcp://127.0.0.1:{listener.getsockname()[1]}?id={{streamId}}'
+
+        def send():
+            while not stopping.is_set():
+                try:
+                    client, _ = listener.accept()
+                except socket.timeout:
+                    continue
+                with client:
+                    starts.append(time.monotonic())
+                    client.settimeout(.5)
+                    for index, pos in enumerate(range(0, len(media), chunk)):
+                        if args.reconnect and len(starts) == 1 and index == 400:
+                            break
+                        delay = args.jitter_ms / 1000 if index % 43 == 7 else 0
+                        if stopping.wait(max(0, starts[-1] + index * .02 + delay - time.monotonic())):
+                            return
+                        try:
+                            client.sendall(media[pos:pos+chunk])
+                        except OSError:
+                            break
+
+        sender = threading.Thread(target=send)
+        sender.start()
+        try:
+            result = drive(args, directory)
+        finally:
+            stopping.set()
+            sender.join()
+    result['connections'] = [round(t-starts[0], 3) for t in starts]
+    result.update(signal_edges(directory))
+    return result
+
+
 def drive(args, directory):
     canvas = dict(width=1280, height=720, frameRate=30)
     audio = dict(balance=0, filters=[], monitor='off', mono=False, muted=False,
@@ -173,6 +272,7 @@ def drive(args, directory):
             result[key] = round(statistics.mean(r[key] for r in measured), 2)
         for key in ('lateFrames', 'droppedFrames', 'audioDropped'):
             result[key] = sum(r[key] for r in measured)
+        result['outputDrops'] = sum(r['outputs']['bench']['dropped'] for r in measured)
         result['sourceFps'] = [round(sum(v['fps'] for v in r.get('sources', {}).values()), 1)
                                for r in measured]
     finally:
@@ -205,6 +305,9 @@ if __name__ == '__main__':
     parser.add_argument('--stream')
     parser.add_argument('--mode', choices=['steady', 'resize', 'sound'], default='steady')
     parser.add_argument('--stall', action='store_true', help='stall a local TCP probe until the renderer stops')
+    parser.add_argument('--paced', action='store_true', help='pace a flashing camera and a matching tone over TCP')
+    parser.add_argument('--jitter-ms', type=int, default=0, help='delay one write per 860 ms with --paced')
+    parser.add_argument('--reconnect', action='store_true', help='disconnect the first paced sender at eight seconds')
     parser.add_argument('--grid', action='store_true', help='render four independent players in a 2x2 grid')
     parser.add_argument('--alternate', help='switch to this second stream and back every second')
     parser.add_argument('--check-picture', action='store_true', help='sample RGB from the recording after timing')
@@ -215,6 +318,11 @@ if __name__ == '__main__':
         parser.error('measure for at least three seconds')
     if args.pid:
         data = measure(args.pid, args.seconds)
+    elif args.runtime and args.paced:
+        if args.grid or args.alternate or args.stall:
+            parser.error('--paced uses a single loopback camera')
+        with tempfile.TemporaryDirectory() as directory:
+            data = paced(args, directory)
     elif args.runtime and args.stall:
         with socket.socket() as server, tempfile.TemporaryDirectory() as directory:
             server.bind(('127.0.0.1', 0))
