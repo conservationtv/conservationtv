@@ -1,5 +1,5 @@
-//! vignette's native runtime as the programme's renderer (docs/rust-agent.md, The native renderer): `vignette-native`
-//! (changesbyjames/vignette#49, stacking in #52), run as a child process and driven over its control protocol by
+//! Vignette's native runtime as the programme's renderer (docs/rust-agent.md, The native renderer).
+//! The agent runs `vignette-native` as a child process and drives its control protocol with
 //! `vignette_native_process::NativeProcess`, which restarts it with backoff when it exits or goes quiet, and replays
 //! the configuration, the layers and each layer's setup and latest update into it.
 //!
@@ -19,10 +19,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use ctv_agent_core::binaries::manifests::vignette_native_path;
+use ctv_agent_core::binaries::BinaryStore;
+use ctv_agent_core::binaries::manifests::{VERSION_ARGS, vignette_native_manifest};
 use ctv_agent_core::config::{AgentConfig, NativeVideoCodec};
+use ctv_agent_core::converge::Cancel;
 use parking_lot::Mutex;
-use tokio::sync::watch;
+use tokio::sync::{OnceCell, watch};
 use tokio::task::JoinHandle;
 use vignette_native_process::protocol::{
     Encoding as NativeEncoding, OutputConfig, OutputKind, OutputState, ProgramConfig, StatsReport,
@@ -76,8 +78,8 @@ struct State {
 }
 
 struct Inner {
-    /// The runtime's executable, or why there is none.
-    binary: Result<PathBuf, String>,
+    /// An override or bundled executable wins. Otherwise prepare it once, before the show can follow.
+    binary: OnceCell<PathBuf>,
     codec: NativeVideoCodec,
     directory: PathBuf,
     program: Arc<ProgramMediamtx>,
@@ -92,15 +94,13 @@ pub struct NativeRenderer {
 }
 
 impl NativeRenderer {
-    /// The runtime `config` names (`AGENT_VIGNETTE_NATIVE`), keeping its files in `directory`, playing inputs from
-    /// `program`.
+    /// Create the renderer without downloading anything. Only a native output calls [`Self::prepare`].
     pub fn new(config: &AgentConfig, directory: PathBuf, program: Arc<ProgramMediamtx>) -> Self {
-        let binary = vignette_native_path(config).map_err(|error| error.to_string());
         let (status, _) = watch::channel(RendererStatus::default());
         let (processes, _) = watch::channel(None);
         Self {
             inner: Arc::new(Inner {
-                binary,
+                binary: OnceCell::new_with(config.vignette_native.clone()),
                 codec: config.native_video_codec,
                 directory,
                 program,
@@ -111,7 +111,29 @@ impl NativeRenderer {
         }
     }
 
-    /// The process the show stacks into from now on, started if need be: fails when the runtime isn't installed.
+    /// Whether a runtime is already available, including one supplied by the host.
+    pub fn prepared(&self) -> bool {
+        self.inner.binary.initialized()
+    }
+
+    /// Resolve the pinned runtime once. An interrupted or failed install can be retried.
+    pub async fn prepare(&self, store: &BinaryStore, cancel: Cancel) -> anyhow::Result<()> {
+        self.inner
+            .binary
+            .get_or_try_init(|| async {
+                let installed = store
+                    .ensure(&vignette_native_manifest(), VERSION_ARGS, cancel)
+                    .await?;
+                if let Err(error) = store.prune(&installed, 1).await {
+                    tracing::warn!("Older Vignette runtimes could not be removed: {error:#}");
+                }
+                Ok::<_, anyhow::Error>(installed.path)
+            })
+            .await?;
+        Ok(())
+    }
+
+    /// Start the process the show stacks into if it is not already running.
     pub fn show(&self) -> anyhow::Result<()> {
         let mut state = self.inner.state.lock();
         state.showing = true;
@@ -183,9 +205,12 @@ impl Inner {
         if ctv_agent_core::process::stopping() {
             anyhow::bail!("The agent is stopping");
         }
-        let binary = self.binary.clone().map_err(anyhow::Error::msg)?;
+        let binary = self
+            .binary
+            .get()
+            .ok_or_else(|| anyhow::anyhow!("Vignette runtime is not prepared"))?;
         let inputs = self.program.input_template();
-        let mut options = NativeProcessOptions::new(binary);
+        let mut options = NativeProcessOptions::new(binary.clone());
         options.dir = Some(self.directory.clone());
         options.sources = vec![ctv_mediamtx::hold::launcher_executable()?];
         options.env = vec![(source::INPUTS_ENV.to_owned(), inputs.clone())];

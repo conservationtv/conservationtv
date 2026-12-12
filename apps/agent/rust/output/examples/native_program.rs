@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
 use ctv_agent_core::binaries::Installed;
+use ctv_agent_core::binaries::manifests::binary_store;
 use ctv_agent_core::config::{AgentConfig, NativeVideoCodec, ObsConnection};
 use ctv_agent_core::converge::Cancel;
 use ctv_agent_core::process::ProcessState;
@@ -66,13 +67,16 @@ async fn run() -> Result<()> {
     let config = AgentConfig {
         name: "lab".into(),
         directory: directory.clone(),
-        binary_cache: None,
+        binary_cache: std::env::var_os("AGENT_BINARY_CACHE").map(PathBuf::from),
         secret_key: [0; 32],
         studio_url: "http://127.0.0.1".into(),
         peers: None,
         mediamtx_ports: None,
         moq: Some(moq.clone()),
-        vignette_native: Some(binary("AGENT_VIGNETTE_NATIVE")?),
+        vignette_native: std::env::var_os("AGENT_VIGNETTE_NATIVE")
+            .filter(|path| !path.is_empty())
+            .map(|_| binary("AGENT_VIGNETTE_NATIVE"))
+            .transpose()?,
         native_video_codec: codec,
         obs: ObsConnection::default(),
     };
@@ -87,6 +91,12 @@ async fn run() -> Result<()> {
         RelayReach::new(),
     ));
     let renderer = NativeRenderer::new(&config, directory.join("native"), program.clone());
+    if !renderer.prepared() {
+        vignette_target::tls::install_default_provider();
+        renderer
+            .prepare(&binary_store(&config), Cancel::new())
+            .await?;
+    }
     let result: Result<()> = async {
         // The harness supplies the publishers directly. Register the usual input
         // paths without launching the studio's on-demand relay command.

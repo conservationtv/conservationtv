@@ -32,7 +32,9 @@ use conservationtv_studio_sdk::versions::organisations_channels_ingest_v1::Chann
 use conservationtv_studio_sdk::versions::organisations_outputs_control_report_v1::ControlReportV1Params;
 use ctv_agent_core::Ctx;
 use ctv_agent_core::binaries::BinaryStore;
-use ctv_agent_core::binaries::manifests::{binary_store, mediamtx, moq_manifest, moq_path};
+use ctv_agent_core::binaries::manifests::{
+    binary_store, mediamtx, moq_manifest, moq_path, vignette_native_manifest,
+};
 use ctv_agent_core::config::NativeVideoCodec;
 use ctv_agent_core::converge::{Cancel, Runtime};
 use ctv_agent_core::process::ProcessState;
@@ -203,13 +205,28 @@ impl Runtime for ObsRuntime {
         self.core.status.subscribe()
     }
 
-    /// Installs moq and MediaMTX if need be; has the program MediaMTX running, forwarding to the spec's channels,
+    /// Prepares Vignette for native output and installs moq and MediaMTX as needed.
+    /// Keeps the program MediaMTX running, forwarding to the spec's channels,
     /// publishing to its previews, and relaying the streams OBS reads; then OBS kept streaming to it (and recording,
     /// with a recorder), the programme's reports, and how to drive OBS reported. Resolves once all of that is under
     /// way: OBS answering is the renderer's to wait for.
     async fn execute(&self, spec: ObsSpec, cancel: Cancel) -> anyhow::Result<()> {
         let core = &self.core;
         let native = spec.output.renderer == Renderer::Native;
+        // Publishing the choice wakes the show immediately. Finish the install first so it can
+        // start the process, and leave a working OBS output alone if the download fails.
+        if native && !core.native.prepared() {
+            let download = core
+                .binaries
+                .find(&vignette_native_manifest())
+                .await
+                .is_none();
+            core.installing(
+                download,
+                core.native.prepare(&core.binaries, cancel.clone()),
+            )
+            .await?;
+        }
         // The renderer it was moved off stops, so the output isn't sent out by both.
         let previous = core.choice.send_replace(Some(spec.output.renderer));
         if previous != Some(spec.output.renderer) {

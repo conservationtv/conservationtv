@@ -1,5 +1,4 @@
-//! The releases the agent runs, and how it runs them: the TypeScript agent's binaries/ (mediamtx.ts, moq.ts,
-//! variants.ts, encoder.ts). OBS is not among them: the agent connects to an OBS the machine runs (docs/rust-agent.md).
+//! Releases and checksums for the tools the agent runs. OBS runs separately on the host.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -189,19 +188,69 @@ pub async fn moq_path(
         .path)
 }
 
-/// vignette's native runtime (`vignette-native`, changesbyjames/vignette#49, stacking in #52): the executable
-/// `config.vignette_native` names (`AGENT_VIGNETTE_NATIVE`), inside its app bundle on macOS. An output drawn by the
-/// native renderer needs it.
-///
-/// TODO: a manifest pinning vignette-native's release archive (one per platform, about 180–290 MB, Chromium and FFmpeg
-/// included, each with its `.sha256`; the executable is `vignette-native-<version>-<target>/vignette-native.app/
-/// Contents/MacOS/vignette-native` on macOS, `vignette-native-<version>-<target>/vignette-native(.exe)` elsewhere),
-/// downloaded on demand like MediaMTX and moq, once vignette publishes one: its workflow builds them only as pull
-/// request artifacts now.
-pub fn vignette_native_path(config: &AgentConfig) -> anyhow::Result<PathBuf> {
-    config.vignette_native.clone().ok_or_else(|| {
-        anyhow::anyhow!("vignette's native runtime isn't installed: set AGENT_VIGNETTE_NATIVE")
-    })
+/// The release shared by the Rust drivers, desktop bundle and native renderer.
+pub const VIGNETTE_NATIVE_VERSION: &str = "4.0.0";
+
+/// Pin the complete distribution. Chromium helpers, frameworks and FFmpeg must stay beside the
+/// executable in their original layout. Only an output using the native renderer needs this.
+pub fn vignette_native_manifest() -> Manifest {
+    let version = VIGNETTE_NATIVE_VERSION;
+    let release =
+        format!("https://github.com/changesbyjames/vignette/releases/download/v{version}");
+    let platforms = [
+        (
+            "darwin-arm64",
+            "aarch64-apple-darwin",
+            "97582a9cc7549dd311ec3a3adfad3e5f0f68ba593db864af24cf959a372c1aff",
+        ),
+        (
+            "darwin-x64",
+            "x86_64-apple-darwin",
+            "a2f55d55005dec770217cab99c30d73525c9972046fc829dd82c09a0681c95e4",
+        ),
+        (
+            "linux-arm64",
+            "aarch64-unknown-linux-gnu",
+            "91cd6f8d16040a3f7e038237bfdcf0c240145c03afed442698f00a9c1e3df4d4",
+        ),
+        (
+            "linux-x64",
+            "x86_64-unknown-linux-gnu",
+            "7c07b750e26daad1c917b0022ab0bd14ec6685509d475b818f60fe82fa611900",
+        ),
+        (
+            "win32-x64",
+            "x86_64-pc-windows-msvc",
+            "bb9a6cb001916ac9d1035398e05e65d2a309b7e8e3e298384ced9f7d432ba7ba",
+        ),
+    ];
+    let artifacts = platforms
+        .into_iter()
+        .map(|(platform, target, sha256)| {
+            let directory = format!("vignette-native-{version}-{target}");
+            let (suffix, format, executable) = match platform {
+                "darwin-arm64" | "darwin-x64" => (
+                    "tar.gz",
+                    "tar",
+                    "vignette-native.app/Contents/MacOS/vignette-native",
+                ),
+                "win32-x64" => ("zip", "zip", "vignette-native.exe"),
+                _ => ("tar.gz", "tar", "vignette-native"),
+            };
+            let artifact = Artifact {
+                url: format!("{release}/{directory}.{suffix}"),
+                checksum: format!("sha256:{sha256}"),
+                format: format.to_owned(),
+                path: Some(format!("{directory}/{executable}")),
+            };
+            (platform.to_owned(), artifact)
+        })
+        .collect();
+    Manifest {
+        name: "vignette-native".to_owned(),
+        version: version.to_owned(),
+        artifacts,
+    }
 }
 
 /// MediaMTX, installed into `store` if it isn't yet.
@@ -415,8 +464,8 @@ pub fn moq_transcode_args(broadcast: &str, sizes: &[PublishedTranscodedSize]) ->
 
 // Variants --------------------------------------------------------------------------------------------------------
 
-/// Which binaries a build of the agent carries in its cache (`binary_cache`), for the platform it's built for. With
-/// OBS unmanaged, every variant carries MediaMTX and the moq CLI; the names stay so builds keep theirs.
+/// Every image seeds MediaMTX and the moq CLI. Publisher and heavy also carry the graphics
+/// dependencies. The native renderer itself is installed on first use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum BinaryVariant {
@@ -424,7 +473,7 @@ pub enum BinaryVariant {
     Lite,
     /// A show output's.
     Publisher,
-    /// Every binary the agent runs.
+    /// Full image, including native output dependencies.
     Heavy,
 }
 
