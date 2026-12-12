@@ -18,7 +18,7 @@ catalog:
   drizzle-kit: 1.0.0-rc.6
   drizzle-orm: 1.0.0-rc.6
   input-otp: 1.5.0
-  # A fork of the Node binding adding Incoming.acceptWithoutNatTraversal(), until iroh ships it. The agent hands its
+  # A fork of the Node binding adding Incoming.acceptWithoutNatTraversal(), until iroh ships it. The CLI hands its
   # endpoint to iroh-http-node, which must load the same native addon.
   '@number0/iroh': npm:@strangecyan/iroh@1.1.0-relayed.1
   '@strangecyan/iroh-http-node': 0.4.0
@@ -27,7 +27,7 @@ catalog:
   pg: 8.23.1
   typescript: 7.0.2
   zod: 4.6.2
-  # The agent's runtimes and the studio web app keep their state machines in the same store.
+  # The studio web app uses this version for camera controls and sign-in.
   '@xstate/store': 4.3.0
   '@pulumi/cloudflare': 6.22.0
   '@pulumi/command': 1.2.1
@@ -47,8 +47,7 @@ catalog:
   miniflare: 5.20261117.0-beta
   # MoQ, at the one generation packages/moq-generation names (MOQ_GENERATION): scripts/check-moq-generation.ts holds
   # these to it. One copy of each across the workspace: @moq/watch, @moq/publish and @moq/json exchange @moq/net's
-  # Track, Origin and Signal objects, and two copies fail in ways that look like logic bugs. Two are versioned apart
-  # upstream: @moq/qmux (@moq/net's WebSocket transport) and @moq/web-transport (the agent's Node polyfill).
+  # Track, Origin and Signal objects. Upstream versions @moq/qmux, the WebSocket transport, separately.
   '@moq/auth': 0.22.0
   '@moq/clock': 0.22.0
   '@moq/hang': 0.22.0
@@ -58,7 +57,6 @@ catalog:
   '@moq/qmux': 0.4.0
   '@moq/signals': 0.22.0
   '@moq/watch': 0.22.0
-  '@moq/web-transport': 0.1.6
 
 # Keep providers and workspace packages on the same Pulumi runtime.
 overrides:
