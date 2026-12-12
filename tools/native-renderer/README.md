@@ -45,3 +45,15 @@ tear test create.tear.ts --test native-create --replay tpbt1_VFBCVAEBKF0RD4F5daI
 Hypothesis: changing only source dimensions causes needless live player replacement. Test
 a resize, a stream switch and a video mode switch against a fresh handle. A resize should
 keep the exact input. Both switches must ask the runtime to replace it.
+
+The baseline failed retain-player, shrinking four steps to one resize with video=true.
+`tear test update.tear.ts --test native-update --replay tpbt1_VFBCVAEBKF0RD4F5daIBAAAGAAAAAQACANBNcns --twice`
+reproduced recreate=true. Keep the stream UUID and video mode as the player identity.
+The pinned runtime compares live input props again before applying an update.
+
+## 4. Iteration and playback
+
+Hypothesis: linking only the output crate's plugin example shortens warm iterations. Compare
+a build after a source edit with the full agent and avoid rebuilding Vignette. Use the same
+entry point before and after the change. Hypothesis: avoiding player churn improves delivered
+source FPS under repeated dimension changes, and sound-only playback reduces decoder work.
