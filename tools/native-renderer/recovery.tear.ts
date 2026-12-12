@@ -8,6 +8,7 @@ const source = host<ReturnType<typeof plugin>, Action>({
     await app.send('create', 'camera', streams[0]);
     return app;
   },
+  // A malformed update has one expected RPC error. Surface any other error, including a missing handle.
   async act(app, { op }) {
     const stream = op === 'malformed' ? 'invalid' : streams[Number(op === 'switch')];
     try {
@@ -21,7 +22,8 @@ const source = host<ReturnType<typeof plugin>, Action>({
   close: app => app.close()
 });
 
-export default test<Action, undefined, { source: typeof source }>({
+type Hosts = { source: typeof source };
+export default test<Action, undefined, Hosts>({
   id: 'native-recovery',
   hosts: { source },
   maxSteps: 10,

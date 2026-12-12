@@ -4,12 +4,16 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { choice, expect, host, test } from '@anomaly/tear/mbt';
+import { control } from './plugin';
 
 const binary =
   process.env.AGENT_VIGNETTE_NATIVE ??
   fileURLToPath(new URL('../../target/native-lab/vignette-native.app/Contents/MacOS/vignette-native', import.meta.url));
 const canvas = { width: 3840, height: 2160, frameRate: 60 };
-type Action = { op: 'single' | 'stack'; count: number } | { op: 'cut' | 'keep' | 'finish' };
+type Setup = { op: 'single' | 'stack'; count: number };
+type Control = { op: 'cut' | 'keep' | 'finish' };
+type Action = Setup | Control;
+type PageStats = { fps: number };
 
 function start(root: string, bug?: string) {
   const dir = mkdtempSync(join(root, 'paint-'));
@@ -35,9 +39,8 @@ function start(root: string, bug?: string) {
     child.on('error', reject);
     child.on('close', code => resolve(code === 0));
   });
-  function send(event: object) {
-    child.stdin.write(JSON.stringify(event) + '\n');
-  }
+  const send = control(child.stdin);
+  // Two full reports establish that every page was actively painting before the cut or shutdown.
   async function painted(count: number) {
     for (;;) {
       const { done, value } = await lines.next();
@@ -45,7 +48,8 @@ function start(root: string, bug?: string) {
       const event = JSON.parse(value);
       if (event.type === 'error' || event.status?.error) throw new Error(value);
       if (event.type !== 'stats') continue;
-      const pages = Object.values<{ fps: number }>(event.stats.sources ?? {});
+      // The first stats can cover only the pages that have finished loading so far.
+      const pages = Object.values<PageStats>(event.stats.sources ?? {});
       if (pages.length === count && pages.every(page => page.fps > 0)) return;
     }
   }
@@ -59,6 +63,7 @@ function start(root: string, bug?: string) {
     }
   }
   return {
+    // Keep and cut exercise both the original stack and a partially retired stack at EOF.
     async apply(action: Action) {
       if (action.op === 'finish') return close(bug === 'omit-eof');
       if (action.op === 'cut') send({ type: 'layers', layers: ['0'] });
@@ -118,7 +123,8 @@ const runtime = host<ReturnType<typeof start>, Action>({
   act: (app, action) => app.apply(action),
   close: app => app.dispose()
 });
-export default test<Action, undefined, { runtime: typeof runtime }>({
+type Hosts = { runtime: typeof runtime };
+export default test<Action, undefined, Hosts>({
   id: 'paint-exit',
   bug: 'omit-eof',
   hosts: { runtime },

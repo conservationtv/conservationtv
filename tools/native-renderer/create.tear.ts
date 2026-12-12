@@ -9,7 +9,8 @@ const source = host<ReturnType<typeof plugin>, Action, Input | undefined, null>(
   close: app => app.close()
 });
 
-export default test<Action, undefined, { source: typeof source }>({
+type Hosts = { source: typeof source };
+export default test<Action, undefined, Hosts>({
   id: 'native-create',
   bug: 'wrong-path',
   hosts: { source },

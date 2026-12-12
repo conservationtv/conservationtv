@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { choice, expect, host, test } from '@anomaly/tear/mbt';
+import { control } from './plugin';
 
 const binary =
   process.env.AGENT_VIGNETTE_NATIVE ??
@@ -12,6 +13,8 @@ const binary =
 const sizes = { small: [640, 360], padded: [962, 542], hd: [1920, 1080], uhd: [3840, 2160] } as const;
 type Format = keyof typeof sizes;
 type Action = { op: Format | 'finish' };
+type Packet = { pts: number; flags: string };
+type Clip = { format: Format; directory: string };
 
 // Inspect a closed MP4. Stats alone cannot tell if a late frame used the previous
 // generation's stride, or if the encoder failed to drain on EOF.
@@ -37,7 +40,7 @@ function inspect(directory: string, format: Format) {
     )
   );
   const { width, height } = probe.streams[0] ?? {};
-  const packets: { pts: number; flags: string }[] = probe.packets ?? [];
+  const packets: Packet[] = probe.packets ?? [];
   if (width !== sizes[format][0] || height !== sizes[format][1]) return format + ' got ' + width + 'x' + height;
   if (
     packets.length < 3 ||
@@ -45,6 +48,11 @@ function inspect(directory: string, format: Format) {
     packets.some((p, i) => i > 0 && !(p.pts > packets[i - 1]!.pts))
   )
     return format + ' bad timestamps or keyframe';
+  return inspectPixels(file, format, packets.length);
+}
+
+// Compare the decoded frame count to the packet count, then sample the red and blue halves away from the edges.
+function inspectPixels(file: string, format: Format, count: number) {
   const rgb = execFileSync(
     'ffmpeg',
     [
@@ -68,9 +76,10 @@ function inspect(directory: string, format: Format) {
     { timeout: 8000 }
   );
   const bytes = 16 * 8 * 3;
-  if (rgb.length !== bytes * packets.length) return format + ' incomplete decode';
+  if (rgb.length !== bytes * count) return format + ' incomplete decode';
   // Setup and EOF may precede the source upload or follow its disposal.
-  for (let i = Math.floor(packets.length / 3); i < Math.ceil((packets.length * 2) / 3); i++) {
+  for (let i = Math.floor(count / 3); i < Math.ceil((count * 2) / 3); i++) {
+    // Each half needs a strong primary and very little of the opposite colour to catch a stale stride.
     const row = i * bytes + 4 * 16 * 3;
     if (
       rgb[row + 3 * 3]! < 210 ||
@@ -83,6 +92,14 @@ function inspect(directory: string, format: Format) {
   return null;
 }
 
+// Each report can describe a different output. Keep failures distinct from a report with no new encoded frames.
+function progress(line: string, id: string) {
+  const event = JSON.parse(line);
+  const output = event.outputs?.[id];
+  if (event.type === 'error' || event.status?.error || output?.error) return null;
+  return { opened: output?.phase === 'open', encoded: event.stats?.encodedFps > 0 };
+}
+
 function start(root: string, bug?: string) {
   const dir = mkdtempSync(join(root, 'readback-'));
   const child = spawn(binary, ['-', '--control', '--no-web', '--quiet', '--dir', dir], {
@@ -92,7 +109,7 @@ function start(root: string, bug?: string) {
   });
   const done = once(child, 'close');
   const reports = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
-  const send = (event: object) => child.stdin.write(JSON.stringify(event) + '\n');
+  const send = control(child.stdin);
   const canvas = { width: 640, height: 360, frameRate: 60 };
   const sources = ['#ff0000', '#0000ff'].map((color, i) => ({
     id: 's' + i,
@@ -110,7 +127,7 @@ function start(root: string, bug?: string) {
     };
     return { id, sourceId: id, frame, placement, visible: true, opacity: 1, rotation: 0 };
   });
-  const clips: { format: Format; directory: string }[] = [];
+  const clips: Clip[] = [];
   async function stop() {
     if (!child.stdin.writableEnded) child.stdin.end();
     const watchdog = setTimeout(() => child.kill('SIGKILL'), 5000);
@@ -120,16 +137,35 @@ function start(root: string, bug?: string) {
       clearTimeout(watchdog);
     }
   }
+  // Nothing should be inspected while the last encoder may still be draining the output queue.
+  async function finish() {
+    if (!(await stop())) return 'shutdown failed';
+    for (const clip of clips) {
+      const error = inspect(clip.directory, clip.format);
+      if (error) return error;
+    }
+    return null;
+  }
+
+  // Wait for two encoding reports after the new file opens. Earlier reports can belong to the previous encoder.
+  async function waitForOutput(id: string) {
+    let open = false;
+    let intervals = 0;
+    while (intervals < 2) {
+      // Only the target output can satisfy this wait. Preserve errors from either the pipeline or that output.
+      const { done, value } = await reports.next();
+      if (done) return 'ended before ' + id;
+      const report = progress(value, id);
+      if (!report) return value;
+      if (report.opened) open = true;
+      if (open && report.encoded) intervals++;
+    }
+    return null;
+  }
+
   return {
     async apply({ op }: Action) {
-      if (op === 'finish') {
-        if (!(await stop())) return 'shutdown failed';
-        for (const clip of clips) {
-          const error = inspect(clip.directory, clip.format);
-          if (error) return error;
-        }
-        return null;
-      }
+      if (op === 'finish') return finish();
       const [width, height] = sizes[op];
       const id = 'take-' + clips.length;
       const directory = mkdtempSync(join(dir, id + '-'));
@@ -152,17 +188,7 @@ function start(root: string, bug?: string) {
       }
       clips.push({ format: op, directory });
       // Reconfigure while recording. Do not stop the previous output first.
-      let open = false,
-        intervals = 0;
-      while (intervals < 2) {
-        const { done, value } = await reports.next();
-        if (done) return 'ended before ' + id;
-        const event = JSON.parse(value);
-        if (event.type === 'error' || event.status?.error || event.outputs?.[id]?.error) return value;
-        if (event.outputs?.[id]?.phase === 'open') open = true;
-        if (open && event.stats?.encodedFps > 0) intervals++;
-      }
-      return null;
+      return waitForOutput(id);
     },
     async close() {
       try {
@@ -180,7 +206,8 @@ const runtime = host<ReturnType<typeof start>, Action, string | null>({
   close: app => app.close()
 });
 
-export default test<Action, undefined, { runtime: typeof runtime }>({
+type Hosts = { runtime: typeof runtime };
+export default test<Action, undefined, Hosts>({
   id: 'readback',
   bug: 'wrong-size',
   hosts: { runtime },

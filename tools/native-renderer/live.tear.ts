@@ -4,20 +4,23 @@ import { createServer } from 'node:net';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { choice, expect, host, test } from '@anomaly/tear/mbt';
+import { control } from './plugin';
 
 const binary =
   process.env.AGENT_VIGNETTE_NATIVE ??
   fileURLToPath(new URL('../../target/native-lab/vignette-native.app/Contents/MacOS/vignette-native', import.meta.url));
 const plugin =
   process.env.AGENT ?? fileURLToPath(new URL('../../target/debug/examples/native_source', import.meta.url));
-type Action = { op: 'paced' | 'burst'; rate: number } | { op: 'observe' };
+type Publish = { op: 'paced' | 'burst'; rate: number };
+type Observe = { op: 'observe' };
+type Action = Publish | Observe;
 
 async function open(dir: string, bug?: string) {
   const server = createServer();
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('Expected a TCP socket');
+  if (!(address instanceof Object)) throw new Error('Expected a TCP socket');
   const env = { ...process.env, CTV_AGENT_NATIVE_INPUTS: 'tcp://127.0.0.1:' + address.port + '?id={streamId}' };
   const child = spawn(binary, ['-', '--control', '--no-web', '--quiet', '--dir', dir, '--source', plugin], {
     env,
@@ -27,26 +30,36 @@ async function open(dir: string, bug?: string) {
   });
   const stopped = once(child, 'close');
   const reports = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
-  const send = (message: object) => child.stdin.write(JSON.stringify(message) + '\n');
+  const send = control(child.stdin);
   const canvas = { width: 320, height: 180, frameRate: 30 };
   let incoming = false;
   const senders: Promise<unknown>[] = [];
+  // Count the renderer's reporting intervals only after the publisher has actually produced bytes.
+  async function observe() {
+    let elapsed = 0;
+    while (elapsed < 4) {
+      const stats = await nextStats();
+      if (!incoming) continue;
+      if (stats.sources.camera?.fps > 0) return true;
+      elapsed += stats.seconds;
+    }
+    return false;
+  }
+  // Do not let a source error turn into a four-second timeout.
+  async function nextStats() {
+    for (;;) {
+      const { value, done } = await reports.next();
+      if (done) throw new Error('Renderer quit before reporting live frames');
+      const event = JSON.parse(value);
+      // Status messages can report an error on the whole scene or just the camera.
+      if (event.type === 'error' || event.status?.error || Object.keys(event.status?.sourceErrors ?? {}).length)
+        throw new Error(value);
+      if (event.stats) return event.stats;
+    }
+  }
   return {
     async act(a: Action) {
-      if (a.op === 'observe') {
-        let elapsed = 0;
-        while (elapsed < 4) {
-          const { value, done } = await reports.next();
-          if (done) throw new Error('Renderer quit before reporting live frames');
-          const event = JSON.parse(value);
-          if (event.type === 'error' || event.status?.error || Object.keys(event.status?.sourceErrors ?? {}).length)
-            throw new Error(value);
-          if (!event.stats || !incoming) continue;
-          if (event.stats.sources.camera?.fps > 0) return true;
-          elapsed += event.stats.seconds;
-        }
-        return false;
-      }
+      if (a.op === 'observe') return observe();
       // The connection remains open. EOF would mask a player that only drains its queue at the end.
       server.on('connection', socket => {
         socket.on('error', () => {});
@@ -138,7 +151,8 @@ const camera = host<Awaited<ReturnType<typeof open>>, Action>({
   act: (app, a) => app.act(a),
   close: app => app.close()
 });
-export default test<Action, undefined, { camera: typeof camera }>({
+type Hosts = { camera: typeof camera };
+export default test<Action, undefined, Hosts>({
   id: 'live-picture',
   bug: 'no-bytes',
   hosts: { camera },

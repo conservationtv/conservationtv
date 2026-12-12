@@ -6,7 +6,9 @@ const binary =
   process.env.AGENT_VIGNETTE_NATIVE ??
   fileURLToPath(new URL('../../target/native-lab/vignette-native.app/Contents/MacOS/vignette-native', import.meta.url));
 const finalLayers = ['a', 'b'];
-type Action = { op: 'stack'; layers: string[] } | { op: 'finish' };
+type Stack = { op: 'stack'; layers: string[] };
+type Finish = { op: 'finish' };
+type Action = Stack | Finish;
 
 function start(dir: string, bug?: string) {
   const child = spawn(binary, ['-', '--control', '--no-web', '--quiet', '--dir', dir], {
@@ -27,6 +29,7 @@ function start(dir: string, bug?: string) {
         JSON.stringify({ type: 'layers', layers: bug === 'omit-last' ? layers.slice(0, -1) : layers }) + '\n'
       );
     },
+    // Drain stdout through EOF so each last status reflects disposal, even if the layer was removed and reused.
     async finish() {
       if (!child.stdin.writableEnded) child.stdin.end();
       await finished;
@@ -48,7 +51,8 @@ const runtime = host<ReturnType<typeof start>, Action>({
     await app.finish();
   }
 });
-export default test<Action, undefined, { runtime: typeof runtime }>({
+type Hosts = { runtime: typeof runtime };
+export default test<Action, undefined, Hosts>({
   id: 'layer-exit',
   bug: 'omit-last',
   hosts: { runtime },
@@ -64,8 +68,10 @@ export default test<Action, undefined, { runtime: typeof runtime }>({
   },
   reply(_w, { action }, reply) {
     if (action.op !== 'finish') return;
+    if (!(reply instanceof Object)) throw new Error('Missing final layer reports');
+    const phases = new Map(Object.entries(reply));
     for (const layer of finalLayers) {
-      expect((reply as Record<string, string>)[layer], 'final-layer-disposed').toEqual('disposed');
+      expect(phases.get(layer), 'final-layer-disposed').toEqual('disposed');
     }
   }
 });

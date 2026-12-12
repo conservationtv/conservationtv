@@ -25,7 +25,8 @@ const source = host<ReturnType<typeof plugin>, Action>({
   close: app => app.close()
 });
 
-export default test<Action, undefined, { source: typeof source }>({
+type Hosts = { source: typeof source };
+export default test<Action, undefined, Hosts>({
   id: 'native-update',
   hosts: { source },
   maxSteps: 10,
@@ -36,7 +37,10 @@ export default test<Action, undefined, { source: typeof source }>({
     w.hosts.source.send(a);
   },
   reply(_w, { action }, result) {
-    const { reply, disposed } = result as { reply: unknown; disposed: boolean };
+    // Tear delivers an untyped host reply. Check both phases before comparing the player update with the action.
+    if (!(result instanceof Object && 'disposed' in result && 'reply' in result))
+      throw new Error('Missing update result');
+    const { reply, disposed } = result;
     assert(disposed, 'disposed-handle-rejected');
     if (action.op === 'resize') {
       expect(reply, 'retain-player').toEqual({

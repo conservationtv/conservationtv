@@ -18,7 +18,8 @@ async function open(root: string, bug?: string) {
   await once(server, 'listening');
   const address = server.address();
   server.close();
-  if (!address || typeof address === 'string' || !process.env.MOQ) throw new Error('Expected MOQ and a free TCP port');
+  if (!(address instanceof Object) || !process.env.MOQ) throw new Error('Expected MOQ and a free TCP port');
+  const port = address.port;
   const dir = mkdtempSync(join(root, 'preview-'));
   const page = join(dir, 'green.html');
   writeFileSync(page, '<!doctype html><style>html {background:lime}</style>');
@@ -26,7 +27,7 @@ async function open(root: string, bug?: string) {
   let log = '';
   const rx = spawn(
     process.env.MOQ,
-    ['--listen-tcp-bind', '127.0.0.1:' + address.port, '--auth-public', 'lab', '--broadcast', 'lab', 'export', 'fmp4'],
+    ['--listen-tcp-bind', '127.0.0.1:' + port, '--auth-public', 'lab', '--broadcast', 'lab', 'export', 'fmp4'],
     {
       env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('MOQ_'))),
       timeout: 27000
@@ -44,6 +45,7 @@ async function open(root: string, bug?: string) {
   });
   const closed = once(app, 'close');
   const replies = createInterface({ input: app.stdout })[Symbol.asyncIterator]();
+  // The initial ready message, periodic stats and command acknowledgements use different fields.
   async function command(op?: string) {
     if (op) app.stdin.write(op + '\n');
     const { value, done } = await replies.next();
@@ -51,25 +53,31 @@ async function open(root: string, bug?: string) {
     const reply = JSON.parse(value);
     if (!(op ? (op === 'stats' ? reply.stats : reply.done === op) : reply.ready)) throw new Error(value);
   }
+  async function waitForStandby() {
+    const until = Date.now() + 4000;
+    while (!data.length && Date.now() < until) await new Promise(r => setTimeout(r, 25));
+    if (!data.length) throw new Error('No standby segment: ' + log.slice(-300));
+  }
+
+  // The early path must see the standby stream before startup. The live path waits for a programme report first.
+  async function joinPreview(op: 'early' | 'live') {
+    await command();
+    if (op === 'live') {
+      await command('start');
+      await command('stats');
+    }
+    if (rx.exitCode !== null) throw new Error(log);
+    await command('preview ' + port);
+    if (op === 'early') {
+      await waitForStandby();
+      await command('start');
+    }
+    return 'joined';
+  }
+
   return {
     async run({ op }: Action) {
-      if (op !== 'observe') {
-        await command();
-        if (op === 'live') {
-          await command('start');
-          await command('stats');
-        }
-        if (rx.exitCode !== null) throw new Error(log);
-        await command('preview ' + address.port);
-        if (op === 'early') {
-          // Make sure the receiver actually joined the offline programme.
-          const until = Date.now() + 4000;
-          while (!data.length && Date.now() < until) await new Promise(r => setTimeout(r, 25));
-          if (!data.length) throw new Error('No standby segment: ' + log.slice(-300));
-          await command('start');
-        }
-        return 'joined';
-      }
+      if (op !== 'observe') return joinPreview(op);
       await command('stats');
       if (rx.exitCode !== null || rx.signalCode !== null)
         return log.includes('changed its codec configuration') ? 'configuration-changed' : 'ended-early';
@@ -118,7 +126,8 @@ const receiver = host<Awaited<ReturnType<typeof open>>, Action, string>({
   close: app => app.close()
 });
 
-export default test<Action, undefined, { receiver: typeof receiver }>({
+type Hosts = { receiver: typeof receiver };
+export default test<Action, undefined, Hosts>({
   id: 'preview-join',
   bug: 'init-only',
   maxSteps: 2,

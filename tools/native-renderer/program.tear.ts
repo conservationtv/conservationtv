@@ -17,6 +17,7 @@ function tracks(port: number, live: boolean) {
   let streams: Stream[] = [];
   const deadline = Date.now() + 6000;
   do {
+    // A successful probe can still describe the previous publisher until MediaMTX switches the track.
     const probe = spawnSync(
       'ffprobe',
       [
@@ -84,7 +85,12 @@ function launch(root: string, codec: Codec) {
   };
 }
 
-const program = host<{ start(codec: Codec): ReturnType<typeof launch>; app?: ReturnType<typeof launch> }, Action>({
+interface Programme {
+  start(codec: Codec): ReturnType<typeof launch>;
+  app?: ReturnType<typeof launch>;
+}
+
+const program = host<Programme, Action>({
   open: ctx => ({
     start: codec => launch(ctx.dataDir, ctx.bug === 'wrong-codec' ? (codec === 'hevc' ? 'h264' : 'hevc') : codec)
   }),
@@ -97,7 +103,9 @@ const program = host<{ start(codec: Codec): ReturnType<typeof launch>; app?: Ret
 });
 
 // One serial agent owns the programme. Its renderer, standby publisher and readers run concurrently.
-export default test<Action, { codec: Codec }, { program: typeof program }>({
+type Hosts = { program: typeof program };
+type State = { codec: Codec };
+export default test<Action, State, Hosts>({
   id: 'programme-tracks',
   bug: 'wrong-codec',
   hosts: { program },

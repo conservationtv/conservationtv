@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { choice, expect, host, test } from '@anomaly/tear/mbt';
+import { control } from './plugin';
 
 const binary =
   process.env.AGENT_VIGNETTE_NATIVE ??
@@ -35,6 +36,7 @@ function colours(dir: string) {
   if (pixels.length < 3 * frame || pixels.length % frame) throw new Error('Incomplete recording');
   return [8, 24].map(x => {
     const samples = [1, 2, 3].map(back => {
+      // Check both channels to distinguish saturated red or blue from a blended frame during navigation.
       const i = pixels.length - back * frame + (8 * 32 + x) * 3;
       if (pixels[i]! > 190 && pixels[i + 2]! < 60) return 'red';
       if (pixels[i + 2]! > 190 && pixels[i]! < 60) return 'blue';
@@ -62,9 +64,8 @@ function start(root: string, bug?: string) {
     child.on('error', reject);
     child.on('close', code => (code === 0 ? resolve() : reject(new Error('runtime exit ' + code))));
   });
-  function send(event: object) {
-    child.stdin.write(JSON.stringify(event) + '\n');
-  }
+  const send = control(child.stdin);
+  // Fail on either a layer or a source error even while waiting for an unrelated report.
   async function next() {
     const { done, value } = await lines.next();
     if (done) throw new Error('Renderer exited while waiting for reports');
@@ -91,6 +92,41 @@ function start(root: string, bug?: string) {
       message: { kind: 'setup', id: 'overlay', canvas, assets: { version: 'v', entries: [] }, serve: {} }
     });
   let revision = 0;
+  // Both layers must settle the same revision. They can finish in either order after a hide or navigation.
+  async function updateLayers(action: Action) {
+    revision++;
+    const waiting = new Set(layers);
+    for (const [i, layer] of layers.entries()) {
+      const url = urls[bug === 'same-url' ? 0 : action.op === 'swap' ? 1 - i : i];
+      const size = { width: action.op === 'restore' ? 320 : 160, height: 180 };
+      const props = { url, shutdownWhenHidden: action.shutdown };
+      const sources = [{ id: 'page', kind: 'browser', props, size }];
+      const frame = { x: i * 160, y: 0, width: 160, height: 180 };
+      const placement = {
+        destination: frame,
+        fit: 'stretch',
+        sourceCrop: { top: 0, left: 0, bottom: 0, right: 0 },
+        alignment: { horizontal: 'center', vertical: 'center' }
+      };
+      const items = [
+        { id: 'picture', sourceId: 'page', frame, placement, visible: action.op !== 'hide', opacity: 1, rotation: 0 }
+      ];
+      const snapshot = {
+        id: 'overlay',
+        revision,
+        canvas,
+        sources,
+        activeScene: 'main',
+        scenes: [{ id: 'main', items, audio: [] }]
+      };
+      send({ type: 'stream', layer, message: { kind: 'update', snapshot } });
+    }
+    while (waiting.size) {
+      const event = await next();
+      if (event.status?.revision.settled === revision) waiting.delete(event.layer);
+    }
+  }
+
   return {
     async dispose() {
       try {
@@ -99,38 +135,9 @@ function start(root: string, bug?: string) {
         rmSync(dir, { recursive: true, force: true });
       }
     },
+    // Record only the final probe. Close the output before reading its MP4 so the encoder can drain.
     async apply(action: Action) {
-      revision++;
-      const waiting = new Set(layers);
-      for (const [i, layer] of layers.entries()) {
-        const url = urls[bug === 'same-url' ? 0 : action.op === 'swap' ? 1 - i : i];
-        const size = { width: action.op === 'restore' ? 320 : 160, height: 180 };
-        const props = { url, shutdownWhenHidden: action.shutdown };
-        const sources = [{ id: 'page', kind: 'browser', props, size }];
-        const frame = { x: i * 160, y: 0, width: 160, height: 180 };
-        const placement = {
-          destination: frame,
-          fit: 'stretch',
-          sourceCrop: { top: 0, left: 0, bottom: 0, right: 0 },
-          alignment: { horizontal: 'center', vertical: 'center' }
-        };
-        const items = [
-          { id: 'picture', sourceId: 'page', frame, placement, visible: action.op !== 'hide', opacity: 1, rotation: 0 }
-        ];
-        const snapshot = {
-          id: 'overlay',
-          revision,
-          canvas,
-          sources,
-          activeScene: 'main',
-          scenes: [{ id: 'main', items, audio: [] }]
-        };
-        send({ type: 'stream', layer, message: { kind: 'update', snapshot } });
-      }
-      while (waiting.size) {
-        const event = await next();
-        if (event.status?.revision.settled === revision) waiting.delete(event.layer);
-      }
+      await updateLayers(action);
       if (action.op !== 'probe') return null;
       // A settled snapshot can precede a navigation's first paint. Observe five encoding intervals.
       for (let reports = 0; reports < 5;) if ((await next()).stats?.encodedFps > 0) reports++;
@@ -152,7 +159,8 @@ const renderer = host<ReturnType<typeof start>, Action>({
 });
 
 // The two kernels run concurrently under one serial control stream. No model of page state.
-export default test<Action, undefined, { renderer: typeof renderer }>({
+type Hosts = { renderer: typeof renderer };
+export default test<Action, undefined, Hosts>({
   id: 'browser-layers',
   bug: 'same-url',
   hosts: { renderer },

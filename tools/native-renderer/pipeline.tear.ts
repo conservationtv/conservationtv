@@ -2,11 +2,14 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { choice, expect, host, test } from '@anomaly/tear/mbt';
+import { control } from './plugin';
 
 const binary =
   process.env.AGENT_VIGNETTE_NATIVE ??
   fileURLToPath(new URL('../../target/native-lab/vignette-native.app/Contents/MacOS/vignette-native', import.meta.url));
-type Action = { op: 'single' | 'stack'; count: number } | { op: 'resize'; width: number };
+type Setup = { op: 'single' | 'stack'; count: number };
+type Resize = { op: 'resize'; width: number };
+type Action = Setup | Resize;
 const initial = 320;
 
 function start(dir: string, bug?: string) {
@@ -20,9 +23,7 @@ function start(dir: string, bug?: string) {
     child.on('error', reject);
     child.on('close', code => (code === 0 ? resolve() : reject(new Error('runtime exit ' + code))));
   });
-  function send(event: object) {
-    child.stdin.write(JSON.stringify(event) + '\n');
-  }
+  const send = control(child.stdin);
   function configure(width: number) {
     send({ type: 'configure', statsSeconds: 0.075, encoding: { width, height: 180, frameRate: 30 }, outputs: [] });
   }
@@ -73,7 +74,8 @@ const runtime = host<ReturnType<typeof start>, Action, number>({
   close: app => app.close()
 });
 
-export default test<Action, undefined, { runtime: typeof runtime }>({
+type Hosts = { runtime: typeof runtime };
+export default test<Action, undefined, Hosts>({
   id: 'one-pipeline',
   bug: 'restore-old-size',
   hosts: { runtime },
