@@ -967,6 +967,16 @@ retention on all platforms. Check the limit separately from decoder
 selection, including how far live inputs get behind and whether audio
 becomes discontinuous.
 
+Keep libavcodec, the live queue limit in stage 30 and the option
+to map hardware frames. With one 4K60 AVC clip, eight 4K60 overlays,
+Web Audio and HEVC output the software controls used 191 / 202% tree
+CPU, the mapped runs 129 / 132% and the transfers 137 / 140%. One
+core is 100%, excluding the system's separate video services. Median
+renderer RSS was 434 / 435, 411 / 435 and 439 / 457 MiB respectively.
+Each mode recorded 60 FPS in the first half of a mirrored six-run
+sequence and 55.62 to 57.25 in the second half. No gaps in the tone.
+The CPU saving was reproducible. Encoder headroom still varied.
+
 ## 30. First live picture
 
 Hypothesis. A live camera cannot meet a read-ahead target that advances
@@ -1044,3 +1054,68 @@ undecodable frames while still parsing headers. Check FFmpeg diagnostics
 and actual picture timing, including sources that cannot use hardware.
 Compare one 4K60 input and four independent 1080p30 players under eight
 full-size local pages. Check colour in each tile after encoding.
+
+Keep the decoder's keyframe gate during acquisition. An initial
+hardware trial logged 59 decode errors between probing and the first
+keyframe. The repeats with the gate had none. The red/blue switches
+showed the intended order. Seven sampled RGB values per clip matched
+software for 4:2:0, 4:4:4, full-range, 10-bit AVC and a software HEVC
+control. NV12 goes to the GPU as two planes. Other formats retain
+their normal conversion path. At 962×542 the hardware path did not
+save CPU (25.79 vs 24.80%). A 320×180 jitter trial split the first
+tone. Use the tested size of 1080p for the automatic Mac trial,
+keep smaller inputs in software and check both defaults.
+
+Keep Vignette 498ed7b2. With the default, the small jittered input
+used YUV420P software and showed all ten flash/tone pairs with 5–30 ms
+of sound lead. The 1080p and 4K inputs both mapped NV12. The four-tile
+scene accepted 59.96 FPS. One 4K input under the same overlays accepted
+55.74 FPS and dropped 39 frames. Both averaged 8 ms of synchronous
+readback. Continue investigating output separately.
+
+## 32. Hardware session contention
+
+Hypothesis. A hardware decoder useful for one input may lose its
+advantage under simultaneous video sessions. Check four independent
+1080p30 inputs on the Mac in the integrated scene and on Windows
+through FFmpeg's installed D3D11 backend. For the Windows CLI isolate
+the decoders, retain the same compressed 1080p30 source in all four,
+and compare process CPU time and actual media time. No new binary.
+
+Hypothesis. The packaged FFmpeg VideoToolbox encoder exposes a
+software requirement. Test whether this provides H.264 throughput
+above the hardware control at 4K60 before considering any change to
+the native encoder policy. Retain the existing libavcodec route.
+
+At 4K60 with four independent 1080p30 clips and eight transparent
+pages, tree CPU averaged 133% in software and 115% with VideoToolbox
+decode. Renderer RSS fell from 402 to 389 MiB. All four nine-second
+windows recorded 60 FPS, zero drops and the expected colours in the
+four tiles. One hardware run had four late frames. At 1080p60 H.264
+output, CPU fell from 118% to 107%, both recorded 60 FPS. Reproduce
+with `pages.py --count 8 --format 2160p60 --encoder hevc --tone --video <1080p30-testsrc2.mp4> --cameras 4 --check-pattern --seconds 9`.
+Compare `VIGNETTE_HW_DECODE=off`, `auto` and `transfer`.
+
+On Windows, decoding four copies of 12 seconds at 1080p30 via D3D11
+and downloading NV12 took 0.97 / 1.52 CPU seconds and 5.17 / 4.94 s
+wall. Software took 4.00 / 4.08 CPU seconds but only 0.51 s wall.
+Keeping frames on the GPU took 0.75 CPU seconds and 4.72 s wall.
+Keep the Windows option explicit until tested in the renderer.
+
+Discard forced VideoToolbox software H.264. A black input reached
+69–72 FPS. With 360 moving frames at 35 Mb/s it only reached 43 FPS,
+even with speed priority. Its separate encode service used 31–32 CPU
+seconds and about 2 GiB, versus 0.2 s and 20 MiB for the two 35 FPS
+hardware controls on this busy Mac. Do not choose on a black probe.
+
+## 33. GPU readback and encoder handoff
+
+Hypothesis. The compositor waits for each NV12 conversion to complete
+and copies both planes into temporary vectors. The encoder then copies
+them into a libavcodec frame. Hand off at most three pending GPU
+buffers, wait for only that submission on the encoder thread and copy
+the padded rows straight into the encoder frame. This should reduce
+CPU and free the compositor earlier without delaying audio, increasing
+backlog or making shutdown fragile. Check aligned and padded strides,
+planar output, changing formats, slow encodes, colour and active shutdown.
+Run the same workloads on a frozen build before and after the change.

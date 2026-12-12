@@ -131,15 +131,30 @@ def audio_continuity(directory):
                 silent50ms=sum(level < 100 for level in peaks), minPeak=min(peaks))
 
 
-def marker(frame, box, fraction):
+def marker(frame, box, fraction, height=.5):
     x = int((box['x'] + box['width'] * fraction) * 160 / CANVAS['width'])
-    y = int((box['y'] + box['height'] / 2) * 90 / CANVAS['height'])
+    y = int((box['y'] + box['height'] * height) * 90 / CANVAS['height'])
     start = 3 * (y * 160 + x)
     return list(frame[start:start + 3])
 
 
 def matches(rgb, colour):
     return max(abs(a - b) for a, b in zip(rgb, bytes.fromhex(colour))) < 32
+
+
+def check_pattern(frames, count):
+    # Sample the six testsrc2 bars in each camera tile. Avoid relying on the paint
+    # counters alone: they also advance when a plane was uploaded incorrectly.
+    colours = ['ff0000', '00ff00', 'ffff00', '0000ff', 'ff00ff', '00ffff']
+    for i in range(count):
+        box = rect(i, count)
+        for index, frame in enumerate(frames):
+            # The timer and overlays can obscure individual samples.
+            hits = sum(any(matches(marker(frame, box, (j+.5)/6, y), colour)
+                           for y in (.12, .18, .31)) for j, colour in enumerate(colours))
+            if hits < 5:
+                raise RuntimeError(f'Wrong testsrc2 colours in camera {i}, frame {index}: {hits}/6')
+    return len(frames) * count
 
 
 def check_blend(frames, visible):
@@ -222,10 +237,15 @@ def drive(args, directory):
     if args.encoder:
         encoding['encoder'] = args.encoder
     if args.video:
-        props = dict(organisationId='00000000-0000-0000-0000-000000000000',
-                     streamId=args.video.stem, size=dict(width=full['width'], height=full['height']), video=True)
-        camera = dict(id='video', kind='ctv-stream', size=props['size'], props=props)
-        layers['camera'] = ([camera], [item('video', 'video', full)])
+        cameras, pictures = [], []
+        for i in range(args.cameras):
+            box = rect(i, args.cameras)
+            name = 'video' if not i else f'video-{i}'
+            props = dict(organisationId='00000000-0000-0000-0000-000000000000',
+                         streamId=args.video.stem, size=dict(width=box['width'], height=box['height']), video=True)
+            cameras.append(dict(id=name, kind='ctv-stream', size=props['size'], props=props))
+            pictures.append(item(name, name, box))
+        layers['camera'] = (cameras, pictures)
     for i in range(args.count):
         layer = f'layer-{i}' if args.layout == 'stack' else 'overlay'
         sources, items = layers.setdefault(layer, ([], []))
@@ -380,7 +400,8 @@ def drive(args, directory):
     shutdown = time.monotonic() - stopping
     result = dict(encoding=encoding, encoder=measured[-1].get('encoder'), seconds=args.seconds,
                   serialStart=args.serial_start, count=args.count, visible=args.visible, layout=args.layout, static=args.static,
-                  shutdownWhenHidden=args.shutdown, video=bool(args.video), processes=len(tree),
+                  shutdownWhenHidden=args.shutdown, video=bool(args.video), cameras=args.cameras if args.video else 0,
+                  hwDecode=env.get('VIGNETTE_HW_DECODE'), processes=len(tree),
                   cpu=round(sum(u['cpu'] for u in usage.values()), 2),
                   rssMiB=round(sum(u['medianMiB'] for u in usage.values()), 1),
                   usage=usage, shutdownSeconds=round(shutdown, 3), renderOnly=args.render_only)
@@ -402,6 +423,8 @@ def drive(args, directory):
         indexes = [i for i, pts in enumerate(times) if start <= pts <= end]
         window = [times[i] for i in indexes]
         result['markerChangesPerSecond'] = check([frames[i] for i in indexes], window, args, args.visible)
+        if args.check_pattern:
+            result['checkedPictures'] = check_pattern([frames[i] for i in indexes], args.cameras)
         result['recordedFps'] = round((len(window) - 1) / (window[-1] - window[0]), 2)
         result['longestGapMs'] = round(1000 * max(b - a for a, b in zip(window, window[1:])), 2)
         result['outputDrops'] = sum(r['outputs']['bench']['dropped'] for r in measured)
@@ -453,6 +476,9 @@ if __name__ == '__main__':
     parser.add_argument('--visible', type=int, help='hide the other pages after warmup and restore after timing')
     parser.add_argument('--seconds', type=int, default=8)
     parser.add_argument('--video', type=Path, help='local <stream UUID>.mp4 under the browser layers')
+    parser.add_argument('--cameras', type=int, choices=[1, 2, 4, 8, 16], default=1,
+                        help='independent players of --video tiled under the pages')
+    parser.add_argument('--check-pattern', action='store_true', help='check testsrc2 colours in each recorded camera')
     parser.add_argument('--plugin', type=Path, default=Path('target/debug/examples/native_source'))
     parser.add_argument('--verbose', action='store_true')
     parser.add_argument('--sample-hang', type=Path, help='on macOS, sample a slow shutdown to this file')
@@ -465,6 +491,10 @@ if __name__ == '__main__':
         parser.error('choose between 0 and 64 pages')
     if args.render_only and args.encoder:
         parser.error('--encoder needs a recording')
+    if args.cameras != 1 and not args.video:
+        parser.error('--cameras needs --video')
+    if args.check_pattern and (not args.video or args.render_only):
+        parser.error('--check-pattern needs a testsrc2 video and a recording')
     if args.lifecycle:
         if args.render_only:
             parser.error('--lifecycle needs a recording')
