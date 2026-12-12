@@ -123,6 +123,8 @@ def drive(args, directory):
     proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
     reports = []
     started = threading.Event()
+    recording = threading.Event()
+    stopped = threading.Event()
     errors = []
 
     def read():
@@ -130,6 +132,11 @@ def drive(args, directory):
             event = json.loads(line)
             if args.verbose:
                 print(event, flush=True)
+            if event['type'] == 'outputs':
+                if 'bench' in event['outputs']:
+                    recording.set()
+                elif recording.is_set():
+                    stopped.set()
             if event['type'] == 'stats':
                 reports.append(event['stats'])
                 started.set()
@@ -182,6 +189,10 @@ def drive(args, directory):
         if hidden:
             update(3, args.count)
             time.sleep(2)
+        # End the recording before disposing the layers. EOF can include a cleared final frame.
+        send(type='configure', statsSeconds=1, encoding=CANVAS, outputs=[])
+        if not stopped.wait(5):
+            raise RuntimeError('Recording did not stop')
     finally:
         stopping = time.monotonic()
         proc.stdin.close()

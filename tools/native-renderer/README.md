@@ -370,3 +370,75 @@ Accept the startup hypothesis. Checking and assigning the pipeline in separate
 critical sections lets the losing pipeline's thread handles be dropped without
 stopping its workers. Use --serial-start to wait for the first pipeline in
 controlled browser comparisons on this build. Reject overlapping stats intervals.
+
+One hidden/reveal trial ended on a black picture when closing stdin with
+recording still active. The renderer detaches layers during shutdown. Stop
+the recording through configure first and wait for the outputs update, then
+shut down. This keeps the reveal check strict through the last recorded frame.
+
+The six-second comparisons with serial startup confirmed that hidden pages
+paint just as often as visible ones. At one, four and eight visible pages
+the tree used 28.56%, 60.57% and 77.85% of one core. With four or eight
+pages but only one visible, it used 51.03% and 56.63%. Each hidden page
+still reported 30.01–30.03 FPS. All pages returned on reveal. All five runs
+had zero late and dropped frames. The encoded marker changed 23.76–30 times/s
+on visible pages, so 30 FPS at the source and encoder alone does not prove
+every paint made it to the recording.
+
+## 13. Pipeline ownership
+
+Hypothesis. Serialising the full pipeline lifetime under one owner will
+eliminate old-size reports and orphaned workers on a burst of setups.
+No worker needs that lock to draw, mix, encode, publish or finish. Replay
+the failing sequence and compare simultaneous launches with serial startup.
+
+Keep Vignette cee44124. The previous failure replay passed with 240 after
+the change. A further 12/12 trials passed (36 steps, --seed 42). Four
+animated overlays used 58.57% with simultaneous setup vs 59.28% staggered.
+The reports no longer overlapped. Each page reported 29.90–30.09 FPS and
+changed markers 27.99–30 times/s in the recording. An eight-layer run over
+the local 1080p H.264 test file encoded 29.96 FPS with all markers moving.
+There were no late or dropped frames. The local incremental release build
+took 8.23 s. All 27 native checks, rustfmt and Clippy passed.
+
+```sh
+python3 -B tools/native-renderer/pages.py --count 4 --seconds 6
+python3 -B tools/native-renderer/pages.py --count 4 --seconds 6 --serial-start
+python3 -B tools/native-renderer/pages.py --count 8 --seconds 6 --video target/native-lab/media/00000000-0000-0000-0000-000000000000.mp4
+```
+
+## 14. Browser source lifetime
+
+Hypothesis. Two layers that use the same source ID can leak a previous picture
+into a later snapshot when visibility, viewport, URL and shutdown policy change
+in quick succession. Exercise both real pages through the control protocol,
+wait for settled revisions, then sample the final encoded colours. Keep the
+browser model separate from the default Tear command so launching Chromium
+is always explicit.
+
+With the pipeline change, one page placed four times used 35.69% of a core
+vs 62.95% for four independent tiled pages, each at 640×360. Reuse a declared
+source when the content, state and audio really are shared. Automatically
+merging equal URLs would change independent page state. Eight static full-size
+overlays settled to zero paints each and 12.52% tree CPU. Animated, visible
+pages and hidden animations are separate opportunities.
+
+A first run found two recording files on trial two. Tear retained the previous
+trial's directory. Give each trial a fresh cache and recording directory, and
+remove both after exit. The former failure passed on replay twice. Four seed-42
+runs passed (32 steps). The planted same-url host failed separate-browser-pictures
+on the right slot, red instead of blue.
+
+Replaying the planted case reproduced the failure, and --fixed returned
+red/blue. Another 10/10 trials (80 steps, seed 713) passed on cee44124.
+Reject persistent picture crossover for this sample. This checks the last
+three frames after five intervals of encoding. It does not cover the first
+frame on reveal.
+
+```sh
+cd tools/native-renderer
+export PATH="$PWD/node_modules/.bin:$PATH"
+pnpm --ignore-workspace run test:tear:pages
+tear test pages.tear.ts --test browser-layers --plant-bug --replay tpbt1_VFBCVAEDAAAAAAAAACoIAAEGAAAAAAABBgAAAAAAAAYAAAAAAAAGAAAAAAAEBgAAAAAAAAYAAAAAAAEGAAAAAAAAAgAAAABomSKM --twice
+tear test pages.tear.ts --test browser-layers --fixed --replay tpbt1_VFBCVAEDAAAAAAAAACoIAAEGAAAAAAABBgAAAAAAAAYAAAAAAAAGAAAAAAAEBgAAAAAAAAYAAAAAAAEGAAAAAAAAAgAAAABomSKM --twice
+```

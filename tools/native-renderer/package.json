@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test:tear": "tear test --runs 100"
+    "test:tear": "tear test create.tear.ts update.tear.ts recovery.tear.ts layers.tear.ts pipeline.tear.ts --runs 100",
+    "test:tear:pages": "tear test pages.tear.ts --runs 10"
   },
   "devDependencies": {
     "@anomaly/tear": "0.3.1"
