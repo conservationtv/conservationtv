@@ -22,8 +22,8 @@
 FROM --platform=$BUILDPLATFORM rust:1.98.1-slim-bookworm@sha256:ff521445a372125ed4f76e1453a1f8098f2d05332d1601d30db1c1f62757e730 AS build
 ARG TARGETARCH
 ARG BUILDARCH
-# The target's Rust triple, and when it isn't the build's own, a C cross-compiler and libc for it (ring and aws-lc
-# compile C) and the linker cargo uses.
+# The target's Rust triple, and when it isn't the build's own, a C cross-compiler and libc for it (ring
+# compiles C) and the linker cargo uses.
 RUN case "$TARGETARCH" in \
       amd64) triple=x86_64-unknown-linux-gnu gcc=x86-64-linux-gnu prefix=x86_64-linux-gnu ;; \
       arm64) triple=aarch64-unknown-linux-gnu gcc=aarch64-linux-gnu prefix=aarch64-linux-gnu ;; \

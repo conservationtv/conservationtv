@@ -29,6 +29,10 @@ const CHILD_STOP_GRACE: Duration = Duration::from_secs(3);
 /// - `<exe> native-source`, or `<exe>` started by vignette's native runtime as its `--source`, is the `ctv-stream`
 ///   source plugin (`ctv_agent_output::native::source`): it serves the runtime on stdio until it is let go.
 pub fn prelude() -> Option<ExitCode> {
+    // Before anything that may make a TLS client: every TLS stack the agent links (reqwest's, iroh's, moq-tokio's,
+    // vignette's) runs on rustls' process default, which is ring; aws-lc-rs is not linked, so builds need no C cross
+    // toolchain. reqwest panics on building a client with none installed (its `rustls-no-provider`).
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).map(String::as_str) == Some(ctv_mediamtx::hold::LAUNCHER_COMMAND) {
         ctv_mediamtx::hold::run_launcher(&arguments[2..]);
@@ -37,8 +41,6 @@ pub fn prelude() -> Option<ExitCode> {
     if ctv_agent_output::native::source::requested(&arguments) {
         return Some(ctv_agent_output::native::source::run());
     }
-    // Both rustls backends end up linked (iroh's ring, reqwest's aws-lc-rs), so rustls can't choose one by itself.
-    let _ = rustls::crypto::ring::default_provider().install_default();
     if arguments.get(1).map(String::as_str) == Some(seed::COMMAND) {
         return Some(seed::run(&arguments[2..]));
     }

@@ -106,7 +106,9 @@ prettyplease = "0.3.0"
 proc-macro2 = "1.0.107"
 quote = "1.0.47"
 regress = "0.12.0"
-reqwest = { version = "0.13.5", default-features = false, features = ["json", "query", "rustls"] }
+# rustls without its aws-lc-rs provider (a C build): the agent installs ring as rustls' process default before any client
+# is made (ctv_agent::prelude), and reqwest takes that.
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "query", "rustls-no-provider"] }
 schemars = "0.8.22"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
