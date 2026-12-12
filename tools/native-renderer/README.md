@@ -330,3 +330,43 @@ The local lab bundle now contains Vignette e6f30567, including the reporter chan
 release builds took 7.35 and 6.13 seconds respectively for the reporter and frame
 changes. Native Cargo tests passed (27), Clippy passed, and the final paired build
 passed 100/100 runs of each of the four Tear models, 4,000 steps in total.
+
+## 12. Scaling browser layers
+
+Hypothesis. Four independently animated browser overlays will keep painting
+at roughly their visible rate when three are hidden but kept alive. Compare
+one, four and eight local pages, static and moving content, repeated placements,
+and separate show layers. Measure the whole process tree after warmup with the
+same recording output. Check each page in the recorded frames after timing.
+This isolates offscreen Chromium from network delivery and the running show.
+
+### Unexpected startup behaviour
+
+Hypothesis. Multiple layer setups race to start one pipeline each. The first
+four-layer trial delivered 30 marker changes/s per page but had three reports
+per second, each taking and resetting the same source counters. The first run
+is invalid for comparing steady costs. Try changing the output size after
+simultaneous setups. Once the new size appears, a subsequent report for the
+previous size would prove the old pipeline is still running. Run this Tear
+probe without Chromium or a recording to isolate the programme from the pages.
+
+The one-pipeline model uses the single control reader and lets the runtime fan out
+one setup burst to independent layer kernels. The single-layer control passed 3/3
+(seed 42, --weight stack=0). Intentionally configuring the old size again failed
+current-output-width at step two, 480 expected and 320 observed. Its replay
+reproduced and --fixed passed 2/2 single-layer trials. Without the planted bug,
+four layers and a resize to 240 produced a 320 report after 240 was already live.
+Replay reproduced the failure. The runtime is an external process, so the token
+controls the inputs and does not schedule its threads.
+
+```sh
+cd tools/native-renderer
+export PATH="$PWD/node_modules/.bin:$PATH"
+tear test pipeline.tear.ts --test one-pipeline --plant-bug --replay tpbt1_VFBCVAEDAAAAAAAAACoCAAAEAAAAAAABAgAAAACGbMgk --twice
+tear test pipeline.tear.ts --test one-pipeline --replay tpbt1_VFBCVAEBKF0RD4F5daICAAIEAAAAAAAAAgAAAAD1tM-q --twice
+```
+
+Accept the startup hypothesis. Checking and assigning the pipeline in separate
+critical sections lets the losing pipeline's thread handles be dropped without
+stopping its workers. Use --serial-start to wait for the first pipeline in
+controlled browser comparisons on this build. Reject overlapping stats intervals.
