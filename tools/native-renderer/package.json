@@ -5,7 +5,8 @@
   "scripts": {
     "test:tear": "tear test create.tear.ts update.tear.ts recovery.tear.ts layers.tear.ts pipeline.tear.ts --runs 100",
     "test:tear:pages": "tear test pages.tear.ts --runs 10",
-    "test:tear:paint": "tear test paint.tear.ts --runs 6 --jobs 1"
+    "test:tear:paint": "tear test paint.tear.ts --runs 6 --jobs 1",
+    "test:tear:program": "tear test program.tear.ts --runs 4 --jobs 1"
   },
   "devDependencies": {
     "@anomaly/tear": "0.3.1"

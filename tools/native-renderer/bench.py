@@ -14,6 +14,25 @@ from pathlib import Path
 
 
 def sample(root):
+    if os.name == 'nt':
+        # psutil reads the Windows process table without starting PowerShell for each tick.
+        import psutil
+
+        if any(p.info['name'] in ('rustc.exe', 'cargo.exe', 'rust-lld.exe')
+               for p in psutil.process_iter(['name'])):
+            raise RuntimeError('Rust build detected, discard this run')
+        parent = psutil.Process(root)
+        rows = {}
+        for process in [parent, *parent.children(recursive=True)]:
+            try:
+                with process.oneshot():
+                    cpu = process.cpu_times()
+                    rows[process.pid] = (process.ppid(), cpu.user + cpu.system,
+                                         process.memory_info().rss // 1024, process.name().removesuffix('.exe'))
+            except psutil.NoSuchProcess:
+                if process.pid == root:
+                    raise
+        return rows
     rows = {}
     ps = subprocess.check_output(['ps', '-axo', 'pid=,ppid=,time=,rss=,comm='], text=True)
     for line in ps.splitlines():

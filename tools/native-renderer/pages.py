@@ -365,8 +365,14 @@ def drive(args, directory):
                                    timeout=12, check=False)
             proc.wait(timeout=10)
         except subprocess.TimeoutExpired:
+            if os.name == 'nt':
+                import psutil
+                # Chromium helpers briefly retain their cache files after a forced exit.
+                helpers = psutil.Process(proc.pid).children(recursive=True)
             proc.kill()
             proc.wait()
+            if os.name == 'nt':
+                psutil.wait_procs(helpers, timeout=5)
             raise
         reader.join()
         if proc.returncode or errors:
@@ -380,9 +386,9 @@ def drive(args, directory):
                   usage=usage, shutdownSeconds=round(shutdown, 3), renderOnly=args.render_only)
     if not args.render_only:
         frames, times, codec = read_frames(directory)
-        if args.encoder and args.encoder != result['encoder']:
+        if args.encoder and args.encoder not in ('h264', 'hevc') and args.encoder != result['encoder']:
             raise RuntimeError(f"Unexpected encoder {result['encoder']}")
-        if codec != ('hevc' if args.encoder == 'hevc_videotoolbox' else 'h264'):
+        if codec != ('hevc' if (args.encoder or '').startswith('hevc') else 'h264'):
             raise RuntimeError(f'Unexpected recorded video codec {codec}')
         result['codec'] = codec
         result['recordedSeconds'] = round(times[-1] - times[0], 3)
@@ -428,7 +434,8 @@ if __name__ == '__main__':
     parser.add_argument('--format', default='720p30',
                         choices=['720p30', '720p60', '1080p30', '1080p60', '2160p30', '2160p60'])
     parser.add_argument('--video-kbps', type=int, help='default 35000 at 4K, 6000 otherwise')
-    parser.add_argument('--encoder', choices=['h264_videotoolbox', 'hevc_videotoolbox', 'libx264'],
+    parser.add_argument('--encoder', choices=['h264', 'hevc', 'h264_videotoolbox', 'hevc_videotoolbox', 'libx264',
+                                              'h264_amf', 'hevc_amf', 'h264_nvenc', 'h264_qsv', 'h264_mf'],
                         help='override the encoder for a local recording')
     parser.add_argument('--render-only', action='store_true', help='composite without readback, encoding or recording')
     parser.add_argument('--layout', choices=['tiles', 'stack', 'shared'], default='stack',

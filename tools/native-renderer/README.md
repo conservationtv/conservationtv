@@ -796,6 +796,15 @@ NV12 transfer and without a transfer. Keep output encoding out of this
 measurement. A viable production change must retain software decoding,
 RTSP, RTMP, files, non-AVC inputs, colour and sound-only mode.
 
+On the M4, time 600 frames without real-time pacing, with the show still
+running. With software decoding the two FFmpeg runs took 4.08 and
+4.02 CPU seconds, with NV12 transfer 1.48 and 1.45 and with VideoToolbox
+surfaces 0.61 and 0.71. Peak RSS went the other way, about 66 MiB
+software, 327–338 MiB transferred and 173 MiB native. Wall times were
+4.0, 5.0 and 4.3–4.5 s respectively. Keep the CPU hypothesis for an
+integrated trial. Reject the memory claim for the isolated process.
+The hardware encoder and the decoder are separate choices.
+
 ## 26. Choosing the native programme codec
 
 Hypothesis. A single explicit choice can select Apple HEVC for the
@@ -804,3 +813,118 @@ default. Verify actual RTMP ingest, loopback RTSP playback, previews,
 recording and publisher loss/replacement with both codecs in isolation
 before enabling it. Check what a switch back to OBS does to the offline
 track. Do not change input selection or send to any external destination.
+
+Keep H.264 by default. An explicit `AGENT_NATIVE_VIDEO_CODEC=hevc`
+selects HEVC for the native renderer and H265 for its matching offline
+track. The CLI and desktop host read it at startup. OBS still gets H264.
+Use Vignette 02a11742 or later with this agent. The runtime asks
+libavcodec to open a matching encoder and reports the actual name.
+The existing explicit encoder override in Vignette still works. If no
+HEVC encoder opens, do not silently feed H.264 to an H.265 track.
+All destinations share one encode. Only use HEVC when every destination
+and player supports it. The agent warns if forwarding or previewing.
+
+The loopback harness used real `NativeRenderer`, MediaMTX 1.21.2 and
+moq 0.22.2-ctv.1, two moving local browser pages and a recording.
+With the variable unset it opened h264_videotoolbox. With hevc it
+opened hevc_videotoolbox. In each case RTSP, RTMP, recording and a
+MoQ receiver's fMP4 stream had the selected 1280×720 video plus AAC.
+A plain FFprobe RTMP reader saw only audio on HEVC. It needed
+`-rtmp_enhanced_codecs hvc1`. A fresh reader could see the 1920×1080
+standby segment until a keyframe arrived. Stopping restored the
+standby track, switching to OBS tracks restored H.264 and switching
+back restored HEVC. No external relay or forward was used.
+
+Build the harness and set absolute paths to the two installed agent
+binaries in `MEDIAMTX` and `MOQ`, and the paired runtime in
+`AGENT_VIGNETTE_NATIVE`. The example requires a fresh directory, an
+encoding JSON argument and one or more local HTML file arguments.
+It prints the actual loopback ports. It accepts `start`, `stats`,
+`preview <port>`, `unpreview`, `stop`, `standby`, `native` and `exit`
+on stdin. To receive the local preview use a free loopback port
+and start `"$MOQ" --listen-tcp-bind 127.0.0.1:<port> --auth-public lab --broadcast lab export fmp4 >preview.mp4`
+before sending `preview <port>`. Stop the receiver with SIGINT after
+a few seconds and inspect the result with FFprobe.
+
+```sh
+nice -n 10 cargo build --locked -j 2 -p ctv-agent-output --example native_program
+cd tools/native-renderer
+export PATH="$PWD/node_modules/.bin:$PATH"
+tear test program.tear.ts --jobs 1 --seed 42 --runs 2
+tear test program.tear.ts --test programme-tracks --plant-bug --replay tpbt1_VFBCVAEBAAAAAAAAACoBAAACAAAAAIJecyo --twice
+tear test program.tear.ts --jobs 1 --fixed --seed 42 --runs 2 --weight h264=0 --weight native=0
+```
+
+`live-and-standby-codecs` checked actual track names and a 640×360
+live picture on either side of a stop. Both pairs of runs passed
+(12 steps each). The deliberately swapped codec failed on the first
+standby probe at `/codecs/1` and reproduced on replay.
+
+## 27. Windows portability
+
+Hypothesis. The ownership, overload and visibility changes should work
+on Windows with a different GPU and FFmpeg's own encoder candidates.
+Start with the matching Windows CI build of 1987e1c5 and a clean cache
+in a temporary directory. Use the same embedded local pages. Compare
+actual file codec, dimensions, timing, motion and shutdown to a cross-built
+runtime. Use psutil for Windows process CPU time and summed working sets
+instead of invoking PowerShell for each tick. Keep other applications
+running. Builds on the Mac do not share a CPU or GPU with Windows tests.
+
+The stock Windows build selected h264_amf. At 4K60 with one and four
+pages it accepted 32.66 and 31.98 FPS, with 90 and 121 audio drops. Its
+renderer RSS was 2084 and 2076 MiB. A 60 FPS prefix again hid almost
+five seconds of backlog. A render-only eight-page stack missed the
+ten-second shutdown deadline. SSH ran in Windows session 0 and Chromium
+reported DCompositionCreateDevice3 access denied, so these results are
+specific to this headless session. Hypothesis. AMF speed or low latency
+choices may raise H.264 throughput. Compare in standalone FFmpeg first.
+
+On the Ryzen 5 5600 with a Radeon RX 580, 240 black NV12 frames at
+35 Mb/s through h264_amf took 7.78 s. Speed priority and ultra-low
+latency each took 7.77–7.78 s. HEVC speed priority took 12.49 s.
+Discard the AMF flags as a route to 60 FPS here. Four 4K30 overlays
+on the original build recorded 30 FPS. At 1080p60 four and eight
+pages recorded 60 FPS and used 71.59% and 109.65% CPU. At 16, 24 and
+32 the original build did not exit within 10 s. At 720p30, 16 and 32
+recorded 30 FPS and 48 missed the same deadline. All eight pages
+still painted at 30 Hz when seven were hidden.
+
+Windows ran the matching original CI archive. Application Control
+rejected the cross-compiled replacement with WinError 4551 before
+startup. Leave that policy in place. These are baseline results only.
+The Mac and Windows builds can use different encoders and expose
+different hardware through libavcodec.
+
+## 28. Decoding on a second GPU
+
+Hypothesis. FFmpeg can use Direct3D 11 to decode the same 600 4K AVC frames
+on the RX 580, but a readback to NV12 might be slower than software.
+Compare software, native surfaces and a transfer on the same compressed
+file over SSH. Record total process CPU time and wall time separately.
+If this device fails or is slower with transfer, keep the default CPU
+path there. Do not change application control policy.
+
+Same clip by SHA-256, same FFmpeg 8.1 family, two runs per mode.
+Software took 10.47 and 10.86 CPU seconds and 1.24–1.26 s wall.
+Direct3D 11 surfaces took 0.22 and 0.39 CPU seconds and 5.15 s wall.
+Transferring to NV12 took 1.03 and 0.77 CPU seconds and 4.88 and
+4.84 s wall. That is ample for one stream but below software's peak
+throughput. Keep a hardware option for a single stream. Keep software
+as the Windows default pending integrated multi-input testing.
+
+## 29. Decoding through libavcodec in the renderer
+
+Hypothesis. Giving the existing FFmpeg decoder an appropriate device
+and handling NV12 in the compositor will lower CPU in a real 4K60
+scene without taking over platform-specific codec selection. Hold
+the AVFrame until the upload is consumed. Compare software, a transfer
+and a libavutil direct mapping when supported. Measure decoded output,
+colour, CPU, RSS, frame cadence and shutdown with multiple overlays
+and a video. Preserve software operation if no device or no suitable
+format is available. Exercise ordinary files, RTMP and mode switches.
+
+Hypothesis. A separate bound on the decoded queue will lower surface
+retention on all platforms. Check the limit separately from decoder
+selection, including how far live inputs get behind and whether audio
+becomes discontinuous.
