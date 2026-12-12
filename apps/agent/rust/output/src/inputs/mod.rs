@@ -11,7 +11,7 @@
 //!                    MOQ_RELAYS_SOCKET               the relay and its token, renewed in band
 //!                    MOQ_STATUS_SOCKET               how its session is doing: an expired token is renewed at once
 //!                    MOQ_RENDITION_SELECTION_SOCKET  the size the show draws it at (drawn_sizes.rs)
-//!                    MOQ_SOCKET_SECRET               what admits it to them (crate::moq::sockets)
+//!                    MOQ_SOCKET_SECRET               what admits it to them (moq_cli::sockets)
 //!     RTSP, RTMP   mediamtx pull.yml: its one path pulling the gateway, forwarding to rtmp://…/inputs/<s>
 //! ```
 //!
@@ -46,8 +46,8 @@ use parking_lot::Mutex;
 use serde::Serialize;
 use tokio::sync::watch;
 
-use crate::moq::MoqSockets;
 use crate::program::{ProgramMediamtx, input_of, input_path};
+use ctv_agent_core::moq_cli::MoqSockets;
 use drawn_sizes::{DrawnSize, DrawnSizes};
 use relay::{Delivery, Relay, RelayOptions, RelayedStream, now_ms, still_good};
 
@@ -183,7 +183,7 @@ impl InputRelays {
         }
         self.holds.close().await;
         self.inner.sizes.close().await;
-        self.inner.sockets.dispose().await;
+        self.inner.sockets.dispose();
     }
 
     pub async fn dispose(&self) {
@@ -191,7 +191,7 @@ impl InputRelays {
         Inner::release_all(&self.inner).await;
         self.holds.dispose();
         self.inner.sizes.close().await;
-        self.inner.sockets.dispose().await;
+        self.inner.sockets.dispose();
     }
 }
 

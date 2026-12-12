@@ -18,11 +18,11 @@ use crate::listening::MediamtxReach;
 use crate::origins::camera_host_of;
 use crate::ports::MediamtxPorts;
 use crate::sizes::camera_size_path;
-use crate::sockets::{MoqSockets, SocketUse};
 use crate::spec::{
     MediamtxForward, MediamtxPath, MediamtxPreviewPath, MoqPublisher, PathSource, Sizes,
 };
 use crate::tls::TlsFiles;
+use ctv_agent_core::moq_cli::{MoqSockets, SocketUse};
 
 /// The exposures MediaMTX publishes, the moq CLI they run, installed (or the build the agent is given), and where each
 /// finds the sockets the agent hosts for it.
@@ -221,7 +221,7 @@ fn published_sizes(
     Some(PublishedSizes { camera })
 }
 
-/// The sockets the agent hosts for an exposure's publisher (sockets.rs), the same for as long as the agent runs.
+/// The sockets the agent hosts for an exposure's publisher (moq_cli::sockets), the same for as long as the agent runs.
 pub fn publisher_sockets(sockets: &MoqSockets, exposure_id: &str) -> MoqCliSockets {
     MoqCliSockets {
         relays: sockets.path_of(SocketUse::Relays, exposure_id),

@@ -1,10 +1,10 @@
-//! The relays a long-lived moq CLI holds at once (its `--relays-socket` list, sockets.rs): the one it was placed on,
-//! cheap, and the first other that admits its token, dear. Both links carry the same publisher identity (moq-lite-07),
-//! so every relay routes through the cheap one while it stands, and resumes from the dear one, from the first frame it
-//! lacks, the moment it goes: a crashed relay costs a viewer well under a second, not a restart and a new broadcast.
-//! The dear link carries nothing while the cheap one's route wins: a relay pulls a track only while someone downstream
-//! wants it, and prefers the cheaper route. Each entry is `upstream`, so its routes come only from the relay it names:
-//! a camera's uplink never carries relay-to-relay traffic while the mesh is split.
+//! The relays a long-lived moq CLI holds at once (its `--relays-socket` list, [`super::sockets`]): the one it was
+//! placed on, cheap, and the first other that admits its token, dear. Both links carry the same publisher identity
+//! (moq-lite-07), so every relay routes through the cheap one while it stands, and resumes from the dear one, from the
+//! first frame it lacks, the moment it goes: a crashed relay costs a viewer well under a second, not a restart and a
+//! new broadcast. The dear link carries nothing while the cheap one's route wins: a relay pulls a track only while
+//! someone downstream wants it, and prefers the cheaper route. Each entry is `upstream`, so its routes come only from
+//! the relay it names: a camera's uplink never carries relay-to-relay traffic while the mesh is split.
 //!
 //! ```text
 //!   publisher ── cost 1 ──▶ relay A (placed) ◀──┐
@@ -23,8 +23,8 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use ctv_agent_core::relays::{RelayReach, Relayed};
-use ctv_agent_core::studio::{MoqDial, relay_dial};
+use crate::relays::{RelayReach, Relayed};
+use crate::studio::{MoqDial, relay_dial};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
@@ -149,45 +149,29 @@ pub fn peer_entries(connect: &str, token: Option<&str>, standby: Option<&str>) -
     peers
 }
 
-/// Where a publisher's moq CLI publishes `connection` (an exposure's, or a program preview's): a pair of relays.
-pub fn publisher_peers(
-    connection: &Relayed,
-    dial: &MoqDial,
+/// Where an OBS input's moq CLI reads: the relay it reads from (`url`), whether or not it answers, and the first of the
+/// others (`fallbacks`, the same read at each) that does as its standby, so a relay losing the broadcast, or going,
+/// moves the read rather than ending it. Of URLs at the same relay, the last is the one read there. A read whose token
+/// is in its URL is held alone.
+pub fn reader_peers(
+    url: &str,
+    token: Option<&str>,
+    fallbacks: &[String],
     reach: &RelayReach,
-) -> anyhow::Result<Vec<RelayEntry>> {
-    let dialing = peer_dialing(connection, dial, reach)?;
-    Ok(peer_entries(
-        &dialing.connect,
-        dialing.token.as_deref(),
-        dialing.standby.as_deref(),
-    ))
-}
-
-/// A MoQ read as an OBS input holds it: the relay URL it reads from, its token, and the same URL at every other.
-#[derive(Clone, PartialEq, Eq)]
-pub struct PeerRead {
-    pub url: String,
-    pub token: Option<String>,
-    pub fallbacks: Vec<String>,
-}
-
-/// Where an OBS input's moq CLI reads: the relay it reads from, whether or not it answers, and the first of the others
-/// that does as its standby, so a relay losing the broadcast, or going, moves the read rather than ending it. A read
-/// whose token is in its URL is held alone.
-pub fn reader_peers(read: &PeerRead, reach: &RelayReach) -> anyhow::Result<Vec<RelayEntry>> {
-    let Some(token) = &read.token else {
-        return Ok(peer_entries(&read.url, None, None));
+) -> Vec<RelayEntry> {
+    let Some(token) = token else {
+        return peer_entries(url, None, None);
     };
-    let mut urls: Vec<(String, String)> = Vec::new();
-    for url in std::iter::once(&read.url).chain(&read.fallbacks) {
-        let relay = relay_at(url)?;
+    let mut urls: Vec<(String, &str)> = Vec::new();
+    for candidate in std::iter::once(url).chain(fallbacks.iter().map(String::as_str)) {
+        let relay = relay_at(candidate);
         match urls.iter_mut().find(|(at, _)| *at == relay) {
-            Some(entry) => entry.1 = url.clone(),
-            None => urls.push((relay, url.clone())),
+            Some(entry) => entry.1 = candidate,
+            None => urls.push((relay, candidate)),
         }
     }
     let mut relays = urls.iter().map(|(relay, _)| relay.clone());
-    let relay = relays.next().unwrap_or(relay_at(&read.url)?);
+    let relay = relays.next().unwrap_or_else(|| relay_at(url));
     let connection = Relayed {
         relay,
         fallbacks: relays.collect(),
@@ -195,12 +179,16 @@ pub fn reader_peers(read: &PeerRead, reach: &RelayReach) -> anyhow::Result<Vec<R
     let standby = standby_of(&connection, reach).and_then(|standby| {
         urls.iter()
             .find(|(at, _)| *at == standby)
-            .map(|(_, url)| url.clone())
+            .map(|(_, url)| (*url).to_owned())
     });
-    Ok(peer_entries(&read.url, Some(token), standby.as_deref()))
+    peer_entries(url, Some(token), standby.as_deref())
 }
 
-/// The relay a URL dials, as the studio API names it: the URL without its path or token.
-pub fn relay_at(url: &str) -> anyhow::Result<String> {
-    Ok(url::Url::parse(url)?.join("/")?.to_string())
+/// The relay a URL dials, as the studio API names it: the URL without its path or token; the URL itself if it is not
+/// one.
+pub fn relay_at(url: &str) -> String {
+    url::Url::parse(url)
+        .and_then(|parsed| parsed.join("/"))
+        .map(|root| root.to_string())
+        .unwrap_or_else(|_| url.to_owned())
 }

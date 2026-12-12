@@ -13,6 +13,7 @@ conservationtv-studio-sdk.workspace = true
 conservationtv-agent-sdk.workspace = true
 anyhow.workspace = true
 async-trait.workspace = true
+base64.workspace = true
 bytes.workspace = true
 chrono = { workspace = true, features = ["clock"] }
 flate2.workspace = true
@@ -20,6 +21,8 @@ futures-util.workspace = true
 hex.workspace = true
 libc.workspace = true
 parking_lot.workspace = true
+percent-encoding.workspace = true
+rand.workspace = true
 reqwest = { workspace = true, features = ["stream"] }
 serde.workspace = true
 serde_json.workspace = true

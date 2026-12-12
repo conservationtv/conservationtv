@@ -48,15 +48,16 @@ use crate::endpoints::{
     EndpointRegistration, RealisedEndpoint, preferred_address, realised_endpoints,
 };
 use crate::listening::GatewayListening;
-use crate::peers::peer_entries;
 use crate::ports::{MediamtxPortPins, scope_of};
 use crate::pushed::{Publishing, PushedPublishers};
-use crate::redact::{Redactor, credentialed_urls};
 use crate::relay_check::{CheckedBroadcast, RelayCheck};
-use crate::sockets::{MoqSockets, MoqStatus, RefusalKind, SocketUse, status_relay};
 use crate::spec::{MoqPublisher, StreamsSpec};
 use crate::tls::{TlsFiles, remove_tls_files, write_tls_files};
 use crate::transcode::{Transcoders, host_transcoder_sockets, transcodes};
+use ctv_agent_core::moq_cli::{
+    MoqSockets, MoqStatus, RefusalKind, SocketUse, peer_entries, status_relay,
+};
+use ctv_agent_core::redact::{Redactor, credentialed_urls};
 
 /// How long asking MediaMTX whether it is serving, or which version it is, may take.
 const SERVING_PROBE_TIMEOUT: Duration = Duration::from_secs(2);

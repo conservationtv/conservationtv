@@ -3,7 +3,7 @@
 //! there and switches renditions mid-stream, at a keyframe, so OBS's input never reconnects (CONSERVATIONTV.md in
 //! conservationtv/moq).
 //!
-//! The agent sends each stream's size on a socket of the stream's own (crate::moq::sockets), which only a client with
+//! The agent sends each stream's size on a socket of the stream's own (moq_cli::sockets), which only a client with
 //! the host's secret is admitted to: one line each, `{"width":W,"height":H}` in the show's canvas pixels, or `null`
 //! for the best rendition, which is what a stream no show places gets. A client is sent the latest size as it is
 //! admitted. The socket's path is the same for as long as the host runs, so a relay's arguments, and so its process,
@@ -20,7 +20,7 @@ use std::time::Duration;
 use parking_lot::Mutex;
 use tokio::task::JoinHandle;
 
-use crate::moq::{MoqSockets, PushSocket, RenditionSize, SocketUse};
+use ctv_agent_core::moq_cli::{MoqSockets, PushSocket, RenditionSize, SocketUse};
 
 /// How big a picture is drawn, in canvas pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -100,7 +100,7 @@ impl DrawnSizes {
             ids
         };
         for id in ids {
-            self.sockets.close(SocketUse::RenditionSelection, &id).await;
+            self.sockets.close(SocketUse::RenditionSelection, &id);
         }
     }
 

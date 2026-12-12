@@ -10,7 +10,7 @@
 //!   encoder publishes <id>/live  ─▶  MediaMTX runs the hold launcher, which holds a request to the agent open
 //!                                      ▼
 //!   the agent runs  moq import --broadcast <name> --report rtsp --connect rtsp://…/_publish/<exposure>/<id>/live
-//!                   (MOQ_RELAYS_SOCKET, MOQ_STATUS_SOCKET, MOQ_SOCKET_SECRET: the exposure's sockets, sockets.rs),
+//!                   (MOQ_RELAYS_SOCKET, MOQ_STATUS_SOCKET, MOQ_SOCKET_SECRET: its sockets, moq_cli::sockets),
 //!                   reading the path of its own that pulls <id>/live (builders.rs)
 //! ```
 //!
@@ -36,9 +36,9 @@ use sha2::{Digest as _, Sha256};
 
 use crate::builders::{publisher_args, publisher_sockets};
 use crate::listening::{GatewayListening, MediamtxReach};
-use crate::redact::{Redactor, credentialed_urls};
-use crate::sockets::MoqSockets;
 use crate::spec::MoqPublisher;
+use ctv_agent_core::moq_cli::MoqSockets;
+use ctv_agent_core::redact::{Redactor, credentialed_urls};
 
 /// How long a publisher may take to start.
 const START_TIMEOUT: Duration = Duration::from_secs(30);

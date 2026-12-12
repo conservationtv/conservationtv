@@ -23,13 +23,13 @@
 //! - `ctv_mediamtx::hold::run_launcher` when the agent's executable is started as `<agent> mediamtx-hold ...`: the
 //!   pushed paths' hook runs it.
 //!
-//! The modules, as the TypeScript's: [`duties`] turns the duties into paths and publishers, [`configuration`] those into
-//! specs; [`spec`] is the specs; [`ports`] where MediaMTX listens, chosen before each start ([`chosen`]) and read by
-//! everything that reaches it ([`listening`]); [`builders`] the config it serves; [`auth`] who it admits; [`tls`] the
-//! certificate it serves with; [`endpoints`] where readers reach it; [`sockets`] the sockets its moq CLIs hold their
-//! relays on; [`pushed`] the publishers of pushed paths; [`transcode`] the made sizes; [`relay_check`] whether the
-//! relay has what it publishes, and [`uplink`] how its publisher's uplink is doing, read back over MoQ (ctv-agent-moq);
-//! [`runtime`] puts them together.
+//! The modules, as the TypeScript's: [`duties`] turns the duties into paths and publishers, [`configuration`] those
+//! into specs; [`spec`] is the specs; [`ports`] where MediaMTX listens, chosen before each start ([`chosen`]) and read
+//! by everything that reaches it ([`listening`]); [`builders`] the config it serves; [`auth`] who it admits; [`tls`]
+//! the certificate it serves with; [`endpoints`] where readers reach it; the sockets its moq CLIs hold their relays on
+//! are `ctv_agent_core::moq_cli`'s; [`pushed`] the publishers of pushed paths; [`transcode`] the made sizes;
+//! [`relay_check`] whether the relay has what it publishes, and [`uplink`] how its publisher's uplink is doing, read
+//! back over MoQ (ctv-agent-moq); [`runtime`] puts them together.
 
 pub mod auth;
 pub mod builders;
@@ -39,14 +39,11 @@ pub mod duties;
 pub mod endpoints;
 pub mod listening;
 pub mod origins;
-pub mod peers;
 pub mod ports;
 pub mod pushed;
-pub mod redact;
 pub mod relay_check;
 pub mod runtime;
 pub mod sizes;
-pub mod sockets;
 pub mod spec;
 pub mod tls;
 pub mod transcode;

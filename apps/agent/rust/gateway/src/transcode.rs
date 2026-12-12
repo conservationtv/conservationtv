@@ -10,10 +10,10 @@
 //!
 //! It publishes beneath the exposure's root and reads its publisher's broadcast there, so it is admitted by the
 //! publisher's own credential, and holds the publisher's relays: the one it was placed on at cost 1 and its standby at
-//! cost 100 (peers.rs), on relays and status sockets of its own (sockets.rs, one per use per process). A renewed token,
-//! or a relay moved to, is a new line on its relays socket, and restarts nothing; changed sizes restart it, and only it.
-//! An exposure with no made sizes runs none, and neither does one published to a relay that reads its token from the
-//! path (the Cloudflare gateway), whose readers are told of `live.hang` alone.
+//! cost 100 (moq_cli::peers), on relays and status sockets of its own (moq_cli::sockets, one per use per process). A
+//! renewed token, or a relay moved to, is a new line on its relays socket, and restarts nothing; changed sizes restart
+//! it, and only it. An exposure with no made sizes runs none, and neither does one published to a relay that reads its
+//! token from the path (the Cloudflare gateway), whose readers are told of `live.hang` alone.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -29,10 +29,11 @@ use ctv_agent_core::relays::RelayReach;
 use futures_util::FutureExt as _;
 use parking_lot::Mutex;
 
-use crate::peers::peer_entries;
 use crate::pushed::{Publishing, Wanted, key_of, reconcile, turn_of};
-use crate::sockets::{MoqSockets, MoqStatus, RefusalKind, SocketUse, status_relay};
 use crate::spec::MoqPublisher;
+use ctv_agent_core::moq_cli::{
+    MoqSockets, MoqStatus, RefusalKind, SocketUse, peer_entries, status_relay,
+};
 
 /// How long a transcoder may take to reach its status socket once started.
 const READY_TIMEOUT: Duration = Duration::from_secs(30);

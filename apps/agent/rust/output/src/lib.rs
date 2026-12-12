@@ -33,7 +33,6 @@
 pub mod channels;
 pub mod configuration;
 pub mod inputs;
-pub mod moq;
 pub mod native;
 pub mod obs;
 pub mod program;

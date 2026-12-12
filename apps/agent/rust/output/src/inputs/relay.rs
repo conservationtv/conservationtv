@@ -6,8 +6,8 @@
 //!
 //! ```text
 //!   moq          `moq export rtmp`, pushing the broadcast into the path, holding the two relays the agent sends on
-//!                the stream's relays socket, with its token (crate::moq::sockets): the one it reads from, and a
-//!                standby that resumes the read the moment that one goes (crate::moq::peers).
+//!                the stream's relays socket, with its token (moq_cli::sockets): the one it reads from, and a
+//!                standby that resumes the read the moment that one goes (moq_cli::peers).
 //!   rtsps rtmps  a MediaMTX of the relay's own pulling the URL, forwarding it into the path (crate::inputs::pull): a
 //!   rtsp  rtmp   MediaMTX gateway, on the agent's network or the internet. Secure first; a gateway without TLS has
 //!                no secure servers, which the API cannot tell before choosing, so `gateway_unavailable` asks again
@@ -86,9 +86,11 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use super::pull::{PULL_SOURCE_VARIABLE, pull_yaml};
-use crate::moq::peers::{reader_peers, relay_at};
-use crate::moq::{MoqSockets, MoqStatus, Redactor, RefusalKind, RelayEntry, SocketUse};
 use crate::program::ProgramMediamtx;
+use ctv_agent_core::moq_cli::{
+    MoqSockets, MoqStatus, RefusalKind, RelayEntry, SocketUse, reader_peers, relay_at, status_relay,
+};
+use ctv_agent_core::redact::Redactor;
 
 /// The soonest to ask again after a failure.
 pub const RETRY: Duration = Duration::from_secs(60);
@@ -556,7 +558,7 @@ impl Inner {
                 match status {
                     MoqStatus::Refused { kind: RefusalKind::Expired, .. } => Inner::dispatch(&inner, Event::Expired),
                     MoqStatus::Refused { kind, .. } => {
-                        tracing::error!(relay = %status.relay(), stream = %streaming, ?kind, "a relay refused a stream");
+                        tracing::error!(relay = %status_relay(&status), stream = %streaming, ?kind, "a relay refused a stream");
                     }
                     _ => {}
                 }

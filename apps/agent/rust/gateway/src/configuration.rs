@@ -21,8 +21,8 @@
 //! credentials from `connect`; a watched exposure is read with a read credential from it, for its catalog alone. Those,
 //! and the stats', are kept until shortly before they expire, or until a relay refuses one as expired. Each names its
 //! relay URL and its token apart: a renewal on the same relay changes only the token, which every connection presents
-//! in band on its live session, the publishers' moq CLIs given it on their relays socket (sockets.rs). Leases for what
-//! the configuration no longer names are forgotten with each pass.
+//! in band on its live session, the publishers' moq CLIs given it on their relays socket (moq_cli::sockets). Leases for
+//! what the configuration no longer names are forgotten with each pass.
 //!
 //! A MoQ connection names the relay it is placed on and the others that admit its token. The specs name whichever of
 //! them answers now (`RelayReach`): a publisher, a watch or the stats' reader is started again at the next when the one
@@ -64,11 +64,11 @@ use ctv_mediamtx::push_destination;
 use crate::builders::forward_path;
 use crate::duties::{AgentPublisher, PublishConnect, ServedGateway, served_gateway};
 use crate::listening::GatewayListening;
-use crate::peers::peer_dialing;
 use crate::spec::{
     ExposurePath, MediamtxForward, MoqPublisher, PolledPage, RelayStatsSource, RelayTrafficSpec,
     StreamsSpec, WatchedBroadcast,
 };
+use ctv_agent_core::moq_cli::peer_dialing;
 
 /// The gateway's keys' specs: each `None` when its key is absent, and its runtime finalised.
 #[derive(Debug, Clone, Default)]
@@ -362,7 +362,7 @@ fn publish_target(
             ..
         } => {
             // Where the moq CLI publishes: the relay URL at the exposure's path, its token apart, the standby relay's
-            // URL it holds beside it (peers.rs), and the broadcast under it.
+            // URL it holds beside it (ctv_agent_core::moq_cli::peers), and the broadcast under it.
             let dialing = peer_dialing(relayed, dial, reach)?;
             Ok(Target::Moq(MoqPublisher {
                 exposure_id: exposure_id.clone(),

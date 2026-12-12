@@ -32,11 +32,11 @@ use ctv_agent_core::relays::Relayed;
 use ctv_agent_core::studio::{Expiring, MoqDial, keep_leases, leased};
 use ctv_mediamtx::push_destination;
 
-use crate::moq::peers::peer_dialing;
 use crate::spec::{
     Control, Encoding, Forward, MoqPreviewPublish, MoqTag, ObsSpec, OutputRef, PreviewPublish,
     ProgramPreview, ProgramRef, PushedPreviewPublish, Recording, Renderer,
 };
+use ctv_agent_core::moq_cli::peer_dialing;
 
 /// The output's keys' specs: each absent without an `output` section; `channels` absent with no channel to read,
 /// `show` absent with no show to follow.
@@ -259,11 +259,11 @@ async fn preview_target(
                 token,
                 token_in_path: token_in == Some(PreviewConnectV3ResponseVariant0TokenIn::Path),
             };
-            let dialing = peer_dialing(&dial, &Relayed { relay, fallbacks }, &ctx.reach)?;
+            let dialing = peer_dialing(&Relayed { relay, fallbacks }, &dial, &ctx.reach)?;
             Ok(PreviewPublish::Moq(MoqPreviewPublish {
                 protocol: MoqTag::Moq,
-                connect: dialing.dialing.connect,
-                token: dialing.dialing.token,
+                connect: dialing.connect,
+                token: dialing.token,
                 standby: dialing.standby,
                 broadcast,
             }))

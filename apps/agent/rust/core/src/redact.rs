@@ -146,7 +146,7 @@ impl Redactor {
     }
 
     /// As converge's process takes it.
-    pub fn as_redact(&self) -> ctv_agent_core::process::Redact {
+    pub fn as_redact(&self) -> crate::process::Redact {
         let redactor = self.clone();
         Arc::new(move |line| redactor.redact(line))
     }

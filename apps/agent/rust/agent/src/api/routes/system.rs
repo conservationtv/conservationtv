@@ -21,6 +21,7 @@ use crate::api::ApiState;
 use crate::api::errors::ApiError;
 use crate::api::routes::no_store;
 use crate::api::versions::{SYSTEM_GET, SYSTEM_SPEC};
+use ctv_agent_core::redact::spoken_connect;
 
 /// `value` as the contract's type, or a 500 for one that isn't: the agent answers only with what its contract says.
 fn read<T: DeserializeOwned>(value: Value, what: &str) -> Result<T, ApiError> {
@@ -56,27 +57,6 @@ pub async fn spec(State(state): State<ApiState>, headers: HeaderMap) -> Result<R
     })
 }
 
-/// A relay URL as it may be read back: its last path segment, the token of a relay that reads it from the path,
-/// hidden where no token is beside it; still a URL.
-fn spoken_connect(connect: &str, token: Option<&Value>) -> String {
-    if token.is_some_and(|token| !token.is_null()) {
-        return connect.to_owned();
-    }
-    let Ok(mut url) = url::Url::parse(connect) else {
-        return connect.to_owned();
-    };
-    let path = url.path().to_owned();
-    let trimmed = path.trim_end_matches('/');
-    if let Some(slash) = trimmed.rfind('/')
-        && slash + 1 < trimmed.len()
-    {
-        url.set_path(&format!("{}redacted", &trimmed[..=slash]));
-    }
-    url.set_query(None);
-    url.set_fragment(None);
-    url.to_string()
-}
-
 fn items<'a>(value: &'a mut Value, key: &str) -> impl Iterator<Item = &'a mut Value> {
     value
         .get_mut(key)
@@ -91,7 +71,7 @@ fn speak_connect(dial: &mut Value) {
         return;
     };
     if let Some(Value::String(connect)) = object.get("connect") {
-        let spoken = spoken_connect(connect, object.get("token"));
+        let spoken = spoken_connect(connect, object.get("token").and_then(Value::as_str));
         object.insert("connect".to_owned(), Value::String(spoken));
     }
 }

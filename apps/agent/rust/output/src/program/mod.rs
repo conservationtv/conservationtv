@@ -48,9 +48,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
-use crate::moq::peers::peer_entries;
-use crate::moq::{MoqSockets, MoqStatus, Redactor, RefusalKind, SocketUse};
 use crate::spec::{PreviewPublish, ProgramPreview};
+use ctv_agent_core::moq_cli::{
+    MoqSockets, MoqStatus, RefusalKind, SocketUse, peer_entries, status_relay,
+};
+use ctv_agent_core::redact::Redactor;
 
 /// The path the renderer publishes to, as the RTMP application and stream key.
 pub const PROGRAM_APP: &str = "show";
@@ -385,7 +387,7 @@ impl ProgramMediamtx {
                 Arc::new(move |status| match status {
                     MoqStatus::Refused { kind: RefusalKind::Expired, .. } => reach.expired(&preview),
                     MoqStatus::Refused { kind, .. } => {
-                        tracing::error!(relay = %status.relay(), preview = %preview, ?kind, "a relay refused a preview");
+                        tracing::error!(relay = %status_relay(&status), preview = %preview, ?kind, "a relay refused a preview");
                     }
                     _ => {}
                 }),
@@ -393,7 +395,7 @@ impl ProgramMediamtx {
             kept.push((SocketUse::Relays, preview_id.clone()));
             kept.push((SocketUse::Status, preview_id.clone()));
         }
-        self.shared.sockets.keep(&kept).await;
+        self.shared.sockets.keep(&kept);
     }
 
     /// What each of `show/program`'s forward destinations is about, in the order the config lists them (MediaMTX's
@@ -469,7 +471,7 @@ impl ProgramMediamtx {
     pub async fn dispose(&self) {
         self.watching.abort();
         self.process.dispose().await;
-        self.shared.sockets.dispose().await;
+        self.shared.sockets.dispose();
     }
 }
 

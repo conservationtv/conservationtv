@@ -26,7 +26,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -44,6 +44,13 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The longest line a socket reads: a status is a few dozen bytes, and the secret 64.
 const MAX_LINE_BYTES: usize = 4_096;
+
+/// A size, in pixels, as a rendition selection socket sends it: `null` in its place asks for the best.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RenditionSize {
+    pub width: u32,
+    pub height: u32,
+}
 
 /// Why a relay refused the CLI's session or a token presented on it, as the CLI tells it from the relay's close code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -133,8 +140,8 @@ pub type OnStatus = Arc<dyn Fn(MoqStatus) + Send + Sync>;
 /// What a socket does with its clients.
 #[derive(Clone)]
 enum Kind {
-    /// Sends each the latest line, and every one after.
-    Push(watch::Receiver<Option<String>>),
+    /// Sends each the latest line, and every one after, counting those admitted.
+    Push(watch::Receiver<Option<String>>, Arc<AtomicUsize>),
     /// Hears their statuses.
     Status(Arc<Mutex<OnStatus>>),
 }
@@ -144,7 +151,7 @@ struct Hosted {
     name: String,
     stop: CancellationToken,
     admissions: Arc<AtomicU64>,
-    push: Option<watch::Sender<Option<String>>>,
+    push: Option<PushSocket>,
     on_status: Option<Arc<Mutex<OnStatus>>>,
 }
 
@@ -153,9 +160,21 @@ struct Hosted {
 #[derive(Clone)]
 pub struct PushSocket {
     sender: watch::Sender<Option<String>>,
+    path: String,
+    readers: Arc<AtomicUsize>,
 }
 
 impl PushSocket {
+    /// Where the socket is.
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+
+    /// How many clients are admitted now.
+    pub fn readers(&self) -> usize {
+        self.readers.load(Ordering::SeqCst)
+    }
+
     /// The value to send from now on, to every client and each one admitted later.
     pub fn set<T: Serialize>(&self, value: &T) {
         let Ok(line) = serde_json::to_string(value) else {
@@ -236,19 +255,29 @@ impl MoqSockets {
     fn push(&self, use_: SocketUse, name: &str) -> PushSocket {
         let path = self.path_of(use_, name);
         let mut hosted = self.hosted.lock();
-        if let Some(sender) = hosted.get(&path).and_then(|hosted| hosted.push.clone()) {
-            return PushSocket { sender };
+        if let Some(push) = hosted.get(&path).and_then(|hosted| hosted.push.clone()) {
+            return push;
         }
         let (sender, receiver) = watch::channel(None);
-        let entry = self.host(&path, use_, name, Kind::Push(receiver));
+        let push = PushSocket {
+            sender,
+            path: path.clone(),
+            readers: Arc::new(AtomicUsize::new(0)),
+        };
+        let entry = self.host(
+            &path,
+            use_,
+            name,
+            Kind::Push(receiver, push.readers.clone()),
+        );
         hosted.insert(
             path,
             Hosted {
-                push: Some(sender.clone()),
+                push: Some(push.clone()),
                 ..entry
             },
         );
-        PushSocket { sender }
+        push
     }
 
     /// The status socket by `name`, telling `on_status` each status from now on (`--status-socket`).
@@ -329,17 +358,10 @@ impl MoqSockets {
     /// This host's folder (POSIX) or pipe prefix (Windows), made on first use: only the agent's user may enter it.
     fn own(&self) -> &PathBuf {
         self.own.get_or_init(|| {
-            let mut bytes = [0u8; 6];
-            rand::rng().fill_bytes(&mut bytes);
-            let name = format!("ctv-{}", hex::encode(bytes));
             if cfg!(windows) {
-                return PathBuf::from(name);
+                return PathBuf::from(own_name());
             }
-            let folder = PathBuf::from("/tmp").join(name);
-            if let Err(error) = make_private_folder(&folder) {
-                tracing::error!(%error, "The folder for the moq sockets could not be made");
-            }
-            folder
+            own_folder()
         })
     }
 
@@ -376,6 +398,34 @@ impl MoqSockets {
 impl Drop for MoqSockets {
     fn drop(&mut self) {
         self.dispose();
+    }
+}
+
+/// A name of this host's own: `ctv-` and 12 random hex digits.
+fn own_name() -> String {
+    let mut bytes = [0u8; 6];
+    rand::rng().fill_bytes(&mut bytes);
+    format!("ctv-{}", hex::encode(bytes))
+}
+
+/// A folder of this host's own beneath `/tmp`, `0700`: made afresh, as a folder already at a name drawn is someone
+/// else's, so another is drawn.
+fn own_folder() -> PathBuf {
+    loop {
+        let folder = PathBuf::from("/tmp").join(own_name());
+        match std::fs::create_dir(&folder) {
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => {
+                tracing::error!(%error, "The folder for the moq sockets could not be made");
+                return folder;
+            }
+            Ok(()) => {
+                if let Err(error) = make_private_folder(&folder) {
+                    tracing::error!(%error, "The folder for the moq sockets could not be made private");
+                }
+                return folder;
+            }
+        }
     }
 }
 
@@ -465,6 +515,22 @@ fn listen(
     Ok(())
 }
 
+/// A push socket's client while it is admitted: counted in its socket's readers until it goes.
+struct Reading(Arc<AtomicUsize>);
+
+impl Reading {
+    fn admit(readers: Arc<AtomicUsize>) -> Self {
+        readers.fetch_add(1, Ordering::SeqCst);
+        Self(readers)
+    }
+}
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 /// Reads lines from a client, until it sends one longer than [`MAX_LINE_BYTES`], which ends it.
 struct Lines<R> {
     reader: R,
@@ -543,20 +609,23 @@ async fn client<S>(
     }
     admissions.fetch_add(1, Ordering::SeqCst);
     match kind {
-        Kind::Push(mut latest) => loop {
-            let line = latest.borrow_and_update().clone();
-            if let Some(line) = line
-                && writer.write_all(line.as_bytes()).await.is_err()
-            {
-                return;
+        Kind::Push(mut latest, readers) => {
+            let _reading = Reading::admit(readers);
+            loop {
+                let line = latest.borrow_and_update().clone();
+                if let Some(line) = line
+                    && writer.write_all(line.as_bytes()).await.is_err()
+                {
+                    return;
+                }
+                tokio::select! {
+                    () = stop.cancelled() => return,
+                    changed = latest.changed() => if changed.is_err() { return },
+                    // Whatever it sends is passed over; its going ends it.
+                    read = lines.next() => if read.is_none() { return },
+                }
             }
-            tokio::select! {
-                () = stop.cancelled() => return,
-                changed = latest.changed() => if changed.is_err() { return },
-                // Whatever it sends is passed over; its going ends it.
-                read = lines.next() => if read.is_none() { return },
-            }
-        },
+        }
         Kind::Status(on_status) => loop {
             let line = tokio::select! {
                 () = stop.cancelled() => return,

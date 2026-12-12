@@ -1346,6 +1346,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "base64 0.23.1",
  "bytes",
  "chrono",
  "conservationtv-agent-sdk",
@@ -1356,6 +1357,8 @@ dependencies = [
  "hex",
  "libc",
  "parking_lot",
+ "percent-encoding",
+ "rand 0.9.5",
  "reqwest",
  "serde",
  "serde_json",

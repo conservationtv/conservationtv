@@ -10,7 +10,7 @@ use conservationtv_agent_sdk::versions::system_spec_v3 as contract;
 use conservationtv_studio_sdk::versions::device_configuration_get_v6::{MediamtxAuth, MediamtxTls};
 use serde::{Deserialize, Serialize};
 
-use crate::redact::spoken_connect;
+use ctv_agent_core::redact::spoken_connect;
 
 /// Where MediaMTX pulls a path from while it is read: a URL, such as a camera's RTSP URL, or another of its own paths.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -74,11 +74,11 @@ pub struct Sizes {
 }
 
 /// An exposure the agent publishes to a MoQ relay, from the path its own MediaMTX serves it at: its publisher (the moq
-/// CLI) reads the path from MediaMTX itself, through a path of its own pulling it (builders.rs), and publishes it as the
-/// one broadcast readers watch under the exposure's path. The agent reads that back through the relay (relay_check.rs).
-/// Its relay and token are never on its command line: it holds the relays the agent sends on its relays socket
-/// (sockets.rs), the URL with the token beside it, so a renewal reaches it in band, and neither MediaMTX's config nor
-/// the agent's run of it (pushed.rs) changes with one.
+/// CLI) reads the path from MediaMTX itself, through a path of its own pulling it (builders.rs), and publishes it as
+/// the one broadcast readers watch under the exposure's path. The agent reads that back through the relay
+/// (relay_check.rs). Its relay and token are never on its command line: it holds the relays the agent sends on its
+/// relays socket (moq_cli::sockets), the URL with the token beside it, so a renewal reaches it in band, and neither
+/// MediaMTX's config nor the agent's run of it (pushed.rs) changes with one.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MoqPublisher {
@@ -90,8 +90,8 @@ pub struct MoqPublisher {
     /// What admits it there, presented at connect and in band on renewal; absent where `connect` carries it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token: Option<String>,
-    /// The same exposure's URL at a second relay that admits `token`, held at once as its standby (peers.rs). None for
-    /// a relay held alone.
+    /// The same exposure's URL at a second relay that admits `token`, held at once as its standby (moq_cli::peers).
+    /// None for a relay held alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub standby: Option<String>,
     /// The broadcast under it, which readers watch.
@@ -114,7 +114,7 @@ impl std::fmt::Debug for MoqPublisher {
 /// An exposure the agent pushes to a gateway by URL, from the path its own MediaMTX serves it at: MediaMTX forwards the
 /// path there as it is (builders.rs). `dest` is where, as MediaMTX names it, carrying what admits it, and
 /// `whip_bearer_token` the token a WHIP endpoint is presented. Never logged: MediaMTX's log lines are filtered of them
-/// (redact.rs).
+/// (core redact).
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MediamtxForward {
