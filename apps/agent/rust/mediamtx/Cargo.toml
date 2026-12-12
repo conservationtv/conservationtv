@@ -1,0 +1,25 @@
+[package]
+name = "ctv-mediamtx"
+version = "0.1.0"
+description = "MediaMTX for the agent: the config it is run with, the commands it runs, pushing paths to its API, holding paths, choosing its ports and reading its metrics page."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ctv-agent-core.workspace = true
+conservationtv-schema.workspace = true
+anyhow.workspace = true
+rand.workspace = true
+base64.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["full"] }
+tracing.workspace = true
+reqwest.workspace = true
+url.workspace = true
+socket2 = { version = "0.6", features = ["all"] }
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true

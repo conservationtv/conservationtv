@@ -31,7 +31,8 @@ export const SystemSchema = z.object({
         output: z.object({
             id: z.string(),
             organisationId: z.string(),
-            control: z.enum(['external', 'show'])
+            control: z.enum(['external', 'show']),
+            renderer: z.enum(['obs', 'native'])
         }),
         encoding: z.object({
             width: z.number(),

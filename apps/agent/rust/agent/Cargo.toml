@@ -1,0 +1,49 @@
+[package]
+name = "ctv-agent"
+version = "1.0.1"
+description = "The conservation.tv agent: one binary that runs every key of the system the studio configures."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ctv-agent-core.workspace = true
+conservationtv-schema.workspace = true
+conservationtv-studio-sdk.workspace = true
+anyhow.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["full"] }
+tokio-util.workspace = true
+tracing.workspace = true
+ctv-mediamtx.workspace = true
+ctv-agent-gateway.workspace = true
+ctv-agent-cameras.workspace = true
+ctv-agent-discovery.workspace = true
+ctv-agent-output.workspace = true
+ctv-agent-chat.workspace = true
+conservationtv-agent-sdk.workspace = true
+ctv-agent-contract.workspace = true
+iroh.workspace = true
+iroh-http.workspace = true
+axum.workspace = true
+clap.workspace = true
+dotenvy.workspace = true
+tracing-subscriber.workspace = true
+bytes.workspace = true
+chrono = { workspace = true, features = ["clock"] }
+futures-util.workspace = true
+hex.workspace = true
+http.workspace = true
+http-body-util.workspace = true
+parking_lot.workspace = true
+sha2.workspace = true
+tokio-stream.workspace = true
+tower.workspace = true
+url.workspace = true
+uuid = { workspace = true, features = ["v4"] }
+rustls.workspace = true
+ctv-agent-telemetry.workspace = true

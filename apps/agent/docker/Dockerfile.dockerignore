@@ -1,4 +1,6 @@
-# The build context is the repository root; send only what an install and build need.
+# The build context is the repository root; send only what a build needs. Cargo's own builds stay behind.
+/target
+**/target
 **/node_modules
 **/dist
 **/build

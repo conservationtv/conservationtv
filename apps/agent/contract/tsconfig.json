@@ -1,0 +1,14 @@
+{
+  // The contracts config runs under Node when api-contracts loads it; the crate itself is built by Cargo.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2024"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["contracts.config.ts"]
+}

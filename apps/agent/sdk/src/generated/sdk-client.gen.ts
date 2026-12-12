@@ -6,6 +6,7 @@ import type { CameraListV1Output } from '../versions/cameras.list-v1/flat-params
 import type { StateGetV1Input, StateGetV1Output } from '../versions/cameras.state.get-v1/flat-params.gen.js';
 import type { LogEventsV1Input, LogEventsV1Output } from '../versions/logs.events-v1/flat-params.gen.js';
 import type { LogListV1Input, LogListV1Output } from '../versions/logs.list-v1/flat-params.gen.js';
+import type { NeighbourListV1Output } from '../versions/neighbours.list-v1/flat-params.gen.js';
 import type { StatusGetV1Output } from '../versions/status.get-v1/flat-params.gen.js';
 import type { StatusGetV2Output } from '../versions/status.get-v2/flat-params.gen.js';
 import type { SystemGetV1Output } from '../versions/system.get-v1/flat-params.gen.js';
@@ -74,5 +75,8 @@ export class Client extends ClientCore {
                 url: '/logs/events',
                 fields: [{ in: 'query', key: 'run' }, { in: 'query', key: 'after' }]
             }) })
+    };
+    readonly neighbours = {
+        list: this.versioned('neighbours.list', { v1: operation<NeighbourListV1Output>({ method: 'GET', url: '/neighbours' }) })
     };
 }

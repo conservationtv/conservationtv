@@ -1,0 +1,40 @@
+[package]
+name = "ctv-agent-cameras"
+version = "0.1.0"
+description = "The agent's cameras: the probes and cameras keys, camera control over RTSP and VAPIX, grants and the courier to other agents."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+indexmap.workspace = true
+ctv-agent-core.workspace = true
+conservationtv-schema.workspace = true
+conservationtv-studio-sdk.workspace = true
+conservationtv-agent-sdk.workspace = true
+anyhow.workspace = true
+async-trait.workspace = true
+base64.workspace = true
+chrono.workspace = true
+futures-util.workspace = true
+jsonwebtoken.workspace = true
+parking_lot.workspace = true
+percent-encoding.workspace = true
+rand.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["full"] }
+tokio-util.workspace = true
+tracing.workspace = true
+url.workspace = true
+uuid = { workspace = true, features = ["v4"] }
+versioned-api-client.workspace = true
+# The Digest answers to a camera's challenges (RFC 7616, RTSP and VAPIX), which are MD5.
+md-5 = "0.10"
+# `rtsps:` cameras, verified against the system's roots as Node's TLS does.
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+rustls-native-certs = "0.8"

@@ -1,0 +1,19 @@
+[package]
+name = "ctv-agent-contract"
+version = "0.1.0"
+description = "The agent API's contract: its operations and the types they take and answer with, and the generator of its OpenAPI bundle."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "ctv-agent-contract"
+path = "src/main.rs"
+
+[dependencies]
+ctv-agent-contract-derive = { path = "derive" }
+indexmap = { workspace = true, features = ["serde"] }
+serde.workspace = true
+# Schemas and documents keep their members in the order they are written.
+serde_json = { workspace = true, features = ["preserve_order"] }

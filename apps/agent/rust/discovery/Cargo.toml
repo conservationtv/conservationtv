@@ -1,0 +1,21 @@
+[package]
+name = "ctv-agent-discovery"
+version = "0.1.0"
+description = "What the agent finds on its network: Axis cameras, by Bonjour (mDNS), UPnP (SSDP) and WS-Discovery."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+chrono = { workspace = true, features = ["clock"] }
+futures-util.workspace = true
+if-addrs.workspace = true
+mdns-sd.workspace = true
+percent-encoding.workspace = true
+reqwest.workspace = true
+socket2.workspace = true
+tokio = { workspace = true, features = ["full"] }
+tracing.workspace = true
+url.workspace = true
+uuid = { workspace = true, features = ["v4"] }

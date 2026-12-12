@@ -1,0 +1,35 @@
+[package]
+name = "ctv-agent-core"
+version = "0.1.0"
+description = "What every runtime of the conservation.tv agent shares: its configuration, the services in scope, converge, supervised processes, the binary store, reporting and relay reach."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+conservationtv-schema.workspace = true
+conservationtv-studio-sdk.workspace = true
+conservationtv-agent-sdk.workspace = true
+anyhow.workspace = true
+async-trait.workspace = true
+bytes.workspace = true
+chrono = { workspace = true, features = ["clock"] }
+flate2.workspace = true
+futures-util.workspace = true
+hex.workspace = true
+libc.workspace = true
+parking_lot.workspace = true
+reqwest = { workspace = true, features = ["stream"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tar.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["full"] }
+tokio-util.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+url.workspace = true
+uuid = { workspace = true, features = ["v4"] }
+zip.workspace = true

@@ -450,6 +450,43 @@ export const LogSchema = z.object({
     }))
 });
 
+export const NeighbourSchema = z.object({
+    neighbours: z.array(z.object({
+        kind: z.enum(['axis']).register(z.globalRegistry, {
+            description: 'What it is: `axis`, an Axis camera.'
+        }),
+        address: z.string().register(z.globalRegistry, {
+            description: 'The IPv4 address it answered from.'
+        }),
+        webUrl: z.string().register(z.globalRegistry, {
+            description: 'Its web server, as it advertised it, such as `http://192.168.1.10/`.'
+        }),
+        hostname: z.string().register(z.globalRegistry, {
+            description: 'Its own host name on the link, such as `axis-accc8e123456.local`.'
+        }).optional(),
+        name: z.string().register(z.globalRegistry, {
+            description: 'What it calls itself.'
+        }).optional(),
+        model: z.string().optional(),
+        serialNumber: z.string().register(z.globalRegistry, {
+            description: 'An Axis camera\'s serial number, which is its MAC address: `ACCC8E123456`.'
+        }).optional(),
+        rtspPort: z.int().gte(1).lte(65535).register(z.globalRegistry, {
+            description: 'Its RTSP server\'s port, as ONVIF\'s `GetNetworkProtocols` says it, asked without credentials: absent when it didn\'t say.'
+        }).optional(),
+        via: z.array(z.enum([
+            'mdns',
+            'ssdp',
+            'wsDiscovery'
+        ])).register(z.globalRegistry, {
+            description: 'How it was found.'
+        }),
+        seenAt: z.string().register(z.globalRegistry, {
+            description: 'When it was last heard from.'
+        })
+    }))
+});
+
 /**
  * The agent is serving requests
  */
@@ -487,7 +524,8 @@ export const GetSystemSpecResponseSchema = z.object({
         output: z.object({
             id: z.string(),
             organisationId: z.string(),
-            control: z.enum(['external', 'show'])
+            control: z.enum(['external', 'show']),
+            renderer: z.enum(['obs', 'native'])
         }),
         encoding: z.object({
             width: z.number(),
@@ -792,3 +830,8 @@ export const GetLogsEventsQuerySchema = z.object({
         description: 'Only the lines after this sequence number: the last one heard, to carry on from it. Ignored unless `run` is the agent’s current run.'
     }).optional()
 });
+
+/**
+ * The devices
+ */
+export const GetNeighboursResponseSchema = NeighbourSchema;

@@ -1,0 +1,24 @@
+# Vendored from changesbyjames/iroh-http v0.4.0 (0b3e5cf), with iroh's pin relaxed from `=1.0.2` to `1` so that it
+# builds against the iroh fork this workspace patches in (see the root Cargo.toml). The protocol is unchanged: the
+# studio web app's @strangecyan/iroh-http-browser 0.4.0 speaks it. Drop this copy once iroh-http releases with a looser
+# pin, or once the fork's change is upstream.
+[package]
+name = "iroh-http"
+description = "HTTP messages over Iroh QUIC connections, using http and tower types."
+version = "0.4.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+bytes = "1.11"
+http = "1.4"
+http-body = "1.0"
+http-body-util = "0.1"
+iroh = { version = "1", default-features = false, features = ["tls-ring", "portmapper"] }
+n0-future = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", default-features = false, features = ["sync"] }
+tower = { version = "0.5", features = ["util"] }

@@ -10,16 +10,22 @@ services:
         VARIANT: ${AGENT_VARIANT:-lite}
     environment:
       AGENT_NAME: agent
-      # `conservationtv` asks the studio API for its sessions; `direct` uses n0's relays and address lookup.
-      # Each passed through from the host when set there, so the runner's defaults apply otherwise.
+      # Each passed through from the host when set there, so the agent's defaults apply otherwise
+      # (apps/agent/rust/agent/src/config.rs). The agent runs only as `conservationtv`, an organisation's.
       AGENT_MODE:
-      # For `conservationtv`, reachable from the container: on the host, http://host.docker.internal:6421.
+      # Reachable from the container: on the host, http://host.docker.internal:6421.
       STUDIO_API_URL:
-      # The agent's identity, as hex: its device's secret key in the studio, or for `direct`, any (`pnpm keygen`).
+      # The agent's identity, as hex: its device's secret key in the studio.
       AGENT_SECRET_KEY: ${AGENT_SECRET_KEY:?Set AGENT_SECRET_KEY to the agent's secret key}
       # JSON pinning any of MediaMTX's ports, such as {"rtsp":9554}, used as given and never moved: for a port mapping.
       # Ports not pinned are MediaMTX's own, moved to a free one if taken.
       AGENT_MEDIAMTX_PORTS:
+      # For a show output: the OBS it drives over obs-websocket, which runs outside the container (on the host,
+      # ws://host.docker.internal:4455), and its password.
+      AGENT_OBS_URL:
+      AGENT_OBS_PASSWORD:
+      # The log filter, `warn,ctv=info` when unset.
+      RUST_LOG:
       SHUTDOWN_DELAY_MS: 10000
-    # Longer than SHUTDOWN_DELAY_MS, so close-with-grace's own deadline ends the process rather than Docker's SIGKILL.
+    # Longer than SHUTDOWN_DELAY_MS, so the agent's own deadline ends the process rather than Docker's SIGKILL.
     stop_grace_period: 15s
