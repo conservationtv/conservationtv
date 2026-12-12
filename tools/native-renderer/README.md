@@ -1619,3 +1619,35 @@ VideoToolbox encoder services during these runs. The measurements cannot isolate
 
 **Conclusion.** Keep the 4.0.0 pins and on-demand installation. H.264 remains the default. Treat 4K60
 HEVC as dependent on workload and available encoder capacity, even on this Mac.
+
+## 45. Browser startup on the published Mac builds
+
+**Hypothesis.** A slower first paint under Rosetta can make the two-page colour check fail at the
+end of its five reporting intervals. Separate a startup delay from a persistent failure by decoding
+every frame with a longer observation period. Keep the original Tear assertion.
+
+The Intel archive reported 4.0.0 and recorded a red page on the M4 under Rosetta. Chromium warned that
+this translation path is unmaintained. Tear hit a ten-second timeout on the initial run. The two timeout
+replays and the pipeline resize replay passed. With shrinking disabled, seed 42 also produced changing
+colours on the last three frames. Replay the original eight actions from this directory with
+`AGENT_VIGNETTE_NATIVE` set to the release executable.
+
+```sh
+tear test pages.tear.ts --test browser-layers --replay tpbt1_VFBCVAEDKF0RD4F5daIIAAUGAAAAAAACBgAAAAAAAgYAAAAAAAAGAAAAAAADBgAAAAAAAAYAAAAAAAIGAAAAAAABAgAAAADMMuhc --twice
+```
+
+The exact replay passed twice on each architecture. In two longer observations under Rosetta, the
+expected red and blue first appeared at frame index 19 and held for 218 and 217 frames. At 30 FPS
+that first paint can come after the original probe. These are emulation results, not a native Intel test.
+
+**Separate finding.** Repeating the eight actions with a fresh Vignette `--dir` on the external SSD
+left both halves black in all three ARM64 recordings and all three translated Intel recordings.
+On ARM64, moving the HTML files to internal temporary storage still left both halves black across
+231 frames. Moving only the runtime directory to internal temporary storage restored both colours
+by frame index 6, with the pages and recording still on the external volume. Long paths, spaces
+and a matching directory hierarchy under the system temporary directory also worked.
+
+**Conclusion.** Keep the regression and the original timing threshold. On this Mac, use local internal
+storage for the runtime directory. The agent puts it under `obs/native` in its data directory.
+The cause of the external-volume failure remains open. The test does not establish that every
+external drive, browser URL or show is affected.
