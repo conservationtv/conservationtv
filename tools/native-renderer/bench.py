@@ -68,17 +68,35 @@ def audio_peak(directory):
     return max(map(abs, array.array('h', samples)))
 
 
+def picture_samples(directory):
+    """Read seven RGB samples across the upper quarter four times a second after warmup."""
+    recording, = Path(directory).glob('*.mp4')
+    pixels = subprocess.check_output([
+        'ffmpeg', '-v', 'error', '-i', str(recording), '-ss', '6', '-map', '0:v:0',
+        '-vf', 'fps=4,crop=iw:8:0:ih/4,scale=140:1:flags=area', '-pix_fmt', 'rgb24',
+        '-f', 'rawvideo', '-',
+    ])
+    if not pixels or len(pixels) % 420:
+        raise RuntimeError('Incomplete video samples')
+    return [[list(pixels[start+i:start+i+3]) for i in range(30, 420, 60)]
+            for start in range(0, len(pixels), 420)]
+
+
 def drive(args, directory):
     canvas = dict(width=1280, height=720, frameRate=30)
     audio = dict(balance=0, filters=[], monitor='off', mono=False, muted=False,
                  syncOffsetMs=0, tracks=[1], volumeDb=0)
-    rect = dict(x=0, y=0, width=1280, height=720)
-    placement = dict(destination=rect, sourceCrop=dict(top=0, left=0, bottom=0, right=0),
-                     alignment=dict(horizontal='center', vertical='center'), fit='stretch')
-    item = dict(id='picture', sourceId='camera', frame=rect, placement=placement,
-                visible=True, opacity=1, rotation=0)
     video = args.mode != 'sound'
-    scene = dict(id='main', items=[item] if video else [], audio=['camera'])
+    cameras = ['camera', 'second', 'third', 'fourth'] if args.grid else ['camera']
+    items = []
+    width, height = (640, 360) if args.grid else (1280, 720)
+    for index, camera in enumerate(cameras):
+        rect = dict(x=index % 2 * width, y=index // 2 * height, width=width, height=height)
+        placement = dict(destination=rect, sourceCrop=dict(top=0, left=0, bottom=0, right=0),
+                         alignment=dict(horizontal='center', vertical='center'), fit='stretch')
+        items.append(dict(id='picture-' + camera, sourceId=camera, frame=rect, placement=placement,
+                          visible=True, opacity=1, rotation=0))
+    scene = dict(id='main', items=items if video else [], audio=['camera'])
     env = dict(os.environ, CTV_AGENT_NATIVE_INPUTS=args.template)
     command = [args.runtime, '-', '--control', '--dir', directory, '--source', str(args.plugin.resolve())]
     proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
@@ -97,11 +115,13 @@ def drive(args, directory):
 
     def update(revision):
         size = dict(width=1280 if revision % 2 else 640, height=720 if revision % 2 else 360)
+        stream = args.alternate if args.alternate and revision % 2 == 0 else args.stream
         props = dict(organisationId='00000000-0000-0000-0000-000000000000',
-                     streamId=args.stream, size=size, video=video)
-        source = dict(id='camera', kind='ctv-stream', size=size, props=props, audio=audio)
+                     streamId=stream, size=size, video=video)
+        sources = [dict(id=camera, kind='ctv-stream', size=size, props=props) for camera in cameras]
+        sources[0]['audio'] = audio
         snapshot = dict(id='bench', revision=revision, canvas=canvas, activeScene='main',
-                        sources=[source], scenes=[scene])
+                        sources=sources, scenes=[scene])
         send(type='stream', message=dict(kind='update', snapshot=snapshot))
 
     reader = threading.Thread(target=read, daemon=True)
@@ -115,10 +135,11 @@ def drive(args, directory):
         time.sleep(6)
         if not reports or not reports[-1]['encodedFps'] or not reports[-1]['audible']:
             raise RuntimeError('Missing encoded output or audio route during warmup')
-        if video and not any(v['fps'] > 0 for r in reports for v in r['sources'].values()):
-            raise RuntimeError('No camera frames during warmup')
+        if video and not any(len(r['sources']) == len(cameras) and
+                             all(v['fps'] > 0 for v in r['sources'].values()) for r in reports):
+            raise RuntimeError('Missing camera frames during warmup')
         reports.clear()
-        tick = (lambda i: update(i + 2)) if args.mode == 'resize' else None
+        tick = (lambda i: update(i + 2)) if args.mode == 'resize' or args.alternate else None
         result = measure(proc.pid, args.seconds, tick)
         measured = reports.copy()
         if len(measured) < args.seconds - 1:
@@ -144,6 +165,8 @@ def drive(args, directory):
     result['shutdownSeconds'] = round(time.monotonic() - stopping, 3)
     if args.check_audio:
         result['audioPeakS16'] = audio_peak(directory)
+    if args.check_picture:
+        result['rgb'] = picture_samples(directory)
     return result
 
 
@@ -157,6 +180,9 @@ if __name__ == '__main__':
     parser.add_argument('--stream')
     parser.add_argument('--mode', choices=['steady', 'resize', 'sound'], default='steady')
     parser.add_argument('--stall', action='store_true', help='stall a local TCP probe until the renderer stops')
+    parser.add_argument('--grid', action='store_true', help='render four independent players in a 2x2 grid')
+    parser.add_argument('--alternate', help='switch to this second stream and back every second')
+    parser.add_argument('--check-picture', action='store_true', help='sample RGB from the recording after timing')
     parser.add_argument('--check-audio', action='store_true', help='measure recorded peak with FFmpeg after sampling')
     parser.add_argument('--verbose', action='store_true')
     args = parser.parse_args()

@@ -25,7 +25,9 @@ plugin directly and check each live URL and default video flag before testing mo
 From this directory run `pnpm install --ignore-workspace --frozen-lockfile` then
 `pnpm --ignore-workspace run test:tear` with Bun on PATH. Build the agent first from the
 root with `nice -n 10 cargo build --locked -j 2 -p ctv-agent --bin ctv-agent`.
-Set AGENT to an absolute executable path to test another build. No network access is needed
+Set AGENT to an absolute executable path to test another build. The layer model additionally
+needs AGENT_VIGNETTE_NATIVE set to the native executable or the local build at
+`target/native-lab/vignette-native.app/Contents/MacOS/vignette-native`. No network access is needed
 by the plugin. It answers over pipes. The lab is isolated from the pending workspace migration.
 
 `tear test create.tear.ts --runs 20 --seed 42` passed 20/20 (200 steps) with two stream
@@ -187,7 +189,7 @@ zero late frames, dropped frames and audio drops. The full debug agent also pass
 
 The agent driver protocol is unchanged. Deploy the renderer fixes alongside the agent
 plugin change. The old executable can spin on a video-only camera used for sound.
-The tested Vignette branch is changebyjames/vignette-4-native-stack at fc0e8498,
+The initial paired Vignette branch was changebyjames/vignette-4-native-stack at fc0e8498,
 including 4b51585a and cb982004. From that checkout on this Mac, run
 
 ```sh
@@ -237,3 +239,94 @@ upload will reduce CPU without reducing source FPS or changing colours. First ba
 with a 1920×1080 30 Hz H.264 testsrc2 and AAC tone, 720p30 output, 12 s after 6 s warmup:
 42.95% renderer CPU, 243.5 MiB median RSS and 30.00 encoded FPS. Compare alternating
 builds with matching inputs. Check colour separately with known bars.
+
+Reproduce the synthetic inputs with FFmpeg before timing. These are local files
+opened by the same live player. They isolate decoding and upload from relay jitter.
+Run the following from the repository root, with AGENT_VIGNETTE_NATIVE pointing to
+one build at a time. The RGB and audio checks run after the measured process exits.
+
+```sh
+media="$PWD/target/native-lab/media"
+mkdir -p "$media"
+pattern=00000000-0000-0000-0000-000000000000
+bars=11111111-1111-4111-8111-111111111111
+red=22222222-2222-4222-8222-222222222222
+blue=33333333-3333-4333-8333-333333333333
+generate_native_input() {
+  ffmpeg -n -v error -f lavfi -i "${1}:rate=30" -f lavfi -i sine=frequency=440:sample_rate=48000 \
+    -t "$2" -c:v libx264 -threads 2 -preset ultrafast -g "$3" -colorspace "$4" -c:a aac "$media/$5.mp4"
+}
+generate_native_input testsrc2=size=1920x1080 32 30 bt709 "$pattern"
+generate_native_input smptebars=size=962x542 22 15 smpte170m "$bars"
+generate_native_input color=c=red:size=962x542 22 15 smpte170m "$red"
+generate_native_input color=c=blue:size=962x542 22 15 smpte170m "$blue"
+measure_native_input() {
+  python3 tools/native-renderer/bench.py --template "$media/{streamId}.mp4" --check-audio "$@"
+}
+measure_native_input --stream "$pattern" --seconds 12
+measure_native_input --stream "$bars" --check-picture --seconds 5
+measure_native_input --stream "$red" --alternate "$blue" --check-picture --seconds 8
+```
+
+A first candidate run missed the warmup gate and was discarded. The repeat with
+verbose statistics reached the gate. Repeat both measurements with --grid to run
+four independent decoders in a 2×2 layout. The same pattern plays in each tile,
+with one audio route. sourceFps is the sum across players (120 FPS target here).
+This is a controlled stress case. It does not measure browser painting or network
+delivery.
+
+The one-player comparison ran in baseline, candidate, candidate, baseline order. CPU
+samples were 41.55%, 41.02%, 40.75% and 40.37% of one core. Mean CPU was essentially
+unchanged (40.96% vs 40.89%). Mean of the two median RSS values fell from 242.0 to
+237.9 MiB. Each run encoded 29.97–30.00 FPS with zero late frames and zero drops.
+
+In the 962×542 BT.601 bars case, seven upper-row RGB locations sampled four times
+per second for five seconds matched the original build exactly. The alternating
+input test showed the expected blue/red order through all eight changes, with no
+old colour in the sampled frames after a switch. Half the samples were black
+while reopening the player. Check this against the original before attributing it
+to the new path.
+
+The original build produced the identical 32 samples (two black then two expected
+colour samples each second). Reject a new stale-frame regression for these cases.
+The synthetic hard cut has no Pending hold and does not establish the live show's
+switch time.
+
+| Four players | Baseline 1 | Candidate 1 | Candidate 2 | Baseline 2 |
+| --- | ---: | ---: | ---: | ---: |
+| CPU, % of one core | 60.89 | 59.66 | 63.74 | 63.29 |
+| Median RSS, MiB | 408.3 | 410.6 | 405.6 | 414.8 |
+| Total source FPS | 120.08 | 120.02 | 119.90 | 120.03 |
+| Encoded FPS | 29.96 | 29.93 | 29.97 | 29.98 |
+
+All four runs reported zero late frames, dropped frames and audio drops. Mean CPU
+changed from 62.09% to 61.70%, within run-to-run variation. Mean median RSS went
+from 411.55 to 408.10 MiB. The first live programme replay with the candidate
+reported 470.2 MiB, above the earlier measurement. Repeat against both builds to
+check whether the difference follows the change.
+
+The baseline live runs used 252.7 and 253.6 MiB. A repeat candidate used 258.4 MiB.
+The high sample did not repeat, but the live measurements do not support claiming
+a memory saving. To test whether copy costs emerge at higher resolution, repeat at
+3840×2160 with a simple moving H.264 source and the same output. Keep the frame
+rework only if there is a practical benefit.
+
+```sh
+uhd=44444444-4444-4444-8444-444444444444
+generate_native_input testsrc2=size=3840x2160 25 30 bt709 "$uhd"
+measure_native_input --stream "$uhd" --seconds 8
+```
+
+Keep the ownership change for high-resolution sources. With one 4K input, renderer
+CPU was 50.52%, 46.69%, 46.67%, 49.47% (same baseline/candidate/candidate/baseline
+order). That is a 6.6% relative reduction, from 50.00% to 46.68% of a core.
+Median RSS averaged 394.1 vs 383.9 MiB. Source FPS stayed between 29.91 and 29.98,
+with no late frames, dropped frames or audio drops. This was 4K input scaled to a
+720p output. The change eliminates two application copies for planar 4:2:0.
+wgpu still copies into staging. The fallback for other pixel formats remains.
+
+The local lab bundle now contains Vignette e6f30567, including the reporter change
+8a69c668. Its previous version is under target/native-lab/pre-reporter. Incremental
+release builds took 7.35 and 6.13 seconds respectively for the reporter and frame
+changes. Native Cargo tests passed (27), Clippy passed, and the final paired build
+passed 100/100 runs of each of the four Tear models, 4,000 steps in total.
