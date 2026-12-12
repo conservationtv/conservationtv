@@ -179,27 +179,12 @@ catalogs:
     '@moq/auth':
       specifier: 0.22.0
       version: 0.22.0
-    '@moq/clock':
-      specifier: 0.22.0
-      version: 0.22.0
-    '@moq/hang':
-      specifier: 0.22.0
-      version: 0.22.0
-    '@moq/json':
-      specifier: 0.22.0
-      version: 0.22.0
-    '@moq/net':
-      specifier: 0.22.0
-      version: 0.22.0
     '@moq/publish':
       specifier: 0.22.0
       version: 0.22.0
     '@moq/watch':
       specifier: 0.22.0
       version: 0.22.0
-    '@moq/web-transport':
-      specifier: 0.1.6
-      version: 0.1.6
     '@number0/iroh':
       specifier: npm:@strangecyan/iroh@1.1.0-relayed.1
       version: 1.1.0-relayed.1
@@ -313,118 +298,6 @@ importers:
         specifier: 'catalog:'
         version: 7.0.2
 
-  apps/agent/core:
-    dependencies:
-      '@conservationtv/cameras':
-        specifier: workspace:*
-        version: link:../../../packages/cameras
-      '@conservationtv/chat':
-        specifier: workspace:*
-        version: link:../../../packages/chat
-      '@conservationtv/converge':
-        specifier: workspace:*
-        version: link:../../../packages/converge
-      '@conservationtv/duties':
-        specifier: workspace:*
-        version: link:../../../packages/duties
-      '@conservationtv/mediamtx':
-        specifier: workspace:*
-        version: link:../../../packages/mediamtx
-      '@conservationtv/moq-generation':
-        specifier: workspace:*
-        version: link:../../../packages/moq-generation
-      '@conservationtv/protocols':
-        specifier: workspace:*
-        version: link:../../../packages/protocols
-      '@conservationtv/reports':
-        specifier: workspace:*
-        version: link:../../../packages/reports
-      '@conservationtv/shows':
-        specifier: workspace:*
-        version: link:../../../packages/shows
-      '@conservationtv/store':
-        specifier: workspace:*
-        version: link:../../../packages/store
-      '@conservationtv/studio-sdk':
-        specifier: workspace:*
-        version: link:../../studio/sdk
-      '@conservationtv/versioned-api':
-        specifier: workspace:*
-        version: link:../../../packages/versioned-api
-      '@hono/node-server':
-        specifier: 2.1.4
-        version: 2.1.4(hono@4.13.8)
-      '@hono/standard-validator':
-        specifier: 0.4.0
-        version: 0.4.0(@standard-schema/spec@1.1.0)(hono@4.13.8)
-      '@logtape/logtape':
-        specifier: 2.4.2
-        version: 2.4.2
-      '@moq/clock':
-        specifier: 'catalog:'
-        version: 0.22.0
-      '@moq/hang':
-        specifier: 'catalog:'
-        version: 0.22.0
-      '@moq/json':
-        specifier: 'catalog:'
-        version: 0.22.0
-      '@moq/net':
-        specifier: 'catalog:'
-        version: 0.22.0
-      '@moq/web-transport':
-        specifier: 'catalog:'
-        version: 0.1.6
-      '@number0/iroh':
-        specifier: 'catalog:'
-        version: '@strangecyan/iroh@1.1.0-relayed.1'
-      '@strangecyan/iroh-http-node':
-        specifier: 'catalog:'
-        version: 0.4.0
-      '@strangecyan/vignette':
-        specifier: 3.3.0
-        version: 3.3.0(@tanstack/react-query@5.104.2(react@19.3.0))(playwright@1.65.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@10.2.2)(vite@8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
-      '@xstate/store':
-        specifier: 'catalog:'
-        version: 4.3.0(xstate@5.33.3)
-      hono:
-        specifier: 4.13.8
-        version: 4.13.8
-      hono-openapi:
-        specifier: 1.3.3
-        version: 1.3.3(hono@4.13.8)(valibot@1.5.0)(zod-to-json-schema@3.25.2(zod@4.6.2))(zod@4.6.2)
-      jose:
-        specifier: 6.2.12
-        version: 6.2.12
-      obs-websocket-js:
-        specifier: 5.0.8
-        version: 5.0.8(supports-color@10.2.2)
-      react:
-        specifier: ^19.3.0
-        version: 19.3.0
-      rxjs:
-        specifier: 7.8.2
-        version: 7.8.2
-      zod:
-        specifier: 'catalog:'
-        version: 4.6.2
-    devDependencies:
-      '@types/node':
-        specifier: 24.10.1
-        version: 24.10.1
-      '@types/react':
-        specifier: ^19
-        version: 19.3.0
-      tsx:
-        specifier: 4.23.15
-        version: 4.23.15
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vitest:
-        specifier: 5.0.3
-        version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@24.10.1)(vite@8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
-
   apps/agent/desktop:
     dependencies:
       '@number0/iroh':
@@ -489,36 +362,7 @@ importers:
         specifier: 'catalog:'
         version: 4.6.2
 
-  apps/agent/runner:
-    dependencies:
-      '@arkenv/standard':
-        specifier: 'catalog:'
-        version: 1.0.0-rc.4(zod@4.6.2)
-      '@conservationtv/agent-api':
-        specifier: workspace:*
-        version: link:../core
-      '@logtape/logtape':
-        specifier: 2.4.2
-        version: 2.4.2
-      close-with-grace:
-        specifier: 2.5.0
-        version: 2.5.0
-      zod:
-        specifier: 'catalog:'
-        version: 4.6.2
-    devDependencies:
-      '@types/node':
-        specifier: 24.10.1
-        version: 24.10.1
-      esbuild:
-        specifier: 0.28.2
-        version: 0.28.2
-      tsx:
-        specifier: 4.23.15
-        version: 4.23.15
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
+  apps/agent/runner: {}
 
   apps/agent/sdk:
     dependencies:
@@ -2947,36 +2791,6 @@ packages:
 
   '@moq/watch@0.22.0':
     resolution: {integrity: sha512-0dsJIvTWhTklYSnsZNlQSx84EsAAD43pXMynISYjj9KDRO3J8GR7BLG242QfD1DgeMwglxrCGTT1KlWum1nlvw==}
-
-  '@moq/web-transport-darwin-arm64@0.1.6':
-    resolution: {integrity: sha512-OQ+mYCvlXYoTN5qPqd91B+L6AHZ0P6MZNGrA5Y47bk/seoPZ2zyUYkJd/6vyNX6XXmLmNTZfvnjLedRxl6zefA==}
-    cpu: [arm64]
-    os: [darwin]
-
-  '@moq/web-transport-darwin-x64@0.1.6':
-    resolution: {integrity: sha512-W1yu5D/21jivvWtwdxIeZVyta4uaMByBNVRYCACZKCUMudyy8J7wmAgJPdloeHyjSIl6om6hsQHxKYIpANKnmA==}
-    cpu: [x64]
-    os: [darwin]
-
-  '@moq/web-transport-linux-arm64-gnu@0.1.6':
-    resolution: {integrity: sha512-tCUVQudEaU7en7ltQLbDTEsGt73v9SIt0cACHZS4Ba8EFahTLifBCms7D+rvI7PsYBIEuK+oEisH5hJ1j2yd7A==}
-    cpu: [arm64]
-    os: [linux]
-    libc: [glibc]
-
-  '@moq/web-transport-linux-x64-gnu@0.1.6':
-    resolution: {integrity: sha512-WfcaCW4WgymUPZ8MckKD2MLOI6Xdyswki4U8wnGTj8jvmM413ppb/Y2lkfolMoehfYr+F+sZELfdy/nBzZAmaQ==}
-    cpu: [x64]
-    os: [linux]
-    libc: [glibc]
-
-  '@moq/web-transport-win32-x64-msvc@0.1.6':
-    resolution: {integrity: sha512-V/4Euf+J+qcbedX5OfJlYzshvD+WedZVfLsQ3Hu3sXhLXDvbKjipC+MJAGWayKvK+n57fugVEr9SIJZj6BpAxQ==}
-    cpu: [x64]
-    os: [win32]
-
-  '@moq/web-transport@0.1.6':
-    resolution: {integrity: sha512-ojNDQEO9EnTyaPgiqng9cll/JNh6eDAe6LS6zeEEx9ZVwKRikeb2wSFJA/hErrMmCmuE2YYmcXHPf0BIqcOASg==}
 
   '@mrleebo/prisma-ast@0.16.0':
     resolution: {integrity: sha512-a9ELYNIflEQP38tSu6gnUgSAWgXjuhMvC52868K5sWgyRmYsjiJMWTUmm8iy7hZT5EN2ZKVydMTFP2q3/+6ccg==}
@@ -5624,9 +5438,6 @@ packages:
 
   clone-response@1.0.3:
     resolution: {integrity: sha512-ROoL94jJH2dUVML2Y/5PEDNaSHgeOdSDicUyS7izcF63G6sTc/FTjLub4b8Il9S8S0beOfYt0TaA5qvFK+w0wA==}
-
-  close-with-grace@2.5.0:
-    resolution: {integrity: sha512-MewUtZQU6N4YVHIne63zGtjIQzTINgr6lQp2Y0CutaCw2FsdYahW57dH1Wdz+aV5ipbBzEBZD5znwX2NooS+IA==}
 
   clsx@2.1.1:
     resolution: {integrity: sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA==}
@@ -10669,29 +10480,6 @@ snapshots:
       '@moq/signals': 0.22.0
       media-captions: 0.0.18
 
-  '@moq/web-transport-darwin-arm64@0.1.6':
-    optional: true
-
-  '@moq/web-transport-darwin-x64@0.1.6':
-    optional: true
-
-  '@moq/web-transport-linux-arm64-gnu@0.1.6':
-    optional: true
-
-  '@moq/web-transport-linux-x64-gnu@0.1.6':
-    optional: true
-
-  '@moq/web-transport-win32-x64-msvc@0.1.6':
-    optional: true
-
-  '@moq/web-transport@0.1.6':
-    optionalDependencies:
-      '@moq/web-transport-darwin-arm64': 0.1.6
-      '@moq/web-transport-darwin-x64': 0.1.6
-      '@moq/web-transport-linux-arm64-gnu': 0.1.6
-      '@moq/web-transport-linux-x64-gnu': 0.1.6
-      '@moq/web-transport-win32-x64-msvc': 0.1.6
-
   '@mrleebo/prisma-ast@0.16.0':
     dependencies:
       chevrotain: 12.0.0
@@ -13145,8 +12933,6 @@ snapshots:
   clone-response@1.0.3:
     dependencies:
       mimic-response: 1.0.1
-
-  close-with-grace@2.5.0: {}
 
   clsx@2.1.1: {}
 
