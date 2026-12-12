@@ -8,7 +8,7 @@ import { Spinner } from '@conservationtv/ui/components/spinner';
 import { TooltipProvider } from '@conservationtv/ui/components/tooltip';
 
 import '@conservationtv/ui/globals.css';
-import './theme.css';
+import '@conservationtv/ui/canvas.css';
 import type { Route } from './+types/root';
 import { Panel } from '@/components/common/panel';
 import { ThemeProvider } from '@/components/app/theme-provider';

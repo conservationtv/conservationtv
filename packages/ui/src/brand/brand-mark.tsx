@@ -1,8 +1,8 @@
 import type { CSSProperties, FC } from 'react';
 import { cn } from '@conservationtv/ui/lib/utils';
 
-import logoUrl from '@/assets/logo.svg';
-import './brand-mark.css';
+import logoUrl from '../assets/logo.svg';
+import '../styles/brand-mark.css';
 
 /** The logo as a stencil: whatever is painted under it shows through in the shape of the waves. */
 const stencil: CSSProperties = {

@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@conservationtv/ui/globals.css';
+import '@conservationtv/ui/canvas.css';
 import { App } from './app.tsx';
 
 // The UI kit's dark theme is the `dark` class on the root: follow the system's appearance.

@@ -19,6 +19,7 @@
     "date-fns": "^4.4.0",
     "embla-carousel-react": "^8.6.0",
     "input-otp": "catalog:",
+    "motion": "^14.1.0",
     "react": "^19.3.0",
     "react-day-picker": "^10.0.2",
     "react-dom": "^19.3.0",
@@ -39,8 +40,11 @@
   },
   "exports": {
     "./globals.css": "./src/styles/globals.css",
+    "./canvas.css": "./src/styles/canvas.css",
     "./lib/*": "./src/lib/*.ts",
     "./components/*": "./src/components/*.tsx",
+    "./brand/*": "./src/brand/*.tsx",
+    "./common/*": "./src/common/*.tsx",
     "./hooks/*": "./src/hooks/*.ts"
   }
 }

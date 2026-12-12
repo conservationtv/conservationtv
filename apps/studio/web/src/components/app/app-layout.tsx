@@ -13,8 +13,6 @@ import type { Pin } from '@/lib/pins';
 import { organisationListQueryOptions } from '@/queries/organisations';
 import { pinListQueryOptions, useRemovePin, useReorderPins } from '@/queries/this-device';
 
-import './shell.css';
-
 /** How the rail opens out and the pane moves over with it: quick to start, settling gently. */
 const slide = 'duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]';
 
@@ -38,7 +36,7 @@ const railLabelClassName = cn(
  * every page under it renders in, framed on the canvas. The rail's pin opens it out to manage the pins (put them in
  * order, unpin them), sliding the pane over and dimming it until they're done. On a phone there's no room for the rail:
  * the pane fills the screen, and the layout inside it puts an AppBar over its page with what the rail holds. The canvas
- * is lit from behind the pane's top-left corner, through a fine grain (shell.css).
+ * is lit from behind the pane's top-left corner, through a fine grain (@conservationtv/ui/canvas.css).
  */
 export const AppLayout: FC = () => {
   const [editingPins, setEditingPins] = useState(false);
@@ -118,9 +116,9 @@ interface CanvasLightProps {
 }
 
 /**
- * The canvas's light and the grain it falls on, behind the rail and the pane (shell.css). At the top, the light's heart
- * at the pane's corner, fading to a softer, wider glow over the rail while it is open, and back as it closes. Not on a
- * phone, where the pane covers the canvas.
+ * The canvas's light and the grain it falls on, behind the rail and the pane (@conservationtv/ui/canvas.css). At the
+ * top, the light's heart at the pane's corner, fading to a softer, wider glow over the rail while it is open, and back
+ * as it closes. Not on a phone, where the pane covers the canvas.
  */
 const CanvasLight: FC<CanvasLightProps> = ({ open }) => {
   return (

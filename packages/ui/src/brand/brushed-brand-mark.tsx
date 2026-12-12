@@ -19,7 +19,7 @@ export interface BrushedBrandMarkProps {
  * draws itself on, so the shape appears behind a ragged leading edge, like paint off a brush. Already painted, and
  * still, for anyone who prefers reduced motion. Decorative: the wordmark beside it names the brand.
  *
- * The centrelines and widths were sampled from src/assets/logo.svg's outlines (the midpoint and half-thickness across
+ * The centrelines and widths were sampled from assets/logo.svg's outlines (the midpoint and half-thickness across
  * each wave), with a short lead-in and lift-off beyond the tips so the brush lands and leaves off the shape.
  */
 export const BrushedBrandMark: FC<BrushedBrandMarkProps> = ({ stagger = DEFAULT_STAGGER }) => {

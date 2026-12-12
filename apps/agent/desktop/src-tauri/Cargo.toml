@@ -1,0 +1,39 @@
+[package]
+name = "ctv-agent-desktop"
+# The agent's version (apps/agent/rust/agent/Cargo.toml), which Tauri gives the app: tools/release/release.ts sets both.
+version = "1.0.1"
+description = "The conservation.tv agent as a desktop app: the Rust agent in process, set up by signing in to the studio."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "ctv-agent-desktop"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+ctv-agent.workspace = true
+ctv-agent-core.workspace = true
+conservationtv-studio-sdk.workspace = true
+anyhow.workspace = true
+base64.workspace = true
+parking_lot.workspace = true
+rand.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sysinfo.workspace = true
+tokio = { workspace = true, features = ["full"] }
+tokio-util.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+url.workspace = true
+uuid.workspace = true
+tauri = { version = "2.13", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2.7"
+tauri-plugin-single-instance = "2.5"

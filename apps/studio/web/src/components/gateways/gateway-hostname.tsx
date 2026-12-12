@@ -1,6 +1,6 @@
 import { useState, type FC } from 'react';
 
-import { CopyButton } from '@/components/common/copy-button';
+import { CopyButton } from '@conservationtv/ui/common/copy-button';
 import { StatusLabel, type Status } from '@/components/common/status';
 import { formatDate, formatDateTime, formatRelative } from '@/lib/format';
 

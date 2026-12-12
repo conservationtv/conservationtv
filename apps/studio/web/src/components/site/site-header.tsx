@@ -13,8 +13,8 @@ import { Separator } from '@conservationtv/ui/components/separator';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@conservationtv/ui/components/tooltip';
 import { cn } from '@conservationtv/ui/lib/utils';
 
-import { BrandLockup, BrandName } from '@/components/brand/brand-lockup';
-import { BrandMark } from '@/components/brand/brand-mark';
+import { BrandLockup, BrandName } from '@conservationtv/ui/brand/brand-lockup';
+import { BrandMark } from '@conservationtv/ui/brand/brand-mark';
 import { PinIcon } from '@/components/app/pins';
 import { useAccountMenu } from '@/hooks/use-account-menu';
 import { appHomePath } from '@/lib/route-guards';
