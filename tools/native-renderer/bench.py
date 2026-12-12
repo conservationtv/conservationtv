@@ -1,13 +1,14 @@
 """Measure a running agent tree or drive an isolated native renderer."""
 import argparse
+import array
 import collections
 import json
 import os
 import statistics
 import subprocess
-import time
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 
@@ -56,6 +57,16 @@ def measure(root, seconds, tick=None):
                        peakMiB=round(max(values), 1)) for name, values in memory.items()}
 
 
+def audio_peak(directory):
+    """Check the actual recording after shutdown, excluding warmup."""
+    recording, = Path(directory).glob('*.mp4')
+    samples = subprocess.check_output([
+        'ffmpeg', '-v', 'error', '-i', str(recording), '-ss', '6', '-map', '0:a:0',
+        '-ac', '1', '-ar', '8000', '-f', 's16le', '-',
+    ])
+    return max(map(abs, array.array('h', samples)))
+
+
 def drive(args, directory):
     canvas = dict(width=1280, height=720, frameRate=30)
     audio = dict(balance=0, filters=[], monitor='off', mono=False, muted=False,
@@ -102,7 +113,7 @@ def drive(args, directory):
         update(1)
         time.sleep(6)
         if not reports or not reports[-1]['encodedFps'] or not reports[-1]['audible']:
-            raise RuntimeError('No encoded output during warmup')
+            raise RuntimeError('Missing encoded output or audio route during warmup')
         if video and not any(v['fps'] > 0 for r in reports for v in r['sources'].values()):
             raise RuntimeError('No camera frames during warmup')
         reports.clear()
@@ -117,7 +128,6 @@ def drive(args, directory):
             result[key] = sum(r[key] for r in measured)
         result['sourceFps'] = [round(sum(v['fps'] for v in r.get('sources', {}).values()), 1)
                                for r in measured]
-        return result
     finally:
         proc.stdin.close()
         try:
@@ -129,6 +139,9 @@ def drive(args, directory):
         reader.join()
         if proc.returncode:
             raise RuntimeError(f'renderer exited {proc.returncode}')
+    if args.check_audio:
+        result['audioPeakS16'] = audio_peak(directory)
+    return result
 
 
 if __name__ == '__main__':
@@ -140,6 +153,7 @@ if __name__ == '__main__':
     parser.add_argument('--template', default='rtmp://127.0.0.1:19350/inputs/{streamId}')
     parser.add_argument('--stream')
     parser.add_argument('--mode', choices=['steady', 'resize', 'sound'], default='steady')
+    parser.add_argument('--check-audio', action='store_true', help='measure recorded peak with FFmpeg after sampling')
     parser.add_argument('--verbose', action='store_true')
     args = parser.parse_args()
     if args.seconds < 3:

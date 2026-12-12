@@ -119,3 +119,18 @@ of whole-show savings.
 Hypothesis: rejecting a bad update or a switch might leave an old handle corrupted. Probe
 the same handle after each operation. After disposal no update should succeed. The plugin
 serialises operations on a handle. Overlap requests across independent handles.
+
+The recovery model sends concurrent requests to the same handle and uses an idempotent
+update as a probe. The update model checks disposal on independent handles. Reject the
+corruption hypothesis for these sequences. The three models passed 100/100 each (3,000
+steps total) with the full debug agent. Both real failure tokens now pass. The deliberately
+bad template still fails. The new checks are reject-invalid, request-replacement,
+original-still-readable and disposed-handle-rejected.
+
+## 8. Rebuilt runtime
+
+Hypothesis: returning StreamNotFound when neither decoder exists lets the live player's
+existing reconnect delay prevent a busy loop while retaining sound when AAC is available.
+Repeat the silent camera case and compare programme playback with the same plugin. Use
+--check-audio to decode the temporary recording with FFmpeg after measurement, excluding
+warmup. A positive signed 16-bit peak distinguishes sound from a merely routed channel.
