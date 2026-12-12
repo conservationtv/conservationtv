@@ -6,7 +6,7 @@ import { generateBundle } from './openapi.js';
 
 const usage = `Usage: api-contracts <command> [options]
 
-  generate                       Write openapi.json from the routes and their handler types.
+  generate                       Write openapi.json: from the routes and their handler types, or by the API's generator.
   snapshot <tag>                 Regenerate, then freeze the bundle as snapshots/<tag>.json, unless it is unchanged.
   check-release [--base <ref>] [--tag <tag>]
                                  Frozen snapshots are unchanged and no released contract differs.

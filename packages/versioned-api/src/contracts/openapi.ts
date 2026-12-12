@@ -1,13 +1,15 @@
 // Each served version gets a complete standalone OpenAPI document inside the release bundle. The top-level paths
 // describe the defaults for plain clients; x-operation-contracts is the complete catalog for version-aware tools.
 // Beside the bundle, the operation manifest lists only the versions each operation serves, which is all a handshake needs.
-import { writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { generateSpecs } from 'hono-openapi';
 import type { OperationManifest } from '../server/published-document.js';
 import type { OperationRoute, OperationRouter } from '../server/operation-router.js';
-import type { ContractsProject } from './config.js';
+import type { ContractsProject, GeneratedOrigin, HonoOrigin } from './config.js';
+import { contractsOf, ReleaseDocumentSchema } from './compare.js';
 import { createResponseInferrer, type GeneratedDocument } from './infer-responses.js';
 
 const MethodSchema = z.enum(['get', 'put', 'post', 'delete', 'patch', 'options', 'head', 'trace']);
@@ -74,8 +76,32 @@ function advertiseVersions(
 
 /** Generate the release bundle and the operation manifest, and write them to the project's paths. */
 export async function generateBundle(project: ContractsProject): Promise<void> {
-  const { app, router, spec } = project;
-  const inferResponses = createResponseInferrer(project);
+  if (project.origin.kind === 'generated') return runGenerator(project, project.origin);
+  return describeHono(project, project.origin);
+}
+
+/** Run the API's own generator, then check that what it wrote is a bundle, with a manifest of its versions. */
+function runGenerator(project: ContractsProject, origin: GeneratedOrigin): void {
+  execFileSync(origin.command, [...origin.args], { cwd: project.dir, stdio: 'inherit' });
+  const bundle = ReleaseDocumentSchema.parse(JSON.parse(readFileSync(project.document, 'utf8')));
+  // Throws on a contract listed twice.
+  const contracts = contractsOf(bundle);
+  const manifest = z
+    .object({ operations: z.record(z.string(), z.array(z.int().positive())) })
+    .parse(JSON.parse(readFileSync(project.manifest, 'utf8')));
+  for (const [operation, versions] of Object.entries(manifest.operations)) {
+    for (const version of versions) {
+      if (!contracts.has(`${operation}@${version}`)) {
+        throw new Error(`${operation}@${version} is in the manifest but has no contract in the bundle`);
+      }
+    }
+  }
+}
+
+/** Describe a Hono API from its routes and its handlers' inferred types. */
+async function describeHono(project: ContractsProject, origin: HonoOrigin): Promise<void> {
+  const { app, router, spec } = origin;
+  const inferResponses = createResponseInferrer(origin);
   const owned = new Set(router.operations.flatMap(operation => operation.routes));
   const common = app.routes.filter(route => !owned.has(route));
   const latest = latestOperations(router);

@@ -1,0 +1,103 @@
+{
+  "protocols": {
+    "moq": {
+      "label": "MoQ",
+      "transport": "moq"
+    },
+    "webrtc": {
+      "label": "WebRTC",
+      "transport": "url",
+      "schemes": {
+        "secure": "https",
+        "plain": "http"
+      },
+      "mediamtx": {
+        "source": "whep",
+        "destination": "whip"
+      }
+    },
+    "rtsp": {
+      "label": "RTSP",
+      "transport": "url",
+      "schemes": {
+        "plain": "rtsp"
+      },
+      "secured": "rtsps"
+    },
+    "rtsps": {
+      "label": "RTSPS",
+      "transport": "url",
+      "schemes": {
+        "secure": "rtsps"
+      }
+    },
+    "rtmp": {
+      "label": "RTMP",
+      "transport": "url",
+      "schemes": {
+        "plain": "rtmp"
+      },
+      "secured": "rtmps"
+    },
+    "rtmps": {
+      "label": "RTMPS",
+      "transport": "url",
+      "schemes": {
+        "secure": "rtmps"
+      }
+    },
+    "srt": {
+      "label": "SRT",
+      "transport": "url",
+      "schemes": {
+        "secure": "srt"
+      }
+    },
+    "srtla": {
+      "label": "SRTLA",
+      "transport": "url",
+      "schemes": {
+        "secure": "srtla"
+      }
+    },
+    "rist": {
+      "label": "RIST",
+      "transport": "url",
+      "schemes": {
+        "plain": "rist"
+      }
+    },
+    "hls": {
+      "label": "HLS",
+      "transport": "url",
+      "schemes": {
+        "secure": "https",
+        "plain": "http"
+      }
+    }
+  },
+  "agentPulls": [
+    "rtsps",
+    "rtmps",
+    "rtsp",
+    "rtmp",
+    "srt"
+  ],
+  "agentPlays": [
+    "moq",
+    "rtsps",
+    "rtmps",
+    "rtsp",
+    "rtmp",
+    "srt"
+  ],
+  "agentSends": [
+    "moq",
+    "srt",
+    "rtmps",
+    "rtmp"
+  ],
+  "browserPlays": [
+    "moq"
+  ]
+}

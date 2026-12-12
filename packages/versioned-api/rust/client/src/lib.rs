@@ -4,6 +4,7 @@
 
 mod core;
 mod error;
+pub mod literal;
 mod request;
 mod transport;
 

@@ -14,6 +14,7 @@ proc-macro2.workspace = true
 quote.workspace = true
 schemars.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+# The manifests' property order is the order generated structs declare their fields in (order.rs).
+serde_json = { workspace = true, features = ["preserve_order"] }
 syn.workspace = true
 typify.workspace = true

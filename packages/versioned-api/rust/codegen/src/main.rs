@@ -9,6 +9,7 @@ mod client;
 mod contract;
 mod manifest;
 mod names;
+mod order;
 
 use contract::Result;
 use manifest::{CURRENT, Manifest, Operations};

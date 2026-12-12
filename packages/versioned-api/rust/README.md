@@ -15,11 +15,23 @@ The Rust counterparts of `@conservationtv/versioned-api`'s client runtime and SD
 
 ## typify and these contracts
 
-typify 0.8 takes OpenAPI 3.1 component schemas as they are (it resolves `#/components/schemas/<name>` by name).
-One rewrite is applied first: Zod renders unions as `anyOf`, which typify turns into a struct of optional flattened
-branches, unusable as a path parameter and blind to which branch a value is. A non-nullable `anyOf` is rendered as
-`oneOf` instead, which typify makes an untagged enum taking the first branch that matches: `anyOf`'s meaning for a
-union. A nullable `anyOf` (`X | null`) is left alone and becomes an `Option`.
+typify 0.8 takes OpenAPI 3.1 component schemas as they are (it resolves `#/components/schemas/<name>` by name), after
+a few rewrites (`Normalizer` in `codegen/src/contract.rs`) for what it would otherwise render unfaithfully:
 
-What typify drops: `const` on a property inside an object branch (the branch's other differences still tell them apart)
-and string formats it has no type for (`uri`, `email`). Lengths and patterns become validating newtypes.
+- **Unions.** Zod renders unions as `anyOf`, which typify turns into a struct of optional flattened branches, unusable
+  as a path parameter and blind to which branch a value is. A non-nullable `anyOf` is rendered as `oneOf` instead,
+  which typify makes an untagged enum taking the first branch that matches: `anyOf`'s meaning for a union. A nullable
+  `anyOf` (`X | null`) is left alone and becomes an `Option`. Where every branch has a different string literal in one
+  required property (a discriminated union), typify makes an internally tagged enum.
+- **Literals.** typify ignores `const`, so an untagged union whose branches differ only by a literal took the first
+  branch for every value. String and number literals become one-value enums, which typify enforces; boolean literals
+  become `versioned_api_client::literal::{True, False}`; a union of literals of one type is one enum of them.
+- **Variant members.** typify names an internally tagged variant's members after the enum alone and takes a second
+  type of the same name for the first, so variants with different inline members of one name shared the first's type.
+  A member that differs between variants is titled after its variant (`ReportSubmitV1ReportsItemMetricPayload`).
+- **JSON values.** Zod's `z.json()` (a recursive union of every JSON type) is `serde_json::Value`.
+- **Maps** are `BTreeMap`s, so they serialize the same way every time.
+
+Frozen contracts keep `additionalProperties: false` (`deny_unknown_fields`); versionless operations drop it, so they
+keep accepting fields the server adds. What typify still drops: string formats it has no type for (`uri`, `email`).
+Lengths and patterns become validating newtypes.

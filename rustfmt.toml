@@ -1,0 +1,2 @@
+# The width rustfmt defaults to, set here so every crate (and editor) agrees on it.
+max_width = 100

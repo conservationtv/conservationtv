@@ -1,0 +1,271 @@
+{
+  "subjectKinds": [
+    "network",
+    "device",
+    "agent",
+    "stream",
+    "exposure",
+    "program",
+    "forward",
+    "preview",
+    "recorder",
+    "channel"
+  ],
+  "metrics": {
+    "path": {
+      "ready": {
+        "name": "path.ready",
+        "unit": "boolean",
+        "label": "Ready"
+      },
+      "readers": {
+        "name": "path.readers",
+        "unit": "readers",
+        "label": "Readers"
+      },
+      "read": {
+        "name": "path.read",
+        "unit": "boolean",
+        "label": "Read"
+      },
+      "ingestBitrate": {
+        "name": "path.ingest.bitrate",
+        "unit": "bits/s",
+        "label": "Ingest bitrate"
+      },
+      "lanEgressBitrate": {
+        "name": "path.egress.lan.bitrate",
+        "unit": "bits/s",
+        "label": "LAN egress bitrate"
+      },
+      "publisherEgressBitrate": {
+        "name": "path.egress.publisher.bitrate",
+        "unit": "bits/s",
+        "label": "Publisher egress bitrate"
+      },
+      "ingestFrameErrors": {
+        "name": "path.ingest.frame_errors",
+        "unit": "frames/s",
+        "label": "Ingest frame errors"
+      }
+    },
+    "relay": {
+      "ingestBitrate": {
+        "name": "relay.ingest.bitrate",
+        "unit": "bits/s",
+        "label": "Relay ingest bitrate"
+      },
+      "egressBitrate": {
+        "name": "relay.egress.bitrate",
+        "unit": "bits/s",
+        "label": "Relay egress bitrate"
+      },
+      "viewers": {
+        "name": "relay.viewers",
+        "unit": "sessions",
+        "label": "Relay viewers"
+      },
+      "announced": {
+        "name": "relay.announced",
+        "unit": "boolean",
+        "label": "On the relay"
+      },
+      "staleShare": {
+        "name": "relay.stale.share",
+        "unit": "share",
+        "label": "Skipped for slow viewers"
+      }
+    },
+    "uplink": {
+      "rtt": {
+        "name": "uplink.rtt",
+        "unit": "ms",
+        "label": "Uplink round trip"
+      },
+      "loss": {
+        "name": "uplink.loss",
+        "unit": "share",
+        "label": "Uplink loss"
+      },
+      "headroom": {
+        "name": "uplink.headroom",
+        "unit": "ratio",
+        "label": "Uplink headroom"
+      },
+      "skipped": {
+        "name": "uplink.skipped",
+        "unit": "share",
+        "label": "Frames skipped"
+      },
+      "reported": {
+        "name": "uplink.reported",
+        "unit": "boolean",
+        "label": "Publisher reporting"
+      }
+    },
+    "machine": {
+      "cpuCount": {
+        "name": "machine.cpu.count",
+        "unit": "cores",
+        "label": "CPU cores"
+      },
+      "cpuUtilisation": {
+        "name": "machine.cpu.utilisation",
+        "unit": "percent",
+        "label": "CPU utilisation"
+      },
+      "load": {
+        "name": "machine.load",
+        "unit": "processes",
+        "label": "Load average"
+      },
+      "memoryTotal": {
+        "name": "machine.memory.total",
+        "unit": "bytes",
+        "label": "Memory"
+      },
+      "memoryAvailable": {
+        "name": "machine.memory.available",
+        "unit": "bytes",
+        "label": "Available memory"
+      },
+      "uptime": {
+        "name": "machine.uptime",
+        "unit": "seconds",
+        "label": "Uptime"
+      },
+      "diskTotal": {
+        "name": "machine.disk.total",
+        "unit": "bytes",
+        "label": "Disk"
+      },
+      "diskFree": {
+        "name": "machine.disk.free",
+        "unit": "bytes",
+        "label": "Free disk"
+      },
+      "agentMemory": {
+        "name": "agent.memory.rss",
+        "unit": "bytes",
+        "label": "Agent memory"
+      },
+      "clockOffset": {
+        "name": "machine.clock.offset",
+        "unit": "ms",
+        "label": "Machine clock offset"
+      }
+    },
+    "camera": {
+      "reachable": {
+        "name": "camera.reachable",
+        "unit": "boolean",
+        "label": "Reachable"
+      },
+      "probeDuration": {
+        "name": "camera.probe.duration",
+        "unit": "seconds",
+        "label": "Probe time"
+      },
+      "clockOffset": {
+        "name": "camera.clock.offset",
+        "unit": "ms",
+        "label": "Camera clock offset"
+      }
+    },
+    "program": {
+      "ready": {
+        "name": "program.ready",
+        "unit": "boolean",
+        "label": "Ready"
+      },
+      "ingestBitrate": {
+        "name": "program.ingest.bitrate",
+        "unit": "bits/s",
+        "label": "Ingest bitrate"
+      },
+      "fallback": {
+        "name": "program.fallback",
+        "unit": "boolean",
+        "label": "On the offline segment"
+      },
+      "fps": {
+        "name": "obs.fps",
+        "unit": "frames/s",
+        "label": "OBS frame rate"
+      },
+      "renderSkipped": {
+        "name": "obs.render.skipped",
+        "unit": "frames/s",
+        "label": "Frames skipped rendering"
+      },
+      "outputSkipped": {
+        "name": "obs.output.skipped",
+        "unit": "frames/s",
+        "label": "Frames skipped encoding"
+      },
+      "congestion": {
+        "name": "obs.output.congestion",
+        "unit": "ratio",
+        "label": "Stream congestion"
+      },
+      "reconnecting": {
+        "name": "obs.output.reconnecting",
+        "unit": "boolean",
+        "label": "Reconnecting"
+      }
+    },
+    "forward": {
+      "egressBitrate": {
+        "name": "forward.egress.bitrate",
+        "unit": "bits/s",
+        "label": "Egress bitrate"
+      },
+      "connected": {
+        "name": "forward.connected",
+        "unit": "boolean",
+        "label": "Connected"
+      }
+    },
+    "preview": {
+      "egressBitrate": {
+        "name": "preview.egress.bitrate",
+        "unit": "bits/s",
+        "label": "Egress bitrate"
+      },
+      "connected": {
+        "name": "preview.connected",
+        "unit": "boolean",
+        "label": "Connected"
+      }
+    },
+    "recorder": {
+      "active": {
+        "name": "recorder.active",
+        "unit": "boolean",
+        "label": "Recording"
+      },
+      "bytes": {
+        "name": "recorder.bytes",
+        "unit": "bytes",
+        "label": "Recorded"
+      }
+    },
+    "channel": {
+      "live": {
+        "name": "channel.live",
+        "unit": "boolean",
+        "label": "Live"
+      },
+      "viewers": {
+        "name": "channel.viewers",
+        "unit": "viewers",
+        "label": "Viewers"
+      },
+      "uptime": {
+        "name": "channel.uptime",
+        "unit": "seconds",
+        "label": "Live for"
+      }
+    }
+  }
+}
