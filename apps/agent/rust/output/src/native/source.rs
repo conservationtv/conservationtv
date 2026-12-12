@@ -6,8 +6,8 @@
 //!
 //! Each source plays the program MediaMTX's `inputs/<stream>` live, the path the `obs` key relays the stream to while
 //! something reads it (crate::inputs), as OBS's `ctv-stream` input does: by [`INPUTS_ENV`], the inputs' template
-//! (`rtmp://127.0.0.1:<port>/inputs/{streamId}`), which the runtime's environment carries. A source moved to another
-//! stream is another path, so it has no `update`: the runtime makes it afresh.
+//! (`rtmp://127.0.0.1:<port>/inputs/{streamId}`), which the runtime's environment carries. Layout changes keep the player.
+//! Changing streams or switching between sound-only and video playback needs a new player.
 //!
 //! A `live` input with video is ready once the runtime has drawn its first frame, which is when a slot's
 //! `<Pending hold>` (packages/shows) lets the picture it replaced go, as with OBS's media source. It plays the
@@ -21,6 +21,7 @@ use vignette_native_process::plugin::{
     NativeHandle, NativeInput, NativeSourcePlugin, PluginContext, PluginError, serve,
 };
 use vignette_target::BoxFuture;
+use vignette_target::kernel::Updated;
 use vignette_target::stream::Source;
 
 use crate::show::ctv_stream::CTV_STREAM;
@@ -81,27 +82,46 @@ impl NativeSourcePlugin for CtvStreamSource {
         _context: PluginContext,
     ) -> BoxFuture<'_, Result<Box<dyn NativeHandle>, PluginError>> {
         Box::pin(async move {
-            let props: CtvStreamProps = serde_json::from_value(serde_json::Value::Object(
-                source.props.clone(),
-            ))
-            .map_err(|error| {
-                PluginError::new(format!("Source '{}' has invalid props: {error}", source.id))
-            })?;
+            let props = parse(source)?;
             let url = self
                 .inputs
                 .replace(STREAM_PLACEHOLDER, &props.stream_id.to_string());
-            Ok(Box::new(RelayInput { url }) as Box<dyn NativeHandle>)
+            Ok(Box::new(RelayInput {
+                url,
+                stream: props.stream_id,
+                video: props.video,
+            }) as Box<dyn NativeHandle>)
         })
     }
+}
+
+fn parse(source: Source) -> Result<CtvStreamProps, PluginError> {
+    serde_json::from_value(serde_json::Value::Object(source.props)).map_err(|error| {
+        PluginError::new(format!("Source '{}' has invalid props: {error}", source.id))
+    })
 }
 
 /// A source playing its input's path live, reopened whenever it ends: as its relay or MediaMTX restarts.
 struct RelayInput {
     url: String,
+    stream: uuid::Uuid,
+    video: bool,
 }
 
 impl NativeHandle for RelayInput {
     fn input(&self) -> NativeInput {
-        NativeInput::live(self.url.clone(), true)
+        NativeInput::live(self.url.clone(), self.video)
+    }
+
+    fn update(&mut self, source: Source) -> BoxFuture<'_, Result<Updated, PluginError>> {
+        Box::pin(async move {
+            let props = parse(source)?;
+            let unchanged = props.stream_id == self.stream && props.video == self.video;
+            Ok(if unchanged {
+                Updated::Applied
+            } else {
+                Updated::Recreate
+            })
+        })
     }
 }

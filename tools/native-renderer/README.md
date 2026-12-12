@@ -93,3 +93,29 @@ decoder. In the pinned Vignette player this skips reading packets and repeatedly
 an empty queue. With --mode sound on a real video-only input, CPU reached 102.1% of a
 core (78.53% average over 8 s including startup), even with 29.98 encoded FPS and no
 dropped frames. Reject unconditional sound-only decoding on this runtime.
+
+## 6. Before and after on the programme feed
+
+The full debug agent passed both models (100/100 each, 1,000 steps each). For playback,
+the same release Vignette on Apple M4 read the live programme with both example builds.
+One 12 s sample per case after 6 s warmup, 720p30 VideoToolbox, no Rust builds.
+
+| Case | Camera FPS¹ | Encoded FPS | Renderer CPU | Median RSS MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Resize, original | 3.29 | 29.98 | 22.70% | 205.0 |
+| Resize, reuse | 29.90 | 29.97 | 40.09% | 249.9 |
+| Sound, original | 29.97 | 30.03 | 39.42% | 247.7 |
+| Sound, audio decoder only | 0 | 29.91 | 18.96% | 192.2 |
+
+¹ Mean of the per-interval presentation rates. All four runs reported zero late frames,
+dropped frames and audio drops. The original player lost pictures in ten of twelve resize
+intervals despite maintaining output FPS. Keep reuse for continuity. It costs more CPU and
+resident memory here because it actually presents the pictures. Keep sound-only playback
+together with the Vignette missing-track fix. These are targeted stress cases, not predictions
+of whole-show savings.
+
+## 7. Failure recovery
+
+Hypothesis: rejecting a bad update or a switch might leave an old handle corrupted. Probe
+the same handle after each operation. After disposal no update should succeed. The plugin
+serialises operations on a handle. Overlap requests across independent handles.
