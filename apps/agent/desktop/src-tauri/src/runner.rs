@@ -17,16 +17,12 @@ use crate::store::{OBS_PORT, Settings, Store};
 /// How long stopping waits for the agent before stopping what it runs anyway: the runner's SHUTDOWN_DELAY_MS.
 pub const STOP_DEADLINE: Duration = Duration::from_secs(10);
 
-/// Prefer an explicit runtime, then the app's bundled copy. Without either, the agent installs the
-/// pinned release when a native output first needs it.
+/// An explicit runtime, if one is given. Without it, the agent installs the pinned release when a native output first
+/// needs it.
 fn vignette_native() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("AGENT_VIGNETTE_NATIVE").filter(|path| !path.is_empty()) {
-        return Some(PathBuf::from(path));
-    }
-    let executable = std::env::current_exe().ok()?;
-    let contents = executable.parent()?.parent()?;
-    let bundled = contents.join("Helpers/vignette-native.app/Contents/MacOS/vignette-native");
-    bundled.is_file().then_some(bundled)
+    std::env::var_os("AGENT_VIGNETTE_NATIVE")
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
 }
 
 /// The keys every agent has whatever the studio asks of it: its machine's sampling, who it serves, and what the relays
