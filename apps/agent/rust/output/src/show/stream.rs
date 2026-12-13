@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use conservationtv_studio_sdk::DeviceIdentity;
-use futures_util::StreamExt as _;
+use futures_util::{SinkExt as _, StreamExt as _};
 use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
@@ -24,6 +24,12 @@ use super::ctv_stream::CTV_STREAM;
 /// The first wait before redialling, doubled per failure up to the most.
 const INITIAL_DELAY: Duration = Duration::from_millis(500);
 const MAXIMUM_DELAY: Duration = Duration::from_secs(10);
+
+/// How often a quiet socket is pinged, and how long it may stay silent (no message, no pong) before it is taken for
+/// dead and dialled again. A socket can die without either end hearing of it, and the show's object keeps sending
+/// into it; without this, nothing notices until the connection is reset, which can be most of two hours on.
+const PING_EVERY: Duration = Duration::from_secs(20);
+const SILENT_FOR: Duration = Duration::from_secs(60);
 
 /// Each snapshot as it goes by.
 pub type OnSnapshot = Arc<dyn Fn(&Snapshot) + Send + Sync>;
@@ -153,7 +159,23 @@ async fn connection(
         }
     }
     let (mut socket, _) = tokio_tungstenite::connect_async(request).await?;
-    while let Some(frame) = socket.next().await {
+    let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + PING_EVERY, PING_EVERY);
+    ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut heard = tokio::time::Instant::now();
+    loop {
+        let frame = tokio::select! {
+            frame = socket.next() => frame,
+            _ = ping.tick() => {
+                if heard.elapsed() >= SILENT_FOR {
+                    anyhow::bail!("the show sent nothing, not even a pong, for {} s", SILENT_FOR.as_secs());
+                }
+                socket.send(Message::Ping(Bytes::new())).await?;
+                continue;
+            }
+        };
+        let Some(frame) = frame else { break };
+        // Anything at all, a pong included, says the socket is alive.
+        heard = tokio::time::Instant::now();
         let text = match frame? {
             Message::Text(text) => text.to_string(),
             Message::Binary(bytes) => String::from_utf8(bytes.to_vec())?,

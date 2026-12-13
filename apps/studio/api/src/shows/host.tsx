@@ -172,32 +172,51 @@ function changes(previous: Bootstrap | undefined, next: Bootstrap): StreamMessag
   return previous && same(previous[0], setup) ? [update] : [setup, update];
 }
 
+/** A layer as a sync logs it: its revision before and after (the same when nothing changed), and who follows it. */
+interface SyncedLayer {
+  layerId: string;
+  from: number | null;
+  to: number;
+  members: number;
+  frames: number;
+}
+
+/** A layer as a sync left it: what its followers are sent, and its revision before and after. */
+interface Recomposed {
+  /** The update, and the setup before it when that changed; nothing when nothing did. */
+  messages: StreamMessage[];
+  /** The revision kept before, if it was composed before. */
+  from: number | null;
+  /** The revision kept now: `from` again when nothing changed. */
+  to: number;
+}
+
 /**
- * Compose a layer and keep it, unless it composes to what is kept already. Returns what each of its followers is sent:
- * the update, and the setup before it when that changed; nothing when nothing did. Revisions follow on from the kept
+ * Compose a layer and keep it, unless it composes to what is kept already. Revisions follow on from the kept
  * composition's.
  */
 async function recomposeLayer(
   ctx: DurableObjectState,
   layer: PresentedLayer,
   frameBuild: string | undefined
-): Promise<StreamMessage[]> {
+): Promise<Recomposed> {
   const key = composedKey(layer.id);
   const previous = await ctx.storage.get<Composed>(key);
-  const revision = (previous?.bootstrap[1].snapshot.revision ?? 0) + 1;
+  const from = previous?.bootstrap[1].snapshot.revision ?? null;
+  const revision = (from ?? 0) + 1;
   const bootstrap = await composeLayer(layer, frameBuild, revision);
-  if (previous && sameComposition(previous.bootstrap, bootstrap)) return [];
+  if (previous && from !== null && sameComposition(previous.bootstrap, bootstrap)) return { messages: [], from, to: from };
   await ctx.storage.put<Composed>(key, { bootstrap, composedAt: Date.now() });
-  return changes(previous?.bootstrap, bootstrap);
+  return { messages: changes(previous?.bootstrap, bootstrap), from, to: revision };
 }
 
 /**
  * Compose every layer of `presentation` and keep them, and which they are; forget any layer composed before that is
- * gone, closing its followers' sockets. Returns what each layer's followers are sent, by layer.
+ * gone, closing its followers' sockets. Returns each layer as the sync left it, by layer.
  */
-async function recompose(ctx: DurableObjectState, presentation: Presentation): Promise<Map<string, StreamMessage[]>> {
+async function recompose(ctx: DurableObjectState, presentation: Presentation): Promise<Map<string, Recomposed>> {
   const before = await ctx.storage.get<ComposedLayers>(LAYERS_KEY);
-  const sent = new Map<string, StreamMessage[]>();
+  const sent = new Map<string, Recomposed>();
   for (const layer of presentation.layers) {
     sent.set(layer.id, await recomposeLayer(ctx, layer, presentation.frameBuild));
   }
@@ -370,8 +389,10 @@ export class ShowHost extends DurableObject<Env> {
         await this.inTurn(() => this.forget());
         return;
       }
-      await this.inTurn(async () => this.send(await recompose(this.ctx, presentation)));
+      const layers = await this.inTurn(async () => this.send(await recompose(this.ctx, presentation)));
       this.current = true;
+      // Every sync says what it did, so a change that never reached a screen can be traced to here or past here.
+      console.info(JSON.stringify({ event: 'show_synced', showId, layers }));
     } catch (error) {
       console.warn(JSON.stringify({ event: 'show_sync_failed', showId, cause: String(error) }));
     }
@@ -435,21 +456,29 @@ export class ShowHost extends DurableObject<Env> {
     }
   }
 
-  /** Send what changed on each layer: its members the whole of it, each frame page its own source's part. */
-  private async send(sent: ReadonlyMap<string, readonly StreamMessage[]>): Promise<void> {
-    for (const [layerId, messages] of sent) {
+  /**
+   * Send what changed on each layer: its members the whole of it, each frame page its own source's part. Returns each
+   * layer's revisions, and how many members and frame pages follow it (and so were sent a change, if there was one).
+   */
+  private async send(sent: ReadonlyMap<string, Recomposed>): Promise<SyncedLayer[]> {
+    const layers: SyncedLayer[] = [];
+    for (const [layerId, { messages, from, to }] of sent) {
+      const members = this.ctx.getWebSockets(memberTag(layerId));
+      const frames = this.ctx.getWebSockets(frameTag(layerId));
+      layers.push({ layerId, from, to, members: members.length, frames: frames.length });
       // A layer with anything to send: everything to its members, and each frame page's source narrowed once.
       if (messages.length === 0) continue;
       const whole = messages.map(encodeStreamMessage);
-      for (const socket of this.ctx.getWebSockets(memberTag(layerId))) sendAll(socket, whole);
+      for (const socket of members) sendAll(socket, whole);
       const bySource = new Map<string, Promise<string[]>>();
-      for (const socket of this.ctx.getWebSockets(frameTag(layerId))) {
+      for (const socket of frames) {
         const source = frameSource(socket);
         let part = bySource.get(source);
         if (part === undefined) bySource.set(source, (part = narrowed(messages, source)));
         sendAll(socket, await part);
       }
     }
+    return layers;
   }
 
   /**
