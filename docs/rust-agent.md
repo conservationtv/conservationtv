@@ -37,19 +37,15 @@ desktop app (apps/agent/desktop, [below](#the-desktop-app)).
 
 An output's `renderer` (studio: `output.renderer`, `obs` or `native`; `native` only under `show` control) reaches the
 agent in the device configuration's `output` section and the `obs` key's spec (`output.renderer`, `system.spec` v3).
-Under `native`, the agent uses [Vignette 4.0.0](https://github.com/changesbyjames/vignette/releases/tag/v4.0.0).
+Under `native`, the agent uses [Vignette 4.0.1](https://github.com/changesbyjames/vignette/releases/tag/v4.0.1).
 Its driver, OBS runtime and shared target crates all come from that tag.
 
-- **Runtime selection.** An explicit `AGENT_VIGNETTE_NATIVE` executable takes priority. On macOS the desktop app
-  next looks for a bundled copy in `Contents/Helpers`. Otherwise the first native output checks the agent's binary
-  cache and local installs, then downloads the matching archive for macOS or Linux (arm64 and x64) or Windows
-  (x64). The store verifies its pinned SHA-256, extracts the complete directory, and runs `--version` before
-  committing the install. A failed download leaves the existing renderer selected. An output using OBS alone
-  never downloads the native renderer.
-- **Offline desktop builds.** To include the runtime in the Apple silicon app, verify and extract
-  `vignette-native-4.0.0-aarch64-apple-darwin.tar.gz` under `target/vignette-native`, then run
-  `pnpm --filter @conservationtv/agent-desktop build:native`. Keep the app bundle intact. Its executable is
-  `vignette-native.app/Contents/MacOS/vignette-native`.
+- **Runtime selection.** An explicit `AGENT_VIGNETTE_NATIVE` executable takes priority. Otherwise the first native
+  output checks the agent's binary cache and local installs, then downloads the matching archive for macOS or Linux
+  (arm64 and x64) or Windows (x64). The store verifies its pinned SHA-256, extracts the complete directory, and runs
+  `--version` before committing the install. A failed download leaves the existing renderer selected. An output
+  using OBS alone never downloads the native renderer. The desktop app doesn't bundle it: it downloads it like
+  every other host.
 - **The driver.** `vignette-native-process` (tokio and `vignette-target`; no FFmpeg, Chromium or wgpu):
   `NativeProcess` runs `vignette-native - --control --dir <agent>/obs/native`, speaks its JSON-lines protocol on
   stdio, and supervises it: a runtime that exits, or reports nothing for three statistics intervals, is started again
@@ -231,7 +227,37 @@ each platform asks differently. Logs go to `agent.log` in the OS's log folder fo
 
 The app's menu has the rest: Agent → Open Log Folder, Open Data Folder, and Forget This Agent…, which stops it and
 deletes its secrets, settings and directory but leaves the agent in the studio; and Environment, while signed out.
-`pnpm --filter @conservationtv/agent-desktop dev` runs it, and `build` makes the macOS `.app`, unsigned.
+`pnpm --filter @conservationtv/agent-desktop dev` runs it, and `build` makes the macOS `.app`, unsigned. The release
+workflow builds it for Apple silicon and Intel in one app, signed with the Developer ID and notarized; see
+[Release files](#release-files).
+
+## Release files
+
+Each release (`.github/workflows/release.yml`) attaches, at its version:
+
+| File                                                            | What it is                                                         | Signed                                             |
+| --------------------------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------------- |
+| `Conservation.tv-Agent-<version>-macos.zip`                     | the desktop app, one app for Apple silicon and Intel               | Developer ID, hardened runtime, notarized, stapled |
+| `ctv-agent-<version>-{aarch64,x86_64}-apple-darwin.tar.gz`      | the agent binary for macOS                                         | Developer ID, hardened runtime, notarized          |
+| `ctv-agent-<version>-{x86_64,aarch64}-unknown-linux-gnu.tar.gz` | the agent binary for Linux (glibc 2.36 and later): the image's own | through `SHA256SUMS`                               |
+| `ctv-agent-<version>-x86_64-pc-windows-msvc.zip`                | the agent binary for Windows                                       | through `SHA256SUMS` only: no Authenticode yet     |
+| `SHA256SUMS`, `SHA256SUMS.sigstore.json`                        | every file's SHA-256, and cosign's keyless signature of them       | by the release workflow's identity, in Rekor       |
+
+Check a download with cosign and the sums:
+
+```sh
+cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity-regexp 'https://github.com/conservationtv/.+/release.yml@.+' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+The macOS jobs read the Developer ID from the repository's `apple` environment, under the names
+changesbyjames/vignette's native workflow uses: `APPLE_CERTIFICATE` (the Developer ID Application certificate and its key
+as a .p12, base64), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY` (`Developer ID Application: <name> (<team>)`),
+and an App Store Connect API key for notarization: `APPLE_API_KEY` (the .p8, base64), `APPLE_API_KEY_ID` and
+`APPLE_API_ISSUER`. Without them those jobs fail rather than ship an unsigned build. The images are signed separately,
+with cosign, as before.
 
 ## Not ported yet
 

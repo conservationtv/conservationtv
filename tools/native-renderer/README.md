@@ -6,7 +6,8 @@ pages more than once. Do not interpret them as physical memory freed.
 
 ## Current paired build
 
-Use the agent with [Vignette 4.0.0](https://github.com/changesbyjames/vignette/releases/tag/v4.0.0).
+Use the agent with [Vignette 4.0.1](https://github.com/changesbyjames/vignette/releases/tag/v4.0.1): 4.0.0's code,
+with the macOS runtime signed with the Developer ID and notarized.
 It includes the tested changes through `a253bf2d`, the nested macOS bundle fix and the ring TLS provider.
 The agent installs the runtime on demand. For the standalone lab tools, set `AGENT_VIGNETTE_NATIVE` to
 the executable in a verified release archive. H.264 remains the default. Use `AGENT_NATIVE_VIDEO_CODEC=hevc`
@@ -91,7 +92,7 @@ publisher. The UUID is only a query parameter here. The harness encodes to a tem
 and removes it on exit. Use --mode steady, resize (one size change per second) or sound.
 
 ```sh
-python3 tools/native-renderer/bench.py --runtime target/vignette-native/vignette-native-4.0.0-aarch64-apple-darwin/vignette-native.app/Contents/MacOS/vignette-native \
+python3 tools/native-renderer/bench.py --runtime target/vignette-native/vignette-native-4.0.1-aarch64-apple-darwin/vignette-native.app/Contents/MacOS/vignette-native \
   --stream 00000000-0000-0000-0000-000000000000 --seconds 12 --mode resize \
   --template 'rtmp://127.0.0.1:19350/show/program?bench={streamId}'
 ```
@@ -201,7 +202,7 @@ zero late frames, dropped frames and audio drops. The full debug agent also pass
 ## Using the paired builds
 
 For a released pair, follow the [agent installation instructions](../../docs/rust-agent.md#the-native-renderer).
-For local development, run the build below from a Vignette checkout at the `v4.0.0` tag.
+For local development, run the build below from a Vignette checkout at the `v4.0.1` tag.
 The old executable can spin on a video-only camera used for sound.
 
 ```sh

@@ -188,8 +188,8 @@ pub async fn moq_path(
         .path)
 }
 
-/// The release shared by the Rust drivers, desktop bundle and native renderer.
-pub const VIGNETTE_NATIVE_VERSION: &str = "4.0.0";
+/// The release shared by the Rust drivers and the native renderer.
+pub const VIGNETTE_NATIVE_VERSION: &str = "4.0.1";
 
 /// Pin the complete distribution. Chromium helpers, frameworks and FFmpeg must stay beside the
 /// executable in their original layout. Only an output using the native renderer needs this.
@@ -201,27 +201,27 @@ pub fn vignette_native_manifest() -> Manifest {
         (
             "darwin-arm64",
             "aarch64-apple-darwin",
-            "97582a9cc7549dd311ec3a3adfad3e5f0f68ba593db864af24cf959a372c1aff",
+            "e804b48c1444a57b907a0ca34bf40502506e7fd1d6b3e537d21107e158a463d6",
         ),
         (
             "darwin-x64",
             "x86_64-apple-darwin",
-            "a2f55d55005dec770217cab99c30d73525c9972046fc829dd82c09a0681c95e4",
+            "3f9d313389009adf4f8043954aa0d4e6ee245975d9ce1746693b29879820e7a0",
         ),
         (
             "linux-arm64",
             "aarch64-unknown-linux-gnu",
-            "91cd6f8d16040a3f7e038237bfdcf0c240145c03afed442698f00a9c1e3df4d4",
+            "1728eca73d2b0e70d6f70eb74be8700ca4473ac08cedba24eaac55a913d67228",
         ),
         (
             "linux-x64",
             "x86_64-unknown-linux-gnu",
-            "7c07b750e26daad1c917b0022ab0bd14ec6685509d475b818f60fe82fa611900",
+            "3e282e7fe589f222d8737bac67f7f8de3300c021d7d8576a87e5377ef0e1acd9",
         ),
         (
             "win32-x64",
             "x86_64-pc-windows-msvc",
-            "bb9a6cb001916ac9d1035398e05e65d2a309b7e8e3e298384ced9f7d432ba7ba",
+            "f87e11a6493c00d0664f4ea9477d012fdf8ed58289c9199f67898e159a98f18e",
         ),
     ];
     let artifacts = platforms

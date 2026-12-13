@@ -6,7 +6,6 @@
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build --bundles app",
-    "build:native": "tauri build --bundles app --config src-tauri/tauri.native.conf.json",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
     "tauri": "tauri"
   },

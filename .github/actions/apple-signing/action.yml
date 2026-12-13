@@ -1,0 +1,69 @@
+name: Apple signing
+description: >-
+  Puts the Developer ID Application certificate in a keychain of its own, on the search list, and the App Store Connect
+  API key in a file, for codesign and notarytool. Sets APPLE_SIGNING_IDENTITY, APPLE_API_KEY_PATH, APPLE_API_KEY_ID
+  and APPLE_API_ISSUER for the job's later steps. Fails without them: a release is never signed ad hoc. The secrets
+  have the names changesbyjames/vignette's native workflow uses, so both repositories hold the same ones.
+
+inputs:
+  certificate:
+    description: APPLE_CERTIFICATE, the Developer ID Application certificate and its key as a .p12, base64.
+    required: true
+  certificate-password:
+    description: APPLE_CERTIFICATE_PASSWORD, the .p12's password.
+    required: true
+  signing-identity:
+    description: 'APPLE_SIGNING_IDENTITY, as codesign names it: "Developer ID Application: <name> (<team>)".'
+    required: true
+  api-key:
+    description: APPLE_API_KEY, the App Store Connect API key (.p8), base64.
+    required: true
+  api-key-id:
+    description: APPLE_API_KEY_ID, the key's ID.
+    required: true
+  api-issuer:
+    description: APPLE_API_ISSUER, the key's issuer ID.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        CERTIFICATE: ${{ inputs.certificate }}
+        CERTIFICATE_PASSWORD: ${{ inputs.certificate-password }}
+        SIGNING_IDENTITY: ${{ inputs.signing-identity }}
+        API_KEY: ${{ inputs.api-key }}
+        API_KEY_ID: ${{ inputs.api-key-id }}
+        API_ISSUER: ${{ inputs.api-issuer }}
+      run: |
+        set -euo pipefail
+        for name in CERTIFICATE CERTIFICATE_PASSWORD SIGNING_IDENTITY API_KEY API_KEY_ID API_ISSUER; do
+          if [ -z "${!name}" ]; then
+            echo "::error::APPLE_$name is not set: add it to the repository's apple environment."
+            exit 1
+          fi
+        done
+        keychain="$RUNNER_TEMP/signing.keychain-db"
+        password=$(openssl rand -base64 24)
+        security create-keychain -p "$password" "$keychain"
+        security set-keychain-settings -lut 21600 "$keychain"
+        security unlock-keychain -p "$password" "$keychain"
+        echo "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+        security import "$RUNNER_TEMP/certificate.p12" -P "$CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+        rm "$RUNNER_TEMP/certificate.p12"
+        security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+        # shellcheck disable=SC2046
+        security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+        if ! security find-identity -v -p codesigning "$keychain" | grep -qF "\"$SIGNING_IDENTITY\""; then
+          echo "::error::The certificate has no identity named $SIGNING_IDENTITY."
+          security find-identity -v -p codesigning "$keychain"
+          exit 1
+        fi
+        echo "$API_KEY" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
+        {
+          echo "APPLE_SIGNING_IDENTITY=$SIGNING_IDENTITY"
+          echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8"
+          echo "APPLE_API_KEY_ID=$API_KEY_ID"
+          echo "APPLE_API_ISSUER=$API_ISSUER"
+        } >> "$GITHUB_ENV"
