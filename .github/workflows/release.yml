@@ -5,7 +5,7 @@ name: release
 # `ctv` CLI to npm and each variant of the agent image to GHCR at that version, and adds the contract changes to the release's notes.
 # It also attaches the release's files (release-files, below): the agent binary for every platform and the desktop app.
 # Each publishing job can be re-run alone: one that already published its version skips it, and release-files replaces
-# what an earlier run attached.
+# what an earlier run attached, but only with every file (it keeps the other jobs' files for a week).
 on:
   release:
     types: [published]
@@ -194,7 +194,7 @@ jobs:
           name: release-files-agent-${{ matrix.platform.triple }}
           path: ${{ runner.temp }}/files/*
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: agent-digests-${{ matrix.variant }}-${{ matrix.platform.arch }}
@@ -326,7 +326,7 @@ jobs:
           name: release-files-agent-macos
           path: ${{ runner.temp }}/files/*
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
   # The agent binary for Windows, built natively with MSVC. Not signed: there's no Windows code-signing certificate yet.
   # Run as a service or scheduled task it never meets SmartScreen; downloaded and opened by hand, it asks to be let run.
@@ -361,7 +361,7 @@ jobs:
           name: release-files-agent-windows
           path: ${{ runner.temp }}/files/*
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
   # The desktop app (apps/agent/desktop) for macOS: one app for Apple silicon and Intel, signed with the Developer ID
   # (hardened runtime), notarized and stapled by Tauri, so it opens offline. Zipped with ditto, which keeps the bundle's
@@ -415,7 +415,7 @@ jobs:
           name: release-files-desktop
           path: ${{ runner.temp }}/files/*
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
   # Every file attached to the release, with SHA256SUMS, which cosign signs keylessly with this workflow's identity and
   # records in Rekor's public log: one signature over the sums covers every file. Verify with:
@@ -436,9 +436,24 @@ jobs:
           path: ${{ runner.temp }}/files
           merge-multiple: true
       - uses: sigstore/cosign-installer@v3
+      # Every file, or nothing: signed sums over only some of them would replace the full ones. A re-run more than a
+      # week after the release finds the other jobs' files gone, and has to re-run them all.
       - name: Sum and sign
         working-directory: ${{ runner.temp }}/files
         run: |
+          version="${TAG#v}"
+          expected=(
+            "Conservation.tv-Agent-$version-macos.zip"
+            "ctv-agent-$version-aarch64-apple-darwin.tar.gz"
+            "ctv-agent-$version-x86_64-apple-darwin.tar.gz"
+            "ctv-agent-$version-aarch64-unknown-linux-gnu.tar.gz"
+            "ctv-agent-$version-x86_64-unknown-linux-gnu.tar.gz"
+            "ctv-agent-$version-x86_64-pc-windows-msvc.zip"
+          )
+          diff <(printf '%s\n' "${expected[@]}" | sort) <(printf '%s\n' * | sort) || {
+            echo "::error::The release's files aren't all here (< expected, > found)."
+            exit 1
+          }
           sha256sum -- * > SHA256SUMS
           cat SHA256SUMS
           cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
