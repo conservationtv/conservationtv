@@ -1,7 +1,8 @@
 import type { FC } from 'react';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { CloudSlashIcon } from '@phosphor-icons/react';
-import type { System } from '@conservationtv/agent-sdk';
+// The version the page asks for (src/queries/agent-system.ts), so older agents still answer it.
+import type { SystemGetV1Output as System } from '@conservationtv/agent-sdk/versions';
 import { Alert, AlertDescription, AlertTitle } from '@conservationtv/ui/components/alert';
 
 import { Fact, FactLabel, Facts, FactValue } from '@/components/common/page';

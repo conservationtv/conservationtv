@@ -318,7 +318,7 @@ describe('exposure', () => {
 });
 
 describe('program', () => {
-  const encoding = { fps: 30 };
+  const encoding = { fps: 30, layers: {} };
 
   /** A minute of OBS publishing the programme at `fps`. */
   function publishing(fps: number) {

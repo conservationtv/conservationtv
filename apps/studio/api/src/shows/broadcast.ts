@@ -49,7 +49,21 @@ export interface Broadcast {
    * follow since the object started syncs first; 404 for a show or layer that is not composed.
    */
   fetch(request: Request): Promise<Response>;
+  /**
+   * Each layer's revision as last composed, by layer ID (the base under the show's own ID), and when it was composed
+   * (epoch milliseconds, null for one kept before that was recorded). Empty for a show never composed.
+   */
+  revisions(): Promise<LayerRevisions>;
 }
+
+/** A layer's revision as its show's object last composed it, and when. */
+export interface LayerRevision {
+  revision: number;
+  composedAt: number | null;
+}
+
+/** Each layer's revision as composed, by layer ID. */
+export type LayerRevisions = Record<string, LayerRevision>;
 
 /** Every show's object, by the show's ID. */
 export interface Broadcasts {

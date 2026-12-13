@@ -28,6 +28,16 @@ const MAXIMUM_DELAY: Duration = Duration::from_secs(10);
 /// Each snapshot as it goes by.
 pub type OnSnapshot = Arc<dyn Fn(&Snapshot) + Send + Sync>;
 
+/// Each update's revision as it arrives, before anything is taken out of it: what the show's object sent.
+pub type OnRevision = Arc<dyn Fn(i64) + Send + Sync>;
+
+/// What a layer's stream tells its follower as it goes by.
+#[derive(Clone, Default)]
+pub struct Taps {
+    pub snapshot: Option<OnSnapshot>,
+    pub revision: Option<OnRevision>,
+}
+
 /// What a layer's stream is let place: everything, or nothing of the organisation's exposures (`ctv-stream`), for a
 /// stream composed elsewhere played by a runtime whose `ctv-stream` plugin serves every layer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,20 +47,21 @@ pub enum Places {
 }
 
 /// The stream at `url` (its `https:` or `http:` address, or `wss:` or `ws:`), for a target to follow: signed as
-/// `identity`, for the studio API, or unsigned without it; with each snapshot passed to `on_snapshot` as it goes by.
+/// `identity`, for the studio API, or unsigned without it; with each snapshot and revision passed to `taps` as it goes
+/// by.
 /// Dialled until `cancel` fires or the target drops the stream. With [`Places::NoExposures`], every `ctv-stream`
 /// source is taken out of each snapshot, and the items placing it.
 pub fn show_stream(
     url: String,
     identity: Option<Arc<DeviceIdentity>>,
-    on_snapshot: Option<OnSnapshot>,
+    taps: Taps,
     places: Places,
     cancel: CancellationToken,
 ) -> MessageStream {
     let (sender, receiver) = mpsc::channel(16);
     tokio::spawn(async move {
         tokio::select! {
-            () = follow(url, identity, on_snapshot, places, sender) => {}
+            () = follow(url, identity, taps, places, sender) => {}
             () = cancel.cancelled() => {}
         }
     });
@@ -63,7 +74,7 @@ pub fn show_stream(
 async fn follow(
     url: String,
     identity: Option<Arc<DeviceIdentity>>,
-    on_snapshot: Option<OnSnapshot>,
+    taps: Taps,
     places: Places,
     sender: mpsc::Sender<Result<StreamMessage, StreamError>>,
 ) {
@@ -73,7 +84,7 @@ async fn follow(
         match connection(
             &url,
             identity.as_deref(),
-            on_snapshot.as_ref(),
+            &taps,
             places,
             &sender,
             &mut delivered,
@@ -119,7 +130,7 @@ fn socket_url(url: &str) -> anyhow::Result<String> {
 async fn connection(
     url: &str,
     identity: Option<&DeviceIdentity>,
-    on_snapshot: Option<&OnSnapshot>,
+    taps: &Taps,
     places: Places,
     sender: &mpsc::Sender<Result<StreamMessage, StreamError>>,
     delivered: &mut bool,
@@ -150,13 +161,20 @@ async fn connection(
             _ => continue,
         };
         let mut message = decode_message(&text)?;
+        if let (StreamMessage::UpdateMessage(update), Some(on_revision)) =
+            (&message, &taps.revision)
+        {
+            on_revision(update.snapshot.revision);
+        }
         if places == Places::NoExposures
             && let StreamMessage::UpdateMessage(update) = &mut message
         {
             without_exposures(&mut update.snapshot);
         }
         *delivered = true;
-        if let (StreamMessage::UpdateMessage(update), Some(on_snapshot)) = (&message, on_snapshot) {
+        if let (StreamMessage::UpdateMessage(update), Some(on_snapshot)) =
+            (&message, &taps.snapshot)
+        {
             on_snapshot(&update.snapshot);
         }
         if sender.send(Ok(message)).await.is_err() {

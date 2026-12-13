@@ -14,6 +14,9 @@
 //!   recorder:<recorderId>  whether the renderer records, and how big the recording is so far.
 //! ```
 //!
+//! The programme's subject also has each layer of the show it draws, by a `layer` dimension (crate::show): the newest
+//! revision the agent received of it, the newest its renderer drew, and whether the renderer has been behind.
+//!
 //! A read that fails samples nothing: a gap, not zeroes. Rates need two reads, so the first after a start has none.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -22,7 +25,8 @@ use std::time::Duration;
 
 use conservationtv_schema::reports::metrics::{forward, preview, program, recorder};
 use ctv_agent_core::reporting::{
-    IntervalSamples, Monitor, REPORT_INTERVAL, Reporter, SampledStatus, Sampler, add_rate,
+    Dimensions, IntervalSamples, Monitor, REPORT_INTERVAL, Reporter, SampledStatus, Sampler,
+    SeriesTarget, add_rate,
 };
 use ctv_mediamtx::metrics_page::{
     ForwardReading, Read, forward_rates, publisher_rates, read_metrics_page,
@@ -68,6 +72,25 @@ pub type ProgramMetricsStatus = SampledStatus<ProgramReads>;
 /// The renderer's latest reading, or `None` while it isn't reached.
 pub type RendererReader = Arc<dyn Fn() -> Option<RendererReading> + Send + Sync>;
 
+/// One layer of the show, as the `show` key last saw it: what the agent received of it and what the renderer drew.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LayerReading {
+    /// The layer's ID: the show's own for its base.
+    pub layer: String,
+    /// The newest revision the agent received from the show's object.
+    pub received: Option<i64>,
+    /// The newest revision the renderer drew.
+    pub settled: Option<i64>,
+    /// Whether the renderer has drawn an older revision than received for longer than a change takes to draw.
+    pub behind: bool,
+}
+
+/// Each layer of the show the programme draws, as the `show` key writes it: none while it draws none.
+pub type ShowLayerReadings = Arc<Mutex<Vec<LayerReading>>>;
+
+/// What separates a layer's series key from the programme's subject: never in a subject ID.
+const LAYER_KEY: &str = "#layer=";
+
 #[derive(Default)]
 struct Reads {
     subjects: Option<ProgramSubjects>,
@@ -79,6 +102,7 @@ struct Reads {
 struct ProgramMonitor {
     source: Arc<dyn ProgramSource>,
     renderer: RendererReader,
+    layers: ShowLayerReadings,
     http: reqwest::Client,
     reads: Mutex<Reads>,
     /// The sampler, set once made, for the status the monitor adds to.
@@ -97,10 +121,12 @@ impl ProgramMetrics {
         reporter: &Reporter,
         source: Arc<dyn ProgramSource>,
         renderer: RendererReader,
+        layers: ShowLayerReadings,
     ) -> Self {
         let monitor = Arc::new(ProgramMonitor {
             source,
             renderer,
+            layers,
             http: reqwest::Client::new(),
             reads: Mutex::new(Reads::default()),
             sampler: OnceLock::new(),
@@ -143,6 +169,7 @@ impl Monitor for ProgramMonitor {
                 return Ok(());
             };
             self.sample_renderer(samples, &subjects);
+            self.sample_layers(samples, &subjects.program);
             // A MoQ preview's path is read by its CLI alone, which publishes it.
             let previews = self.source.moq_previews();
             let known = previews.clone();
@@ -168,9 +195,42 @@ impl Monitor for ProgramMonitor {
             Ok(())
         })
     }
+
+    /// A layer's series is the programme's subject with the layer as a dimension; any other key is its subject.
+    fn target(&self, key: &str) -> Option<SeriesTarget> {
+        let Some((subject, layer)) = key.split_once(LAYER_KEY) else {
+            return Some(SeriesTarget {
+                subject_id: Some(key.to_owned()),
+                dimensions: Dimensions::new(),
+            });
+        };
+        Some(SeriesTarget {
+            subject_id: Some(subject.to_owned()),
+            dimensions: Dimensions::from([("layer".to_owned(), layer.to_owned())]),
+        })
+    }
 }
 
 impl ProgramMonitor {
+    /// Each layer of the show the programme draws, about the programme by its `layer`: the revisions received and
+    /// drawn, as far as there are any, and whether it is behind.
+    fn sample_layers(&self, samples: &mut IntervalSamples, subject: &str) {
+        for reading in self.layers.lock().iter() {
+            let key = format!("{subject}{LAYER_KEY}{}", reading.layer);
+            if let Some(received) = reading.received {
+                samples.add(&key, program::LAYER_RECEIVED, received as f64);
+            }
+            if let Some(settled) = reading.settled {
+                samples.add(&key, program::LAYER_SETTLED, settled as f64);
+            }
+            samples.add(
+                &key,
+                program::LAYER_BEHIND,
+                if reading.behind { 1.0 } else { 0.0 },
+            );
+        }
+    }
+
     /// Each forward destination of `show/program`, about the subject its place in the list says: connected while it
     /// is forwarding, and what it was sent since the previous read, nothing while it has no destination in the read.
     fn sample_destinations(

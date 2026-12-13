@@ -180,7 +180,20 @@ export const programMetrics = {
   /** How congested OBS's stream to the program MediaMTX is, from 0 to 1 (`GetStreamStatus`). */
   congestion: { name: 'obs.output.congestion', unit: 'ratio', label: 'Stream congestion' },
   /** 1 while OBS's stream is reconnecting to the program MediaMTX, else 0 (`GetStreamStatus`). */
-  reconnecting: { name: 'obs.output.reconnecting', unit: 'boolean', label: 'Reconnecting' }
+  reconnecting: { name: 'obs.output.reconnecting', unit: 'boolean', label: 'Reconnecting' },
+  /**
+   * The newest revision of a layer of the show the agent has received from the show's object, by the `layer`
+   * dimension (its ID: the show's own for the base). Revisions only go up, so one behind the object's is a change that
+   * never reached the agent.
+   */
+  layerReceived: { name: 'show.layer.received', unit: 'revision', label: 'Layer revision received' },
+  /** The newest revision of a layer the renderer has drawn, by the `layer` dimension. */
+  layerSettled: { name: 'show.layer.settled', unit: 'revision', label: 'Layer revision drawn' },
+  /**
+   * 1 while the renderer has drawn an older revision of a layer than the agent received, for longer than a change
+   * takes to draw, by the `layer` dimension, else 0: the programme is showing an old version of the show.
+   */
+  layerBehind: { name: 'show.layer.behind', unit: 'boolean', label: 'Layer behind' }
 } as const satisfies Record<string, MetricDefinition>;
 
 /** An output's forward to a channel, about `forward:<forwardId>`: the program MediaMTX's forward of `show/program`. */

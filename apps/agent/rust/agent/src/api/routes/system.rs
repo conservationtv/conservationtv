@@ -12,7 +12,9 @@
 use axum::extract::State;
 use axum::response::Response;
 use ctv_agent_contract::types::spec::{SystemSpecV1, SystemSpecV2, SystemSpecV3};
-use ctv_agent_contract::types::system::{SystemStatusV1, SystemStatusV2, SystemStatusV3};
+use ctv_agent_contract::types::system::{
+    SystemStatusV1, SystemStatusV2, SystemStatusV3, SystemStatusV4,
+};
 use http::HeaderMap;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -36,10 +38,11 @@ fn read<T: DeserializeOwned>(value: Value, what: &str) -> Result<T, ApiError> {
 pub async fn get(State(state): State<ApiState>, headers: HeaderMap) -> Result<Response, ApiError> {
     let version = SYSTEM_GET.select(&headers)?;
     let status = state.system.status().borrow().clone();
-    let status: SystemStatusV3 = read(status, "The system's status")?;
+    let status: SystemStatusV4 = read(status, "The system's status")?;
     Ok(match version {
-        1 => no_store(SystemStatusV1::from(status)),
-        2 => no_store(SystemStatusV2::from(status)),
+        1 => no_store(SystemStatusV1::from(SystemStatusV3::from(status))),
+        2 => no_store(SystemStatusV2::from(SystemStatusV3::from(status))),
+        3 => no_store(SystemStatusV3::from(status)),
         _ => no_store(status),
     })
 }

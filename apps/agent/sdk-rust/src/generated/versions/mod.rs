@@ -12,6 +12,7 @@ pub mod status_get_v2;
 pub mod system_get_v1;
 pub mod system_get_v2;
 pub mod system_get_v3;
+pub mod system_get_v4;
 pub mod system_spec_v1;
 pub mod system_spec_v2;
 pub mod system_spec_v3;

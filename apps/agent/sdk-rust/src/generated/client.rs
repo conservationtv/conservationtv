@@ -10,7 +10,7 @@ pub const SUPPORTED: ::versioned_api_client::Supported = &[
     ("logs.list", &[1u32]),
     ("neighbours.list", &[1u32]),
     ("status.get", &[1u32, 2u32]),
-    ("system.get", &[1u32, 2u32, 3u32]),
+    ("system.get", &[1u32, 2u32, 3u32, 4u32]),
     ("system.spec", &[1u32, 2u32, 3u32]),
 ];
 /// The SDK for servers running any release since the oldest supported snapshot. Versioned calls handshake
@@ -131,7 +131,7 @@ impl<'a> Status<'a> {
 }
 /// Read the agent's runtimes
 ///
-/// Each runtime's live status, and whether it has accepted its latest spec. Live, never stored: after a restart it is rebuilt from the runtimes. From this version, with `cameras`, the cameras it controls and who holds each; `chat`, the chat it listens to for commands; and `peers`, how many devices it serves.
+/// Each runtime's live status, and whether it has accepted its latest spec. Live, never stored: after a restart it is rebuilt from the runtimes. From this version, the show's `layers`: for each, the newest revision the agent received from the show (`received`), the newest its renderer was sent (`desired`) and drew (`settled`), since when it has drawn an older one than received (`behindSince`), the sources it waits on (`waiting`) and those that failed (`sourceErrors`); and the show's `behind` phase, while a layer has been behind for longer than a change takes to draw, which earlier versions report as `synchronising`.
 #[derive(Clone, Copy)]
 pub struct SystemGet<'a> {
     core: &'a ::versioned_api_client::ClientCore,
@@ -196,6 +196,23 @@ impl<'a> SystemGet<'a> {
                 Self::OPERATION_ID,
                 3u32,
                 super::versions::system_get_v3::SystemGetV3Params::default().request(),
+            )
+            .await
+    }
+    /// Read the agent's runtimes
+    ///
+    /// Each runtime's live status, and whether it has accepted its latest spec. Live, never stored: after a restart it is rebuilt from the runtimes. From this version, the show's `layers`: for each, the newest revision the agent received from the show (`received`), the newest its renderer was sent (`desired`) and drew (`settled`), since when it has drawn an older one than received (`behindSince`), the sources it waits on (`waiting`) and those that failed (`sourceErrors`); and the show's `behind` phase, while a layer has been behind for longer than a change takes to draw, which earlier versions report as `synchronising`.
+    pub async fn v4(
+        &self,
+    ) -> ::std::result::Result<
+        super::versions::system_get_v4::SystemGetV4Response,
+        ::versioned_api_client::Error,
+    > {
+        self.core
+            .versioned(
+                Self::OPERATION_ID,
+                4u32,
+                super::versions::system_get_v4::SystemGetV4Params::default().request(),
             )
             .await
     }
@@ -277,7 +294,7 @@ pub struct System<'a> {
 impl<'a> System<'a> {
     /// Read the agent's runtimes
     ///
-    /// Each runtime's live status, and whether it has accepted its latest spec. Live, never stored: after a restart it is rebuilt from the runtimes. From this version, with `cameras`, the cameras it controls and who holds each; `chat`, the chat it listens to for commands; and `peers`, how many devices it serves.
+    /// Each runtime's live status, and whether it has accepted its latest spec. Live, never stored: after a restart it is rebuilt from the runtimes. From this version, the show's `layers`: for each, the newest revision the agent received from the show (`received`), the newest its renderer was sent (`desired`) and drew (`settled`), since when it has drawn an older one than received (`behindSince`), the sources it waits on (`waiting`) and those that failed (`sourceErrors`); and the show's `behind` phase, while a layer has been behind for longer than a change takes to draw, which earlier versions report as `synchronising`.
     pub fn get(&self) -> SystemGet<'a> {
         SystemGet { core: self.core }
     }

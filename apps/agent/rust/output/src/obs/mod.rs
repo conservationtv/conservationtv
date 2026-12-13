@@ -47,7 +47,9 @@ pub use renderer::{BASE_SCENE, ObsRenderer, ProgramScene};
 use crate::native::NativeRenderer;
 
 use crate::inputs::{InputRelays, InputsStatus, RelayBinaries};
-use crate::program::metrics::{ProgramMetrics, ProgramMetricsStatus, ProgramSubjects};
+use crate::program::metrics::{
+    ProgramMetrics, ProgramMetricsStatus, ProgramSubjects, ShowLayerReadings,
+};
 use crate::program::{
     DEFAULT_PROGRAM_PORTS, PROGRAM_KEY, ProgramForward, ProgramMediamtx, ProgramStatus,
 };
@@ -107,6 +109,8 @@ struct Core {
     program: Arc<ProgramMediamtx>,
     inputs: Arc<InputRelays>,
     metrics: ProgramMetrics,
+    /// Each layer of the show, as the `show` key last saw it, for the programme's reports.
+    show_layers: ShowLayerReadings,
     meta: Mutex<Meta>,
     tasks: Mutex<Tasks>,
     status: watch::Sender<SystemObsRuntime>,
@@ -143,6 +147,7 @@ impl ObsRuntime {
         ));
         let (reading, native_reading, choosing) =
             (renderer.clone(), native.clone(), choice.subscribe());
+        let show_layers = ShowLayerReadings::default();
         let metrics = ProgramMetrics::new(
             &ctx.reporter,
             program.clone(),
@@ -150,6 +155,7 @@ impl ObsRuntime {
                 Some(Renderer::Native) => native_reading.reading(),
                 _ => reading.reading(),
             }),
+            show_layers.clone(),
         );
         let (status, _) = watch::channel(stopped_status());
         let core = Arc::new(Core {
@@ -162,12 +168,18 @@ impl ObsRuntime {
             program,
             inputs,
             metrics,
+            show_layers,
             meta: Mutex::new(Meta::default()),
             tasks: Mutex::new(Tasks::default()),
             status,
         });
         let composing = tokio::spawn(compose(Arc::downgrade(&core)));
         Self { core, composing }
+    }
+
+    /// Where the `show` key writes each layer of the show as it last saw it, for the programme's reports.
+    pub fn show_layers(&self) -> ShowLayerReadings {
+        self.core.show_layers.clone()
     }
 
     /// The renderer: what the `show` key drives the programme scene of, and reaches OBS through.

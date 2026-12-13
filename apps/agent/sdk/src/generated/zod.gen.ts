@@ -315,8 +315,30 @@ export const SystemSchema = z.object({
                 'connecting',
                 'downloading-assets',
                 'synchronising',
-                'disconnected'
-            ]).nullable()
+                'disconnected',
+                'behind'
+            ]).nullable(),
+            layers: z.array(z.object({
+                id: z.string(),
+                phase: z.enum([
+                    'idle',
+                    'error',
+                    'settled',
+                    'disposed',
+                    'connecting',
+                    'downloading-assets',
+                    'synchronising',
+                    'disconnected',
+                    'behind'
+                ]).nullable(),
+                received: z.number().nullable(),
+                desired: z.number().nullable(),
+                settled: z.number().nullable(),
+                behindSince: z.string().nullable(),
+                waiting: z.array(z.string()),
+                sourceErrors: z.record(z.string(), z.string()),
+                error: z.string().nullable()
+            }))
         }),
         apply: z.union([
             z.object({

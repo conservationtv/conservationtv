@@ -13,7 +13,13 @@ import yoga from '@strangecyan/vignette/yoga.wasm';
 import { trustedTransaction } from '../db/transaction.ts';
 import { workerEnvironment } from '../env/bindings.ts';
 import { withEnvironment } from '../env/env.ts';
-import { broadcastBundle, showServe, type PresentedLayer, type Presentation } from './broadcast.ts';
+import {
+  broadcastBundle,
+  showServe,
+  type LayerRevisions,
+  type PresentedLayer,
+  type Presentation
+} from './broadcast.ts';
 import { showFramesOf, withFrames } from './frames.ts';
 import { syncedShow } from './lineup.ts';
 
@@ -54,9 +60,13 @@ import { syncedShow } from './lineup.ts';
 // of followers), and no open request keeps it awake. The sockets are the runtime's, found again by tag whenever there
 // is something to send.
 
-/** What the object keeps of each layer: what it last composed to, under `composed:<layer ID>`. */
+/**
+ * What the object keeps of each layer: what it last composed to, under `composed:<layer ID>`, and when (epoch
+ * milliseconds; none if it was kept before this was).
+ */
 interface Composed {
   bootstrap: Bootstrap;
+  composedAt?: number;
 }
 
 /** Which layers are composed, the base first, so those gone are found. */
@@ -177,7 +187,7 @@ async function recomposeLayer(
   const revision = (previous?.bootstrap[1].snapshot.revision ?? 0) + 1;
   const bootstrap = await composeLayer(layer, frameBuild, revision);
   if (previous && sameComposition(previous.bootstrap, bootstrap)) return [];
-  await ctx.storage.put<Composed>(key, { bootstrap });
+  await ctx.storage.put<Composed>(key, { bootstrap, composedAt: Date.now() });
   return changes(previous?.bootstrap, bootstrap);
 }
 
@@ -252,6 +262,22 @@ export class ShowHost extends DurableObject<Env> {
     });
     this.queued = queued;
     return queued;
+  }
+
+  /**
+   * Each layer's revision as composed now, by layer ID, the base under the show's own, and when that was composed:
+   * what an output following the show should have drawn (src/health/evaluators.ts). Reads only what is kept: a show
+   * not composed since its object started answers with what it last composed, or nothing.
+   */
+  async revisions(): Promise<LayerRevisions> {
+    const kept = await this.ctx.storage.get<ComposedLayers>(LAYERS_KEY);
+    const revisions: LayerRevisions = {};
+    for (const id of kept?.ids ?? []) {
+      const composed = await this.ctx.storage.get<Composed>(composedKey(id));
+      if (!composed) continue;
+      revisions[id] = { revision: composed.bootstrap[1].snapshot.revision, composedAt: composed.composedAt ?? null };
+    }
+    return revisions;
   }
 
   /** The alarm: sync again while anyone follows, and come back a minute on; stop once no one does. */

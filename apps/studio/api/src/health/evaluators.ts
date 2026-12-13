@@ -19,6 +19,7 @@ import {
   allOf,
   type Check,
   defineEvaluator,
+  type EvaluationInput,
   type Evaluator,
   hysteresis,
   inactive,
@@ -27,6 +28,8 @@ import {
   windowOf
 } from './evaluator.ts';
 import { evaluateExposure, exposureContext } from './exposure.ts';
+import { useEnvironment } from '../env/env.ts';
+import type { LayerRevisions } from '../shows/broadcast.ts';
 import { FINDINGS_LOCALE, type Finding, type Health } from './health.ts';
 
 // The state consumer's opinion of each kind of subject (src/health/consumer.ts): one evaluator per kind that is
@@ -143,20 +146,80 @@ const device = defineEvaluator<DeviceContext>({
  */
 const exposure = defineEvaluator({ ttl: TTL, context: exposureContext, evaluate: evaluateExposure });
 
-/** What an output's programme is meant to be: its frame rate, as the output encodes it. */
+/**
+ * What an output's programme is meant to be: its frame rate, as the output encodes it, and the show it follows, each
+ * of whose layers at the revision its object last composed. A show whose object can't be asked has no layers here,
+ * so nothing is judged of them.
+ */
 async function programContext({ organisationId, entityId }: Subject): Promise<ProgramContext | undefined> {
   const db = useDB({ trusted: true });
   const [output] = await db
-    .select({ fps: outputs.fps })
+    .select({ fps: outputs.fps, showId: outputs.showId })
     .from(outputs)
     .where(and(eq(outputs.organisationId, organisationId), eq(outputs.id, entityId)));
-  return output;
+  if (output === undefined) return undefined;
+  if (output.showId === null) return { fps: output.fps, layers: {} };
+  try {
+    const broadcast = useEnvironment().broadcasts.get(output.showId);
+    return { fps: output.fps, layers: await broadcast.revisions() };
+  } catch (error) {
+    console.warn(JSON.stringify({ event: 'show_revisions_failed', showId: output.showId, cause: String(error) }));
+    return { fps: output.fps, layers: {} };
+  }
 }
 
 /** What an output's programme is meant to be. */
 interface ProgramContext {
   /** The frames a second the output encodes at. */
   fps: number;
+  /** Each layer of the show it follows, by ID, at the revision last composed: none while it follows none. */
+  layers: LayerRevisions;
+}
+
+/**
+ * Seconds a layer's newest revision has to reach the output's agent before one it hasn't received counts: a change
+ * goes out at once, so this is the time between reports, and then some.
+ */
+const DELIVERY_GRACE = 60;
+
+/**
+ * Whether the programme shows the show as it is now, layer by layer: what the agent says its renderer drew against what
+ * the agent received (`show.layer.behind`, which the agent judges with a grace of its own), and what the agent received
+ * against what the show's object last composed. The renderer saying it is current while drawing an old revision is
+ * caught by neither: only by the second when it is because the change never reached it. Nothing to judge for an
+ * agent that reports neither, which builds before it did don't.
+ */
+async function showFindings(input: EvaluationInput<ProgramContext>): Promise<Finding[]> {
+  const over = windowOf(input, WINDOW);
+  const [behind, received] = await Promise.all([
+    input.metrics.over(programMetrics.layerBehind, over),
+    input.metrics.over(programMetrics.layerReceived, over)
+  ]);
+  const findings: Finding[] = [];
+  const stuck = worstOf(behind, 'avg', 'greatest');
+  if (stuck !== undefined && stuck.summary.max > 0) {
+    const value = stuck.summary.avg;
+    findings.push({
+      check: programMetrics.layerBehind.name,
+      health: value >= 0.5 ? 'unhealthy' : 'degraded',
+      summary: `Showing an old version of layer ${stuck.dimensions.layer ?? 'unknown'} ${formatShare(value, FINDINGS_LOCALE)} of the last ${period(over)}: the renderer hasn't drawn what it was sent`,
+      evidence: [evidenceOf(stuck, value)]
+    });
+  }
+  const at = input.subject.at.getTime();
+  for (const [layerId, { revision, composedAt }] of Object.entries(input.context.layers)) {
+    // A revision too new to have arrived yet, or of unknown age, isn't judged.
+    if (composedAt === null || at - composedAt < DELIVERY_GRACE * 1000) continue;
+    const reading = received.find(candidate => candidate.dimensions.layer === layerId);
+    if (reading === undefined || reading.summary.last >= revision) continue;
+    findings.push({
+      check: programMetrics.layerReceived.name,
+      health: 'unhealthy',
+      summary: `Layer ${layerId} is at revision ${revision}, changed ${period(Math.round((at - composedAt) / 1000))} ago, but the agent last received revision ${reading.summary.last}: the show's changes aren't reaching the output`,
+      evidence: [evidenceOf(reading, reading.summary.last)]
+    });
+  }
+  return findings;
 }
 
 /** OBS's own health, judged only while it publishes the programme: its frame stats mean nothing otherwise. */
@@ -193,6 +256,7 @@ const program = defineEvaluator({
     const fallback = await input.metrics.over(programMetrics.fallback, over);
     const mostlyOffline = worstOf(fallback, 'avg', 'greatest');
     const findings: Finding[] = ready === undefined ? [] : [ready];
+    findings.push(...(await showFindings(input)));
     if (mostlyOffline !== undefined && mostlyOffline.summary.avg > 0) {
       const value = mostlyOffline.summary.avg;
       findings.push({
