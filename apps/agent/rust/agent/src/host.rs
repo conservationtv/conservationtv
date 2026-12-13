@@ -11,6 +11,7 @@ use serde::Serialize;
 use serde_json::Value;
 use tokio::sync::watch;
 
+use crate::Renderer;
 use crate::agent::Agent;
 use crate::seed;
 
@@ -93,6 +94,12 @@ impl RunningAgent {
     /// Each key's live status, as `system.get` reports it: `{ key: { apply, runtime } }`. [`key_applies`] reads it.
     pub fn status(&self) -> watch::Receiver<Value> {
         self.agent.status()
+    }
+
+    /// Which renderer draws the output's programme, as the `obs` key's spec last said: none until one has. Kept once
+    /// the key goes, so read it with the key's [`Self::status`].
+    pub fn renderer(&self) -> watch::Receiver<Option<Renderer>> {
+        self.agent.renderer()
     }
 
     /// Stop the agent: from now on no process is started, and each key's runtime stops what it runs. A host gives it a

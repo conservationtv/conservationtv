@@ -148,7 +148,7 @@ fn forget(app: &AppHandle) {
     let handle = app.clone();
     app.dialog()
         .message(
-            "The agent stops, and this computer forgets its key, its OBS password, its settings and everything it downloaded. The studio keeps the agent: delete it there if it's no longer wanted. Log in again to set this computer up as a new agent.",
+            "The agent stops, its service if it runs as one is removed, and this computer forgets its key, its OBS password, its settings and everything it downloaded. The studio keeps the agent: delete it there if it's no longer wanted. Log in again to set this computer up as a new agent.",
         )
         .title(format!("Forget {name}?"))
         .kind(MessageDialogKind::Warning)
@@ -162,6 +162,15 @@ fn forget(app: &AppHandle) {
             }
             tauri::async_runtime::spawn(async move {
                 let state = handle.state::<App>();
+                // The service first, so nothing runs the agent any more.
+                if crate::service::installed(&state.data) {
+                    if let Err(error) = crate::service::uninstall(&state.data).await {
+                        tracing::error!(error = %format!("{error:#}"), "The service can't be uninstalled");
+                        crate::alert(&handle, "The agent can't be forgotten", &error);
+                        return;
+                    }
+                    state.service.stop();
+                }
                 state.runner.stop().await;
                 match state.store().forget(&settings.id) {
                     Ok(()) => tracing::info!(name = %settings.name, "Forgot the agent"),

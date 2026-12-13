@@ -31,6 +31,7 @@ use ctv_agent_core::converge::{System, SystemBuilder, SystemSpec};
 use ctv_agent_core::reporting::REPORT_INTERVAL;
 use ctv_agent_core::{Cancel, Ctx, Runtime};
 use serde_json::{Value, json};
+use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use crate::api::{CameraApi, CameraError, EncoderReport, EncoderStatus};
@@ -42,6 +43,7 @@ use ctv_agent_cameras::{
 };
 use ctv_agent_contract::types::cameras as contract;
 use ctv_agent_gateway::{GatewayLeases, GatewaySetup, StreamsRuntime};
+use ctv_agent_output::spec::Renderer;
 use ctv_agent_output::{ChannelStatsRuntime, ObsRuntime, OutputLeases, ShowRuntime};
 use ctv_agent_telemetry::{MachineRuntime, MetricsRuntime, RelayTrafficRuntime};
 use futures_util::stream::BoxStream;
@@ -100,6 +102,8 @@ pub struct AgentSystem {
     pub cameras: Option<Arc<dyn CameraApi>>,
     /// Which encoder the gateway's publishers make sizes with, which the agent's status says.
     pub encoder: Option<Arc<dyn EncoderStatus>>,
+    /// Which renderer draws the output's programme, as the `obs` key's spec last said: none until one has.
+    pub renderer: watch::Receiver<Option<Renderer>>,
     gateway: Option<GatewaySetup>,
     stop: Cancel,
     polling: JoinHandle<()>,
@@ -147,6 +151,7 @@ pub fn start_system(context: &SystemContext) -> anyhow::Result<AgentSystem> {
         system,
         cameras: wired.cameras,
         encoder: wired.encoder,
+        renderer: wired.renderer,
         gateway: wired.gateway,
         stop,
         polling,
@@ -183,6 +188,7 @@ struct Wired {
     keys: Keys,
     cameras: Option<Arc<dyn CameraApi>>,
     encoder: Option<Arc<dyn EncoderStatus>>,
+    renderer: watch::Receiver<Option<Renderer>>,
     gateway: Option<GatewaySetup>,
 }
 
@@ -223,6 +229,7 @@ fn runtimes(context: &SystemContext) -> anyhow::Result<Wired> {
     // The output, to the OBS the agent connects to (`ctx.config.obs`), which it doesn't manage.
     let obs = ObsRuntime::new(ctx.clone());
     let show = ShowRuntime::new(ctx.clone(), &obs);
+    let renderer = obs.renderer_choice();
     keys = keys.key("obs", Arc::new(obs));
     keys = keys.key("show", Arc::new(show));
     keys = keys.key("channels", Arc::new(ChannelStatsRuntime::new(ctx)));
@@ -236,6 +243,7 @@ fn runtimes(context: &SystemContext) -> anyhow::Result<Wired> {
         keys,
         cameras,
         encoder,
+        renderer,
         gateway: Some(gateway),
     })
 }

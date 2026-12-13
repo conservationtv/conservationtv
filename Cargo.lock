@@ -1470,6 +1470,7 @@ dependencies = [
  "conservationtv-studio-sdk",
  "ctv-agent",
  "ctv-agent-core",
+ "libc",
  "parking_lot",
  "rand 0.9.5",
  "reqwest",

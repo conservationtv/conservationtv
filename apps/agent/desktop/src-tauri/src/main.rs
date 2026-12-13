@@ -1,10 +1,13 @@
 //! The conservation.tv agent as a desktop app: one small window over one agent, run in process (the `ctv-agent` lib)
-//! while the app is open, and stopped gracefully when it quits. It installs nothing to run at login or as a service.
+//! while the app is open, and stopped gracefully when it quits; or, once the person asks, run as a service, from login
+//! until they turn it off, whether or not the app is open (service.rs). The app then follows the service's agent
+//! rather than running its own.
 //!
 //! The window shows as little as it can, in the studio web app's look (src/): signed out, a "Log in" button; while
 //! setting up, the device code and a choice of organisation and network where there is more than one; set up, the
-//! agent's name, its status, the port and password to set OBS's WebSocket server to, and a button to its page in the
-//! studio. Everything else is in the app's menu (menu.rs).
+//! agent's name, its status, the port and password to set OBS's WebSocket server to while OBS draws an output, a button
+//! to its page in the studio, and one to run it as a service or stop doing so. Everything else is in the app's menu
+//! (menu.rs).
 //!
 //! Setting up signs in to the studio with a device code, as the `ctv` CLI does (signin.rs), and always makes a new
 //! agent for this computer. Its settings and secrets are kept as store.rs says, and its logs go to a file in the OS's
@@ -18,6 +21,7 @@
 
 mod menu;
 mod runner;
+mod service;
 mod setup;
 mod signin;
 mod store;
@@ -30,13 +34,15 @@ use ctv_agent::DEFAULT_LOG_FILTER;
 use parking_lot::Mutex;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter as _, Manager as _, RunEvent, State, WindowEvent};
+use tauri_plugin_dialog::{DialogExt as _, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt as _;
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::Layer as _;
 use tracing_subscriber::layer::SubscriberExt as _;
 use tracing_subscriber::util::SubscriberInitExt as _;
 
-use runner::{Runner, Status};
+use runner::{Runner, Snapshot, Status};
+use service::Follower;
 use setup::{Setup, Step};
 use signin::Choice;
 use store::{Environment, OBS_PORT, Store};
@@ -47,7 +53,11 @@ const LOG_FILE_LIMIT: u64 = 20 * 1024 * 1024;
 
 /// The app's state, which commands and the menu reach.
 pub struct App {
+    /// The agent run in process, unless the service runs it.
     runner: Arc<Runner>,
+    /// The service's agent, followed while the service is installed.
+    service: Arc<Follower>,
+    data: PathBuf,
     log_file: PathBuf,
     http: reqwest::Client,
     /// Setting up, while it is under way.
@@ -58,6 +68,21 @@ pub struct App {
 impl App {
     fn store(&self) -> &Store {
         self.runner.store()
+    }
+
+    fn logs(&self) -> PathBuf {
+        self.log_file
+            .parent()
+            .map_or_else(PathBuf::new, std::path::Path::to_path_buf)
+    }
+
+    /// The agent at a glance: the service's, while it is followed, or the one in process.
+    fn snapshot(&self) -> Snapshot {
+        if self.service.following() {
+            self.service.snapshot()
+        } else {
+            self.runner.snapshot()
+        }
     }
 }
 
@@ -71,6 +96,16 @@ fn message(error: anyhow::Error) -> String {
 fn main() {
     // MediaMTX runs this executable as its hold launcher (`<exe> mediamtx-hold ...`), as it runs `ctv-agent`.
     if let Some(code) = ctv_agent::prelude() {
+        std::process::exit(if code == std::process::ExitCode::SUCCESS {
+            0
+        } else {
+            1
+        });
+    }
+    // The service: the agent, with no window (service.rs).
+    let mut arguments = std::env::args().skip(1);
+    if arguments.next().as_deref() == Some(service::ARGUMENT) {
+        let code = service::run(arguments);
         std::process::exit(if code == std::process::ExitCode::SUCCESS {
             0
         } else {
@@ -93,11 +128,13 @@ fn main() {
             let host = init_logging(&log_file)?;
             tracing::info!(version = env!("CARGO_PKG_VERSION"), data = %data.display(), "The app started");
             let changes = handle.clone();
-            let runner = Runner::new(host, Store::new(data), move || changed(&changes));
+            let runner = Runner::new(host, Store::new(data.clone()), move || changed(&changes));
             let (bar, items) = menu::build(&handle)?;
             app.set_menu(bar)?;
             app.manage(App {
                 runner: runner.clone(),
+                service: Arc::new(Follower::default()),
+                data: data.clone(),
                 log_file,
                 http: reqwest::Client::new(),
                 setup: Mutex::new(Setup::default()),
@@ -105,7 +142,7 @@ fn main() {
             });
             menu::refresh(&handle);
             listen_for_signals(&handle);
-            tauri::async_runtime::spawn(async move { runner.start().await });
+            tauri::async_runtime::spawn(async move { begin(&handle, &runner, &data).await });
             Ok(())
         })
         .on_menu_event(menu::on_event)
@@ -125,6 +162,8 @@ fn main() {
             cancel_sign_in,
             choose,
             open_studio,
+            run_as_service,
+            stop_service,
         ])
         .build(tauri::generate_context!())
         .expect("the app builds");
@@ -147,6 +186,49 @@ fn main() {
         RunEvent::Reopen { .. } => show_window(app),
         _ => {}
     });
+}
+
+/// Run the agent: follow the service when it is installed, installing it again first when it was installed from
+/// another build of the app; otherwise in process.
+async fn begin(app: &AppHandle, runner: &Arc<Runner>, data: &std::path::Path) {
+    if !service::installed(data) {
+        runner.start().await;
+        return;
+    }
+    let state = app.state::<App>();
+    if state.store().settings().is_none() {
+        // Set up no more: nothing for the service to run.
+        if let Err(error) = service::uninstall(data).await {
+            tracing::warn!(error = %format!("{error:#}"), "The service can't be uninstalled");
+        }
+        changed(app);
+        return;
+    }
+    follow_service(app);
+    if !service::current(data) {
+        tracing::info!("Installing the service again, from this build of the app");
+        if let Err(error) = service::install(data, &state.logs()).await {
+            tracing::error!(error = %format!("{error:#}"), "The service can't be installed again");
+        }
+    }
+}
+
+fn follow_service(app: &AppHandle) {
+    let state = app.state::<App>();
+    let handle = app.clone();
+    state
+        .service
+        .start(state.data.clone(), move || changed(&handle));
+    changed(app);
+}
+
+/// Tell the person what failed, in a dialog.
+fn alert(app: &AppHandle, title: &str, error: &anyhow::Error) {
+    app.dialog()
+        .message(format!("{error:#}"))
+        .title(title)
+        .kind(MessageDialogKind::Error)
+        .show(|_| {});
 }
 
 /// Something the window shows has changed: it asks for the view again, and the menu follows.
@@ -224,7 +306,7 @@ fn filter() -> EnvFilter {
 
 /// The app's and the agent's logs: one JSON object a line to the log file, as the bin writes them to the console, and
 /// every line to the agent's log tail, whose warnings and errors go to the studio while an agent runs.
-fn init_logging(log_file: &std::path::Path) -> anyhow::Result<ctv_agent::Host> {
+pub(crate) fn init_logging(log_file: &std::path::Path) -> anyhow::Result<ctv_agent::Host> {
     if let Some(directory) = log_file.parent() {
         std::fs::create_dir_all(directory)?;
     }
@@ -278,13 +360,15 @@ enum View {
         prompt: String,
         options: Vec<Choice>,
     },
-    /// Set up: the agent, and what to set OBS's WebSocket server to.
+    /// Set up: the agent, what to set OBS's WebSocket server to while OBS draws an output, and whether it runs as a
+    /// service.
     Agent {
         name: String,
         status: Status,
         /// The first error, when failing.
         detail: Option<String>,
         obs: Option<Obs>,
+        service: bool,
     },
 }
 
@@ -319,22 +403,31 @@ fn view(app: State<App>) -> View {
         },
         None => match app.store().settings() {
             Some(settings) => {
-                let (status, detail) = app.runner.status();
-                let obs = match app.store().obs_password(&settings.id) {
-                    Ok(password) => Some(Obs {
-                        port: OBS_PORT,
-                        password,
-                    }),
-                    Err(error) => {
-                        tracing::warn!(error = %format!("{error:#}"), "OBS's password can't be read");
-                        None
+                let Snapshot {
+                    status,
+                    detail,
+                    obs,
+                } = app.snapshot();
+                let obs = if obs {
+                    match app.store().obs_password(&settings.id) {
+                        Ok(password) => Some(Obs {
+                            port: OBS_PORT,
+                            password,
+                        }),
+                        Err(error) => {
+                            tracing::warn!(error = %format!("{error:#}"), "OBS's password can't be read");
+                            None
+                        }
                     }
+                } else {
+                    None
                 };
                 View::Agent {
                     name: settings.name,
                     status,
                     detail,
                     obs,
+                    service: app.service.following(),
                 }
             }
             None => View::SignedOut {
@@ -386,4 +479,40 @@ fn open_studio(handle: AppHandle, app: State<App>) -> Result<()> {
         .opener()
         .open_url(page, None::<&str>)
         .map_err(|error| error.to_string())
+}
+
+/// Run the agent as a service from now on: the agent in process stops, and the service's starts in its place.
+#[tauri::command]
+async fn run_as_service(handle: AppHandle, app: State<'_, App>) -> Result<()> {
+    if app.store().settings().is_none() || app.service.following() {
+        return Ok(());
+    }
+    app.runner.stop().await;
+    ctv_agent::stop_processes().await;
+    match service::install(&app.data, &app.logs()).await {
+        Ok(()) => follow_service(&handle),
+        Err(error) => {
+            tracing::error!(error = %format!("{error:#}"), "The service can't be installed");
+            alert(&handle, "The agent can't run as a service", &error);
+            app.runner.start().await;
+        }
+    }
+    Ok(())
+}
+
+/// Stop running the agent as a service: the service stops and is uninstalled, and the agent runs in process again.
+#[tauri::command]
+async fn stop_service(handle: AppHandle, app: State<'_, App>) -> Result<()> {
+    if !app.service.following() {
+        return Ok(());
+    }
+    if let Err(error) = service::uninstall(&app.data).await {
+        tracing::error!(error = %format!("{error:#}"), "The service can't be uninstalled");
+        alert(&handle, "The service can't be stopped", &error);
+        return Ok(());
+    }
+    app.service.stop();
+    changed(&handle);
+    app.runner.start().await;
+    Ok(())
 }

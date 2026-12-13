@@ -19,6 +19,7 @@ mod iroh;
 mod seed;
 mod system;
 
+pub use ctv_agent_output::spec::Renderer;
 pub use host::{
     DEFAULT_LOG_FILTER, Host, KeyApply, RunningAgent, key_applies, prelude, stop_processes,
 };

@@ -47,14 +47,17 @@ export interface ChooseView {
   options: Choice[];
 }
 
-/** Set up: the agent, and what to set OBS's WebSocket server to. */
+/** Set up: the agent, and whether it runs as a service. */
 export interface AgentView {
   screen: 'agent';
   name: string;
   status: Status;
   /** The first error, when failing. */
   detail: string | null;
+  /** What to set OBS's WebSocket server to, while OBS draws an output's programme. */
   obs: Obs | null;
+  /** Whether it runs as a service, from login until it is stopped, rather than while the app is open. */
+  service: boolean;
 }
 
 export type View = SignedOutView | CodeView | WorkingView | ChooseView | AgentView;
