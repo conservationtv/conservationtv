@@ -37,7 +37,7 @@ desktop app (apps/agent/desktop, [below](#the-desktop-app)).
 
 An output's `renderer` (studio: `output.renderer`, `obs` or `native`; `native` only under `show` control) reaches the
 agent in the device configuration's `output` section and the `obs` key's spec (`output.renderer`, `system.spec` v3).
-Under `native`, the agent uses [Vignette 4.0.0](https://github.com/changesbyjames/vignette/releases/tag/v4.0.0).
+Under `native`, the agent uses [Vignette 4.0.1](https://github.com/changesbyjames/vignette/releases/tag/v4.0.1).
 Its driver, OBS runtime and shared target crates all come from that tag.
 
 - **Runtime selection.** An explicit `AGENT_VIGNETTE_NATIVE` executable takes priority. Otherwise the first native
