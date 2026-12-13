@@ -59,6 +59,7 @@ import { ShowControls, ShowControlsSection, ShowDesk, ShowMix } from '@/componen
 import { DeleteShowDialog, RenameShowDialog } from '@/components/shows/show-dialogs';
 import { ShowLayoutMap, ShowLayoutPicker } from '@/components/shows/show-layout';
 import { ShowLineup } from '@/components/shows/show-lineup';
+import { LineupPicked, ShowLineupDrag } from '@/components/shows/show-lineup-drag';
 import { ShowLiveSources } from '@/components/shows/show-live-sources';
 import { ShowReadRefresh, ShowStack, ShowStackStage, StageSound, StageStatus } from '@/components/shows/show-stage';
 import { ShowTakeover } from '@/components/shows/show-takeover';
@@ -189,29 +190,36 @@ const ShowView: FC<ShowViewProps> = ({ showId }) => {
           </div>
           <ShowReadRefresh showId={show.id} />
         </ShowStack>
-        <ShowControls>
-          <ShowControlsSection>
-            <ShowLayersControls showId={show.id} />
-            <ShowMix showId={show.id} />
-          </ShowControlsSection>
-          <ShowControlsSection>
-            <ShowLayoutPicker showId={show.id} />
-            <ShowLayoutMap showId={show.id} />
-          </ShowControlsSection>
-          <ShowControlsSection>
-            <ShowLineup showId={show.id} />
-          </ShowControlsSection>
-          <ShowControlsSection>
-            {/* What the controls can go without: the live list failing to load leaves the rest running. */}
-            <QuietBoundary>
-              <Suspense fallback={null}>
-                <ShowLiveSources showId={show.id} />
-                <StreamReadRefresh />
-              </Suspense>
-            </QuietBoundary>
-            <ShowTakeover showId={show.id} />
-          </ShowControlsSection>
-        </ShowControls>
+        {/* One show's swapping, shared by its map and its lineup, so a row drags onto a slot and back. */}
+        <ShowLineupDrag showId={show.id}>
+          <ShowControls>
+            <ShowControlsSection>
+              <ShowLayersControls showId={show.id} />
+              <ShowMix showId={show.id} />
+            </ShowControlsSection>
+            <ShowControlsSection>
+              <ShowLayoutPicker showId={show.id} />
+              <div className="relative">
+                <ShowLayoutMap showId={show.id} />
+                {/* What's picked by a press, over the map's bottom edge so nothing moves to make room. */}
+                <LineupPicked className="absolute inset-x-0 -bottom-3.5 z-10 mx-auto w-fit" />
+              </div>
+            </ShowControlsSection>
+            <ShowControlsSection>
+              <ShowLineup showId={show.id} />
+            </ShowControlsSection>
+            <ShowControlsSection>
+              {/* What the controls can go without: the live list failing to load leaves the rest running. */}
+              <QuietBoundary>
+                <Suspense fallback={null}>
+                  <ShowLiveSources showId={show.id} />
+                  <StreamReadRefresh />
+                </Suspense>
+              </QuietBoundary>
+              <ShowTakeover showId={show.id} />
+            </ShowControlsSection>
+          </ShowControls>
+        </ShowLineupDrag>
       </ShowDesk>
       <ShowFramesSection showId={show.id} />
       <Section>

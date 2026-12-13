@@ -1,4 +1,4 @@
-import { Suspense, type FC } from 'react';
+import { Suspense, useState, type FC } from 'react';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { CaretDownIcon, DevicesIcon, GearIcon, JoystickIcon, LockIcon, VideoCameraIcon } from '@phosphor-icons/react';
 import { Link } from 'react-router';
@@ -9,9 +9,9 @@ import { Skeleton } from '@conservationtv/ui/components/skeleton';
 import { cn } from '@conservationtv/ui/lib/utils';
 
 import { FormError } from '@/components/common/form-error';
-import { useLineupDrag, useLineupSource, type LineupDrag } from '@/components/shows/lineup-drag';
+import { useLineupDrag, useLineupSource, useLineupTarget, type LineupDrag } from '@/components/shows/lineup-drag';
 import { ShowLayoutMap, ShowLayoutSelect } from '@/components/shows/show-layout';
-import { ShowLineupDrag } from '@/components/shows/show-lineup-drag';
+import { LineupPicked, ShowLineupDrag } from '@/components/shows/show-lineup-drag';
 import type { SignalBroadcastPartProps } from '@/components/signal/signal-broadcast-layer';
 import { shortCodeOf } from '@/components/streams/short-code';
 import { useOrganisationId } from '@/hooks/use-organisation';
@@ -20,7 +20,8 @@ import { showQueryOptions, type LineupStream } from '@/queries/shows';
 // What the overview puts in a broadcast's card on the signal map (SignalBroadcastLayer): its show and its own page,
 // as icons in its header; and, for one the studio drives, its show's layout (chosen here) as it's on screen, each
 // stream by its short code, with the rest of the show's lineup in a popover under it. A stream's code there drags onto
-// a slot to swap them, as the slots do with each other (lineup-drag.ts). An output driven from outside the studio has no show to draw.
+// a slot to swap them, as the slots do with each other, and a slot held opens the popover to be dropped in it
+// (lineup-drag.ts). An output driven from outside the studio has no show to draw.
 //
 // Each show is read on its own, as its page reads it: one request a show, every half minute.
 
@@ -82,18 +83,31 @@ interface OtherSourcesProps {
 }
 
 /**
- * The show's lineup that isn't on screen, in a popover: the streams waiting after the layout's slots, and the cameras
- * that are locked, skipped where they stand. Always there, so it says so when all of it is on screen.
+ * The show's lineup that isn't on screen, in a popover the width of the card: the streams waiting after the layout's
+ * slots, and the cameras that are locked, skipped where they stand. Always there, so it says so when all of it is on
+ * screen. A slot held (dragged, or picked by a press) opens it too, while there's anything to swap it with: dropped on
+ * one of the rest it swaps with it, and dropped on the space at the top it goes off screen, the next waiting stream
+ * coming on in its place. It closes again once the slot is let go, unless it was open already.
  */
 const OtherSources: FC<OtherSourcesProps> = ({ showId }) => {
   const organisationId = useOrganisationId();
   const showQuery = useSuspenseQuery(showQueryOptions(organisationId, showId));
-  const lineupDrag = useLineupDrag(showId);
+  const lineupDrag = useLineupDrag();
+  const [open, setOpen] = useState(false);
   const { slots, lineup } = showQuery.data;
   const onScreen = lineup.filter(stream => stream.position !== null && stream.position <= slots);
   const others = lineup.filter(stream => stream.position === null || stream.position > slots);
+  const next = others.find(stream => stream.position !== null);
+  const slotHeld = next !== undefined && holdingSlot(lineupDrag);
   return (
-    <Popover>
+    <Popover
+      open={open || slotHeld}
+      onOpenChange={(opening, details) => {
+        // A press on a slot is part of swapping, and leaves the list open.
+        if (!opening && pressedSlot(details.event)) return;
+        setOpen(opening);
+      }}
+    >
       <PopoverTrigger
         render={
           <button
@@ -107,31 +121,86 @@ const OtherSources: FC<OtherSourcesProps> = ({ showId }) => {
           <DevicesIcon />
         </span>
         <span className="truncate">Other sources</span>
+        {others.length > 0 && (
+          <span className="rounded-full bg-muted px-1.5 text-custom-12 text-muted-foreground tabular-nums">
+            {others.length}
+          </span>
+        )}
         <CaretDownIcon className="ml-auto size-3.5 shrink-0 text-muted-foreground transition-transform group-data-popup-open/other:rotate-180" />
       </PopoverTrigger>
-      <PopoverContent className="w-[min(42rem,calc(100vw-2rem))] gap-2 p-3">
+      {/* Opened by a held slot, it leaves focus on the slot, so Escape still lets go of it. */}
+      <PopoverContent
+        align="start"
+        initialFocus={open}
+        finalFocus={open}
+        className="w-(--anchor-width) max-w-[calc(100vw-2rem)] min-w-64 gap-1.5 p-1.5"
+      >
+        <LineupPicked className="justify-between shadow-none" />
+        {slotHeld && <OffScreen lineupDrag={lineupDrag} next={next} />}
         {others.length === 0 ? (
-          <p className="text-custom-13 text-muted-foreground">
+          <p className="p-1.5 text-custom-13 text-muted-foreground">
             Everything in the lineup is on screen. Choose a layout with fewer slots to take some off, or add a stream on
             the show’s page.
           </p>
         ) : (
           <>
-            <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3" aria-label="Other sources">
+            <ul className="flex flex-col gap-1" aria-label="Other sources">
               {others.map(stream => (
-                <li key={stream.streamId}>
-                  <OtherSource lineupDrag={lineupDrag} stream={stream} onScreen={onScreen} />
-                </li>
+                <OtherSource key={stream.streamId} lineupDrag={lineupDrag} stream={stream} onScreen={onScreen} />
               ))}
             </ul>
-            <p className="text-custom-12 text-muted-foreground">
-              Drag one onto a slot to put it on screen there, or choose the slot it takes.
+            <p className="px-1.5 pb-0.5 text-custom-12 text-muted-foreground">
+              {slotHeld
+                ? lineupDrag.drag?.moving
+                  ? 'Drop it on one to swap them.'
+                  : 'Choose one to swap them.'
+                : 'Drag one onto a slot to put it on screen there, or choose the slot it takes.'}
             </p>
           </>
         )}
         <FormError error={lineupDrag.swap.error} />
       </PopoverContent>
     </Popover>
+  );
+};
+
+/** Whether a slot is held, or was just let go and is settling (perhaps in the list), which keeps the list open. */
+function holdingSlot({ held, drag }: LineupDrag): boolean {
+  if (held) return !held.source;
+  return drag?.settling != null && !drag.source;
+}
+
+/** Whether what closed the list was a press on (or focus moving to) a slot. */
+function pressedSlot(event: Event): boolean {
+  const targets = [event.target, event instanceof FocusEvent ? event.relatedTarget : null];
+  return targets.some(target => target instanceof Element && target.closest('[data-drop-kind="slot"]') !== null);
+}
+
+interface OffScreenProps {
+  lineupDrag: LineupDrag;
+  /** The first stream waiting off screen, which comes on in the held slot's place. */
+  next: LineupStream;
+}
+
+/**
+ * Where a held slot is dropped (or, picked by a press, pressed) to take it off screen: it swaps with the next stream
+ * waiting, which comes on in its place.
+ */
+const OffScreen: FC<OffScreenProps> = ({ lineupDrag, next }) => {
+  const target = useLineupTarget(lineupDrag, next, 'source', 'off-screen');
+  return (
+    <button
+      type="button"
+      {...target}
+      className={cn(
+        'lineup-zone flex h-12 shrink-0 flex-col items-center justify-center rounded-md border border-dashed border-border text-custom-13 text-muted-foreground outline-none',
+        'focus-visible:ring-2 focus-visible:ring-ring data-target:border-solid data-target:border-primary data-target:bg-muted data-target:text-foreground'
+      )}
+    >
+      <span className="font-medium">Take off screen</span>
+      {/* Once it's let go, `next` is what was just taken off. */}
+      {lineupDrag.held && <span className="text-custom-12">{`${shortCodeOf(next)} comes on in its place`}</span>}
+    </button>
   );
 };
 
@@ -143,14 +212,18 @@ interface OtherSourceProps {
 }
 
 /**
- * One of the lineup off screen: its code (or its name's first letters), which drags onto a slot to swap them but is
- * never dropped on itself; and what it's to take the place of, chosen from what's on screen. A locked camera is
- * greyed and can't be moved until it's unlocked.
+ * One of the lineup off screen, and a target a held slot swaps with: its code (or its name's first letters), which
+ * drags onto a slot to swap them but is never dropped on itself; and what it's to take the place of, chosen from
+ * what's on screen. A locked camera is greyed and can't be moved, or swapped with, until it's unlocked.
  */
 const OtherSource: FC<OtherSourceProps> = ({ lineupDrag, stream, onScreen }) => {
   const locked = stream.position === null;
+  const target = useLineupTarget(lineupDrag, locked ? undefined : stream, 'source');
   return (
-    <div className={cn('flex h-9 items-stretch rounded-md border border-border bg-card', locked && 'opacity-60')}>
+    <li
+      {...target}
+      className={cn('flex h-9 items-stretch rounded-md border border-border bg-card', locked && 'opacity-60')}
+    >
       {locked ? (
         <span className="flex min-w-12 shrink-0 items-center justify-center rounded-l-[5px] bg-muted px-2 text-muted-foreground">
           <LockIcon aria-label="Locked, skipped" className="size-3.5" />
@@ -181,7 +254,7 @@ const OtherSource: FC<OtherSourceProps> = ({ lineupDrag, stream, onScreen }) => 
           ))}
         </NativeSelect>
       )}
-    </div>
+    </li>
   );
 };
 
@@ -202,8 +275,7 @@ const SourceHandle: FC<SourceHandleProps> = ({ lineupDrag, stream }) => {
       className={cn(
         'flex min-w-12 shrink-0 cursor-grab items-center justify-center rounded-l-[5px] bg-muted px-2 font-mono text-custom-12 font-semibold text-muted-foreground tabular-nums outline-none select-none',
         'focus-visible:ring-2 focus-visible:ring-ring',
-        'data-picked:ring-2 data-picked:ring-primary',
-        'data-dragging:relative data-dragging:z-10 data-dragging:cursor-grabbing data-dragging:rounded-md data-dragging:shadow-lg data-dragging:ring-1 data-dragging:ring-border'
+        'lineup-handle data-picked:ring-2 data-picked:ring-primary data-dragging:cursor-grabbing'
       )}
     >
       {shortCodeOf(stream)}

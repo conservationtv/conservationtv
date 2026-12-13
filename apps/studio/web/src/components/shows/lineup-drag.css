@@ -1,0 +1,130 @@
+/*
+ * Swapping a show's streams by hand (lineup-drag.ts), in motion. What's held wiggles: a slot picked by a press in place,
+ * a dragged one as the ghost that follows the pointer, leaving a faint outline behind. While something is held, the
+ * targets it could swap with fade back, the one under it comes up to meet it, and the rest fade further. Let go, the
+ * ghost settles onto its target (or back home) and the two swapped pop into place. The timings agree with
+ * SETTLE_MS and LANDED_MS there.
+ */
+
+@keyframes lineup-wiggle {
+  0%,
+  100% {
+    rotate: -1.6deg;
+  }
+  50% {
+    rotate: 1.6deg;
+  }
+}
+
+@keyframes lineup-land {
+  0% {
+    scale: 0.9;
+  }
+  55% {
+    scale: 1.045;
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+[data-drop-kind] {
+  transition:
+    opacity 180ms ease,
+    scale 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms ease;
+
+  &[data-eligible] {
+    opacity: 0.7;
+  }
+  &[data-target] {
+    opacity: 1;
+    scale: 1.04;
+    box-shadow: 0 0 0 2px var(--primary);
+  }
+  &[data-dimmed] {
+    opacity: 0.25;
+  }
+  &[data-landed] {
+    animation: lineup-land 420ms cubic-bezier(0.34, 1.4, 0.64, 1);
+  }
+}
+
+/* Waiting for a press, what's picked could swap with: hovering one comes up to meet it, as a drag's target does. */
+[data-drop-kind][data-armed] {
+  cursor: pointer;
+
+  &:hover {
+    opacity: 1;
+    scale: 1.04;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 60%, transparent);
+  }
+}
+
+@keyframes lineup-picked-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+    scale: 0.96;
+  }
+}
+
+/* The pill saying what's picked rises into place. */
+.lineup-picked {
+  animation: lineup-picked-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* A zone (a dashed space that stands for somewhere, not a stream) fills in rather than growing out of its box. */
+.lineup-zone[data-drop-kind][data-target] {
+  scale: 1;
+  box-shadow: none;
+}
+
+/* Picked by a press: held in place, so it wiggles there. */
+.lineup-handle[data-picked] {
+  animation: lineup-wiggle 280ms ease-in-out infinite;
+}
+
+/* Picked up by a drag: only an outline stays behind. */
+.lineup-handle[data-dragging] {
+  opacity: 0.35;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.lineup-ghost {
+  position: fixed;
+  z-index: 100;
+  pointer-events: none;
+  scale: 1.06;
+  box-shadow:
+    0 12px 28px -8px rgb(0 0 0 / 0.25),
+    0 0 0 1px var(--border);
+  animation: lineup-wiggle 280ms ease-in-out infinite;
+
+  /* Let go: it stops wiggling and eases onto where it lands, as large as what it lands on. */
+  &[data-settling] {
+    scale: 1;
+    rotate: 0deg;
+    animation: none;
+    transition-property: left, top, width, height, scale, box-shadow;
+    transition-duration: 240ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lineup-handle[data-picked],
+  .lineup-ghost,
+  .lineup-picked,
+  [data-drop-kind][data-landed] {
+    animation: none;
+  }
+  [data-drop-kind],
+  .lineup-ghost[data-settling] {
+    transition: opacity 120ms ease;
+  }
+  [data-drop-kind][data-target],
+  [data-drop-kind][data-armed]:hover {
+    scale: 1;
+  }
+}
