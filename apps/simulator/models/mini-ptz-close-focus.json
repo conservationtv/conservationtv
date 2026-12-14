@@ -1,0 +1,31 @@
+{
+  "name": "Mini PTZ, close focus",
+  "description": "A compact PTZ with a 5× lens that focuses down to 10 cm, as the bug vivarium uses. Its shallow blur suits small scenes.",
+  "product": "SIM-M50",
+  "ptz": true,
+  "lens": {
+    "wide_fov_degrees": 71,
+    "tele_fov_degrees": 14,
+    "min_focus_m": 0.1,
+    "max_focus_m": 1000,
+    "defocus_scale": 0.3
+  },
+  "pan": {
+    "continuous": true,
+    "min_degrees": -180,
+    "max_degrees": 180,
+    "max_speed_dps": 180
+  },
+  "tilt": {
+    "min_degrees": -89,
+    "max_degrees": 89,
+    "max_speed_dps": 120
+  },
+  "zoom_seconds": 2,
+  "focus_seconds": 1.5,
+  "home": {
+    "pan": 0,
+    "tilt": 0,
+    "zoom": 1
+  }
+}

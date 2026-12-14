@@ -1,0 +1,33 @@
+{
+  "name": "@conservationtv/simulator-desktop",
+  "private": true,
+  "type": "module",
+  "description": "The camera simulator in a Tauri desktop app: AXIS-style PTZ cameras from scene bundles or from scans of real places.",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build --bundles app",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@conservationtv/ui": "workspace:*",
+    "@phosphor-icons/react": "^2.1.10",
+    "@sparkjsdev/spark": "2.4.0",
+    "@tailwindcss/vite": "^4",
+    "@tanstack/react-query": "5.104.2",
+    "@tauri-apps/api": "2.13.0",
+    "@tauri-apps/cli": "2.13.0",
+    "@tauri-apps/plugin-dialog": "2.9.0",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@types/three": "0.187.0",
+    "@vitejs/plugin-react": "6.1.2",
+    "oxc-transform-react": "0.152.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "three": "0.187.0",
+    "typescript": "catalog:",
+    "vite": "^8"
+  }
+}

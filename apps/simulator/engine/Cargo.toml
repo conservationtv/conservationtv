@@ -1,0 +1,39 @@
+[package]
+name = "axis-simulator"
+version = "0.5.0"
+description = "Asset-backed AXIS-style PTZ camera simulator library and CLI"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "axis_simulator"
+
+[[bin]]
+name = "axis-simulator"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+axum = { version = "0.8", features = ["ws"] }
+clap = { version = "4", features = ["derive"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "exr"] }
+rayon = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_urlencoded = "0.7"
+futures-util = { version = "0.3", default-features = false }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time", "io-util", "sync"] }
+# OpenH264 compiled from its bundled source for the built-in RTSP server; no runtime install.
+openh264 = "0.9"
+mdns-sd = "0.21"
+if-addrs = "0.15"
+socket2 = { version = "0.6", features = ["all"] }
+zstd = "0.13"
+# Splat scans: SPZ files are gzip (zstd from version 4); baked depth is written as EXR.
+flate2 = "1"
+exr = "1.74"
+# Moving frames on the GPU (Vulkan, Metal or DX12) when there is one; same version as the app's UI.
+wgpu = "30"
+pollster = "1"

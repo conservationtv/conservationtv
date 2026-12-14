@@ -1,0 +1,29 @@
+[package]
+name = "axis-simulator-desktop"
+version = "0.5.0"
+description = "The camera simulator as a desktop app: AXIS-style PTZ cameras hosted in process, made from scene bundles or from scans of real places."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "axis-simulator-desktop"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+axis-simulator.workspace = true
+anyhow.workspace = true
+parking_lot.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "sync", "time"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+# The asset protocol serves the app's own scan files to the window, which renders them.
+tauri = { version = "2.13", features = ["protocol-asset"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2.5"
