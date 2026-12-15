@@ -99,9 +99,9 @@ function layoutName(slots: number): string {
 
 /**
  * The layout as it is on screen, each slot showing its stream's code (or name): drag one onto another to swap them, or
- * press one and then another (lineup-drag.ts). A drop on an empty slot does nothing. Swaps show at once. Under a
- * <ShowLineupDrag>, a slot swaps with any other handle under it too. On a phone the map fills the column, so a finger
- * is left to scroll the page rather than drag.
+ * press one and then another (lineup-drag.ts). An empty slot is never dropped on. Swaps show at once. Under the
+ * <ShowLineupDrag> it needs, a slot swaps with any other target under it too. On a phone the map fills the column, so a
+ * finger is left to scroll the page rather than drag.
  */
 export interface ShowLayoutMapProps extends ShowLayoutProps {
   /** What a slot says of its stream: its code, or its name, unless this says otherwise (its short code, say). */
@@ -111,7 +111,7 @@ export interface ShowLayoutMapProps extends ShowLayoutProps {
 export const ShowLayoutMap: FC<ShowLayoutMapProps> = ({ showId, label = codeOrName }) => {
   const organisationId = useOrganisationId();
   const showQuery = useSuspenseQuery(showQueryOptions(organisationId, showId));
-  const lineupDrag = useLineupDrag(showId);
+  const lineupDrag = useLineupDrag();
   const show = showQuery.data;
   const { slots, lineup } = show;
   const rects = layoutOf(slots);
@@ -149,7 +149,7 @@ export const ShowLayoutMap: FC<ShowLayoutMapProps> = ({ showId, label = codeOrNa
       </LayoutGrid>
       <p id={`${showId}-slots-help`} className="sr-only" aria-live="polite">
         {lineupDrag.pickedStream
-          ? `${lineupDrag.pickedStream.name} picked: choose another slot to swap it with, or press Escape.`
+          ? `${lineupDrag.pickedStream.name} picked: choose another to swap it with, or press Escape.`
           : 'Drag a slot onto another to swap them, or press one and then another.'}
       </p>
       <FormError error={lineupDrag.swap.error} />
@@ -184,8 +184,7 @@ const MapSlot: FC<MapSlotProps> = ({ lineupDrag, position, stream, label, unreac
       className={cn(
         'flex min-w-0 cursor-grab items-center justify-center gap-1 overflow-hidden rounded-md bg-muted px-1 text-custom-13 font-semibold text-muted-foreground outline-none select-none focus-visible:ring-2 focus-visible:ring-ring',
         'data-empty:cursor-default data-empty:border data-empty:border-dashed data-empty:bg-transparent data-empty:font-normal',
-        'data-picked:ring-2 data-picked:ring-primary data-target:ring-2 data-target:ring-primary/60',
-        'data-dragging:z-10 data-dragging:cursor-grabbing data-dragging:opacity-90 data-dragging:shadow-lg',
+        'lineup-handle data-picked:ring-2 data-picked:ring-primary data-dragging:cursor-grabbing',
         className
       )}
       {...props}
