@@ -4,7 +4,7 @@ import { invoke, type InvokeArgs } from '@tauri-apps/api/core';
 import { BrandName } from '@conservationtv/ui/brand/brand-lockup';
 import { BrushedBrandMark } from '@conservationtv/ui/brand/brushed-brand-mark';
 import { CopyButton } from '@conservationtv/ui/common/copy-button';
-import { Button } from '@conservationtv/ui/components/button';
+import { Button, type ButtonProps } from '@conservationtv/ui/components/button';
 import { NativeSelect, NativeSelectOption } from '@conservationtv/ui/components/native-select';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@conservationtv/ui/components/tooltip';
 import { cn } from '@conservationtv/ui/lib/utils';
@@ -158,8 +158,31 @@ const Agent: FC<AgentProps> = ({ view }) => (
     </div>
     <Actions>
       <CommandButton command="open_studio">Open in the studio</CommandButton>
+      <ServiceToggle service={view.service} />
     </Actions>
   </>
+);
+
+interface ServiceToggleProps {
+  service: boolean;
+}
+
+/** Run the agent as a service, from login until stopped whether or not the app is open, or stop doing so. */
+const ServiceToggle: FC<ServiceToggleProps> = ({ service }) => (
+  <Tooltip>
+    <TooltipTrigger
+      render={
+        <CommandButton command={service ? 'stop_service' : 'run_as_service'} variant="ghost" size="sm">
+          {service ? 'Stop running in the background' : 'Always run in the background'}
+        </CommandButton>
+      }
+    />
+    <TooltipContent className="max-w-64">
+      {service
+        ? 'The agent runs from login, whether or not this app is open. Stop it to run the agent only while the app is open.'
+        : 'Keep the agent running from login, whether or not this app is open, until this is turned off.'}
+    </TooltipContent>
+  </Tooltip>
 );
 
 const STATUS_LABELS = {
@@ -270,15 +293,21 @@ const Actions: FC<ActionsProps> = ({ environment, children }) => (
   </div>
 );
 
-interface CommandButtonProps {
+interface CommandButtonProps extends Omit<ButtonProps, 'onClick' | 'loading'> {
   /** The app's command it runs. */
   command: string;
   args?: InvokeArgs;
-  children: ReactNode;
 }
 
 /** A button running one of the app's commands, busy until it settles. */
-const CommandButton: FC<CommandButtonProps> = ({ command, args, children }) => {
+const CommandButton: FC<CommandButtonProps> = ({
+  command,
+  args,
+  variant = 'outline',
+  size = 'lg',
+  className,
+  ...props
+}) => {
   const [running, setRunning] = useState(false);
   const run = async () => {
     setRunning(true);
@@ -289,8 +318,13 @@ const CommandButton: FC<CommandButtonProps> = ({ command, args, children }) => {
     }
   };
   return (
-    <Button variant="outline" size="lg" className="px-3.5" loading={running} onClick={() => void run()}>
-      {children}
-    </Button>
+    <Button
+      {...props}
+      variant={variant}
+      size={size}
+      className={cn('px-3.5', className)}
+      loading={running}
+      onClick={() => void run()}
+    />
   );
 };

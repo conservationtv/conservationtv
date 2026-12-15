@@ -16,6 +16,7 @@ use ctv_agent_core::relays::RelayReach;
 use ctv_agent_core::reporting::{Journal, LogTail, Reporter};
 use ctv_agent_core::{Cancel, Ctx, Services};
 use ctv_agent_discovery::Discovery;
+use ctv_agent_output::spec::Renderer;
 use serde_json::{Map, Value, json};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -125,6 +126,12 @@ impl Agent {
     /// Each key's live status, as `system.get` reports it: `{ key: { apply, runtime } }`.
     pub fn status(&self) -> watch::Receiver<Value> {
         self.system.system.status()
+    }
+
+    /// Which renderer draws the output's programme, as the `obs` key's spec last said: none until one has. It is kept
+    /// once the key goes, so read it with the key's status.
+    pub fn renderer(&self) -> watch::Receiver<Option<Renderer>> {
+        self.system.renderer.clone()
     }
 
     /// Stop accepting, close connections and the endpoint, then stop the runtimes, leaving what they run running for

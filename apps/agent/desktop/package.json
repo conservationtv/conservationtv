@@ -2,7 +2,7 @@
   "name": "@conservationtv/agent-desktop",
   "private": true,
   "type": "module",
-  "description": "Runs the Rust agent in a Tauri desktop app, set up by signing in to the studio: no Docker, no service.",
+  "description": "Runs the Rust agent in a Tauri desktop app, set up by signing in to the studio: no Docker, and a service only when asked.",
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build --bundles app",

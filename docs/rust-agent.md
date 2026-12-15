@@ -178,7 +178,8 @@ obs-websocket off until someone answers it.
 
 ## The desktop app
 
-`apps/agent/desktop` is a Tauri v2 app that runs the agent in process, while it is open. `ctv-agent` is a library with a
+`apps/agent/desktop` is a Tauri v2 app that runs the agent in process, while it is open, or as a service (see
+[Running as a service](#running-as-a-service)). `ctv-agent` is a library with a
 thin binary over it (`main.rs`), and the app is a second host of the library (`host.rs`):
 
 - `prelude()`, first thing in `main`: the host's own executable is what MediaMTX runs as `<exe> mediamtx-hold ...`,
@@ -186,7 +187,8 @@ thin binary over it (`main.rs`), and the app is a second host of the library (`h
 - `Host::new()` gives the agent's tracing layer, which feeds the log tail and sends the running agent's warnings and
   errors to the studio: the host installs it beside its own output (the bin's JSON console, the app's log file);
 - `Host::start(AgentConfig)` starts a `RunningAgent`, whose `status()` is each key's `system.get` status
-  (`key_applies` reads each key's apply state and error from it), and `Host::logs()` is the log tail;
+  (`key_applies` reads each key's apply state and error from it), and `renderer()` is which renderer the `obs` key's
+  spec last said draws the output's programme; `Host::logs()` is the log tail;
 - `RunningAgent::stop()`, or `stop_within(deadline)`, then `stop_processes()` for whatever it didn't get to stop.
 
 The window is small and fixed (330×520), in the studio web app's look: the sign-in page's logo and wordmark on the
@@ -199,8 +201,10 @@ builds the window into `dist/` and the app around it. It shows one thing at a ti
   `localhost:6421`) and named under the button when it isn't prod;
 - while setting up, the device code to confirm in the browser, then a choice of organisation and of network where there
   is more than one;
-- set up, the agent's name, its status, the port and password to set OBS's WebSocket server to, and "Open in the
-  studio", which opens the agent's page (`<web>/organisations/<organisation>/agents/<agent>`).
+- set up, the agent's name, its status, the port and password to set OBS's WebSocket server to while OBS draws an
+  output's programme (the agent has an `obs` key whose renderer is `obs`: not for a native one, nor before the spec
+  says), "Open in the studio", which opens the agent's page (`<web>/organisations/<organisation>/agents/<agent>`), and
+  "Always run in the background" or "Stop running in the background".
 
 The status is derived in Rust (`runner.rs`) from the runner and `key_applies`: **Loading** while it starts or stops or
 any key applies, **Failing** when it failed to start or a key failed (the first error is the status's tooltip),
@@ -225,8 +229,26 @@ are in a file only the user can read (mode 0600 on Unix, the per-user AppData fo
 Docker's agents keep their key, not in the OS's keychain: macOS asks for the keychain again on every unsigned build, and
 each platform asks differently. Logs go to `agent.log` in the OS's log folder for the app.
 
-The app's menu has the rest: Agent → Open Log Folder, Open Data Folder, and Forget This Agent…, which stops it and
-deletes its secrets, settings and directory but leaves the agent in the studio; and Environment, while signed out.
+The app's menu has the rest: Agent → Open Log Folder, Open Data Folder, and Forget This Agent…, which stops it (and
+uninstalls its service) and deletes its secrets, settings and directory but leaves the agent in the studio; and
+Environment, while signed out.
+
+### Running as a service
+
+"Always run in the background" stops the agent in process and installs the app's own executable as a user service,
+run as `<exe> service --data <data folder> --logs <log folder>` with no window, from login until "Stop running in the
+background" (`service.rs`). It runs as the person, in their session, as OBS does: a launchd agent on macOS
+(`~/Library/LaunchAgents/tv.conservation.agent.service.plist`), a systemd user unit on Linux
+(`~/.config/systemd/user/tv.conservation.agent.service`), a scheduled task at logon on Windows (`Conservation.tv
+Agent`). Each restarts it when it fails, not when it ends on purpose; it retries an agent that fails to start every 30
+seconds, as the network may not be up at login. It logs to `service.log` beside `agent.log`.
+
+The agent runs in one process at a time: while the service is installed the app doesn't run one, but follows the
+service's over its control socket (`service.sock` in the data folder; a per-user named pipe on Windows), which sends a
+JSON snapshot (status, detail, whether OBS draws an output) on connecting and on each change, and takes a `stop` line,
+as Windows has no SIGTERM. "Stop running in the background" uninstalls it, waits for it to stop, and runs the agent in process again.
+`service.json` in the data folder records which executable and version installed it: an app moved or updated installs
+it again when it opens.
 `pnpm --filter @conservationtv/agent-desktop dev` runs it, and `build` makes the macOS `.app`, unsigned. The release
 workflow builds it for Apple silicon and Intel in one app, signed with the Developer ID and notarized; see
 [Release files](#release-files).

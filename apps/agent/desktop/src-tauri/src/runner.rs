@@ -1,15 +1,18 @@
 //! The agent the app runs, in process (the `ctv-agent` lib), configured from the app's settings rather than the
 //! environment. Starting and stopping are done one at a time, in order, so a stop asked for while the agent starts
 //! waits for the start to settle and then stops what it started.
+//!
+//! The window's app runs one, unless the agent runs as a service (service.rs), where the service runs it instead.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ctv_agent::{Host, KeyApply, RunningAgent, key_applies};
+use ctv_agent::{Host, KeyApply, Renderer, RunningAgent, key_applies};
 use ctv_agent_core::config::{AgentConfig, NativeVideoCodec, ObsConnection};
 use parking_lot::Mutex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use crate::store::{OBS_PORT, Settings, Store};
@@ -29,8 +32,11 @@ fn vignette_native() -> Option<PathBuf> {
 /// carry. An agent with only these has no work.
 const BASIC_KEYS: [&str; 3] = ["machine", "peers", "relayTraffic"];
 
+/// The key of the output, whose spec says which renderer draws its programme.
+const OUTPUT_KEY: &str = "obs";
+
 /// The agent at a glance, as the window shows it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Status {
     /// Running, with work from the studio, all of it applied.
@@ -41,6 +47,17 @@ pub enum Status {
     Failing,
     /// Starting, stopping, or applying a key.
     Loading,
+}
+
+/// The agent at a glance, whichever process runs it: what the window shows, and what the service tells it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Snapshot {
+    pub status: Status,
+    /// The first error, when failing.
+    pub detail: Option<String>,
+    /// Whether OBS draws an output's programme, so OBS's WebSocket server is to be set up for the agent to reach.
+    pub obs: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,6 +75,8 @@ struct Now {
     keys: Vec<KeyApply>,
     /// Why the agent last failed to start.
     error: Option<String>,
+    /// Which renderer draws the output's programme, as the `obs` key's spec last said.
+    renderer: Option<Renderer>,
 }
 
 pub struct Runner {
@@ -65,22 +84,27 @@ pub struct Runner {
     store: Store,
     /// Called on every change, to tell the window.
     changed: Box<dyn Fn() + Send + Sync>,
+    /// The latest snapshot, for whoever follows it (the service's control socket).
+    snapshot: watch::Sender<Snapshot>,
     running: tokio::sync::Mutex<Option<(RunningAgent, JoinHandle<()>)>>,
     now: Mutex<Now>,
 }
 
 impl Runner {
     pub fn new(host: Host, store: Store, changed: impl Fn() + Send + Sync + 'static) -> Arc<Self> {
+        let now = Now {
+            state: State::Stopped,
+            keys: Vec::new(),
+            error: None,
+            renderer: None,
+        };
         Arc::new(Self {
             host,
             store,
             changed: Box::new(changed),
+            snapshot: watch::Sender::new(snapshot_of(&now)),
             running: tokio::sync::Mutex::new(None),
-            now: Mutex::new(Now {
-                state: State::Stopped,
-                keys: Vec::new(),
-                error: None,
-            }),
+            now: Mutex::new(now),
         })
     }
 
@@ -88,57 +112,41 @@ impl Runner {
         &self.store
     }
 
-    /// The agent's status, and the first error when it is failing.
-    pub fn status(&self) -> (Status, Option<String>) {
-        let now = self.now.lock();
-        match now.state {
-            // Before it first starts, as well as between a stop and a start.
-            State::Stopped => match &now.error {
-                Some(error) => (Status::Failing, Some(error.clone())),
-                None => (Status::Loading, None),
-            },
-            State::Starting | State::Stopping => (Status::Loading, None),
-            State::Running => {
-                if let Some(failed) = now.keys.iter().find(|key| key.state == "failed") {
-                    let error = failed.error.as_deref().unwrap_or("it failed");
-                    return (Status::Failing, Some(format!("{}: {error}", failed.key)));
-                }
-                if now.keys.iter().any(|key| key.state != "applied") {
-                    return (Status::Loading, None);
-                }
-                let working = now
-                    .keys
-                    .iter()
-                    .any(|key| !BASIC_KEYS.contains(&key.key.as_str()));
-                (
-                    if working {
-                        Status::Running
-                    } else {
-                        Status::Idle
-                    },
-                    None,
-                )
-            }
-        }
+    /// The agent at a glance.
+    pub fn snapshot(&self) -> Snapshot {
+        self.snapshot.borrow().clone()
+    }
+
+    /// Each snapshot, as it changes.
+    pub fn subscribe(&self) -> watch::Receiver<Snapshot> {
+        self.snapshot.subscribe()
     }
 
     /// Change where the agent is, telling the window when its status changes.
     fn update(&self, change: impl FnOnce(&mut Now)) {
-        let before = self.status();
-        change(&mut self.now.lock());
-        if self.status() != before {
+        let snapshot = {
+            let mut now = self.now.lock();
+            change(&mut now);
+            snapshot_of(&now)
+        };
+        if self.snapshot.send_if_modified(|kept| {
+            let different = *kept != snapshot;
+            *kept = snapshot;
+            different
+        }) {
             (self.changed)();
         }
     }
 
-    /// Start the agent the app is set up as, unless it already runs. A failure is shown, not returned.
-    pub async fn start(self: &Arc<Self>) {
+    /// Start the agent the app is set up as, unless it already runs: whether it runs. A failure is shown, not
+    /// returned.
+    pub async fn start(self: &Arc<Self>) -> bool {
         let mut running = self.running.lock().await;
         if running.is_some() {
-            return;
+            return true;
         }
         let Some(settings) = self.store.settings() else {
-            return;
+            return false;
         };
         self.update(|now| {
             now.state = State::Starting;
@@ -153,6 +161,7 @@ impl Runner {
                 let watching = self.watch(&agent);
                 *running = Some((agent, watching));
                 self.update(|now| now.state = State::Running);
+                true
             }
             Err(error) => {
                 let error = format!("{error:#}");
@@ -164,6 +173,7 @@ impl Runner {
                     now.keys.clear();
                     now.error = Some(error);
                 });
+                false
             }
         }
     }
@@ -183,6 +193,7 @@ impl Runner {
         self.update(|now| {
             now.state = State::Stopped;
             now.keys.clear();
+            now.renderer = None;
         });
     }
 
@@ -208,18 +219,75 @@ impl Runner {
         })
     }
 
-    /// Follow each change of the agent's keys.
+    /// Follow each change of the agent's keys, and of what draws its output.
     fn watch(self: &Arc<Self>, agent: &RunningAgent) -> JoinHandle<()> {
         let mut status = agent.status();
+        let mut renderer = agent.renderer();
         let runner = self.clone();
         tokio::spawn(async move {
             loop {
                 let keys = key_applies(&status.borrow_and_update());
-                runner.update(|now| now.keys = keys);
-                if status.changed().await.is_err() {
+                let drawing = *renderer.borrow_and_update();
+                runner.update(|now| {
+                    now.keys = keys;
+                    now.renderer = drawing;
+                });
+                let changed = tokio::select! {
+                    changed = status.changed() => changed,
+                    changed = renderer.changed() => changed,
+                };
+                if changed.is_err() {
                     return;
                 }
             }
         })
+    }
+}
+
+/// The agent at a glance, from where it is.
+fn snapshot_of(now: &Now) -> Snapshot {
+    let (status, detail) = status_of(now);
+    // OBS's details matter while the agent has an output, drawn by OBS: not for one drawn natively, nor before the
+    // output's spec has said which.
+    let obs = now.state == State::Running
+        && now.renderer == Some(Renderer::Obs)
+        && now.keys.iter().any(|key| key.key == OUTPUT_KEY);
+    Snapshot {
+        status,
+        detail,
+        obs,
+    }
+}
+
+/// The agent's status, and the first error when it is failing.
+fn status_of(now: &Now) -> (Status, Option<String>) {
+    match now.state {
+        // Before it first starts, as well as between a stop and a start.
+        State::Stopped => match &now.error {
+            Some(error) => (Status::Failing, Some(error.clone())),
+            None => (Status::Loading, None),
+        },
+        State::Starting | State::Stopping => (Status::Loading, None),
+        State::Running => {
+            if let Some(failed) = now.keys.iter().find(|key| key.state == "failed") {
+                let error = failed.error.as_deref().unwrap_or("it failed");
+                return (Status::Failing, Some(format!("{}: {error}", failed.key)));
+            }
+            if now.keys.iter().any(|key| key.state != "applied") {
+                return (Status::Loading, None);
+            }
+            let working = now
+                .keys
+                .iter()
+                .any(|key| !BASIC_KEYS.contains(&key.key.as_str()));
+            (
+                if working {
+                    Status::Running
+                } else {
+                    Status::Idle
+                },
+                None,
+            )
+        }
     }
 }
