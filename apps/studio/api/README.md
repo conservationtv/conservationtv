@@ -253,7 +253,8 @@ carries it as `x-permissions`, and `requirePrincipal` and `requireDevice` check 
 caller, before the operation's own handlers, against what the caller may do at the organisation its path names, read once
 per request (`src/permissions/enforce.ts`): `forbidden` for a caller who lacks one, `not_found` for one with no part in
 the organisation. The app refuses to start if an operation requires permissions without authenticating through either.
-Code whose decision depends on the request, which a declared requirement can't express, asks `can(organisationId, …)`.
+A handler that changes who may do what (granting or revoking a role) asks again under the organisation's lock,
+`requireUnderLock(organisationId, …)`, so a caller whose access was taken away meanwhile can't commit.
 
 A client reads everything it may do in an organisation at once (`organisations.access.get`, one query through umbrella's
 `permissionsAt`) and checks each permission from that; the studio's pages do, through `usePermissionCheck`.

@@ -5,6 +5,7 @@ import { requires } from '../permissions/requirement.ts';
 import { z } from 'zod';
 import { transaction, trustedTransaction } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
+import { requireUnderLock } from '../permissions/enforce.ts';
 import { requirePrincipal, useUser } from '../middleware/principal.ts';
 import { recordOrganisation } from '../requests/record.ts';
 import { audited } from '../audit/audit.ts';
@@ -346,6 +347,7 @@ export default new Hono()
       const memberId = userId === 'me' ? principal.id : userId;
       await trustedTransaction(async () => {
         await lockOrganisation(id, principal.id);
+        await requireUnderLock(id, 'organisationMemberships.grant');
         const membership = await getMembership(id, memberId);
         if (!membership) throw new ApiFailure('not_found');
         await grantAdmin(id, membership.userId);
@@ -382,6 +384,7 @@ export default new Hono()
       const memberId = userId === 'me' ? principal.id : userId;
       const dropped = await trustedTransaction(async () => {
         await lockOrganisation(id, principal.id);
+        await requireUnderLock(id, 'organisationMemberships.grant');
         const membership = await getMembership(id, memberId);
         if (!membership) throw new ApiFailure('not_found');
         await keepAnotherAdmin(id, membership.userId);
@@ -419,6 +422,7 @@ export default new Hono()
       const memberId = userId === 'me' ? principal.id : userId;
       await trustedTransaction(async () => {
         await lockOrganisation(id, principal.id);
+        await requireUnderLock(id, 'organisationMemberships.grant');
         const membership = await getMembership(id, memberId);
         if (!membership) throw new ApiFailure('not_found');
         await grantPublisher(id, membership.userId);
@@ -454,6 +458,7 @@ export default new Hono()
       const memberId = userId === 'me' ? principal.id : userId;
       const dropped = await trustedTransaction(async () => {
         await lockOrganisation(id, principal.id);
+        await requireUnderLock(id, 'organisationMemberships.grant');
         const membership = await getMembership(id, memberId);
         if (!membership) throw new ApiFailure('not_found');
         return revokePublisher(id, membership.userId);
