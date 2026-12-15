@@ -1,0 +1,34 @@
+{
+  "accepted": [
+    {
+      "operation": "system.get@1",
+      "frozenBy": "v1.0.0",
+      "contract": "3715adc0950e1d3899688fffc169d36c69a2550f7cb538d41c45ce6a16471253",
+      "reason": "Relay traffic status gained a `pages` count; nothing reads it. Accepted once for v1.1.0."
+    },
+    {
+      "operation": "system.get@2",
+      "frozenBy": "v1.0.0",
+      "contract": "9b8d886ca8427338d69d3ad3434bf2063bf97ceb7052094770472eec929f2a5f",
+      "reason": "Relay traffic status gained a `pages` count; nothing reads it. Accepted once for v1.1.0."
+    },
+    {
+      "operation": "system.get@3",
+      "frozenBy": "v1.0.0",
+      "contract": "b91e0ff9fe80af5ba5e0879e0e297a9c3ec2cacc85328022acbe74d42bb720d2",
+      "reason": "Relay traffic status gained a `pages` count; nothing reads it. Accepted once for v1.1.0."
+    },
+    {
+      "operation": "system.spec@1",
+      "frozenBy": "v1.0.0",
+      "contract": "8b165048285004a91220cc175cc8dc556dcc086639608a372ce2c4312066d226",
+      "reason": "Relay traffic spec gained `pages` (serde default) in the Rust agent. Accepted once for v1.1.0."
+    },
+    {
+      "operation": "system.spec@2",
+      "frozenBy": "v1.0.0",
+      "contract": "a4d1cdd404545641c9cba98450cf7401bdc4929585b2c41422b7d7bf7bf88754",
+      "reason": "Relay traffic spec gained `pages` and chat gained `standard` (both serde default) in the Rust agent. Accepted once for v1.1.0."
+    }
+  ]
+}

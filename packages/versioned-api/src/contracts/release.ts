@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { dirname, join } from 'node:path';
+import { z } from 'zod';
 import { contractsOf, ReleaseDocumentSchema, type ReleaseDocument } from './compare.js';
 import type { ContractsProject } from './config.js';
 import { snapshotNames } from './snapshot-status.js';
@@ -17,13 +19,59 @@ interface ReleasedContract {
   release: string;
 }
 
-/** Validate release history, allowing retirement but never reuse with a different contract. */
-export function checkContractHistory(releases: Iterable<Release>): void {
+/**
+ * Changes to frozen contracts accepted once, by hand, in `contracts/accepted-drift.json` beside the snapshots. Each is
+ * pinned to the release that froze the operation and to the exact contract it changed into, so it is not a rule: any
+ * further change to that operation fails as before.
+ */
+const AcceptedDriftSchema = z.object({
+  accepted: z.array(
+    z.object({
+      operation: z.string(),
+      frozenBy: z.string(),
+      /** The SHA-256 of the canonical contract the operation changed into (`contractHash`). */
+      contract: z.string(),
+      reason: z.string()
+    })
+  )
+});
+type AcceptedDrift = z.output<typeof AcceptedDriftSchema>;
+
+/** Whether `operation`, frozen by `release`, may now have `contract`. */
+export type AcceptsDrift = (operation: string, release: string, contract: string) => boolean;
+
+const acceptsNone: AcceptsDrift = () => false;
+
+/** The hash an accepted drift pins a canonical contract by. */
+export function contractHash(contract: string): string {
+  const hash = createHash('sha256');
+  hash.update(contract);
+  return hash.digest('hex');
+}
+
+/** The drift accepted for this project, or none. */
+export function readAcceptedDrift(project: Pick<ReleaseProject, 'snapshots'>): AcceptsDrift {
+  const file = join(dirname(project.snapshots), 'accepted-drift.json');
+  if (!existsSync(file)) return acceptsNone;
+  const text = readFileSync(file, 'utf8');
+  const { accepted }: AcceptedDrift = AcceptedDriftSchema.parse(JSON.parse(text));
+  return (operation, release, contract) => {
+    const hash = contractHash(contract);
+    return accepted.some(
+      entry => entry.operation === operation && entry.frozenBy === release && entry.contract === hash
+    );
+  };
+}
+
+/** Validate release history, allowing retirement but never reuse with a different contract unless accepted. */
+export function checkContractHistory(releases: Iterable<Release>, accepts: AcceptsDrift = acceptsNone): void {
   const released = new Map<string, ReleasedContract>();
   for (const { name, document } of releases) {
+    // Against each operation's contract as last released, oldest release first: a later release, or the current
+    // bundle, may only repeat it, retire it, or change it to exactly a contract accepted from that release.
     for (const [id, contract] of contractsOf(document)) {
       const previous = released.get(id);
-      if (previous && previous.contract !== contract) {
+      if (previous && previous.contract !== contract && !accepts(id, previous.release, contract)) {
         throw new Error(
           `${id} is frozen by ${previous.release} and differs in ${name}. Register a new operation version.`
         );
@@ -49,7 +97,8 @@ export function readSnapshot(project: Pick<ReleaseProject, 'snapshots'>, name: s
 
 /** Compare all releases, including versions removed from the current server and later reintroduced. */
 export function checkReleasedContracts(project: ReleaseProject, current: ReleaseDocument): void {
-  checkContractHistory([...readReleases(project), { name: 'current', document: current }]);
+  const accepts = readAcceptedDrift(project);
+  checkContractHistory([...readReleases(project), { name: 'current', document: current }], accepts);
 }
 
 /** Bundles outgrow `execFileSync`'s 1 MiB default (the studio API's is over a megabyte), so Git may print this much. */

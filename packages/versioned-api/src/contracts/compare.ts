@@ -15,7 +15,8 @@ const prose = new Set([
   'example',
   'examples',
   'externalDocs',
-  'x-operation-versions'
+  'x-operation-versions',
+  'x-permissions'
 ]);
 const maps = new Set([
   'properties',

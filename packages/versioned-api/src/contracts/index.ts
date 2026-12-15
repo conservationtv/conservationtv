@@ -26,6 +26,9 @@ export {
 } from './compare.js';
 export {
   checkContractHistory,
+  contractHash,
+  readAcceptedDrift,
+  type AcceptsDrift,
   checkReleasedContracts,
   checkSnapshotFiles,
   readReleases,
