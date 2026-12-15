@@ -15,6 +15,7 @@ import type { InvitationDeclineV1Input, InvitationDeclineV1Output } from '../ver
 import type { InvitationGetV1Input, InvitationGetV1Output } from '../versions/invitations.get-v1/flat-params.gen.js';
 import type { InvitationListMineV1Output } from '../versions/invitations.listMine-v1/flat-params.gen.js';
 import type { IrohSessionCreateV1Output } from '../versions/irohSessions.create-v1/flat-params.gen.js';
+import type { AccessGetV1Input, AccessGetV1Output } from '../versions/organisations.access.get-v1/flat-params.gen.js';
 import type { AgentCreateV1Input, AgentCreateV1Output } from '../versions/organisations.agents.create-v1/flat-params.gen.js';
 import type { AgentDeleteV1Input, AgentDeleteV1Output } from '../versions/organisations.agents.delete-v1/flat-params.gen.js';
 import type { AgentGetV1Input, AgentGetV1Output } from '../versions/organisations.agents.get-v1/flat-params.gen.js';
@@ -134,8 +135,14 @@ import type { PlanProposeV1Input, PlanProposeV1Output } from '../versions/organi
 import type { ControlUpdateV1Input, ControlUpdateV1Output } from '../versions/organisations.shows.controls.update-v1/flat-params.gen.js';
 import type { ShowCreateV1Input, ShowCreateV1Output } from '../versions/organisations.shows.create-v1/flat-params.gen.js';
 import type { ShowDeleteV1Input, ShowDeleteV1Output } from '../versions/organisations.shows.delete-v1/flat-params.gen.js';
+import type { FrameListV1Input, FrameListV1Output } from '../versions/organisations.shows.frames.list-v1/flat-params.gen.js';
+import type { FrameSetV1Input, FrameSetV1Output } from '../versions/organisations.shows.frames.set-v1/flat-params.gen.js';
 import type { ShowGetV1Input, ShowGetV1Output } from '../versions/organisations.shows.get-v1/flat-params.gen.js';
 import type { ShowGetV2Input, ShowGetV2Output } from '../versions/organisations.shows.get-v2/flat-params.gen.js';
+import type { LayerAddV1Input, LayerAddV1Output } from '../versions/organisations.shows.layers.add-v1/flat-params.gen.js';
+import type { LayerOrderV1Input, LayerOrderV1Output } from '../versions/organisations.shows.layers.order-v1/flat-params.gen.js';
+import type { LayerRemoveV1Input, LayerRemoveV1Output } from '../versions/organisations.shows.layers.remove-v1/flat-params.gen.js';
+import type { LayerUpdateV1Input, LayerUpdateV1Output } from '../versions/organisations.shows.layers.update-v1/flat-params.gen.js';
 import type { LineupAddV1Input, LineupAddV1Output } from '../versions/organisations.shows.lineup.add-v1/flat-params.gen.js';
 import type { LineupRemoveV1Input, LineupRemoveV1Output } from '../versions/organisations.shows.lineup.remove-v1/flat-params.gen.js';
 import type { LineupSwapV1Input, LineupSwapV1Output } from '../versions/organisations.shows.lineup.swap-v1/flat-params.gen.js';
@@ -191,7 +198,7 @@ import type { WhoamiGetV1Output } from '../versions/whoami.get-v1/flat-params.ge
 import { buildClientParams, createClient, mergeHeaders } from './client/index.js';
 import { ClientCore, operation } from '@conservationtv/versioned-api/client';
 
-import type { HealthGetOutput, ShowComposeInput, ShowComposeOutput, ShowFollowInput, ShowFollowOutput } from './flat-params.gen.js';
+import type { HealthGetOutput, LayerFollowInput, LayerFollowOutput, ShowComposeInput, ShowComposeOutput, ShowFollowInput, ShowFollowOutput } from './flat-params.gen.js';
 
 /**
  * The SDK for servers running any release since the oldest supported snapshot. Call `handshake()` before versioned operations.
@@ -207,6 +214,57 @@ export class Client extends ClientCore {
     };
     readonly organisations = {
         shows: {
+            layers: {
+                follow: this.webSocket(operation<LayerFollowOutput, LayerFollowInput>({
+                    method: 'GET',
+                    url: '/organisations/{id}/shows/{showId}/layers/{layerId}/follow',
+                    fields: [
+                        { in: 'path', key: 'id' },
+                        { in: 'path', key: 'showId' },
+                        { in: 'path', key: 'layerId' }
+                    ]
+                })),
+                add: this.versioned('organisations.shows.layers.add', { v1: operation<LayerAddV1Output, LayerAddV1Input>({
+                        method: 'POST',
+                        url: '/organisations/{id}/shows/{showId}/layers',
+                        fields: [
+                            { in: 'path', key: 'id' },
+                            { in: 'path', key: 'showId' },
+                            { in: 'body', key: 'name' },
+                            { in: 'body', key: 'composition' },
+                            { in: 'body', key: 'params' },
+                            { in: 'body', key: 'url' }
+                        ]
+                    }) }),
+                order: this.versioned('organisations.shows.layers.order', { v1: operation<LayerOrderV1Output, LayerOrderV1Input>({
+                        method: 'PUT',
+                        url: '/organisations/{id}/shows/{showId}/layers/order',
+                        fields: [
+                            { in: 'path', key: 'id' },
+                            { in: 'path', key: 'showId' },
+                            { in: 'body', key: 'layerIds' }
+                        ]
+                    }) }),
+                update: this.versioned('organisations.shows.layers.update', { v1: operation<LayerUpdateV1Output, LayerUpdateV1Input>({
+                        method: 'PATCH',
+                        url: '/organisations/{id}/shows/{showId}/layers/{layerId}',
+                        fields: [
+                            { in: 'path', key: 'id' },
+                            { in: 'path', key: 'showId' },
+                            { in: 'path', key: 'layerId' },
+                            { in: 'body', key: 'enabled' }
+                        ]
+                    }) }),
+                remove: this.versioned('organisations.shows.layers.remove', { v1: operation<LayerRemoveV1Output, LayerRemoveV1Input>({
+                        method: 'DELETE',
+                        url: '/organisations/{id}/shows/{showId}/layers/{layerId}',
+                        fields: [
+                            { in: 'path', key: 'id' },
+                            { in: 'path', key: 'showId' },
+                            { in: 'path', key: 'layerId' }
+                        ]
+                    }) })
+            },
             follow: this.webSocket(operation<ShowFollowOutput, ShowFollowInput>({
                 method: 'GET',
                 url: '/organisations/{id}/shows/{showId}/follow',
@@ -313,7 +371,24 @@ export class Client extends ClientCore {
                     method: 'DELETE',
                     url: '/organisations/{id}/shows/{showId}',
                     fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'showId' }]
-                }) })
+                }) }),
+            frames: {
+                list: this.versioned('organisations.shows.frames.list', { v1: operation<FrameListV1Output, FrameListV1Input>({
+                        method: 'GET',
+                        url: '/organisations/{id}/shows/{showId}/frames',
+                        fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'showId' }]
+                    }) }),
+                set: this.versioned('organisations.shows.frames.set', { v1: operation<FrameSetV1Output, FrameSetV1Input>({
+                        method: 'PUT',
+                        url: '/organisations/{id}/shows/{showId}/frames/{slots}',
+                        fields: [
+                            { in: 'path', key: 'id' },
+                            { in: 'path', key: 'showId' },
+                            { in: 'path', key: 'slots' },
+                            { key: 'body', map: 'body' }
+                        ]
+                    }) })
+            }
         },
         list: this.versioned('organisations.list', { v1: operation<OrganisationListV1Output>({ method: 'GET', url: '/organisations' }) }),
         create: this.versioned('organisations.create', { v1: operation<OrganisationCreateV1Output, OrganisationCreateV1Input>({
@@ -862,7 +937,8 @@ export class Client extends ClientCore {
                             { in: 'body', key: 'gatewayId' },
                             { in: 'body', key: 'publisherDeviceId' },
                             { in: 'body', key: 'upstreamExposureId' },
-                            { in: 'body', key: 'params' }
+                            { in: 'body', key: 'params' },
+                            { in: 'body', key: 'sizes' }
                         ]
                     }) }),
                 update: this.versioned('organisations.streams.exposures.update', { v1: operation<ExposureUpdateV1Output, ExposureUpdateV1Input>({
@@ -887,7 +963,8 @@ export class Client extends ClientCore {
                             { in: 'path', key: 'exposureId' },
                             { in: 'body', key: 'publisherDeviceId' },
                             { in: 'body', key: 'upstreamExposureId' },
-                            { in: 'body', key: 'params' }
+                            { in: 'body', key: 'params' },
+                            { in: 'body', key: 'sizes' }
                         ]
                     }) }),
                 delete: this.versioned('organisations.streams.exposures.delete', { v1: operation<ExposureDeleteV1Output, ExposureDeleteV1Input>({
@@ -1153,6 +1230,13 @@ export class Client extends ClientCore {
                     fields: [{ in: 'path', key: 'id' }]
                 }) })
         },
+        access: {
+            get: this.versioned('organisations.access.get', { v1: operation<AccessGetV1Output, AccessGetV1Input>({
+                    method: 'GET',
+                    url: '/organisations/{id}/access',
+                    fields: [{ in: 'path', key: 'id' }]
+                }) })
+        },
         outputs: {
             list: this.versioned('organisations.outputs.list', { v1: operation<OutputListV1Output, OutputListV1Input>({
                     method: 'GET',
@@ -1185,6 +1269,7 @@ export class Client extends ClientCore {
                         { in: 'body', key: 'name' },
                         { in: 'body', key: 'control' },
                         { in: 'body', key: 'showId' },
+                        { in: 'body', key: 'renderer' },
                         { in: 'body', key: 'inputGatewayId' },
                         { in: 'body', key: 'width' },
                         { in: 'body', key: 'height' },
@@ -1226,6 +1311,7 @@ export class Client extends ClientCore {
                         { in: 'body', key: 'name' },
                         { in: 'body', key: 'control' },
                         { in: 'body', key: 'showId' },
+                        { in: 'body', key: 'renderer' },
                         { in: 'body', key: 'inputGatewayId' },
                         { in: 'body', key: 'width' },
                         { in: 'body', key: 'height' },

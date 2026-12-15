@@ -1,4 +1,4 @@
-import { useState, type FC } from 'react';
+import { useState, type FC, type ReactNode } from 'react';
 import { useSuspenseQueries, useSuspenseQuery } from '@tanstack/react-query';
 import { Link, Outlet } from 'react-router';
 import { EnvelopeSimpleIcon, PlusIcon } from '@phosphor-icons/react';
@@ -38,7 +38,8 @@ import {
   type ListedMember
 } from '@/components/settings/roles';
 import { useDialog } from '@/hooks/use-dialog';
-import { useIsAdministrator, useOrganisationId } from '@/hooks/use-organisation';
+import { useOrganisationId } from '@/hooks/use-organisation';
+import { usePermissionCheck } from '@/hooks/use-permission-check';
 import { formatDate, formatRelative } from '@/lib/format';
 import { accountQueryOptions } from '@/queries/account';
 import {
@@ -56,13 +57,13 @@ import {
 type OrganisationInvitation = GetOrganisationsByIdInvitationsResponse['invitations'][number];
 
 /**
- * The organisation's members: the name each goes by here, their roles, and when they joined. Administrators make and
- * unmake administrators and remove members, and below the directory they see and send invitations; the invitation
- * list is theirs alone, so it loads only for them.
+ * The organisation's members: the name each goes by here, their roles, and when they joined. Those who may grant roles
+ * make and unmake administrators and publishers, those who may remove members do, and below the directory those who
+ * may read invitations see them; the invitation list is theirs alone, so it loads only for them.
  */
 const SettingsMembersRoute: FC = () => {
   const organisationId = useOrganisationId();
-  const administrator = useIsAdministrator();
+  const canReadInvitations = usePermissionCheck('organisationInvitations.read');
   const [membersQuery, accountQuery] = useSuspenseQueries({
     queries: [memberListQueryOptions(organisationId), accountQueryOptions()]
   });
@@ -84,7 +85,7 @@ const SettingsMembersRoute: FC = () => {
           ))}
         </ItemGroup>
       </Section>
-      {administrator && <InvitationsSection members={members} />}
+      {canReadInvitations && <InvitationsSection members={members} />}
       {/* A dialog routed over the page: inviting someone, at `invite`. */}
       <Outlet />
     </>
@@ -99,9 +100,8 @@ interface MemberRowProps {
   own: boolean;
 }
 
-/** A member: their name, their roles and when they joined, and for administrators, what may be changed about them. */
+/** A member: their name, their roles and when they joined, and what the signed-in account may change about them. */
 const MemberRow: FC<MemberRowProps> = ({ member, own }) => {
-  const administrator = useIsAdministrator();
   return (
     <Item variant="outline">
       <ItemContent>
@@ -116,17 +116,41 @@ const MemberRow: FC<MemberRowProps> = ({ member, own }) => {
         </ItemTitle>
         <ItemDescription>Joined {formatDate(member.joinedAt)}</ItemDescription>
       </ItemContent>
-      {administrator && <MemberActions member={member} own={own} />}
+      <MemberActions member={member} own={own} />
     </Item>
   );
 };
 
 /**
- * Making the member an administrator or no longer one, letting a member who isn't one go live or no longer, and
- * removing them. The signed-in account leaves from the General tab instead. The API refuses to lose the last
- * administrator, and its reason shows under the row.
+ * What may be changed about the member: their roles, for those who may grant them, and removing them, for those who
+ * may remove members. The signed-in account leaves from the General tab instead. Nothing for anyone who may do neither.
  */
 const MemberActions: FC<MemberRowProps> = ({ member, own }) => {
+  const canGrant = usePermissionCheck('organisationMemberships.grant');
+  const canRemove = usePermissionCheck('organisationMemberships.remove');
+  const removable = canRemove && !own;
+  if (canGrant) {
+    return <RoleActions member={member}>{removable && <RemoveMemberDialog member={member} />}</RoleActions>;
+  }
+  if (!removable) return null;
+  return (
+    <ItemActions>
+      <RemoveMemberDialog member={member} />
+    </ItemActions>
+  );
+};
+
+interface RoleActionsProps {
+  member: ListedMember;
+  /** More to do with the member, set after the roles. */
+  children?: ReactNode;
+}
+
+/**
+ * Making the member an administrator or no longer one, and letting a member who isn't one go live or no longer. The
+ * API refuses to lose the last administrator, and its reason shows under the row.
+ */
+const RoleActions: FC<RoleActionsProps> = ({ member, children }) => {
   const organisationId = useOrganisationId();
   const grant = useGrantAdmin(organisationId);
   const revoke = useRevokeAdmin(organisationId);
@@ -190,7 +214,7 @@ const MemberActions: FC<MemberRowProps> = ({ member, own }) => {
             Make administrator
           </Button>
         )}
-        {!own && <RemoveMemberDialog member={member} />}
+        {children}
       </ItemActions>
       {error && (
         <ItemFooter>
@@ -242,9 +266,13 @@ interface InvitationsSectionProps {
   members: ListedMember[];
 }
 
-/** The organisation's invitations, open and expired, and inviting someone new. Administrators only. */
+/**
+ * The organisation's invitations, open and expired, and inviting someone new, for those who may read them: inviting
+ * only for those who may invite.
+ */
 const InvitationsSection: FC<InvitationsSectionProps> = ({ members }) => {
   const organisationId = useOrganisationId();
+  const canInvite = usePermissionCheck('organisationInvitations.create');
   const invitationsQuery = useSuspenseQuery(organisationInvitationListQueryOptions(organisationId));
   const invitations = invitationsQuery.data;
   return (
@@ -257,10 +285,12 @@ const InvitationsSection: FC<InvitationsSectionProps> = ({ members }) => {
             email yet: links are written to the API server’s log, for whoever runs it to pass on.
           </SectionDescription>
         </SectionHeading>
-        <Button nativeButton={false} render={<Link to="invite" />}>
-          <PlusIcon />
-          Invite
-        </Button>
+        {canInvite && (
+          <Button nativeButton={false} render={<Link to="invite" />}>
+            <PlusIcon />
+            Invite
+          </Button>
+        )}
       </SectionHeader>
       {invitations.length > 0 ? (
         <ItemGroup className="gap-2">
@@ -293,9 +323,10 @@ interface InvitationRowProps {
   sender: ListedMember | undefined;
 }
 
-/** An invitation: who it is to, who sent it and when, when it expires or did, and withdrawing it. */
+/** An invitation: who it is to, who sent it and when, when it expires or did, and withdrawing it, for those who may. */
 const InvitationRow: FC<InvitationRowProps> = ({ invitation, sender }) => {
   const organisationId = useOrganisationId();
+  const canCancel = usePermissionCheck('organisationInvitations.cancel');
   const cancel = useCancelInvitation(organisationId);
   // When the row was first shown: what it says about expiry holds still while it stays on screen.
   const [now] = useState(Date.now);
@@ -313,11 +344,13 @@ const InvitationRow: FC<InvitationRowProps> = ({ invitation, sender }) => {
           {formatRelative(invitation.expiresAt, now)}
         </ItemDescription>
       </ItemContent>
-      <ItemActions>
-        <Button variant="ghost" size="sm" loading={cancel.isPending} onClick={() => cancel.mutate(invitation.id)}>
-          {expired ? 'Remove' : 'Cancel'}
-        </Button>
-      </ItemActions>
+      {canCancel && (
+        <ItemActions>
+          <Button variant="ghost" size="sm" loading={cancel.isPending} onClick={() => cancel.mutate(invitation.id)}>
+            {expired ? 'Remove' : 'Cancel'}
+          </Button>
+        </ItemActions>
+      )}
       {cancel.error && (
         <ItemFooter>
           <FormError error={cancel.error} />

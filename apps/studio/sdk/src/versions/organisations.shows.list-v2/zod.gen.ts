@@ -20,6 +20,15 @@ export const ShowSchema = z.object({
         outputs: z.array(z.object({
             name: z.string(),
             id: z.string()
+        })),
+        layers: z.array(z.object({
+            name: z.string(),
+            params: z.record(z.string(), z.unknown()).nullable(),
+            id: z.string(),
+            url: z.string().nullable(),
+            enabled: z.boolean(),
+            position: z.number(),
+            composition: z.string().nullable()
         }))
     }))
 });

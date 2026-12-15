@@ -1,9 +1,8 @@
-import { device, user } from '@conservationtv/umbrella';
+import { device } from '@conservationtv/umbrella';
 import { and, eq, sql } from 'drizzle-orm';
 import { organisationDevice } from '../db/roles.ts';
 import { browsers, devices, organisationProfiles } from '../db/schema.ts';
 import { useAccess, useDB } from '../db/transaction.ts';
-import { ApiFailure } from '../errors.ts';
 import type { DeviceKind } from '../topology/device-kinds.ts';
 import { deviceIdentity } from '../topology/identity.ts';
 import { unchanged } from '../topology/transaction.ts';
@@ -13,10 +12,7 @@ import { organisationScope } from './organisations.ts';
 // row-level security decides whose. Every device is a principal of its organisation, `device(<id>)`, holding
 // `organisationDevice` there, so it reads the organisation's devices for iroh allowlists: creating a device grants it
 // and removing one revokes it, so a device never exists without it. Request sessions cannot write grants, or read
-// private keys, so those are trusted code, after `requireDevicePermission` makes the decision row-level security would.
-
-/** What can be done to an organisation's devices, as the devices table's roles name it. */
-export type DeviceAction = 'create' | 'edit' | 'remove';
+// private keys, so those are trusted code, behind the operation's own requirement (src/permissions/).
 
 export interface DeviceFilter {
   /** Only devices of this kind. */
@@ -32,19 +28,6 @@ export interface NewDevice {
 export interface DeviceChanges {
   name?: string;
   networkId?: string | null;
-}
-
-/**
- * Refuses the user unless they may `action` the organisation's devices: `not_found` if they cannot see them,
- * `forbidden` if they may not. The decision row-level security would make, from the devices table's own roles.
- */
-export async function requireDevicePermission(organisationId: string, userId: string, action: DeviceAction) {
-  const access = useAccess();
-  const scope = organisationScope(organisationId);
-  const decision = await access.inspect({ principal: user(userId), resource: devices, scope });
-  // Invisible devices are not found; visible ones the user may not change are forbidden.
-  if (!decision.permissions.read?.allowed) throw new ApiFailure('not_found');
-  if (!decision.permissions[action]?.allowed) throw new ApiFailure('forbidden');
 }
 
 /** The iroh endpoint ID of each of the organisation's devices, oldest first, for an allowlist. */

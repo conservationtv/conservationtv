@@ -8,7 +8,9 @@ const fillColours = {
   ok: 'bg-emerald-500',
   over_soft: 'bg-amber-500',
   over_hard: 'bg-destructive',
-  silent: 'bg-muted-foreground/40'
+  silent: 'bg-muted-foreground/40',
+  isolated: 'bg-muted-foreground/40',
+  draining: 'bg-muted-foreground/40'
 } satisfies Record<Relay['state'], string>;
 
 /** Where a value sits along the bar, as a CSS percentage of its full scale. */

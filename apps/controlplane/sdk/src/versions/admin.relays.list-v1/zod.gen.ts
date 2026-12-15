@@ -19,12 +19,45 @@ export const RelaySchema = z.object({
         load_kbps: z.number(),
         sessions: z.number(),
         silent: z.boolean(),
+        isolated: z.boolean(),
+        draining_since: z.string().nullable(),
+        links: z.array(z.object({
+            node: z.string(),
+            direction: z.enum(['in', 'out']),
+            connected: z.boolean().nullable(),
+            last_connected_at: z.string().nullable(),
+            observed_at: z.string().nullable()
+        })),
         state: z.enum([
             'silent',
+            'isolated',
+            'draining',
             'over_hard',
             'over_soft',
             'ok'
-        ])
+        ]),
+        limited_by: z.enum([
+            'cpu',
+            'memory',
+            'budget'
+        ]).nullable(),
+        machine: z.object({
+            cpu: z.number(),
+            memory: z.number(),
+            memory_total_mb: z.number().nullable(),
+            load1: z.number().nullable(),
+            read_at: z.string()
+        }).nullable(),
+        resource_limits: z.object({
+            cpu: z.object({
+                soft: z.number(),
+                hard: z.number()
+            }),
+            memory: z.object({
+                soft: z.number(),
+                hard: z.number()
+            })
+        })
     }))
 });
 

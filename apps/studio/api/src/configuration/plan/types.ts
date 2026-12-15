@@ -1,10 +1,11 @@
+import type { ExposureSize } from '../../topology/sizes.ts';
 import type { CarriedDuty } from '@conservationtv/duties';
 import type { Protocol } from '@conservationtv/protocols';
 import type { CameraCredentials, CameraSettings } from '@conservationtv/cameras';
 import type { ChatAudience, StandardCommandName, StandardTarget } from '@conservationtv/chat';
 import { z } from 'zod';
 import type { CameraState } from '../../cameras/states.ts';
-import type { OutputControl } from '../../topology/output-recorder-kinds.ts';
+import type { OutputControl, OutputRenderer } from '../../topology/output-recorder-kinds.ts';
 import { RenditionSchema, type Rendition } from '../../topology/renditions.ts';
 import type { Settings } from '../../topology/settings.ts';
 
@@ -624,9 +625,18 @@ export interface DutyAdmission {
   keySha256: string | null;
 }
 
-/** A duty as an agent is told it, from version 6: the plan's own, with what admits its stream. */
+/**
+ * A duty as an agent is told it, from version 6: the plan's own, with what admits its stream, and for one it sends,
+ * the sizes its delivery carries beside its source's picture.
+ */
 export interface AgentDuty extends CarriedDuty {
   admission: DutyAdmission;
+  /**
+   * The smaller pictures, by their shorter side, largest first, that a `send` duty's delivery carries beside its
+   * source's own (src/topology/sizes.ts): made by the camera where its driver can, otherwise by the agent. Empty for
+   * none, and for every `hold`, since a gateway an agent runs carries one picture.
+   */
+  sizes: ExposureSize[];
 }
 
 /**
@@ -646,10 +656,41 @@ export interface GatewayDutiesConfiguration {
 }
 
 /**
- * A device's configuration from version 6: what the plan has it do, with nothing named for what it runs. `gateway` is
- * what `mediamtx` was, as duties; `output` is what `obs` was, unchanged.
+ * One of the show's layers, from version 6, as its agent stacks it in OBS over the show's base: by its ID, the vignette
+ * stream at `url`. A layer this API composes (`external: false`) is followed as the show is, its `https:` (or, locally, `http:`) URL
+ * signed as the device and dialled as `wss:` (`ws:`); a stream composed elsewhere (`external: true`) is dialled at its
+ * `wss:` (or `ws:`) URL as it is, unsigned, and its sources are vignette's own alone.
  */
-export interface DutiesConfiguration extends Omit<NegotiatingConfiguration, 'mediamtx' | 'obs'> {
+export interface ShowLayerConfiguration {
+  id: string;
+  url: string;
+  external: boolean;
+}
+
+/**
+ * The `show` runtime from version 6: the show, whose stream (`url`) is its base, the grid, and its `layers` shown now
+ * over that base, bottom first, each over those before it. A layer turned off is left out; a show with none shown has
+ * none, and is its base alone.
+ */
+export interface LayeredShowConfiguration extends ShowConfiguration {
+  layers: ShowLayerConfiguration[];
+}
+
+/**
+ * The `output` section from version 6: what `obs` was, with what draws the programme. `obs`, OBS, as ever; `native`,
+ * vignette's experimental native runtime (vignette#49/#52), drawing the show (the `show` section) itself without OBS,
+ * only ever while the output is under `show` control. Agents that don't read it draw with OBS.
+ */
+export interface OutputDutiesConfiguration extends NegotiatingObsConfiguration {
+  renderer: OutputRenderer;
+}
+
+/**
+ * A device's configuration from version 6: what the plan has it do, with nothing named for what it runs. `gateway` is
+ * what `mediamtx` was, as duties; `output` is what `obs` was, with its `renderer`; `show` names the show's layers.
+ */
+export interface DutiesConfiguration extends Omit<NegotiatingConfiguration, 'mediamtx' | 'obs' | 'show'> {
   gateway?: GatewayDutiesConfiguration;
-  output?: NegotiatingObsConfiguration;
+  output?: OutputDutiesConfiguration;
+  show?: LayeredShowConfiguration;
 }

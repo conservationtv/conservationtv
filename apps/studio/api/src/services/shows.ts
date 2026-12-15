@@ -1,9 +1,12 @@
+import { DEFAULT_TIME_ZONE, LAYER_COMPOSITIONS, layerComposition } from '@conservationtv/shows';
 import type { Principal } from '@conservationtv/umbrella';
-import { and, eq, sql } from 'drizzle-orm';
-import { outputs, shows, showStreams } from '../db/schema.ts';
+import { and, asc, eq, max, sql } from 'drizzle-orm';
+import { outputs, showLayers, shows, showStreams } from '../db/schema.ts';
 import { useAccess, useDB } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
 import { selectGatewayNetworks, selectShowReaders } from '../gateways/connect.ts';
+import { checkLayerParams, STREAM_LAYER_NAME } from '../shows/layers.ts';
+import type { Settings } from '../topology/settings.ts';
 import { unreachableStreams } from '../shows/reach.ts';
 import {
   addableStreams,
@@ -25,7 +28,8 @@ import { organisationScope } from './organisations.ts';
 // An organisation's shows (src/db/schemas/shows.ts), in the principal's request session: members read and operate
 // them, administrators create, name and delete them. A show is what is on screen, composed by its object
 // (src/shows/host.tsx) from what these write; how it goes out is each output's that follows it
-// (src/services/outputs.ts). Each write here is followed by a poke of the show's object once it commits
+// (src/services/outputs.ts). A show is its base, the grid, with its layers over it, bottom first (src/shows/layers.ts):
+// members turn layers on and off and move them, administrators add and remove them. Each write here is followed by a poke of the show's object once it commits
 // (src/shows/pokes.ts), so it looks again; nothing hands it state.
 
 export interface NewShow {
@@ -43,6 +47,22 @@ export interface ShowControls {
   muted?: boolean;
   takeoverStreamId?: string | null;
   takeoverLive?: boolean;
+}
+
+/**
+ * A layer to add to a show, and what it is called: one of packages/shows' compositions with its params, or a vignette
+ * stream composed elsewhere, at its URL; one or the other.
+ */
+export interface NewShowLayer {
+  name?: string;
+  composition?: string;
+  params?: Settings;
+  url?: string;
+}
+
+/** What operating a layer changes. */
+export interface ShowLayerChanges {
+  enabled: boolean;
 }
 
 /** How a stream is mixed in a show. */
@@ -65,11 +85,26 @@ const SHOW_COLUMNS = {
   createdAt: true
 } as const;
 
-/** The outputs following a show, as its reads return them. */
-const SHOW_OUTPUTS = { outputs: { columns: { id: true, name: true }, orderBy: { id: 'asc' } } } as const;
+/** A show's layer, as its reads return it. */
+const LAYER_COLUMNS = {
+  id: true,
+  name: true,
+  position: true,
+  enabled: true,
+  composition: true,
+  params: true,
+  url: true
+} as const;
+
+/** The outputs following a show, and its layers bottom first, as its reads return them. */
+const SHOW_OUTPUTS = {
+  outputs: { columns: { id: true, name: true }, orderBy: { id: 'asc' } },
+  layers: { columns: LAYER_COLUMNS, orderBy: { position: 'asc', id: 'asc' } }
+} as const;
 
 /** What a show is read with from the versions that operate it, which earlier versions leave out. */
 interface OperatedShow {
+  layers: unknown;
   slots: number;
   volumeDb: number;
   muted: boolean;
@@ -77,9 +112,12 @@ interface OperatedShow {
   takeoverLive: boolean;
 }
 
-/** A show as the operations before shows had controls return it (`organisations.shows.list` and `get` v1). */
+/**
+ * A show as the operations before shows had controls or layers return it (`organisations.shows.list` and `get` v1).
+ */
 export function withoutControls<Show extends OperatedShow>(show: Show) {
   const {
+    layers: _layers,
     slots: _slots,
     volumeDb: _volumeDb,
     muted: _muted,
@@ -140,13 +178,163 @@ export async function selectShowIds(organisationId: string) {
   return rows.map(row => row.id);
 }
 
+/** A new show: its base, the grid, with the layer every show started with over it, a clock reading Central Time. */
 export async function createShow(organisationId: string, payload: NewShow) {
   const db = useDB();
   const [row] = await db
     .insert(shows)
     .values({ organisationId, name: payload.name })
     .returning({ id: shows.id, name: shows.name, createdAt: shows.createdAt });
-  return row!;
+  const show = row!;
+  const { clock } = LAYER_COMPOSITIONS;
+  await db.insert(showLayers).values({
+    organisationId,
+    showId: show.id,
+    position: 0,
+    name: clock.name,
+    composition: 'clock',
+    params: { timeZone: DEFAULT_TIME_ZONE }
+  });
+  return show;
+}
+
+/** The show's layers, bottom first, as the transaction sees them. */
+function selectShowLayers(organisationId: string, showId: string) {
+  const db = useDB();
+  return db.query.showLayers.findMany({
+    columns: LAYER_COLUMNS,
+    where: { organisationId, showId },
+    orderBy: { position: 'asc', id: 'asc' }
+  });
+}
+
+/**
+ * The show's layers shown now, bottom first, as trusted code reads them for the agents of the outputs following it
+ * (src/configuration/plan): each with its URL if it is a stream from elsewhere, none if this API composes it.
+ */
+export function selectShownLayers(organisationId: string, showId: string) {
+  const db = useDB();
+  return db
+    .select({ id: showLayers.id, url: showLayers.url })
+    .from(showLayers)
+    .where(
+      and(eq(showLayers.organisationId, organisationId), eq(showLayers.showId, showId), eq(showLayers.enabled, true))
+    )
+    .orderBy(asc(showLayers.position), asc(showLayers.id));
+}
+
+/** Refuse a show the transaction cannot see (`not_found`). */
+async function requireVisibleShow(organisationId: string, showId: string): Promise<void> {
+  if (!(await showVisible(organisationId, showId))) throw new ApiFailure('not_found');
+}
+
+/**
+ * Add a layer to the top of the show: a composition, kept with its params as its schema makes them, or a stream at its
+ * URL. `invalid_reference` for a composition that is not there or params it refuses (the route checks both first);
+ * `not_found` for a show the caller cannot see; `forbidden` for one who may not add layers. Returns the show's layers
+ * after.
+ */
+export async function addShowLayer(organisationId: string, showId: string, layer: NewShowLayer) {
+  await requireVisibleShow(organisationId, showId);
+  const source = layerSource(layer);
+  const db = useDB();
+  const [top] = await db
+    .select({ position: max(showLayers.position) })
+    .from(showLayers)
+    .where(and(eq(showLayers.organisationId, organisationId), eq(showLayers.showId, showId)));
+  const position = (top?.position ?? -1) + 1;
+  await db
+    .insert(showLayers)
+    .values({ organisationId, showId, position, name: layer.name ?? source.name, ...source.row });
+  return selectShowLayers(organisationId, showId);
+}
+
+/**
+ * What a new layer draws, as its row keeps it, and what it is called unless it is given a name: a stream at its URL,
+ * or a composition with its params. `invalid_reference` for both, neither, or a composition that isn't there or
+ * refuses its params (the route refuses all of these first).
+ */
+function layerSource({ composition: key, params, url }: NewShowLayer) {
+  if (url !== undefined) {
+    if (key !== undefined || params !== undefined) throw new ApiFailure('invalid_reference');
+    return { name: STREAM_LAYER_NAME, row: { url } };
+  }
+  if (key === undefined) throw new ApiFailure('invalid_reference');
+  return composedSource(key, params ?? {});
+}
+
+/** A composition's layer, with its params as its schema makes them. */
+function composedSource(key: string, params: Settings) {
+  const composition = layerComposition(key);
+  const checked = checkLayerParams(key, params);
+  if (composition === undefined || !checked.ok) throw new ApiFailure('invalid_reference');
+  return { name: composition.name, row: { composition: key, params: checked.params } };
+}
+
+/**
+ * Turn a layer on or off: off, it stays in the show, in its place, and nothing follows it. `forbidden` or
+ * `not_found` when the write reaches no row. Returns the show's layers after.
+ */
+export async function updateShowLayer(
+  organisationId: string,
+  showId: string,
+  layerId: string,
+  changes: ShowLayerChanges
+) {
+  const db = useDB();
+  const [row] = await db
+    .update(showLayers)
+    .set({ enabled: changes.enabled })
+    .where(
+      and(eq(showLayers.organisationId, organisationId), eq(showLayers.showId, showId), eq(showLayers.id, layerId))
+    )
+    .returning({ id: showLayers.id });
+  if (!row) throw await unchanged(showLayers.id, layerId);
+  return selectShowLayers(organisationId, showId);
+}
+
+/**
+ * Take a layer out of the show: whatever follows it is told it is gone. `forbidden` or `not_found` when the write
+ * reaches no row. Returns the show's layers after.
+ */
+export async function removeShowLayer(organisationId: string, showId: string, layerId: string) {
+  const db = useDB();
+  const deleted = await db
+    .delete(showLayers)
+    .where(
+      and(eq(showLayers.organisationId, organisationId), eq(showLayers.showId, showId), eq(showLayers.id, layerId))
+    )
+    .returning({ id: showLayers.id });
+  if (deleted.length === 0) throw await unchanged(showLayers.id, layerId);
+  return selectShowLayers(organisationId, showId);
+}
+
+/**
+ * Put the show's layers in the order given, bottom first: every one of its layers, each once
+ * (`invalid_reference` otherwise, as when another member added or removed one meanwhile). The layers are held while
+ * they move, so two orders at once cannot interleave. `not_found` for a show the caller cannot see; `forbidden` for
+ * one who may not operate it. Returns the show's layers after.
+ */
+export async function orderShowLayers(organisationId: string, showId: string, layerIds: readonly string[]) {
+  await requireVisibleShow(organisationId, showId);
+  const db = useDB();
+  const held = await db
+    .select({ id: showLayers.id, position: showLayers.position })
+    .from(showLayers)
+    .where(and(eq(showLayers.organisationId, organisationId), eq(showLayers.showId, showId)))
+    .orderBy(asc(showLayers.position), asc(showLayers.id))
+    .for('update');
+  const current = new Map(held.map(layer => [layer.id, layer.position]));
+  const complete = layerIds.length === current.size && new Set(layerIds).size === current.size;
+  if (!complete || layerIds.some(id => !current.has(id))) throw new ApiFailure('invalid_reference');
+  for (const [position, id] of layerIds.entries()) {
+    if (current.get(id) === position) continue;
+    await db
+      .update(showLayers)
+      .set({ position })
+      .where(and(eq(showLayers.organisationId, organisationId), eq(showLayers.id, id)));
+  }
+  return selectShowLayers(organisationId, showId);
 }
 
 /**

@@ -9,7 +9,7 @@ import {
 } from '@conservationtv/broadcast';
 import type { Net, Signals } from '@moq/publish';
 
-import { relayUrl } from '@/lib/relay-url';
+import { relayDial } from '@/lib/relay-url';
 
 // Publishing from this browser (docs/shows.md, Going live): what it captures, whether it can send it, and sending it.
 // Plain I/O, like src/lib/agent-connection.ts; the page decides when (src/components/go-live).
@@ -115,6 +115,8 @@ export interface MoqTarget {
   token?: string;
   /** `path` for a relay that reads its token as the end of the URL's path; left out for one that reads `?jwt=`. */
   tokenIn?: 'path';
+  /** The other relays that admit the token, in the order to try them: the first is held as a standby. */
+  fallbacks?: string[];
 }
 
 /** Where to publish by URL (a WHIP endpoint, and its bearer token): what the API may answer, never asked for here. */
@@ -127,11 +129,24 @@ export interface UrlTarget {
 /** A publishing connection as the API gives one. */
 export type PublishConnection = MoqTarget | UrlTarget;
 
+/** The price of the link to the relay a session was placed on: every relay routes through it while it stands. */
+const PRIMARY_COST = 1n;
+/** The price of the standby link: taken only once the primary's route is gone. */
+const STANDBY_COST = 100n;
+
 /**
  * Publish a pipeline over MoQ as the broadcast readers watch: its renditions (the capture's picture, and a smaller one
  * beside it for small slots), each encoded only while someone watches it and limited to its share of the connection,
  * and its sound. The connection redials by itself when it drops, for as long as the session lasts, with whatever
  * credential it was last handed.
+ *
+ * The broadcast is published from an origin of its own, to the relay it was placed on and, where the credential names
+ * another, to that one too, priced high: one publisher on two relays (moq-lite-07). Every relay routes through the
+ * cheap link while it stands and resumes from the dear one, from the first frame it lacks, the moment it goes, so a
+ * relay dying costs viewers well under a second rather than a redial. The standby carries nothing while the primary's
+ * route wins: a relay pulls a track only while someone downstream wants it, and prefers the cheaper route. A
+ * credential that names no other relay at first may on a renewal: the standby is dialed then. A relay that reads its
+ * token from the URL's path is published to alone.
  */
 export async function publishMoq(
   pipeline: BroadcastPipeline,
@@ -139,46 +154,135 @@ export async function publishMoq(
   events: SessionEvents
 ): Promise<PublishSession> {
   const [Publish, { moqSink }] = await Promise.all([import('@moq/publish'), import('@conservationtv/broadcast/moq')]);
-  // Retry for as long as the session lasts: a phone between networks comes back.
-  const delay: Net.Connection.Backoff = { timeout: Publish.Net.Time.Milli(0) };
-  const connection = new Publish.Net.Connection({ url: relayUrl(target), enabled: true, delay });
-  const broadcast = new Publish.Broadcast({
-    origin: connection.origin,
-    enabled: true,
-    name: Publish.Net.Path.from(target.broadcast)
-  });
-  const disconnect = pipeline.connect(moqSink(broadcast, { bandwidth: connection.bandwidth }));
+  // Retry for as long as the session lasts: a phone between networks comes back. (`null` is unlimited; zero would
+  // give up at the first failure.)
+  const backoff: Net.Connection.Backoff = { timeout: null };
+  const dial = relayDial(target);
+  const tokens = new Publish.Signals.Signal<readonly string[]>(dial.tokens);
+  const origin = new Publish.Net.Origin.Producer();
+  const link = (url: URL, cost: bigint) =>
+    new Publish.Net.Connection({ url, tokens, enabled: true, backoff, publish: origin.consume(), cost });
+  const connection = link(dial.url, PRIMARY_COST);
+  // The standby link, once a credential names another relay: at the start, or on a later renewal of one that did not.
+  const standby = new Publish.Signals.Signal<Net.Connection | undefined>(undefined);
   const watching = new Publish.Signals.Effect();
-  watching.run(effect => reportStatus(effect, connection, events));
-  // A renewed credential waits for the next dial. A new URL reconnects at once, so handing it over while connected
-  // would drop and re-announce the broadcast on every renewal; the relay checks a token when a session connects, so
-  // the session it admitted carries on. Once the connection is down (dropped, between retries, or refused for a
-  // credential that has since expired) the renewed URL is dialled straight away.
-  const renewed = new Publish.Signals.Signal<URL | undefined>(undefined);
-  watching.run(effect => {
-    const next = effect.get(renewed);
-    if (next === undefined || effect.get(connection.status) === 'connected') return;
-    renewed.set(undefined);
-    connection.url.set(next);
+  // It reports on itself (`stats`): a track its catalog names, of what it sent and the placed link's round trip and
+  // counters, read back through the relay by the agent covering it, which judges the uplink by it. A browser exposes no
+  // WebTransport loss or sent bytes, so that is graded on its round trip alone.
+  const broadcast = new Publish.Broadcast({
+    origin,
+    enabled: true,
+    name: Publish.Net.Path.from(target.broadcast),
+    stats: true,
+    probe: connection.probe,
+    sample: connection.sample
   });
+  // Each rendition's share is of the link carrying it: the placed one's while it is up, the standby's once it is not.
+  const bandwidth = watching.computed(effect => {
+    const placed = effect.get(connection.allocator);
+    const other = effect.get(standby);
+    return placed ?? (other === undefined ? undefined : effect.get(other.allocator));
+  });
+  const disconnect = pipeline.connect(moqSink(broadcast, { bandwidth }));
+  watching.run(effect => reportStatus(effect, connection, effect.get(standby), events));
+  // A renewed credential for the same URL is presented in band on the live session (and carried by the next dial),
+  // so the broadcast stays announced. A new URL (placed on another relay once the session had gone, or a relay that
+  // reads its token from the URL) waits for its link to be down: dialing it at once would drop that link's route.
+  // Once down (dropped, between retries, or refused for a credential that has since expired) it is dialed straight
+  // away; a link a refusal stopped is restarted with the renewed credential.
+  const primaryMoves = movesWhenDown(Publish.Signals, watching, connection);
+  const standBy = lazyLink({
+    open: url => {
+      const opened = link(url, STANDBY_COST);
+      standby.set(opened);
+      return opened;
+    },
+    follow: opened => movesWhenDown(Publish.Signals, watching, opened)
+  });
+  standBy(standbyOf(target));
   return {
+    // Tokens are handed over at once; a new URL waits for its link to be down; the same URL, stopped by a refusal, is
+    // dialed again with them.
     renew: next => {
-      if (next.protocol === 'moq' && 'relay' in next) renewed.set(relayUrl(next));
+      if (next.protocol !== 'moq' || !('relay' in next)) return;
+      const dialed = relayDial(next);
+      tokens.set(dialed.tokens);
+      primaryMoves(dialed.url);
+      standBy(standbyOf(next));
     },
     close: () => {
       watching.close();
       disconnect();
       broadcast.close();
       connection.close();
+      standby.peek()?.close();
+      origin.close();
     }
   };
 }
 
-/** The connection's status as the session's state: connected is live, since the broadcast is announced while it is. */
-function reportStatus(effect: Signals.Effect, connection: Net.Connection, events: SessionEvents) {
+/** How a link is opened to a URL, and then moved to the URLs it is handed later. */
+export interface LinkOpener<Link> {
+  open: (url: URL) => Link;
+  /** What to call with each URL a renewal names after the link is open. */
+  follow: (link: Link) => (url: URL) => void;
+}
+
+/**
+ * A link opened the first time it is handed a URL, and moved after that (`follow`) to each URL it is handed: the
+ * standby, dialed whenever a credential first names another relay, at the start or on a later renewal.
+ */
+export function lazyLink<Link>(opener: LinkOpener<Link>): (url: URL | undefined) => void {
+  let moves: ((url: URL) => void) | undefined = undefined;
+  return url => {
+    if (url === undefined) return;
+    if (moves !== undefined) return moves(url);
+    moves = opener.follow(opener.open(url));
+  };
+}
+
+/** The standby relay's URL for `target`: its first fallback, unless the relay reads its token from the URL's path. */
+function standbyOf(target: MoqTarget): URL | undefined {
+  const [fallback] = (target.fallbacks ?? []).filter(relay => relay !== target.relay);
+  if (fallback === undefined || target.tokenIn === 'path') return undefined;
+  return relayDial({ ...target, relay: fallback }).url;
+}
+
+/**
+ * Moves `connection` to a URL it is handed once it is down, at once if it is; and dials the same URL again, with the
+ * credential it now holds, if a refusal stopped it.
+ */
+function movesWhenDown(signals: typeof Signals, watching: Signals.Effect, connection: Net.Connection) {
+  const renewed = new signals.Signal<URL | undefined>(undefined);
+  watching.run(effect => {
+    const next = effect.get(renewed);
+    if (next === undefined || effect.get(connection.status) === 'connected') return;
+    renewed.set(undefined);
+    connection.url.set(next);
+  });
+  return (url: URL) => {
+    if (url.href !== connection.url.peek()?.href) renewed.set(url);
+    else if (connection.error.peek() !== undefined) {
+      connection.enabled.set(false);
+      connection.enabled.set(true);
+    }
+  };
+}
+
+/**
+ * The links' status as the session's state: either connected is live, since the broadcast is announced while it is;
+ * otherwise the placed link's.
+ */
+function reportStatus(
+  effect: Signals.Effect,
+  connection: Net.Connection,
+  standby: Net.Connection | undefined,
+  events: SessionEvents
+) {
   const status = effect.get(connection.status);
   const error = effect.get(connection.error);
-  if (status === 'connected') events.onState('live');
+  const standing = standby === undefined ? undefined : effect.get(standby.status);
+  if (status === 'connected' || standing === 'connected') events.onState('live');
   else if (status === 'connecting') events.onState('connecting');
   else events.onState('lost', error?.message);
 }

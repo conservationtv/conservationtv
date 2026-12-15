@@ -21,7 +21,34 @@ export type Relay = {
         load_kbps: number;
         sessions: number;
         silent: boolean;
-        state: 'silent' | 'over_hard' | 'over_soft' | 'ok';
+        isolated: boolean;
+        draining_since: string | null;
+        links: Array<{
+            node: string;
+            direction: 'in' | 'out';
+            connected: boolean | null;
+            last_connected_at: string | null;
+            observed_at: string | null;
+        }>;
+        state: 'silent' | 'isolated' | 'draining' | 'over_hard' | 'over_soft' | 'ok';
+        limited_by: 'cpu' | 'memory' | 'budget' | null;
+        machine: {
+            cpu: number;
+            memory: number;
+            memory_total_mb: number | null;
+            load1: number | null;
+            read_at: string;
+        } | null;
+        resource_limits: {
+            cpu: {
+                soft: number;
+                hard: number;
+            };
+            memory: {
+                soft: number;
+                hard: number;
+            };
+        };
     }>;
 };
 

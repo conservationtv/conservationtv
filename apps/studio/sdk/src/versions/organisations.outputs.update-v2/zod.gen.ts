@@ -12,6 +12,7 @@ export const OutputSchema = z.object({
     name: z.string(),
     control: z.enum(['external', 'show']),
     showId: z.string().nullable(),
+    renderer: z.enum(['obs', 'native']),
     inputGatewayId: z.string().nullable(),
     width: z.number(),
     height: z.number(),
@@ -29,6 +30,9 @@ export const PatchOrganisationsByIdOutputsByOutputIdBodySchema = z.object({
         description: 'Who drives OBS\'s scenes: `show`, the show the output follows, or `external`, something outside the studio, for which the output reads any of the organisation\'s exposures and follows no show.'
     }).optional(),
     showId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish(),
+    renderer: z.enum(['obs', 'native']).register(z.globalRegistry, {
+        description: 'What draws the programme: `obs`, OBS driven by its scenes, or `native`, vignette\'s experimental native runtime, which draws the show without OBS. Only under `show` control: an externally controlled output is always `obs`.'
+    }).optional(),
     inputGatewayId: z.union([
         z.enum(['conservationtv']),
         z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)

@@ -3,27 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Runs the agent under Node, and stops it gracefully.",
+  "description": "Runs the Rust agent from the workspace with the local configuration and data directory.",
   "scripts": {
-    "start": "tsx src/index.ts",
-    "dev": "tsx watch src/index.ts",
-    "dev:staging": "until curl -sf -o /dev/null http://localhost:6421/health; do sleep 1; done && AGENT_MODE=conservationtv STUDIO_API_URL=http://localhost:6421 tsx --env-file=.env src/index.ts",
-    "build": "esbuild src/index.ts src/seed.ts --bundle --platform=node --format=esm --target=node24 --external:@number0/iroh --loader:.node=copy --asset-names=[name] --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outdir=dist",
-    "seed": "tsx src/seed.ts",
-    "keygen": "node -e \"console.log(require('node:crypto').randomBytes(32).toString('hex'))\"",
-    "typecheck": "tsc -p tsconfig.json"
-  },
-  "dependencies": {
-    "@arkenv/standard": "catalog:",
-    "@conservationtv/agent-api": "workspace:*",
-    "@logtape/logtape": "2.4.2",
-    "close-with-grace": "2.5.0",
-    "zod": "catalog:"
-  },
-  "devDependencies": {
-    "@types/node": "24.10.1",
-    "esbuild": "0.28.2",
-    "tsx": "4.23.15",
-    "typescript": "catalog:"
+    "start": "cargo run --locked -p ctv-agent --",
+    "dev": "cargo run --locked -p ctv-agent --",
+    "dev:staging": "until curl -sf -o /dev/null http://localhost:6421/health; do sleep 1; done && AGENT_MODE=conservationtv STUDIO_API_URL=http://localhost:6421 cargo run --locked -p ctv-agent -- --env-file .env",
+    "dev:staging:rust": "pnpm run dev:staging",
+    "build": "cargo build --locked -p ctv-agent",
+    "seed": "cargo run --locked -p ctv-agent -- seed",
+    "keygen": "node -e \"console.log(require('node:crypto').randomBytes(32).toString('hex'))\""
   }
 }

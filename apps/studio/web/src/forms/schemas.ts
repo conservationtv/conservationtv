@@ -59,6 +59,28 @@ export const NameSchema = z.object({
 export type Name = z.output<typeof NameSchema>;
 export type NameInput = z.input<typeof NameSchema>;
 
+/** A layer's name: none, left empty, for the name its composition gives it. */
+export const LayerNameSchema = z
+  .string()
+  .trim()
+  .max(120, 'Use 120 characters or fewer.')
+  .transform(name => (name === '' ? undefined : name));
+export type LayerName = z.output<typeof LayerNameSchema>;
+
+/**
+ * A vignette stream from elsewhere to add as a layer: what it is called, and its address, by WebSocket. A composition's
+ * params are checked by its own schema, in packages/shows (src/components/shows/layers/add-show-layer.tsx).
+ */
+export const StreamLayerSchema = z.object({
+  name: LayerNameSchema,
+  url: z
+    .string()
+    .trim()
+    .pipe(z.url({ protocol: /^wss?$/u, error: 'Enter the stream’s address, such as wss://example.com/stream.' }))
+});
+export type StreamLayer = z.output<typeof StreamLayerSchema>;
+export type StreamLayerInput = z.input<typeof StreamLayerSchema>;
+
 /** The choice that has an output driven from outside the studio, among the shows it can follow. */
 export const EXTERNAL_DRIVER = 'external';
 
@@ -460,9 +482,19 @@ export type CloudflareMoqGatewayInput = z.input<typeof CloudflareMoqGatewaySchem
  * What can change about a delivery once it is made: what feeds it (another of the stream's exposures, or the empty
  * string for its source), and the device pinned to publish it (the empty string to let the system choose).
  */
+/** The smaller sizes a delivery may carry beside its source's picture, each by its shorter side, largest first. */
+export const EXPOSURE_SIZES = ['1080', '720', '540', '360'] as const;
+
 export const ExposureFeedSchema = z.object({
   upstreamExposureId: z.string().transform(id => id || null),
-  publisherDeviceId: z.string().transform(id => id || null)
+  publisherDeviceId: z.string().transform(id => id || null),
+  /** Chosen as the toggles name them; sent as numbers. */
+  sizes: z.array(
+    z
+      .enum(EXPOSURE_SIZES)
+      .pipe(z.coerce.number())
+      .pipe(z.literal([1080, 720, 540, 360]))
+  )
 });
 export type ExposureFeed = z.output<typeof ExposureFeedSchema>;
 export type ExposureFeedInput = z.input<typeof ExposureFeedSchema>;
@@ -573,6 +605,11 @@ export type EncodingInput = z.input<typeof EncodingSchema>;
 export const InputGatewaySchema = z.object({ inputGatewayId: z.string().transform(id => id || null) });
 export type InputGateway = z.output<typeof InputGatewaySchema>;
 export type InputGatewayInput = z.input<typeof InputGatewaySchema>;
+
+/** What draws an output's programme, chosen from a select: OBS, or vignette's experimental native renderer. */
+export const RendererSchema = z.object({ renderer: z.enum(['obs', 'native']) });
+export type Renderer = z.output<typeof RendererSchema>;
+export type RendererInput = z.input<typeof RendererSchema>;
 
 /** Who may use a chat command: everyone, or only those who are at least this in the channel. */
 const ChatAudienceSchema = z.enum(['everyone', 'subscriber', 'vip', 'moderator', 'broadcaster']);

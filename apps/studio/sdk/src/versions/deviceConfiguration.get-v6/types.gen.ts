@@ -63,6 +63,7 @@ export type DeviceConfiguration = {
                 revision: string;
                 keySha256: string | null;
             };
+            sizes: Array<360 | 1080 | 720 | 540>;
             deliveryId: string;
             streamId: string;
             does: 'send' | 'hold';
@@ -76,6 +77,7 @@ export type DeviceConfiguration = {
         previewIds: Array<string>;
     };
     output?: {
+        renderer: 'obs' | 'native';
         previews: Array<{
             connect: PreviewPublishConnect;
             gatewayId: string;
@@ -111,6 +113,15 @@ export type DeviceConfiguration = {
             };
         };
     };
+    show?: {
+        layers: Array<{
+            id: string;
+            url: string;
+            external: boolean;
+        }>;
+        id: string;
+        url: string;
+    };
     relays?: {
         stats: Array<StatsConnect>;
         watched: Array<WatchedExposure>;
@@ -137,10 +148,6 @@ export type DeviceConfiguration = {
         grants: {
             issuer: string;
         };
-    };
-    show?: {
-        id: string;
-        url: string;
     };
     chat?: {
         standard: Array<{

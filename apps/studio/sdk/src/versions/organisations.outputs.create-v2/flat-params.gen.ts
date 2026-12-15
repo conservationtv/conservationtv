@@ -10,6 +10,7 @@ export const OutputCreateV2ParamsSchema = z.object({
     name: PostOrganisationsByIdOutputsBodySchema.shape.name.nonoptional().describe('What the output is called in the studio.'),
     control: PostOrganisationsByIdOutputsBodySchema.shape.control.optional().describe('Who drives OBS\'s scenes: `show`, the show the output follows, or `external`, something outside the studio, for which the output reads any of the organisation\'s exposures and follows no show.'),
     showId: PostOrganisationsByIdOutputsBodySchema.shape.showId.optional().describe('The show the output follows: one of the organisation\'s, or null for none. Only under `show` control.'),
+    renderer: PostOrganisationsByIdOutputsBodySchema.shape.renderer.optional().describe('What draws the programme: `obs`, OBS driven by its scenes, or `native`, vignette\'s experimental native runtime, which draws the show without OBS. Only under `show` control: an externally controlled output is always `obs`.'),
     inputGatewayId: PostOrganisationsByIdOutputsBodySchema.shape.inputGatewayId.optional().describe('The one gateway the output reads every stream from, built in or the organisation\'s own, whatever else delivers them; null lets each stream\'s read choose (`organisations.streams.connect`).'),
     width: PostOrganisationsByIdOutputsBodySchema.shape.width.optional().describe('The programme\'s width in pixels: even.'),
     height: PostOrganisationsByIdOutputsBodySchema.shape.height.optional().describe('The programme\'s height in pixels: even.'),
@@ -25,6 +26,7 @@ export type OutputCreateV2Input = {
     name: string;
     control?: 'show' | 'external';
     showId?: string | null;
+    renderer?: 'obs' | 'native';
     inputGatewayId?: 'conservationtv' | string | null;
     width?: number;
     height?: number;

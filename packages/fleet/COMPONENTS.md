@@ -81,20 +81,32 @@ An OpenSSH config with one `Host <aliasPrefix>-<id>` block per machine. `identit
 
 A plain description of one Compose project; the lifecycle is generated from it.
 
-| Field       | Meaning                                                                                               |
-| ----------- | ----------------------------------------------------------------------------------------------------- |
-| `name`      | Sanitized name: the Compose project and `<name>.service` unit.                                        |
-| `dir`       | Defaults to `/opt/<name>`.                                                                            |
-| `services`  | Compose services. Values may be Pulumi inputs; secrets stay secret in the `0600` compose file.        |
-| `volumes`   | Compose volumes.                                                                                      |
-| `endpoints` | Listeners by id: `{ service, port, transport, visibility, binding?, scheme?, paths?, sourceCidrs? }`. |
-| `files`     | `{ path, content, mode?, onChange? }`; relative paths resolve in `dir`, `mode` defaults to `0644`.    |
-| `health`    | `{ url, expect? }` fetched on the machine after every redeploy or restart.                            |
-| `steps`     | `{ name, script, triggers }` escape hatches, run in `dir` after the managed lifecycle.                |
+| Field         | Meaning                                                                                                    |
+| ------------- | ---------------------------------------------------------------------------------------------------------- |
+| `name`        | Sanitized name: the Compose project and `<name>.service` unit.                                             |
+| `dir`         | Defaults to `/opt/<name>`.                                                                                 |
+| `services`    | Compose services. Values may be Pulumi inputs; secrets stay secret in the `0600` compose file.             |
+| `volumes`     | Compose volumes.                                                                                           |
+| `endpoints`   | Listeners by id: `{ service, port, transport, visibility, binding?, scheme?, paths?, sourceCidrs? }`.      |
+| `files`       | `{ path, content, mode?, onChange?, write? }`; relative paths resolve in `dir`, `mode` defaults to `0644`. |
+| `directories` | `{ path, mode? }` made (`install -d`) before any file is written; `mode` defaults to `0755`.               |
+| `health`      | `{ url, expect? }` fetched, or `{ log }` matched in the app's logs, after every redeploy or restart.       |
+| `steps`       | `{ name, script, triggers }` escape hatches, run in `dir` after the managed lifecycle.                     |
+| `rollout`     | `recreate` (default) or `handoff`, see below.                                                              |
 
 `visibility` is `public` (opens the firewall for `sourceCidrs`, default anywhere), `private` or `loopback` (closed).
 `binding: 'host'` (default) means the listener is bound on the machine and is claimed there; host-network services must
-declare every listener so collisions are caught. `onChange` is `redeploy` (default), `restart` or `none`.
+declare every listener so collisions are caught. `onChange` is `redeploy` (default), `restart` or `none`. `write` is
+`in-place` (default; right for a file mounted on its own, which a container holds by inode) or `replace` (written
+beside the target and renamed over it, for files in a mounted directory that a process watches).
+
+`rollout: 'handoff'` is for an app whose process hands its listening sockets to its successor. The app has exactly
+one service, named by its generation, labelled `tv.conservation.handoff` (`HANDOFF_LABEL`) and without a fixed
+container name, and no `restart` files. Its redeploy refuses to start while two labelled containers run (a handoff
+still draining), stops any project container without the label (from before handoff), runs
+`docker compose up -d --no-recreate`, gates on the new container running and on its own log lines since it started,
+then on the URL checks, waits (`timeout 60 docker wait`) for the previous generation to exit, failing loudly past it,
+and finally runs `docker compose up -d --remove-orphans`. An unchanged generation starts and waits for nothing.
 
 ### `ComposeDeployment`
 
@@ -103,7 +115,7 @@ paths and container names on `machine.claims`, opens firewall rules for public h
 lifecycle after `machine.ready`, and creates `AddressRecords` for `hostname` when `dns` is set.
 
 Remote commands: `<name>-files` writes every file; `<name>-redeploy` reloads systemd, enables the unit, pulls,
-recreates and health-gates (triggered by `redeploy` files, always including the compose file and unit);
+recreates (or hands off) and health-gates (triggered by `redeploy` files, always including the compose file and unit);
 `<name>-restart` restarts in place and health-gates (triggered by `restart` files only); `<name>-step-<step>` follows.
 
 Outputs: `target`, `app`, `endpoints` (resolved, with `owner`, `binding`, `targetPort`), `summary`.
@@ -139,36 +151,50 @@ characters; one leading `*.` label is allowed) via DNS-01, renewed by `pulumi up
 
 ### `MoqRelayCluster` (`@moq-ha/vps-fleet/moq`)
 
-| Arg       | Meaning                                                                                         |
-| --------- | ----------------------------------------------------------------------------------------------- |
-| `relays`  | `{ machine, hostname, priority?, peers? }`; `peers` are other relays' machines in this cluster. |
-| `tls`     | Must cover every relay hostname.                                                                |
-| `auth`    | `{ origin, token, clusterToken }`, see below.                                                   |
-| `dns`     | Optional `DnsZone` for relay hostnames.                                                         |
-| `image`   | Defaults to `MOQ_RELAY_IMAGE` (`moqdev/moq-relay:0.17.18`).                                     |
-| `rollout` | `parallel` (default) or `serial`.                                                               |
+| Arg          | Meaning                                                                                              |
+| ------------ | ---------------------------------------------------------------------------------------------------- |
+| `relays`     | `{ machine, hostname, resetSecret, priority? }`; gatekeeper's peer list names the peers each dials.  |
+| `tls`        | Must cover every relay hostname. Renewals are renamed into place and reloaded; nothing restarts.     |
+| `auth`       | `{ origin, token }`, see below.                                                                      |
+| `dns`        | Optional `DnsZone` for relay hostnames.                                                              |
+| `image`      | Defaults to `MOQ_RELAY_IMAGE` (`moqdev/moq-relay:0.22.1` by digest, from `packages/moq-generation`). |
+| `rollout`    | `parallel` (default) or `serial`.                                                                    |
+| `generation` | Bump to hand every relay to a new generation when only a secret changed (the auth key).              |
 
 Each relay serves HTTPS on TCP 443 (`moq.https`), WebTransport on UDP 443 (`moq.webtransport`) and Prometheus on private
-TCP 9101 (`moq.prometheus`), and dials its peers at `https://<hostname>/`. The cluster id derives from the machine id.
+TCP 9101 (`moq.prometheus`, which also answers `/nodes`: the links it dials). It runs as root, which binds port 443 on
+the host network (the image's own uid cannot), and listens and dials with only `MOQ_WIRE` (`moq-lite-07`), each dial
+from its own ephemeral port (`[connect] bind = "[::]:0"`). Its `relay.toml` names its own node
+(`https://<hostname>/`) and stats tier (`cluster`) and no peers, so it is the same in shape on every relay.
+
+**Rollouts drop nobody.** A relay rolls out by handoff: its service is `relay-<generation>`, the first 8 hex of
+sha256 over the image, the `relay.toml` and `generation`, and each generation mounts its own
+`/opt/moq/relay-<generation>.toml`. A new generation starts beside the old, takes every listening socket over through
+`/opt/moq/run/handoff.sock` (`[handoff]`, on `[runtime] workers = "auto"`), and the old one asks its sessions to
+reconnect (GOAWAY) and exits within `drain_timeout` (10 s; Docker's stop grace is 20 s). A drained relay exits 0, so
+`restart: 'on-failure'` restarts only a crash. Both generations share the relay's `resetSecret` (64 lowercase hex,
+`/opt/moq/secrets/reset-key`, `[listen.reset]`), so the new one resets the sessions of one that died mid-drain. The
+health gate waits for the new generation's own `listening addr=… kind="quic"` line. Generate `resetSecret` per relay
+with `random.RandomBytes` (32) and pass its hex.
 
 Outputs: `directory` (per relay: `id`, `region`, `providerRegion`, `priority`, `publicHostname`, `publicAddress`,
-`endpoints`, `connectUrl`, `webtransportUrl`, `publicHealthUrl`), `clusterNodeUrls`, `clusterPeersByNodeUrl`, `summary`.
+`endpoints`, `connectUrl`, `webtransportUrl`, `publicHealthUrl`), `clusterNodeUrls`, `summary`.
 
 **Admission callbacks.** `auth.token` is a shared key the relays present to gatekeeper: generate 32 bytes with
-`random.RandomBytes` and pass its hex; it is gatekeeper's `MOQ_RELAY_TOKEN`. moq-relay 0.17.18 has no header setting for
+`random.RandomBytes` and pass its hex; it is gatekeeper's `MOQ_RELAY_TOKEN`. moq-relay has no header setting for
 its auth callout, so the key is userinfo in the callback URL (`https://moq-relay:<key>@<origin>/relays/moq/admission`),
 sent as HTTP Basic credentials. The URL travels in the `MOQ_AUTH_URL` environment variable inside the `0600` compose
 file, never in the world-readable `relay.toml`. `auth.origin` must be an HTTPS origin without a path.
 
-**Peer sessions.** `auth.clusterToken` is a second shared key, 32 bytes as lowercase hex (not a JWT), and is
-gatekeeper's `MOQ_CLUSTER_TOKEN`. Each relay reads it from `/opt/moq/secrets/cluster-token` (`0600`). Rotate it
-explicitly with a `keepers` value; a change redeploys the relays. Only one token is accepted at a time, so update the
-gatekeeper binding and roll the relays together; peer sessions may drop during rotation. Gatekeeper rechecks the token
-every 60 seconds and grants only root QUIC/WebSocket peer sessions. Peers authenticate servers with the public ACME
-certificate; no client certificates are involved.
+**Peer sessions.** Each relay fetches the peers it dials from gatekeeper (`MOQ_CLUSTER_API_URL`,
+`https://moq-relay:<key>@<origin>/relays/moq/peers?node=<machine id>`, beside `MOQ_AUTH_URL` in the compose file,
+with the same key), and reconciles its links with the list as it changes: adding a relay changes the lists, never
+another relay's files. Each listed peer carries a short-lived token gatekeeper signed for that one link, which the
+relay renews in band when the list hands out the next. There is no cluster secret. Peers authenticate servers with the
+public ACME certificate; no client certificates are involved.
 
-Both keys change the relays' compose file or secret file, so rotating either redeploys. Deploy gatekeeper with both
-secrets first and pass that deployment in the cluster's `dependsOn`.
+The key changes the relays' compose file, so rotating it redeploys. Deploy gatekeeper with its secret first and pass
+that deployment in the cluster's `dependsOn`.
 
 ### `IrohRelayCluster` (`@moq-ha/vps-fleet/iroh`)
 
@@ -201,6 +227,15 @@ new connections but does not end an admitted session.
 
 `{ machines, image? }`. Netdata in host network and PID mode on each machine (`/opt/netdata`), with a private
 `netdata.http` endpoint on TCP 19999. `image` defaults to `netdata/netdata:stable`. Output: `summary`.
+
+### `CloudflareTunnel`
+
+`{ machines, accountId, image? }`. A remotely managed Cloudflare Tunnel on each machine (`cloudflared`, on the host's
+network, `/opt/cloudflare-tunnel`), with nothing published through it. `httpService({ machine, service, port })` makes a
+Workers VPC service for a plain HTTP listener on that machine's loopback and returns its ID, which a Worker's VPC
+service binding names: only that host and port are reachable through it. Workers VPC needs cloudflared 2025.7.0 or
+later and outbound UDP 7844. Output: `tunnelIds`, by machine ID. This is not the Mesh connector below, which backs no
+VPC service.
 
 ### `CloudflareMeshConnector`
 

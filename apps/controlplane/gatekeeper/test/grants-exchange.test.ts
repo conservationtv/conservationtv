@@ -76,12 +76,14 @@ describe('successful exchange', () => {
     expect(decodePayload(credentials.moq?.token ?? '')).toMatchObject({ subscribe: ['**'] });
   });
 
-  it("roots a stats grant at the relays' stats for the root beneath the namespace", async () => {
+  it("roots a stats grant at the root beneath the namespace, reading only the relays' stats mounted there", async () => {
     const moq = { root: 'app-a', publish: [], subscribe: [''], stats: true };
     const response = await worker.exchange({ ...exampleGrant(), requested_capabilities: { moq } });
     const { credentials } = GrantExchangeResultSchema.parse(await response.json());
-    expect(credentials.moq?.root).toBe('.stats/test/app-a');
-    expect(decodePayload(credentials.moq?.token ?? '')).toMatchObject({ root: '.stats/test/app-a', publish: [] });
+    expect(credentials.moq?.root).toBe('test/app-a');
+    expect(decodePayload(credentials.moq?.token ?? '')).toEqual(
+      expect.objectContaining({ root: 'test/app-a', publish: [], subscribe: ['.stats/**'] })
+    );
   });
 
   it('clamps the credential lifetime to the environment ceiling', async () => {

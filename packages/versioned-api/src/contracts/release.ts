@@ -6,7 +6,7 @@ import type { ContractsProject } from './config.js';
 import { snapshotNames } from './snapshot-status.js';
 
 /** The project parts the release checks read. */
-export type ReleaseProject = Pick<ContractsProject, 'document' | 'snapshots' | 'root' | 'paths'>;
+export type ReleaseProject = Pick<ContractsProject, 'document' | 'snapshots' | 'root' | 'paths' | 'moved'>;
 
 export interface Release {
   name: string;
@@ -62,23 +62,37 @@ export function checkSnapshotFiles(project: ReleaseProject, base = 'HEAD'): void
   if (base === 'HEAD' && spawnSync('git', ['rev-parse', '--verify', '--quiet', 'HEAD'], { cwd: root }).status !== 0)
     return;
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, maxBuffer: GIT_MAX_BUFFER });
-  const paths = git('ls-tree', '-r', '--name-only', '-z', base, '--', project.paths.snapshots)
-    .toString()
-    .split('\0')
-    .filter(Boolean);
-  for (const path of paths) {
-    const file = join(root, path);
+  const frozen = (snapshots: string) =>
+    git('ls-tree', '-r', '--name-only', '-z', base, '--', snapshots).toString().split('\0').filter(Boolean);
+  // Each snapshot frozen at the base, where it is now: one frozen before the snapshots moved is now in their new place.
+  const places = [
+    ...frozen(project.paths.snapshots).map(path => [path, path] as const),
+    ...(project.moved
+      ? frozen(project.moved.snapshots).map(
+          path => [path, project.paths.snapshots + path.slice(project.moved!.snapshots.length)] as const
+        )
+      : [])
+  ];
+  for (const [path, now] of places) {
+    const file = join(root, now);
     if (!existsSync(file) || !readFileSync(file).equals(git('show', `${base}:${path}`))) {
       throw new Error(`Released snapshot is immutable: ${path} (compared with ${base})`);
     }
   }
 }
 
-/** The bundle as committed at `base`, for PR compatibility warnings. */
+/** Whether `path` is in the tree at `base`. */
+function existsAt(project: ReleaseProject, base: string, path: string): boolean {
+  return spawnSync('git', ['cat-file', '-e', `${base}:${path}`], { cwd: project.root }).status === 0;
+}
+
+/** The bundle as committed at `base`, for PR compatibility warnings: where it was then, if it has moved since. */
 export function readBundleAt(project: ReleaseProject, base: string): ReleaseDocument {
+  const moved = project.moved && !existsAt(project, base, project.paths.document) ? project.moved : undefined;
+  const document = (moved ?? project.paths).document;
   return ReleaseDocumentSchema.parse(
     JSON.parse(
-      execFileSync('git', ['show', `${base}:${project.paths.document}`], {
+      execFileSync('git', ['show', `${base}:${document}`], {
         cwd: project.root,
         encoding: 'utf8',
         maxBuffer: GIT_MAX_BUFFER

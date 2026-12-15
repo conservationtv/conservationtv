@@ -11,7 +11,8 @@ export const ExposureUpdateV2ParamsSchema = z.object({
     exposureId: PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdPathSchema.shape.exposureId.nonoptional().describe('The exposure.'),
     publisherDeviceId: PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdBodySchema.shape.publisherDeviceId.optional().describe('The device that publishes the exposure to its gateway, or null for whichever the system chooses.'),
     upstreamExposureId: PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdBodySchema.shape.upstreamExposureId.optional().describe('An exposure of the same stream to publish from, or null for the stream\'s source device.'),
-    params: PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdBodySchema.shape.params.optional()
+    params: PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdBodySchema.shape.params.optional(),
+    sizes: PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdBodySchema.shape.sizes.optional().describe('The smaller pictures it carries beside its source\'s own, each by its shorter side: made by the camera where it can, otherwise by the agent sending it. Only an exposure at a gateway published to by MoQ carries them (`sizes_not_carried`). One its source is no larger than is left out. Empty, the default, for the source\'s picture alone.')
 });
 
 export type ExposureUpdateV2Params = z.infer<typeof ExposureUpdateV2ParamsSchema>;
@@ -25,6 +26,7 @@ export type ExposureUpdateV2Input = {
     params?: {
         [key: string]: Schema0;
     };
+    sizes?: Array<1080 | 720 | 540 | 360>;
 };
 
 export type ExposureUpdateV2Output = PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdResponse;

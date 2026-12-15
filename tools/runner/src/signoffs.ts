@@ -14,7 +14,12 @@ export interface Signoff {
 }
 
 export const signoffs: readonly Signoff[] = [
-  { name: 'lint', label: 'Lint', commands: ['pnpm lint'], meaning: 'oxlint passes.' },
+  {
+    name: 'lint',
+    label: 'Lint',
+    commands: ['pnpm lint', 'pnpm check:moq-generation'],
+    meaning: 'oxlint passes, and everything MoQ is at the one generation packages/moq-generation names.'
+  },
   {
     name: 'typecheck',
     label: 'Typecheck',
@@ -25,10 +30,25 @@ export const signoffs: readonly Signoff[] = [
     name: 'generated',
     label: 'Generated code',
     commands: [
-      "pnpm -r --filter './apps/agent/**' --filter './apps/studio/**' --filter './apps/controlplane/**' run generate"
+      "pnpm -r --filter './apps/agent/**' --filter './apps/studio/**' --filter './apps/controlplane/**' --filter './packages/schema' run generate"
     ],
     meaning:
       'Every API document, SDK and CLI was regenerated at this commit and nothing changed: the generated files are what their generators write.'
+  },
+  {
+    name: 'rust',
+    label: 'Rust',
+    // Cargo's target directory is its cache: incremental builds reuse it between signoffs.
+    // The agent contract's documents are generated from the Rust agent's description of its API: `--check` fails when
+    // the committed ones aren't what it generates.
+    commands: [
+      'cargo fmt --all --check',
+      'cargo clippy --workspace --all-targets --locked -- -D warnings',
+      'cargo build --workspace --locked',
+      'cargo run --quiet --locked -p ctv-agent-contract -- --check'
+    ],
+    meaning:
+      "The Cargo workspace (the agent, its contract, its SDKs and the schema crate) is formatted, passes clippy with no warnings and builds, and the agent contract's committed documents are what it generates."
   },
   {
     name: 'test',

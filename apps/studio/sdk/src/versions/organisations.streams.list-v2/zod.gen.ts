@@ -20,7 +20,13 @@ export const StreamSchema = z.object({
             createdAt: z.string(),
             gatewayId: z.string(),
             publisherDeviceId: z.string().nullable(),
-            upstreamExposureId: z.string().nullable()
+            upstreamExposureId: z.string().nullable(),
+            sizes: z.array(z.union([
+                z.literal(360),
+                z.literal(1080),
+                z.literal(720),
+                z.literal(540)
+            ]))
         })),
         recorders: z.array(z.object({
             params: z.record(z.string(), z.unknown()),

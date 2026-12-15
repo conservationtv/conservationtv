@@ -1,0 +1,2 @@
+ALTER TABLE "exposure" ADD COLUMN "sizes" smallint[] DEFAULT '{}'::smallint[] NOT NULL;--> statement-breakpoint
+ALTER TABLE "exposure" ADD CONSTRAINT "exposure_sizes" CHECK ("sizes" <@ '{1080,720,540,360}'::smallint[]);

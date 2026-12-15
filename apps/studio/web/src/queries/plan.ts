@@ -59,6 +59,15 @@ export function holdsOne(records: GatewayRecords, gatewayId: string): boolean {
   return records.get(gatewayId)?.capacity === 'one';
 }
 
+/**
+ * Whether a delivery at the gateway may carry smaller sizes beside its source's picture: only one published to by MoQ
+ * alone, whose catalog lists several pictures, as the API decides (`sizes_not_carried`).
+ */
+export function takesSizes(records: GatewayRecords, gatewayId: string): boolean {
+  const accepts = records.get(gatewayId)?.accepts ?? [];
+  return accepts.length > 0 && accepts.every(protocol => protocol === 'moq');
+}
+
 /** A stream that is not made yet: where it would come from, the gateways it would go to, and who would publish it. */
 export interface StreamAsk {
   sourceDeviceId: string | null;

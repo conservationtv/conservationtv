@@ -25,7 +25,7 @@ import {
   ItemTitle
 } from '@conservationtv/ui/components/item';
 
-import { CopyButton } from '@/components/common/copy-button';
+import { CopyButton } from '@conservationtv/ui/common/copy-button';
 import { FormError } from '@/components/common/form-error';
 import {
   Fact,
@@ -41,7 +41,8 @@ import {
 import { DisplayNameSchema, NameSchema, type DisplayNameInput, type NameInput } from '@/forms/schemas';
 import { TextField } from '@/forms/text-field';
 import { useDialog } from '@/hooks/use-dialog';
-import { useIsAdministrator, useOrganisationId } from '@/hooks/use-organisation';
+import { useOrganisationId } from '@/hooks/use-organisation';
+import { usePermissionCheck } from '@/hooks/use-permission-check';
 import { formatDate } from '@/lib/format';
 import { accountQueryOptions } from '@/queries/account';
 import { memberListQueryOptions, useRemoveMember, useUpdateOwnMembership } from '@/queries/members';
@@ -117,22 +118,22 @@ interface OrganisationProps {
   organisation: Organisation;
 }
 
-/** The organisation's name: a form for administrators, the name itself for everyone else. */
+/** The organisation's name: a form for those who may change it, the name itself for everyone else. */
 const OrganisationNameSection: FC<OrganisationProps> = ({ organisation }) => {
-  const administrator = useIsAdministrator();
+  const canRename = usePermissionCheck('organisations.edit');
   return (
     <Section>
       <SectionHeader>
         <SectionHeading>
           <SectionTitle>Name</SectionTitle>
           <SectionDescription>
-            {administrator
+            {canRename
               ? 'What everyone in the organisation sees it called.'
               : 'What everyone in the organisation sees it called. Administrators can change it.'}
           </SectionDescription>
         </SectionHeading>
       </SectionHeader>
-      {administrator ? (
+      {canRename ? (
         // Keyed so the form starts from the stored name again after a save.
         <RenameOrganisationForm key={organisation.name} organisation={organisation} />
       ) : (
@@ -220,9 +221,9 @@ const DisplayNameForm: FC<DisplayNameFormProps> = ({ displayName }) => {
   );
 };
 
-/** Leaving the organisation, for everyone, and deleting it, offered to administrators. */
+/** Leaving the organisation, for everyone, and deleting it, offered to those who may. */
 const LeaveOrDeleteSection: FC<OrganisationProps> = ({ organisation }) => {
-  const administrator = useIsAdministrator();
+  const canDelete = usePermissionCheck('organisations.remove');
   return (
     <Section>
       <SectionHeader>
@@ -242,7 +243,7 @@ const LeaveOrDeleteSection: FC<OrganisationProps> = ({ organisation }) => {
             <LeaveOrganisationDialog organisation={organisation} />
           </ItemActions>
         </Item>
-        {administrator && (
+        {canDelete && (
           <Item variant="outline">
             <ItemContent>
               <ItemTitle>Delete {organisation.name}</ItemTitle>
@@ -293,8 +294,8 @@ const LeaveOrganisationDialog: FC<OrganisationProps> = ({ organisation }) => {
 };
 
 /**
- * Deletes the organisation once confirmed, then goes home. Only global administrators may, which nothing here can
- * tell, so it is offered to every administrator and the API's refusal shows in the dialog.
+ * Deletes the organisation once confirmed, then goes home. Only global administrators may (`organisations.remove`),
+ * and it is offered only to them; any refusal the API still gives shows in the dialog.
  */
 const DeleteOrganisationDialog: FC<OrganisationProps> = ({ organisation }) => {
   const navigate = useNavigate();

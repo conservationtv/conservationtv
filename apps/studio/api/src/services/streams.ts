@@ -2,9 +2,10 @@ import { and, eq, sql } from 'drizzle-orm';
 import { devices, exposures, recorders, shows, showStreams, streams } from '../db/schema.ts';
 import { useDB } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
-import { checkChain, checkPlanned } from '../topology/exposures.ts';
+import { checkChain, checkPlanned, checkSizes } from '../topology/exposures.ts';
 import { checkImmutable } from '../topology/immutable.ts';
 import type { ExposureParams, Settings } from '../topology/settings.ts';
+import type { ExposureSizes } from '../topology/sizes.ts';
 import { unchanged } from '../topology/transaction.ts';
 import type { ProposedDelivery } from '../plan/propose.ts';
 
@@ -42,6 +43,8 @@ export interface NewExposure {
   publisherDeviceId: string | null;
   upstreamExposureId: string | null;
   params: ExposureParams;
+  /** None when left out. */
+  sizes?: ExposureSizes;
 }
 
 export interface ExposureChanges {
@@ -49,6 +52,7 @@ export interface ExposureChanges {
   publisherDeviceId?: string | null;
   upstreamExposureId?: string | null;
   params?: ExposureParams;
+  sizes?: ExposureSizes;
 }
 
 export interface NewRecorder {
@@ -76,6 +80,7 @@ export function listStreams(organisationId: string) {
           publisherDeviceId: true,
           upstreamExposureId: true,
           params: true,
+          sizes: true,
           createdAt: true
         },
         orderBy: { id: 'asc' }
@@ -234,6 +239,7 @@ export function listExposures(organisationId: string, streamId: string) {
       publisherDeviceId: exposures.publisherDeviceId,
       upstreamExposureId: exposures.upstreamExposureId,
       params: exposures.params,
+      sizes: exposures.sizes,
       createdAt: exposures.createdAt
     })
     .from(exposures)
@@ -257,7 +263,8 @@ export async function createExposure(organisationId: string, streamId: string, p
       gatewayId: payload.gatewayId,
       publisherDeviceId: payload.publisherDeviceId,
       upstreamExposureId: payload.upstreamExposureId,
-      params: payload.params
+      params: payload.params,
+      sizes: payload.sizes ?? []
     })
     .returning({
       id: exposures.id,
@@ -265,9 +272,11 @@ export async function createExposure(organisationId: string, streamId: string, p
       publisherDeviceId: exposures.publisherDeviceId,
       upstreamExposureId: exposures.upstreamExposureId,
       params: exposures.params,
+      sizes: exposures.sizes,
       createdAt: exposures.createdAt
     });
   await checkPlanned(organisationId, row!.gatewayId, row!.id);
+  await checkSizes(organisationId, row!.gatewayId, row!.sizes);
   return row!;
 }
 
@@ -290,7 +299,8 @@ export async function updateExposure(
     .set({
       publisherDeviceId: changes.publisherDeviceId,
       upstreamExposureId: changes.upstreamExposureId,
-      params: changes.params ?? sql`${exposures.params}`
+      params: changes.params ?? sql`${exposures.params}`,
+      sizes: changes.sizes
     })
     .where(
       and(eq(exposures.organisationId, organisationId), eq(exposures.streamId, streamId), eq(exposures.id, exposureId))
@@ -301,6 +311,7 @@ export async function updateExposure(
       publisherDeviceId: exposures.publisherDeviceId,
       upstreamExposureId: exposures.upstreamExposureId,
       params: exposures.params,
+      sizes: exposures.sizes,
       createdAt: exposures.createdAt
     });
   if (!row) throw await unchanged(exposures.id, exposureId);
@@ -310,6 +321,7 @@ export async function updateExposure(
   // What feeds it changed: the plan says whether it can still run as it now is.
   const fed = changes.publisherDeviceId !== undefined || changes.upstreamExposureId !== undefined;
   if (fed) await checkPlanned(organisationId, row.gatewayId, row.id);
+  if (changes.sizes !== undefined) await checkSizes(organisationId, row.gatewayId, row.sizes);
   return row;
 }
 

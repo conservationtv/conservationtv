@@ -13,6 +13,7 @@ export {
   recorderMetrics,
   relayMetrics,
   summarise,
+  uplinkMetrics,
   type MetricDefinition,
   type MetricDimensions,
   type MetricSummary

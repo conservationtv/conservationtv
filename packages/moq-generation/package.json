@@ -1,0 +1,16 @@
+{
+  "name": "@conservationtv/moq-generation",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The one MoQ generation every part of the platform runs: the relay image, our moq CLI build, and the wire version every hop speaks. Raise them together, in one commit; scripts/check-moq-generation.ts holds the rest of the repository to them.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "catalog:"
+  }
+}

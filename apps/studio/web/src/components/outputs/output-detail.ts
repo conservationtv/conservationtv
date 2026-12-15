@@ -252,6 +252,15 @@ function livenessOf(output: Output, topology: Topology, statuses: Map<string, No
   return { status, label: outputLabels[status] };
 }
 
+/** What each renderer is called, and what it means for the output. */
+export const RENDERERS = {
+  obs: { label: 'OBS', hint: 'OBS draws the show’s scenes and encodes the programme, as every output does.' },
+  native: {
+    label: 'Native (experimental)',
+    hint: 'Vignette’s native renderer draws the show itself, without OBS. Experimental: expect gaps.'
+  }
+} as const;
+
 /**
  * What a choice of input gateway means, in a line: each stream from the nearest delivery its agent reaches (the empty
  * string, automatic), or every stream from that one gateway alone, which an agent reaches only from its network when

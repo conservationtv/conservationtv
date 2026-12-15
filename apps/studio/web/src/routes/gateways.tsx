@@ -31,7 +31,7 @@ import {
   SectionHeading,
   SectionTitle
 } from '@/components/common/page';
-import { AdministratorsOnly } from '@/components/app/organisation';
+import { Permitted } from '@/components/app/organisation';
 import { PageLoading } from '@/components/common/page-loading';
 import { networkNameOf } from '@/components/devices/devices';
 import { SubjectHealth } from '@/components/devices/subject-health';
@@ -51,7 +51,8 @@ import {
   isRelayGateway,
   type ListedGateway
 } from '@/components/gateways/gateways';
-import { useIsAdministrator, useOrganisationId } from '@/hooks/use-organisation';
+import { useOrganisationId } from '@/hooks/use-organisation';
+import { usePermissionCheck } from '@/hooks/use-permission-check';
 import { counted } from '@/lib/format';
 import { deviceListQueryOptions } from '@/queries/devices';
 import { gatewayListQueryOptions } from '@/queries/gateways';
@@ -93,7 +94,7 @@ const GatewaysRoute: FC = () => {
           </PageDescription>
         </PageHeading>
         <Suspense fallback={null}>
-          <AdministratorsOnly>
+          <Permitted to={['gateways.create']}>
             <PageActions>
               <Button variant="outline" nativeButton={false} render={<Link to="new/cloudflare-moq" />}>
                 <PlusIcon />
@@ -108,7 +109,7 @@ const GatewaysRoute: FC = () => {
                 Add gateway
               </Button>
             </PageActions>
-          </AdministratorsOnly>
+          </Permitted>
         </Suspense>
       </PageHeader>
       <Suspense fallback={<PageLoading />}>
@@ -258,7 +259,8 @@ interface RelayGatewayRowProps {
  * time, which a stream's encoder settings send to it by name. It takes no previews.
  */
 const RelayGatewayRow: FC<RelayGatewayRowProps> = ({ gateway, streamCount }) => {
-  const administrator = useIsAdministrator();
+  const canEditGateways = usePermissionCheck('gateways.edit');
+  const canRemoveGateways = usePermissionCheck('gateways.remove');
   return (
     <Item variant="outline">
       <ItemMedia variant="icon">
@@ -272,10 +274,10 @@ const RelayGatewayRow: FC<RelayGatewayRowProps> = ({ gateway, streamCount }) => 
           {gatewayKindLabelOf(gateway.kind)} · Internet · {streamCount === 0 ? 'Free' : 'Holds a stream'}
         </ItemDescription>
       </ItemContent>
-      {administrator && (
+      {(canEditGateways || canRemoveGateways) && (
         <ItemActions>
-          <EditRelayDialog gateway={gateway} />
-          <DeleteGatewayDialog gateway={gateway} />
+          {canEditGateways && <EditRelayDialog gateway={gateway} />}
+          {canRemoveGateways && <DeleteGatewayDialog gateway={gateway} />}
         </ItemActions>
       )}
     </Item>
@@ -292,7 +294,8 @@ interface CloudflareMoqGatewayRowProps {
  * organisation's, and carrying every stream delivered to it.
  */
 const CloudflareMoqGatewayRow: FC<CloudflareMoqGatewayRowProps> = ({ gateway, streamCount }) => {
-  const administrator = useIsAdministrator();
+  const canEditGateways = usePermissionCheck('gateways.edit');
+  const canRemoveGateways = usePermissionCheck('gateways.remove');
   return (
     <Item variant="outline">
       <ItemMedia variant="icon">
@@ -306,10 +309,10 @@ const CloudflareMoqGatewayRow: FC<CloudflareMoqGatewayRowProps> = ({ gateway, st
           {gatewayKindLabelOf(gateway.kind)} · Internet · {counted(streamCount, 'stream')}
         </ItemDescription>
       </ItemContent>
-      {administrator && (
+      {(canEditGateways || canRemoveGateways) && (
         <ItemActions>
-          <EditCloudflareMoqDialog gateway={gateway} />
-          <DeleteGatewayDialog gateway={gateway} />
+          {canEditGateways && <EditCloudflareMoqDialog gateway={gateway} />}
+          {canRemoveGateways && <DeleteGatewayDialog gateway={gateway} />}
         </ItemActions>
       )}
     </Item>
@@ -329,7 +332,8 @@ interface GatewayRowProps {
  * runs it. Where it is reachable right now, and what its settings override, open below it on demand.
  */
 const GatewayRow: FC<GatewayRowProps> = ({ gateway, networks, streamCount, runner }) => {
-  const administrator = useIsAdministrator();
+  const canEditGateways = usePermissionCheck('gateways.edit');
+  const canRemoveGateways = usePermissionCheck('gateways.remove');
   return (
     <Collapsible render={<Item variant="outline" />}>
       <ItemMedia variant="icon">
@@ -345,10 +349,10 @@ const GatewayRow: FC<GatewayRowProps> = ({ gateway, networks, streamCount, runne
         </ItemDescription>
         {'tls' in gateway && <GatewayHostname tls={gateway.tls} />}
       </ItemContent>
-      {administrator && (
+      {(canEditGateways || canRemoveGateways) && (
         <ItemActions>
-          <EditGatewayDialog gateway={gateway} networks={networks} />
-          <DeleteGatewayDialog gateway={gateway} />
+          {canEditGateways && <EditGatewayDialog gateway={gateway} networks={networks} />}
+          {canRemoveGateways && <DeleteGatewayDialog gateway={gateway} />}
         </ItemActions>
       )}
       <ItemFooter className="gap-3 border-t border-border pt-2.5">

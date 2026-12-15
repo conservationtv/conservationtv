@@ -20,7 +20,6 @@ export const OTHER_CONSUMER = { namespace: 'other', token: 'other-consumer-test-
 const CONSUMERS = [{ namespace: CONSUMER_NAMESPACE, token: CONSUMER_TOKEN }, OTHER_CONSUMER];
 export const RELAY_TOKEN = 'relay-test-token';
 export const MOQ_RELAY_TOKEN = 'e'.repeat(64);
-export const MOQ_CLUSTER_TOKEN = 'c'.repeat(64);
 export const MOQ_KEY_ID = 'controlplane-moq-test';
 
 export interface TestDatabase {
@@ -38,7 +37,7 @@ export function connectTestDatabase(connectionString: string): TestDatabase {
     database,
     reset: async () => {
       await database.execute(
-        sql`truncate moq_sessions, relay_traffic, relay_nodes, iroh_active_relay, usage, quotas, iroh_leases, grants, consumers cascade`
+        sql`truncate moq_session_credentials, moq_sessions, relay_links, relay_traffic, relay_tier_traffic, relay_machines, relay_nodes, iroh_active_relay, usage, quotas, iroh_leases, grants, consumers cascade`
       );
       const now = new Date();
       await database.insert(consumers).values(
@@ -59,6 +58,8 @@ export function connectTestDatabase(connectionString: string): TestDatabase {
 
 // Test-owned credentials supplied as secrets, with public-key verification independent of Worker internals.
 const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true });
+/** The control plane's MoQ signing key, as the Worker under test holds it: for tokens it signs for itself. */
+export const MOQ_SIGNING_KEY = privateKey;
 const signingKeys = JSON.stringify({
   active_kid: MOQ_KEY_ID,
   keys: [{ ...(await exportJWK(privateKey)), kid: MOQ_KEY_ID, alg: 'ES256', use: 'sig' }]
@@ -108,6 +109,8 @@ export interface TestWorker {
   exchange(grant: Json, token?: string | undefined): Promise<Response>;
   /** Exchange `grant` as the consumer at a given version of `grants.exchange`. */
   exchangeAt(version: number, grant: Json): Promise<Response>;
+  /** Run the scheduled handler once, as its cron trigger would. */
+  scheduled(): Promise<void>;
   /** Restart with current bindings, or replace overrides ({} restores test defaults). */
   restart(bindings?: WorkerOptions['bindings']): Promise<void>;
   close(): Promise<void>;
@@ -135,7 +138,6 @@ export async function startWorker(options: WorkerOptions): Promise<TestWorker> {
       MOQ_SIGNING_KEYS: signingKeys,
       IROH_RELAY_TOKEN: RELAY_TOKEN,
       MOQ_RELAY_TOKEN,
-      MOQ_CLUSTER_TOKEN,
       ...overrides
     };
     for (const [name, value] of Object.entries(bindings)) {
@@ -144,6 +146,8 @@ export async function startWorker(options: WorkerOptions): Promise<TestWorker> {
     const runtime = new Miniflare({
       cf: false,
       telemetry: { enabled: false },
+      // Serves /cdn-cgi/local/scheduled, which runs the scheduled handler as its cron trigger would.
+      unsafeTriggerHandlers: true,
       workers: [WorkerOptionsSchema.parse({ config: { ...built, env } })]
     });
     try {
@@ -177,6 +181,10 @@ export async function startWorker(options: WorkerOptions): Promise<TestWorker> {
         },
         body: JSON.stringify(grant)
       }),
+    async scheduled() {
+      const response = await request('/cdn-cgi/local/scheduled');
+      if (!response.ok) throw new Error(`The scheduled run answered ${response.status}: ${await response.text()}`);
+    },
     async restart(overrides = bindings) {
       await runtime.dispose();
       bindings = overrides;

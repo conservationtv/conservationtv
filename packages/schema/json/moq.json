@@ -1,0 +1,7 @@
+{
+  "generation": "0.22",
+  "relayVersion": "0.22.1",
+  "relayImage": "moqdev/moq-relay:0.22.1@sha256:11f3dbec462a1c94c89d34deec1b906e0908e001974e42e97455e3615668aaf7",
+  "cliVersion": "0.22.2-ctv.1",
+  "wire": "moq-lite-07"
+}

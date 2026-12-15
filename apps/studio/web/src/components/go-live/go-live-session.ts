@@ -37,8 +37,11 @@ const RETRY_MS = 3_000;
 /** The longest wait between attempts, for a phone that is out of signal for a while. */
 const RETRY_MAX_MS = 30_000;
 
-/** How long before a credential expires to ask for the next one. */
-const RENEW_BEFORE_MS = 5 * 60_000;
+/**
+ * How long before a credential expires to ask for the next one: it is presented in band on the live session, so it need
+ * not cover a redial, only room for one failed ask to be tried again a minute later.
+ */
+const RENEW_BEFORE_MS = 2 * 60_000;
 
 /** What a session publishes, and how its credentials are asked for. */
 interface Publication {

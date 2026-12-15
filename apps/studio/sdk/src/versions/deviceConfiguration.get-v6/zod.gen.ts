@@ -61,6 +61,12 @@ export const DeviceConfigurationSchema = z.object({
                 revision: z.string(),
                 keySha256: z.string().nullable()
             }),
+            sizes: z.array(z.union([
+                z.literal(360),
+                z.literal(1080),
+                z.literal(720),
+                z.literal(540)
+            ])),
             deliveryId: z.string(),
             streamId: z.string(),
             does: z.enum(['send', 'hold']),
@@ -78,6 +84,7 @@ export const DeviceConfigurationSchema = z.object({
         previewIds: z.array(z.string())
     }).optional(),
     output: z.object({
+        renderer: z.enum(['obs', 'native']),
         previews: z.array(z.object({
             connect: PreviewPublishConnectSchema,
             gatewayId: z.string(),
@@ -110,6 +117,15 @@ export const DeviceConfigurationSchema = z.object({
             kind: z.string(),
             params: z.record(z.string(), z.unknown())
         }).optional()
+    }).optional(),
+    show: z.object({
+        layers: z.array(z.object({
+            id: z.string(),
+            url: z.string(),
+            external: z.boolean()
+        })),
+        id: z.string(),
+        url: z.string()
     }).optional(),
     relays: z.object({
         stats: z.array(StatsConnectSchema),
@@ -144,10 +160,6 @@ export const DeviceConfigurationSchema = z.object({
         grants: z.object({
             issuer: z.string()
         })
-    }).optional(),
-    show: z.object({
-        id: z.string(),
-        url: z.string()
     }).optional(),
     chat: z.object({
         standard: z.array(z.object({

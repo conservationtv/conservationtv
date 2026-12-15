@@ -1,0 +1,12 @@
+{
+  "name": "Fixed camera",
+  "description": "No pan, tilt or zoom: it looks where home points, with the scene's lens. Focus still works.",
+  "product": "SIM-FIX",
+  "ptz": false,
+  "lens": null,
+  "home": {
+    "pan": 0,
+    "tilt": 0,
+    "zoom": 1
+  }
+}

@@ -40,6 +40,8 @@ export type {
   GrantQueryOptions,
   InspectQueryOptions,
   InspectOptions,
+  PermissionsAtOptions,
+  ScopePermissions,
   AssignedRole,
   AssignedRoles,
   RoleMember,

@@ -29,3 +29,22 @@ export const topologyRoles = {
     includedIn: [organisationAdmin]
   }
 } as const;
+
+/** Actions a table adds to what its members and administrators may do. */
+export interface AddedActions<Member extends readonly string[], Admin extends readonly string[]> {
+  member: Member;
+  admin: Admin;
+}
+
+/**
+ * The topology's roles, with actions of a table's own added to what its members and administrators may do: those that
+ * map to no SQL operation (`operate: []`), which the API checks rather than row-level security (src/permissions/).
+ */
+export function topologyRolesWith<const Member extends readonly string[], const Admin extends readonly string[]>(
+  added: AddedActions<Member, Admin>
+) {
+  return {
+    member: { ...topologyRoles.member, permissions: [...topologyRoles.member.permissions, ...added.member] },
+    admin: { ...topologyRoles.admin, permissions: [...topologyRoles.admin.permissions, ...added.admin] }
+  } as const;
+}

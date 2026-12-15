@@ -24,6 +24,7 @@ import {
   type StatsConnection
 } from './provider.ts';
 import { selectRegisteredProtocols } from '../services/gateway-endpoints.ts';
+import { selectMadeSizes } from '../topology/exposures.ts';
 import { getOrganisation } from '../services/organisations.ts';
 import { selectDeviceOutput } from '../services/outputs.ts';
 import { getStream } from '../services/streams.ts';
@@ -204,6 +205,18 @@ async function connection(
   return { organisationId: location.organisationId, subject, delivery, gateway, registered };
 }
 
+/**
+ * Whether a delivery has made sizes (`selectMadeSizes`), read as trusted code, outside the caller's transaction: no
+ * secret of the exposure's, whose connection the caller has been allowed, but its stream's source camera may be one
+ * the caller cannot see (a member without the cameras role), whose sizes would all read as made.
+ */
+async function hasMadeSizes(organisationId: string, exposureId: string): Promise<boolean> {
+  const made = await trustedTransaction(() => selectMadeSizes(organisationId, exposureId), {
+    name: 'exposure.made_sizes'
+  });
+  return made.length > 0;
+}
+
 /** The protocols the gateway has a server registered for now, as the transaction sees them (`selectRegisteredProtocols`). */
 async function selectGatewayProtocols(organisationId: string, gatewayId: string): Promise<ReadonlySet<string>> {
   if (isBuiltinGateway(gatewayId)) return new Set();
@@ -284,7 +297,8 @@ function connectTarget(target: ConnectionTarget, ask: ConnectionAsk): Promise<Co
 /** Connect the caller to an exposure, as `connectTarget` does. */
 export async function connectExposure(location: ExposureLocation, ask: ConnectionAsk): Promise<ConnectionDetails> {
   const target = await callerConnection(location, ask.action);
-  return connectTarget(target, ask);
+  const made = await hasMadeSizes(location.organisationId, target.delivery.id);
+  return connectTarget({ ...target, delivery: { ...target.delivery, made } }, ask);
 }
 
 /** What a reader asks of a stream: the protocols it can play, in its order of preference. */
@@ -500,7 +514,10 @@ export async function connectStream(location: StreamLocation, ask: StreamAsk) {
   if (chosen === undefined) throw new ApiFailure('no_delivery');
   const { candidate, protocol } = chosen;
   const { registered, ...gateway } = read.gateways.get(candidate.gatewayId)!;
-  const delivery = { id: candidate.exposureId };
+  const delivery = {
+    id: candidate.exposureId,
+    made: await hasMadeSizes(location.organisationId, candidate.exposureId)
+  };
   const target = { organisationId: location.organisationId, subject: read.subject, delivery, gateway, registered };
   const connection = await connectTarget(target, { action: 'read', protocols: [protocol] });
   return { exposureId: candidate.exposureId, gatewayId: gateway.id, connection };

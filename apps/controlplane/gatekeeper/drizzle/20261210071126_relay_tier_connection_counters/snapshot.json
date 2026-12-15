@@ -1,0 +1,149 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "877c32e6-8086-41b1-a688-ea3567ccd46b",
+  "prevIds": [
+    "d1ccc332-ef93-4046-ab73-9d8ba1091be6"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "relay_tier_traffic",
+        "credit_stalls"
+      ],
+      "writes": [
+        "s|col|public.relay_tier_traffic.credit_stalls",
+        "n|col|public.relay_tier_traffic.credit_stalls",
+        "e|col|public.relay_tier_traffic.credit_stalls"
+      ],
+      "reads": [
+        "n|tbl|public.relay_tier_traffic",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "relay_tier_traffic",
+        "pacing_blocked_us"
+      ],
+      "writes": [
+        "s|col|public.relay_tier_traffic.pacing_blocked_us",
+        "n|col|public.relay_tier_traffic.pacing_blocked_us",
+        "e|col|public.relay_tier_traffic.pacing_blocked_us"
+      ],
+      "reads": [
+        "n|tbl|public.relay_tier_traffic",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "relay_tier_traffic",
+        "wire_lost"
+      ],
+      "writes": [
+        "s|col|public.relay_tier_traffic.wire_lost",
+        "n|col|public.relay_tier_traffic.wire_lost",
+        "e|col|public.relay_tier_traffic.wire_lost"
+      ],
+      "reads": [
+        "n|tbl|public.relay_tier_traffic",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "relay_tier_traffic",
+        "sessions_refused"
+      ],
+      "writes": [
+        "s|col|public.relay_tier_traffic.sessions_refused",
+        "n|col|public.relay_tier_traffic.sessions_refused",
+        "e|col|public.relay_tier_traffic.sessions_refused"
+      ],
+      "reads": [
+        "n|tbl|public.relay_tier_traffic",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "relay_tier_traffic",
+        "name": "credit_stalls",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "relay_tier_traffic",
+        "name": "pacing_blocked_us",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "relay_tier_traffic",
+        "name": "wire_lost",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "relay_tier_traffic",
+        "name": "sessions_refused",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

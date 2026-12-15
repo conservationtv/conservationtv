@@ -40,6 +40,8 @@ is built, never where state lives. Nobody hands the show's object state: callers
 | Sizes                               | No named renditions. Readers say what size they need; a delivery gives the closest it has.             |
 | A stream with no source             | Pushed: its deliveries are plumbing the API makes when someone publishes it, and keeps.                |
 | Who goes live                       | Holders of `streamPublisher`: administrators, and members one lets. It also reads and replaces keys.   |
+| What is drawn over the grid         | The grid is the show's base; layers stack over it, each a vignette stream, in an order members set.    |
+| Frames                              | Drawn inside the grid, between cameras and names: a default per layout, or none, or the show's own.    |
 
 ## Data
 
@@ -51,6 +53,8 @@ is built, never where state lives. Nobody hands the show's object state: callers
 | `output`          | `input_gateway_id` (text, nullable): read every stream from this gateway; null chooses per stream                                                   |
 | `stream_key`      | new: `stream_id` (primary key), `organisation_id`, `key` (encrypted), `key_sha256`, `created_at`: a pushed stream's encoder key                     |
 | `personal_stream` | new: `organisation_id`, `user_id`, `device` (`phone`, `computer`) (primary key together), `stream_id` (unique), `created_at`                        |
+| `show_layer`      | new: `id`, `organisation_id`, `show_id`, `position`, `enabled`, `name`, `composition` + `params`, or `url`, `created_at`: one over the grid         |
+| `show_frame`      | new: `id`, `organisation_id`, `show_id`, `slots` (2–6, unique per show), `hash` (nullable), `created_at`: a layout's frame, where not the default   |
 
 - `show_stream` is one stream's membership of one show. It is made the first time something needs it, and is gone with
   its show or its stream. Its audio columns outlive the stream's time on screen.
@@ -124,6 +128,34 @@ studio draws its layout picker from the same table.
 | 4     | `[0,0,3,3]` `[3,0,3,3]` `[0,3,3,3]` `[3,3,3,3]`                         |
 | 5     | `[2,0,4,3]` `[2,3,4,3]` `[0,0,2,2]` `[0,2,2,2]` `[0,4,2,2]`             |
 | 6     | `[2,0,4,4]` `[0,0,2,2]` `[0,2,2,2]` `[0,4,2,2]` `[2,4,2,2]` `[4,4,2,2]` |
+
+## Frames
+
+The grid draws a frame for each layout of two to six slots: a picture over the whole canvas, transparent where the
+cameras show, over the cameras and their cards and under their names (packages/shows' `Broadcast`, item `frame`). A
+single camera, an empty grid and a takeover have none.
+
+- With a frame, every name moves down 16 pixels, below the bar along its slot's top (the bars are about 20 wide,
+  centred on the slots' edges, in every layout).
+
+- Each of those layouts has a default, in packages/shows (`src/assets/frames/frame-N-cams.png`, 1920×1080, drawn to
+  the layouts' rectangles), served with the show's bundle like any of its assets.
+- A show can choose, per layout, no frame, or a picture of its own: `show_frame`, a row per layout that is not the
+  default. `hash` is the picture's SHA-256 (hex), or null for none. Members read them; administrators choose them.
+- A picture of a show's own is a PNG of the canvas's shape (16:9), 1280 to 3840 wide, at most 4 MiB, checked before it
+  is kept. It is stored in R2 by its hash under the organisation (`organisations/:id/show-frames/:hash.png`), so the
+  same picture is kept once, and served under the show's bundle's assets (`/show/assets/custom/:organisationId/
+:hash.png`, cached for good: its name is its content). A picture no layout of the organisation chooses any more is
+  deleted from R2 once the choice that dropped it commits; failing to delete it is logged, not an error.
+- The show's object composes the base with its frames (src/shows/host.tsx), and adds the show's own pictures to the
+  base's asset manifest, by hash, as vignette names every asset (src/shows/frames.ts). Every target downloads the
+  manifest's pictures before it is ready, and again when the manifest changes: a new picture is stored before the
+  frame that draws it is applied, and the stream is not restarted (vignette's "Changing assets"). So an output never
+  draws a frame it has not got, and choosing one is a poke, as any other change to the show.
+- A layout's frame is drawn stretched over the canvas: one made for another size of canvas, or other rectangles, will
+  not line up with the cameras.
+- The studio's show page has a Frames section: each layout's cells, with its frame over them; administrators choose
+  from a menu (the default, no frame, or upload a picture).
 
 ## The state a show is composed from
 
@@ -205,7 +237,8 @@ composes them as vignette 3's audio channels:
   grid is silent while one is.
 - The show's `volume_db` is vignette's master bus (`<Show mix>`). vignette's mix has no mute, so the show's `muted`
   mutes every channel.
-- `sync_offset_ms` is vignette's range, −950 to 20000: positive delays the sound, negative holds the picture back.
+- `sync_offset_ms` is vignette's range, −950 to 20000: positive delays the sound, negative holds the picture back. With
+  OBS's inputs aligned on capture time (One moment across cameras), it is a trim for a microphone's own latency.
 
 ## Takeover
 
@@ -216,12 +249,76 @@ What goes on air is only ever what someone asked to put there: a command that ar
 also saying `takeoverLive` ends a live takeover (the new stream is armed, off air). One that says both, as chat's
 `!takeover` does, cuts straight to the new stream. Arming the stream already armed changes nothing.
 
-- `main` scene: the grid, then the overlay.
-- `takeover` scene: black, the stream fitted whole (`fit="contain"`), its card under it, then the same overlay.
-- The overlay is the show's own layers, placed in both scenes: the clock today.
+- `main` scene: the grid.
+- `takeover` scene: black, the stream fitted whole (`fit="contain"`), its card under it.
+- Nothing is drawn over either: that is the layers' over the grid's (see [Layers](#layers)).
 - While a takeover is live the grid is not placed, so its inputs are released. Ending it brings the grid back through
   its cards.
 - Any stream can take over. A camera stream taking over is "solo".
+
+## Layers
+
+A show is its base, the grid (packages/shows' `Broadcast`: the lineup in its layout, and the takeover), with its
+layers stacked over it, bottom first (`show_layer`, by `position`, then ID). Each layer is a vignette stream of its own,
+drawn over the base and the layers under it. What a layer draws is fixed when it is added, and is one of:
+
+- **a composition**, from packages/shows' registry (`packages/shows/src/layers.ts`), by its key in `composition`, with
+  its `params`; composed by the show's object. The registry has:
+
+  | Composition | What it draws                                                              | Params               |
+  | ----------- | -------------------------------------------------------------------------- | -------------------- |
+  | `clock`     | the time in a zone, in the top right corner                                | `{ timeZone }`       |
+  | `web`       | a page over the whole canvas: an overlay from Pogly or StreamElements, say | `{ url }` (`https:`) |
+
+- **a stream from elsewhere**: a vignette stream composed by whoever serves it, at its `url` (`wss:`).
+
+```
+ OBS on the output's agent                       vignette
+┌───────────────────────────────────┐
+│ vignette/program        (program) │  obsStack: one scene nesting each one's,
+│ ├─ vignette/<clock layer>/main    │  bottom first, only each one's active
+│ ├─ vignette/<show>/takeover       │  scene shown: a takeover is a cut inside
+│ └─ vignette/<show>/main           │  the base
+│ vignette/<show>/…                 │  obsTarget per stream (program: false),
+│ vignette/<clock layer>/…          │  each converging its own namespace
+└───────────────────────────────────┘
+```
+
+- A composition is only what it draws: `defineLayer` (`packages/shows/src/layer.tsx`) wraps it in what every layer
+  is, the base's canvas, one scene with no background, and the show's level as its master bus. Its params schema is
+  its own: the API checks a new layer's params with it (`src/shows/layers.ts`), and the show's object checks them
+  again whenever it composes, so a layer kept with params a newer schema refuses, or with a composition that is gone,
+  is left out and logged, not composed to junk. Adding a composition is a registry entry in packages/shows and its
+  parts in the studio (a view in `src/components/shows/layers/views.ts`, which the type requires, and an add dialog):
+  no migration, and no change to the API.
+- The base is a vignette show under the show's own ID, as it was before layers, so its scenes in OBS carry over; each
+  layer the API composes is one under the layer's ID. The show's one object composes them all, keeps each one's
+  bootstrap, and serves each at its own address: the base at `…/follow` (and `…/stream` for its frame pages), a layer
+  at `…/layers/:layerId/follow` (`…/layers/:layerId/stream`).
+- The base is always shown. `enabled` turns a layer off without taking it out: it keeps its place, and is still
+  composed, so turning it on shows it at once, but nothing follows it.
+- Members turn layers on and off and set their order (the whole list, bottom first, so two orders at once cannot
+  leave a mix of both); administrators add a layer, at the top, and remove one. What a layer is (composition and
+  params, URL, name) cannot change: remove it and add another.
+- The agent follows the base and the layers shown now, each with a target of its own, and nests them in
+  `vignette/program`, which goes on program once (the watchdog restores it after a crash). Its stack is all that
+  converges vignette shows in that OBS, so the scenes of a layer it no longer follows are removed, and their inputs
+  with them: a layer removed or turned off, and the base and layers of a show the output stopped following.
+- `deviceConfiguration.get` v6 says the layers shown over the base in `show.layers`, bottom first, each
+  `{ id, url, external }`; `show.url` is the base. An agent from before layers follows `show.url` alone.
+- A stream from elsewhere is followed at its own URL, unsigned: the device's signature is for the API alone. It is
+  given vignette's own sources only (no `ctv-stream`), so it can show pages, text and pictures but none of the
+  organisation's exposures. A `web` layer's page runs in every OBS sending the show out and on every member's screen
+  watching it. Every member reads params and URLs, so neither is a place for a secret, and both of these run
+  third-party content: only administrators add them.
+- The show's mix is every layer's master: a web page's sound is heard through it, and muting the show mutes it.
+- A layer places no streams: only the base changes what an output reads or must reach, and only its exposures are
+  drawn at sizes the relays are told.
+- The studio stacks the same in the browser (vignette's `<Stack>`), on the show's page and an output's. The page
+  places the stack's parts (`ShowStack`, `ShowStackStage`, `StageSound`, `StageStatus`) and writes each layer's row
+  from the list's parts (`ShowLayerList`, `ShowLayerRow`, …), choosing what administrators alone see.
+- Moving to layers, every show was given the clock it had drawn over the grid, reading Central Time, so what went
+  out looked as it had. A new show starts with the same clock.
 
 ## Sync
 
@@ -252,83 +349,137 @@ The first follow since the object started syncs it first, which is after every d
 itself, and one composed by older code is brought up to date before anyone is sent it. A frame page's follow, which
 has no session, syncs only an object that has composed something, so nobody can make the API read the database for a
 show that is not there. A sync that finds the show gone closes every socket (code 4404) and forgets everything,
-alarm included: from then on its object answers 404.
+alarm included: from then on its object answers 404. One that finds a layer gone closes that layer's sockets the same
+way and forgets it.
 
 A camera locked and unlocked again before the lock's poke has run comes back at its old place, not last: ranks are
 cleared by the next sync, not in the transaction that locks it.
 
 ## Sizes
 
-A delivery carries one picture, the one its source gives. Where its protocol has a catalog, a MoQ broadcast's, it may
-carry smaller pictures beside it, each described by what it is (`codedWidth`, `codedHeight`, `bitrate`): a ladder, its
-rungs decided by the system from what the source can do, never configured per exposure. There are no named renditions
-anywhere: not on exposures, recorders, previews, connections, paths, tokens or metrics.
+A delivery carries the picture its source gives. Where its protocol has a catalog, a MoQ broadcast's, it may carry
+smaller pictures beside it, each described by what it is (`codedWidth`, `codedHeight`, `bitrate`): the `sizes` chosen
+for that exposure, from Go live's ladder (1080, 720, 540, 360, each a shorter side). None is the default. There are no
+named renditions anywhere: not on exposures, recorders, previews, connections, paths, tokens or metrics.
 
 The database still has `exposure.renditions` and `recorder.rendition`, deprecated, read by nothing and left at their
-defaults on new rows: the Worker still serving while a release's migrations run reads and writes them, and they keep
-which deliveries had been set to a smaller rendition, which a size cap may carry over. A later release drops them.
+defaults on new rows: the Worker still serving while a release's migrations run reads and writes them. A later
+release drops them.
 
 - **Readers say what size they need.** The studio's player sets `@moq/watch`'s `target: { width, height }` from the
   size it draws at (src/components/streams/moq-player.tsx), and the player picks the catalog's closest picture.
+- **Sizes are per exposure, and only where MoQ carries them.** An exposure at a gateway published to by MoQ alone (the
+  built-in relay, an organisation's Cloudflare MoQ) takes `sizes` (`organisations.streams.exposures.create` and
+  `update`, version 2); any other is refused them (`sizes_not_carried`), since a path carries one picture.
 - **Path protocols carry the one picture.** RTSP, RTMP, WebRTC and HLS on a MediaMTX gateway read one path per
   exposure, `<exposure>/live` (a preview's `<preview>/live`), as its MoQ broadcast is `<exposure>/live.hang`.
 - **Recorders record the largest picture.**
 - **One MoQ token covers the exposure's path**, so a reader changing size needs no new session.
-- **Slots want 1920, 1280, 960 and 640 wide** (the layouts above, at 320 a unit), so the rung that pays is 640 wide;
-  960 is optional. An Axis camera can encode a smaller picture itself (`cameraRungOrigin` in packages/cameras: VAPIX
-  `resolution`, `videomaxbitrate`); a plain RTSP camera has its one stream.
+- **Slots want 1920, 1280, 960 and 640 wide** (the layouts above, at 320 a unit), so the size that pays is 360 (640
+  wide); 540 is optional.
 
-### What readers get today
+### How an exposure's sizes are made
 
-The source alone. The agent's moq CLI pulls the exposure's MediaMTX path over RTMP and publishes it as the one
-broadcast readers watch, `<exposure>/live.hang`, whose catalog is the CLI's own: one video and, where the camera sends
-it, one audio track, with their sizes. The agent covering the exposure reads that catalog back through the relay to say
-whether the relay has the exposure (`relay.announced`, apps/agent/core/src/gateway/streams/relay-check.ts; see
-[Health and stats without an agent](TEMP-signal-plan.md)). Agents from before this
-published each rendition as a broadcast of its own and joined them into `live.hang` with a catalog pointing into
-them; the API tells them of one rendition, `default`, so they publish the same picture the same way.
+The agent sending the exposure is told its `sizes` on its duty (`deviceConfiguration.get` version 6) and publishes it
+with the moq CLI it runs for every MoQ job, conservation.tv's build of it (https://github.com/conservationtv/moq,
+CONSERVATIONTV.md there): `import rtsp` with `--camera-size`, reading the exposure's path from the agent's MediaMTX
+over RTSP. That makes one broadcast, `<exposure>/live.hang`, with one catalog in the shape Go live gives readers:
+`video/<short side>p` for each picture and `audio/source`. Each size is:
 
-MediaMTX paths were `<id>/default`, one per rendition, and are `<id>/live` now, whichever agent serves them, since
-agents serve the names they are told. A reader holding a URL, and a token, from before the change reads nothing at the
-old path until it asks again: an output's relay asks when its token is due, up to an hour later.
+- **The camera's own encode, where its driver can make it**: an Axis camera listing a resolution of that shorter side
+  in its own aspect ratio (`cameraSizeOrigin` in packages/cameras: VAPIX `resolution`, `videomaxbitrate`). The agent's
+  MediaMTX pulls it from the camera at `<exposure>/size-<short side>` only while it is read. The CLI reads that path
+  over RTSP for as long as it runs, into the same catalog and clock. It costs the agent nothing but the copy.
+- **Otherwise made by `moq transcode`** (upstream's, a process of its own beside the publisher; not yet run by the
+  agent), decoding the source's picture and encoding the size, again only while it is watched. It uses the machine's
+  hardware encoder where it has one (VideoToolbox, Media Foundation, VA-API, V4L2, NVENC), and openh264 in software
+  where it has none, which costs about a core per size watched. A Raspberry Pi 5 has none. The agent's `status.get` (version 2) warns of it (`software_encoding`), from what `moq encoder` says.
 
-### Why there is no ladder yet
+Each size is listed in the catalog from the start, at the bitrate the agent gives it. Its entry is replaced by what its
+first frames say. The source is listed at the bitrate nominal for its size (720p at 3 Mb/s), since a player weighing
+bitrates against its bandwidth, as @moq/watch does, passes over a picture listed without one. A size the source is no
+larger than is left out. So is a made size too close in pixels to a larger picture (more than 0.6 of it), as Go live
+fits its own.
 
-Checked on 2026-11-26, against the pinned moq CLI (0.14.7), the newest release (0.14.18), MediaMTX 1.21.2 and ffmpeg
-8.1, each catalog read back with `moq fetch catalog.json` from a local `moq --listen-tcp-bind` (no browser):
+Every input is on the broadcast's one clock (moq-mux's `Clock`, one per publisher process), and the catalog says where
+that clock is in wall time: `sync.clock = { wall, timescale }`, the wall-clock time of timestamp zero, so a frame's
+capture time is `wall + pts`. The RTSP import maps each session's RTP time onto it from the sender reports the agent's
+MediaMTX sends, so the camera's own sizes are on the source's timeline, and a player moves up to a picture only once it
+has caught up with the one it shows (within 100 ms, for @moq/watch). A size `moq transcode` makes copies the source's
+timestamps. What a sender report's wall time means is the agent's to choose, per camera (`useAbsoluteTimestamp` on its
+paths):
 
-| Route                                                            | Result                                                                                                                                                                                                                                                                        |
-| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A rung as a broadcast of its own, joined into one catalog        | Collides. A hang catalog keys each picture by the track to subscribe to, with no field to name it apart (`broadcast` only says where it is), and the CLI names every import's tracks alike (`0.flv-v`). Renaming means relaying media through the agent, doubling its uplink. |
-| `import ts`, MPEG-TS with two H.264 streams on stdin             | Works with stock tools: one broadcast, `0.avc3` 1280×720, `1.avc3` 640×360, `2.aac`, sizes and bitrates in the catalog. Needs ffmpeg (`-c copy`) to mux two encodes into one TS.                                                                                              |
-| `import flv`, enhanced-RTMP multitrack (as ffmpeg and OBS write) | Refused: `unknown format: FLV video FourCC [0, 97, 118, 99]`. moq-mux reads video multitrack as packet type 5; E-RTMP v2 has 6 (5 is `MPEG2TSSequenceStart`). Patched to 5, the same file gives `0.flv-v` and `1.flv-v` in one catalog. Unchanged on moq's `main`.            |
-| `import rtmp --connect` from a MediaMTX path with two videos     | One video: MediaMTX's RTMP reader skips the second (`skipping track 2 (H264)`). WebRTC (WHEP) does the same.                                                                                                                                                                  |
-| `import srt --connect` from MediaMTX                             | Refused by MediaMTX: `peer is older version than agent's minimum set`.                                                                                                                                                                                                        |
-| `transcode`, a ladder encoded only while watched                 | Not released: on moq's `main` only. On a Pi 5 it would be a software decode and openh264 encode per watched rung; the Pi has no H.264 encoder, so a few cameras at most.                                                                                                      |
+- **When the frame reached the agent** (MediaMTX's default): one clock for every camera on the agent, which is on NTP,
+  late by each camera's own encode and network latency (constant, 50–300 ms).
+- **When the camera says it captured it**, only while the camera's clock is trusted: the agent's probe reads a sender
+  report from each camera every half minute and reports how far its clock is from the agent's (`camera.clock.offset`,
+  positive when the camera's is ahead). A camera is trusted once it has been within 150 ms for ten minutes running, and
+  no longer once it has been beyond 500 ms for a minute (cameras/clock.ts), so a camera near the line never flaps its
+  paths, which a changed flag restarts. A camera with no NTP, often hours out, is never trusted.
 
-Each working route needs a tool no agent carries yet, and none could be exercised with a real camera and player
-here, so the plumbing is ready and the ladder waits: readers already ask by size, the publisher's catalog is the one
-readers get, tokens cover every size, and `cameraRungOrigin` says what an Axis camera can make.
+The agent reports its own clock too (`machine.clock.offset`, from `chronyc tracking` or `w32tm /stripchart` where
+they are installed), so a wrong agent clock is a finding about the device rather than about every camera on it. A
+pushed source (RTMP from a phone, OBS) has no capture clock: its frames are stamped as they reach the publisher.
 
-### What adding one takes
+The catalog is withheld until the source's picture, and its sound if it has any, are known. The OBS agent's relay
+(`moq export rtmp`) takes its tracks from the first catalog it sees, so it never sees the sound without the picture.
 
-The rung for an Axis camera is a second encode from the camera, so it costs the agent nothing to make. One publisher
-must put both pictures in one broadcast with distinct track names. It plugs in at the publisher command
-(`moqPublishCommand`, apps/agent/core/src/binaries/moq.ts, run per exposure by builders/publishers.ts); the API plans
-the rung's path beside the exposure's (`planActiveAgent`, apps/studio/api/src/configuration/plan/index.ts) and names
-it to the publisher in a new version of `deviceConfiguration.get`. Nothing else changes.
+The fork is upstream's CLI 0.22 (`moq-cli`, beside stock `moq-relay` 0.22.1 on the relays), with conservation.tv's
+patches carried on it. It is released on a `v0.22.2-ctv.N` tag by its own workflow, for Linux (x86_64 and arm64), macOS
+(arm64) and Windows (x86_64), with transcoding built in. The agent pins each platform's build by checksum
+(binaries/moq.ts). A build to run before a release is the runner's `AGENT_MOQ`, which the gateway and the OBS output
+both use.
 
-- **A small CLI** that imports several sources into one broadcast, each its own track. The owner's `cstream-moq`
-  (`publish --broadcast … --rendition --name … --source rtsp://…`, repeated) is that, with sources parked until
-  watched; it reads RTSP, which MediaMTX serves on loopback without a token. It needs a release per platform and a
-  check that its moq crates (hang 0.20, moq-mux 0.9) speak to the deployed relay. Track names are keys, not a
-  vocabulary: name them by size.
-- **Or a fix upstream** of moq-mux's video multitrack packet type, plus something that writes multitrack FLV from two
-  RTSP sources, which MediaMTX does not.
-- **Or ffmpeg** on every agent, muxing the two encodes into MPEG-TS for `moq import ts`: a new managed binary, and a
-  pipe, which MediaMTX's `runOnInit` cannot express without a shell.
+### One moment across cameras
 
-Whichever, check that the two encodes' timestamps are close enough for `@moq/watch` to switch between them cleanly.
+Each OBS input is `moq export rtmp --delay 800ms --delay-from capture` (output/obs/relay.ts): every frame is pushed
+into the program MediaMTX 800 ms after its capture, on the broadcast's `sync.clock` read against the OBS machine's
+clock, so every MoQ input of the programme is the same distance behind its camera, and cameras whose paths differ in
+latency line up in OBS. That is the programme's glass-to-OBS latency: a frame that arrives later than that is dropped
+as late, and video resumes at the next keyframe. Every input takes the same delay, so one whose broadcast advertises no
+clock, which `moq` paces from its arrival instead (with a warning, and the agent's "not aligned" warning for the
+stream), runs behind the rest only by its own latency. A pulled input (RTSP, RTMP, SRT) is not paced. The OBS machine's
+clock error moves every input alike, so it changes latency, not alignment. An input whose frames keep missing the
+deadline once it has joined (15 dropped within 5 s, after its first 5 s), as when its latency and the clocks' skew are
+past 800 ms, would be black: the agent warns and starts it again paced from its arrival (`--delay 300ms`), out of step
+with the rest but on air, until it is read by another delivery.
+
+`sync_offset_ms` stays a trim on top of that: with inputs aligned, a picture from one stream and sound from another are
+already in step, so the offset corrects a microphone's own latency, not the network's. Every stored offset was reset to
+0 when capture-time alignment came in (the studio API's migration `reset_sync_offsets`), since the old values corrected
+skew that is gone.
+
+In the studio's browser views, a grid of cameras shows one moment too: a `<SyncGroup>` (src/components/streams/
+sync-group.tsx, around the cameras page's grid, the camera controls' list and a show's stage) sets the `delay` of each
+player within so all of them are the same distance behind capture, the most any of them needs (sync-group-delay.ts),
+reckoned at most once a second, moved only by more than 50 ms, and capped at 2 s: a member on a terrible link falls out
+rather than dragging the rest. A player whose broadcast has no `sync.clock`, or any player outside a group, keeps
+`@moq/watch`'s own `"auto"` delay. What a member needs of its own is the delay `"auto"` resolved to before the group set
+one, since `@moq/watch` 0.22 does not say what it would measure once a delay is fixed.
+
+### The size OBS reads
+
+The OBS agent's relay for a stream read by MoQ sends the rendition that suits the size the show draws it at, and
+switches it mid-stream, so OBS's input never changes or reconnects. The agent works each stream's size out from the
+show's snapshot: the largest any of its pictures is drawn in the scene on programme, the whole picture as fitted, in
+canvas pixels (output/show/ctv-stream.ts). A stream placed but not drawn there gets the smallest rendition. The agent
+sends the sizes on a local socket of each stream's own, which it hosts and admits the relay to by a secret
+(output/obs/drawn-sizes.ts, gateway/streams/sockets.ts), and the relay follows them with
+`moq export rtmp --rendition-selection-socket <path>`:
+
+- The relay sends the smallest rendition at least that large, or the largest when none is. A stream no show places
+  gets the best.
+- A larger size is sent at once, and a smaller one only once it has held for 10 s.
+- A switch happens at the new rendition's first keyframe after what was sent, so it waits up to a keyframe interval.
+  Its parameter sets go in band, which FFmpeg, and so OBS's media source, follows. Vignette fits a stream into its
+  frame by OBS's bounds, so a picture of another size still fills the same place.
+
+So a stream that goes on programme larger is soft until its next keyframe. Checked against OBS on macOS (VideoToolbox
+decoding), not yet against the Windows OBS agent's hardware decoding.
+
+Not checked yet: how `@moq/watch` takes a size whose catalog entry changes when its first frames arrive, or a relay
+serving a re-subscriber the last group it cached of a size nobody watched since; and two exposures of one camera each
+decode its picture for the sizes they make.
 
 ## Operations
 
@@ -359,6 +510,15 @@ Whichever, check that the two encodes' timestamps are close enough for `@moq/wat
 | `organisations.outputs.previews.connect` v3   | as v2            | `protocols`, in the caller's order of preference, in place of one `protocol`              |
 | `deviceConfiguration.get` v5                  | devices          | publishers and previews without a protocol; publishers at any gateway, with `credentials` |
 | `organisations.gateways.*` v2                 | as v1            | `list`, `get`, `create`, `update` gain `origin`: `manual` or `connected`                  |
+| `organisations.shows.list`, `get` v2          | members          | gain `layers`, bottom first                                                               |
+| `organisations.shows.layers.add`              | administrators   | `{ name?, composition, params }` or `{ name?, url }`: at the top                          |
+| `organisations.shows.layers.update`           | members          | `{ enabled }`                                                                             |
+| `organisations.shows.layers.order`            | members          | `{ layerIds }`: every one of the show's layers, bottom first                              |
+| `organisations.shows.layers.remove`           | administrators   | the layer's followers are closed with 4404                                                |
+| `organisations.shows.layers.follow`           | members, devices | versionless WebSocket: one layer the API composes, as `follow` is the base                |
+| `deviceConfiguration.get` v6                  | devices          | `show.layers`: those shown over the base, bottom first, each `{ id, url, external }`      |
+| `organisations.shows.frames.list`             | members          | each layout of 2–6 slots: `frame` (`default`, `none`, `custom`) and its picture's `url`   |
+| `organisations.shows.frames.set`              | administrators   | `{ frame: 'default' }`, `{ frame: 'none' }`, or `{ frame: 'custom', data }` (PNG, base64) |
 
 `get` returns the show's `lineup`, in order: each stream with its `position` (from 1), or none while it is skipped
 (`absence: locked`), and its `show_stream` settings; and `addable`, the streams that could be added, each with its
@@ -430,6 +590,9 @@ it was, and everything else is only typechecked, linted and unit-tested.
   (cards, layouts, takeover, the lineup's order, chat's `!swap` and `!takeover`).
 - Whether an OBS media source goes transparent, or holds its last frame, when its relay stalls.
 - Whether OBS keeps an input playing in a scene that is not on programme.
+- Frames in OBS and the studio's stage: that each default lines up with its layout's cameras, that a changed picture
+  is downloaded before it is drawn, and the Frames section's menus and upload. Composing the grid with a default, no
+  and a custom frame was checked in Node, and the API's PNG checks against the 1080p and 4K renders.
 - `fit="contain"` when a picture is not the shape its source declares.
 - The relay's `/announced` answer from a deployed relay, and whether one node of a cluster announces what its peers
   have: it was read from moq-relay's source, never exercised.

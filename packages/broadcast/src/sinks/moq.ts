@@ -6,30 +6,15 @@ import type { ResolvedAudio, ResolvedVideo } from '../resolve.ts';
 import type { EncodedSink, EncodedTrack, Encoding, RenditionControl } from '../sink.ts';
 
 // A MoQ broadcast as an encoded sink: each rendition a track on a `@moq/publish` Broadcast, in the catalog while
-// its config is known, wanted while a subscriber is attached (the relay's demand), and limited to its share of the
-// connection's estimated send rate. Frames go out in hang's legacy container, H.264 rewritten as Annex B with its
+// its config is known, wanted while its track has demand (a subscriber, or a relay holding it), and limited to its
+// share of the connection's estimated send rate. Frames go out in hang's legacy container, H.264 rewritten as Annex B with its
 // parameter sets in-band, as `@moq/publish`'s own encoder sends it, so readers see no difference but the picture.
 //
 // The broadcast and its connection stay the caller's: closing the sink unregisters its renditions only.
 
 export interface MoqSinkOptions {
-  /** The connection's bandwidth allocator (`Net.Connection.bandwidth`): each rendition is limited to its share. */
+  /** The connection's bandwidth allocator (`Net.Connection.allocator`): each rendition is limited to its share. */
   bandwidth?: Publish.Signals.Getter<Net.Bandwidth.Handle | undefined>;
-}
-
-/** hang's own idea of a track producer: the same class, from its own copy of `@moq/net`. */
-type HangTrack = ConstructorParameters<typeof Publish.Hang.Container.Legacy.Producer>[0];
-
-/**
- * A broadcast's track as hang's container takes it. `@moq/hang` resolves its own copy of `@moq/net` (another `zod`
- * peer), whose classes are the same but, with private fields, not the same type; `@moq/publish` hands one to the
- * other the same way at runtime.
- */
-function asHangTrack(track: Net.Track.Producer): HangTrack {
-  // SAFETY: the same class from two installs of the same version of @moq/net; only its type identity differs, and
-  // the two declarations share no type to narrow through.
-  // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- two copies of one class, as above.
-  return track as unknown as HangTrack;
 }
 
 /** A video rendition's catalog entry. */
@@ -90,7 +75,7 @@ function hex(source: AllowSharedBufferSource): string {
 }
 
 /**
- * A rendition's track, wanted while subscribed, limited to its share of the connection. The share is reserved once
+ * A rendition's track, wanted while it has demand, limited to its share of the connection. The share is reserved once
  * the most it can send is known (`max`, set from its encoder's config), and grows with it, never shrinking: a
  * rendition held to a lower bitrate for want of bandwidth still claims what it would send if it could.
  */
@@ -105,7 +90,13 @@ function follow(
   effect.run(inner => {
     const track = inner.get(rendition.track);
     open(track);
-    control.want(track !== undefined);
+    if (track === undefined) {
+      control.want(false);
+      return;
+    }
+    // The track stays open while nobody reads it: its demand says whether anyone does.
+    const demand = track.demand();
+    inner.run(wanted => control.want(wanted.get(demand.wanted)));
   });
   effect.run(inner => {
     const track = inner.get(rendition.track);
@@ -113,12 +104,12 @@ function follow(
     const most = inner.get(max);
     if (track === undefined || handle === undefined || most === undefined) return;
     // The reservation is the most the rendition can send, not what it sends now: its share is the limit.
-    const reservation = handle.reserve(track, most);
+    const reservation = handle.reserve(track.demand(), most);
     inner.cleanup(() => {
       reservation.close();
       control.limit(undefined);
     });
-    inner.run(granted => control.limit(granted.get(reservation.grant)));
+    inner.run(granted => control.limit(granted.get(reservation.rate)));
   });
   return effect;
 }
@@ -139,6 +130,8 @@ function videoTrack(
   const rendition = broadcast.video(resolved.name);
   // Listed before anything is encoded, or no subscriber would ever ask for it: encoding waits for one.
   rendition.config.set(provisionalVideo(resolved));
+  // Groups start at keyframes, which fall every interval: the catalog's join interval says so before any is encoded.
+  rendition.join.set(Publish.Clock.Duration.secs(resolved.keyframeInterval));
   const Legacy = Publish.Hang.Container.Legacy;
   let producer: InstanceType<typeof Legacy.Producer> | undefined = undefined;
   // A producer must start at a keyframe; one opened mid-stream waits for the next.
@@ -146,9 +139,10 @@ function videoTrack(
   let avc: AvcParameters | undefined = undefined;
   const most = new Publish.Signals.Signal<number | undefined>(undefined);
   const effect = follow(rendition, most, control, options, track => {
-    // A new subscription gets its own producer, waiting for a keyframe; the last one, gone, is cut.
+    // A new track (the broadcast reopened, or a new identity) gets its own producer, waiting for a keyframe; the last
+    // one, gone, is cut.
     const previous = producer;
-    producer = track === undefined ? undefined : new Legacy.Producer(asHangTrack(track), new Legacy.Format('video'));
+    producer = track === undefined ? undefined : new Legacy.Producer(track, new Legacy.Format('video'));
     started = false;
     if (previous !== undefined && track === undefined) {
       try {
@@ -185,7 +179,7 @@ function videoTrack(
       started = true;
       const data = avc === undefined ? frame.data : avccToAnnexB(frame.data, avc, frame.keyframe);
       try {
-        producer.encode(data, Publish.Net.Time.Micro(frame.timestamp), frame.keyframe);
+        producer.encode(data, Publish.Clock.Duration.micros(frame.timestamp), frame.keyframe);
       } catch {
         // A frame behind the live edge (encoding restarted on a clock that went back), or a closed track: the next
         // keyframe starts afresh.
@@ -236,7 +230,7 @@ function audioTrack(
     },
     write: frame => {
       if (track === undefined || track.closed.peek() !== undefined) return;
-      const timestamp = Publish.Net.Time.Micro(frame.timestamp);
+      const timestamp = Publish.Clock.Duration.micros(frame.timestamp);
       track.writeFrame({
         payload: Publish.Hang.Container.Legacy.encodeFrame(frame.data, timestamp),
         timestamp: Publish.Net.Time.Timestamp.fromMicros(frame.timestamp)

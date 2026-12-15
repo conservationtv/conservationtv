@@ -28,7 +28,7 @@ export type Gateway = {
             attemptedAt: string | null;
             error: string | null;
         } | null;
-        origin: 'manual' | 'connected';
+        origin: 'connected' | 'manual';
     } | {
         id: 'conservationtv';
         builtin: true;
@@ -39,7 +39,7 @@ export type Gateway = {
             [key: string]: unknown;
         };
         createdAt: null;
-        origin: 'manual' | 'connected';
+        origin: 'connected' | 'manual';
     }>;
 };
 

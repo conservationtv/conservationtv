@@ -1,6 +1,6 @@
 # State machines
 
-Every piece of state in camera control and chat commands that changes over time is an explicit `@xstate/store` store, or, in the stateless studio API, a pure decision function over pre-read facts. Each source file keeps an ASCII diagram in its header comment; this page gathers them into one reference and shows how they fit together across the browser, the agent and the studio API.
+The Rust agent runs camera control and chat as event-driven state machines. The browser uses `@xstate/store` and the studio API makes decisions from facts read before each transition. The diagrams use the original event names to show how those three components interact.
 
 ## Conventions
 
@@ -10,19 +10,19 @@ All the stores follow the same shape:
 - **Named events only.** Nothing mutates a store outside its event handlers. Stale or out-of-order callbacks are dropped by monotonic sequence numbers (`seq`, `stream`, `sends`) and time guards (`deadline > at`, `until > at`).
 - **Pure transitions and explicit time.** Transitions compute the next context and enqueue effects; they never open sockets, call drivers or make HTTP requests. On the agent, every event carries `at` (epoch milliseconds) so transitions never read the clock. In the browser, stores schedule relative delays on an injectable `CameraClock`, and the drive store reads its injectable `now` clock. In the studio API, `decideUse` and `resolveCameraPreset` take `now` and facts read beforehand.
 - **Effects and thin shells for timers and I/O.**
-  - **Agent** ([apps/agent/core/src/time.ts](../apps/agent/core/src/time.ts)): stores never own timers. Each store exposes `alarmsOf(context)` returning the named deadlines its state wants; `Alarms` reconciles real or fake timers on every snapshot change and rings the corresponding event when due. Async I/O uses `within(time, ms, also, work)` to bound calls against both a timeout and an `AbortSignal`. Thin shells (`CameraControl`, `TwitchChat`, `ChatRuntime`) translate method calls into events and wire effects.
+  - **Agent** ([camera store](../apps/agent/rust/cameras/src/store.rs)). The store schedules the next deadline returned by `alarms_of` and delivers the corresponding event. I/O runs separately and reports its result as an event.
   - **Browser** ([apps/studio/web/src/components/cameras/control/store/camera-tasks.ts](../apps/studio/web/src/components/cameras/control/store/camera-tasks.ts)): stores own timers, SSE streams and window listeners through `namedTasks()` inside `enq.effect`. Starting a task under a name cancels whatever ran under that name before, and `stopAll()` cancels everything.
 - **Injectable dependencies.** Every store accepts fakes for its clock, drivers, sockets, agent transport, studio client, gamepad and focus.
-- **Derived views and status.** Nothing duplicates store state. Agent `status$` subjects, SSE watch streams and React selectors (`useCamera`, `useSteering`, `useZoomDrag`, etc.) are all derived from store snapshots.
+- **Derived views and status.** Nothing duplicates store state. Agent status channels, SSE watch streams and React selectors (`useCamera`, `useSteering`, `useZoomDrag`, etc.) are all derived from store snapshots.
 
 ## Map
 
 | Machine                                   | Runs in    | File                                                                                                                                                            | Purpose                                                                                                          |
 | ----------------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Camera store (`cameraStore`)              | Agent      | [apps/agent/core/src/cameras/camera-machine.ts](../apps/agent/core/src/cameras/camera-machine.ts)                                                               | Per-camera control lifecycle, operator hold, drive stop-deadline, watcher polling and capability caching         |
-| Grant ledger (`ledgerStore`)              | Agent      | [apps/agent/core/src/cameras/camera-machine.ts](../apps/agent/core/src/cameras/camera-machine.ts)                                                               | Tracks spent single-command grants across camera re-registrations until they expire                              |
-| Twitch chat connection (`twitchStore`)    | Agent      | [apps/agent/core/src/output/chat/twitch.ts](../apps/agent/core/src/output/chat/twitch.ts)                                                                       | Anonymous IRC-over-WebSocket connection, channel join/part diffing, `PING`/`RECONNECT` handling and backoff      |
-| Chat command uses (`usesStore`)           | Agent      | [apps/agent/core/src/output/chat/uses.ts](../apps/agent/core/src/output/chat/uses.ts)                                                                           | Per-command spacing, in-flight serialisation (`telling` → `carrying` → `settling`), waiting coalescing and rests |
+| Camera store (`cameraStore`)              | Agent      | [apps/agent/rust/cameras/src/machine.rs](../apps/agent/rust/cameras/src/machine.rs)                                                                             | Per-camera control lifecycle, operator hold, drive stop-deadline, watcher polling and capability caching         |
+| Grant ledger (`ledgerStore`)              | Agent      | [apps/agent/rust/cameras/src/machine.rs](../apps/agent/rust/cameras/src/machine.rs)                                                                             | Tracks spent single-command grants across camera re-registrations until they expire                              |
+| Twitch chat connection (`twitchStore`)    | Agent      | [apps/agent/rust/chat/src/twitch.rs](../apps/agent/rust/chat/src/twitch.rs)                                                                                     | Anonymous IRC-over-WebSocket connection, channel join/part diffing, `PING`/`RECONNECT` handling and backoff      |
+| Chat command uses (`usesStore`)           | Agent      | [apps/agent/rust/chat/src/uses.rs](../apps/agent/rust/chat/src/uses.rs)                                                                                         | Per-command spacing, in-flight serialisation (`telling` → `carrying` → `settling`), waiting coalescing and rests |
 | Control session (`createCameraStore`)     | Browser    | [apps/studio/web/src/components/cameras/control/store/camera-store.ts](../apps/studio/web/src/components/cameras/control/store/camera-store.ts)                 | SSE stream following with silence and retry timers, cooperative operator lock and optimistic claims              |
 | Hand driving (`createDriveStore`)         | Browser    | [apps/studio/web/src/components/cameras/control/drive/camera-drive-context.ts](../apps/studio/web/src/components/cameras/control/drive/camera-drive-context.ts) | Continuous steering loop across six prioritised inputs (with gamepad and blur) and throttled zoom-slider drags   |
 | Gamepad shoulders (`createShoulderStore`) | Browser    | [apps/studio/web/src/components/cameras/control/drive/camera-shoulders.ts](../apps/studio/web/src/components/cameras/control/drive/camera-shoulders.ts)         | Edge-detected L1/R1 polling above any camera session so holding a button steps once across camera swaps          |
@@ -34,7 +34,7 @@ All the stores follow the same shape:
 
 ### Camera store (`cameraStore`)
 
-Files: [apps/agent/core/src/cameras/camera-machine.ts](../apps/agent/core/src/cameras/camera-machine.ts) (store and `Alarms`), [apps/agent/core/src/cameras/control.ts](../apps/agent/core/src/cameras/control.ts) (`CameraControl` shell), [apps/agent/core/src/cameras/events.ts](../apps/agent/core/src/cameras/events.ts) (SSE framing).
+Files: [apps/agent/rust/cameras/src/machine.rs](../apps/agent/rust/cameras/src/machine.rs) (store and `Alarms`), [apps/agent/rust/cameras/src/control.rs](../apps/agent/rust/cameras/src/control.rs) (`CameraControl` shell), [apps/agent/rust/agent/src/api/event_stream.rs](../apps/agent/rust/agent/src/api/event_stream.rs) (SSE framing).
 
 `CameraControl` keeps one `cameraStore` per `enabled` camera. Its context (`CameraContext`) carries `id`, `seq` (monotonic command/ask counter) and five orthogonal sub-machines: `life`, `hold`, `drive`, `watch` and `capabilities`.
 
@@ -103,7 +103,7 @@ All events carry `at` (epoch ms). The store emits `settled` (`{ id, outcome }` w
   - `WATCH_INTERVAL_MS = 1_000` (1 s watch rest while `drive` is `idle`)
   - `DRIVEN_INTERVAL_MS = 250` (250 ms watch rest while `drive` is `driving` or `stopping`)
   - `OPTIONS_EVERY = 5` (options are read on ask 0, 5, 10, … and on every post-command refresh)
-  - SSE wrapper ([events.ts](../apps/agent/core/src/cameras/events.ts)): `HEARTBEAT_MS = 15_000` (15 s `ping`), `LIFETIME_MS = 10 * 60_000` (10 min max stream length)
+  - SSE wrapper ([event_stream.rs](../apps/agent/rust/agent/src/api/event_stream.rs)): `HEARTBEAT_MS = 15_000` (15 s `ping`), `LIFETIME_MS = 10 * 60_000` (10 min max stream length)
 - **I/O and abort signals**: `reads` aborts in-flight watch asks and capability reads when `release()` runs; `ends` aborts commands and halts too on `dispose()`. `CameraControl` derives `status$` (`{ cameras, held }`) on every store change and replays `toldOf` to new `watch()` subscribers.
 
 #### Invariants
@@ -117,7 +117,7 @@ All events carry `at` (epoch ms). The store emits `settled` (`{ id, outcome }` w
 
 ### Grant ledger (`ledgerStore`)
 
-File: [apps/agent/core/src/cameras/camera-machine.ts](../apps/agent/core/src/cameras/camera-machine.ts) (used by [apps/agent/core/src/cameras/control.ts](../apps/agent/core/src/cameras/control.ts)).
+File: [apps/agent/rust/cameras/src/machine.rs](../apps/agent/rust/cameras/src/machine.rs) (used by [apps/agent/rust/cameras/src/control.rs](../apps/agent/rust/cameras/src/control.rs)).
 
 One store shared across all cameras on an agent, so re-registering a camera does not let a spent single-command grant be replayed.
 
@@ -130,14 +130,14 @@ unseen ── spent(id, expiresAt, at) ──▶ used(until: expiresAt) ── e
 | `spent`   | Prunes entries where `until <= at`, then stores `used[id] = expiresAt`. |
 | `cleared` | Empties `used` (`{}`), called by `CameraControl.teardown`.              |
 
-- **Timers and I/O**: none. Expired grants are already rejected by `verifyGrant` ([apps/agent/core/src/cameras/grants.ts](../apps/agent/core/src/cameras/grants.ts)), so lazy pruning on `spent` is sufficient.
+- **Timers and I/O**: none. Expired grants are already rejected by `verifyGrant` ([apps/agent/rust/cameras/src/grants.rs](../apps/agent/rust/cameras/src/grants.rs)), so lazy pruning on `spent` is sufficient.
 - **Invariant**: `spentAlready(ledger, id, at)` returns `true` whenever `used[id] > at`, so a `scope.kind === 'command'` grant can be admitted at most once before it expires.
 
 ---
 
 ### Twitch chat connection (`twitchStore`)
 
-File: [apps/agent/core/src/output/chat/twitch.ts](../apps/agent/core/src/output/chat/twitch.ts) (`twitchStore` and `TwitchChat` shell).
+File: [apps/agent/rust/chat/src/twitch.rs](../apps/agent/rust/chat/src/twitch.rs) (`twitchStore` and `TwitchChat` shell).
 
 Maintains one anonymous IRC-over-WebSocket connection (`justinfan<digits>`) to `TWITCH_CHAT_URL` (`wss://irc-ws.chat.twitch.tv:443`) with `twitch.tv/tags` and `twitch.tv/commands` capabilities.
 
@@ -190,7 +190,7 @@ All events carry `at`. Emits `heard` (`{ message, at }`) for each parsed `PRIVMS
 
 ### Chat command uses (`usesStore`)
 
-Files: [apps/agent/core/src/output/chat/uses.ts](../apps/agent/core/src/output/chat/uses.ts) (store), [apps/agent/core/src/output/chat/runtime.ts](../apps/agent/core/src/output/chat/runtime.ts) (`ChatRuntime` shell), [apps/agent/core/src/cameras/courier.ts](../apps/agent/core/src/cameras/courier.ts) (`CameraCourier`).
+Files: [apps/agent/rust/chat/src/uses.rs](../apps/agent/rust/chat/src/uses.rs) (store), [apps/agent/rust/chat/src/runtime.rs](../apps/agent/rust/chat/src/runtime.rs) (`ChatRuntime` shell), [apps/agent/rust/cameras/src/courier.rs](../apps/agent/rust/cameras/src/courier.rs) (`CameraCourier`).
 
 Tracks whether the runtime is listening (`life`) and what each command ID is doing (`commands[commandId]`). A command that is ready and past its quiet period is omitted from `commands`.
 

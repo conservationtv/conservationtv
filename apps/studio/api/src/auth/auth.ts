@@ -13,8 +13,11 @@ import { deleteSessionBrowsers } from '../services/browsers.ts';
 import type { Background } from '../env/env.ts';
 import { OTP_LIFETIME_SECONDS, type OtpDelivery } from './otp.tsx';
 
-/** The device-flow clients this API issues sessions to. */
-const DEVICE_CLIENTS = new Set(['studio-cli']);
+/**
+ * The device-flow clients this API issues sessions to: the `ctv` CLI (named for the studio CLI it replaced), and the
+ * desktop agent app (apps/agent/desktop), which signs in only to fetch the key of the agent it runs, then signs out.
+ */
+const DEVICE_CLIENTS = new Set(['studio-cli', 'agent-desktop']);
 
 export interface AuthDependencies {
   /** The admin connection: Better Auth owns its tables. */

@@ -1,8 +1,11 @@
 import { deviceSubject, exposureSubject } from '@conservationtv/reports';
-import { and, eq, inArray, sql } from 'drizzle-orm';
-import { cameras, shows, showStreams } from '../db/schema.ts';
+import type { BroadcastState, LayerShow } from '@conservationtv/shows';
+import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { cameras, showFrames, showLayers, shows, showStreams } from '../db/schema.ts';
 import { useDB } from '../db/transaction.ts';
 import { listSubjectStates } from '../services/subjects.ts';
+import type { Settings } from '../topology/settings.ts';
+import type { KeptFrame } from './frames.ts';
 import { normalisation, resolveShow, withRanks, type RankChange, type ShowFact, type ShowFacts } from './resolve.ts';
 
 // Reading what a show is resolved from (src/shows/resolve.ts), in whichever transaction the caller is in: a member's
@@ -146,13 +149,55 @@ export async function writeLineup(facts: ShowFacts, changes: readonly RankChange
   return withRanks(normal, changes);
 }
 
+/** One of the show's layers this API composes: its ID, which is vignette's show ID for it, its composition and params. */
+export interface SyncedLayer {
+  id: string;
+  composition: string;
+  params: Settings;
+}
+
 /**
- * The show's state, after normalising its lineup in a transaction that holds its row: what its object composes. None
- * when the show is not there.
+ * A show synced: its organisation; its base's state, the grid (packages/shows' Broadcast), and its own frames; the
+ * show as every layer is composed with it; and the layers this API composes, bottom first.
  */
-export async function syncedShow(location: ShowLocation) {
+export interface SyncedShow {
+  organisationId: string;
+  state: BroadcastState;
+  frames: KeptFrame[];
+  show: LayerShow;
+  layers: SyncedLayer[];
+}
+
+/**
+ * What the show's object composes, after normalising its lineup in a transaction that holds the show's row: its base,
+ * and each layer composed here (not a stream from elsewhere). Layers turned off are composed too, so turning one on
+ * shows it at once. None when the show is not there.
+ */
+export async function syncedShow(location: ShowLocation): Promise<SyncedShow | undefined> {
   const facts = await readShowFacts(location, true);
   if (facts === undefined) return undefined;
   const normal = await normaliseLineup(facts);
-  return { organisationId: normal.show.organisationId, state: resolveShow(normal) };
+  const { organisationId, id: showId, volumeDb, muted } = normal.show;
+  const db = useDB();
+  const rows = await db
+    .select({ id: showLayers.id, composition: showLayers.composition, params: showLayers.params })
+    .from(showLayers)
+    .where(
+      and(
+        eq(showLayers.organisationId, organisationId),
+        eq(showLayers.showId, showId),
+        isNotNull(showLayers.composition)
+      )
+    )
+    .orderBy(showLayers.position, showLayers.id);
+  // The database keeps params with every composition, and with nothing else.
+  const layers = rows.flatMap(({ id, composition, params }) =>
+    composition === null || params === null ? [] : [{ id, composition, params }]
+  );
+  const frames = await db
+    .select({ slots: showFrames.slots, hash: showFrames.hash })
+    .from(showFrames)
+    .where(and(eq(showFrames.organisationId, organisationId), eq(showFrames.showId, showId)))
+    .orderBy(showFrames.slots);
+  return { organisationId, state: resolveShow(normal), frames, show: { mix: { volumeDb, muted } }, layers };
 }

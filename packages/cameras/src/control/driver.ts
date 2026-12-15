@@ -12,7 +12,7 @@ import type {
 
 // What a driver does for one camera: the contract's commands (../contract.ts), in the contract's units, translated to
 // whatever the camera speaks. A driver holds no session and decides nothing about who may move the camera: the agent
-// does both, above it (apps/agent/core/src/cameras). Every call gives up at `signal`.
+// does both, above it (apps/agent/rust/cameras/src). Every call gives up at `signal`.
 
 /** One camera, as its driver reaches it. */
 export interface CameraDriver {

@@ -24,7 +24,7 @@ export const GatewaySchema = z.object({
                 attemptedAt: z.string().nullable(),
                 error: z.string().nullable()
             }).nullable(),
-            origin: z.enum(['manual', 'connected'])
+            origin: z.enum(['connected', 'manual'])
         }), z.object({
             id: z.literal('conservationtv'),
             builtin: z.literal(true),
@@ -33,7 +33,7 @@ export const GatewaySchema = z.object({
             networkId: z.null(),
             settings: z.record(z.string(), z.unknown()),
             createdAt: z.null(),
-            origin: z.enum(['manual', 'connected'])
+            origin: z.enum(['connected', 'manual'])
         })]))
 });
 

@@ -269,7 +269,7 @@ interface Rule {
 
 /** What configures a project rather than being its code, wherever the project is. */
 const configuration =
-  /^(?:package\.json|tsconfig[^/]*\.json|[^/]+\.config\.[cm]?[jt]s|\.dev\.vars\.example|\.env[^/]*|\.gitignore|\.npmrc|Dockerfile[^/]*|docker-compose[^/]*\.ya?ml|docker\/.+|electron-builder\.ya?ml|src\/env\/.+|worker-configuration\.d\.ts)$/;
+  /^(?:package\.json|tsconfig[^/]*\.json|[^/]+\.config\.[cm]?[jt]s|\.dev\.vars\.example|\.env[^/]*|\.gitignore|\.npmrc|Dockerfile[^/]*|docker-compose[^/]*\.ya?ml|docker\/.+|src-tauri\/(?:tauri\.conf\.json|capabilities\/.+)|src\/env\/.+|worker-configuration\.d\.ts)$/;
 
 const shared: Rule[] = [
   { stage: 'tests', pattern: /(?:^|\/)(?:tests?|__tests__)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/ },

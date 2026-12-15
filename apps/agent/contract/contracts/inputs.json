@@ -1,0 +1,873 @@
+{
+  "system.spec": {
+    "type": "object",
+    "properties": {
+      "obs": {
+        "type": "object",
+        "properties": {
+          "previews": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "previewId": {
+                  "type": "string"
+                },
+                "publish": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "protocol": {
+                          "type": "string",
+                          "const": "moq"
+                        },
+                        "connect": {
+                          "type": "string"
+                        },
+                        "broadcast": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "protocol",
+                        "connect",
+                        "broadcast"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "type": "string"
+                        },
+                        "protocol": {
+                          "type": "string",
+                          "enum": [
+                            "rtmp",
+                            "rtmps",
+                            "srt"
+                          ]
+                        },
+                        "whipBearerToken": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "url",
+                        "protocol"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "previewId",
+                "publish"
+              ]
+            }
+          },
+          "output": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "organisationId": {
+                "type": "string"
+              },
+              "control": {
+                "type": "string",
+                "enum": [
+                  "external",
+                  "show"
+                ]
+              },
+              "renderer": {
+                "type": "string",
+                "enum": [
+                  "obs",
+                  "native"
+                ],
+                "default": "obs"
+              }
+            },
+            "required": [
+              "id",
+              "organisationId",
+              "control"
+            ]
+          },
+          "encoding": {
+            "type": "object",
+            "properties": {
+              "width": {
+                "type": "number"
+              },
+              "height": {
+                "type": "number"
+              },
+              "fps": {
+                "type": "number"
+              },
+              "bitrateKbps": {
+                "type": "number"
+              },
+              "keyframeSeconds": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "width",
+              "height",
+              "fps",
+              "bitrateKbps",
+              "keyframeSeconds"
+            ]
+          },
+          "forwards": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "organisationId": {
+                  "type": "string"
+                },
+                "channelId": {
+                  "type": "string"
+                },
+                "forwardId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "organisationId",
+                "channelId",
+                "forwardId"
+              ]
+            }
+          },
+          "program": {
+            "type": "object",
+            "properties": {
+              "subjectId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "subjectId"
+            ]
+          },
+          "recording": {
+            "type": "object",
+            "properties": {
+              "recorderId": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "recorderId",
+              "kind"
+            ]
+          }
+        },
+        "required": [
+          "previews",
+          "output",
+          "encoding",
+          "forwards",
+          "program"
+        ]
+      },
+      "relayTraffic": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "connect": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "connect"
+              ]
+            }
+          },
+          "watched": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "exposureId": {
+                  "type": "string"
+                },
+                "connect": {
+                  "type": "string"
+                },
+                "broadcast": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "exposureId",
+                "connect",
+                "broadcast"
+              ]
+            },
+            "default": []
+          },
+          "exposures": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "exposureId": {
+                  "type": "string"
+                },
+                "prefix": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "exposureId",
+                "prefix"
+              ]
+            }
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "exposureId": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "exposureId",
+                "url"
+              ]
+            },
+            "default": []
+          }
+        },
+        "required": [
+          "sources",
+          "exposures"
+        ]
+      },
+      "streams": {
+        "type": "object",
+        "properties": {
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "exposureId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "source": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "url"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "path"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "exposureId",
+                "name"
+              ]
+            },
+            "default": []
+          },
+          "publishers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "exposureId": {
+                  "type": "string"
+                },
+                "connect": {
+                  "type": "string"
+                },
+                "sizes": {
+                  "type": "object",
+                  "properties": {
+                    "camera": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "shortSide": {
+                            "type": "number"
+                          },
+                          "width": {
+                            "type": "number"
+                          },
+                          "height": {
+                            "type": "number"
+                          },
+                          "bitrate": {
+                            "type": "number"
+                          },
+                          "url": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "shortSide",
+                          "width",
+                          "height",
+                          "bitrate",
+                          "url"
+                        ]
+                      }
+                    },
+                    "transcoded": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "shortSide": {
+                            "type": "number"
+                          },
+                          "bitrate": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "shortSide",
+                          "bitrate"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "camera",
+                    "transcoded"
+                  ]
+                },
+                "broadcast": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "exposureId",
+                "connect",
+                "broadcast"
+              ]
+            },
+            "default": []
+          },
+          "previews": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "previewId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "previewId"
+              ]
+            },
+            "default": []
+          },
+          "forwards": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "exposureId": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "dest": {
+                  "type": "string"
+                },
+                "whipBearerToken": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "exposureId",
+                "path",
+                "dest"
+              ]
+            },
+            "default": []
+          },
+          "gatewayId": {
+            "type": "string"
+          },
+          "auth": {
+            "type": "object",
+            "properties": {
+              "issuer": {
+                "type": "string"
+              },
+              "audience": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "issuer",
+              "audience"
+            ]
+          },
+          "tls": {
+            "type": "object",
+            "properties": {
+              "hostname": {
+                "type": "string"
+              },
+              "certificate": {
+                "type": "string"
+              },
+              "privateKey": {
+                "type": "string"
+              },
+              "notAfter": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "hostname",
+              "certificate",
+              "privateKey",
+              "notAfter"
+            ]
+          }
+        }
+      },
+      "machine": {
+        "type": "object",
+        "properties": {
+          "intervalMs": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "intervalMs"
+        ]
+      },
+      "metrics": {
+        "type": "object",
+        "properties": {
+          "intervalMs": {
+            "type": "number"
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "exposureId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "exposureId",
+                "name"
+              ]
+            },
+            "default": []
+          }
+        },
+        "required": [
+          "intervalMs"
+        ]
+      },
+      "probes": {
+        "type": "object",
+        "properties": {
+          "intervalMs": {
+            "type": "number"
+          },
+          "cameras": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "subjectId": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "subjectId",
+                "url"
+              ]
+            }
+          }
+        },
+        "required": [
+          "intervalMs",
+          "cameras"
+        ]
+      },
+      "cameras": {
+        "type": "object",
+        "properties": {
+          "issuer": {
+            "type": "string"
+          },
+          "cameras": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "settings": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "driver": {
+                          "type": "string",
+                          "const": "axis"
+                        },
+                        "host": {
+                          "type": "string"
+                        },
+                        "resolutions": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "rtspPort": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "driver",
+                        "host",
+                        "resolutions"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "driver": {
+                          "type": "string",
+                          "const": "rtsp"
+                        },
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "driver",
+                        "url"
+                      ]
+                    }
+                  ]
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "enabled",
+                    "locked",
+                    "disabled"
+                  ]
+                },
+                "credentials": {
+                  "type": "object",
+                  "properties": {
+                    "username": {
+                      "type": "string"
+                    },
+                    "password": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "username",
+                    "password"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "settings",
+                "state"
+              ]
+            }
+          }
+        },
+        "required": [
+          "issuer",
+          "cameras"
+        ]
+      },
+      "channels": {
+        "type": "object",
+        "properties": {
+          "channels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "organisationId": {
+                  "type": "string"
+                },
+                "channelId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "organisationId",
+                "channelId"
+              ]
+            }
+          }
+        },
+        "required": [
+          "channels"
+        ]
+      },
+      "show": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "layers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "external": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "url",
+                "external"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "url"
+        ]
+      },
+      "chat": {
+        "type": "object",
+        "properties": {
+          "organisationId": {
+            "type": "string"
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "channelId": {
+                  "type": "string"
+                },
+                "platform": {
+                  "type": "string",
+                  "const": "twitch"
+                },
+                "login": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "channelId",
+                "platform",
+                "login"
+              ]
+            }
+          },
+          "commands": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "audience": {
+                  "type": "string",
+                  "enum": [
+                    "broadcaster",
+                    "everyone",
+                    "subscriber",
+                    "vip",
+                    "moderator"
+                  ],
+                  "default": "everyone"
+                },
+                "cooldownSeconds": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "cooldownSeconds"
+              ]
+            }
+          },
+          "standard": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "words": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "audience": {
+                  "type": "string",
+                  "enum": [
+                    "broadcaster",
+                    "everyone",
+                    "subscriber",
+                    "vip",
+                    "moderator"
+                  ]
+                },
+                "cooldownSeconds": {
+                  "type": "number"
+                },
+                "target": {
+                  "type": "string",
+                  "enum": [
+                    "camera",
+                    "show"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "words",
+                "audience",
+                "cooldownSeconds",
+                "target"
+              ]
+            },
+            "default": []
+          }
+        },
+        "required": [
+          "organisationId",
+          "channels",
+          "commands"
+        ]
+      },
+      "peers": {
+        "type": "object",
+        "properties": {
+          "peers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "endpointId": {
+                  "type": "string"
+                },
+                "allow": {
+                  "type": "object",
+                  "properties": {
+                    "relayed": {
+                      "type": "boolean"
+                    },
+                    "direct": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "relayed",
+                    "direct"
+                  ]
+                }
+              },
+              "required": [
+                "endpointId",
+                "allow"
+              ]
+            }
+          }
+        },
+        "required": [
+          "peers"
+        ]
+      }
+    }
+  }
+}

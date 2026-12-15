@@ -21,13 +21,16 @@ const RELAYS = [
 ];
 const SILENCE_SECONDS = 6;
 
-const gatekeeper: GatekeeperServer = await startGatekeeper({
-  MOQ_RELAYS: JSON.stringify(
-    RELAYS.map(({ node, location }) => ({ node, url: `https://${node}/`, ...location, capacity_kbps: 10_000 }))
-  ),
-  MOQ_REVALIDATE_SECONDS: '2',
-  MOQ_SILENCE_SECONDS: String(SILENCE_SECONDS)
-});
+const gatekeeper: GatekeeperServer = await startGatekeeper(
+  {
+    MOQ_RELAYS: JSON.stringify(
+      RELAYS.map(({ node, location }) => ({ node, url: `https://${node}/`, ...location, capacity_kbps: 10_000 }))
+    ),
+    MOQ_REVALIDATE_SECONDS: '2',
+    MOQ_SILENCE_SECONDS: String(SILENCE_SECONDS)
+  },
+  { internalNodes: RELAYS.map(relay => relay.node) }
+);
 const cluster: StartedMoqCluster = await startMoqCluster(
   gatekeeper,
   RELAYS.map(relay => relay.node)
@@ -230,5 +233,43 @@ describe('tenant records and quotas across a real cluster', () => {
     await expect(credential('org-a/third', { publish: true, location: LONDON })).rejects.toMatchObject({
       code: 'quota_exceeded'
     });
+  });
+});
+
+describe('credentials renewed in band', () => {
+  /** The relay's callouts for the root of `event`, as gatekeeper saw and answered them. */
+  const calloutsOf = (root: string, event: string) =>
+    gatekeeper.callouts
+      .map(callout => ({ ...callout, request: JSON.parse(callout.body) }))
+      .filter(callout => callout.request.event === event && callout.request.path === `/${root}`);
+
+  it('admits a renewal attached to a running session, keeps it apart, and ends it with the session', async () => {
+    const camera = await credential('org-a/camera', { publish: true, location: LONDON });
+    const renewal = await credential('org-a/camera', { publish: true, location: LONDON });
+    const running = started(publisher(cluster, { ...dial(camera), renewals: [renewal.token] }));
+    await admitted(camera.root, 'moq-a', 'publisher');
+
+    await expect.poll(() => calloutsOf(camera.root, 'attach').length, { timeout: 30_000 }).toBeGreaterThan(0);
+    const [attach] = calloutsOf(camera.root, 'attach');
+    // The relay reports the renewal in `token` while `query` keeps the connection's first credential.
+    expect(attach?.request.query).toBe(`jwt=${camera.token}`);
+    expect(Buffer.from(attach?.request.token.value ?? '', 'base64url').toString()).toBe(renewal.token);
+    expect(attach?.status).toBe(200);
+    const auth = attach?.request.auth;
+
+    // The renewal revalidates on its own cadence, and adds no second session to the ledger.
+    await expect
+      .poll(() => calloutsOf(camera.root, 'revalidate').filter(callout => callout.request.auth === auth).length, {
+        timeout: 30_000
+      })
+      .toBeGreaterThan(0);
+    expect(calloutsOf(camera.root, 'revalidate').every(callout => callout.status === 200)).toBe(true);
+    expect((await liveSessions()).filter(session => session.path === `/${camera.root}`)).toHaveLength(1);
+
+    await running.stop();
+    await expect.poll(() => calloutsOf(camera.root, 'end').length, { timeout: 30_000 }).toBeGreaterThan(0);
+    await expect
+      .poll(async () => (await liveSessions()).some(session => session.path === `/${camera.root}`), { timeout: 30_000 })
+      .toBe(false);
   });
 });

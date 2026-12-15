@@ -46,6 +46,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@conservationtv/moq-generation": "workspace:*",
     "@pulumi/command": "catalog:",
     "@pulumi/pulumi": "catalog:",
     "@pulumi/random": "catalog:",

@@ -1,0 +1,26 @@
+{
+  "name": "@conservationtv/agent-contract",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The agent API's contract: generated from the Rust agent's description of it (the `ctv-agent-contract` crate), and released, snapshotted and checked with @conservationtv/versioned-api.",
+  "exports": {
+    "./openapi.json": "./contracts/openapi.json",
+    "./operations.json": "./contracts/operations.json",
+    "./inputs.json": "./contracts/inputs.json"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "generate": "api-contracts generate",
+    "snapshot": "api-contracts snapshot",
+    "check:release": "api-contracts check-release",
+    "check:snapshot": "api-contracts check-snapshot",
+    "snapshot:required": "api-contracts check-snapshot --required",
+    "ci:contracts": "api-contracts ci"
+  },
+  "devDependencies": {
+    "@conservationtv/versioned-api": "workspace:*",
+    "@types/node": "24.10.1",
+    "typescript": "catalog:"
+  }
+}

@@ -1,11 +1,5 @@
 import { z } from 'zod';
-import {
-  EndpointIdSchema,
-  fitsStatsPrefix,
-  GrantSubjectSchema,
-  MoqRelativePathSchema,
-  MoqRootSchema
-} from './identifiers.ts';
+import { EndpointIdSchema, GrantSubjectSchema, MoqRelativePathSchema, MoqRootSchema } from './identifiers.ts';
 
 const MAX_PATHS_PER_ACTION = 32;
 /** The longest credential any relay protocol here is issued for, before the environment's ceiling. */
@@ -25,8 +19,9 @@ const moqRequestMembers = {
   publish: MoqPathListSchema,
   subscribe: MoqPathListSchema,
   /**
-   * Read the relays' traffic stats for `root` instead of its broadcasts: the token is rooted at the stats the relays
-   * publish for it, `.stats/<namespace>/<root>`, which only ever covers the consumer's own traffic. Read-only.
+   * Read the relays' traffic stats for `root` instead of its broadcasts: the token is rooted at the root beneath the
+   * namespace and may only read `.stats` there, where each relay mounts its view of that root's traffic and no other's.
+   * Read-only; `subscribe` is not used.
    */
   stats: z.boolean().default(false)
 };
@@ -36,8 +31,7 @@ type MoqCapabilityMembers = z.output<z.ZodObject<typeof moqRequestMembers>>;
 const moqRules = <Schema extends z.ZodType<MoqCapabilityMembers>>(schema: Schema) =>
   schema
     .refine(moq => moq.publish.length + moq.subscribe.length > 0, 'A MoQ capability must publish or subscribe')
-    .refine(moq => !moq.stats || moq.publish.length === 0, 'Stats are read-only: a stats capability cannot publish')
-    .refine(moq => !moq.stats || fitsStatsPrefix(moq.root), 'A stats root must leave room for the stats prefix');
+    .refine(moq => !moq.stats || moq.publish.length === 0, 'Stats are read-only: a stats capability cannot publish');
 
 /** Version 1's MoQ capability, frozen in v1.0.0. */
 const MoqRequestV1Schema = moqRules(z.strictObject(moqRequestMembers));

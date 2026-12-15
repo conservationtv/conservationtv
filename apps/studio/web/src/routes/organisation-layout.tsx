@@ -13,6 +13,7 @@ import { PageEnter } from '@/components/app/page-enter';
 import { PageLoading } from '@/components/common/page-loading';
 import { OrganisationContext } from '@/hooks/use-organisation';
 import { useOutletKey } from '@/hooks/use-outlet-key';
+import { accessQueryOptions } from '@/queries/access';
 import { organisationQueryOptions } from '@/queries/organisations';
 
 /**
@@ -31,6 +32,8 @@ const WIDE_QUERY = '(min-width: 80rem)';
  */
 const OrganisationLayout: FC<Route.ComponentProps> = ({ params }) => {
   usePrefetchQuery(organisationQueryOptions(params.organisationId));
+  // What the signed-in account may do here, read once so every permission check below is a lookup (usePermissionCheck).
+  usePrefetchQuery(accessQueryOptions(params.organisationId));
   const wide = useMediaQuery(WIDE_QUERY);
   const pageKey = useOutletKey('routes/organisation-layout');
   return (

@@ -21,6 +21,7 @@ export type Exposure = {
     params: {
         [key: string]: unknown;
     };
+    sizes: Array<360 | 1080 | 720 | 540>;
     createdAt: string;
 };
 
@@ -41,6 +42,10 @@ export type PostOrganisationsByIdStreamsByStreamIdExposuresData = {
         params?: {
             [key: string]: Schema0;
         };
+        /**
+         * The smaller pictures it carries beside its source's own, each by its shorter side: made by the camera where it can, otherwise by the agent sending it. Only an exposure at a gateway published to by MoQ carries them (`sizes_not_carried`). One its source is no larger than is left out. Empty, the default, for the source's picture alone.
+         */
+        sizes?: Array<1080 | 720 | 540 | 360>;
     };
     path: {
         /**

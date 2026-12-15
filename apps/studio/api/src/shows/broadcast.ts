@@ -1,15 +1,28 @@
-import type { BroadcastState } from '@conservationtv/shows';
+import type { ReactElement } from 'react';
 import { AssetManifestSchema, FramesJsonSchema, type AssetManifest, type Serve } from '@strangecyan/vignette';
 import type { StaticAssets } from '../env/config.ts';
 
 /**
- * What a broadcast is composed from: its state, the show's bundle as served (see `ShowBundle`), and where what targets
- * fetch for it is served. Not all it depends on: the composition's code does too, which is why its object composes
- * afresh on every sync rather than comparing these (src/shows/host.tsx).
+ * One vignette show the show's object composes: the show's base, the grid, under the show's own ID, or one of its
+ * layers, under the layer's; what it is, as vignette's show; where what its targets fetch is served; and the assets
+ * its targets download: the bundle's, and for the base the show's own frames too (src/shows/frames.ts).
  */
-export interface Presentation extends ShowBundle {
-  state: BroadcastState;
+export interface PresentedLayer {
+  id: string;
+  element: ReactElement;
   serve: Serve;
+  assets: AssetManifest;
+}
+
+/**
+ * What a show is composed from: which show it is, its base and each layer this API composes, bottom first, and the
+ * build of the bundle's frame page (see `ShowBundle`). Not all it depends on: the compositions' code does too, which
+ * is why its object composes afresh on every sync rather than comparing these (src/shows/host.tsx).
+ */
+export interface Presentation {
+  showId: string;
+  layers: PresentedLayer[];
+  frameBuild?: string;
 }
 
 /**
@@ -31,8 +44,9 @@ export interface Broadcast {
    */
   sync(): Promise<void>;
   /**
-   * Hand a WebSocket upgrade to the show, to follow it, or a frame page's to follow its source
-   * (`…/stream?source=`). The first follow since the object started syncs first; 404 for a show that is not composed.
+   * Hand a WebSocket upgrade to the show, to follow its base (`…/follow`) or one of its layers
+   * (`…/layers/:layerId/follow`), or a frame page's to follow its source (`…/stream?source=`, or a layer's). The first
+   * follow since the object started syncs first; 404 for a show or layer that is not composed.
    */
   fetch(request: Request): Promise<Response>;
 }
@@ -46,13 +60,15 @@ export interface Broadcasts {
 export const SHOW_BUNDLE_PATH = '/show/';
 
 /**
- * Where what the broadcast's targets fetch is served, all by this API: the bundle's assets and frame page, and the
- * stream a frame page follows (narrowed to its own source), at the show's. The stream is a WebSocket (`wss:`, or `ws:`
- * for a local API on `http:`), which is how a frame page knows to follow it by one.
+ * Where what the targets of the show's base, or of one of its layers, fetch is served, all by this API: the bundle's
+ * assets and frame page, and the stream a frame page follows (narrowed to its own source), at the show's or the
+ * layer's. The stream is a WebSocket (`wss:`, or `ws:` for a local API on `http:`), which is how a frame page knows to
+ * follow it by one.
  */
-export function broadcastServe(organisationId: string, showId: string, apiUrl: string): Serve {
+export function showServe(organisationId: string, showId: string, layerId: string | undefined, apiUrl: string): Serve {
   const bundle = new URL(SHOW_BUNDLE_PATH, apiUrl);
-  const stream = new URL(`/organisations/${organisationId}/shows/${showId}/stream`, apiUrl);
+  const show = `/organisations/${organisationId}/shows/${showId}`;
+  const stream = new URL(layerId === undefined ? `${show}/stream` : `${show}/layers/${layerId}/stream`, apiUrl);
   stream.protocol = stream.protocol === 'https:' ? 'wss:' : 'ws:';
   return {
     assets: new URL('assets/', bundle).href,

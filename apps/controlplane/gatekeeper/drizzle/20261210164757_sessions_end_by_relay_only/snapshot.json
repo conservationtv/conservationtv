@@ -1,0 +1,35 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "80d4a683-8d8e-406c-8355-5e69812ce71d",
+  "prevIds": [
+    "877c32e6-8086-41b1-a688-ea3567ccd46b"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "relay_nodes",
+        "silent_since"
+      ],
+      "writes": [
+        "s|col|public.relay_nodes.silent_since",
+        "n|col|public.relay_nodes.silent_since",
+        "e|col|public.relay_nodes.silent_since"
+      ],
+      "reads": [
+        "n|tbl|public.relay_nodes",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"relay_nodes\",\"silent_since\"]"
+    }
+  ]
+}

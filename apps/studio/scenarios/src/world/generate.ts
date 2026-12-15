@@ -409,6 +409,7 @@ function deliveriesOf(rng: Rng, created: Date, siteGateways: GatewayRow[], siteO
     upstream = rng.child('local').uuid(exposureCreated);
     exposures.push({
       params: {},
+      sizes: [],
       id: upstream,
       createdAt: exposureCreated.toISOString(),
       gatewayId: local.id,
@@ -423,6 +424,7 @@ function deliveriesOf(rng: Rng, created: Date, siteGateways: GatewayRow[], siteO
   const relayCreated = after(rng.child('relay'), created);
   exposures.push({
     params: {},
+    sizes: [],
     id: rng.child('relay').uuid(relayCreated),
     createdAt: relayCreated.toISOString(),
     gatewayId: BUILTIN_GATEWAY_ID,
@@ -538,7 +540,8 @@ function showsOf(build: Build, streams: StreamRow[]): Shows {
       muted: false,
       takeoverStreamId: null,
       takeoverLive: false,
-      outputs: []
+      outputs: [],
+      layers: startingLayers(rng, created)
     };
     // Ranked in the order it was set up with, its cameras' streams (a locked one keeping its place); normalising ranks
     // any new camera after them.
@@ -549,6 +552,21 @@ function showsOf(build: Build, streams: StreamRow[]): Shows {
     shows.push(show);
   }
   return { shows, showStreams };
+}
+
+/** The layers a show is created with (src/services/shows.ts): the clock over its base, reading Central Time. */
+function startingLayers(rng: Rng, created: Date): ShowRow['layers'] {
+  return [
+    {
+      id: rng.child('clock').uuid(created),
+      name: 'Clock',
+      position: 0,
+      enabled: true,
+      composition: 'clock',
+      params: { timeZone: 'America/Chicago' },
+      url: null
+    }
+  ];
 }
 
 /** Whether a member may go live: given the right on its own, or as an administrator. */
@@ -584,6 +602,7 @@ function pushedDeliveriesOf(build: Build, rng: Rng, created: Date, throughGatewa
     upstream = rng.child('ingest').uuid(relayAfter);
     exposures.push({
       params: {},
+      sizes: [],
       id: upstream,
       createdAt: relayAfter.toISOString(),
       gatewayId: ingestAt.id,
@@ -594,6 +613,7 @@ function pushedDeliveriesOf(build: Build, rng: Rng, created: Date, throughGatewa
   const relayCreated = after(rng.child('relay'), relayAfter);
   exposures.push({
     params: {},
+    sizes: [],
     id: rng.child('relay').uuid(relayCreated),
     createdAt: relayCreated.toISOString(),
     gatewayId: BUILTIN_GATEWAY_ID,
@@ -628,6 +648,7 @@ function relayedDeliveryOf(rng: Rng, created: Date, relay: GatewayRow): StreamRo
   return [
     {
       params: {},
+      sizes: [],
       id: rng.child('relayed').uuid(deliveryCreated),
       createdAt: deliveryCreated.toISOString(),
       gatewayId: relay.id,
@@ -914,6 +935,8 @@ function outputsOf(build: Build, shows: ShowRow[], channels: ChannelRow[]) {
       createdAt: created.toISOString(),
       control: show ? 'show' : 'external',
       showId: show?.id ?? null,
+      // Every generated output draws through OBS: the native renderer is experimental.
+      renderer: 'obs',
       inputGatewayId: inputGatewayOf(build, rng.child('input-gateway'), deviceId),
       width: 1920,
       height: 1080,

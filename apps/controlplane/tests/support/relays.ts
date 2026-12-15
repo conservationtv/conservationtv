@@ -1,8 +1,9 @@
 import { GenericContainer, Network, type StartedNetwork, type StartedTestContainer, Wait } from 'testcontainers';
 import { IROH_RELAY_IMAGE, renderIrohRelayToml } from '@moq-ha/vps-fleet/iroh';
 import { parse, stringify } from 'smol-toml';
-import { MOQ_CLUSTER_TOKEN, MOQ_RELAY_TOKEN } from '@conservationtv/gatekeeper/testing';
-import { MOQ_RELAY_IMAGE, moqAuthUrl, renderMoqRelayToml } from '@moq-ha/vps-fleet/moq';
+import { MOQ_RELAY_TOKEN } from '@conservationtv/gatekeeper/testing';
+import { MOQ_WIRE } from '@conservationtv/moq-generation';
+import { MOQ_RELAY_IMAGE, moqAuthUrl, moqPeersUrl, renderMoqRelayToml } from '@moq-ha/vps-fleet/moq';
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -21,9 +22,13 @@ function logRelay(node: string, line: string | Buffer): void {
   if (process.env.MOQ_TEST_LOGS) process.stderr.write(`[${node}] ${line.toString()}`);
 }
 const MOQ_AUTH_PORT = 4440;
+/** Where a second sidecar forwards the relay's internal listener (`127.0.0.1:9101`, fleet's), for gatekeeper to read. */
+const MOQ_INTERNAL_FORWARD_PORT = 9102;
 const IROH_HTTP_PORT = 3340;
 /** The socat sidecar's loopback listener, carrying the relay key as production's https auth URL does. */
 const moqLoopbackAuthUrl = (relayToken: string) => moqAuthUrl(`http://127.0.0.1:${MOQ_AUTH_PORT}`, relayToken);
+/** The peer list through the same sidecar, as fleet's `MOQ_CLUSTER_API_URL` names it for `node`. */
+const moqLoopbackPeersUrl = (node: string) => moqPeersUrl(`http://127.0.0.1:${MOQ_AUTH_PORT}`, MOQ_RELAY_TOKEN, node);
 
 export interface StartedRelay {
   /** The relay's HTTP origin as the test process reaches it. */
@@ -39,9 +44,14 @@ export async function startMoqRelay(gatekeeper: GatekeeperServer, relayToken = M
   const relay = await new GenericContainer(MOQ_RELAY_IMAGE)
     .withEnvironment({
       MOQ_LISTEN: '[::]:4433',
+      MOQ_LISTEN_VERSION: MOQ_WIRE,
       MOQ_LISTEN_TLS_GENERATE: 'localhost',
       MOQ_WEB_HTTP_LISTEN: `[::]:${MOQ_WEB_PORT}`,
+      MOQ_STATS_ENABLED: 'true',
       MOQ_STATS_NODE: 'relay-1',
+      // As fleet renders them: each root's own view of the node's stats (`[stats] roots`), bucketed by organisation.
+      MOQ_STATS_ROOTS: 'true',
+      MOQ_STATS_DEPTH: '2',
       MOQ_AUTH_URL: moqLoopbackAuthUrl(relayToken)
     })
     .withExtraHosts([DOCKER_HOST_ENTRY])
@@ -83,10 +93,6 @@ export async function startIrohRelay(gatekeeper: GatekeeperServer, bearerToken: 
       await relay.stop();
     }
   };
-}
-
-export interface StartedMoqPeers {
-  stop(): Promise<void>;
 }
 
 /** A private CA and one server certificate for every name, standing in for public ACME. */
@@ -166,29 +172,26 @@ async function issueCertificates(directory: string, names: readonly string[]): P
   return { ca: ca!, cert: cert!, key: key! };
 }
 
-/** One relay of a cluster: its node name (also its network alias and TLS name) and the nodes it dials. */
-interface ClusterNode {
-  node: string;
-  peers: readonly string[];
-}
-
-/** A running cluster on its own network, and the CA its relays' certificates chain to. */
+/** A running cluster on its own network, and where the CA its relays' certificates chain to is. */
 export interface StartedMoqCluster {
   network: StartedNetwork;
-  ca: string;
+  /** The CA the relays' certificates chain to, as a file on this machine, for a client container to mount; gone once the cluster stops. */
+  caPath: string;
   /** Each relay's container, by node, so a test can pause one. */
   containers: Map<string, StartedTestContainer>;
   stop(): Promise<void>;
 }
 
 /**
- * Real relays clustered by fleet's production TOML (static peers, the cluster token file, server-authenticated TLS),
- * each asking gatekeeper about every session through a socat sidecar.
+ * Real relays clustered as fleet deploys them: its production TOML (no static peers, no cluster secret,
+ * server-authenticated TLS) and environment (`MOQ_CLUSTER_API_URL`), so each relay dials the peers gatekeeper's list
+ * names with the per-link tokens in it, and asks gatekeeper about every session, through a socat sidecar. A second
+ * sidecar forwards each relay's internal listener, which gatekeeper reads its links from (`registerInternal`).
+ * Gatekeeper's `MOQ_RELAYS` names each relay by its node, `https://<node>/`.
  */
-async function startCluster(
+export async function startMoqCluster(
   gatekeeper: GatekeeperServer,
-  nodes: readonly ClusterNode[],
-  clusterToken: string
+  nodes: readonly string[]
 ): Promise<StartedMoqCluster> {
   const directory = await mkdtemp(join(tmpdir(), 'moq-peer-token-'));
   const network = await new Network().start();
@@ -200,34 +203,32 @@ async function startCluster(
     await rm(directory, { recursive: true, force: true });
   };
   try {
-    const { ca, cert, key } = await issueCertificates(
-      directory,
-      nodes.map(entry => entry.node)
-    );
-    for (const { node, peers } of nodes) {
-      const config = parse(
-        renderMoqRelayToml(
-          node,
-          node,
-          peers.map(peer => `https://${peer}/`)
-        )
-      );
+    const { ca, cert, key } = await issueCertificates(directory, nodes);
+    for (const node of nodes) {
+      const config = parse(renderMoqRelayToml(node, node));
       config.auth = { url: moqLoopbackAuthUrl(MOQ_RELAY_TOKEN) };
-      config.connect = { tls: { root: ['/test-server-ca.pem'] } };
+      // Fleet's dialing settings (its wire version, and an ephemeral port per dial), with the test CA beside them,
+      // standing in for public ACME.
+      config.connect = { version: [MOQ_WIRE], bind: '[::]:0', tls: { root: ['/test-server-ca.pem'] } };
       const relay = await new GenericContainer(MOQ_RELAY_IMAGE)
+        // As fleet runs it: root, with a directory for the handoff socket (fleet mounts /opt/moq/run there).
+        .withUser('0:0')
+        .withTmpFs({ '/run/moq-relay': 'rw' })
         .withNetwork(network)
         .withNetworkAliases(node)
         .withExtraHosts([DOCKER_HOST_ENTRY])
+        .withEnvironment({ MOQ_CLUSTER_API_URL: moqLoopbackPeersUrl(node) })
         .withCopyContentToContainer([
           { content: stringify(config), target: '/etc/moq/relay.toml' },
           { content: ca, target: '/test-server-ca.pem' },
-          { content: clusterToken, target: '/etc/moq/secrets/cluster-token' },
           { content: cert, target: '/etc/moq/certs/public/node/fullchain.pem' },
-          { content: key, target: '/etc/moq/certs/public/node/privkey.pem' }
+          { content: key, target: '/etc/moq/certs/public/node/privkey.pem' },
+          // Fleet's per-relay stateless-reset key (`[listen.reset]`): 32 bytes, hex.
+          { content: 'ab'.repeat(32), target: '/etc/moq/secrets/reset-key', mode: 0o600 }
         ])
         .withCommand(['/etc/moq/relay.toml'])
-        // The public HTTPS listener's health: the internal one (moq-relay 0.17.18) only answers its own Host.
-        .withExposedPorts(MOQ_PUBLIC_PORT)
+        // The public HTTPS listener's health: the internal one only answers its own Host.
+        .withExposedPorts(MOQ_PUBLIC_PORT, MOQ_INTERNAL_FORWARD_PORT)
         .withLogConsumer(stream => stream.on('data', line => logRelay(node, line)))
         .withWaitStrategy(Wait.forHttp('/health', MOQ_PUBLIC_PORT).usingTls().allowInsecure())
         .start();
@@ -241,32 +242,20 @@ async function startCluster(
         ])
         .start();
       started.push(sidecar);
+      const internal = await new GenericContainer(SOCAT_IMAGE)
+        .withNetworkMode(`container:${relay.getId()}`)
+        .withCommand([`TCP-LISTEN:${MOQ_INTERNAL_FORWARD_PORT},fork,reuseaddr`, 'TCP:127.0.0.1:9101'])
+        .start();
+      started.push(internal);
+      gatekeeper.registerInternal(node, {
+        host: relay.getHost(),
+        port: relay.getMappedPort(MOQ_INTERNAL_FORWARD_PORT)
+      });
+      gatekeeper.registerPublic(node, { host: relay.getHost(), port: relay.getMappedPort(MOQ_PUBLIC_PORT), node, ca });
     }
-    return { network, ca, containers, stop };
+    return { network, caPath: join(directory, 'ca.pem'), containers, stop };
   } catch (error) {
     await stop();
     throw error;
   }
-}
-
-/** Exercise static peers and the token file over server-authenticated TLS; the CA stands in for public ACME. */
-export async function startMoqPeers(
-  gatekeeper: GatekeeperServer,
-  clusterToken = MOQ_CLUSTER_TOKEN
-): Promise<StartedMoqPeers> {
-  const cluster = await startCluster(
-    gatekeeper,
-    [
-      { node: 'peer-b', peers: [] },
-      { node: 'peer-a', peers: ['peer-b'] }
-    ],
-    clusterToken
-  );
-  return { stop: cluster.stop };
-}
-
-/** Relays that dial each other in a full mesh: each dials every relay after it. */
-export function startMoqCluster(gatekeeper: GatekeeperServer, nodes: readonly string[]): Promise<StartedMoqCluster> {
-  const mesh = nodes.map((node, index) => ({ node, peers: nodes.slice(index + 1) }));
-  return startCluster(gatekeeper, mesh.toReversed(), MOQ_CLUSTER_TOKEN);
 }

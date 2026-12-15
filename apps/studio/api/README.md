@@ -233,8 +233,30 @@ by trusted code: nothing in the API grants it, so make an operator one with
 is its first administrator, and administrators make others (`organisations.members.grantAdmin`). They also give a
 member `streamPublisher` on its own (`organisations.members.grantPublisher`): going live from a browser, and reading
 and replacing stream keys (docs/shows.md, Going live), which administrators hold as part of their role. The member
-list and the organisation list carry the grants each holds, so a client that asks whether someone may go live checks
-for either role.
+list and the organisation list carry the grants each holds; what the signed-in account may do is read as permissions
+instead ([Permissions](#permissions)).
+
+### Permissions
+
+A permission is one action on one protected table, `<resource>.<action>`: `cameras.edit`, `streams.read`
+(`src/permissions/vocabulary.ts`, where `Permission` is their union, derived from the schema). Most actions are row-level
+security's own. Some map to no SQL operation (`operate: []` beside `edit: ['update']`), for what changes no row of the
+table or goes through trusted code: `cameras.operate` (control a camera), `streams.watch` and `outputs.preview` (be given
+a connection to video), `channels.connect` (approve a platform account), `devices.provision` (read a key pair) and
+`organisationMemberships.grant` (give and take roles). Nothing in the database checks those, so roles carry them like any
+other action and the API checks them: the policies don't change when one is added (`umbrella generate` finds nothing to
+write).
+
+An operation declares what it requires beside the rest of its description, `...requires('cameras.create',
+'devices.create')` for all of them or `...requiresAny(…)` for one (`src/permissions/requirement.ts`). The OpenAPI document
+carries it as `x-permissions`, and `requirePrincipal` and `requireDevice` check it as soon as they have authenticated the
+caller, before the operation's own handlers, against what the caller may do at the organisation its path names, read once
+per request (`src/permissions/enforce.ts`): `forbidden` for a caller who lacks one, `not_found` for one with no part in
+the organisation. The app refuses to start if an operation requires permissions without authenticating through either.
+Code whose decision depends on the request, which a declared requirement can't express, asks `can(organisationId, …)`.
+
+A client reads everything it may do in an organisation at once (`organisations.access.get`, one query through umbrella's
+`permissionsAt`) and checks each permission from that; the studio's pages do, through `usePermissionCheck`.
 
 Administrators create, list and cancel invitations in their request session (`src/services/invitations.ts`): that
 changes no grants, so row-level security alone decides who may. The invitee's side (reading an invitation by its link,

@@ -25,6 +25,7 @@ export type Stream = {
             gatewayId: string;
             publisherDeviceId: string | null;
             upstreamExposureId: string | null;
+            sizes: Array<360 | 1080 | 720 | 540>;
         }>;
         recorders: Array<{
             params: {

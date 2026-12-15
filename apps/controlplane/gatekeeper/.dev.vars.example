@@ -5,10 +5,9 @@ MOQ_SIGNING_KEYS='{"active_kid":"…","keys":[…]}'
 
 # The consumers live in the database: `pnpm db:seed` sets the local one, whose token (local-consumer-token) the local
 # studio API presents as its GATEKEEPER_TOKEN.
-# The relays' callback credentials, and MoQ's peer credential (unused with one local relay).
+# The relays' callback credentials. MoQ relays peer with tokens gatekeeper signs for each link, from its peer list.
 IROH_RELAY_TOKEN=local-iroh-relay-token
 MOQ_RELAY_TOKEN=local-moq-relay-token
-MOQ_CLUSTER_TOKEN=local-moq-cluster-token
 
 # Optional: endpoint IDs never admitted to the Iroh relay.
 # DENIED_IROH_ENDPOINTS='[]'

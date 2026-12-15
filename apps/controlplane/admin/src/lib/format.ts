@@ -40,6 +40,11 @@ export function formatKbps(kbps: number): string {
   return `${(kbps / 1000).toFixed(kbps < 100_000 ? 1 : 0)} Mbit/s`;
 }
 
+/** A share of a whole, from its fraction, as a whole percentage: "42%". */
+export function formatShare(fraction: number): string {
+  return `${Math.round(fraction * 100)}%`;
+}
+
 /** A count, grouped for the locale: "12,400". */
 export function formatNumber(value: number): string {
   return numberFormat.format(value);

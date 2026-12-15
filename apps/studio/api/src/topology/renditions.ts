@@ -37,6 +37,17 @@ export function withRenditions<Exposure extends object>(exposure: Exposure) {
   return { ...exposure, renditions };
 }
 
+/** What only the versions after those say of an exposure: the sizes it carries beside its source's picture. */
+interface Sized {
+  sizes: unknown;
+}
+
+/** An exposure as those versions return it, which say nothing of sizes. */
+export function withoutSizes<Exposure extends Sized>(exposure: Exposure) {
+  const { sizes: _sizes, ...rest } = exposure;
+  return rest;
+}
+
 /** A recorder as those versions return it: recording the one rendition. */
 export function withRendition<Recorder extends object>(recorder: Recorder) {
   const rendition: Rendition = ONLY_RENDITION;
@@ -49,10 +60,11 @@ interface ReleasedStream<Exposure, Recorder> {
   recorders: Recorder[];
 }
 
-/** A stream as those versions return it: each exposure and recorder as above. */
-export function withStreamRenditions<Exposure extends object, Recorder extends object, Stream extends object>(
+/** A stream as those versions return it: each exposure and recorder as above, its exposures without sizes. */
+export function withStreamRenditions<Exposure extends Sized, Recorder extends object, Stream extends object>(
   stream: Stream & ReleasedStream<Exposure, Recorder>
 ) {
   const { exposures, recorders, ...rest } = stream;
-  return { ...rest, exposures: exposures.map(withRenditions), recorders: recorders.map(withRendition) };
+  const released = exposures.map(exposure => withRenditions(withoutSizes(exposure)));
+  return { ...rest, exposures: released, recorders: recorders.map(withRendition) };
 }

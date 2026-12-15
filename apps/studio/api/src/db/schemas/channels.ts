@@ -5,11 +5,11 @@ import { CHANNEL_KINDS, ChannelCredentialsSchema, type ChannelKind } from '../..
 import { encrypted, json } from '../encrypted.ts';
 import { channelBroadcaster, organisationAdmin } from '../roles.ts';
 import { organisations } from './organisations.ts';
-import { topologyActions, topologyRoles } from './topology-access.ts';
+import { topologyActions, topologyRolesWith } from './topology-access.ts';
 
 /**
  * Somewhere an organisation's outputs go out to, such as a Twitch channel (src/channels). An output's agent forwards
- * its programme to each channel the output has an enabled forward to (`output_forward`, apps/agent/core/src/output/obs).
+ * its programme to each channel the output has an enabled forward to (`output_forward`, apps/agent/rust/output/src/obs).
  * What reaches it, its stream key or OAuth tokens, is kept apart in `channel_credential`, under a role of its own.
  */
 export const channels = withAccess(
@@ -47,9 +47,11 @@ export const channels = withAccess(
     name: 'channels',
     scope: organisations.$access.scope.via(t.organisationId),
     immutable: [t.kind, t.createdAt],
-    actions: topologyActions,
+    // `connect`: approve the organisation's account on a platform (`organisations.channels.twitch.authorize`), whose
+    // return makes or refreshes the channel as trusted code.
+    actions: { ...topologyActions, connect: [] },
     roles: {
-      ...topologyRoles,
+      ...topologyRolesWith({ member: [], admin: ['connect'] }),
       // The output agent reads which channels there are, to ask for their ingests.
       broadcaster: {
         label: 'Broadcaster',

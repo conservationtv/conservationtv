@@ -1,4 +1,5 @@
-import { MOQ_RELAY_TOKEN, type TestWorker } from './harness.ts';
+import { base64url, SignJWT } from 'jose';
+import { MOQ_KEY_ID, MOQ_RELAY_TOKEN, MOQ_SIGNING_KEY, type TestWorker } from './harness.ts';
 
 /** The Authorization header moq-relay derives from `https://moq-relay:<key>@…` userinfo. */
 export const RELAY_AUTHORIZATION = `Basic ${btoa(`moq-relay:${MOQ_RELAY_TOKEN}`)}`;
@@ -26,21 +27,31 @@ interface Bytes {
   received: number;
 }
 
-/** A moq-auth request, as moq-relay 0.17 posts it. */
+/** A credential as an in-band AUTH carries it: out of band (type 0), base64url. */
+interface OutOfBandToken {
+  kind: 0;
+  value: string;
+}
+
+/** A moq-auth request, as moq-relay 0.22 posts it for a session, or for a credential attached to one in band (`auth`). */
 interface Callout {
   id: string;
   node: string;
-  event: 'connect' | 'revalidate' | 'end';
+  event: 'connect' | 'attach' | 'revalidate' | 'end';
   transport: string;
   path: string;
   query: string;
+  /** An attached credential's out-of-band token, while `query` keeps the session's first. */
+  token?: OutOfBandToken;
+  /** The relay's ID for an attached credential. */
+  auth?: string;
   reason?: string;
   duration?: number;
   bytes?: Bytes;
 }
 
 /**
- * A relay's view of its sessions, driving gatekeeper's moq-auth callout as moq-relay 0.17 does: `connect`, then
+ * A relay's view of its sessions, driving gatekeeper's moq-auth callout as moq-relay 0.22 does: `connect`, then
  * `revalidate` on its cadence, then `end` with what the session moved.
  */
 export function relay(worker: TestWorker) {
@@ -63,6 +74,9 @@ export function relay(worker: TestWorker) {
   return {
     connect: (session: Session) => post(request(session, 'connect')),
     revalidate: (session: Session) => post(request(session, 'revalidate')),
+    /** Present `token` in band on the running `session` as attachment `auth`: its `attach`, or a later `revalidate`. */
+    attach: (session: Session, token: string, auth: string, event: 'attach' | 'revalidate' = 'attach') =>
+      post({ ...request(session, event), token: { kind: 0, value: base64url.encode(token) }, auth }),
     end: (session: Session, ended: Ended = { sent: 0, received: 0, duration: 1 }) =>
       post({
         ...request(session, 'end'),
@@ -164,3 +178,23 @@ export async function exchanged(response: Response) {
 let sessionCounter = 0;
 /** A fresh relay session ID. */
 export const sessionId = () => `s${(sessionCounter += 1).toString(16).padStart(4, '0')}`;
+
+/** Claims a test adds to a peer token, or replaces in it. */
+export type ExtraClaims = Record<string, string | string[]>;
+
+/** What a test peer token says, beside who dials whom: how long it lasts, or claims to add or replace. */
+export interface PeerTokenOptions {
+  expiresIn?: number;
+  claims?: ExtraClaims;
+}
+
+/** A peer token for `from` dialing `to`, signed as gatekeeper signs one (src/moq/peer-tokens.ts). */
+export async function signedPeerToken(from: string, to: string, options: PeerTokenOptions = {}): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  return new SignJWT({ use: 'peer', from, to, ...options.claims })
+    .setProtectedHeader({ alg: 'ES256', kid: MOQ_KEY_ID, typ: 'JWT' })
+    .setIssuedAt(now)
+    .setExpirationTime(now + (options.expiresIn ?? 3600))
+    .setJti(`lnk_test_${from}_${to}`)
+    .sign(MOQ_SIGNING_KEY);
+}

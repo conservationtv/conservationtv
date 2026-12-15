@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { streamCredentialsChanged } from '../services/credentials.ts';
 import { describeRoute } from 'hono-openapi';
+import { requires } from '../permissions/requirement.ts';
 import { z } from 'zod';
 import { transaction, trustedTransaction } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
@@ -32,7 +33,6 @@ import {
   listMembers,
   listOwnOrganisations,
   lockOrganisation,
-  requireAdmin,
   requireMemberRemoval,
   requireOrganisationRemoval,
   revokeAdmin,
@@ -324,6 +324,7 @@ export default new Hono()
     describeRoute({
       operationId: 'organisations.members.grantAdmin',
       ...operationVersion(1),
+      ...requires('organisationMemberships.grant'),
       summary: 'Make a member an administrator',
       description: 'Administrators only. Granting it to someone who already holds it changes nothing.',
       responses: {
@@ -345,7 +346,6 @@ export default new Hono()
       const memberId = userId === 'me' ? principal.id : userId;
       await trustedTransaction(async () => {
         await lockOrganisation(id, principal.id);
-        await requireAdmin(id, principal.id);
         const membership = await getMembership(id, memberId);
         if (!membership) throw new ApiFailure('not_found');
         await grantAdmin(id, membership.userId);
@@ -358,6 +358,7 @@ export default new Hono()
     describeRoute({
       operationId: 'organisations.members.revokeAdmin',
       ...operationVersion(1),
+      ...requires('organisationMemberships.grant'),
       summary: "Remove a member's administrator role",
       description:
         'Administrators only, themselves included. The member stays a member. The last administrator cannot lose it.',
@@ -381,7 +382,6 @@ export default new Hono()
       const memberId = userId === 'me' ? principal.id : userId;
       const dropped = await trustedTransaction(async () => {
         await lockOrganisation(id, principal.id);
-        await requireAdmin(id, principal.id);
         const membership = await getMembership(id, memberId);
         if (!membership) throw new ApiFailure('not_found');
         await keepAnotherAdmin(id, membership.userId);
@@ -396,6 +396,7 @@ export default new Hono()
     describeRoute({
       operationId: 'organisations.members.grantPublisher',
       ...operationVersion(1),
+      ...requires('organisationMemberships.grant'),
       summary: 'Let a member go live',
       description:
         "Administrators only. Gives the member `streamPublisher`: going live on the organisation's streams from a browser, and reading and replacing the keys encoders publish them with. Administrators hold it as part of their role. Granting it to someone who already holds it changes nothing.",
@@ -418,7 +419,6 @@ export default new Hono()
       const memberId = userId === 'me' ? principal.id : userId;
       await trustedTransaction(async () => {
         await lockOrganisation(id, principal.id);
-        await requireAdmin(id, principal.id);
         const membership = await getMembership(id, memberId);
         if (!membership) throw new ApiFailure('not_found');
         await grantPublisher(id, membership.userId);
@@ -431,6 +431,7 @@ export default new Hono()
     describeRoute({
       operationId: 'organisations.members.revokePublisher',
       ...operationVersion(1),
+      ...requires('organisationMemberships.grant'),
       summary: "Remove a member's right to go live",
       description:
         "Administrators only. Takes away `streamPublisher` as it was granted on its own: an administrator keeps it through their role. The member stays a member, and their streams stay the organisation's.",
@@ -453,7 +454,6 @@ export default new Hono()
       const memberId = userId === 'me' ? principal.id : userId;
       const dropped = await trustedTransaction(async () => {
         await lockOrganisation(id, principal.id);
-        await requireAdmin(id, principal.id);
         const membership = await getMembership(id, memberId);
         if (!membership) throw new ApiFailure('not_found');
         return revokePublisher(id, membership.userId);
@@ -496,6 +496,7 @@ export default new Hono()
     describeRoute({
       operationId: 'organisations.invitations.create',
       ...operationVersion(1),
+      ...requires('organisationInvitations.create'),
       summary: 'Invite someone',
       description:
         'Administrators only. Give exactly one of `email`, which is sent a link with a one-time code that whoever holds it can accept, or `userId`, an account that accepts by signing in. Invitations last 14 days. Inviting an address again replaces its open invitation and sends a new link; the old one stops working.',
@@ -564,6 +565,7 @@ export default new Hono()
     describeRoute({
       operationId: 'organisations.invitations.cancel',
       ...operationVersion(1),
+      ...requires('organisationInvitations.cancel'),
       summary: 'Cancel an invitation',
       description: 'Administrators only.',
       responses: {

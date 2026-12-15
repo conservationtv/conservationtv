@@ -23,8 +23,9 @@ import {
   DialogTitle,
   DialogTrigger
 } from '@conservationtv/ui/components/dialog';
-import { FieldGroup } from '@conservationtv/ui/components/field';
+import { Field, FieldDescription, FieldGroup, FieldLabel } from '@conservationtv/ui/components/field';
 import { NativeSelectOptGroup, NativeSelectOption } from '@conservationtv/ui/components/native-select';
+import { ToggleGroup, ToggleGroupItem } from '@conservationtv/ui/components/toggle-group';
 
 import { FormError } from '@/components/common/form-error';
 import type { PlanNames } from '@/components/plan/words';
@@ -37,11 +38,17 @@ import {
   type ListedGateway,
   type StreamExposure
 } from '@/components/streams/stream-detail';
-import { ExposureFeedSchema, ExposureSchema, type ExposureFeedInput, type ExposureInput } from '@/forms/schemas';
+import {
+  EXPOSURE_SIZES,
+  ExposureFeedSchema,
+  ExposureSchema,
+  type ExposureFeedInput,
+  type ExposureInput
+} from '@/forms/schemas';
 import { SelectField } from '@/forms/select-field';
 import { useDialog } from '@/hooks/use-dialog';
 import { useOrganisationId } from '@/hooks/use-organisation';
-import type { DeliveryAsk, GatewayRecords } from '@/queries/plan';
+import { takesSizes, type DeliveryAsk, type GatewayRecords } from '@/queries/plan';
 import { useCreateExposure, useDeleteExposure, useUpdateExposure } from '@/queries/streams';
 
 // Adding, changing and removing a stream's deliveries: its exposures, each to one gateway, taking the stream from its
@@ -49,7 +56,8 @@ import { useCreateExposure, useDeleteExposure, useUpdateExposure } from '@/queri
 // removed and another added. Nothing here says what a gateway takes or what may be sent on from it: the form asks the
 // plan how the delivery chosen would run (delivery-proposal.tsx), shows what it says, and cannot be sent while the
 // plan says the write would be refused, which the API then decides by the same rules. The one thing left to the write
-// alone is a chain that loops, which is not offered (`upstreamChoices`).
+// alone is a chain that loops, which is not offered (`upstreamChoices`). A delivery at a gateway published to by MoQ
+// may carry smaller sizes beside its source's picture, chosen here: no other offers them (`takesSizes`).
 
 /** What a delivery's form chooses from: the stream, the gateways it can go to, and the devices that can send it. */
 export interface ExposureChoices {
@@ -147,11 +155,16 @@ export interface AddExposureDialogProps {
 export const AddExposureDialog: FC<AddExposureDialogProps> = ({ choices }) => {
   const organisationId = useOrganisationId();
   const create = useCreateExposure(organisationId);
-  const defaultValues: ExposureInput = { gatewayId: '', upstreamExposureId: '', publisherDeviceId: '' };
+  const defaultValues: ExposureInput = { gatewayId: '', upstreamExposureId: '', publisherDeviceId: '', sizes: [] };
   const form = useForm({
     defaultValues,
     validators: { onSubmit: ExposureSchema },
-    onSubmit: ({ value }) => dialog.mutate({ streamId: choices.stream.id, ...ExposureSchema.parse(value) })
+    onSubmit: ({ value }) => {
+      const exposure = ExposureSchema.parse(value);
+      // Sizes chosen for a gateway, then another chosen that carries none, are not sent.
+      const sizes = takesSizes(choices.records, exposure.gatewayId) ? exposure.sizes : [];
+      return dialog.mutate({ streamId: choices.stream.id, ...exposure, sizes });
+    }
   });
   const dialog = useDialog(create, { onOpen: () => form.reset() });
   const values = useStore(form.store, state => state.values);
@@ -204,6 +217,9 @@ export const AddExposureDialog: FC<AddExposureDialogProps> = ({ choices }) => {
             <form.Field name="publisherDeviceId">
               {field => <PublishedByField field={field} devices={choices.devices} />}
             </form.Field>
+            {takesSizes(choices.records, values.gatewayId) && (
+              <form.Field name="sizes">{field => <SizesField field={field} />}</form.Field>
+            )}
             <Proposal choices={choices} ask={ask} />
             <FormError error={create.error} />
           </FieldGroup>
@@ -222,8 +238,8 @@ export interface ExposureDialogProps {
 }
 
 /**
- * Changes what feeds a delivery and who sends it; the form starts from what is stored each time the dialog opens. It
- * stays at its gateway.
+ * Changes what feeds a delivery, who sends it and the sizes it carries; the form starts from what is stored each time
+ * the dialog opens. It stays at its gateway.
  */
 export const EditExposureDialog: FC<ExposureDialogProps> = ({ choices, delivery }) => {
   const organisationId = useOrganisationId();
@@ -231,7 +247,8 @@ export const EditExposureDialog: FC<ExposureDialogProps> = ({ choices, delivery 
   const { exposure } = delivery;
   const defaultValues: ExposureFeedInput = {
     upstreamExposureId: exposure.upstreamExposureId ?? '',
-    publisherDeviceId: exposure.publisherDeviceId ?? ''
+    publisherDeviceId: exposure.publisherDeviceId ?? '',
+    sizes: EXPOSURE_SIZES.filter(size => exposure.sizes.some(chosen => String(chosen) === size))
   };
   const form = useForm({
     defaultValues,
@@ -268,6 +285,9 @@ export const EditExposureDialog: FC<ExposureDialogProps> = ({ choices, delivery 
             <form.Field name="publisherDeviceId">
               {field => <PublishedByField field={field} devices={choices.devices} />}
             </form.Field>
+            {takesSizes(choices.records, exposure.gatewayId) && (
+              <form.Field name="sizes">{field => <SizesField field={field} />}</form.Field>
+            )}
             {dialog.props.open && <Proposal choices={choices} ask={ask} />}
             <FormError error={update.error} />
           </FieldGroup>
@@ -355,3 +375,38 @@ const PublishedByField: FC<PublishedByFieldProps> = ({ field, devices }) => {
 function gatewayName(gateways: ListedGateway[], gatewayId: string): string {
   return gateways.find(gateway => gateway.id === gatewayId)?.name ?? 'Unknown gateway';
 }
+
+interface SizesFieldProps {
+  field: AnyFieldApi;
+}
+
+/**
+ * The smaller sizes a delivery carries beside its source's picture, for readers drawing it smaller: any of Go live's,
+ * by their shorter side. None is the default.
+ */
+const SizesField: FC<SizesFieldProps> = ({ field }) => {
+  return (
+    <Field>
+      <FieldLabel>Smaller sizes</FieldLabel>
+      <ToggleGroup
+        multiple
+        aria-label="Smaller sizes"
+        variant="outline"
+        size="sm"
+        value={field.state.value}
+        onValueChange={values => field.handleChange(EXPOSURE_SIZES.filter(size => values.includes(size)))}
+      >
+        {EXPOSURE_SIZES.map(size => (
+          <ToggleGroupItem key={size} value={size}>
+            {size}p
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      <FieldDescription>
+        Pictures beside the source’s own, for readers that draw it smaller. The camera makes each where it can,
+        otherwise the agent sending it does, and only while someone watches that size. A size as large as the source’s
+        is left out.
+      </FieldDescription>
+    </Field>
+  );
+};

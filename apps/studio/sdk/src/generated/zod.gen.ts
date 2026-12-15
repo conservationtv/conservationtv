@@ -269,7 +269,7 @@ export const GatewaySchema = z.object({
                 attemptedAt: z.string().nullable(),
                 error: z.string().nullable()
             }).nullable(),
-            origin: z.enum(['manual', 'connected'])
+            origin: z.enum(['connected', 'manual'])
         }), z.object({
             id: z.literal('conservationtv'),
             builtin: z.literal(true),
@@ -278,7 +278,7 @@ export const GatewaySchema = z.object({
             networkId: z.null(),
             settings: z.record(z.string(), z.unknown()),
             createdAt: z.null(),
-            origin: z.enum(['manual', 'connected'])
+            origin: z.enum(['connected', 'manual'])
         })]))
 });
 
@@ -298,6 +298,12 @@ export const StreamSchema = z.object({
         publisherDeviceId: z.string().nullable(),
         upstreamExposureId: z.string().nullable(),
         params: z.record(z.string(), z.unknown()),
+        sizes: z.array(z.union([
+            z.literal(360),
+            z.literal(1080),
+            z.literal(720),
+            z.literal(540)
+        ])),
         createdAt: z.string()
     })),
     recorders: z.array(z.object({
@@ -373,6 +379,12 @@ export const ExposureSchema = z.object({
     publisherDeviceId: z.string().nullable(),
     upstreamExposureId: z.string().nullable(),
     params: z.record(z.string(), z.unknown()),
+    sizes: z.array(z.union([
+        z.literal(360),
+        z.literal(1080),
+        z.literal(720),
+        z.literal(540)
+    ])),
     createdAt: z.string()
 });
 
@@ -1179,6 +1191,141 @@ export const StatusSchema = z.object({
     }))
 });
 
+export const AccessSchema = z.object({
+    permissions: z.array(z.enum([
+        'users.read',
+        'users.edit',
+        'organisations.read',
+        'organisations.edit',
+        'organisations.remove',
+        'organisationMemberships.read',
+        'organisationMemberships.remove',
+        'organisationMemberships.grant',
+        'organisationProfiles.read',
+        'organisationProfiles.edit',
+        'organisationInvitations.read',
+        'organisationInvitations.create',
+        'organisationInvitations.cancel',
+        'networks.read',
+        'networks.edit',
+        'networks.remove',
+        'networks.create',
+        'devices.read',
+        'devices.edit',
+        'devices.remove',
+        'devices.create',
+        'devices.provision',
+        'gatewayCertificates.read',
+        'deviceAddresses.read',
+        'cameras.read',
+        'cameras.edit',
+        'cameras.remove',
+        'cameras.create',
+        'cameras.operate',
+        'cameraPresets.read',
+        'cameraPresets.edit',
+        'cameraPresets.remove',
+        'cameraPresets.create',
+        'browsers.read',
+        'agents.read',
+        'agents.edit',
+        'agents.remove',
+        'agents.create',
+        'gateways.read',
+        'gateways.edit',
+        'gateways.remove',
+        'gateways.create',
+        'gatewayEndpoints.read',
+        'streams.read',
+        'streams.edit',
+        'streams.remove',
+        'streams.create',
+        'streams.watch',
+        'exposures.read',
+        'exposures.edit',
+        'exposures.remove',
+        'exposures.create',
+        'recorders.read',
+        'recorders.edit',
+        'recorders.remove',
+        'recorders.create',
+        'streamKeys.read',
+        'streamKeys.edit',
+        'streamKeys.remove',
+        'streamKeys.create',
+        'personalStreams.read',
+        'shows.read',
+        'shows.remove',
+        'shows.create',
+        'shows.operate',
+        'showStreams.read',
+        'showStreams.edit',
+        'showStreams.remove',
+        'showStreams.create',
+        'showFrames.read',
+        'showFrames.edit',
+        'showFrames.remove',
+        'showFrames.create',
+        'showLayers.read',
+        'showLayers.remove',
+        'showLayers.create',
+        'showLayers.operate',
+        'outputs.read',
+        'outputs.edit',
+        'outputs.remove',
+        'outputs.create',
+        'outputs.preview',
+        'outputDevices.read',
+        'outputDevices.edit',
+        'outputDevices.remove',
+        'outputDevices.create',
+        'outputControlChannels.read',
+        'outputControlChannels.edit',
+        'outputControlChannels.remove',
+        'outputControlChannels.create',
+        'channels.read',
+        'channels.edit',
+        'channels.remove',
+        'channels.create',
+        'channels.connect',
+        'outputForwards.read',
+        'outputForwards.edit',
+        'outputForwards.remove',
+        'outputForwards.create',
+        'outputPreviews.read',
+        'outputPreviews.edit',
+        'outputPreviews.remove',
+        'outputPreviews.create',
+        'outputRecorders.read',
+        'outputRecorders.edit',
+        'outputRecorders.remove',
+        'outputRecorders.create',
+        'outputControls.read',
+        'channelCredentials.read',
+        'channelCredentials.edit',
+        'channelCredentials.remove',
+        'channelCredentials.create',
+        'chatCommands.read',
+        'chatCommands.edit',
+        'chatCommands.remove',
+        'chatCommands.create',
+        'chatCommandSettings.read',
+        'chatCommandSettings.edit',
+        'chatCommandSettings.remove',
+        'chatCommandSettings.create',
+        'chatCommandTurns.read',
+        'observations.read',
+        'reporterOpinions.read',
+        'subjectStates.read',
+        'subjectTransitions.read',
+        'metricSeries.read',
+        'metricPoints.read',
+        'logRecords.read',
+        'auditEntries.read'
+    ])),
+    changesAt: z.string().nullable()
+});
+
 export const ShowSchema = z.object({
     lineup: z.array(z.object({
         streamId: z.string(),
@@ -1229,6 +1376,15 @@ export const ShowSchema = z.object({
     outputs: z.array(z.object({
         name: z.string(),
         id: z.string()
+    })),
+    layers: z.array(z.object({
+        name: z.string(),
+        params: z.record(z.string(), z.unknown()).nullable(),
+        id: z.string(),
+        url: z.string().nullable(),
+        enabled: z.boolean(),
+        position: z.number(),
+        composition: z.string().nullable()
     }))
 });
 
@@ -1246,12 +1402,43 @@ export const LineupSchema = z.object({
     }))
 });
 
+export const LayerSchema = z.object({
+    layers: z.array(z.object({
+        name: z.string(),
+        params: z.record(z.string(), z.unknown()).nullable(),
+        id: z.string(),
+        url: z.string().nullable(),
+        enabled: z.boolean(),
+        position: z.number(),
+        composition: z.string().nullable()
+    }))
+});
+
+export const FrameSchema = z.object({
+    frames: z.array(z.object({
+        slots: z.union([
+            z.literal(2),
+            z.literal(4),
+            z.literal(6),
+            z.literal(3),
+            z.literal(5)
+        ]),
+        frame: z.enum([
+            'default',
+            'custom',
+            'none'
+        ]),
+        url: z.string().nullable()
+    }))
+});
+
 export const OutputSchema = z.object({
     name: z.string(),
     id: z.string(),
     createdAt: z.string(),
     showId: z.string().nullable(),
     control: z.enum(['external', 'show']),
+    renderer: z.enum(['obs', 'native']),
     inputGatewayId: z.string().nullable(),
     width: z.number(),
     height: z.number(),
@@ -1412,6 +1599,12 @@ export const DeviceConfigurationSchema = z.object({
                 revision: z.string(),
                 keySha256: z.string().nullable()
             }),
+            sizes: z.array(z.union([
+                z.literal(360),
+                z.literal(1080),
+                z.literal(720),
+                z.literal(540)
+            ])),
             deliveryId: z.string(),
             streamId: z.string(),
             does: z.enum(['send', 'hold']),
@@ -1429,6 +1622,7 @@ export const DeviceConfigurationSchema = z.object({
         previewIds: z.array(z.string())
     }).optional(),
     output: z.object({
+        renderer: z.enum(['obs', 'native']),
         previews: z.array(z.object({
             connect: PreviewPublishConnectSchema,
             gatewayId: z.string(),
@@ -1461,6 +1655,15 @@ export const DeviceConfigurationSchema = z.object({
             kind: z.string(),
             params: z.record(z.string(), z.unknown())
         }).optional()
+    }).optional(),
+    show: z.object({
+        layers: z.array(z.object({
+            id: z.string(),
+            url: z.string(),
+            external: z.boolean()
+        })),
+        id: z.string(),
+        url: z.string()
     }).optional(),
     relays: z.object({
         stats: z.array(StatsConnectSchema),
@@ -1495,10 +1698,6 @@ export const DeviceConfigurationSchema = z.object({
         grants: z.object({
             issuer: z.string()
         })
-    }).optional(),
-    show: z.object({
-        id: z.string(),
-        url: z.string()
     }).optional(),
     chat: z.object({
         standard: z.array(z.object({
@@ -2627,7 +2826,7 @@ export const PostOrganisationsByIdGatewaysResponseSchema = z.object({
     networkId: z.string().nullable(),
     settings: z.record(z.string(), z.unknown()),
     createdAt: z.string(),
-    origin: z.enum(['manual', 'connected'])
+    origin: z.enum(['connected', 'manual'])
 }).register(z.globalRegistry, {
     description: 'The new gateway'
 });
@@ -2671,7 +2870,7 @@ export const GetOrganisationsByIdGatewaysByGatewayIdResponseSchema = z.union([
         networkId: z.null(),
         settings: z.record(z.string(), z.unknown()),
         createdAt: z.null(),
-        origin: z.enum(['manual', 'connected'])
+        origin: z.enum(['connected', 'manual'])
     }),
     z.object({
         id: z.string(),
@@ -2689,7 +2888,7 @@ export const GetOrganisationsByIdGatewaysByGatewayIdResponseSchema = z.union([
             attemptedAt: z.string().nullable(),
             error: z.string().nullable()
         }).nullable(),
-        origin: z.enum(['manual', 'connected'])
+        origin: z.enum(['connected', 'manual'])
     })
 ]);
 
@@ -2727,7 +2926,7 @@ export const PatchOrganisationsByIdGatewaysByGatewayIdResponseSchema = z.object(
     networkId: z.string().nullable(),
     settings: z.record(z.string(), z.unknown()),
     createdAt: z.string(),
-    origin: z.enum(['manual', 'connected'])
+    origin: z.enum(['connected', 'manual'])
 }).register(z.globalRegistry, {
     description: 'The updated gateway'
 });
@@ -2794,7 +2993,13 @@ export const GetOrganisationsByIdStreamsResponseSchema = z.object({
             createdAt: z.string(),
             gatewayId: z.string(),
             publisherDeviceId: z.string().nullable(),
-            upstreamExposureId: z.string().nullable()
+            upstreamExposureId: z.string().nullable(),
+            sizes: z.array(z.union([
+                z.literal(360),
+                z.literal(1080),
+                z.literal(720),
+                z.literal(540)
+            ]))
         })),
         recorders: z.array(z.object({
             params: z.record(z.string(), z.unknown()),
@@ -2836,6 +3041,12 @@ export const PostOrganisationsByIdStreamsResponseSchema = z.object({
         publisherDeviceId: z.string().nullable(),
         upstreamExposureId: z.string().nullable(),
         params: z.record(z.string(), z.unknown()),
+        sizes: z.array(z.union([
+            z.literal(360),
+            z.literal(1080),
+            z.literal(720),
+            z.literal(540)
+        ])),
         createdAt: z.string()
     })),
     id: z.string(),
@@ -3033,7 +3244,15 @@ export const PostOrganisationsByIdStreamsByStreamIdExposuresBodySchema = z.objec
     ]),
     publisherDeviceId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish().default(null),
     upstreamExposureId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish().default(null),
-    params: z.record(z.string(), Schema0Schema).optional().default({})
+    params: z.record(z.string(), Schema0Schema).optional().default({}),
+    sizes: z.array(z.union([
+        z.literal(1080),
+        z.literal(720),
+        z.literal(540),
+        z.literal(360)
+    ])).max(4).register(z.globalRegistry, {
+        description: 'The smaller pictures it carries beside its source\'s own, each by its shorter side: made by the camera where it can, otherwise by the agent sending it. Only an exposure at a gateway published to by MoQ carries them (`sizes_not_carried`). One its source is no larger than is left out. Empty, the default, for the source\'s picture alone.'
+    }).optional()
 });
 
 export const PostOrganisationsByIdStreamsByStreamIdExposuresPathSchema = z.object({
@@ -3072,7 +3291,15 @@ export const DeleteOrganisationsByIdStreamsByStreamIdExposuresByExposureIdRespon
 export const PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdBodySchema = z.object({
     publisherDeviceId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish(),
     upstreamExposureId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish(),
-    params: z.record(z.string(), Schema0Schema).optional()
+    params: z.record(z.string(), Schema0Schema).optional(),
+    sizes: z.array(z.union([
+        z.literal(1080),
+        z.literal(720),
+        z.literal(540),
+        z.literal(360)
+    ])).max(4).register(z.globalRegistry, {
+        description: 'The smaller pictures it carries beside its source\'s own, each by its shorter side: made by the camera where it can, otherwise by the agent sending it. Only an exposure at a gateway published to by MoQ carries them (`sizes_not_carried`). One its source is no larger than is left out. Empty, the default, for the source\'s picture alone.'
+    }).optional()
 });
 
 export const PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdPathSchema = z.object({
@@ -3616,6 +3843,17 @@ export const GetOrganisationsByIdStatusPathSchema = z.object({
  */
 export const GetOrganisationsByIdStatusResponseSchema = StatusSchema;
 
+export const GetOrganisationsByIdAccessPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    })
+});
+
+/**
+ * What the caller may do
+ */
+export const GetOrganisationsByIdAccessResponseSchema = AccessSchema;
+
 export const GetOrganisationsByIdShowsPathSchema = z.object({
     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
         description: 'The organisation.'
@@ -3638,6 +3876,15 @@ export const GetOrganisationsByIdShowsResponseSchema = z.object({
         outputs: z.array(z.object({
             name: z.string(),
             id: z.string()
+        })),
+        layers: z.array(z.object({
+            name: z.string(),
+            params: z.record(z.string(), z.unknown()).nullable(),
+            id: z.string(),
+            url: z.string().nullable(),
+            enabled: z.boolean(),
+            position: z.number(),
+            composition: z.string().nullable()
         }))
     }))
 }).register(z.globalRegistry, {
@@ -3946,6 +4193,162 @@ export const PatchOrganisationsByIdShowsByShowIdStreamsByStreamIdResponseSchema 
     description: 'The stream\'s settings in the show'
 });
 
+export const PostOrganisationsByIdShowsByShowIdLayersBodySchema = z.object({
+    name: z.string().min(1).max(120).register(z.globalRegistry, {
+        description: 'What the layer is called in the studio: its composition\'s name, or `Vignette stream`, unless given.'
+    }).optional(),
+    composition: z.enum(['clock', 'web']).register(z.globalRegistry, {
+        description: 'The composition it draws, from packages/shows\' registry: `clock`, the time in a zone (`timeZone`), in the top right corner; `web`, a page (`url`) over the whole canvas, such as an overlay from Pogly or StreamElements.'
+    }).optional(),
+    params: z.record(z.string(), Schema0Schema).register(z.globalRegistry, {
+        description: 'Its composition\'s params, as that composition\'s schema in packages/shows takes them.'
+    }).optional(),
+    url: z.url().max(2048).register(z.globalRegistry, {
+        description: 'A vignette stream composed elsewhere, by `wss:` (or `ws:`). Followed by every member watching the show and every output sending it out, so it is no secret.'
+    }).optional()
+});
+
+export const PostOrganisationsByIdShowsByShowIdLayersPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    }),
+    showId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The show.'
+    })
+});
+
+/**
+ * The show's layers after
+ */
+export const PostOrganisationsByIdShowsByShowIdLayersResponseSchema = LayerSchema;
+
+export const PutOrganisationsByIdShowsByShowIdLayersOrderBodySchema = z.object({
+    layerIds: z.array(z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)).min(1).max(64).register(z.globalRegistry, {
+        description: 'Every one of the show\'s layers, bottom first.'
+    })
+});
+
+export const PutOrganisationsByIdShowsByShowIdLayersOrderPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    }),
+    showId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The show.'
+    })
+});
+
+/**
+ * The show's layers after
+ */
+export const PutOrganisationsByIdShowsByShowIdLayersOrderResponseSchema = LayerSchema;
+
+export const DeleteOrganisationsByIdShowsByShowIdLayersByLayerIdPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    }),
+    showId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The show.'
+    }),
+    layerId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The layer.'
+    })
+});
+
+/**
+ * The show's layers after
+ */
+export const DeleteOrganisationsByIdShowsByShowIdLayersByLayerIdResponseSchema = LayerSchema;
+
+export const PatchOrganisationsByIdShowsByShowIdLayersByLayerIdBodySchema = z.object({
+    enabled: z.boolean().register(z.globalRegistry, {
+        description: 'Whether the layer is shown.'
+    })
+});
+
+export const PatchOrganisationsByIdShowsByShowIdLayersByLayerIdPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    }),
+    showId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The show.'
+    }),
+    layerId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The layer.'
+    })
+});
+
+/**
+ * The show's layers after
+ */
+export const PatchOrganisationsByIdShowsByShowIdLayersByLayerIdResponseSchema = LayerSchema;
+
+export const GetOrganisationsByIdShowsByShowIdFramesPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    }),
+    showId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The show.'
+    })
+});
+
+/**
+ * The show's frames, by layout
+ */
+export const GetOrganisationsByIdShowsByShowIdFramesResponseSchema = FrameSchema;
+
+/**
+ * What a layout of the show is drawn with: its default frame, none, or a picture of the show's own.
+ */
+export const PutOrganisationsByIdShowsByShowIdFramesBySlotsBodySchema = z.union([
+    z.object({
+        frame: z.literal('default').register(z.globalRegistry, {
+            description: 'The layout\'s default frame.'
+        })
+    }),
+    z.object({
+        frame: z.literal('none').register(z.globalRegistry, {
+            description: 'No frame: the cameras alone.'
+        })
+    }),
+    z.object({
+        frame: z.literal('custom').register(z.globalRegistry, {
+            description: 'A picture of the show\'s own.'
+        }),
+        data: z.string().min(1).max(5592410).regex(/^$|^(?:[0-9a-zA-Z+\/]{4})*(?:(?:[0-9a-zA-Z+\/]{2}==)|(?:[0-9a-zA-Z+\/]{3}=))?$/).register(z.globalRegistry, {
+            description: 'The picture, as base64: a PNG of the canvas\'s shape, from 1280×720 to 3840×2160, at most 4 MiB.'
+        })
+    })
+]);
+
+export const PutOrganisationsByIdShowsByShowIdFramesBySlotsPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    }),
+    showId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The show.'
+    }),
+    slots: z.number().register(z.globalRegistry, {
+        description: 'The layout, by how many slots it has: 2 to 6.'
+    })
+});
+
+/**
+ * The show's frames after, by layout
+ */
+export const PutOrganisationsByIdShowsByShowIdFramesBySlotsResponseSchema = FrameSchema;
+
+export const GetOrganisationsByIdShowsByShowIdLayersByLayerIdFollowPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    }),
+    showId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The show.'
+    }),
+    layerId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The layer.'
+    })
+});
+
 export const GetOrganisationsByIdShowsByShowIdFollowPathSchema = z.object({
     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
         description: 'The organisation.'
@@ -3987,6 +4390,7 @@ export const GetOrganisationsByIdOutputsResponseSchema = z.object({
         createdAt: z.string(),
         showId: z.string().nullable(),
         control: z.enum(['external', 'show']),
+        renderer: z.enum(['obs', 'native']),
         inputGatewayId: z.string().nullable(),
         width: z.number(),
         height: z.number(),
@@ -4031,6 +4435,9 @@ export const PostOrganisationsByIdOutputsBodySchema = z.object({
         description: 'Who drives OBS\'s scenes: `show`, the show the output follows, or `external`, something outside the studio, for which the output reads any of the organisation\'s exposures and follows no show.'
     }).optional(),
     showId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish(),
+    renderer: z.enum(['obs', 'native']).register(z.globalRegistry, {
+        description: 'What draws the programme: `obs`, OBS driven by its scenes, or `native`, vignette\'s experimental native runtime, which draws the show without OBS. Only under `show` control: an externally controlled output is always `obs`.'
+    }).optional(),
     inputGatewayId: z.union([
         z.enum(['conservationtv']),
         z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
@@ -4066,6 +4473,7 @@ export const PostOrganisationsByIdOutputsResponseSchema = z.object({
     name: z.string(),
     control: z.enum(['external', 'show']),
     showId: z.string().nullable(),
+    renderer: z.enum(['obs', 'native']),
     inputGatewayId: z.string().nullable(),
     width: z.number(),
     height: z.number(),
@@ -4115,6 +4523,9 @@ export const PatchOrganisationsByIdOutputsByOutputIdBodySchema = z.object({
         description: 'Who drives OBS\'s scenes: `show`, the show the output follows, or `external`, something outside the studio, for which the output reads any of the organisation\'s exposures and follows no show.'
     }).optional(),
     showId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullish(),
+    renderer: z.enum(['obs', 'native']).register(z.globalRegistry, {
+        description: 'What draws the programme: `obs`, OBS driven by its scenes, or `native`, vignette\'s experimental native runtime, which draws the show without OBS. Only under `show` control: an externally controlled output is always `obs`.'
+    }).optional(),
     inputGatewayId: z.union([
         z.enum(['conservationtv']),
         z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
@@ -4153,6 +4564,7 @@ export const PatchOrganisationsByIdOutputsByOutputIdResponseSchema = z.object({
     name: z.string(),
     control: z.enum(['external', 'show']),
     showId: z.string().nullable(),
+    renderer: z.enum(['obs', 'native']),
     inputGatewayId: z.string().nullable(),
     width: z.number(),
     height: z.number(),

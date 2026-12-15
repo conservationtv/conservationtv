@@ -6,8 +6,8 @@ import { SoundControl } from '@/components/shows/sound-control';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { showQueryOptions, useUpdateShowControls } from '@/queries/shows';
 
-// The frame of a show's controls, beside its stage, which the page fills with the controls it places (the layout,
-// the lineup, the takeover): any member operates a show.
+// The frame of a show's controls, beside its stage, which the page fills with the controls it places (its layers, its
+// sound, and its base's layout, lineup and takeover): any member operates a show.
 
 /** A show's stage and its controls, side by side where there is room, the controls below it where there isn't. */
 export const ShowDesk: FC<ComponentProps<'div'>> = ({ className, ...props }) => {

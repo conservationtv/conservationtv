@@ -15,7 +15,7 @@ import type {
 
 import { api } from '@/lib/api';
 import { Batcher } from '@/lib/batcher';
-import { relayUrl } from '@/lib/relay-url';
+import { relayDial } from '@/lib/relay-url';
 
 /** How far back a stream card's chart reads, and the bucket it reads it in. */
 export const CHART_WINDOW_MS = 3 * 60 * 60 * 1000;
@@ -78,12 +78,15 @@ export const metricQueryQueryOptions = (
     queryFn: () => metricBatcher.load({ organisationId, names, range }, subjectIds)
   });
 
-/** How long before a read connection's credential expires to ask for a fresh one. */
-const RENEW_BEFORE_MS = 5 * 60 * 1000;
+/**
+ * How long before a read connection's credential expires to ask for a fresh one: it is presented in band on the session
+ * it renews, so it need not cover a redial.
+ */
+const RENEW_BEFORE_MS = 60 * 1000;
 
 /**
  * Where to watch an exposure over MoQ, with the short-lived credential that admits this account: the relay URL to dial
- * at the exposure's path, carrying the token as the relay reads it (`relayUrl`), and the broadcast under it to watch. A
+ * at the exposure's path, the tokens to present beside it (`relayDial`), and the broadcast under it to watch. A
  * refusal (no MoQ there, the gateway down) comes back as its message rather than thrown, so a preview can say so in
  * place. Asked again a little before the credential expires.
  */
@@ -195,9 +198,12 @@ export interface ReadRefused {
   failure: string;
 }
 
-/** How to read over MoQ: the relay URL with the token in it, the broadcast, and when to ask again. */
+/** How to read over MoQ: the relay URL, the tokens that admit it, the broadcast, and when to ask again. */
 export interface MoqReadable {
+  /** The relay URL to dial, free of its credential (but for a relay that reads it from the path). */
   url: string;
+  /** What admits it, presented at connect and in band on renewal. */
+  tokens: string[];
   /** The same at each other relay that admits the token, in the order to try them when `url`'s cannot be reached. */
   fallbacks: string[];
   broadcast: string;
@@ -237,9 +243,11 @@ export function moqReadOf(result: ReadConnection | Error): MoqRead {
   if (result instanceof Error) return { failure: result.message };
   // A MoQ connection names a relay; any other protocol's is a URL.
   if (!('relay' in result)) return { failure: `The gateway offered ${result.protocol}, not MoQ.` };
-  const fallbacks = (result.fallbacks ?? []).map(relay => relayUrl({ ...result, relay }).href);
+  const fallbacks = (result.fallbacks ?? []).map(relay => relayDial({ ...result, relay }).url.href);
+  const { url, tokens } = relayDial(result);
   return {
-    url: relayUrl(result).href,
+    url: url.href,
+    tokens,
     fallbacks,
     broadcast: result.broadcast,
     renewIn: renewalDelay(result.expiresAt)

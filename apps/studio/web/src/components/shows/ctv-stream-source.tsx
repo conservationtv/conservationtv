@@ -57,6 +57,8 @@ const CtvStreamPlayer: FC<CtvStreamPlayerProps> = ({ source }) => {
     <MoqPlayer
       ref={setCanvas}
       url={read.url}
+      tokens={read.tokens}
+      onExpired={() => void readQuery.refetch()}
       fallbacks={read.fallbacks}
       broadcast={read.broadcast}
       video={video}

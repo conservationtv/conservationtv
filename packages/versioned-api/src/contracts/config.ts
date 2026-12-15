@@ -17,8 +17,30 @@ export interface SourceConfig {
   schemas?: string;
 }
 
-/** What an API's `contracts.config.ts` exports. Paths are relative to that file. */
-export interface ContractsConfig {
+/** Where an API's contract files are. Paths are relative to its `contracts.config.ts`. */
+export interface ContractFilesConfig {
+  /** The published bundle. Default `./contracts/openapi.json`: a directory, so a Vite dev server never serves it as a file. */
+  document?: string;
+  /** The operation manifest the handshake reads, generated with the bundle. Default `./contracts/operations.json`. */
+  manifest?: string;
+  /** Frozen release bundles. Default `./contracts/snapshots`. */
+  snapshots?: string;
+  /**
+   * Where the bundle and the snapshots were before they moved here, for as long as a base the checks compare with may
+   * predate the move: a PR's base bundle is read from there when it isn't here, and each snapshot frozen there must be
+   * here, unchanged.
+   */
+  movedFrom?: ContractPaths;
+}
+
+/** Locations of the document and its release history, both relative to the config file. */
+export interface ContractPaths {
+  document: string;
+  snapshots: string;
+}
+
+/** An API on Hono: `generate` describes it from its routes and its handlers' types. */
+export interface HonoContractsConfig extends ContractFilesConfig {
   /**
    * The complete Hono app, built with `router` so each operation's versions are known. Only its routes are read, so
    * an app with any env fits.
@@ -27,18 +49,28 @@ export interface ContractsConfig {
   router: OperationRouter;
   spec: Partial<GenerateSpecOptions>;
   schemas: ResponseSchemas;
-  /** The published bundle. Default `./contracts/openapi.json`: a directory, so a Vite dev server never serves it as a file. */
-  document?: string;
-  /** The operation manifest the handshake reads, generated with the bundle. Default `./contracts/operations.json`. */
-  manifest?: string;
-  /** Frozen release bundles. Default `./contracts/snapshots`. */
-  snapshots?: string;
   /** The Worker's TypeScript project, whose types describe the handlers' responses. Default `./tsconfig.json`. */
   tsconfig?: string;
   source?: SourceConfig;
 }
 
-export function defineContracts(config: ContractsConfig): ContractsConfig {
+/**
+ * An API described elsewhere, such as the Rust agent's (in Rust): `generate` runs `generator`, from the config's
+ * directory, which writes the bundle and the manifest at `document` and `manifest`. The rest reads what it wrote.
+ */
+export interface GeneratedContractsConfig extends ContractFilesConfig {
+  generator: GeneratorCommand;
+}
+
+export interface GeneratorCommand {
+  command: string;
+  args?: readonly string[];
+}
+
+/** What an API's `contracts.config.ts` exports. */
+export type ContractsConfig = HonoContractsConfig | GeneratedContractsConfig;
+
+export function defineContracts<Config extends ContractsConfig>(config: Config): Config {
   return config;
 }
 
@@ -55,63 +87,97 @@ export interface GitPaths {
   snapshots: string;
 }
 
-/** A config resolved to absolute paths, plus the repository the API lives in. */
-export interface ContractsProject {
+/** A Hono API, resolved: what its bundle is described from. */
+export interface HonoOrigin {
+  kind: 'hono';
   app: Pick<Hono, 'routes'>;
   router: OperationRouter;
   spec: Partial<GenerateSpecOptions>;
   schemas: ResponseSchemas;
+  tsconfig: string;
+  source: SourceLayout;
+}
+
+/** An API whose bundle a command writes. */
+export interface GeneratedOrigin {
+  kind: 'generated';
+  command: string;
+  args: readonly string[];
+}
+
+/** A config resolved to absolute paths, plus the repository the API lives in. */
+export interface ContractsProject {
+  /** Where the bundle comes from. */
+  origin: HonoOrigin | GeneratedOrigin;
   dir: string;
   document: string;
   manifest: string;
   snapshots: string;
-  tsconfig: string;
-  source: SourceLayout;
   /** The Git work tree root; snapshot immutability and PR comparisons read history relative to it. */
   root: string;
   paths: GitPaths;
+  /** Where `paths` were before they moved, if they did (`movedFrom`). */
+  moved?: GitPaths;
 }
 
 // The config module is the API's own code, so only its shape as a module is checked here; each field is used as typed.
 const ModuleSchema = z.object({ default: z.custom<ContractsConfig>() });
 type Module = z.output<typeof ModuleSchema>;
 
-interface ResolvedPaths {
-  dir: string;
-  document: string;
-  manifest: string;
-  snapshots: string;
-  tsconfig: string;
-  source: SourceLayout;
-  root: string;
-  paths: GitPaths;
+function isGenerated(config: ContractsConfig): config is GeneratedContractsConfig {
+  return 'generator' in config;
 }
 
-/** Apply the defaults and make every path absolute; Git paths come from the work tree the config lives in. */
-function resolvePaths(configPath: string, config: ContractsConfig): ResolvedPaths {
+/** Resolve only the configuration for the selected generator. Hono reads source files relative to the API directory. */
+function resolveOrigin(dir: string, config: ContractsConfig): ContractsProject['origin'] {
+  if (isGenerated(config)) {
+    const { command, args = [] } = config.generator;
+    return { kind: 'generated', command, args };
+  }
+  const { app, router, schemas, spec, source, tsconfig = 'tsconfig.json' } = config;
+  return {
+    kind: 'hono',
+    app,
+    router,
+    spec,
+    schemas,
+    tsconfig: resolve(dir, tsconfig),
+    source: {
+      dir: `${resolve(dir, source?.dir ?? 'src')}/`,
+      app: source?.app ?? './app',
+      schemas: source?.schemas ?? './schemas'
+    }
+  };
+}
+
+/** Apply the defaults and make every path absolute. Git paths come from the work tree the config lives in. */
+function resolveProject(configPath: string, config: ContractsConfig): ContractsProject {
   const dir = dirname(configPath);
   const at = (path: string) => resolve(dir, path);
   const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: dir, encoding: 'utf8' }).trim();
   const document = at(config.document ?? 'contracts/openapi.json');
   const manifest = at(config.manifest ?? 'contracts/operations.json');
   const snapshots = at(config.snapshots ?? 'contracts/snapshots');
-  const source = config.source ?? {};
+  const gitPaths = (document: string, snapshots: string): GitPaths => ({
+    document: toGitPath(root, document),
+    snapshots: `${toGitPath(root, snapshots)}/`
+  });
+  const moved = config.movedFrom && gitPaths(at(config.movedFrom.document), at(config.movedFrom.snapshots));
   return {
+    origin: resolveOrigin(dir, config),
     dir,
     document,
     manifest,
     snapshots,
-    tsconfig: at(config.tsconfig ?? 'tsconfig.json'),
-    source: { dir: `${at(source.dir ?? 'src')}/`, app: source.app ?? './app', schemas: source.schemas ?? './schemas' },
     root,
-    paths: { document: toGitPath(root, document), snapshots: `${toGitPath(root, snapshots)}/` }
+    paths: gitPaths(document, snapshots),
+    ...(moved && { moved })
   };
 }
 
 export async function loadProject(configPath = resolve('contracts.config.ts')): Promise<ContractsProject> {
   const loaded: Module = ModuleSchema.parse(await import(pathToFileURL(configPath).href));
-  const { app, router, spec, schemas } = loaded.default;
-  return { app, router, spec, schemas, ...resolvePaths(configPath, loaded.default) };
+  return resolveProject(configPath, loaded.default);
 }
 
 function toGitPath(root: string, path: string): string {

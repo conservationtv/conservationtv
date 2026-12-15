@@ -1,0 +1,28 @@
+{
+  "moves": [
+    "absolute",
+    "relative",
+    "point",
+    "region",
+    "continuous"
+  ],
+  "axes": [
+    "pan",
+    "tilt",
+    "zoom",
+    "focus"
+  ],
+  "grant": {
+    "claim": "camera_grant",
+    "header": "Camera-Grant",
+    "algorithm": "EdDSA",
+    "priorities": [
+      "operator",
+      "automation"
+    ]
+  },
+  "aliases": {
+    "maxLength": 60,
+    "maxCount": 16
+  }
+}

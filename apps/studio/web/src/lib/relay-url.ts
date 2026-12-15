@@ -18,3 +18,22 @@ export function relayUrl(connection: RelayDial): URL {
   else url.searchParams.set('jwt', connection.token);
   return url;
 }
+
+/** Where to dial a MoQ connection, and the tokens it presents apart from the URL. */
+export interface RelayDialing {
+  url: URL;
+  /** Presented at connect and, on a live session, in band whenever they change; empty where the URL carries the token. */
+  tokens: string[];
+}
+
+/**
+ * Where to dial, without what admits it: the token is presented beside the URL, at connect and then in band, so a
+ * renewal on the same relay changes nothing but the tokens. A relay that reads its token from the URL's path (`tokenIn`,
+ * the Cloudflare gateway) still gets it there, and a renewal there is a new URL.
+ */
+export function relayDial(connection: RelayDial): RelayDialing {
+  if (connection.tokenIn === 'path' || connection.token === undefined) {
+    return { url: relayUrl(connection), tokens: [] };
+  }
+  return { url: new URL(connection.path, connection.relay), tokens: [connection.token] };
+}

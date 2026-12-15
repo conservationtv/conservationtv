@@ -271,6 +271,12 @@
                 "bytes_received": {
                   "type": "number"
                 },
+                "metered_bytes_sent": {
+                  "type": "number"
+                },
+                "metered_bytes_received": {
+                  "type": "number"
+                },
                 "minutes": {
                   "type": "number"
                 },
@@ -283,6 +289,8 @@
                 "organisation",
                 "bytes_sent",
                 "bytes_received",
+                "metered_bytes_sent",
+                "metered_bytes_received",
                 "minutes",
                 "sessions"
               ]
@@ -469,13 +477,185 @@
                 "silent": {
                   "type": "boolean"
                 },
+                "isolated": {
+                  "type": "boolean"
+                },
+                "draining_since": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "links": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "node": {
+                        "type": "string"
+                      },
+                      "direction": {
+                        "type": "string",
+                        "enum": [
+                          "in",
+                          "out"
+                        ]
+                      },
+                      "connected": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "last_connected_at": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "observed_at": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "node",
+                      "direction",
+                      "connected",
+                      "last_connected_at",
+                      "observed_at"
+                    ]
+                  }
+                },
                 "state": {
                   "type": "string",
                   "enum": [
                     "silent",
+                    "isolated",
+                    "draining",
                     "over_hard",
                     "over_soft",
                     "ok"
+                  ]
+                },
+                "limited_by": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "cpu",
+                        "memory",
+                        "budget"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "machine": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "cpu": {
+                          "type": "number"
+                        },
+                        "memory": {
+                          "type": "number"
+                        },
+                        "memory_total_mb": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "load1": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "read_at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "cpu",
+                        "memory",
+                        "memory_total_mb",
+                        "load1",
+                        "read_at"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "resource_limits": {
+                  "type": "object",
+                  "properties": {
+                    "cpu": {
+                      "type": "object",
+                      "properties": {
+                        "soft": {
+                          "type": "number"
+                        },
+                        "hard": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "soft",
+                        "hard"
+                      ]
+                    },
+                    "memory": {
+                      "type": "object",
+                      "properties": {
+                        "soft": {
+                          "type": "number"
+                        },
+                        "hard": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "soft",
+                        "hard"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "cpu",
+                    "memory"
                   ]
                 }
               },
@@ -490,12 +670,153 @@
                 "load_kbps",
                 "sessions",
                 "silent",
-                "state"
+                "isolated",
+                "draining_since",
+                "links",
+                "state",
+                "limited_by",
+                "machine",
+                "resource_limits"
               ]
             }
           }
         },
         "required": [
+          "relays"
+        ]
+      },
+      "Iroh": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "leases": {
+            "type": "number"
+          },
+          "relays": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "machine": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "cpu": {
+                          "type": "number"
+                        },
+                        "memory": {
+                          "type": "number"
+                        },
+                        "memory_total_mb": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "load1": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "read_at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "cpu",
+                        "memory",
+                        "memory_total_mb",
+                        "load1",
+                        "read_at"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "clients": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "kbps": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "read_at": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "node": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "address": {
+                  "type": "string"
+                },
+                "in_use": {
+                  "type": "boolean"
+                },
+                "in_use_since": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "machine",
+                "clients",
+                "kbps",
+                "read_at",
+                "node",
+                "url",
+                "address",
+                "in_use",
+                "in_use_since"
+              ]
+            }
+          }
+        },
+        "required": [
+          "url",
+          "leases",
           "relays"
         ]
       }
@@ -822,7 +1143,50 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Usage"
+                  "type": "object",
+                  "properties": {
+                    "month": {
+                      "type": "string"
+                    },
+                    "organisations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "namespace": {
+                            "type": "string"
+                          },
+                          "organisation": {
+                            "type": "string"
+                          },
+                          "bytes_sent": {
+                            "type": "number"
+                          },
+                          "bytes_received": {
+                            "type": "number"
+                          },
+                          "minutes": {
+                            "type": "number"
+                          },
+                          "sessions": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "namespace",
+                          "organisation",
+                          "bytes_sent",
+                          "bytes_received",
+                          "minutes",
+                          "sessions"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "month",
+                    "organisations"
+                  ]
                 }
               }
             }
@@ -2204,7 +2568,7 @@
         "operationId": "admin.usage.get",
         "x-operation-version": 1,
         "summary": "Read usage",
-        "description": "Bytes and minutes per organisation for a calendar month (UTC, the current one by default).",
+        "description": "Bytes and minutes per organisation for a calendar month (UTC, the current one by default): bytes as ended sessions reported them, and as the relays metered the organisation's traffic every minute, live sessions included.",
         "responses": {
           "200": {
             "description": "Usage per organisation",
@@ -2648,7 +3012,7 @@
         "operationId": "admin.relays.list",
         "x-operation-version": 1,
         "summary": "List the MoQ relays",
-        "description": "Each relay gatekeeper places on: its capacity and budgets, its expected load from the session ledger, its live sessions, and whether it has gone silent (stopped revalidating its sessions), which keeps it out of placement.",
+        "description": "Each relay gatekeeper places on: its capacity and budgets, its expected load from the session ledger, its live sessions, and whether it has gone silent (stopped revalidating its sessions), is cut off from every other relay (isolated, by its links as the relays last reported them) or is being drained, each of which keeps it out of placement; and its links to the other relays. Also what its machine was last read to be using of its CPU and memory, as fractions, against their soft and hard limits: a relay over a soft limit is passed over, and nothing is placed on or admitted to one over a hard limit.",
         "responses": {
           "200": {
             "description": "The relays",
@@ -2656,6 +3020,192 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Relay"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request or its grant is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Cloudflare Access has not admitted the request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The selected operation version is not served",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency required to decide the request is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-operation-versions": [
+          1
+        ]
+      }
+    },
+    "/admin/api/relays/{node}/drain": {
+      "put": {
+        "operationId": "admin.relays.drain",
+        "x-operation-version": 1,
+        "summary": "Drain a MoQ relay, or stop draining it",
+        "description": "While a relay drains, placement passes over it and the peer list quotes every link to or from it at a high cost, so routes through it lose to any other; the sessions already on it are left to end. `not_found` (404) for a relay gatekeeper doesn't place on.",
+        "responses": {
+          "200": {
+            "description": "Whether the relay is draining, and since when",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "node": {
+                      "type": "string"
+                    },
+                    "draining_since": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "node",
+                    "draining_since"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request or its grant is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Cloudflare Access has not admitted the request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is nothing here by that name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The selected operation version is not served",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency required to decide the request is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "node",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "draining": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "draining"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "x-operation-versions": [
+          1
+        ]
+      }
+    },
+    "/admin/api/iroh": {
+      "get": {
+        "operationId": "admin.iroh.list",
+        "x-operation-version": 1,
+        "summary": "List the Iroh relays",
+        "description": "The URL every endpoint is given, how many leases admit an endpoint to it now, and each relay behind it: whether it is the one in use (the others stand by, and admit nobody), the endpoints connected to it and what it carries, and what its machine was last read to be using of its CPU and memory.",
+        "responses": {
+          "200": {
+            "description": "The Iroh relays",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Iroh"
                 }
               }
             }
@@ -2756,10 +3306,10 @@
                       "expires_at": {
                         "type": "string"
                       },
-                      "root": {
+                      "token": {
                         "type": "string"
                       },
-                      "token": {
+                      "root": {
                         "type": "string"
                       },
                       "relay": {
@@ -2768,8 +3318,8 @@
                     },
                     "required": [
                       "expires_at",
-                      "root",
                       "token",
+                      "root",
                       "relay"
                     ]
                   },
@@ -5943,6 +6493,12 @@
                     "bytes_received": {
                       "type": "number"
                     },
+                    "metered_bytes_sent": {
+                      "type": "number"
+                    },
+                    "metered_bytes_received": {
+                      "type": "number"
+                    },
                     "minutes": {
                       "type": "number"
                     },
@@ -5955,6 +6511,8 @@
                     "organisation",
                     "bytes_sent",
                     "bytes_received",
+                    "metered_bytes_sent",
+                    "metered_bytes_received",
                     "minutes",
                     "sessions"
                   ]
@@ -5974,7 +6532,7 @@
             "operationId": "admin.usage.get",
             "x-operation-version": 1,
             "summary": "Read usage",
-            "description": "Bytes and minutes per organisation for a calendar month (UTC, the current one by default).",
+            "description": "Bytes and minutes per organisation for a calendar month (UTC, the current one by default): bytes as ended sessions reported them, and as the relays metered the organisation's traffic every minute, live sessions included.",
             "responses": {
               "200": {
                 "description": "Usage per organisation",
@@ -6720,13 +7278,185 @@
                     "silent": {
                       "type": "boolean"
                     },
+                    "isolated": {
+                      "type": "boolean"
+                    },
+                    "draining_since": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "links": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "node": {
+                            "type": "string"
+                          },
+                          "direction": {
+                            "type": "string",
+                            "enum": [
+                              "in",
+                              "out"
+                            ]
+                          },
+                          "connected": {
+                            "anyOf": [
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "last_connected_at": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "observed_at": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "node",
+                          "direction",
+                          "connected",
+                          "last_connected_at",
+                          "observed_at"
+                        ]
+                      }
+                    },
                     "state": {
                       "type": "string",
                       "enum": [
                         "silent",
+                        "isolated",
+                        "draining",
                         "over_hard",
                         "over_soft",
                         "ok"
+                      ]
+                    },
+                    "limited_by": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "cpu",
+                            "memory",
+                            "budget"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "machine": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "cpu": {
+                              "type": "number"
+                            },
+                            "memory": {
+                              "type": "number"
+                            },
+                            "memory_total_mb": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "load1": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "read_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "cpu",
+                            "memory",
+                            "memory_total_mb",
+                            "load1",
+                            "read_at"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "resource_limits": {
+                      "type": "object",
+                      "properties": {
+                        "cpu": {
+                          "type": "object",
+                          "properties": {
+                            "soft": {
+                              "type": "number"
+                            },
+                            "hard": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "soft",
+                            "hard"
+                          ]
+                        },
+                        "memory": {
+                          "type": "object",
+                          "properties": {
+                            "soft": {
+                              "type": "number"
+                            },
+                            "hard": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "soft",
+                            "hard"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "cpu",
+                        "memory"
                       ]
                     }
                   },
@@ -6741,7 +7471,13 @@
                     "load_kbps",
                     "sessions",
                     "silent",
-                    "state"
+                    "isolated",
+                    "draining_since",
+                    "links",
+                    "state",
+                    "limited_by",
+                    "machine",
+                    "resource_limits"
                   ]
                 }
               }
@@ -6758,7 +7494,7 @@
             "operationId": "admin.relays.list",
             "x-operation-version": 1,
             "summary": "List the MoQ relays",
-            "description": "Each relay gatekeeper places on: its capacity and budgets, its expected load from the session ledger, its live sessions, and whether it has gone silent (stopped revalidating its sessions), which keeps it out of placement.",
+            "description": "Each relay gatekeeper places on: its capacity and budgets, its expected load from the session ledger, its live sessions, and whether it has gone silent (stopped revalidating its sessions), is cut off from every other relay (isolated, by its links as the relays last reported them) or is being drained, each of which keeps it out of placement; and its links to the other relays. Also what its machine was last read to be using of its CPU and memory, as fractions, against their soft and hard limits: a relay over a soft limit is passed over, and nothing is placed on or admitted to one over a hard limit.",
             "responses": {
               "200": {
                 "description": "The relays",
@@ -6766,6 +7502,428 @@
                   "application/json": {
                     "schema": {
                       "$ref": "#/components/schemas/Relay"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request or its grant is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "Cloudflare Access has not admitted the request",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "A dependency required to decide the request is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "1"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Gatekeeper",
+        "description": "The conservation.stream control plane: a relay capability broker that exchanges its environment's consumer's grants for MoQ and Iroh relay credentials.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "Relay": {
+            "type": "object",
+            "properties": {
+              "node": {
+                "type": "string"
+              },
+              "draining_since": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "node",
+              "draining_since"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/admin/api/relays/{node}/drain": {
+          "put": {
+            "operationId": "admin.relays.drain",
+            "x-operation-version": 1,
+            "summary": "Drain a MoQ relay, or stop draining it",
+            "description": "While a relay drains, placement passes over it and the peer list quotes every link to or from it at a high cost, so routes through it lose to any other; the sessions already on it are left to end. `not_found` (404) for a relay gatekeeper doesn't place on.",
+            "responses": {
+              "200": {
+                "description": "Whether the relay is draining, and since when",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Relay"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request or its grant is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "Cloudflare Access has not admitted the request",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "404": {
+                "description": "There is nothing here by that name",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "A dependency required to decide the request is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "path",
+                "name": "node",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "required": true
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "1"
+                }
+              }
+            ],
+            "requestBody": {
+              "required": true,
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "draining": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "draining"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Gatekeeper",
+        "description": "The conservation.stream control plane: a relay capability broker that exchanges its environment's consumer's grants for MoQ and Iroh relay credentials.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "Iroh": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string"
+              },
+              "leases": {
+                "type": "number"
+              },
+              "relays": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "machine": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "cpu": {
+                              "type": "number"
+                            },
+                            "memory": {
+                              "type": "number"
+                            },
+                            "memory_total_mb": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "load1": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "read_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "cpu",
+                            "memory",
+                            "memory_total_mb",
+                            "load1",
+                            "read_at"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "clients": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "kbps": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "read_at": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "node": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "address": {
+                      "type": "string"
+                    },
+                    "in_use": {
+                      "type": "boolean"
+                    },
+                    "in_use_since": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "machine",
+                    "clients",
+                    "kbps",
+                    "read_at",
+                    "node",
+                    "url",
+                    "address",
+                    "in_use",
+                    "in_use_since"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "url",
+              "leases",
+              "relays"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/admin/api/iroh": {
+          "get": {
+            "operationId": "admin.iroh.list",
+            "x-operation-version": 1,
+            "summary": "List the Iroh relays",
+            "description": "The URL every endpoint is given, how many leases admit an endpoint to it now, and each relay behind it: whether it is the one in use (the others stand by, and admit nobody), the endpoints connected to it and what it carries, and what its machine was last read to be using of its CPU and memory.",
+            "responses": {
+              "200": {
+                "description": "The Iroh relays",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Iroh"
                     }
                   }
                 }

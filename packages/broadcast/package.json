@@ -15,10 +15,10 @@
     "mediabunny": "1.66.4"
   },
   "peerDependencies": {
-    "@moq/publish": "0.5.4"
+    "@moq/publish": "catalog:"
   },
   "devDependencies": {
-    "@moq/publish": "0.5.4",
+    "@moq/publish": "catalog:",
     "typescript": "catalog:",
     "zod": "catalog:"
   }

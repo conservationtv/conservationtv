@@ -1,0 +1,16 @@
+{
+  // Consumed from source: Workers bundle it with Vite, Node runs it with type stripping (Pulumi programs through
+  // packages/fleet's build), tools through tsx. Nothing in it needs Node or a DOM.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2024"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "types": [],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "verbatimModuleSyntax": true
+  },
+  "include": ["src/**/*.ts"]
+}

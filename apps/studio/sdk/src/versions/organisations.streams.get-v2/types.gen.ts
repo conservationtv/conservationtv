@@ -18,6 +18,7 @@ export type Stream = {
         params: {
             [key: string]: unknown;
         };
+        sizes: Array<360 | 1080 | 720 | 540>;
         createdAt: string;
     }>;
     recorders: Array<{

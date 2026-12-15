@@ -1,35 +1,37 @@
 import type { FC } from 'react';
 import {
   Color,
-  Frame,
+  Image,
   Layer,
   Pending,
   Scene,
   Show,
   Text,
-  Use,
   type AudioChannelInput,
   type PendingProps
 } from '@strangecyan/vignette';
 
-import { Clock } from './clock.frame.tsx';
 import { CtvStream } from './ctv-stream.ts';
+import { frameOf, type ShowFrames } from './frames.ts';
 import { GRID_UNITS, layoutOf, type SlotRect } from './layouts.ts';
 import { outline } from './outline.ts';
 import { soundFrom, soundSources, type BroadcastCard, type BroadcastState, type BroadcastStream } from './state.ts';
 
 // An organisation's broadcast (docs/shows.md), in two scenes. `main` is the grid: the show's layout (src/layouts.ts),
-// each position holding a lineup camera's stream over its card, with its name centred across its top, or the empty
-// card where there are fewer cameras than slots. `takeover` is one stream, fitted whole on black over its card. Both
-// end with the same overlay, the show's own layers: a clock in Central Time in the top right corner. The show is on
-// whichever scene its takeover says: `takeover` while one is live, else `main`. An armed takeover is placed in its
+// each position holding a lineup camera's stream over its card, or the empty card where there are fewer cameras than
+// slots; over them the layout's frame (src/frames.ts: its default, the show's own, or none), and over that each
+// camera's name, centred across the top of its slot. `takeover` is one stream, fitted whole on black over its card. Both
+// are opaque. It is the show's base, composed under the show's own ID: what else the show draws, such as a clock
+// (clock.show.tsx) or a page (web.show.tsx), are its layers (layer.tsx), each a show of its own composed under its
+// layer's ID, stacked over it by the output's agent in OBS and by the studio's stage. The show is on whichever scene
+// its takeover says: `takeover` while one is live, else `main`. An armed takeover is placed in its
 // scene off air, so its picture is already playing when it is cut to; while one is live the grid is not placed, so its
 // cameras' inputs are released, and ending it brings the grid back through their cards.
 //
 // A card is under every video, and the video is always placed: a stream's health only chooses which card is there, so
 // a late or wrong verdict can never hide a live picture, and a picture that returns covers its card at once. Cards and
 // labels are built from the show's own colour and text sources, set in Nunito (`assets/fonts/Nunito.woff2`, from the
-// bundle `vignette bundle` builds beside the clock's page), and scaled to their slot.
+// bundle `vignette bundle` builds beside the frames' page), and scaled to their slot.
 //
 // Each video is in a `<Pending hold>` boundary of its slot (`holdOf`): when a slot's stream is swapped for one that has
 // not drawn yet, each target keeps the old picture over it until the new one has, rather than showing the card between
@@ -43,8 +45,7 @@ import { soundFrom, soundSources, type BroadcastCard, type BroadcastState, type 
 // vignette's master bus (`<Show mix>`); vignette's mix has no mute, so muting the show mutes every channel.
 //
 // A show is a pure function of its state: it is composed afresh for each change, in a Durable Object that hibernates
-// between them, so it holds no state and starts nothing (the lint rules for `*.show.tsx` refuse hooks and timers); the
-// clock keeps time in its own page.
+// between them, so it holds no state and starts nothing (the lint rules for `*.show.tsx` refuse hooks and timers).
 
 /** The broadcast's frame, and each stream's. */
 const CANVAS = { width: 1920, height: 1080 };
@@ -57,24 +58,18 @@ const FILL = { position: 'absolute', width: '100%', height: '100%' } as const;
 /** The font the broadcast's text is set in: an asset of the show's bundle. */
 const FONT = 'fonts/Nunito.woff2';
 
-/** The zone the clock reads, Central Time. */
-const CLOCK_TIME_ZONE = 'America/Chicago';
-
-/** The clock's source, declared once for the show and placed by both scenes' overlay. */
-const CLOCK_SOURCE = 'clock';
-
-/**
- * Where the clock's page sits: over the whole canvas. The clock is one source both scenes place, and vignette lays a
- * shared source out at the canvas's size, so a smaller layer would squash its page; the page puts the time in its own
- * top right corner (clock.frame.tsx).
- */
-const CLOCK_PLACEMENT = { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' } as const;
-
 /** A label's height, type size, outline width and inset in a 2×2 slot; other slots scale them (`scaleOf`). */
 const LABEL_HEIGHT = 48;
 const LABEL_FONT_SIZE = 26;
 const LABEL_OUTLINE = 2;
 const LABEL_INSET = 16;
+
+/**
+ * How far a frame moves every name down, in canvas pixels. A frame's bars are about 20 wide, centred on the slots'
+ * edges, so one covers the top 10 of the slot under it: a name clears it with room to spare. The bars are the same width
+ * in every layout, so this doesn't scale with the slot.
+ */
+const LABEL_FRAME_DROP = 16;
 
 /** A card's type size in a 2×2 slot. */
 const CARD_FONT_SIZE = 32;
@@ -127,26 +122,31 @@ function scaleOf([, , width, height]: SlotRect): number {
 const WHOLE: SlotRect = [0, 0, GRID_UNITS, GRID_UNITS];
 
 export interface BroadcastProps {
+  /** The grid layer's ID: vignette's show ID, so its resources in OBS are its own (`vignette/<id>/…`). */
+  id: string;
   state: BroadcastState;
+  /**
+   * The show's own frames, by layout: each an asset its setup lists, or null for none. A layout left out has its
+   * default (src/frames.ts).
+   */
+  frames?: ShowFrames;
 }
 
-/** The broadcast: the grid and the takeover, on whichever the takeover says, each under the overlay. */
-export const Broadcast: FC<BroadcastProps> = ({ state }) => {
+/** The broadcast: the grid and the takeover, on whichever the takeover says. */
+export const Broadcast: FC<BroadcastProps> = ({ id, state, frames }) => {
   const live = state.takeover?.live ?? false;
   const grid = live ? [] : state.cameras;
   const takeover = state.takeover === null ? [] : [state.takeover];
   return (
-    // vignette's targets put the active scene on program whenever they start following, so OBS never stays on the
-    // empty scene its fresh collection begins with (apps/agent/core/src/output/obs/settings.ts).
-    <Show id="broadcast" canvas={CANVAS} activeScene={live ? TAKEOVER : MAIN} mix={{ volumeDb: state.mix.volumeDb }}>
-      <Frame id={CLOCK_SOURCE} of={Clock} params={{ timeZone: CLOCK_TIME_ZONE }} />
+    // An output's agent nests the active scene in its stack's scene, which it keeps on program
+    // (apps/agent/rust/output/src/show/mod.rs); a browser shows it.
+    <Show id={id} canvas={CANVAS} activeScene={live ? TAKEOVER : MAIN} mix={{ volumeDb: state.mix.volumeDb }}>
       <Scene id={MAIN}>
         <Layer id="background" style={FILL}>
           <Color color="#000000" />
         </Layer>
-        {live ? null : <Grid state={state} />}
+        {live ? null : <Grid state={state} frame={frameOf(frames, state.slots)} />}
         <Sounds state={state} pictured={grid} prefix="sound" />
-        <Overlay />
       </Scene>
       <Scene id={TAKEOVER}>
         <Layer id="background" style={FILL}>
@@ -154,7 +154,6 @@ export const Broadcast: FC<BroadcastProps> = ({ state }) => {
         </Layer>
         {state.takeover === null ? null : <Takeover state={state} stream={state.takeover} />}
         <Sounds state={state} pictured={takeover} prefix="takeover-sound" />
-        <Overlay />
       </Scene>
     </Show>
   );
@@ -209,18 +208,40 @@ const Sounds: FC<SoundsProps> = ({ state, pictured, prefix }) => {
 
 interface GridProps {
   state: BroadcastState;
+  /** The layout's frame: an asset of the show's, or null for none. */
+  frame: string | null;
 }
 
-/** The layout's positions in order, each a camera, or the empty card past the last camera. */
-const Grid: FC<GridProps> = ({ state }) => {
+/**
+ * The layout's positions in order, each a camera, or the empty card past the last camera; the frame over them all; and
+ * each camera's name over that, so a frame never covers one.
+ */
+const Grid: FC<GridProps> = ({ state, frame }) => {
   const rects = layoutOf(state.slots);
-  return rects.map((rect, index) => {
+  const slots = rects.map((rect, index) => {
     const camera = state.cameras[index];
     if (camera === undefined) return <EmptySlot key={`empty-${String(index)}`} rect={rect} position={index + 1} />;
     return (
       <CameraSlot key={`slot-${String(index + 1)}`} state={state} camera={camera} rect={rect} position={index + 1} />
     );
   });
+  const labels = rects.flatMap((rect, index) => {
+    const camera = state.cameras[index];
+    if (camera === undefined) return [];
+    const id = `label-${String(index + 1)}`;
+    return [<Label key={id} id={id} text={camera.name} rect={rect} framed={frame !== null} />];
+  });
+  return (
+    <>
+      {slots}
+      {frame === null ? null : (
+        <Layer id="frame" style={FILL}>
+          <Image src={frame} />
+        </Layer>
+      )}
+      {labels}
+    </>
+  );
 };
 
 interface CameraSlotProps {
@@ -232,8 +253,9 @@ interface CameraSlotProps {
 }
 
 /**
- * One camera in its slot: its card, its video over it, and its name across its top. The slot's layers are named for
- * its position, so the video's boundary is the same one when the slot's stream is swapped (`holdOf`). The video's layer
+ * One camera in its slot: its card, and its video over it (its name is drawn apart, over the frame: `Grid`). The
+ * slot's layers are named for its position, so the video's boundary is the same one when the slot's stream is swapped
+ * (`holdOf`). The video's layer
  * and source are named for its stream, so a stream that moves to another slot keeps playing where it moved, at its new
  * size, rather than its player being replaced. The video is cropped to fill the slot, centred.
  */
@@ -256,7 +278,6 @@ const CameraSlot: FC<CameraSlotProps> = ({ state, camera, rect, position }) => {
           />
         </Layer>
       </Pending>
-      <Label id={`${slot}-label`} text={camera.name} scale={scale} />
     </Layer>
   );
 };
@@ -345,14 +366,29 @@ const Card: FC<CardProps> = ({ id, kind, scale }) => {
 interface LabelProps {
   id: string;
   text: string;
-  scale: number;
+  /** The slot it names. */
+  rect: SlotRect;
+  /** Whether a frame is drawn over the slots, which the name sits below. */
+  framed: boolean;
 }
 
-/** A name centred across the top of its slot, white with a black outline, sized for the slot. */
-const Label: FC<LabelProps> = ({ id, text, scale }) => {
+/** A name centred across the top of its slot (below a frame's bar), white with a black outline, sized for the slot. */
+const Label: FC<LabelProps> = ({ id, text, rect, framed }) => {
+  const scale = scaleOf(rect);
   const inset = LABEL_INSET * scale;
+  const { left, top, width } = placement(rect);
+  const drop = framed ? LABEL_FRAME_DROP : 0;
   return (
-    <Layer id={id} style={{ position: 'absolute', top: 0, left: inset, right: inset, height: LABEL_HEIGHT * scale }}>
+    <Layer
+      id={id}
+      style={{
+        position: 'absolute',
+        top: top + drop,
+        left: left + inset,
+        width: width - 2 * inset,
+        height: LABEL_HEIGHT * scale
+      }}
+    >
       <Text
         text={text}
         font={FONT}
@@ -368,15 +404,6 @@ const Label: FC<LabelProps> = ({ id, text, scale }) => {
           maxLines: 1
         }}
       />
-    </Layer>
-  );
-};
-
-/** The show's own layers, over either scene: the clock. */
-const Overlay: FC = () => {
-  return (
-    <Layer id="clock" style={CLOCK_PLACEMENT}>
-      <Use source={CLOCK_SOURCE} />
     </Layer>
   );
 };

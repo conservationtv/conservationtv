@@ -5,7 +5,16 @@ import { Button } from '@conservationtv/ui/components/button';
 import { NativeSelect, NativeSelectOption } from '@conservationtv/ui/components/native-select';
 import { Popover, PopoverContent, PopoverTrigger } from '@conservationtv/ui/components/popover';
 
+import { cn } from '@conservationtv/ui/lib/utils';
+
 import { FormError } from '@/components/common/form-error';
+import {
+  useLineupDrag,
+  useLineupDrop,
+  useLineupHandle,
+  useLineupTarget,
+  type LineupDrag
+} from '@/components/shows/lineup-drag';
 import { StreamReachWarning } from '@/components/shows/show-reach';
 import { SoundControl } from '@/components/shows/sound-control';
 import { StreamCode } from '@/components/streams/stream-code';
@@ -24,6 +33,8 @@ import {
 // per position, the first `slots` on screen. Choosing another stream in a row swaps the two, by stream, never by
 // position; each row also sets how the show mixes that stream's sound, takes it out of the lineup, and warns of any
 // output following the show that cannot reach it. A camera that is locked keeps its row, greyed, and is skipped.
+// Each row's code also drags (or is pressed) onto a slot or another row to swap them, as the map's slots do
+// (lineup-drag.ts), under the page's <ShowLineupDrag>.
 // "Add a stream" offers what could be added: the cameras out of the lineup, and streams going live.
 
 export interface ShowLineupProps {
@@ -35,6 +46,7 @@ export const ShowLineup: FC<ShowLineupProps> = ({ showId }) => {
   const organisationId = useOrganisationId();
   const swap = useSwapLineup(organisationId, showId);
   const remove = useRemoveFromLineup(organisationId, showId);
+  const lineupDrag = useLineupDrag();
   const showQuery = useSuspenseQuery(showQueryOptions(organisationId, showId));
   const { slots, lineup, addable } = showQuery.data;
   const positioned = lineup.filter(stream => stream.position !== null);
@@ -52,11 +64,13 @@ export const ShowLineup: FC<ShowLineupProps> = ({ showId }) => {
             <li key={stream.streamId} className="flex flex-col gap-1.5">
               {stream.position === slots + 1 && <OffScreenDivider />}
               {stream.position === null ? (
-                <SkippedRow stream={stream} onRemove={() => remove.mutate(stream.streamId)} />
+                <SkippedRow lineupDrag={lineupDrag} stream={stream} onRemove={() => remove.mutate(stream.streamId)} />
               ) : (
                 <LineupRow
                   showId={showId}
+                  lineupDrag={lineupDrag}
                   stream={stream}
+                  onScreen={stream.position <= slots}
                   positioned={positioned}
                   onChoose={chosen => swap.mutate({ a: stream.streamId, b: chosen })}
                   onRemove={() => remove.mutate(stream.streamId)}
@@ -84,7 +98,10 @@ const OffScreenDivider: FC = () => {
 
 interface LineupRowProps {
   showId: string;
+  lineupDrag: LineupDrag;
   stream: LineupStream;
+  /** Whether it's in one of the layout's slots, or waiting off screen. */
+  onScreen: boolean;
   /** The streams in the lineup with a position, any of which may be chosen for this one. */
   positioned: LineupStream[];
   /** Swaps the chosen stream into this position, and this one into the chosen stream's. */
@@ -94,14 +111,26 @@ interface LineupRowProps {
 
 /**
  * A position: the code of the stream in it, the stream chosen from the lineup, how its sound is mixed, and taking it
- * out; under them, any output that cannot reach it.
+ * out; under them, any output that cannot reach it. Its code is a handle (lineup-drag.ts), dragged or pressed onto a
+ * slot, or onto another row, to swap them; and the row is a target, as a slot is on screen and as a source off it.
  */
-const LineupRow: FC<LineupRowProps> = ({ showId, stream, positioned, onChoose, onRemove }) => {
+const LineupRow: FC<LineupRowProps> = ({ showId, lineupDrag, stream, onScreen, positioned, onChoose, onRemove }) => {
   const position = stream.position ?? 0;
+  const target = useLineupTarget(lineupDrag, stream, onScreen ? 'slot' : 'source', 'row');
+  const handle = useLineupHandle(lineupDrag, stream, !onScreen);
   return (
-    <div className="flex flex-col gap-1">
+    <div {...target} className="flex flex-col gap-1 rounded-md">
       <div className="flex items-center gap-1.5">
-        <StreamCode aria-hidden className="h-7">
+        <StreamCode
+          {...handle}
+          role="button"
+          tabIndex={0}
+          aria-label={`${stream.name}: drag onto ${onScreen ? 'another' : 'a slot'} to swap them, or press it and then another`}
+          className={cn(
+            'lineup-handle h-7 cursor-grab outline-none select-none focus-visible:ring-2 focus-visible:ring-ring',
+            'data-picked:ring-2 data-picked:ring-primary data-dragging:cursor-grabbing'
+          )}
+        >
           {stream.code ?? String(position)}
         </StreamCode>
         <NativeSelect
@@ -127,14 +156,17 @@ const LineupRow: FC<LineupRowProps> = ({ showId, stream, positioned, onChoose, o
 };
 
 interface SkippedRowProps {
+  lineupDrag: LineupDrag;
   stream: LineupStream;
   onRemove: () => void;
 }
 
 /** A camera that is locked: greyed where it stands in the lineup, skipped until it is unlocked. */
-const SkippedRow: FC<SkippedRowProps> = ({ stream, onRemove }) => {
+const SkippedRow: FC<SkippedRowProps> = ({ lineupDrag, stream, onRemove }) => {
+  // Never swapped with, so it fades while anything is held.
+  const target = useLineupDrop(lineupDrag, undefined, 'source', 'row');
   return (
-    <div className="flex items-center gap-1.5">
+    <div {...target} className="flex items-center gap-1.5">
       <StreamCode aria-hidden className="h-7 opacity-60">
         {stream.code ?? '–'}
       </StreamCode>

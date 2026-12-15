@@ -22,6 +22,8 @@ You describe access next to each Drizzle table. Your application stores who has 
 
 **Action.** A named permission on one table, mapped to the SQL operations it allows, such as `read: ['select']` or `write: ['insert', 'update']`. An operation with no action can never be performed through a request session.
 
+An action may map to no operations at all, such as `operate: []`, for something the application checks itself (controlling a device, approving an integration) rather than a change to the table's rows. Roles grant it like any other action, and `inspect()` and `permissionsAt()` report it, but no policy mentions it, so adding one changes nothing in the database: the application decides from those reports.
+
 **Scope.** A place where a role can be granted. Every application has the global root scope. Tables can define more, such as an `organisation` scope keyed by `organisations.id` or a `project` scope keyed by `projects.id`, and a scope can have a parent. Rows _bind_ to a scope through a foreign key, so a project row belongs to its organisation and a metric row belongs to its device. A grant at a scope covers every row in that scope and every descendant scope, including rows created later.
 
 ```text
@@ -1830,6 +1832,17 @@ danaAtApollo.permissions.write;
 ```
 
 Every action has a decision. Pending and expired grants appear in `roles` but never in `grantedBy`. A principal without relevant grants, or a scope row that does not exist, gets denials for every action.
+
+### Everything one principal may do at a scope
+
+`permissionsAt()` answers `inspect()` for every resource bound to a scope at once, in one query: for a client that asks once what it may do, then checks each permission without another round trip.
+
+```ts
+const danaAtApollo = await secured.access.permissionsAt({ principal: user('dana'), scope: apollo });
+// { permissions: { projects: ['read', 'remove', 'write'], tasks: […] }, changesAt: null, … }
+```
+
+`permissions` lists the actions allowed on each resource, by resource name; a resource the principal may do nothing with is absent. `changesAt` is when the answer next changes by time alone, the soonest an active grant behind it expires or a pending one starts, so a client can cache it until then. Storing or revoking a grant changes it at any time.
 
 ### List grants at a scope
 

@@ -6,7 +6,7 @@ import { BytesSchema, encrypted } from '../encrypted.ts';
 import { organisationDevice } from '../roles.ts';
 import { networks } from './networks.ts';
 import { organisations } from './organisations.ts';
-import { topologyActions, topologyRoles } from './topology-access.ts';
+import { topologyActions, topologyRolesWith } from './topology-access.ts';
 
 /**
  * What every device has, on a managed network or (`network_id` null) the internet: its name, and an Ed25519 identity
@@ -55,9 +55,11 @@ export const devices = withAccess(
     immutable: [t.kind, t.publicKey, t.publicId, t.privateKey, t.createdAt],
     // Written once, at creation; only trusted code reads it back.
     hidden: [t.privateKey],
-    actions: topologyActions,
+    // `provision`: read a device's key pair (`organisations.devices.getKeyPair`), to set up what runs as it; trusted
+    // code reads the private key, which no request session can.
+    actions: { ...topologyActions, provision: [] },
     roles: {
-      ...topologyRoles,
+      ...topologyRolesWith({ member: [], admin: ['provision'] }),
       // Every device of the organisation, for iroh allowlists: members read devices too, as `member`.
       peer: {
         label: 'Peer',

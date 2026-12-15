@@ -16,6 +16,8 @@ export type Usage = {
         organisation: string;
         bytes_sent: number;
         bytes_received: number;
+        metered_bytes_sent: number;
+        metered_bytes_received: number;
         minutes: number;
         sessions: number;
     }>;

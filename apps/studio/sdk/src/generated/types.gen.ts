@@ -241,7 +241,7 @@ export type Gateway = {
             attemptedAt: string | null;
             error: string | null;
         } | null;
-        origin: 'manual' | 'connected';
+        origin: 'connected' | 'manual';
     } | {
         id: 'conservationtv';
         builtin: true;
@@ -252,7 +252,7 @@ export type Gateway = {
             [key: string]: unknown;
         };
         createdAt: null;
-        origin: 'manual' | 'connected';
+        origin: 'connected' | 'manual';
     }>;
 };
 
@@ -274,6 +274,7 @@ export type Stream = {
         params: {
             [key: string]: unknown;
         };
+        sizes: Array<360 | 1080 | 720 | 540>;
         createdAt: string;
     }>;
     recorders: Array<{
@@ -342,6 +343,7 @@ export type Exposure = {
     params: {
         [key: string]: unknown;
     };
+    sizes: Array<360 | 1080 | 720 | 540>;
     createdAt: string;
 };
 
@@ -876,6 +878,11 @@ export type Status = {
     }>;
 };
 
+export type Access = {
+    permissions: Array<'users.read' | 'users.edit' | 'organisations.read' | 'organisations.edit' | 'organisations.remove' | 'organisationMemberships.read' | 'organisationMemberships.remove' | 'organisationMemberships.grant' | 'organisationProfiles.read' | 'organisationProfiles.edit' | 'organisationInvitations.read' | 'organisationInvitations.create' | 'organisationInvitations.cancel' | 'networks.read' | 'networks.edit' | 'networks.remove' | 'networks.create' | 'devices.read' | 'devices.edit' | 'devices.remove' | 'devices.create' | 'devices.provision' | 'gatewayCertificates.read' | 'deviceAddresses.read' | 'cameras.read' | 'cameras.edit' | 'cameras.remove' | 'cameras.create' | 'cameras.operate' | 'cameraPresets.read' | 'cameraPresets.edit' | 'cameraPresets.remove' | 'cameraPresets.create' | 'browsers.read' | 'agents.read' | 'agents.edit' | 'agents.remove' | 'agents.create' | 'gateways.read' | 'gateways.edit' | 'gateways.remove' | 'gateways.create' | 'gatewayEndpoints.read' | 'streams.read' | 'streams.edit' | 'streams.remove' | 'streams.create' | 'streams.watch' | 'exposures.read' | 'exposures.edit' | 'exposures.remove' | 'exposures.create' | 'recorders.read' | 'recorders.edit' | 'recorders.remove' | 'recorders.create' | 'streamKeys.read' | 'streamKeys.edit' | 'streamKeys.remove' | 'streamKeys.create' | 'personalStreams.read' | 'shows.read' | 'shows.remove' | 'shows.create' | 'shows.operate' | 'showStreams.read' | 'showStreams.edit' | 'showStreams.remove' | 'showStreams.create' | 'showFrames.read' | 'showFrames.edit' | 'showFrames.remove' | 'showFrames.create' | 'showLayers.read' | 'showLayers.remove' | 'showLayers.create' | 'showLayers.operate' | 'outputs.read' | 'outputs.edit' | 'outputs.remove' | 'outputs.create' | 'outputs.preview' | 'outputDevices.read' | 'outputDevices.edit' | 'outputDevices.remove' | 'outputDevices.create' | 'outputControlChannels.read' | 'outputControlChannels.edit' | 'outputControlChannels.remove' | 'outputControlChannels.create' | 'channels.read' | 'channels.edit' | 'channels.remove' | 'channels.create' | 'channels.connect' | 'outputForwards.read' | 'outputForwards.edit' | 'outputForwards.remove' | 'outputForwards.create' | 'outputPreviews.read' | 'outputPreviews.edit' | 'outputPreviews.remove' | 'outputPreviews.create' | 'outputRecorders.read' | 'outputRecorders.edit' | 'outputRecorders.remove' | 'outputRecorders.create' | 'outputControls.read' | 'channelCredentials.read' | 'channelCredentials.edit' | 'channelCredentials.remove' | 'channelCredentials.create' | 'chatCommands.read' | 'chatCommands.edit' | 'chatCommands.remove' | 'chatCommands.create' | 'chatCommandSettings.read' | 'chatCommandSettings.edit' | 'chatCommandSettings.remove' | 'chatCommandSettings.create' | 'chatCommandTurns.read' | 'observations.read' | 'reporterOpinions.read' | 'subjectStates.read' | 'subjectTransitions.read' | 'metricSeries.read' | 'metricPoints.read' | 'logRecords.read' | 'auditEntries.read'>;
+    changesAt: string | null;
+};
+
 export type Show = {
     lineup: Array<{
         streamId: string;
@@ -921,6 +928,17 @@ export type Show = {
         name: string;
         id: string;
     }>;
+    layers: Array<{
+        name: string;
+        params: {
+            [key: string]: unknown;
+        } | null;
+        id: string;
+        url: string | null;
+        enabled: boolean;
+        position: number;
+        composition: string | null;
+    }>;
 };
 
 export type Lineup = {
@@ -937,12 +955,35 @@ export type Lineup = {
     }>;
 };
 
+export type Layer = {
+    layers: Array<{
+        name: string;
+        params: {
+            [key: string]: unknown;
+        } | null;
+        id: string;
+        url: string | null;
+        enabled: boolean;
+        position: number;
+        composition: string | null;
+    }>;
+};
+
+export type Frame = {
+    frames: Array<{
+        slots: 2 | 4 | 6 | 3 | 5;
+        frame: 'default' | 'custom' | 'none';
+        url: string | null;
+    }>;
+};
+
 export type Output = {
     name: string;
     id: string;
     createdAt: string;
     showId: string | null;
     control: 'external' | 'show';
+    renderer: 'obs' | 'native';
     inputGatewayId: string | null;
     width: number;
     height: number;
@@ -1067,6 +1108,7 @@ export type DeviceConfiguration = {
                 revision: string;
                 keySha256: string | null;
             };
+            sizes: Array<360 | 1080 | 720 | 540>;
             deliveryId: string;
             streamId: string;
             does: 'send' | 'hold';
@@ -1080,6 +1122,7 @@ export type DeviceConfiguration = {
         previewIds: Array<string>;
     };
     output?: {
+        renderer: 'obs' | 'native';
         previews: Array<{
             connect: PreviewPublishConnect;
             gatewayId: string;
@@ -1115,6 +1158,15 @@ export type DeviceConfiguration = {
             };
         };
     };
+    show?: {
+        layers: Array<{
+            id: string;
+            url: string;
+            external: boolean;
+        }>;
+        id: string;
+        url: string;
+    };
     relays?: {
         stats: Array<StatsConnect>;
         watched: Array<WatchedExposure>;
@@ -1141,10 +1193,6 @@ export type DeviceConfiguration = {
         grants: {
             issuer: string;
         };
-    };
-    show?: {
-        id: string;
-        url: string;
     };
     chat?: {
         standard: Array<{
@@ -4047,7 +4095,7 @@ export type PostOrganisationsByIdGatewaysResponses = {
             [key: string]: unknown;
         };
         createdAt: string;
-        origin: 'manual' | 'connected';
+        origin: 'connected' | 'manual';
     };
 };
 
@@ -4166,7 +4214,7 @@ export type GetOrganisationsByIdGatewaysByGatewayIdResponses = {
             [key: string]: unknown;
         };
         createdAt: null;
-        origin: 'manual' | 'connected';
+        origin: 'connected' | 'manual';
     } | {
         id: string;
         builtin: boolean;
@@ -4185,7 +4233,7 @@ export type GetOrganisationsByIdGatewaysByGatewayIdResponses = {
             attemptedAt: string | null;
             error: string | null;
         } | null;
-        origin: 'manual' | 'connected';
+        origin: 'connected' | 'manual';
     };
 };
 
@@ -4279,7 +4327,7 @@ export type PatchOrganisationsByIdGatewaysByGatewayIdResponses = {
             [key: string]: unknown;
         };
         createdAt: string;
-        origin: 'manual' | 'connected';
+        origin: 'connected' | 'manual';
     };
 };
 
@@ -4450,6 +4498,7 @@ export type GetOrganisationsByIdStreamsResponses = {
                 gatewayId: string;
                 publisherDeviceId: string | null;
                 upstreamExposureId: string | null;
+                sizes: Array<360 | 1080 | 720 | 540>;
             }>;
             recorders: Array<{
                 params: {
@@ -4545,6 +4594,7 @@ export type PostOrganisationsByIdStreamsResponses = {
             params: {
                 [key: string]: unknown;
             };
+            sizes: Array<360 | 1080 | 720 | 540>;
             createdAt: string;
         }>;
         id: string;
@@ -5118,6 +5168,10 @@ export type PostOrganisationsByIdStreamsByStreamIdExposuresData = {
         params?: {
             [key: string]: Schema0;
         };
+        /**
+         * The smaller pictures it carries beside its source's own, each by its shorter side: made by the camera where it can, otherwise by the agent sending it. Only an exposure at a gateway published to by MoQ carries them (`sizes_not_carried`). One its source is no larger than is left out. Empty, the default, for the source's picture alone.
+         */
+        sizes?: Array<1080 | 720 | 540 | 360>;
     };
     path: {
         /**
@@ -5254,6 +5308,10 @@ export type PatchOrganisationsByIdStreamsByStreamIdExposuresByExposureIdData = {
         params?: {
             [key: string]: Schema0;
         };
+        /**
+         * The smaller pictures it carries beside its source's own, each by its shorter side: made by the camera where it can, otherwise by the agent sending it. Only an exposure at a gateway published to by MoQ carries them (`sizes_not_carried`). One its source is no larger than is left out. Empty, the default, for the source's picture alone.
+         */
+        sizes?: Array<1080 | 720 | 540 | 360>;
     };
     path: {
         /**
@@ -6418,6 +6476,52 @@ export type GetOrganisationsByIdStatusResponses = {
 
 export type GetOrganisationsByIdStatusResponse = GetOrganisationsByIdStatusResponses[keyof GetOrganisationsByIdStatusResponses];
 
+export type GetOrganisationsByIdAccessData = {
+    body?: never;
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/access';
+};
+
+export type GetOrganisationsByIdAccessErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type GetOrganisationsByIdAccessError = GetOrganisationsByIdAccessErrors[keyof GetOrganisationsByIdAccessErrors];
+
+export type GetOrganisationsByIdAccessResponses = {
+    /**
+     * What the caller may do
+     */
+    200: Access;
+};
+
+export type GetOrganisationsByIdAccessResponse = GetOrganisationsByIdAccessResponses[keyof GetOrganisationsByIdAccessResponses];
+
 export type GetOrganisationsByIdShowsData = {
     body?: never;
     path: {
@@ -6468,6 +6572,17 @@ export type GetOrganisationsByIdShowsResponses = {
             outputs: Array<{
                 name: string;
                 id: string;
+            }>;
+            layers: Array<{
+                name: string;
+                params: {
+                    [key: string]: unknown;
+                } | null;
+                id: string;
+                url: string | null;
+                enabled: boolean;
+                position: number;
+                composition: string | null;
             }>;
         }>;
     };
@@ -7131,6 +7246,442 @@ export type PatchOrganisationsByIdShowsByShowIdStreamsByStreamIdResponses = {
 
 export type PatchOrganisationsByIdShowsByShowIdStreamsByStreamIdResponse = PatchOrganisationsByIdShowsByShowIdStreamsByStreamIdResponses[keyof PatchOrganisationsByIdShowsByShowIdStreamsByStreamIdResponses];
 
+export type PostOrganisationsByIdShowsByShowIdLayersData = {
+    body: {
+        /**
+         * What the layer is called in the studio: its composition's name, or `Vignette stream`, unless given.
+         */
+        name?: string;
+        /**
+         * The composition it draws, from packages/shows' registry: `clock`, the time in a zone (`timeZone`), in the top right corner; `web`, a page (`url`) over the whole canvas, such as an overlay from Pogly or StreamElements.
+         */
+        composition?: 'clock' | 'web';
+        /**
+         * Its composition's params, as that composition's schema in packages/shows takes them.
+         */
+        params?: {
+            [key: string]: Schema0;
+        };
+        /**
+         * A vignette stream composed elsewhere, by `wss:` (or `ws:`). Followed by every member watching the show and every output sending it out, so it is no secret.
+         */
+        url?: string;
+    };
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+        /**
+         * The show.
+         */
+        showId: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/shows/{showId}/layers';
+};
+
+export type PostOrganisationsByIdShowsByShowIdLayersErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource is visible, but this account may not do this to it
+     */
+    403: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The change conflicts with the current state of the resource
+     */
+    409: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type PostOrganisationsByIdShowsByShowIdLayersError = PostOrganisationsByIdShowsByShowIdLayersErrors[keyof PostOrganisationsByIdShowsByShowIdLayersErrors];
+
+export type PostOrganisationsByIdShowsByShowIdLayersResponses = {
+    /**
+     * The show's layers after
+     */
+    200: Layer;
+};
+
+export type PostOrganisationsByIdShowsByShowIdLayersResponse = PostOrganisationsByIdShowsByShowIdLayersResponses[keyof PostOrganisationsByIdShowsByShowIdLayersResponses];
+
+export type PutOrganisationsByIdShowsByShowIdLayersOrderData = {
+    body: {
+        /**
+         * Every one of the show's layers, bottom first.
+         */
+        layerIds: Array<string>;
+    };
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+        /**
+         * The show.
+         */
+        showId: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/shows/{showId}/layers/order';
+};
+
+export type PutOrganisationsByIdShowsByShowIdLayersOrderErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource is visible, but this account may not do this to it
+     */
+    403: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * A referenced resource does not exist, is not visible to this account, or belongs to another organisation
+     */
+    422: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type PutOrganisationsByIdShowsByShowIdLayersOrderError = PutOrganisationsByIdShowsByShowIdLayersOrderErrors[keyof PutOrganisationsByIdShowsByShowIdLayersOrderErrors];
+
+export type PutOrganisationsByIdShowsByShowIdLayersOrderResponses = {
+    /**
+     * The show's layers after
+     */
+    200: Layer;
+};
+
+export type PutOrganisationsByIdShowsByShowIdLayersOrderResponse = PutOrganisationsByIdShowsByShowIdLayersOrderResponses[keyof PutOrganisationsByIdShowsByShowIdLayersOrderResponses];
+
+export type DeleteOrganisationsByIdShowsByShowIdLayersByLayerIdData = {
+    body?: never;
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+        /**
+         * The show.
+         */
+        showId: string;
+        /**
+         * The layer.
+         */
+        layerId: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/shows/{showId}/layers/{layerId}';
+};
+
+export type DeleteOrganisationsByIdShowsByShowIdLayersByLayerIdErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource is visible, but this account may not do this to it
+     */
+    403: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type DeleteOrganisationsByIdShowsByShowIdLayersByLayerIdError = DeleteOrganisationsByIdShowsByShowIdLayersByLayerIdErrors[keyof DeleteOrganisationsByIdShowsByShowIdLayersByLayerIdErrors];
+
+export type DeleteOrganisationsByIdShowsByShowIdLayersByLayerIdResponses = {
+    /**
+     * The show's layers after
+     */
+    200: Layer;
+};
+
+export type DeleteOrganisationsByIdShowsByShowIdLayersByLayerIdResponse = DeleteOrganisationsByIdShowsByShowIdLayersByLayerIdResponses[keyof DeleteOrganisationsByIdShowsByShowIdLayersByLayerIdResponses];
+
+export type PatchOrganisationsByIdShowsByShowIdLayersByLayerIdData = {
+    body: {
+        /**
+         * Whether the layer is shown.
+         */
+        enabled: boolean;
+    };
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+        /**
+         * The show.
+         */
+        showId: string;
+        /**
+         * The layer.
+         */
+        layerId: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/shows/{showId}/layers/{layerId}';
+};
+
+export type PatchOrganisationsByIdShowsByShowIdLayersByLayerIdErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource is visible, but this account may not do this to it
+     */
+    403: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type PatchOrganisationsByIdShowsByShowIdLayersByLayerIdError = PatchOrganisationsByIdShowsByShowIdLayersByLayerIdErrors[keyof PatchOrganisationsByIdShowsByShowIdLayersByLayerIdErrors];
+
+export type PatchOrganisationsByIdShowsByShowIdLayersByLayerIdResponses = {
+    /**
+     * The show's layers after
+     */
+    200: Layer;
+};
+
+export type PatchOrganisationsByIdShowsByShowIdLayersByLayerIdResponse = PatchOrganisationsByIdShowsByShowIdLayersByLayerIdResponses[keyof PatchOrganisationsByIdShowsByShowIdLayersByLayerIdResponses];
+
+export type GetOrganisationsByIdShowsByShowIdFramesData = {
+    body?: never;
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+        /**
+         * The show.
+         */
+        showId: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/shows/{showId}/frames';
+};
+
+export type GetOrganisationsByIdShowsByShowIdFramesErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type GetOrganisationsByIdShowsByShowIdFramesError = GetOrganisationsByIdShowsByShowIdFramesErrors[keyof GetOrganisationsByIdShowsByShowIdFramesErrors];
+
+export type GetOrganisationsByIdShowsByShowIdFramesResponses = {
+    /**
+     * The show's frames, by layout
+     */
+    200: Frame;
+};
+
+export type GetOrganisationsByIdShowsByShowIdFramesResponse = GetOrganisationsByIdShowsByShowIdFramesResponses[keyof GetOrganisationsByIdShowsByShowIdFramesResponses];
+
+export type PutOrganisationsByIdShowsByShowIdFramesBySlotsData = {
+    /**
+     * What a layout of the show is drawn with: its default frame, none, or a picture of the show's own.
+     */
+    body: {
+        /**
+         * The layout's default frame.
+         */
+        frame: 'default';
+    } | {
+        /**
+         * No frame: the cameras alone.
+         */
+        frame: 'none';
+    } | {
+        /**
+         * A picture of the show's own.
+         */
+        frame: 'custom';
+        /**
+         * The picture, as base64: a PNG of the canvas's shape, from 1280×720 to 3840×2160, at most 4 MiB.
+         */
+        data: string;
+    };
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+        /**
+         * The show.
+         */
+        showId: string;
+        /**
+         * The layout, by how many slots it has: 2 to 6.
+         */
+        slots: number;
+    };
+    query?: never;
+    url: '/organisations/{id}/shows/{showId}/frames/{slots}';
+};
+
+export type PutOrganisationsByIdShowsByShowIdFramesBySlotsErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource is visible, but this account may not do this to it
+     */
+    403: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type PutOrganisationsByIdShowsByShowIdFramesBySlotsError = PutOrganisationsByIdShowsByShowIdFramesBySlotsErrors[keyof PutOrganisationsByIdShowsByShowIdFramesBySlotsErrors];
+
+export type PutOrganisationsByIdShowsByShowIdFramesBySlotsResponses = {
+    /**
+     * The show's frames after, by layout
+     */
+    200: Frame;
+};
+
+export type PutOrganisationsByIdShowsByShowIdFramesBySlotsResponse = PutOrganisationsByIdShowsByShowIdFramesBySlotsResponses[keyof PutOrganisationsByIdShowsByShowIdFramesBySlotsResponses];
+
+export type GetOrganisationsByIdShowsByShowIdLayersByLayerIdFollowData = {
+    body?: never;
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+        /**
+         * The show.
+         */
+        showId: string;
+        /**
+         * The layer.
+         */
+        layerId: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/shows/{showId}/layers/{layerId}/follow';
+};
+
+export type GetOrganisationsByIdShowsByShowIdLayersByLayerIdFollowErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The request is not a WebSocket handshake
+     */
+    426: unknown;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type GetOrganisationsByIdShowsByShowIdLayersByLayerIdFollowError = GetOrganisationsByIdShowsByShowIdLayersByLayerIdFollowErrors[keyof GetOrganisationsByIdShowsByShowIdLayersByLayerIdFollowErrors];
+
 export type GetOrganisationsByIdShowsByShowIdFollowData = {
     body?: never;
     path: {
@@ -7262,6 +7813,7 @@ export type GetOrganisationsByIdOutputsResponses = {
             createdAt: string;
             showId: string | null;
             control: 'external' | 'show';
+            renderer: 'obs' | 'native';
             inputGatewayId: string | null;
             width: number;
             height: number;
@@ -7315,6 +7867,10 @@ export type PostOrganisationsByIdOutputsData = {
          * The show the output follows: one of the organisation's, or null for none. Only under `show` control.
          */
         showId?: string | null;
+        /**
+         * What draws the programme: `obs`, OBS driven by its scenes, or `native`, vignette's experimental native runtime, which draws the show without OBS. Only under `show` control: an externally controlled output is always `obs`.
+         */
+        renderer?: 'obs' | 'native';
         /**
          * The one gateway the output reads every stream from, built in or the organisation's own, whatever else delivers them; null lets each stream's read choose (`organisations.streams.connect`).
          */
@@ -7388,6 +7944,7 @@ export type PostOrganisationsByIdOutputsResponses = {
         name: string;
         control: 'external' | 'show';
         showId: string | null;
+        renderer: 'obs' | 'native';
         inputGatewayId: string | null;
         width: number;
         height: number;
@@ -7519,6 +8076,10 @@ export type PatchOrganisationsByIdOutputsByOutputIdData = {
          */
         showId?: string | null;
         /**
+         * What draws the programme: `obs`, OBS driven by its scenes, or `native`, vignette's experimental native runtime, which draws the show without OBS. Only under `show` control: an externally controlled output is always `obs`.
+         */
+        renderer?: 'obs' | 'native';
+        /**
          * The one gateway the output reads every stream from, built in or the organisation's own, whatever else delivers them; null lets each stream's read choose (`organisations.streams.connect`).
          */
         inputGatewayId?: 'conservationtv' | string | null;
@@ -7603,6 +8164,7 @@ export type PatchOrganisationsByIdOutputsByOutputIdResponses = {
         name: string;
         control: 'external' | 'show';
         showId: string | null;
+        renderer: 'obs' | 'native';
         inputGatewayId: string | null;
         width: number;
         height: number;

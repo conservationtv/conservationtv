@@ -23,6 +23,17 @@ export type Show = {
             name: string;
             id: string;
         }>;
+        layers: Array<{
+            name: string;
+            params: {
+                [key: string]: unknown;
+            } | null;
+            id: string;
+            url: string | null;
+            enabled: boolean;
+            position: number;
+            composition: string | null;
+        }>;
     }>;
 };
 

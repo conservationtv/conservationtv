@@ -1,4 +1,4 @@
-import type { FC } from 'react';
+import { useState, type FC } from 'react';
 import { useForm } from '@tanstack/react-form';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import type { Camera } from '@conservationtv/studio-sdk';
@@ -22,6 +22,7 @@ import {
   CameraStateField,
   RtspUrlField
 } from '@/components/cameras/camera-fields';
+import { FoundCameras } from '@/components/cameras/found-cameras';
 import { FormError } from '@/components/common/form-error';
 import { NetworkOptions } from '@/components/devices/network-options';
 import { NewCameraSchema, type NewCameraInput } from '@/forms/schemas';
@@ -30,7 +31,25 @@ import { TextField } from '@/forms/text-field';
 import { useDialog } from '@/hooks/use-dialog';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { useCreateCamera } from '@/queries/cameras';
+import { foundCameraKey, type FoundCamera } from '@/queries/neighbours';
 import { networkListQueryOptions } from '@/queries/networks';
+
+/**
+ * What a found camera is called here: the name it gives itself, unless that is still the one it came with (its model,
+ * then its serial number), when its model is plainer.
+ */
+function nameOf({ device }: FoundCamera): string {
+  const { name, model, serialNumber, address } = device;
+  const factoryName = name !== undefined && serialNumber !== undefined && name.endsWith(` - ${serialNumber}`);
+  if (factoryName) return model ?? name.slice(0, -` - ${serialNumber}`.length);
+  return name ?? model ?? `Camera at ${address}`;
+}
+
+/** The found camera last picked: its `foundCameraKey`, and the name it filled in. */
+interface PickedCamera {
+  key: string;
+  name: string;
+}
 
 export interface AddCameraDialogProps {
   /** Called with the camera once it is made, before the dialog closes back to the page beneath it. */
@@ -39,7 +58,8 @@ export interface AddCameraDialogProps {
 
 /**
  * Adds a camera: its name and network, how it is reached by its driver, the credentials it takes, and whether it feeds
- * its streams straight away. It is a route's dialog: open from the start, and closing back to the page beneath it, once
+ * its streams straight away. A camera the organisation's agents find on their networks can be picked to fill in its
+ * name, network, address and RTSP port. It is a route's dialog: open from the start, and closing back to the page beneath it, once
  * the camera is made or the dialog is dismissed.
  */
 export const AddCameraDialog: FC<AddCameraDialogProps> = ({ onAdded }) => {
@@ -64,6 +84,21 @@ export const AddCameraDialog: FC<AddCameraDialogProps> = ({ onAdded }) => {
     onSubmit: ({ value }) => dialog.mutate(NewCameraSchema.parse(value), { onSuccess: camera => onAdded?.(camera) })
   });
   const dialog = useDialog(create, { closeTo: '..' });
+  const [picked, setPicked] = useState<PickedCamera>();
+  const pick = (camera: FoundCamera) => {
+    const name = nameOf(camera);
+    const host = new URL(camera.device.webUrl).origin;
+    // A name typed in is kept; one filled in by an earlier pick isn't.
+    const typedName = form.getFieldValue('name');
+    if (typedName.trim() === '' || typedName === picked?.name) form.setFieldValue('name', name);
+    form.setFieldValue('networkId', camera.networkId);
+    form.setFieldValue('driver', 'axis');
+    form.setFieldValue('host', host);
+    // Its RTSP port as it said it, left empty for the default, 554, or when it didn't say.
+    const { rtspPort } = camera.device;
+    form.setFieldValue('rtspPort', rtspPort === undefined || rtspPort === 554 ? '' : String(rtspPort));
+    setPicked({ key: foundCameraKey(camera), name });
+  };
   return (
     <Dialog {...dialog.props}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
@@ -81,6 +116,7 @@ export const AddCameraDialog: FC<AddCameraDialogProps> = ({ onAdded }) => {
             </DialogDescription>
           </DialogHeader>
           <FieldGroup className="py-4">
+            <FoundCameras onPick={pick} picked={picked?.key} />
             <form.Field name="name">
               {field => <TextField field={field} label="Name" placeholder="Hide camera" autoComplete="off" />}
             </form.Field>

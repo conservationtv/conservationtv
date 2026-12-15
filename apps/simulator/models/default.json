@@ -1,0 +1,25 @@
+{
+  "name": "Default PTZ",
+  "description": "The simulator's standard camera: the scene's own lens, continuous pan, 90°/s pan and 60°/s tilt at full speed.",
+  "product": "SIM-PTZ",
+  "ptz": true,
+  "lens": null,
+  "pan": {
+    "continuous": true,
+    "min_degrees": -180,
+    "max_degrees": 180,
+    "max_speed_dps": 90
+  },
+  "tilt": {
+    "min_degrees": -89,
+    "max_degrees": 89,
+    "max_speed_dps": 60
+  },
+  "zoom_seconds": 3.33,
+  "focus_seconds": 2.5,
+  "home": {
+    "pan": 0,
+    "tilt": 0,
+    "zoom": 1
+  }
+}

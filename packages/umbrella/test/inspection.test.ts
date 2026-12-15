@@ -79,8 +79,34 @@ describe('inspection', () => {
     await h.secured.access.at(project('zeus')).grant({ principal: carol, role: tasks.$access.roles.owner });
     const rows = await h.secured.access.inspectQuery({ resource: tasks, scope: project('apollo') });
     expect(rows.map(row => [row.principalId, row.permissions]).sort()).toEqual([
-      ['alice', ['read', 'remove', 'write']],
+      ['alice', ['assign', 'read', 'remove', 'write']],
       ['bob', ['read']]
     ]);
+  });
+
+  it('lists everything one principal may do at a scope, application-checked actions included', async () => {
+    const h = harness();
+    await h.secured.access.at(organisation('acme')).grant({ principal: alice, role: orgAdmin });
+    await h.secured.access.at(project('apollo')).grant({ principal: bob, role: tasks.$access.roles.viewer });
+    const expiresAt = new Date(Date.now() + hour);
+    await h.secured.access.at(project('apollo')).grant({ principal: bob, role: tasks.$access.roles.editor, expiresAt });
+
+    const admin = await h.secured.access.permissionsAt({ principal: alice, scope: project('apollo') });
+    expect(admin.permissions).toEqual({
+      projects: ['create', 'read', 'remove', 'write'],
+      tasks: ['assign', 'read', 'remove', 'write']
+    });
+    expect(admin.changesAt).toBeNull();
+
+    const editor = await h.secured.access.permissionsAt({ principal: bob, scope: project('apollo') });
+    expect(editor.permissions).toEqual({ tasks: ['read', 'write'] });
+    expect(editor.changesAt?.getTime()).toBe(expiresAt.getTime());
+    // Each permission agrees with what inspect decides for the same resource.
+    const report = await h.secured.access.inspect({ principal: bob, resource: tasks, scope: project('apollo') });
+    const allowed = Object.keys(report.permissions).filter(action => report.permissions[action]?.allowed);
+    expect(allowed.sort()).toEqual(editor.permissions['tasks']);
+
+    const elsewhere = await h.secured.access.permissionsAt({ principal: bob, scope: project('zeus') });
+    expect(elsewhere.permissions).toEqual({});
   });
 });

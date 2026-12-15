@@ -11,6 +11,11 @@ export type Error = {
 
 export type Status = {
     status: 'ok';
+    warnings: Array<{
+        code: 'software_encoding';
+        message: string;
+        exposureIds: Array<string>;
+    }>;
 };
 
 export type System = {
@@ -368,6 +373,48 @@ export type Log = {
     }>;
 };
 
+export type Neighbour = {
+    neighbours: Array<{
+        /**
+         * What it is: `axis`, an Axis camera.
+         */
+        kind: 'axis';
+        /**
+         * The IPv4 address it answered from.
+         */
+        address: string;
+        /**
+         * Its web server, as it advertised it, such as `http://192.168.1.10/`.
+         */
+        webUrl: string;
+        /**
+         * Its own host name on the link, such as `axis-accc8e123456.local`.
+         */
+        hostname?: string;
+        /**
+         * What it calls itself.
+         */
+        name?: string;
+        model?: string;
+        /**
+         * An Axis camera's serial number, which is its MAC address: `ACCC8E123456`.
+         */
+        serialNumber?: string;
+        /**
+         * Its RTSP server's port, as ONVIF's `GetNetworkProtocols` says it, asked without credentials: absent when it didn't say.
+         */
+        rtspPort?: number;
+        /**
+         * How it was found.
+         */
+        via: Array<'mdns' | 'ssdp' | 'wsDiscovery'>;
+        /**
+         * When it was last heard from.
+         */
+        seenAt: string;
+    }>;
+};
+
 export type GetStatusData = {
     body?: never;
     path?: never;
@@ -439,6 +486,63 @@ export type GetSystemSpecResponses = {
      * The current system specification
      */
     200: {
+        obs?: {
+            previews: Array<{
+                previewId: string;
+                publish: {
+                    protocol: 'moq';
+                    connect: string;
+                    broadcast: string;
+                } | {
+                    url: string;
+                    protocol: 'rtmp' | 'rtmps' | 'srt';
+                    whipBearerToken?: string;
+                };
+            }>;
+            output: {
+                id: string;
+                organisationId: string;
+                control: 'external' | 'show';
+                renderer: 'obs' | 'native';
+            };
+            encoding: {
+                width: number;
+                height: number;
+                fps: number;
+                bitrateKbps: number;
+                keyframeSeconds: number;
+            };
+            forwards: Array<{
+                organisationId: string;
+                channelId: string;
+                forwardId: string;
+            }>;
+            program: {
+                subjectId: string;
+            };
+            recording?: {
+                recorderId: string;
+                kind: string;
+            };
+        };
+        relayTraffic?: {
+            sources: Array<{
+                connect: string;
+            }>;
+            watched: Array<{
+                exposureId: string;
+                connect: string;
+                broadcast: string;
+            }>;
+            exposures: Array<{
+                exposureId: string;
+                prefix: string;
+            }>;
+            pages: Array<{
+                exposureId: string;
+                url: string;
+            }>;
+        };
         streams?: {
             paths: Array<{
                 exposureId: string;
@@ -449,15 +553,28 @@ export type GetSystemSpecResponses = {
                     path: string;
                 };
             }>;
+            publishers: Array<{
+                path: string;
+                exposureId: string;
+                connect: string;
+                sizes?: {
+                    camera: Array<{
+                        shortSide: number;
+                        width: number;
+                        height: number;
+                        bitrate: number;
+                        url: string;
+                    }>;
+                    transcoded: Array<{
+                        shortSide: number;
+                        bitrate: number;
+                    }>;
+                };
+                broadcast: string;
+            }>;
             previews: Array<{
                 name: string;
                 previewId: string;
-            }>;
-            publishers: Array<{
-                exposureId: string;
-                path: string;
-                connect: string;
-                broadcast: string;
             }>;
             forwards: Array<{
                 exposureId: string;
@@ -487,24 +604,6 @@ export type GetSystemSpecResponses = {
                 name: string;
             }>;
         };
-        relayTraffic?: {
-            sources: Array<{
-                connect: string;
-            }>;
-            exposures: Array<{
-                exposureId: string;
-                prefix: string;
-            }>;
-            watched: Array<{
-                exposureId: string;
-                connect: string;
-                broadcast: string;
-            }>;
-            pages: Array<{
-                exposureId: string;
-                url: string;
-            }>;
-        };
         probes?: {
             intervalMs: number;
             cameras: Array<{
@@ -532,44 +631,6 @@ export type GetSystemSpecResponses = {
                 };
             }>;
         };
-        obs?: {
-            output: {
-                id: string;
-                organisationId: string;
-                control: 'external' | 'show';
-            };
-            encoding: {
-                width: number;
-                height: number;
-                fps: number;
-                bitrateKbps: number;
-                keyframeSeconds: number;
-            };
-            forwards: Array<{
-                organisationId: string;
-                channelId: string;
-                forwardId: string;
-            }>;
-            previews: Array<{
-                previewId: string;
-                publish: {
-                    protocol: 'moq';
-                    connect: string;
-                    broadcast: string;
-                } | {
-                    protocol: 'rtmp' | 'rtmps' | 'srt';
-                    url: string;
-                    whipBearerToken?: string;
-                };
-            }>;
-            program: {
-                subjectId: string;
-            };
-            recording?: {
-                recorderId: string;
-                kind: string;
-            };
-        };
         channels?: {
             channels: Array<{
                 organisationId: string;
@@ -579,6 +640,11 @@ export type GetSystemSpecResponses = {
         show?: {
             id: string;
             url: string;
+            layers?: Array<{
+                id: string;
+                url: string;
+                external: boolean;
+            }>;
         };
         chat?: {
             organisationId: string;
@@ -886,3 +952,28 @@ export type GetLogsEventsResponses = {
      */
     200: unknown;
 };
+
+export type GetNeighboursData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/neighbours';
+};
+
+export type GetNeighboursErrors = {
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+};
+
+export type GetNeighboursError = GetNeighboursErrors[keyof GetNeighboursErrors];
+
+export type GetNeighboursResponses = {
+    /**
+     * The devices
+     */
+    200: Neighbour;
+};
+
+export type GetNeighboursResponse = GetNeighboursResponses[keyof GetNeighboursResponses];

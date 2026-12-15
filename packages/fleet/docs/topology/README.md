@@ -59,7 +59,7 @@ app's files, with their modes and change policies. It then:
 ComposeDeployment <name>
 ├─ MachineIngress  <name>-ingress
 ├─ remote.Command  <name>-files       every file, one script
-├─ remote.Command  <name>-redeploy    daemon-reload, enable, pull, up --force-recreate, health gate
+├─ remote.Command  <name>-redeploy    daemon-reload, enable, pull, up --force-recreate (or hand off), health gate
 ├─ remote.Command  <name>-restart     restart in place, health gate (only with `restart` files)
 ├─ remote.Command  <name>-step-<step> escape hatches, in order
 └─ AddressRecords  <name>-dns         A (and AAAA)
@@ -73,8 +73,9 @@ On the machine:
 /etc/systemd/system/<app>.service   brings the project up on boot
 ```
 
-`redeploy` files trigger the redeploy, `restart` files only the restart, so a certificate renewal restarts the relay
-without pulling or recreating it.
+`redeploy` files trigger the redeploy, `restart` files only the restart, so a certificate renewal restarts the Iroh
+relay without pulling or recreating it. The MoQ relay's certificates are `none` files written by rename: it reloads
+them itself, and its redeploy is a handoff to the next generation (`rollout: 'handoff'`).
 
 ## 3. Workload: one app on many machines
 

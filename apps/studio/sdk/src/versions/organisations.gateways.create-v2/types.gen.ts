@@ -23,7 +23,7 @@ export type Gateway = {
         [key: string]: unknown;
     };
     createdAt: string;
-    origin: 'manual' | 'connected';
+    origin: 'connected' | 'manual';
 };
 
 export type PostOrganisationsByIdGatewaysData = {

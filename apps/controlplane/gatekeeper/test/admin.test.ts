@@ -1,7 +1,9 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { eq } from 'drizzle-orm';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { afterAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { grants } from '../src/db/schema.ts';
 import { connectTestDatabase, CONSUMER_TOKEN, startWorker } from './support/harness.ts';
 import { exchanged, moqGrant, relay, sessionId } from './support/relay.ts';
 
@@ -203,6 +205,39 @@ describe('grants', () => {
     expect((await admin('/grants')).body).toHaveProperty('grants', []);
   });
 
+  it('revokes the whole chain of renewals a grant belongs to', async () => {
+    const first = await liveSession('org-a/camera');
+    const renewal = await liveSession('org-a/camera');
+    const unrelated = await liveSession('org-a/camera');
+    // A renewal continues its first grant's chain.
+    await database.database.update(grants).set({ lineage: first.grantId }).where(eq(grants.id, renewal.grantId));
+    expect(await admin(`/grants/${renewal.grantId}/revoke`, { method: 'POST' })).toEqual({
+      status: 200,
+      body: { revoked: 2 }
+    });
+    expect(await relays.revalidate(first.session)).toBe(403);
+    expect(await relays.revalidate(renewal.session)).toBe(403);
+    expect(await relays.revalidate(unrelated.session)).toBe(200);
+  });
+
+  it.each([
+    ['its first grant', 'first'],
+    ['the renewal attached to it', 'renewal']
+  ] as const)('revokes a renewal attached in band with the session it joined, from %s', async (_name, which) => {
+    const first = await liveSession('org-a/camera');
+    const { body } = await exchanged(
+      await worker.exchange({ ...moqGrant('org-a/camera', { publish: true }), subject: 'app:test' })
+    );
+    const renewal = { grantId: body.grant_id, token: body.credentials!.moq!.token };
+    expect(await relays.attach(first.session, renewal.token, 'a1')).toBe(200);
+    const unrelated = await liveSession('org-a/other');
+    const target = which === 'first' ? first.grantId : renewal.grantId;
+    expect(await admin(`/grants/${target}/revoke`, { method: 'POST' })).toEqual({ status: 200, body: { revoked: 2 } });
+    expect(await relays.revalidate(first.session)).toBe(403);
+    expect(await relays.attach(first.session, renewal.token, 'a1', 'revalidate')).toBe(403);
+    expect(await relays.revalidate(unrelated.session)).toBe(200);
+  });
+
   it('revokes every grant of a subject or an organisation in a namespace', async () => {
     await liveSession('org-a/one', 'app:alice');
     await liveSession('org-a/two', 'app:alice');
@@ -227,7 +262,17 @@ describe('sessions, usage, quotas and relays', () => {
     expect((await admin('/sessions?namespace=other')).body).toHaveProperty('sessions', []);
     await relays.end(session, { sent: 10, received: 20, duration: 120 });
     expect((await admin('/usage')).body).toHaveProperty('organisations', [
-      { namespace: 'test', organisation: 'org-a', bytes_sent: 10, bytes_received: 20, minutes: 2, sessions: 1 }
+      {
+        namespace: 'test',
+        organisation: 'org-a',
+        bytes_sent: 10,
+        bytes_received: 20,
+        // Nothing metered: no relay's stats were read.
+        metered_bytes_sent: 0,
+        metered_bytes_received: 0,
+        minutes: 2,
+        sessions: 1
+      }
     ]);
     const set = await admin('/quotas/other/org-x', json('PUT', { max_sessions: 3, max_monthly_bytes: null }));
     expect(set.body).toMatchObject({
@@ -245,9 +290,13 @@ describe('sessions, usage, quotas and relays', () => {
         capacity_kbps: 100_000,
         soft_budget_kbps: 70_000,
         hard_budget_kbps: 90_000,
-        state: 'ok'
+        state: 'ok',
+        limited_by: null,
+        machine: null
       })
     ]);
+    // Local development has one Iroh relay, named by its URL alone: none to list, and nothing leased.
+    expect((await admin('/iroh')).body).toMatchObject({ url: 'http://localhost:3340/', leases: 0, relays: [] });
   });
 
   it('answers 404 for an unknown admin operation', async () => {

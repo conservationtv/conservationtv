@@ -13,12 +13,15 @@ export {
   errorResponse,
   jsonResponse,
   operationVersion,
+  PermissionRequirementSchema,
   strictJsonBody,
   validator,
   versionMismatch,
   webSocket,
   type DescribedResponse,
   type OperationVersionExtension,
+  type PermissionRequirement,
+  type PermissionsExtension,
   type WebSocketExtension
 } from './openapi.js';
 export { ApiErrorSchema, type ApiError } from './schemas.js';

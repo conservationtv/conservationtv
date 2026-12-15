@@ -1,0 +1,76 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "7d0c41b2-b15a-42cf-a183-5f2e52bbf804",
+  "prevIds": [
+    "a067eabb-7bfc-47fc-b2ff-056aec07fe26"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "exposure",
+        "sizes"
+      ],
+      "writes": [
+        "s|col|public.exposure.sizes",
+        "n|col|public.exposure.sizes",
+        "e|col|public.exposure.sizes"
+      ],
+      "reads": [
+        "n|tbl|public.exposure",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "exposure"
+      ],
+      "writes": [
+        "s|ck|public.exposure.exposure_sizes",
+        "n|ck|public.exposure.exposure_sizes",
+        "e|ck|public.exposure.exposure_sizes",
+        "n|con|public.exposure.exposure_sizes"
+      ],
+      "reads": [
+        "n|tbl|public.exposure",
+        "n|sch|public",
+        "n|col|public.exposure.sizes"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "exposure",
+        "name": "sizes",
+        "type": "smallint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "exposure",
+        "name": "exposure_sizes",
+        "value": "\"sizes\" <@ '{1080,720,540,360}'::smallint[]",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

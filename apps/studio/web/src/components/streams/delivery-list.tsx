@@ -61,7 +61,7 @@ export interface DeliverySummaryProps {
   children?: ReactNode;
 }
 
-/** A delivery's gateway and status, what feeds it and who sends it, with anything more beneath. */
+/** A delivery's gateway and status, what feeds it and who sends it, the smaller sizes it carries, and anything more beneath. */
 export const DeliverySummary: FC<DeliverySummaryProps> = ({ delivery, children }) => {
   const internet = delivery.gateway?.networkId === null;
   return (
@@ -77,6 +77,9 @@ export const DeliverySummary: FC<DeliverySummaryProps> = ({ delivery, children }
             Takes the stream from {delivery.fedBy}
             {delivery.publisher && `, sent by ${delivery.publisher}`}
           </ItemDescription>
+        )}
+        {delivery.exposure.sizes.length > 0 && (
+          <ItemDescription>Also at {delivery.exposure.sizes.map(size => `${size}p`).join(', ')}</ItemDescription>
         )}
         {delivery.recorded && <ItemDescription>Has a recorder</ItemDescription>}
       </ItemContent>

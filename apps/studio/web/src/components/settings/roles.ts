@@ -74,11 +74,6 @@ export function isAdministrator(member: ListedMember): boolean {
   return holds(member, ADMINISTRATOR_ROLE);
 }
 
-/** Whether roles held include the right to go live: given on its own, or as part of being an administrator. */
-export function mayPublish(roles: readonly HeldRole[]): boolean {
-  return roles.some(role => role.id === PUBLISHER_ROLE || role.id === ADMINISTRATOR_ROLE);
-}
-
 /** The roles worth a badge beside a member: all they hold but Member, which everyone holds. */
 export function badgeRoles(member: ListedMember): HeldRole[] {
   return member.roles.filter(role => role.id !== MEMBER_ROLE);
