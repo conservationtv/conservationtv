@@ -20,9 +20,6 @@ export interface HeldPermissions {
   changesAt: Date | null;
 }
 
-/** An organisation ID as the database takes one: anything else names no organisation. */
-const OrganisationIdSchema = z.uuid();
-
 /** Read what `principal` may do in the organisation, in the transaction under way. */
 async function permissionsIn(principal: RequestPrincipal, organisationId: string): Promise<HeldPermissions> {
   const access = useAccess();
@@ -41,7 +38,8 @@ async function permissionsIn(principal: RequestPrincipal, organisationId: string
  * name one.
  */
 export async function readPermissions(principal: RequestPrincipal, organisationId: string): Promise<HeldPermissions> {
-  if (!OrganisationIdSchema.safeParse(organisationId).success) return { permissions: new Set(), changesAt: null };
+  // Only a UUID names one: the database refuses anything else rather than finding nothing.
+  if (!z.uuid().safeParse(organisationId).success) return { permissions: new Set(), changesAt: null };
   return trustedTransaction(() => permissionsIn(principal, organisationId), { name: 'permissions.read' });
 }
 
