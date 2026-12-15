@@ -95,13 +95,13 @@ The hosted renderer caches projection, depth, and object IDs while pan/tilt/zoom
 
 The CLI and library default to `--quality performance`. The desktop app defaults to `auto`. Renderer selection is separate from quality. On a CPU the original rendering path always applies.
 
-| Quality | GPU behaviour |
-| --- | --- |
-| performance | Original moving shader and CPU finishing passes |
-| balanced | Standard assets, GPU animation compositing and filtered depth of field |
-| high | Detailed assets when available, full-resolution blur |
-| ultra | High with denser lens sampling and supersampled background edges |
-| auto | Starts at Balanced sampling and adjusts between Balanced and High using fresh frame times. Settled still scenes get a High pass. Linux ARM stays on Performance. |
+| Quality     | GPU behaviour                                                                                                                                                    |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| performance | Original moving shader and CPU finishing passes                                                                                                                  |
+| balanced    | Standard assets, GPU animation compositing and filtered depth of field                                                                                           |
+| high        | Detailed assets when available, full-resolution blur                                                                                                             |
+| ultra       | High with denser lens sampling and supersampled background edges                                                                                                 |
+| auto        | Starts at Balanced sampling and adjusts between Balanced and High using fresh frame times. Settled still scenes get a High pass. Linux ARM stays on Performance. |
 
 Auto admits at most two detailed scenes per process, counting explicit High and Ultra cameras toward that limit. Explicit selections can exceed it. The limit controls asset loading at startup. Changing sampling during motion keeps the loaded textures resident. The GPU handles up to two animation clips without other foreground layers or the legacy vehicle. Mixed stacks retain Performance compositing. The CPU still decompresses clip frames. Use a fixed quality for repeatable `--benchmark` runs, since adaptive sampling runs in the live camera loop.
 

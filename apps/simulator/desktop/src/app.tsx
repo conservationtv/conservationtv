@@ -10,6 +10,7 @@ import { useCommand, useFailure, useImportFolder, useImportScan, useRun } from '
 import { QUALITIES, QUALITY_HINTS } from './quality.ts';
 import { ScanEditor } from './scan-editor.tsx';
 import { ScanRow } from './scans.tsx';
+import { choices } from './choices.ts';
 import { Segmented } from './segmented.tsx';
 import { useView, type Quality, type View } from './view.ts';
 
@@ -26,34 +27,50 @@ export const App: FC = () => {
     setMoving(camera);
     run('open_scan', { dir });
   };
-  // A command that failed with nowhere of its own to say so is told here, until dismissed, ahead of the app's notice.
-  const failure = useFailure();
-  const [dismissed, setDismissed] = useState(0);
-  const failed = failure !== null && failure.at > dismissed ? failure : null;
   return (
     <div className="flex h-dvh flex-col bg-background text-foreground select-none">
       <Toolbar view={view} />
-      {failed !== null ? (
-        <Notice text={failed.text} onDismiss={() => setDismissed(failed.at)} />
-      ) : (
-        view?.notice != null && <Notice text={view.notice} onDismiss={() => run('dismiss_notice')} />
-      )}
+      <WindowNotice view={view} />
       <main
         className={cn(
           'flex min-h-0 flex-1 flex-col outline-2 -outline-offset-2 outline-transparent',
           dropping && 'outline-ring'
         )}
       >
-        {view === null ? null : view.scan !== null ? (
-          <ScanEditor key={view.scan.dir} view={view} session={view.scan} moving={moving} />
-        ) : view.cameras.length === 0 && view.scans.length === 0 ? (
-          <Empty dropping={dropping} />
-        ) : (
-          <List view={view} openScan={openScan} />
-        )}
+        {view !== null && <Content view={view} moving={moving} dropping={dropping} openScan={openScan} />}
       </main>
     </div>
   );
+};
+
+interface WindowNoticeProps {
+  view: View | null;
+}
+
+/** A command that failed with nowhere of its own to say so is told here, until dismissed, ahead of the app's notice. */
+const WindowNotice: FC<WindowNoticeProps> = ({ view }) => {
+  const run = useRun();
+  const failure = useFailure();
+  const [dismissed, setDismissed] = useState(0);
+  if (failure !== null && failure.at > dismissed) {
+    return <Notice text={failure.text} onDismiss={() => setDismissed(failure.at)} />;
+  }
+  const notice = view?.notice ?? null;
+  return notice === null ? null : <Notice text={notice} onDismiss={() => run('dismiss_notice')} />;
+};
+
+interface ContentProps {
+  view: View;
+  moving: number | null;
+  dropping: boolean;
+  openScan: (dir: string, camera: number | null) => void;
+}
+
+/** The open scan's editor; else the cameras and scans, or what to drop when there are none. */
+const Content: FC<ContentProps> = ({ view, moving, dropping, openScan }) => {
+  if (view.scan !== null) return <ScanEditor key={view.scan.dir} view={view} session={view.scan} moving={moving} />;
+  if (view.cameras.length === 0 && view.scans.length === 0) return <Empty dropping={dropping} />;
+  return <List view={view} openScan={openScan} />;
 };
 
 /** Whether files are being dragged over the window; dropped ones are imported. */
@@ -193,14 +210,17 @@ const List: FC<ListProps> = ({ view, openScan }) => (
           title="Cameras"
           about={view.share ? `Reachable on the network at ${view.address}` : 'Reachable on this computer only'}
         >
-          {view.cameras.map(camera => (
-            <CameraCard
-              quality={view.quality}
-              key={camera.id}
-              camera={camera}
-              onMove={camera.scan === null ? undefined : () => openScan(camera.scan!.dir, camera.id)}
-            />
-          ))}
+          {view.cameras.map(camera => {
+            const { scan } = camera;
+            return (
+              <CameraCard
+                quality={view.quality}
+                key={camera.id}
+                camera={camera}
+                onMove={scan === null ? undefined : () => openScan(scan.dir, camera.id)}
+              />
+            );
+          })}
         </Part>
       )}
     </div>
@@ -222,9 +242,7 @@ const GlobalQuality: FC<GlobalQualityProps> = ({ quality }) => {
       Rendering quality
       <Segmented
         label="Rendering quality"
-        options={QUALITIES}
-        value={quality}
-        onChange={next => run('set_quality', { quality: next })}
+        choices={choices(QUALITIES, quality, next => run('set_quality', { quality: next }))}
       />
     </label>
   );

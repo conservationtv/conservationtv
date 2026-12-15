@@ -11,12 +11,12 @@ A bundle is a directory containing `scene.json` and all referenced runtime asset
   "camera_origin": [0, 0, 2.5],
   "vehicle_enabled": false,
   "faces": [
-    {"name":"px", "forward":[1,0,0], "up":[0,0,1]},
-    {"name":"nx", "forward":[-1,0,0], "up":[0,0,1]},
-    {"name":"py", "forward":[0,1,0], "up":[0,0,1]},
-    {"name":"ny", "forward":[0,-1,0], "up":[0,0,1]},
-    {"name":"pz", "forward":[0,0,1], "up":[0,1,0]},
-    {"name":"nz", "forward":[0,0,-1], "up":[0,1,0]}
+    { "name": "px", "forward": [1, 0, 0], "up": [0, 0, 1] },
+    { "name": "nx", "forward": [-1, 0, 0], "up": [0, 0, 1] },
+    { "name": "py", "forward": [0, 1, 0], "up": [0, 0, 1] },
+    { "name": "ny", "forward": [0, -1, 0], "up": [0, 0, 1] },
+    { "name": "pz", "forward": [0, 0, 1], "up": [0, 1, 0] },
+    { "name": "nz", "forward": [0, 0, -1], "up": [0, 1, 0] }
   ],
   "layers": []
 }
@@ -30,11 +30,11 @@ There must be six uniquely named faces, with finite orthonormal forward/up vecto
 
 For every face named `py`, supply:
 
-| File | Encoding |
-| --- | --- |
-| `py.png` | Display-referred RGB/RGBA PNG; color is interpreted as sRGB |
+| File           | Encoding                                                                    |
+| -------------- | --------------------------------------------------------------------------- |
+| `py.png`       | Display-referred RGB/RGBA PNG; color is interpreted as sRGB                 |
 | `py_depth.exr` | Float EXR; red channel is optical-axis Z depth in metres for that cube face |
-| `py_ids.exr` | Float EXR; red channel contains integral object IDs in 0..65535 |
+| `py_ids.exr`   | Float EXR; red channel contains integral object IDs in 0..65535             |
 
 All three images must have matching square dimensions, between 2 and 16384 pixels. Faces may have different sizes. The depth pass is **axial**, not Euclidean distance along the ray. The loader converts it to radial distance before projecting the PTZ view. Positive infinity or a positive depth above 1e6 denotes sky/no surface. Zero, negative and NaN depth are rejected. Numeric passes must not receive display color transforms. IDs are not antialiased or normalized; 0 conventionally denotes unlabelled geometry.
 
@@ -45,13 +45,15 @@ All three images must have matching square dimensions, between 2 and 16384 pixel
   "name": "near_deck",
   "plane_y": 8.0,
   "object_id": 21,
-  "faces": [{
-    "name": "py",
-    "size": 4096,
-    "crop": [388, 2212, 950, 562],
-    "rgba": "near_deck_py.rgba",
-    "depth": "near_deck_py.depth"
-  }]
+  "faces": [
+    {
+      "name": "py",
+      "size": 4096,
+      "crop": [388, 2212, 950, 562],
+      "rgba": "near_deck_py.rgba",
+      "depth": "near_deck_py.depth"
+    }
+  ]
 }
 ```
 

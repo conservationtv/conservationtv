@@ -20,6 +20,48 @@ export interface StreamProfile {
   parameters: string;
 }
 
+/** Where a camera is reached, on the address the view shows. */
+export interface CameraUrls {
+  rtsp: string;
+  mjpeg: string;
+  snapshot: string;
+  ptz: string;
+}
+
+/** The camera model a camera is, in a line. */
+export interface CameraModel {
+  name: string;
+  about: string;
+}
+
+/** A camera's video: its output, rendering and stream profiles. */
+export interface CameraVideo {
+  width: number;
+  height: number;
+  fps: number;
+  threads: number;
+  /** The camera's own rendering quality; null follows the app's. */
+  quality: Quality | null;
+  profiles: StreamProfile[];
+  output: string;
+  about: string;
+}
+
+/** The light on a camera's scene, and the day and night mode it puts the camera in. */
+export interface DayNight {
+  light: number;
+  irCutFilter: IrCutFilter;
+  irLight: boolean;
+  day: boolean;
+  mode: string;
+}
+
+/** A scan, as a camera made in it names it. */
+export interface ScanRef {
+  dir: string;
+  name: string;
+}
+
 export interface CameraView {
   id: number;
   title: string;
@@ -29,26 +71,16 @@ export interface CameraView {
   error: string | null;
   /** The camera's own snapshot URL, on loopback: where its picture comes from. */
   snapshot: string;
-  urls: { rtsp: string; mjpeg: string; snapshot: string; ptz: string };
-  model: { name: string; about: string };
-  video: {
-    width: number;
-    height: number;
-    fps: number;
-    threads: number;
-    /** The camera's own rendering quality; null follows the app's. */
-    quality: Quality | null;
-    profiles: StreamProfile[];
-    output: string;
-    about: string;
-  };
+  urls: CameraUrls;
+  model: CameraModel;
+  video: CameraVideo;
   audio: string | null;
-  daynight: { light: number; irCutFilter: IrCutFilter; irLight: boolean; day: boolean; mode: string };
+  daynight: DayNight;
   highlights: boolean;
   /** What discovery announces, while sharing. */
   discovery: string | null;
   /** The scan the camera was made in. */
-  scan: { dir: string; name: string } | null;
+  scan: ScanRef | null;
 }
 
 export interface ScanView {
@@ -85,6 +117,15 @@ export interface Placed {
   faceSize: number;
 }
 
+/** The camera last made or moved in the scan. */
+export interface Made {
+  text: string;
+  camera: number;
+  moved: boolean;
+  /** Counts up with each camera made, so the same text twice is still news. */
+  serial: number;
+}
+
 export interface SessionView {
   dir: string;
   name: string;
@@ -97,7 +138,7 @@ export interface SessionView {
   error: string | null;
   /** Cube faces done, while a camera is being made. */
   baking: number | null;
-  made: { text: string; camera: number; moved: boolean; serial: number } | null;
+  made: Made | null;
   cameras: Placed[];
   nextCameraName: string;
 }

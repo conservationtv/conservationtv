@@ -17,24 +17,24 @@ curl 'http://127.0.0.1:8080/axis-cgi/com/ptz.cgi?gotoserverpresetname=Dock'
 
 Supported parameters:
 
-| Parameter | Behavior |
-| --- | --- |
-| `pan`, `tilt` | Absolute degrees; pan wraps at ±180°, tilt is −89° to +89° |
-| `rpan`, `rtilt` | Relative degrees from actual position |
-| `areazoom` | `x,y,z`: centre on pixel (x, y) and zoom by z/100 (200 halves the field of view, 50 doubles it) |
-| `center` | `x,y`: centre on pixel (x, y) without zooming |
-| `imagewidth`, `imageheight` | The image size `areazoom`/`center` pixels refer to; default the output size |
-| `zoom`, `rzoom` | 1–9999 position, mapping to 70°–5.83° horizontal FOV |
-| `focus`, `rfocus` | 1–9999, mapping to 1–1000 m reciprocal distance; disables AF |
-| `autofocus` | `on` or `off`; center-region median depth drives gradual focus settling |
-| `continuouspantiltmove` | Two comma-separated speeds in −100…100 |
-| `continuouszoommove`, `continuousfocusmove` | Speed in −100…100; zero stops that axis |
-| `speed` | 1–100; default 50, giving 45°/s pan and 30°/s tilt |
-| `move` | `home` or `stop` |
-| `setserverpresetname`, `gotoserverpresetname`, `removeserverpresetname` | In-memory named presets, maximum 64 |
-| `query` | `position`, `limits`, `speed`, `presetposcam`, `presetposall` |
-| `ircutfilter` | `on` (filter in: day, colour), `off` (filter out: night, monochrome) or `auto`; see [Day and night](#day-and-night) |
-| `camera` | Only channel `1` |
+| Parameter                                                               | Behavior                                                                                                            |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `pan`, `tilt`                                                           | Absolute degrees; pan wraps at ±180°, tilt is −89° to +89°                                                          |
+| `rpan`, `rtilt`                                                         | Relative degrees from actual position                                                                               |
+| `areazoom`                                                              | `x,y,z`: centre on pixel (x, y) and zoom by z/100 (200 halves the field of view, 50 doubles it)                     |
+| `center`                                                                | `x,y`: centre on pixel (x, y) without zooming                                                                       |
+| `imagewidth`, `imageheight`                                             | The image size `areazoom`/`center` pixels refer to; default the output size                                         |
+| `zoom`, `rzoom`                                                         | 1–9999 position, mapping to 70°–5.83° horizontal FOV                                                                |
+| `focus`, `rfocus`                                                       | 1–9999, mapping to 1–1000 m reciprocal distance; disables AF                                                        |
+| `autofocus`                                                             | `on` or `off`; center-region median depth drives gradual focus settling                                             |
+| `continuouspantiltmove`                                                 | Two comma-separated speeds in −100…100                                                                              |
+| `continuouszoommove`, `continuousfocusmove`                             | Speed in −100…100; zero stops that axis                                                                             |
+| `speed`                                                                 | 1–100; default 50, giving 45°/s pan and 30°/s tilt                                                                  |
+| `move`                                                                  | `home` or `stop`                                                                                                    |
+| `setserverpresetname`, `gotoserverpresetname`, `removeserverpresetname` | In-memory named presets, maximum 64                                                                                 |
+| `query`                                                                 | `position`, `limits`, `speed`, `presetposcam`, `presetposall`                                                       |
+| `ircutfilter`                                                           | `on` (filter in: day, colour), `off` (filter out: night, monochrome) or `auto`; see [Day and night](#day-and-night) |
+| `camera`                                                                | Only channel `1`                                                                                                    |
 
 Commands set targets; position queries report the actual position while moving. Invalid/unsupported parameters return HTTP 400 without partially applying the request. Presets survive resets only if the caller stores and recreates them: reset clears all state.
 
@@ -42,13 +42,13 @@ This is a documented VAPIX-style subset, **not an exact profile of a particular 
 
 ## Video
 
-| URL | Behavior |
-| --- | --- |
-| `/axis-cgi/jpg/image.cgi` | The latest frame as a JPEG; `resolution=WxH` scales it (16–4096 a side), `compression` 0–100 sets quality (100 − compression, default 10) |
-| `/axis-cgi/imagesize.cgi` | `image width = W` and `image height = H` |
-| `/axis-cgi/mjpg/video.cgi?fps=10` | `multipart/x-mixed-replace` JPEG stream; `fps` 1–120 or `0` for the camera's full rate, default 10, never above the camera's own rate; `streamprofile`, `resolution` and `compression` (default 10) as below; other parameters are rejected |
-| `rtsp://HOST:PORT/axis-media/media.amp` | H.264 over RTSP when the simulator serves RTSP (`--rtsp-listen`, or `rtsp_listen`/`serve_with` when embedded): RTP interleaved over TCP or unicast UDP; a path prefix is accepted; the query picks the video, below |
-| `POST /axis-cgi/streamprofile.cgi` | `list` (all, or those named in `streamProfileName`; unknown names are error 2006) and `getSupportedVersions`; create, update and remove are error 2005 |
+| URL                                     | Behavior                                                                                                                                                                                                                                    |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/axis-cgi/jpg/image.cgi`               | The latest frame as a JPEG; `resolution=WxH` scales it (16–4096 a side), `compression` 0–100 sets quality (100 − compression, default 10)                                                                                                   |
+| `/axis-cgi/imagesize.cgi`               | `image width = W` and `image height = H`                                                                                                                                                                                                    |
+| `/axis-cgi/mjpg/video.cgi?fps=10`       | `multipart/x-mixed-replace` JPEG stream; `fps` 1–120 or `0` for the camera's full rate, default 10, never above the camera's own rate; `streamprofile`, `resolution` and `compression` (default 10) as below; other parameters are rejected |
+| `rtsp://HOST:PORT/axis-media/media.amp` | H.264 over RTSP when the simulator serves RTSP (`--rtsp-listen`, or `rtsp_listen`/`serve_with` when embedded): RTP interleaved over TCP or unicast UDP; a path prefix is accepted; the query picks the video, below                         |
+| `POST /axis-cgi/streamprofile.cgi`      | `list` (all, or those named in `streamProfileName`; unknown names are error 2006) and `getSupportedVersions`; create, update and remove are error 2005                                                                                      |
 
 MJPEG parts are encoded only when the renderer produces a new frame; a still camera repeats the bytes it already has.
 
@@ -56,14 +56,14 @@ MJPEG parts are encoded only when the renderer produces a new frame; a still cam
 
 As on an Axis camera, a stream profile is a name, a description and a parameter string in the camera's URL syntax. A client names one with `streamprofile=NAME`; parameters in the same URL override the profile's, and parameters neither gives take the camera's output.
 
-| Parameter | Values |
-| --- | --- |
-| `resolution` | `WxH`, even, 32–4096 × 32–2160; another shape than the output's is cut from its centre |
-| `fps` | 1–120, or a fraction such as `25/2` (rounded up); `0` is the full rate |
-| `videokeyframeinterval` | Frames between keyframes, 1–1023; default twice `fps` |
-| `videomaxbitrate`, `videoabrtargetbitrate` | kbit/s, 0–50000; `0` is the default budget (3 Mbit/s at 720p and above, else 1) |
-| `compression` | 0–100, default 30 on RTSP (scales the default budget: 15 lower doubles it) and 10 on MJPEG (JPEG quality 100 − compression) |
-| `videocodec` | `h264` or `jpeg`; RTSP always sends H.264 and MJPEG JPEG |
+| Parameter                                  | Values                                                                                                                      |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `resolution`                               | `WxH`, even, 32–4096 × 32–2160; another shape than the output's is cut from its centre                                      |
+| `fps`                                      | 1–120, or a fraction such as `25/2` (rounded up); `0` is the full rate                                                      |
+| `videokeyframeinterval`                    | Frames between keyframes, 1–1023; default twice `fps`                                                                       |
+| `videomaxbitrate`, `videoabrtargetbitrate` | kbit/s, 0–50000; `0` is the default budget (3 Mbit/s at 720p and above, else 1)                                             |
+| `compression`                              | 0–100, default 30 on RTSP (scales the default budget: 15 lower doubles it) and 10 on MJPEG (JPEG quality 100 − compression) |
+| `videocodec`                               | `h264` or `jpeg`; RTSP always sends H.264 and MJPEG JPEG                                                                    |
 
 Other parameters (`camera`, overlay text…) are accepted on RTSP and ignored; `audio=0` or `1` picks whether the description includes the audio track (below). The defaults are `stream` (`videocodec=h264`, so exactly the output), `hq` (1920×1080, or the output if larger, at twice its budget) and `lq` (half the output's width and height at up to 15 fps). echocontroller2 asks for `stream`, `hq` and `lq`. `param.cgi` lists them read-only as `StreamProfile.S0.Name`, `.Description` and `.Parameters`, with `StreamProfile.MaxGroups`.
 
@@ -90,14 +90,14 @@ ffprobe 'rtsp://127.0.0.1:8554/axis-media/media.amp?audio=0'  # h264 alone
 
 `/axis-cgi/param.cgi` (GET or POST) lists and updates the parameters the simulator keeps:
 
-| Parameter | Values | Effect |
-| --- | --- | --- |
-| `PTZ.Various.V1.MaxProportionalSpeed` | 1–1000 | The PTZ `speed` ×10: setting either sets the other |
-| `PTZ.UserAdv.U1.QuickZoom` | `true`/`false` (or `yes`/`no`), default `false` | Stored and reported only |
-| `PTZ.UserAdv.U1.FocusAutoType` | `normal`/`assisted`, default `assisted` | Stored and reported only |
-| `PTZ.Various.V1.IrCutFilter` | `on`/`off`/`auto`, default `auto` | The IR cut filter, as `ptz.cgi?ircutfilter=` sets it |
-| `PTZ.Support.S1.IrCutFilter`, `PTZ.Support.S1.AutoIrCutFilter` | `true` | Read-only |
-| `Network.RTSP.Port` | The built-in RTSP server's port, or 554 when it isn't running | Read-only |
+| Parameter                                                      | Values                                                        | Effect                                               |
+| -------------------------------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------------- |
+| `PTZ.Various.V1.MaxProportionalSpeed`                          | 1–1000                                                        | The PTZ `speed` ×10: setting either sets the other   |
+| `PTZ.UserAdv.U1.QuickZoom`                                     | `true`/`false` (or `yes`/`no`), default `false`               | Stored and reported only                             |
+| `PTZ.UserAdv.U1.FocusAutoType`                                 | `normal`/`assisted`, default `assisted`                       | Stored and reported only                             |
+| `PTZ.Various.V1.IrCutFilter`                                   | `on`/`off`/`auto`, default `auto`                             | The IR cut filter, as `ptz.cgi?ircutfilter=` sets it |
+| `PTZ.Support.S1.IrCutFilter`, `PTZ.Support.S1.AutoIrCutFilter` | `true`                                                        | Read-only                                            |
+| `Network.RTSP.Port`                                            | The built-in RTSP server's port, or 554 when it isn't running | Read-only                                            |
 
 ```sh
 curl 'http://127.0.0.1:8080/axis-cgi/param.cgi?action=list&group=PTZ.UserAdv.U1'
@@ -128,12 +128,12 @@ curl -X POST -d '{"apiVersion":"1.0","context":"light","method":"enableLight","p
 
 With discovery on (`--discovery`, `SimulatorConfig::discovery`), the camera advertises over Bonjour, UPnP and WS-Discovery; see the repository README. Related endpoints:
 
-| Endpoint | Behavior |
-| --- | --- |
-| `GET /rootdesc.xml` | The UPnP device description: friendlyName, manufacturer `AXIS`, modelName `AXIS <product>`, modelNumber, serialNumber (the MAC), UDN, presentationURL |
-| `POST /axis-cgi/mdnssd.cgi` | `getMdnssdInfo`, `setMdnssdConfiguration` (`enabled`, `friendlyName`, at most 48 bytes), `getSupportedVersions`; `discover` returns no devices |
+| Endpoint                     | Behavior                                                                                                                                                                      |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /rootdesc.xml`          | The UPnP device description: friendlyName, manufacturer `AXIS`, modelName `AXIS <product>`, modelNumber, serialNumber (the MAC), UDN, presentationURL                         |
+| `POST /axis-cgi/mdnssd.cgi`  | `getMdnssdInfo`, `setMdnssdConfiguration` (`enabled`, `friendlyName`, at most 48 bytes), `getSupportedVersions`; `discover` returns no devices                                |
 | `POST /onvif/device_service` | GetDeviceInformation, GetSystemDateAndTime, GetScopes, GetServices, GetNetworkProtocols (HTTP and RTSP on the camera's ports); anything else is an `ActionNotSupported` fault |
-| `param.cgi` | `Network.Bonjour.Enabled`, `Network.Bonjour.FriendlyName`, `Network.UPnP.Enabled` (`yes`/`no`) |
+| `param.cgi`                  | `Network.Bonjour.Enabled`, `Network.Bonjour.FriendlyName`, `Network.UPnP.Enabled` (`yes`/`no`)                                                                                |
 
 ## Camera model
 
@@ -162,4 +162,3 @@ curl -X POST -H 'Content-Type: application/json' \
 `/sim/state` includes commanded/actual positions, day/night state, simulation time, focus distance, frame count, rendering time and size, active renderer and quality, forward texture width (`detail_width`), last fresh frame time (`active_render_ms`), frame budget (`frame_budget_ms`), video variants running and stream queue drops. `/sim/pixel` gives the latest frame's optical-axis depth in metres and object ID (1/2/3 calibration boards, 10 fence, 100 moving vehicle). `/health` is 503 until the first frame or after encoder pipe failure. The encoder flag indicates pipe health, not a guarantee that a remote client is receiving video.
 
 Pause freezes camera integration and scene animation, while frames continue streaming. Step advances time up to 60 seconds. Wait for the next rendered frame before inspecting pixels. Autofocus uses the most recently rendered depth; for deterministic closed-loop sequences, use frame-sized steps and wait for a frame between them. Manual-focus paused frames are repeatable. Reset returns to time zero, wide view and enabled autofocus, then resumes real-time simulation; the light level and IR settings stay as they are.
-

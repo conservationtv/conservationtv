@@ -11,11 +11,16 @@ interface ScanRowProps {
   onOpen: () => void;
 }
 
+/** How many cameras a scan has, as a count of them: `3 cameras`. */
+const countCameras = (cameras: number): string => `${cameras} camera${cameras === 1 ? '' : 's'}`;
+
+// A scan asks before it is deleted: Delete and Keep take the place of its buttons until one is pressed. What it says
+// of its cameras, there and in its line, depends on whether it has any yet.
 export const ScanRow: FC<ScanRowProps> = ({ scan, onOpen }) => {
   const [removing, setRemoving] = useState(false);
   const run = useRun();
   const { cameras } = scan;
-  const about = cameras === 0 ? 'No cameras yet' : `${cameras} camera${cameras === 1 ? '' : 's'}`;
+  const about = cameras === 0 ? 'No cameras yet' : countCameras(cameras);
   return (
     <div className="flex items-center gap-2.5 rounded-xl border border-border bg-card px-3 py-2">
       <CubeFocusIcon className="size-4 shrink-0 text-muted-foreground" />
@@ -24,9 +29,7 @@ export const ScanRow: FC<ScanRowProps> = ({ scan, onOpen }) => {
       {removing ? (
         <>
           <p className="text-xs font-medium text-destructive">
-            {cameras === 0
-              ? 'Delete this scan?'
-              : `Delete this scan and its ${cameras} camera${cameras === 1 ? '' : 's'}?`}
+            {cameras === 0 ? 'Delete this scan?' : `Delete this scan and its ${countCameras(cameras)}?`}
           </p>
           <Button variant="destructive" size="sm" onClick={() => run('remove_scan', { dir: scan.dir })}>
             Delete

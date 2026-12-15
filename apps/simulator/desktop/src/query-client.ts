@@ -2,10 +2,15 @@ import { QueryClient } from '@tanstack/react-query';
 
 // What the window asks of the app, it asks through here: queries for what it shows, mutations for its commands.
 
+/** What a command's mutation says of itself. */
+interface CommandMeta {
+  /** The command's failure is shown where it was asked for, not in the window's notice. */
+  inline?: boolean;
+}
+
 declare module '@tanstack/react-query' {
   interface Register {
-    /** `inline` marks a command whose failure is shown where it was asked for, not in the window's notice. */
-    mutationMeta: { inline?: boolean };
+    mutationMeta: CommandMeta;
   }
 }
 

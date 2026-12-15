@@ -28,6 +28,7 @@
     "react-dom": "^19.3.0",
     "three": "0.187.0",
     "typescript": "catalog:",
-    "vite": "^8"
+    "vite": "^8",
+    "zod": "catalog:"
   }
 }

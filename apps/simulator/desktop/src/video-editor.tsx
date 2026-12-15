@@ -5,14 +5,61 @@ import { Button } from '@conservationtv/ui/components/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@conservationtv/ui/components/dialog';
 import { Input } from '@conservationtv/ui/components/input';
 import { invoke } from '@tauri-apps/api/core';
-import { message, useCommand } from './commands.ts';
+import { useCommand } from './commands.ts';
 import { Disclosure } from './disclosure.tsx';
 import { QUALITIES, QUALITY_HINTS, qualityLabel } from './quality.ts';
+import { choices } from './choices.ts';
 import { Segmented } from './segmented.tsx';
 import type { CameraView, Quality, RenderStats, StreamProfile } from './view.ts';
 
 // A camera's video: its output size and rate, and the stream profiles clients can name (`?streamprofile=NAME`).
 // Profiles are edited as the camera keeps them: a name and a parameter string in its URL syntax.
+
+/** The output's size, rate and render threads, as numbers. */
+interface Output {
+  width: number;
+  height: number;
+  fps: number;
+  threads: number;
+}
+
+/** The output as typed: its numbers, or why one of them isn't a whole number. */
+type TypedOutput = OutputRead | OutputRefused;
+
+interface OutputRead {
+  ok: true;
+  output: Output;
+}
+
+interface OutputRefused {
+  ok: false;
+  reason: string;
+}
+
+/** The output the default profiles are made for while what is typed isn't one. */
+const FALLBACK_OUTPUT = { width: 1280, height: 720, fps: 30 };
+
+const WHOLE_NUMBER = /^\d+$/;
+
+/** A field's text, and what it is called in saying it is wrong. */
+interface TypedField {
+  text: string;
+  name: string;
+}
+
+/** Reads the output from the fields' texts, or says which (the first, in the order shown) isn't a whole number. */
+const readOutput = (width: string, height: string, fps: string, threads: string): TypedOutput => {
+  const fields: TypedField[] = [
+    { text: width, name: 'Width' },
+    { text: height, name: 'Height' },
+    { text: fps, name: 'Frame rate' },
+    { text: threads, name: 'Render threads' }
+  ];
+  const wrong = fields.find(field => !WHOLE_NUMBER.test(field.text.trim()));
+  if (wrong !== undefined) return { ok: false, reason: `${wrong.name} needs a whole number` };
+  const [w, h, f, t] = fields.map(field => Number(field.text.trim()));
+  return { ok: true, output: { width: w, height: h, fps: f, threads: t } };
+};
 
 interface VideoEditorProps {
   camera: CameraView;
@@ -40,40 +87,24 @@ export const VideoEditor: FC<VideoEditorProps> = ({ camera, global, onClose }) =
   const [invalid, setInvalid] = useState<string | null>(null);
   const save = useCommand('save_video', { inline: true });
   const defaults = useCommand('default_profiles');
-  const error = invalid ?? (save.isError ? message(save.error) : null);
+  const error = invalid ?? (save.isError ? save.error.message : null);
   const [advanced, setAdvanced] = useState(false);
 
-  /** The output as typed, or why it isn't a number. */
-  const output = (): [number, number, number, number] | string => {
-    const numbers = [
-      [width, 'Width'],
-      [height, 'Height'],
-      [fps, 'Frame rate'],
-      [threads, 'Render threads']
-    ].map(([text, what]) => (/^\d+$/.test(text.trim()) ? Number(text.trim()) : `${what} needs a whole number`));
-    const wrong = numbers.find(n => typeof n === 'string');
-    return wrong === undefined ? (numbers as [number, number, number, number]) : wrong;
-  };
-
   const reset = () => {
-    const typed = output();
-    const [width, height, fps] = typeof typed === 'string' ? [1280, 720, 30] : typed;
-    defaults.mutate({ width, height, fps }, { onSuccess: setProfiles });
+    const typed = readOutput(width, height, fps, threads);
+    const { width: w, height: h, fps: f } = typed.ok ? typed.output : FALLBACK_OUTPUT;
+    defaults.mutate({ width: w, height: h, fps: f }, { onSuccess: setProfiles });
   };
 
   const submit = () => {
-    const typed = output();
-    if (typeof typed === 'string') {
-      setInvalid(typed);
+    const typed = readOutput(width, height, fps, threads);
+    if (!typed.ok) {
+      setInvalid(typed.reason);
       setAdvanced(true);
       return;
     }
     setInvalid(null);
-    const [w, h, f, t] = typed;
-    save.mutate(
-      { id: camera.id, video: { width: w, height: h, fps: f, threads: t, quality, profiles } },
-      { onSuccess: onClose }
-    );
+    save.mutate({ id: camera.id, video: { ...typed.output, quality, profiles } }, { onSuccess: onClose });
   };
 
   const edit = (index: number, change: Partial<StreamProfile>) =>
@@ -113,11 +144,13 @@ export const VideoEditor: FC<VideoEditorProps> = ({ camera, global, onClose }) =
                 <NumberField label="Render threads" value={threads} onChange={setThreads} />
                 <div className="flex flex-col gap-1 pt-1">
                   <span className="text-xs text-muted-foreground">Quality</span>
-                  <Segmented<Quality | 'global'>
+                  <Segmented
                     label="Rendering quality"
-                    options={[{ value: 'global', label: `Global (${qualityLabel(global)})` }, ...QUALITIES]}
-                    value={quality ?? 'global'}
-                    onChange={next => setQuality(next === 'global' ? null : next)}
+                    choices={choices<Quality | 'global'>(
+                      [{ value: 'global', label: `Global (${qualityLabel(global)})` }, ...QUALITIES],
+                      quality ?? 'global',
+                      next => setQuality(next === 'global' ? null : next)
+                    )}
                   />
                   <p className="text-xs text-muted-foreground">
                     {QUALITY_HINTS[quality ?? global]} Changing it restarts the camera.

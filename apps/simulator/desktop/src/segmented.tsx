@@ -1,42 +1,29 @@
-import type { ReactNode } from 'react';
+import type { FC } from 'react';
 import { ToggleGroup, ToggleGroupItem } from '@conservationtv/ui/components/toggle-group';
+import type { Choice } from './choices.ts';
 
-export interface Option<T extends string | number> {
-  value: T;
-  label: ReactNode;
-}
+// One of a few options, side by side; its choices are made from typed values by `choices` (choices.ts).
 
-interface SegmentedProps<T extends string | number> {
+interface SegmentedProps {
   label: string;
-  options: Option<T>[];
-  value: T | null;
-  onChange: (value: T) => void;
+  choices: Choice[];
   disabled?: boolean;
 }
 
-/** One of a few options, side by side: a toggle group that always keeps one chosen. */
-export const Segmented = <T extends string | number>({
-  label,
-  options,
-  value,
-  onChange,
-  disabled
-}: SegmentedProps<T>) => (
+/** A toggle group that always keeps one chosen. */
+export const Segmented: FC<SegmentedProps> = ({ label, choices, disabled }) => (
   <ToggleGroup
     aria-label={label}
     variant="outline"
     size="sm"
     spacing={0}
     disabled={disabled}
-    value={value === null ? [] : [String(value)]}
-    onValueChange={(values: string[]) => {
-      const picked = options.find(option => String(option.value) === values[0]);
-      if (picked !== undefined) onChange(picked.value);
-    }}
+    value={choices.filter(choice => choice.chosen).map(choice => choice.key)}
+    onValueChange={(values: string[]) => choices.find(choice => choice.key === values[0])?.pick()}
   >
-    {options.map(option => (
-      <ToggleGroupItem key={String(option.value)} value={String(option.value)}>
-        {option.label}
+    {choices.map(choice => (
+      <ToggleGroupItem key={choice.key} value={choice.key}>
+        {choice.label}
       </ToggleGroupItem>
     ))}
   </ToggleGroup>

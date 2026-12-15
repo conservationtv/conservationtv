@@ -19,17 +19,17 @@ export const FOV = 70;
 export const ASPECT = 16 / 9;
 const NEAR_METRES = 0.3;
 const SKY_METRES = 100;
-const SKY_HORIZON = [0.8, 0.82, 0.84];
-const SKY_ZENITH = [0.5, 0.58, 0.7];
-const INDOORS = [0.05, 0.05, 0.06];
-const PLAN_BACKGROUND = [0.1, 0.1, 0.11];
+const SKY_HORIZON = [0.8, 0.82, 0.84] satisfies Vec3;
+const SKY_ZENITH = [0.5, 0.58, 0.7] satisfies Vec3;
+const INDOORS = [0.05, 0.05, 0.06] satisfies Vec3;
+const PLAN_BACKGROUND = [0.1, 0.1, 0.11] satisfies Vec3;
 
 /** Gaussians larger than this (metres, their largest axis) are hidden. */
 export const largest = (cleanup: Cleanup): number =>
   cleanup === 'light' ? 0.25 : cleanup === 'strong' ? 0.08 : Infinity;
 
 /** The rotation taking the file's axes to the simulator's, by rows: the engine's `Up::matrix`. */
-const AXES: Record<Exclude<Up, 'auto'>, number[][]> = {
+const AXES = {
   'y-down': [
     [1, 0, 0],
     [0, 0, 1],
@@ -45,7 +45,7 @@ const AXES: Record<Exclude<Up, 'auto'>, number[][]> = {
     [0, 1, 0],
     [0, 0, 1]
   ]
-};
+} satisfies Record<Exclude<Up, 'auto'>, number[][]>;
 
 /** Where a pose looks: unit, in the simulator's world. */
 export const direction = (yaw: number, pitch: number): Vec3 => {
@@ -184,6 +184,8 @@ export class SplatView {
     this.applyCleanup();
   }
 
+  // Each loaded gaussian whose opacity isn't what clean-up wants (none for one too large, else its own) is set to it;
+  // the view is drawn again only if one was.
   private applyCleanup(): void {
     const { mesh, points } = this;
     const packed = mesh?.packedSplats;
@@ -207,7 +209,7 @@ export class SplatView {
   setSurroundings(surroundings: Surroundings): void {
     const outdoors = surroundings === 'outdoors';
     this.sky.visible = outdoors;
-    this.scene.background = outdoors ? null : new THREE.Color().setRGB(...(INDOORS as Vec3), THREE.SRGBColorSpace);
+    this.scene.background = outdoors ? null : new THREE.Color().setRGB(...INDOORS, THREE.SRGBColorSpace);
     // Outdoors, past this is sky; indoors the room goes on.
     this.camera.far = outdoors ? SKY_METRES : SKY_METRES * 10;
     this.camera.updateProjectionMatrix();
@@ -246,39 +248,22 @@ export class SplatView {
     const { points } = this;
     const context = canvas.getContext('2d');
     if (points === null || context === null) return;
-    const side = canvas.width;
-    const image = context.createImageData(side, side);
-    const top = new Float32Array(side * side).fill(-Infinity);
-    const [r0, g0, b0] = PLAN_BACKGROUND.map(c => Math.round(c * 255));
-    for (let i = 0; i < side * side; i += 1) {
-      image.data.set([r0, g0, b0, 255], i * 4);
-    }
+    const plan = blankPlan(context, canvas.width);
     const limit = Math.min(largest(this.cleanup), largest('light'));
-    const scale = side / metres;
+    const scale = plan.side / metres;
     const left = centre[0] - metres / 2;
     const far = centre[1] + metres / 2;
     // A gaussian covers a pixel or two at this scale; two by two keeps a sparse scan from looking like dust.
-    const reach = Math.max(1, Math.round(side / 400));
+    const reach = Math.max(1, Math.round(plan.side / 400));
     for (let i = 0; i < points.count; i += 1) {
-      const z = points.position[i * 3 + 2];
-      if (z > ceiling || points.size[i] > limit || points.opacity[i] < 0.2) continue;
+      if (offPlan(points, i, ceiling, limit)) continue;
       const px = Math.floor((points.position[i * 3] - left) * scale);
       const py = Math.floor((far - points.position[i * 3 + 1]) * scale);
       for (let oy = 0; oy < reach; oy += 1) {
-        for (let ox = 0; ox < reach; ox += 1) {
-          const x = px + ox;
-          const y = py + oy;
-          if (x < 0 || y < 0 || x >= side || y >= side) continue;
-          const pixel = y * side + x;
-          if (z <= top[pixel]) continue;
-          top[pixel] = z;
-          image.data[pixel * 4] = points.colour[i * 3];
-          image.data[pixel * 4 + 1] = points.colour[i * 3 + 1];
-          image.data[pixel * 4 + 2] = points.colour[i * 3 + 2];
-        }
+        for (let ox = 0; ox < reach; ox += 1) plot(plan, points, i, px + ox, py + oy);
       }
     }
-    context.putImageData(image, 0, 0);
+    context.putImageData(plan.image, 0, 0);
   }
 
   get loaded(): boolean {
@@ -293,3 +278,38 @@ export class SplatView {
     this.renderer.dispose();
   }
 }
+
+/** A plan being drawn: its pixels, and the height of the gaussian each shows so far. */
+interface Plan {
+  side: number;
+  image: ImageData;
+  top: Float32Array;
+}
+
+/** A square plan `side` pixels across, all background, showing nothing yet. */
+const blankPlan = (context: CanvasRenderingContext2D, side: number): Plan => {
+  const image = context.createImageData(side, side);
+  const [r0, g0, b0] = PLAN_BACKGROUND.map(c => Math.round(c * 255));
+  for (let i = 0; i < side * side; i += 1) {
+    image.data.set([r0, g0, b0, 255], i * 4);
+  }
+  return { side, image, top: new Float32Array(side * side).fill(-Infinity) };
+};
+
+/** Whether the plan leaves gaussian `i` out: above the ceiling, larger than `limit`, or too faint to see. */
+const offPlan = (points: Points, i: number, ceiling: number, limit: number): boolean =>
+  points.position[i * 3 + 2] > ceiling || points.size[i] > limit || points.opacity[i] < 0.2;
+
+// Pixel (x, y) takes gaussian `i`'s colour if it is on the plan and the gaussian is higher than what the pixel shows
+// so far: from above, the highest wins.
+const plot = (plan: Plan, points: Points, i: number, x: number, y: number): void => {
+  const { side, image, top } = plan;
+  if (x < 0 || y < 0 || x >= side || y >= side) return;
+  const z = points.position[i * 3 + 2];
+  const pixel = y * side + x;
+  if (z <= top[pixel]) return;
+  top[pixel] = z;
+  image.data[pixel * 4] = points.colour[i * 3];
+  image.data[pixel * 4 + 1] = points.colour[i * 3 + 1];
+  image.data[pixel * 4 + 2] = points.colour[i * 3 + 2];
+};
