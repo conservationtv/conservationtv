@@ -12,6 +12,7 @@ import type { StatusGetV2Output } from '../versions/status.get-v2/flat-params.ge
 import type { SystemGetV1Output } from '../versions/system.get-v1/flat-params.gen.js';
 import type { SystemGetV2Output } from '../versions/system.get-v2/flat-params.gen.js';
 import type { SystemGetV3Output } from '../versions/system.get-v3/flat-params.gen.js';
+import type { SystemGetV4Output } from '../versions/system.get-v4/flat-params.gen.js';
 import type { SystemSpecV1Output } from '../versions/system.spec-v1/flat-params.gen.js';
 import type { SystemSpecV2Output } from '../versions/system.spec-v2/flat-params.gen.js';
 import type { SystemSpecV3Output } from '../versions/system.spec-v3/flat-params.gen.js';
@@ -34,7 +35,8 @@ export class Client extends ClientCore {
         get: this.versioned('system.get', {
             v1: operation<SystemGetV1Output>({ method: 'GET', url: '/system' }),
             v2: operation<SystemGetV2Output>({ method: 'GET', url: '/system' }),
-            v3: operation<SystemGetV3Output>({ method: 'GET', url: '/system' })
+            v3: operation<SystemGetV3Output>({ method: 'GET', url: '/system' }),
+            v4: operation<SystemGetV4Output>({ method: 'GET', url: '/system' })
         }),
         spec: this.versioned('system.spec', {
             v1: operation<SystemSpecV1Output>({ method: 'GET', url: '/system/spec' }),

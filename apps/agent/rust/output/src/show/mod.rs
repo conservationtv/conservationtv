@@ -27,16 +27,19 @@
 //! the native process is started afresh.
 
 pub mod ctv_stream;
+pub mod health;
 pub mod stream;
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Weak};
+use std::time::{Duration, Instant};
 
 use vignette_native_process::{NativeProcess, ProcessPhase};
 
-use conservationtv_agent_sdk::versions::system_get_v3::{
-    SystemShowRuntime, SystemShowRuntimePhase,
+use conservationtv_agent_sdk::versions::system_get_v4::{
+    SystemShowRuntime, SystemShowRuntimeLayersItem, SystemShowRuntimeLayersItemPhase,
+    SystemShowRuntimePhase,
 };
 use conservationtv_agent_sdk::versions::system_spec_v3::{SystemShow, SystemShowLayersItem};
 use ctv_agent_core::Ctx;
@@ -48,18 +51,24 @@ use tokio_util::sync::CancellationToken;
 use vignette_obs::ObsRuntime as LayerRuntime;
 use vignette_obs::stack::{ObsStack, ObsStackOptions, StackDesired, StackLayer, StackPhase};
 use vignette_obs::status::Phase;
+use vignette_target::status::TargetStatus;
 use vignette_target::stream::Snapshot;
 
 use crate::inputs::InputRelays;
 use crate::inputs::drawn_sizes::DrawnSize;
 use crate::native::NativeRenderer;
 use crate::obs::{ObsRenderer, ObsRuntime};
+use crate::program::metrics::{LayerReading, ShowLayerReadings};
 use crate::spec::Renderer;
 use ctv_stream::{CtvStreamPlugin, drawn_sizes_of};
-use stream::{Places, show_stream};
+use health::{LayersHealth, Turn};
+use stream::{Places, Taps, show_stream};
 
 /// The stack's ID: its scene, `vignette/program`, is what goes on program. Never a show's ID, which are UUIDs.
 const STACK_ID: &str = "program";
+
+/// How often the layers are judged again while nothing else changes: a layer stuck behind changes nothing.
+const JUDGE_EVERY: Duration = Duration::from_secs(5);
 
 /// What a layer shows, from one snapshot: its show, that show's scenes, and the one shown.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,6 +143,10 @@ struct Inner {
     applying: tokio::sync::Mutex<()>,
     /// The show the layers are of, as the spec last named it.
     show: Mutex<Option<String>>,
+    /// Each layer's newest revision received, and whether its renderer is behind it.
+    health: Mutex<LayersHealth>,
+    /// Each layer as last judged, for the programme's reports.
+    readings: ShowLayerReadings,
     status: watch::Sender<SystemShowRuntime>,
 }
 
@@ -141,6 +154,7 @@ struct Inner {
 pub struct ShowRuntime {
     inner: Arc<Inner>,
     following: JoinHandle<()>,
+    judging: JoinHandle<()>,
 }
 
 impl ShowRuntime {
@@ -150,6 +164,7 @@ impl ShowRuntime {
         let (status, _) = watch::channel(SystemShowRuntime {
             phase: None,
             show: None,
+            layers: Vec::new(),
         });
         let inner = Arc::new(Inner {
             ctx,
@@ -163,16 +178,36 @@ impl ShowRuntime {
             spec: Mutex::new(None),
             applying: tokio::sync::Mutex::new(()),
             show: Mutex::new(None),
+            health: Mutex::new(LayersHealth::default()),
+            readings: obs.show_layers(),
             status,
         });
         let following = tokio::spawn(follow_renderer(Arc::downgrade(&inner)));
-        Self { inner, following }
+        let judging = tokio::spawn(judge(Arc::downgrade(&inner)));
+        Self {
+            inner,
+            following,
+            judging,
+        }
     }
 }
 
 impl Drop for ShowRuntime {
     fn drop(&mut self) {
         self.following.abort();
+        self.judging.abort();
+    }
+}
+
+/// Judges the layers again every so often, so one that falls behind and stays there is seen to.
+async fn judge(inner: Weak<Inner>) {
+    let mut every = tokio::time::interval(JUDGE_EVERY);
+    loop {
+        every.tick().await;
+        let Some(inner) = inner.upgrade() else {
+            return;
+        };
+        inner.report();
     }
 }
 
@@ -225,6 +260,7 @@ impl Runtime for ShowRuntime {
 
     async fn dispose(&self) {
         self.following.abort();
+        self.judging.abort();
         self.inner.stop().await;
     }
 }
@@ -393,13 +429,11 @@ impl Inner {
         } else {
             Places::NoExposures
         };
-        let messages = show_stream(
-            layer.url.clone(),
-            identity,
-            on_snapshot,
-            places,
-            cancel.clone(),
-        );
+        let taps = Taps {
+            snapshot: on_snapshot,
+            revision: Some(self.on_revision(&layer.id)),
+        };
+        let messages = show_stream(layer.url.clone(), identity, taps, places, cancel.clone());
         let follow = process.follow_layer(&layer.id, messages);
         NativeLayer {
             id: layer.id.clone(),
@@ -555,10 +589,14 @@ impl Inner {
         });
         let identity = (!layer.external).then(|| Arc::new(this.ctx.identity.clone()));
         let cancel = CancellationToken::new();
+        let taps = Taps {
+            snapshot: Some(on_snapshot),
+            revision: Some(this.on_revision(&layer.id)),
+        };
         let messages = show_stream(
             layer.url.clone(),
             identity,
-            Some(on_snapshot),
+            taps,
             Places::Anything,
             cancel.clone(),
         );
@@ -694,8 +732,110 @@ impl Inner {
         self.inputs.draw(sizes.as_ref());
     }
 
+    /// What layer `id`'s stream does with each revision it delivers: notes it, and reports.
+    fn on_revision(self: &Arc<Self>, id: &str) -> stream::OnRevision {
+        let weak = Arc::downgrade(self);
+        let id = id.to_owned();
+        Arc::new(move |revision| {
+            let Some(inner) = weak.upgrade() else { return };
+            inner.health.lock().received(&id, revision);
+            inner.report();
+        })
+    }
+
+    /// Each layer followed, bottom first, by its ID, with its target's status as far as it has one: the native
+    /// process's layers while it draws the show, else OBS's.
+    fn observed_layers(&self) -> Vec<(String, Option<TargetStatus>)> {
+        if let Some(stacking) = self.native_stacking.lock().as_ref() {
+            let statuses = stacking.process.layer_statuses().borrow().clone();
+            return stacking
+                .sent
+                .iter()
+                .map(|id| (id.clone(), statuses.get(id).cloned()))
+                .collect();
+        }
+        let stacking = self.stacking.lock();
+        stacking
+            .iter()
+            .flat_map(|stacking| &stacking.layers)
+            .map(|layer| {
+                // A layer is kept as `<ID> <URL>`.
+                let id = layer.id.split(' ').next().unwrap_or_default().to_owned();
+                (id, Some(layer.runtime.status()))
+            })
+            .collect()
+    }
+
+    /// Judges each layer followed as of now, keeps what the programme's reports read, and tells of any that just fell
+    /// behind or caught up. Returns the layers as the key's status has them, and whether any is behind.
+    fn judge_layers(&self) -> (Vec<SystemShowRuntimeLayersItem>, bool) {
+        let observed = self.observed_layers();
+        let now = Instant::now();
+        let mut items = Vec::with_capacity(observed.len());
+        let mut readings = Vec::with_capacity(observed.len());
+        let mut any_behind = false;
+        {
+            let mut health = self.health.lock();
+            let ids: Vec<&str> = observed.iter().map(|(id, _)| id.as_str()).collect();
+            health.keep(&ids);
+            for (id, status) in &observed {
+                let settled = status.as_ref().and_then(|status| status.revision.settled);
+                let desired = status.as_ref().and_then(|status| status.revision.desired);
+                let judged = health.judge(id, settled, now);
+                let waiting: Vec<String> = status
+                    .iter()
+                    .flat_map(|status| &status.ready)
+                    .filter(|(_, ready)| !**ready)
+                    .map(|(source, _)| source.clone())
+                    .collect();
+                match judged.turned {
+                    Some(Turn::Behind) => tracing::warn!(
+                        layer = %id,
+                        received = ?judged.received,
+                        desired = ?desired,
+                        settled = ?settled,
+                        phase = ?status.as_ref().map(|status| status.phase),
+                        waiting = ?waiting,
+                        since = ?judged.behind_since,
+                        "The renderer is drawing an older revision of layer {id} than the show sent"
+                    ),
+                    Some(Turn::CaughtUp) => tracing::info!(
+                        layer = %id,
+                        settled = ?settled,
+                        "The renderer caught up with layer {id}"
+                    ),
+                    None => {}
+                }
+                any_behind |= judged.behind;
+                readings.push(LayerReading {
+                    layer: id.clone(),
+                    received: judged.received,
+                    settled,
+                    behind: judged.behind,
+                });
+                items.push(SystemShowRuntimeLayersItem {
+                    id: id.clone(),
+                    phase: status.as_ref().map(|status| layer_phase(status.phase)),
+                    received: judged.received.map(|revision| revision as f64),
+                    desired: desired.map(|revision| revision as f64),
+                    settled: settled.map(|revision| revision as f64),
+                    behind_since: judged.behind_since,
+                    waiting,
+                    source_errors: status
+                        .as_ref()
+                        .map(|status| status.source_errors.clone().into_iter().collect())
+                        .unwrap_or_default(),
+                    error: status.as_ref().and_then(|status| status.error.clone()),
+                });
+            }
+        }
+        *self.readings.lock() = readings;
+        (items, any_behind)
+    }
+
     /// The stack's status as the key's: the first layer still catching up says where things are, the bottom first;
-    /// once every layer has, the stack's own scene does.
+    /// once every layer has, the stack's own scene does; and a layer that has drawn an older revision than it was sent
+    /// for long makes it `behind`.
     fn report(&self) {
         let show = self.show.lock().clone();
         let native = self.native_stacking.lock().as_ref().map(Self::native_phase);
@@ -717,7 +857,21 @@ impl Inner {
                 })
             })
         });
-        let status = SystemShowRuntime { phase, show };
+        let (layers, behind) = self.judge_layers();
+        // A layer behind for long is the show's state, unless something worse already is.
+        let phase = match phase {
+            Some(SystemShowRuntimePhase::Settled | SystemShowRuntimePhase::Synchronising)
+                if behind =>
+            {
+                Some(SystemShowRuntimePhase::Behind)
+            }
+            phase => phase,
+        };
+        let status = SystemShowRuntime {
+            phase,
+            show,
+            layers,
+        };
         self.status.send_if_modified(|current| {
             if *current == status {
                 return false;
@@ -734,9 +888,12 @@ impl Inner {
         self.stop_native().await;
         self.inputs.draw(None);
         *self.show.lock() = None;
+        self.health.lock().clear();
+        self.readings.lock().clear();
         self.status.send_replace(SystemShowRuntime {
             phase: None,
             show: None,
+            layers: Vec::new(),
         });
     }
 }
@@ -820,6 +977,17 @@ fn target_phase(phase: Phase) -> SystemShowRuntimePhase {
         Phase::Settled => SystemShowRuntimePhase::Settled,
         Phase::Error => SystemShowRuntimePhase::Error,
         Phase::Disposed => SystemShowRuntimePhase::Disposed,
+    }
+}
+
+fn layer_phase(phase: Phase) -> SystemShowRuntimeLayersItemPhase {
+    match phase {
+        Phase::Idle => SystemShowRuntimeLayersItemPhase::Idle,
+        Phase::DownloadingAssets => SystemShowRuntimeLayersItemPhase::DownloadingAssets,
+        Phase::Synchronising => SystemShowRuntimeLayersItemPhase::Synchronising,
+        Phase::Settled => SystemShowRuntimeLayersItemPhase::Settled,
+        Phase::Error => SystemShowRuntimeLayersItemPhase::Error,
+        Phase::Disposed => SystemShowRuntimeLayersItemPhase::Disposed,
     }
 }
 

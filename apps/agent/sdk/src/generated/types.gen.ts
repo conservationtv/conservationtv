@@ -262,7 +262,20 @@ export type System = {
     show: {
         runtime: {
             show: string | null;
-            phase: 'idle' | 'error' | 'settled' | 'disposed' | 'connecting' | 'downloading-assets' | 'synchronising' | 'disconnected' | null;
+            phase: 'idle' | 'error' | 'settled' | 'disposed' | 'connecting' | 'downloading-assets' | 'synchronising' | 'disconnected' | 'behind' | null;
+            layers: Array<{
+                id: string;
+                phase: 'idle' | 'error' | 'settled' | 'disposed' | 'connecting' | 'downloading-assets' | 'synchronising' | 'disconnected' | 'behind' | null;
+                received: number | null;
+                desired: number | null;
+                settled: number | null;
+                behindSince: string | null;
+                waiting: Array<string>;
+                sourceErrors: {
+                    [key: string]: string;
+                };
+                error: string | null;
+            }>;
         };
         apply: {
             state: 'applying';

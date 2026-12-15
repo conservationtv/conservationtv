@@ -212,6 +212,21 @@
         "name": "obs.output.reconnecting",
         "unit": "boolean",
         "label": "Reconnecting"
+      },
+      "layerReceived": {
+        "name": "show.layer.received",
+        "unit": "revision",
+        "label": "Layer revision received"
+      },
+      "layerSettled": {
+        "name": "show.layer.settled",
+        "unit": "revision",
+        "label": "Layer revision drawn"
+      },
+      "layerBehind": {
+        "name": "show.layer.behind",
+        "unit": "boolean",
+        "label": "Layer behind"
       }
     },
     "forward": {

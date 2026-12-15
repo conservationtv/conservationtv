@@ -15,7 +15,7 @@ use crate::types::logs::{LogList, LogsQuery};
 use crate::types::neighbours::NeighbourList;
 use crate::types::spec::{SystemSpecV1, SystemSpecV2, SystemSpecV3};
 use crate::types::status::{StatusV1, StatusV2};
-use crate::types::system::{SystemStatusV1, SystemStatusV2, SystemStatusV3};
+use crate::types::system::{SystemStatusV1, SystemStatusV2, SystemStatusV3, SystemStatusV4};
 
 /// A type's schema, on the side asked for.
 pub type Schema = fn(Side) -> Value;
@@ -174,6 +174,17 @@ pub static OPERATIONS: &[Operation] = &[
             error(412, VERSION_MISMATCH),
         ],
         ..get("system.get", 3, "/system")
+    },
+    Operation {
+        summary: SYSTEM_SUMMARY,
+        description: Some(
+            "Each runtime's live status, and whether it has accepted its latest spec. Live, never stored: after a restart it is rebuilt from the runtimes. From this version, the show's `layers`: for each, the newest revision the agent received from the show (`received`), the newest its renderer was sent (`desired`) and drew (`settled`), since when it has drawn an older one than received (`behindSince`), the sources it waits on (`waiting`) and those that failed (`sourceErrors`); and the show's `behind` phase, while a layer has been behind for longer than a change takes to draw, which earlier versions report as `synchronising`.",
+        ),
+        responses: &[
+            json(200, SYSTEM_STATUS, <SystemStatusV4 as Describe>::describe),
+            error(412, VERSION_MISMATCH),
+        ],
+        ..get("system.get", 4, "/system")
     },
     Operation {
         summary: SPEC_SUMMARY,

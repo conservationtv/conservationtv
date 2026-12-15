@@ -50,6 +50,44 @@ pub struct SystemStatusV3 {
     pub peers: KeyStatus<PeersRuntime>,
 }
 
+/// `system.get` v4: every key, the show's with each of its layers, and the `behind` phase.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Describe)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemStatusV4 {
+    pub machine: KeyStatus<MachineRuntime>,
+    pub streams: KeyStatus<StreamsRuntime>,
+    pub metrics: KeyStatus<MetricsRuntime>,
+    pub relay_traffic: KeyStatus<RelayTrafficRuntime>,
+    pub probes: KeyStatus<ProbesRuntime>,
+    pub cameras: KeyStatus<CamerasRuntime>,
+    pub obs: KeyStatus<ObsRuntime>,
+    pub channels: KeyStatus<ChannelsRuntime>,
+    pub show: KeyStatus<ShowRuntimeV4>,
+    pub chat: KeyStatus<ChatRuntime>,
+    pub peers: KeyStatus<PeersRuntime>,
+}
+
+impl From<SystemStatusV4> for SystemStatusV3 {
+    fn from(status: SystemStatusV4) -> Self {
+        Self {
+            machine: status.machine,
+            streams: status.streams,
+            metrics: status.metrics,
+            relay_traffic: status.relay_traffic,
+            probes: status.probes,
+            cameras: status.cameras,
+            obs: status.obs,
+            channels: status.channels,
+            show: KeyStatus {
+                runtime: status.show.runtime.into(),
+                apply: status.show.apply,
+            },
+            chat: status.chat,
+            peers: status.peers,
+        }
+    }
+}
+
 impl From<SystemStatusV3> for SystemStatusV2 {
     fn from(status: SystemStatusV3) -> Self {
         Self {
@@ -353,6 +391,80 @@ pub enum ShowPhase {
 pub struct ShowRuntime {
     pub show: Option<String>,
     pub phase: Option<ShowPhase>,
+}
+
+/// Where the show is in coming up, from `system.get` v4: `behind` while the renderer has drawn an older revision of a
+/// layer than the agent received, for longer than a change takes to draw.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Describe)]
+#[serde(rename_all = "kebab-case")]
+pub enum ShowPhaseV4 {
+    Idle,
+    Error,
+    Settled,
+    Disposed,
+    Connecting,
+    DownloadingAssets,
+    Synchronising,
+    Disconnected,
+    Behind,
+}
+
+impl From<ShowPhaseV4> for ShowPhase {
+    /// A layer behind is still catching up, as earlier versions say it.
+    fn from(phase: ShowPhaseV4) -> Self {
+        match phase {
+            ShowPhaseV4::Idle => Self::Idle,
+            ShowPhaseV4::Error => Self::Error,
+            ShowPhaseV4::Settled => Self::Settled,
+            ShowPhaseV4::Disposed => Self::Disposed,
+            ShowPhaseV4::Connecting => Self::Connecting,
+            ShowPhaseV4::DownloadingAssets => Self::DownloadingAssets,
+            ShowPhaseV4::Synchronising | ShowPhaseV4::Behind => Self::Synchronising,
+            ShowPhaseV4::Disconnected => Self::Disconnected,
+        }
+    }
+}
+
+/// `show` from `system.get` v4: the show the output draws, and each of its layers, bottom first.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Describe)]
+pub struct ShowRuntimeV4 {
+    pub show: Option<String>,
+    pub phase: Option<ShowPhaseV4>,
+    pub layers: Vec<ShowLayerRuntime>,
+}
+
+impl From<ShowRuntimeV4> for ShowRuntime {
+    fn from(runtime: ShowRuntimeV4) -> Self {
+        Self {
+            show: runtime.show,
+            phase: runtime.phase.map(ShowPhase::from),
+        }
+    }
+}
+
+/// One layer of the show, as the agent follows it and its renderer draws it. Revisions are the show's object's: each
+/// change to the layer is the next.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Describe)]
+#[serde(rename_all = "camelCase")]
+pub struct ShowLayerRuntime {
+    /// The layer's ID: the show's own for its base.
+    pub id: String,
+    /// Where the renderer is with it.
+    pub phase: Option<ShowPhaseV4>,
+    /// The newest revision the agent has received from the show's object, if any yet.
+    pub received: Option<f64>,
+    /// The newest revision the renderer has been sent.
+    pub desired: Option<f64>,
+    /// The newest revision the renderer has drawn.
+    pub settled: Option<f64>,
+    /// Since when (ISO 8601) the renderer has drawn an older revision than the agent received, while it has.
+    pub behind_since: Option<String>,
+    /// The sources a `<Pending>` boundary waits on that the renderer hasn't drawn yet, by source ID.
+    pub waiting: Vec<String>,
+    /// Why each source that failed failed, by source ID.
+    pub source_errors: IndexMap<String, String>,
+    /// The renderer's error for the layer, if any.
+    pub error: Option<String>,
 }
 
 /// `chat`: the chat the agent listens to for commands.

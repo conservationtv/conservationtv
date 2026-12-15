@@ -1602,6 +1602,117 @@ pub struct SystemShowRuntime {
     pub show: ::std::option::Option<::std::string::String>,
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub phase: ::std::option::Option<SystemShowRuntimePhase>,
+    pub layers: ::std::vec::Vec<SystemShowRuntimeLayersItem>,
+}
+///`SystemShowRuntimeLayersItem`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
+pub struct SystemShowRuntimeLayersItem {
+    pub id: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub phase: ::std::option::Option<SystemShowRuntimeLayersItemPhase>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub received: ::std::option::Option<f64>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub desired: ::std::option::Option<f64>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub settled: ::std::option::Option<f64>,
+    #[serde(
+        rename = "behindSince",
+        deserialize_with = "::std::option::Option::deserialize"
+    )]
+    pub behind_since: ::std::option::Option<::std::string::String>,
+    pub waiting: ::std::vec::Vec<::std::string::String>,
+    #[serde(rename = "sourceErrors")]
+    pub source_errors: ::std::collections::BTreeMap<
+        ::std::string::String,
+        ::std::string::String,
+    >,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub error: ::std::option::Option<::std::string::String>,
+}
+///`SystemShowRuntimeLayersItemPhase`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum SystemShowRuntimeLayersItemPhase {
+    #[serde(rename = "idle")]
+    Idle,
+    #[serde(rename = "error")]
+    Error,
+    #[serde(rename = "settled")]
+    Settled,
+    #[serde(rename = "disposed")]
+    Disposed,
+    #[serde(rename = "connecting")]
+    Connecting,
+    #[serde(rename = "downloading-assets")]
+    DownloadingAssets,
+    #[serde(rename = "synchronising")]
+    Synchronising,
+    #[serde(rename = "disconnected")]
+    Disconnected,
+    #[serde(rename = "behind")]
+    Behind,
+}
+impl ::std::fmt::Display for SystemShowRuntimeLayersItemPhase {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Idle => f.write_str("idle"),
+            Self::Error => f.write_str("error"),
+            Self::Settled => f.write_str("settled"),
+            Self::Disposed => f.write_str("disposed"),
+            Self::Connecting => f.write_str("connecting"),
+            Self::DownloadingAssets => f.write_str("downloading-assets"),
+            Self::Synchronising => f.write_str("synchronising"),
+            Self::Disconnected => f.write_str("disconnected"),
+            Self::Behind => f.write_str("behind"),
+        }
+    }
+}
+impl ::std::str::FromStr for SystemShowRuntimeLayersItemPhase {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "idle" => Ok(Self::Idle),
+            "error" => Ok(Self::Error),
+            "settled" => Ok(Self::Settled),
+            "disposed" => Ok(Self::Disposed),
+            "connecting" => Ok(Self::Connecting),
+            "downloading-assets" => Ok(Self::DownloadingAssets),
+            "synchronising" => Ok(Self::Synchronising),
+            "disconnected" => Ok(Self::Disconnected),
+            "behind" => Ok(Self::Behind),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for SystemShowRuntimeLayersItemPhase {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for SystemShowRuntimeLayersItemPhase {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 ///`SystemShowRuntimePhase`
 #[derive(
@@ -1633,6 +1744,8 @@ pub enum SystemShowRuntimePhase {
     Synchronising,
     #[serde(rename = "disconnected")]
     Disconnected,
+    #[serde(rename = "behind")]
+    Behind,
 }
 impl ::std::fmt::Display for SystemShowRuntimePhase {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
@@ -1645,6 +1758,7 @@ impl ::std::fmt::Display for SystemShowRuntimePhase {
             Self::DownloadingAssets => f.write_str("downloading-assets"),
             Self::Synchronising => f.write_str("synchronising"),
             Self::Disconnected => f.write_str("disconnected"),
+            Self::Behind => f.write_str("behind"),
         }
     }
 }
@@ -1662,6 +1776,7 @@ impl ::std::str::FromStr for SystemShowRuntimePhase {
             "downloading-assets" => Ok(Self::DownloadingAssets),
             "synchronising" => Ok(Self::Synchronising),
             "disconnected" => Ok(Self::Disconnected),
+            "behind" => Ok(Self::Behind),
             _ => Err("invalid value".into()),
         }
     }
@@ -2820,7 +2935,7 @@ impl StatusGetParams {
 }
 #[doc = concat!("What a successful `", "system.get", "` returns.")]
 pub type SystemGetResponse = System;
-/// The parameters of `system.get` v3.
+/// The parameters of `system.get` v4.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SystemGetParams {}
 impl SystemGetParams {
