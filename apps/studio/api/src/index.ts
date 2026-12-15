@@ -15,3 +15,5 @@ export default {
 
 // The Durable Object classes the Worker declares (cloudflare.config.ts).
 export { ShowHost } from './shows/host.tsx';
+export { OrganisationHealthHost } from './health/organisation-host.ts';
+export { ReporterHost } from './health/reporter-host.ts';

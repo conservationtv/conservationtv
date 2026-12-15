@@ -165,6 +165,66 @@ pub mod reports {
     }
 }
 
+/// The windows and thresholds a reporter's opinion of a subject is formed by: `@conservationtv/health`'s
+/// `HEALTH_RULES`. How each is used is the evaluators' (the agent's `ctv-health`).
+pub mod health {
+    pub use super::reports::Metric;
+
+    /// Where a value turns degraded, and where unhealthy. Whether worse is above or below is the check's.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    pub struct Band {
+        pub degraded: Option<f64>,
+        pub unhealthy: Option<f64>,
+    }
+
+    /// How a check judges its metric: how much of the window it held (a share, worse below), a ceiling (worse above)
+    /// or a floor (worse below).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum CheckKind {
+        Share,
+        Ceiling,
+        Floor,
+    }
+
+    /// Which of a summary's values a check judges.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Statistic {
+        Min,
+        Max,
+        Avg,
+        Last,
+    }
+
+    /// A check of one metric against a band, over `over` seconds; `whole` judges all of it even while recovering.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    pub struct CheckRule {
+        pub kind: CheckKind,
+        pub metric: Metric,
+        pub over: f64,
+        pub of: Statistic,
+        pub whole: bool,
+        pub band: Band,
+    }
+
+    /// A capacity's free share, from two metrics' last values, against a floor.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    pub struct FreeShareRule {
+        pub label: &'static str,
+        pub free: Metric,
+        pub total: Metric,
+        pub band: Band,
+    }
+
+    /// A metric and the band an evaluator judges it by, in its own way.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    pub struct MetricBand {
+        pub metric: Metric,
+        pub band: Band,
+    }
+
+    include!(concat!(env!("OUT_DIR"), "/health.rs"));
+}
+
 /// Chat commands: `@conservationtv/chat`.
 pub mod chat {
     include!(concat!(env!("OUT_DIR"), "/chat.rs"));

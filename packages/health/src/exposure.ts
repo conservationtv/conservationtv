@@ -1,31 +1,21 @@
-import {
-  formatMetric,
-  formatShare,
-  type MetricDefinition,
-  pathMetrics,
-  relayMetrics,
-  uplinkMetrics
-} from '@conservationtv/reports';
-import { and, eq } from 'drizzle-orm';
-import { cameras, exposures, streams } from '../db/schema.ts';
-import { useDB } from '../db/transaction.ts';
-import { ceiling, evidenceOf, floor, period, share as shareCheck } from './checks.ts';
+import { formatMetric, formatShare, type MetricDefinition, pathMetrics, relayMetrics } from '@conservationtv/reports';
+import { checkOf, evidenceOf, healthAbove, healthBelow, period } from './checks.ts';
 import {
   type Check,
   type EvaluationInput,
   inactive,
-  type Subject,
   unknownFinding,
   type Verdict,
   verdictOf,
   windowOf
 } from './evaluator.ts';
-import { FINDINGS_LOCALE, type Finding, type Health, isWorse } from './health.ts';
+import { FINDINGS_LOCALE, type Finding, isWorse } from './health.ts';
 import type { Reading } from './metrics.ts';
+import { type CheckRule, HEALTH_RULES } from './rules.ts';
 
 // An exposure's opinion: one of a stream's deliveries, from the agent whose MediaMTX serves its path, or the agent that
 // covers it on a relay: the one that publishes it there, or, for one no agent publishes (a browser publishing straight
-// to the relay), the one the configuration picks to cover it (the plan's `observer` (src/plan/plan.ts), src/configuration/plan/
+// to the relay), the one the configuration picks to cover it (the studio API's plan's `observer`, its src/plan/plan.ts and src/configuration/plan/
 // helpers.ts), which watches it there. Neither is judged by what flows, since both only carry what is asked for:
 // MediaMTX pulls a path from its camera only while it is read, and a relay asks a publisher only for what viewers take,
 // so a relay that received little of an exposure says only that little was watched. So each is judged by what says
@@ -49,7 +39,7 @@ import type { Reading } from './metrics.ts';
 //               publisher that reports nothing (an agent from before, a publisher without reports) isn't judged by it.
 //
 // An agent from before an exposure was one path names each path's series by a `rendition` dimension, always `default`
-// now (src/topology/renditions.ts), and its relay's by the same: each series is judged on its own, by the worst of
+// now (the studio API's src/topology/renditions.ts), and its relay's by the same: each series is judged on its own, by the worst of
 // each check, so those agents' reports are judged as anyone's.
 //
 // A pushed stream's exposures (a stream with no source: a phone, a PC, OBS) stand whether or not anyone publishes
@@ -59,18 +49,14 @@ import type { Reading } from './metrics.ts';
 // A path nothing asked for isn't judged. An exposure of only such paths is `idle`; one whose camera is switched off is
 // `off`.
 
-/** Seconds of reports judged: as the other evaluators' (src/health/evaluators.ts). */
-const WINDOW = 120;
-
-/** The least share of the window something must be asked for to be judged: a reader that only just arrived isn't. */
-const MIN_DEMAND = 0.25;
-
-/**
- * What the relay must send on of an exposure, on average over the window, for it to be watched: well above what the
- * agent covering it reads itself (its catalog and its publisher's reports, a few kilobits a second), and below any
- * picture or sound. Not `relay.viewers`, which counts the agent's own reading session too.
- */
-const WATCHED_BITRATE = 16_000;
+// The windows and thresholds are the table's (rules.ts).
+const { window: WINDOW, exposure: RULES } = HEALTH_RULES;
+const { minDemand: MIN_DEMAND, watchedBitrate: WATCHED_BITRATE } = RULES;
+const { metric: READY } = RULES.ready;
+const { metric: INGEST } = RULES.ingest;
+const { metric: FRAME_ERRORS } = RULES.frameErrors;
+const { metric: PUBLISHER } = RULES.publisher;
+const { metric: ANNOUNCED } = RULES.announced;
 
 /** Whether the relay sent an exposure on to viewers over the window (`WATCHED_BITRATE`), by its egress readings. */
 const isWatched = (egress: readonly Reading[]) => egress.some(reading => reading.summary.avg >= WATCHED_BITRATE);
@@ -85,34 +71,6 @@ export interface ExposureContext {
   sourceOff: boolean;
   /** Whether its stream is pushed: it has no source device, so it is there only while someone publishes it. */
   pushed: boolean;
-}
-
-/** What the topology expects of the exposure; undefined once it is gone. */
-export async function exposureContext({ organisationId, entityId }: Subject): Promise<ExposureContext | undefined> {
-  const db = useDB({ trusted: true });
-  const [exposure] = await db
-    .select({
-      streamId: exposures.streamId,
-      upstreamExposureId: exposures.upstreamExposureId,
-      sourceDeviceId: streams.sourceDeviceId,
-      cameraState: cameras.state
-    })
-    .from(exposures)
-    .innerJoin(streams, eq(streams.id, exposures.streamId))
-    .leftJoin(cameras, eq(cameras.id, streams.sourceDeviceId))
-    .where(and(eq(exposures.organisationId, organisationId), eq(exposures.id, entityId)));
-  if (exposure === undefined) return undefined;
-  const [downstream] = await db
-    .select({ id: exposures.id })
-    .from(exposures)
-    .where(and(eq(exposures.organisationId, organisationId), eq(exposures.upstreamExposureId, entityId)))
-    .limit(1);
-  return {
-    published: downstream !== undefined,
-    upstreamExposureId: exposure.upstreamExposureId,
-    sourceOff: exposure.cameraState !== null && exposure.cameraState !== 'enabled',
-    pushed: exposure.sourceDeviceId === null
-  };
 }
 
 /** One hop's findings, and whether anything asked for it: undefined when nothing was reported of it. */
@@ -186,12 +144,12 @@ interface PathReadings {
 
 async function pathReadings({ metrics, window }: Judged): Promise<PathReadings> {
   const [ready, read, readers, ingest, errors, publisher] = await Promise.all([
-    metrics.over(pathMetrics.ready, window),
+    metrics.over(READY, window),
     metrics.over(pathMetrics.read, window),
     metrics.over(pathMetrics.readers, window),
-    metrics.over(pathMetrics.ingestBitrate, window),
-    metrics.over(pathMetrics.ingestFrameErrors, window),
-    metrics.over(pathMetrics.publisherEgressBitrate, window)
+    metrics.over(INGEST, window),
+    metrics.over(FRAME_ERRORS, window),
+    metrics.over(PUBLISHER, window)
   ]);
   return {
     ready: bySeries(ready),
@@ -257,24 +215,24 @@ function readyFinding(reading: Reading, demand: number, window: number): Finding
   const value = share(reading.summary.avg / demand);
   const throughout = demand === 1;
   // Starting up when a reader arrives takes a moment, which a path read throughout never has to.
-  const degradedBelow = throughout ? 0.99 : 0.8;
-  const health: Health = value < 0.5 ? 'unhealthy' : value < degradedBelow ? 'degraded' : 'healthy';
-  const label = pathMetrics.ready.label;
+  const band = throughout ? RULES.ready.band : { ...RULES.ready.band, degraded: RULES.ready.degradedOnDemand };
+  const health = healthBelow(value, band);
+  const label = READY.label;
   const formatted = formatShare(value, FINDINGS_LOCALE);
   const summary = throughout
     ? `${label} ${formatted} of the last ${period(window)}`
     : `${label} ${formatted} of the time it was read in the last ${period(window)}`;
-  return { check: pathMetrics.ready.name, health, summary, evidence: [evidenceOf(reading, value)] };
+  return { check: READY.name, health, summary, evidence: [evidenceOf(reading, value)] };
 }
 
 /** Whether the path received anything from its source. */
 function ingestFinding(reading: Reading, window: number): Finding {
-  const metric = pathMetrics.ingestBitrate;
+  const metric = INGEST;
   const value = reading.summary.avg;
   const formatted = formatMetric(value, metric.unit, FINDINGS_LOCALE);
   return {
     check: metric.name,
-    health: value < 1 ? 'unhealthy' : 'healthy',
+    health: healthBelow(value, RULES.ingest.band),
     summary: `${metric.label} ${formatted} (mean of the last ${period(window)})`,
     evidence: [evidenceOf(reading, value)]
   };
@@ -282,12 +240,12 @@ function ingestFinding(reading: Reading, window: number): Finding {
 
 /** Whether what the path received was damaged. */
 function errorsFinding(reading: Reading, window: number): Finding {
-  const metric = pathMetrics.ingestFrameErrors;
+  const metric = FRAME_ERRORS;
   const value = reading.summary.avg;
   const formatted = formatMetric(value, metric.unit, FINDINGS_LOCALE);
   return {
     check: metric.name,
-    health: value > 5 ? 'unhealthy' : value > 0 ? 'degraded' : 'healthy',
+    health: healthAbove(value, RULES.frameErrors.band),
     summary: `${metric.label} ${formatted} (mean of the last ${period(window)})`,
     evidence: [evidenceOf(reading, value)]
   };
@@ -296,10 +254,10 @@ function errorsFinding(reading: Reading, window: number): Finding {
 /** Whether the path's publisher read what it received: a publisher reads all of it, for as long as it runs. */
 function publisherFinding(sent: Reading, received: Reading, window: number): Finding {
   const value = sent.summary.avg / received.summary.avg;
-  const health: Health = value < 0.5 ? 'unhealthy' : value < 0.9 ? 'degraded' : 'healthy';
+  const health = healthBelow(value, RULES.publisher.band);
   const formatted = formatShare(share(value), FINDINGS_LOCALE);
   return {
-    check: pathMetrics.publisherEgressBitrate.name,
+    check: PUBLISHER.name,
     health,
     summary: `Its publisher read ${formatted} of what the path received in the last ${period(window)}`,
     evidence: [evidenceOf(sent, value)]
@@ -309,12 +267,12 @@ function publisherFinding(sent: Reading, received: Reading, window: number): Fin
 /** Whether the relay had the exposure to give for the window: announced there, its catalog read back. */
 function announcedFinding(reading: Reading, window: number): Finding {
   const value = reading.summary.avg;
-  const health: Health = value < 0.5 ? 'unhealthy' : value < 0.99 ? 'degraded' : 'healthy';
+  const health = healthBelow(value, RULES.announced.band);
   const formatted = formatShare(value, FINDINGS_LOCALE);
   return {
-    check: relayMetrics.announced.name,
+    check: ANNOUNCED.name,
     health,
-    summary: `${relayMetrics.announced.label} ${formatted} of the last ${period(window)}`,
+    summary: `${ANNOUNCED.label} ${formatted} of the last ${period(window)}`,
     evidence: [evidenceOf(reading, value)]
   };
 }
@@ -328,7 +286,7 @@ function announcedFinding(reading: Reading, window: number): Finding {
 async function relayPart(judged: Judged): Promise<Part | undefined> {
   const { metrics, window, context } = judged;
   const [announced, carried, egress] = await Promise.all([
-    metrics.over(relayMetrics.announced, window),
+    metrics.over(ANNOUNCED, window),
     metrics.over(relayMetrics.ingestBitrate, window),
     metrics.over(relayMetrics.egressBitrate, window)
   ]);
@@ -342,7 +300,7 @@ async function relayPart(judged: Judged): Promise<Part | undefined> {
   }
   if (carried.length === 0) return undefined;
   const summary = "Its agent doesn't say whether the relay has it";
-  return { demanded: true, findings: [unknownFinding(relayMetrics.announced.name, summary)] };
+  return { demanded: true, findings: [unknownFinding(ANNOUNCED.name, summary)] };
 }
 
 /** A check whose finding, when it is not healthy, says what it means rather than what it measured. */
@@ -353,43 +311,39 @@ interface CauseCheck {
   cause: (value: number) => string;
 }
 
+/** The check of `rule`, saying `cause` where it is not healthy. */
+const causeOf = (rule: CheckRule, cause: CauseCheck['cause']): CauseCheck => ({
+  metric: rule.metric,
+  check: checkOf(rule),
+  cause
+});
+
 /** A metric's value as findings write it. */
 function formatted(metric: MetricDefinition, value: number): string {
   return formatMetric(value, metric.unit, FINDINGS_LOCALE);
 }
 
 /** Of what the relay had for viewers, what it skipped as they fell behind: more than 5% over the window is a finding. */
-const STALE: CauseCheck = {
-  metric: relayMetrics.staleShare,
-  check: ceiling(relayMetrics.staleShare, { over: WINDOW, degradedAbove: 0.05 }),
-  cause: value =>
-    `Viewers are falling behind (${formatted(relayMetrics.staleShare, value)} skipped for slow viewers in the last ${period(WINDOW)})`
-};
+const STALE = causeOf(
+  RULES.stale,
+  value =>
+    `Viewers are falling behind (${formatted(RULES.stale.metric, value)} skipped for slow viewers in the last ${period(RULES.stale.over)})`
+);
 
 /** The uplink's checks, by `@moq/hang`'s publisher thresholds: can it carry what is asked of it. */
+const { uplink } = RULES;
 const UPLINK: CauseCheck[] = [
-  {
-    metric: uplinkMetrics.rtt,
-    check: ceiling(uplinkMetrics.rtt, { over: WINDOW, degradedAbove: 300, unhealthyAbove: 800 }),
-    cause: value => `The uplink is slow to answer (round trip ${formatted(uplinkMetrics.rtt, value)})`
-  },
-  {
-    metric: uplinkMetrics.loss,
-    check: ceiling(uplinkMetrics.loss, { over: WINDOW, degradedAbove: 0.02, unhealthyAbove: 0.1 }),
-    cause: value => `The uplink is losing what it sends (loss ${formatted(uplinkMetrics.loss, value)})`
-  },
-  {
-    metric: uplinkMetrics.headroom,
-    check: floor(uplinkMetrics.headroom, { over: WINDOW, degradedBelow: 1.5, unhealthyBelow: 1 }),
-    cause: value => `The uplink cannot carry this stream (headroom ${formatted(uplinkMetrics.headroom, value)})`
-  },
-  {
-    // Announced and watched, yet the publisher has stopped reporting: its link is below its media rate.
-    metric: uplinkMetrics.reported,
-    check: shareCheck(uplinkMetrics.reported, { over: WINDOW, degradedBelow: 0.9, unhealthyBelow: 0.5 }),
-    cause: value =>
+  causeOf(uplink.rtt, value => `The uplink is slow to answer (round trip ${formatted(uplink.rtt.metric, value)})`),
+  causeOf(uplink.loss, value => `The uplink is losing what it sends (loss ${formatted(uplink.loss.metric, value)})`),
+  causeOf(
+    uplink.headroom,
+    value => `The uplink cannot carry this stream (headroom ${formatted(uplink.headroom.metric, value)})`
+  ),
+  causeOf(
+    uplink.reported,
+    value =>
       `The publisher has stopped reporting, as when its uplink is below the stream's rate (reported ${formatShare(value, FINDINGS_LOCALE)} of the time)`
-  }
+  )
 ];
 
 /** `check`'s finding, as its cause where it is not healthy; `unknown` with nothing to judge by. */
@@ -407,7 +361,7 @@ async function judgedCause(input: EvaluationInput<ExposureContext>, { metric, ch
 async function uplinkPart(judged: Judged): Promise<Part | undefined> {
   const { metrics, window } = judged;
   const [announced, egress, ...reported] = await Promise.all([
-    metrics.over(relayMetrics.announced, window),
+    metrics.over(ANNOUNCED, window),
     metrics.over(relayMetrics.egressBitrate, window),
     ...UPLINK.map(({ metric }) => metrics.over(metric, window))
   ]);

@@ -1,6 +1,7 @@
 import type { MetricDimensions } from '@conservationtv/reports';
 
-// The words the state consumer judges a subject in (src/health/consumer.ts), from least to most severe once known:
+// The words a subject is judged in, by the studio API's state consumer and by anyone else, from least to most severe
+// once known:
 // `healthy`, `degraded` (working, but not as it should: dropping frames, on the offline segment), `unhealthy` (not
 // doing its job). `unknown` is having nothing to judge by, which never outweighs a judgement. Whether a subject is
 // still reporting at all is its freshness, evaluated when read, not its health.
@@ -67,7 +68,7 @@ export interface Consulted {
   seriesIds: string[];
 }
 
-/** A change of health an evaluator has seen but not yet settled on (src/health/evaluator.ts, `hysteresis`). */
+/** A change of health an evaluator has seen but not yet settled on (evaluator.ts, `hysteresis`). */
 export interface PendingHealth {
   health: Health;
   /** ISO 8601: when the evaluation first came to it. */

@@ -9,20 +9,22 @@ import {
   worstHealth
 } from './health.ts';
 import type { SubjectMetrics } from './metrics.ts';
+import { HEALTH_RULES } from './rules.ts';
 
-// How a reporter's opinion of a subject is formed, for one kind of subject (src/health/evaluators.ts registers one per
-// kind). Each evaluation runs in three steps:
+// How a reporter's opinion of a subject is formed, for one kind of subject (evaluators.ts registers one per kind). Each evaluation runs in three steps:
 //
-//   1. `context`: what the subject is meant to be doing, from the topology, such as whether a forward is switched on.
-//      Metrics alone can't tell an outage from something that is off.
-//   2. `evaluate`: a verdict from the reporter's metrics, which it reads as it needs them (src/health/metrics.ts), and
-//      the opinion as last saved. Usually the worst of a few checks (`allOf`, src/health/checks.ts), but it can be any
+//   1. its context: what the subject is meant to be doing, from the topology, such as whether a forward is switched on.
+//      Metrics alone can't tell an outage from something that is off. Whoever judges loads it: the studio API from the
+//      topology, for every subject of the kind a batch is about at once.
+//   2. `evaluate`: a verdict from the reporter's metrics, which it reads as it needs them (metrics.ts), and the
+//      opinion as last saved. Usually the worst of a few checks (`allOf`, checks.ts), but it can be any
 //      judgement, such as not reading OBS's frame stats while the offline segment plays.
 //   3. `settle`: whether to take the verdict yet, from the opinion as last saved, so a subject doesn't flap between
 //      healthy and not on every report (`hysteresis`).
 //
 // Loading the context is the only step that reads the topology, so the rest (`judge`, then `formOpinion`) is a function
-// of the context, the metrics and the previous opinion alone, and can be exercised with neither.
+// of the context, the metrics and the previous opinion alone: it runs wherever those are, and can be exercised with
+// neither a database nor a topology.
 
 /** One subject being judged, from one reporter's reports, as of the newest of them. */
 export interface Subject {
@@ -91,8 +93,6 @@ export interface EvaluatorDefinition<Context> {
    * reporter's intervals, after which the subject is stale.
    */
   ttl: number;
-  /** What the subject is meant to be doing. Undefined when it no longer exists, as a deleted forward. */
-  context?: (subject: Subject) => Promise<Context | undefined>;
   evaluate: (input: EvaluationInput<Context>) => Promise<Verdict>;
   /** `hysteresis()` by default. */
   settle?: Settle;
@@ -110,12 +110,11 @@ export interface Judging<Context> {
 }
 
 /**
- * An evaluator of one kind of subject. The registry holds them as `Evaluator<unknown>`, and the consumer passes `judge`
- * what `context` loaded, so the two always agree.
+ * An evaluator of one kind of subject. The registry holds them as `Evaluator<unknown>`, and whoever judges passes
+ * `judge` the context of the subject's kind, so the two always agree.
  */
 export interface Evaluator<Context = unknown> {
   ttl: number;
-  context(subject: Subject): Promise<Context | undefined>;
   judge(judging: Judging<Context>): Promise<Verdict>;
   settle: Settle;
 }
@@ -156,11 +155,8 @@ export async function formOpinion<Context>(
   return { health: settled.health, activity: verdict.activity, state, observedAt: subject.at, expiresAt };
 }
 
-/**
- * Seconds a subject must have been well for to have recovered: three of an agent's reports. Judging a recovery over
- * the evaluators' whole window would keep a subject down for as long again as it was, however soon it came back.
- */
-export const RECOVERY_WINDOW = 45;
+/** Seconds a subject must have been well for to have recovered (rules.ts). */
+export const RECOVERY_WINDOW = HEALTH_RULES.recoveryWindow;
 
 const WELL = { healthy: true, degraded: true, unhealthy: false, unknown: false } satisfies Record<Health, boolean>;
 
@@ -207,14 +203,9 @@ function firstOpinion(verdict: Verdict, previous: PreviousOpinion | undefined, a
  */
 export function defineEvaluator<Context = null>(definition: EvaluatorDefinition<Context>): Evaluator<Context> {
   const { ttl, evaluate, settle = hysteresis() } = definition;
-  // Without a context, the evaluator judges by metrics alone.
-  // SAFETY: `Context` defaults to `null`, and a definition that names another type must give a loader of it to be
-  // useful; one that doesn't is judged with `null`, which its own checks then read.
-  const load = definition.context ?? (async () => null as Context);
   return {
     ttl,
     settle,
-    context: load,
     async judge({ subject, metrics, context, previous, window }) {
       if (context === undefined)
         return {
@@ -256,9 +247,9 @@ export function unknownFinding(check: string, summary: string): Finding {
 }
 
 export interface HysteresisOptions {
-  /** How many seconds a worse verdict must hold before the opinion takes it. 0 by default: at once. */
+  /** How many seconds a worse verdict must hold before the opinion takes it. At once by default (rules.ts). */
   worsenAfter?: number;
-  /** How many seconds a better verdict must hold before the opinion takes it. */
+  /** How many seconds a better verdict must hold before the opinion takes it: a minute by default (rules.ts). */
   recoverAfter?: number;
 }
 
@@ -267,7 +258,10 @@ export interface HysteresisOptions {
  * `recoverAfter`. By time rather than by evaluations, since a reporter's monitors each submit on their own schedule, so
  * how often a subject is judged varies. A first opinion is taken as it is.
  */
-export function hysteresis({ worsenAfter = 0, recoverAfter = 60 }: HysteresisOptions = {}): Settle {
+export function hysteresis({
+  worsenAfter = HEALTH_RULES.settle.worsenAfter,
+  recoverAfter = HEALTH_RULES.settle.recoverAfter
+}: HysteresisOptions = {}): Settle {
   return (verdict, previous, at) => {
     // The same health as before holds, and clears any change seen. A different one is pending from when a change in
     // the same direction was first seen (unhealthy to degraded, then healthy, is one recovery), or from now; once

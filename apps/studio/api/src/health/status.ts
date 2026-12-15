@@ -9,7 +9,7 @@ import {
 } from '@conservationtv/reports';
 import { HeardRule } from '../plan/rules.ts';
 import type { AgentPlan, Plan } from '../plan/schemas.ts';
-import type { Activity, Health } from './health.ts';
+import type { Activity, Health } from '@conservationtv/health';
 
 // An organisation's status: what its subjects' states add up to, worked out from its topology. Each subject's own
 // status comes from its state; then failures flow along the signal's path, so what a failing subject feeds is

@@ -124,6 +124,7 @@ The studio's TypeScript and Zod stay the source of truth for what the studio say
 - **`packages/schema`** emits JSON (`json/`, committed). The `conservationtv-schema` crate generates its types from it:
   - protocols and their facts;
   - report subjects and metrics;
+  - the windows and thresholds health is judged by (`@conservationtv/health`'s `HEALTH_RULES`);
   - chat commands and audiences;
   - camera grants;
   - MoQ constants;
@@ -141,7 +142,8 @@ shapes. A `spec.json` written by the TypeScript agent restores into the Rust one
 
 | Crate                 | Ports                                                                                                                                               |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ctv-agent-core`      | `config.ts`, `studio.ts`, `relays.ts`, `reporting/`, `@conservationtv/converge` (converge, process, binaries), `binaries/`                          |
+| `ctv-agent-core`      | `config.ts`, `studio.ts`, `relays.ts`, `reporting/` (with its cadence), `@conservationtv/converge` (converge, process, binaries), `binaries/`       |
+| `ctv-health`          | `@conservationtv/health`: the evaluators, by `HEALTH_RULES`, which the reporter's cadence judges what it is about to send by                        |
 | `ctv-mediamtx`        | `mediamtx/`, `binaries/mediamtx.ts`                                                                                                                 |
 | `ctv-agent-gateway`   | `gateway/streams`, `gateway/configuration.ts`: keys `streams`                                                                                       |
 | `ctv-agent-telemetry` | `machine/`, `gateway/metrics`, `gateway/relay-traffic`: keys `machine`, `metrics`, `relayTraffic`                                                   |

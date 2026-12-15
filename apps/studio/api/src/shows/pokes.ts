@@ -10,7 +10,8 @@ import { selectShowIds } from '../services/shows.ts';
 // What pokes a show: any audited configuration change, after it succeeds and its entry is written (src/audit/audit.ts):
 // a show command pokes its own show, and any other change each show in its organisation, which is how locking a
 // camera, adding an exposure or renaming a stream arrive; a chat show command, after it commits
-// (src/routes/chat-commands.ts); and a recorded health transition (src/health/consumer.ts).
+// (src/routes/chat-commands.ts); and a change of a subject's health, activity or freshness, which the organisation's
+// health object notices (src/health/organisation-host.ts).
 //
 // Finding the organisation's shows is a transaction on the request's connection, started in the background, so it
 // must start only once the request's own transactions are over: one begun on a connection already in a transaction is
@@ -40,7 +41,7 @@ async function syncShow(showId: string): Promise<void> {
 }
 
 /** Sync every one of the organisation's shows, each whatever the others come to; a failure to find them is logged. */
-async function syncOrganisationShows(organisationId: string): Promise<void> {
+export async function syncOrganisationShows(organisationId: string): Promise<void> {
   try {
     const showIds = await trustedTransaction(() => selectShowIds(organisationId), { name: 'shows.poke' });
     await Promise.all(showIds.map(syncShow));

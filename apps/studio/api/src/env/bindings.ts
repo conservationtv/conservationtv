@@ -29,6 +29,11 @@ export function workerEnvironment(env: Env, context: WorkerContext) {
     // The Worker's own ShowHost export, through its loopback binding: one object per show, named by its ID. A show made
     // before shows were their own has its organisation's ID, which its object was named by.
     broadcasts: { get: showId => context.exports.ShowHost.getByName(showId) },
+    // One health object per reporting device and per organisation, each named by its ID (src/health/objects.ts).
+    health: {
+      reporter: deviceId => context.exports.ReporterHost.getByName(deviceId),
+      organisation: organisationId => context.exports.OrganisationHealthHost.getByName(organisationId)
+    },
     background: task => {
       tasks.push(task);
       context.waitUntil(task);

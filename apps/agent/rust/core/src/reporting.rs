@@ -1,17 +1,18 @@
 //! Reports to the studio API (`reports.submit`, signed as the device) and the agent's log tail: the TypeScript agent's
 //! reporting/ (reporter.ts, sampler.ts, journal.ts, log-tail.ts, events.ts).
 //!
-//! - [`Reporter`]: one per agent; asks `whoami.get` who the device is once, and submits reports about it unless told
-//!   another subject. Each monitor takes a [`MetricQueue`] of its own from it.
-//! - [`Sampler`]: samples a monitor on a timer and submits each series' summary per interval.
-//! - [`Journal`]: events and the agent's own warnings and errors, flushed every few seconds.
+//! - [`Reporter`]: one per agent; asks `whoami.get` who the device is once, and sends everything the agent reports
+//!   about it, unless told another subject, in one batch a look, as often as there is news (crate::cadence). Each
+//!   monitor takes a [`MetricQueue`] of its own from it.
+//! - [`Sampler`]: samples a monitor on a timer and queues each series' summary per interval.
+//! - [`Journal`]: events and the agent's own warnings and errors, sent with the next look.
 //! - [`LogTail`]: the latest log lines, followed over the agent API.
 //! - [`layer`]: the `tracing` layer that feeds the journal and the log tail from the agent's logging.
 //! - [`journal_system`]: the system's status changes as events in the journal.
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 use conservationtv_schema::reports::Metric;
@@ -20,21 +21,20 @@ use conservationtv_studio_sdk::versions::reports_submit_v1::{
 };
 use futures_util::future::BoxFuture;
 use parking_lot::Mutex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::{broadcast, watch};
 use tokio::task::JoinHandle;
 
+pub use crate::cadence::REPORT_INTERVAL;
+use crate::cadence::{Cadence, Observed, QUIET_INTERVAL, series_key};
 use crate::converge::Cancel;
-
-/// How often the agent reports what it measures (each monitor's summaries, the machine's samples).
-pub const REPORT_INTERVAL: Duration = Duration::from_secs(15);
 
 /// Metric dimensions, such as a load average's window.
 pub type Dimensions = BTreeMap<String, String>;
 
 /// What a reporter saw of a metric over an interval.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Summary {
     pub min: f64,
     pub max: f64,
@@ -58,8 +58,40 @@ pub fn summarise(samples: &[f64]) -> Option<Summary> {
     })
 }
 
+/// Summaries of consecutive intervals, oldest first, as one: the least and greatest, the mean weighted by samples, the
+/// newest's last, and every sample counted. None without any.
+pub fn merge_summaries(summaries: &[Summary]) -> Option<Summary> {
+    let last = summaries.last()?.last;
+    let count: u32 = summaries.iter().map(|summary| summary.count).sum();
+    let total: f64 = summaries
+        .iter()
+        .map(|summary| summary.avg * f64::from(summary.count))
+        .sum();
+    let min = summaries
+        .iter()
+        .map(|summary| summary.min)
+        .fold(f64::INFINITY, f64::min);
+    let max = summaries
+        .iter()
+        .map(|summary| summary.max)
+        .fold(f64::NEG_INFINITY, f64::max);
+    // As in `summarise`: a mean can land a rounding error outside its samples.
+    let avg = if count == 0 {
+        last
+    } else {
+        (total / f64::from(count)).clamp(min, max)
+    };
+    Some(Summary {
+        min,
+        max,
+        avg,
+        last,
+        count,
+    })
+}
+
 /// One metric's value as the studio API takes it: a sample (`value`) or a summary of an interval's samples.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MetricPayload {
     pub name: String,
@@ -68,6 +100,7 @@ pub struct MetricPayload {
     pub value: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub summary: Option<Summary>,
+    #[serde(default)]
     pub dimensions: Dimensions,
 }
 
@@ -104,6 +137,9 @@ pub struct Submission {
 
 /// The most reports one submission carries, as the studio API accepts.
 const MAX_BATCH_REPORTS: usize = 1000;
+
+/// The most metrics a queue holds: a quiet minute's summaries of a full batch an interval, the oldest dropped beyond.
+const MAX_QUEUED: usize = 5 * MAX_BATCH_REPORTS;
 
 /// A report of any kind not yet accepted, as the studio API takes it: `metric`, `event` or `log`, with its kind's
 /// payload. Without a subject it is about the device, known on submission.
@@ -150,20 +186,68 @@ fn describe(error: &anyhow::Error) -> String {
     format!("{error:#}")
 }
 
+/// Something that holds reports for the reporter to send: a monitor's queue, or the journal.
+pub trait ReportSource: Send + Sync {
+    /// What it holds, oldest first, each numbered by the reporter. It keeps them until told they were accepted.
+    fn held(&self) -> Vec<(u64, PendingReport)>;
+    /// Those of `sent` it held were accepted, by `submission`.
+    fn accepted(&self, sent: &HashSet<u64>, submission: &Submission);
+    /// A batch with some of what it held failed, and why.
+    fn failed(&self, reason: &str);
+}
+
+/// What a monitor is told of its queue's metrics.
+pub trait QueueListener: Send + Sync {
+    /// `submission.accepted` of them were.
+    fn accepted(&self, submission: &Submission);
+    /// A batch they were in failed, and why; they are kept for the next.
+    fn failed(&self, reason: &str);
+}
+
+/// A report to send, and the pending reports it stands for: itself, or the summaries merged into it.
+struct Outgoing {
+    report: PendingReport,
+    covers: Vec<u64>,
+}
+
+/// What the reporter keeps between looks.
+struct Looking {
+    cadence: Cadence,
+    /// The metrics the cadence has been shown, of those still held.
+    shown: HashSet<u64>,
+    /// When a batch was last accepted, in milliseconds since the epoch.
+    last_sent_at: f64,
+}
+
 struct ReporterInner {
     studio: conservationtv_studio_sdk::Client,
     /// `device:<id>`, once asked.
     subject_id: Mutex<Option<String>>,
     /// The ask for the device under way, which every submission meanwhile waits on.
     asking: tokio::sync::Mutex<()>,
+    /// Numbers every report held, so a batch drops only what it sent.
+    next: AtomicU64,
+    sources: Mutex<Vec<Weak<dyn ReportSource>>>,
+    /// The look under way, which a look meanwhile waits for.
+    looking: tokio::sync::Mutex<Looking>,
+    timer: Mutex<Option<Cancel>>,
 }
 
-/// Submits the agent's reports to the studio API, as its device.
+/// Sends everything the agent reports to the studio API, as its device, in one batch a look.
 ///
 /// The agent knows only its key, so it asks the studio API who it is (`whoami.get`) before its first submission, and
-/// again until it gets an answer. A submission that fails is kept by its queue and retried with the next. The API does
-/// not deduplicate, so one that failed after being stored may be stored twice: these are cheap operational signals,
-/// and losing a gap is worse.
+/// again until it gets an answer. It looks every [`REPORT_INTERVAL`] at what its monitors' queues and the journal hold,
+/// and sends it all together, or holds it for the next look. How often it sends is by whether there is news
+/// (crate::cadence):
+///
+/// - while something the agent measures is news, every look: each summary as its monitor made it;
+/// - whenever the journal has something, that look: an event or a log is news of its own;
+/// - otherwise every [`QUIET_INTERVAL`]: each series' summaries since the last batch merged into one, which says the
+///   same of the minute as they did of its parts, less when within it.
+///
+/// A batch that fails is kept and sent with the next look, each queue dropping its oldest beyond [`MAX_QUEUED`]. The API
+/// does not deduplicate events or logs, so a batch that failed after being stored may store them twice: these are
+/// cheap operational signals, and losing a gap is worse.
 #[derive(Clone)]
 pub struct Reporter {
     inner: Arc<ReporterInner>,
@@ -177,6 +261,14 @@ impl Reporter {
                 studio,
                 subject_id: Mutex::new(None),
                 asking: tokio::sync::Mutex::new(()),
+                next: AtomicU64::new(0),
+                sources: Mutex::new(Vec::new()),
+                looking: tokio::sync::Mutex::new(Looking {
+                    cadence: Cadence::default(),
+                    shown: HashSet::new(),
+                    last_sent_at: 0.0,
+                }),
+                timer: Mutex::new(None),
             }),
         }
     }
@@ -186,19 +278,145 @@ impl Reporter {
         self.inner.subject_id.lock().clone()
     }
 
-    /// A queue of a monitor's own.
+    /// A queue of a monitor's own, sent with everything else.
     pub fn queue(&self) -> MetricQueue {
-        MetricQueue {
-            inner: Arc::new(QueueInner {
-                reporter: self.clone(),
-                pending: Mutex::new(Vec::new()),
-                next: AtomicU64::new(0),
-            }),
+        let inner = Arc::new(QueueInner {
+            reporter: Arc::downgrade(&self.inner),
+            pending: Mutex::new(Vec::new()),
+            listener: Mutex::new(None),
+        });
+        self.add(inner.clone());
+        MetricQueue { inner }
+    }
+
+    /// Sends what `source` holds with everything else, for as long as it is kept.
+    fn add(&self, source: Arc<dyn ReportSource>) {
+        let mut sources = self.inner.sources.lock();
+        sources.retain(|source| source.strong_count() > 0);
+        sources.push(Arc::downgrade(&source));
+    }
+
+    /// Starts looking at what there is to send, every report interval, until stopped or `cancel` is.
+    pub fn start(&self, cancel: &Cancel) {
+        let timer = {
+            let mut timer = self.inner.timer.lock();
+            if timer.is_some() {
+                return;
+            }
+            let child = cancel.child_token();
+            *timer = Some(child.clone());
+            child
+        };
+        let reporter = self.clone();
+        tokio::spawn(async move {
+            let start = tokio::time::Instant::now() + REPORT_INTERVAL;
+            let mut ticks = tokio::time::interval_at(start, REPORT_INTERVAL);
+            ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                tokio::select! {
+                    _ = ticks.tick() => reporter.look(false).await,
+                    () = timer.cancelled() => return,
+                }
+            }
+        });
+    }
+
+    /// Stops looking, and sends what is held one last time.
+    pub async fn stop(&self) {
+        let timer = self.inner.timer.lock().take();
+        if let Some(timer) = timer {
+            timer.cancel();
+        }
+        self.look(true).await;
+    }
+
+    fn sources(&self) -> Vec<Arc<dyn ReportSource>> {
+        self.inner
+            .sources
+            .lock()
+            .iter()
+            .filter_map(Weak::upgrade)
+            .collect()
+    }
+
+    /// Shows the cadence what is new, then sends everything held if it is due. A batch that fails is said to every
+    /// source, and kept by them for the next look. It never fails.
+    async fn look(&self, last: bool) {
+        let mut looking = self.inner.looking.lock().await;
+        let now = chrono::Utc::now().timestamp_millis() as f64;
+        let sources = self.sources();
+        let held: Vec<(u64, PendingReport)> =
+            sources.iter().flat_map(|source| source.held()).collect();
+        let metrics: Vec<&(u64, PendingReport)> = held
+            .iter()
+            .filter(|(_, report)| report.kind == "metric")
+            .collect();
+        let fresh: Vec<Observed> = metrics
+            .iter()
+            .filter(|(id, _)| !looking.shown.contains(id))
+            .filter_map(|(_, report)| observed(report))
+            .collect();
+        looking.shown = metrics.iter().map(|(id, _)| *id).collect();
+        let own = self.subject_id();
+        looking.cadence.observe(fresh, own.as_deref(), now);
+        let news = looking.cadence.news(now);
+        let said = held.len() > metrics.len();
+        let quiet =
+            now - looking.last_sent_at >= (QUIET_INTERVAL - REPORT_INTERVAL / 2).as_millis() as f64;
+        if !(last || news || said || quiet) || held.is_empty() {
+            return;
+        }
+        let mut outgoing: Vec<Outgoing> = held
+            .iter()
+            .filter(|(_, report)| report.kind != "metric")
+            .map(|(id, report)| Outgoing {
+                report: report.clone(),
+                covers: vec![*id],
+            })
+            .collect();
+        if news {
+            outgoing.extend(metrics.iter().map(|(id, report)| Outgoing {
+                report: report.clone(),
+                covers: vec![*id],
+            }));
+        } else {
+            outgoing.extend(merged_by_series(&metrics));
+        }
+        match self.submit(&sources, outgoing).await {
+            Ok(()) => looking.last_sent_at = now,
+            Err(error) => {
+                let reason = describe(&error);
+                for source in &sources {
+                    source.failed(&reason);
+                }
+            }
         }
     }
 
+    /// Submits `outgoing` in batches the studio API accepts, telling the sources what was accepted. Fails if one
+    /// does.
+    async fn submit(
+        &self,
+        sources: &[Arc<dyn ReportSource>],
+        outgoing: Vec<Outgoing>,
+    ) -> anyhow::Result<()> {
+        for batch in outgoing.chunks(MAX_BATCH_REPORTS) {
+            let reports: Vec<PendingReport> =
+                batch.iter().map(|each| each.report.clone()).collect();
+            let submission = self.send(&reports).await?;
+            let sent: HashSet<u64> = batch
+                .iter()
+                .flat_map(|each| each.covers.iter().copied())
+                .collect();
+            for source in sources {
+                source.accepted(&sent, &submission);
+            }
+        }
+        Ok(())
+    }
+
     /// Submits reports of any kind, those without a subject about the device; what the studio API accepted.
-    pub async fn send(&self, pending: &[PendingReport]) -> anyhow::Result<Submission> {
+    async fn send(&self, pending: &[PendingReport]) -> anyhow::Result<Submission> {
         let device = self.connect().await?;
         let reports = pending
             .iter()
@@ -232,15 +450,138 @@ impl Reporter {
     }
 }
 
-struct QueueInner {
-    reporter: Reporter,
-    /// Each pending metric, numbered so a submission drops only what it sent.
-    pending: Mutex<Vec<(u64, PendingReport)>>,
-    next: AtomicU64,
+/// A pending metric as the cadence is shown it: a single value is a summary of one sample.
+fn observed(report: &PendingReport) -> Option<Observed> {
+    let payload: MetricPayload = serde_json::from_value(report.payload.clone()).ok()?;
+    let at = chrono::DateTime::parse_from_rfc3339(&report.observed_at).ok()?;
+    let summary = payload_summary(&payload)?;
+    Some(Observed {
+        subject_id: report.subject_id.clone(),
+        at: at.timestamp_millis() as f64,
+        name: payload.name,
+        unit: payload.unit,
+        dimensions: payload.dimensions,
+        summary,
+    })
 }
 
-/// One monitor's metrics, queued, and submitted through the agent's reporter in batches. A queue is submitted,
-/// counted and dropped on its own schedule, so one monitor stopping never drops another's metrics.
+/// A metric's summary: a single value is a summary of one sample.
+fn payload_summary(payload: &MetricPayload) -> Option<Summary> {
+    payload.summary.or_else(|| {
+        payload.value.map(|value| Summary {
+            min: value,
+            max: value,
+            avg: value,
+            last: value,
+            count: 1,
+        })
+    })
+}
+
+/// One report for each of `metrics`' series: its summaries merged, as of the newest. A metric whose payload can't be
+/// read is sent as it is.
+fn merged_by_series(metrics: &[&(u64, PendingReport)]) -> Vec<Outgoing> {
+    let mut series: BTreeMap<String, Vec<(u64, &PendingReport, MetricPayload)>> = BTreeMap::new();
+    let mut outgoing = Vec::new();
+    for (id, report) in metrics.iter().map(|each| (each.0, &each.1)) {
+        let Ok(payload) = serde_json::from_value::<MetricPayload>(report.payload.clone()) else {
+            outgoing.push(Outgoing {
+                report: report.clone(),
+                covers: vec![id],
+            });
+            continue;
+        };
+        let subject = report.subject_id.clone().unwrap_or_default();
+        let key = format!(
+            "{subject} {}",
+            series_key(&payload.name, &payload.unit, &payload.dimensions)
+        );
+        series.entry(key).or_default().push((id, report, payload));
+    }
+    for mut points in series.into_values() {
+        let covers: Vec<u64> = points.iter().map(|(id, _, _)| *id).collect();
+        if points.len() == 1 {
+            let (_, report, _) = &points[0];
+            outgoing.push(Outgoing {
+                report: (*report).clone(),
+                covers,
+            });
+            continue;
+        }
+        // Oldest first: an ISO 8601 time in one format sorts as it reads.
+        points.sort_by(|a, b| a.1.observed_at.cmp(&b.1.observed_at));
+        let summaries: Vec<Summary> = points
+            .iter()
+            .filter_map(|(_, _, payload)| payload_summary(payload))
+            .collect();
+        let Some((_, newest, payload)) = points.last() else {
+            continue;
+        };
+        let merged = MetricPayload {
+            name: payload.name.clone(),
+            unit: payload.unit.clone(),
+            value: None,
+            summary: merge_summaries(&summaries),
+            dimensions: payload.dimensions.clone(),
+        };
+        outgoing.push(Outgoing {
+            report: PendingReport {
+                payload: serde_json::to_value(&merged).unwrap_or(Value::Null),
+                ..(*newest).clone()
+            },
+            covers,
+        });
+    }
+    outgoing
+}
+
+struct QueueInner {
+    reporter: Weak<ReporterInner>,
+    /// Each pending metric, numbered by the reporter.
+    pending: Mutex<Vec<(u64, PendingReport)>>,
+    listener: Mutex<Option<Weak<dyn QueueListener>>>,
+}
+
+impl QueueInner {
+    fn listener(&self) -> Option<Arc<dyn QueueListener>> {
+        self.listener.lock().as_ref().and_then(Weak::upgrade)
+    }
+}
+
+impl ReportSource for QueueInner {
+    fn held(&self) -> Vec<(u64, PendingReport)> {
+        self.pending.lock().clone()
+    }
+
+    /// Keeps only what wasn't sent, and says how many were; a clear meanwhile has dropped everything already.
+    fn accepted(&self, sent: &HashSet<u64>, submission: &Submission) {
+        let accepted = {
+            let mut pending = self.pending.lock();
+            let before = pending.len();
+            pending.retain(|(id, _)| !sent.contains(id));
+            before - pending.len()
+        };
+        if accepted > 0
+            && let Some(listener) = self.listener()
+        {
+            listener.accepted(&Submission {
+                accepted: accepted as u64,
+                submitted_at: submission.submitted_at.clone(),
+            });
+        }
+    }
+
+    fn failed(&self, reason: &str) {
+        if !self.pending.lock().is_empty()
+            && let Some(listener) = self.listener()
+        {
+            listener.failed(reason);
+        }
+    }
+}
+
+/// One monitor's metrics, queued for the agent's reporter to send. Each queue keeps its own, so one monitor stopping
+/// never drops another's metrics, and what a monitor says is pending, or was accepted, is only its own.
 #[derive(Clone)]
 pub struct MetricQueue {
     inner: Arc<QueueInner>,
@@ -252,17 +593,25 @@ impl MetricQueue {
         self.inner.pending.lock().len()
     }
 
+    /// Tells `listener` what becomes of the queue's metrics, for as long as it is kept.
+    pub fn listen(&self, listener: Weak<dyn QueueListener>) {
+        *self.inner.listener.lock() = Some(listener);
+    }
+
     /// Queues `metrics`, observed at `observed_at` (ISO 8601) and about `subject_id`, or the device without one. Drops
-    /// the oldest beyond what one submission carries (1000).
+    /// the oldest beyond [`MAX_QUEUED`].
     pub fn queue(
         &self,
         observed_at: String,
         metrics: Vec<MetricPayload>,
         subject_id: Option<String>,
     ) {
+        let Some(reporter) = self.inner.reporter.upgrade() else {
+            return;
+        };
         let mut pending = self.inner.pending.lock();
         for metric in metrics {
-            let id = self.inner.next.fetch_add(1, Ordering::Relaxed);
+            let id = reporter.next.fetch_add(1, Ordering::Relaxed);
             let payload = serde_json::to_value(&metric).unwrap_or(Value::Null);
             let report = PendingReport {
                 kind: "metric",
@@ -272,24 +621,11 @@ impl MetricQueue {
             };
             pending.push((id, report));
         }
-        let excess = pending.len().saturating_sub(MAX_BATCH_REPORTS);
+        let excess = pending.len().saturating_sub(MAX_QUEUED);
         pending.drain(..excess);
     }
 
-    /// Submits every pending metric; on failure they are kept for the next time.
-    pub async fn submit(&self) -> anyhow::Result<Submission> {
-        let (ids, reports): (HashSet<u64>, Vec<PendingReport>) =
-            self.inner.pending.lock().iter().cloned().unzip();
-        let submission = self.inner.reporter.send(&reports).await?;
-        // Keep only what was queued meanwhile; a clear meanwhile has dropped everything already.
-        self.inner
-            .pending
-            .lock()
-            .retain(|(id, _)| !ids.contains(id));
-        Ok(submission)
-    }
-
-    /// Drops what was not submitted.
+    /// Drops what was not sent.
     pub fn clear(&self) {
         self.inner.pending.lock().clear();
     }
@@ -386,9 +722,6 @@ struct SamplerState<Extra> {
     own: SamplerStatus,
     extra: Extra,
     task: Option<JoinHandle<()>>,
-    /// Whether a submission is under way: a slow one must not hold up the samples, and the next report sends what
-    /// it could not.
-    reporting: bool,
 }
 
 struct SamplerInner<Extra> {
@@ -398,13 +731,13 @@ struct SamplerInner<Extra> {
     state: Mutex<SamplerState<Extra>>,
 }
 
-/// Samples a monitor every `sample`, and submits each series' summary every `report` (sampler.ts):
+/// Samples a monitor every `sample`, and queues each series' summary every `report` (sampler.ts):
 ///
 /// 1. every `sample`, it takes a sample into the interval's series. A sample still under way when the next is due
 ///    skips that one;
 /// 2. the sample that ends an interval, within half a sample of `report` so timer jitter never stretches it by a whole
-///    sample, starts the next interval and queues each series' summary, about the subject its key says;
-/// 3. then submits the monitor's queue, unless a submission is under way.
+///    sample, starts the next interval and queues each series' summary, about the subject its key says, for the
+///    reporter to send with its next look; its status says what became of them.
 ///
 /// A sample that fails says so in the status, and adds nothing: a gap, not zeroes.
 pub struct Sampler<Extra> {
@@ -422,16 +755,16 @@ impl<Extra: Serialize + Clone + Send + Sync + 'static> Sampler<Extra> {
             own: SamplerStatus::STOPPED,
             extra: stopped,
             task: None,
-            reporting: false,
         };
-        Self {
-            inner: Arc::new(SamplerInner {
-                queue: reporter.queue(),
-                monitor,
-                status,
-                state: Mutex::new(state),
-            }),
-        }
+        let inner = Arc::new(SamplerInner {
+            queue: reporter.queue(),
+            monitor,
+            status,
+            state: Mutex::new(state),
+        });
+        let listener: Arc<dyn QueueListener> = inner.clone();
+        inner.queue.listen(Arc::downgrade(&listener));
+        Self { inner }
     }
 
     /// Its status, live.
@@ -489,15 +822,15 @@ impl<Extra: Serialize + Clone + Send + Sync + 'static> Sampler<Extra> {
         self.inner.set(|_| {});
     }
 
-    /// Says why a sample failed, until the next submission.
+    /// Says why a sample failed, until the next batch is accepted.
     pub fn failed(&self, message: String) {
         self.inner.set(|own| own.last_error = Some(message));
     }
 }
 
 impl<Extra: Serialize + Clone + Send + Sync + 'static> SamplerInner<Extra> {
-    /// Queues each series' summary of the interval and submits, unless a submission is under way. Not waited for.
-    fn report(self: &Arc<Self>, interval: IntervalSamples) {
+    /// Queues each series' summary of the interval, for the reporter's next look.
+    fn report(&self, interval: IntervalSamples) {
         let observed_at = now_iso();
         for key in interval.series.keys() {
             let Some(target) = self.monitor.target(key) else {
@@ -510,25 +843,6 @@ impl<Extra: Serialize + Clone + Send + Sync + 'static> SamplerInner<Extra> {
             }
         }
         self.set(|_| {});
-        {
-            let mut state = self.state.lock();
-            if state.reporting || self.queue.queued() == 0 {
-                return;
-            }
-            state.reporting = true;
-        }
-        let inner = self.clone();
-        tokio::spawn(async move {
-            match inner.queue.submit().await {
-                Ok(submission) => inner.set(|own| {
-                    own.submitted += submission.accepted;
-                    own.last_submitted_at = Some(submission.submitted_at);
-                    own.last_error = None;
-                }),
-                Err(error) => inner.set(|own| own.last_error = Some(describe(&error))),
-            }
-            inner.state.lock().reporting = false;
-        });
     }
 
     /// Changes the sampler's own part of the status, with what is pending as it is now, and says so.
@@ -546,6 +860,20 @@ impl<Extra: Serialize + Clone + Send + Sync + 'static> SamplerInner<Extra> {
     }
 }
 
+impl<Extra: Serialize + Clone + Send + Sync + 'static> QueueListener for SamplerInner<Extra> {
+    fn accepted(&self, submission: &Submission) {
+        self.set(|own| {
+            own.submitted += submission.accepted;
+            own.last_submitted_at = Some(submission.submitted_at.clone());
+            own.last_error = None;
+        });
+    }
+
+    fn failed(&self, reason: &str) {
+        self.set(|own| own.last_error = Some(reason.to_owned()));
+    }
+}
+
 impl<Extra> Drop for Sampler<Extra> {
     fn drop(&mut self) {
         if let Some(task) = self.inner.state.lock().task.take() {
@@ -554,24 +882,18 @@ impl<Extra> Drop for Sampler<Extra> {
     }
 }
 
-/// How often what the journal holds is submitted.
-const FLUSH_EVERY: Duration = Duration::from_secs(5);
 /// The most entries kept for the next submission.
 const MAX_PENDING: usize = 500;
 
 #[derive(Default)]
 struct JournalState {
     pending: Vec<(u64, PendingReport)>,
-    next: u64,
     /// Log lines already pending, by what they are, with their entry and how often they have been said since.
     repeated: HashMap<String, (u64, u64)>,
-    timer: Option<Cancel>,
 }
 
 impl JournalState {
-    fn add(&mut self, report: PendingReport) -> u64 {
-        let id = self.next;
-        self.next += 1;
+    fn add(&mut self, report: PendingReport, id: u64) -> u64 {
         self.pending.push((id, report));
         let excess = self.pending.len().saturating_sub(MAX_PENDING);
         self.pending.drain(..excess);
@@ -580,55 +902,60 @@ impl JournalState {
 }
 
 struct JournalInner {
-    reporter: Reporter,
+    reporter: Weak<ReporterInner>,
     state: Mutex<JournalState>,
-    flushing: tokio::sync::Mutex<()>,
+}
+
+impl JournalInner {
+    /// The next number the reporter gives a report.
+    fn number(&self) -> u64 {
+        self.reporter
+            .upgrade()
+            .map_or(0, |reporter| reporter.next.fetch_add(1, Ordering::Relaxed))
+    }
+}
+
+impl ReportSource for JournalInner {
+    /// What is pending. Lines said again from here on are new reports: these are on their way.
+    fn held(&self) -> Vec<(u64, PendingReport)> {
+        let mut state = self.state.lock();
+        if !state.pending.is_empty() {
+            state.repeated.clear();
+        }
+        state.pending.clone()
+    }
+
+    fn accepted(&self, sent: &HashSet<u64>, _submission: &Submission) {
+        self.state
+            .lock()
+            .pending
+            .retain(|(id, _)| !sent.contains(id));
+    }
+
+    // A failure is not logged: a failing studio API would otherwise fill the journal with itself.
+    fn failed(&self, _reason: &str) {}
 }
 
 /// What the agent did and said, reported to the studio API: events, and its warnings and errors as logs.
 ///
-/// Metrics say how much flowed; these say why it stopped, on the same timeline. Entries are kept and submitted every
-/// few seconds; a submission that fails is retried with the next, the oldest dropped beyond 500. The same log line
-/// said again before it is submitted is counted on the first (`context.repeated`) rather than sent again, so an error
-/// in a loop is one report that says how often.
+/// Metrics say how much flowed; these say why it stopped, on the same timeline. Entries are kept and sent with the
+/// reporter's next look, which sends at once whenever the journal has something; a batch that fails is retried with
+/// the next, the oldest dropped beyond 500. The same log line said again before it is sent is counted on the first
+/// (`context.repeated`) rather than sent again, so an error in a loop is one report that says how often.
 #[derive(Clone)]
 pub struct Journal {
     inner: Arc<JournalInner>,
 }
 
 impl Journal {
+    /// A journal sent by `reporter`.
     pub fn new(reporter: &Reporter) -> Self {
-        Self {
-            inner: Arc::new(JournalInner {
-                reporter: reporter.clone(),
-                state: Mutex::new(JournalState::default()),
-                flushing: tokio::sync::Mutex::new(()),
-            }),
-        }
-    }
-
-    /// Starts flushing every few seconds.
-    pub fn start(&self, cancel: Cancel) {
-        let timer = {
-            let mut state = self.inner.state.lock();
-            if state.timer.is_some() {
-                return;
-            }
-            let timer = cancel.child_token();
-            state.timer = Some(timer.clone());
-            timer
-        };
-        let journal = self.clone();
-        tokio::spawn(async move {
-            let mut ticks =
-                tokio::time::interval_at(tokio::time::Instant::now() + FLUSH_EVERY, FLUSH_EVERY);
-            loop {
-                tokio::select! {
-                    _ = ticks.tick() => journal.flush().await,
-                    () = timer.cancelled() => return,
-                }
-            }
+        let inner = Arc::new(JournalInner {
+            reporter: Arc::downgrade(&reporter.inner),
+            state: Mutex::new(JournalState::default()),
         });
+        reporter.add(inner.clone());
+        Self { inner }
     }
 
     /// An event: `type` (`agent.started`, `process.crashed`, ...), flat `data`, about `subject_id` or the device.
@@ -643,12 +970,16 @@ impl Journal {
             .map(|(name, value)| (name, flat(value)))
             .collect();
         let payload = serde_json::json!({ "type": kind, "data": data });
-        self.inner.state.lock().add(PendingReport {
-            kind: "event",
-            subject_id,
-            observed_at: now_iso(),
-            payload,
-        });
+        let id = self.inner.number();
+        self.inner.state.lock().add(
+            PendingReport {
+                kind: "event",
+                subject_id,
+                observed_at: now_iso(),
+                payload,
+            },
+            id,
+        );
     }
 
     /// A warning or error the agent logged, as a log report about its device. `repeat` tells lines of one kind apart
@@ -662,6 +993,7 @@ impl Journal {
         at: String,
     ) {
         let key = format!("{level} {repeat}");
+        let number = self.inner.number();
         let mut state = self.inner.state.lock();
         if let Some((id, count)) = state.repeated.get(&key).copied() {
             let count = count + 1;
@@ -681,44 +1013,16 @@ impl Journal {
         }
         let message: String = message.chars().take(16_000).collect();
         let payload = serde_json::json!({ "level": level, "message": message, "context": context });
-        let id = state.add(PendingReport {
-            kind: "log",
-            subject_id: None,
-            observed_at: at,
-            payload,
-        });
+        let id = state.add(
+            PendingReport {
+                kind: "log",
+                subject_id: None,
+                observed_at: at,
+                payload,
+            },
+            number,
+        );
         state.repeated.insert(key, (id, 1));
-    }
-
-    /// Submits what is pending. A failure keeps it for the next time; it never fails.
-    pub async fn flush(&self) {
-        let _flushing = self.inner.flushing.lock().await;
-        let (ids, reports): (HashSet<u64>, Vec<PendingReport>) = {
-            let mut state = self.inner.state.lock();
-            if state.pending.is_empty() {
-                return;
-            }
-            // Lines said again from here on are new reports: these are on their way.
-            state.repeated.clear();
-            state.pending.iter().cloned().unzip()
-        };
-        // A failure is not logged: a failing studio API would otherwise fill the journal with itself.
-        if self.inner.reporter.send(&reports).await.is_ok() {
-            self.inner
-                .state
-                .lock()
-                .pending
-                .retain(|(id, _)| !ids.contains(id));
-        }
-    }
-
-    /// Submits what is pending, then stops.
-    pub async fn stop(&self) {
-        let timer = self.inner.state.lock().timer.take();
-        if let Some(timer) = timer {
-            timer.cancel();
-        }
-        self.flush().await;
     }
 }
 

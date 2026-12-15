@@ -19,6 +19,7 @@ import {
   STANDARD_GROUPS,
   STANDARD_TARGETS
 } from '@conservationtv/chat';
+import { HEALTH_RULES } from '@conservationtv/health';
 import * as moq from '@conservationtv/moq-generation';
 import { AGENT_PLAYS, AGENT_PULLS, AGENT_SENDS, BROWSER_PLAYS, PROTOCOLS } from '@conservationtv/protocols';
 import {
@@ -72,6 +73,10 @@ const files = {
       channel: channelMetrics
     }
   },
+
+  // The windows and thresholds subjects are judged by, which the agent judges what it is about to send by to know
+  // when something is news. Each check's metric is its whole definition; a band's unset threshold is left out.
+  'health.json': HEALTH_RULES,
 
   'chat.json': {
     audiences: CHAT_AUDIENCES,

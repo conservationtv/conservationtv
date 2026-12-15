@@ -28,7 +28,7 @@ import { reportedDeliveries } from './reported.ts';
 // something publishes, and none while nothing does. This API never asks it. A relay registered with one is a relay
 // that publishes stats, as conservation.tv's are: an agent of the organisation's covers each delivery there
 // (the plan's `observer`, src/plan/plan.ts), polls the page (`page`) and reports what it says, so its
-// health is judged as any relay's (src/health/exposure.ts), and it is live while that agent last said the relay has it
+// health is judged as any relay's (@conservationtv/health's exposure.ts), and it is live while that agent last said the relay has it
 // (`relay.announced`). A relay registered with no stats URL has nothing set to report about it: its deliveries are
 // unknown, here and to the status (src/health/status.ts).
 

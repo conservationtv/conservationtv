@@ -1,0 +1,64 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a17ab7bd-c65c-49ed-8627-26829f1b455f",
+  "prevIds": [
+    "a067eabb-7bfc-47fc-b2ff-056aec07fe26"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "reporter_opinion",
+        "reporter_opinion_expiry_idx"
+      ],
+      "writes": [
+        "s|idx|public.reporter_opinion_expiry_idx",
+        "n|idx|public.reporter_opinion_expiry_idx",
+        "e|idx|public.reporter_opinion_expiry_idx",
+        "n|rel|public.reporter_opinion_expiry_idx"
+      ],
+      "reads": [
+        "n|tbl|public.reporter_opinion",
+        "n|sch|public",
+        "n|col|public.reporter_opinion.organisation_id",
+        "n|col|public.reporter_opinion.expires_at"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reporter_opinion",
+        "name": "reporter_opinion_expiry_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organisation_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "expires_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

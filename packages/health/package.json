@@ -1,0 +1,19 @@
+{
+  "name": "@conservationtv/health",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "How a reporter's opinion of a subject is formed from its metrics: the words of health and activity, the checks, and one evaluator per kind of subject. Shared by the studio API, which judges what agents report and keeps the opinions, and the agent, which judges what it is about to report to decide how often to.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@conservationtv/reports": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "catalog:"
+  }
+}

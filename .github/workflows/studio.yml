@@ -9,6 +9,7 @@ on:
       - apps/studio/sdk/**
       - apps/studio/web/**
       - apps/controlplane/sdk/**
+      - packages/health/**
       - packages/reports/**
       - packages/shows/**
       - packages/store/**

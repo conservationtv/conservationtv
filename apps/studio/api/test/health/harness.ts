@@ -1,7 +1,14 @@
 import type { MetricDefinition, MetricDimensions, MetricSummary } from '@conservationtv/reports';
-import { type Evaluator, formOpinion, type Opinion, type Subject } from '../../src/health/evaluator.ts';
-import type { Consulted, Finding } from '../../src/health/health.ts';
-import type { Reading, SubjectMetrics } from '../../src/health/metrics.ts';
+import {
+  type Consulted,
+  type Evaluator,
+  type Finding,
+  formOpinion,
+  type Opinion,
+  type Reading,
+  type Subject,
+  type SubjectMetrics
+} from '@conservationtv/health';
 
 // A harness for judging an evaluator on its own, as the state consumer would, without a database or the topology:
 // a reporter that reports about one subject minute by minute, as agents submit summaries, and after each minute's

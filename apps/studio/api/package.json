@@ -38,6 +38,7 @@
     "@conservationtv/controlplane-sdk": "workspace:*",
     "@conservationtv/duties": "workspace:*",
     "@conservationtv/email": "workspace:*",
+    "@conservationtv/health": "workspace:*",
     "@conservationtv/protocols": "workspace:*",
     "@conservationtv/reports": "workspace:*",
     "@conservationtv/rules": "workspace:*",

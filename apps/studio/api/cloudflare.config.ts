@@ -61,7 +61,14 @@ export default defineConfig({
     assets: { runWorkerFirst: true, htmlHandling: 'none' },
     exports: {
       /** Each show, by its ID, composed and followed over WebSockets; see src/shows/host.tsx. */
-      ShowHost: exports.durableObject({ storage: 'sqlite' })
+      ShowHost: exports.durableObject({ storage: 'sqlite' }),
+      /** Each reporting device's health, by its ID: its batches judged from what it keeps; see src/health/reporter-host.ts. */
+      ReporterHost: exports.durableObject({ storage: 'sqlite' }),
+      /**
+       * Each organisation's health, by its ID: its states kept, what lapses noticed and its shows poked; see
+       * src/health/organisation-host.ts.
+       */
+      OrganisationHealthHost: exports.durableObject({ storage: 'sqlite' })
     },
     env: {
       /**

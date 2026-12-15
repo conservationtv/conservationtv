@@ -31,7 +31,7 @@ use crate::system::{AgentSystem, SystemContext, start_system};
 /// A running agent.
 pub struct Agent {
     ctx: Ctx,
-    journal_stop: Cancel,
+    reporting_stop: Cancel,
     journalled: JoinHandle<()>,
     system: AgentSystem,
     dialler: AgentDialler,
@@ -76,8 +76,8 @@ impl Agent {
             reach,
         });
 
-        let journal_stop = Cancel::new();
-        ctx.journal.start(journal_stop.clone());
+        let reporting_stop = Cancel::new();
+        ctx.reporter.start(&reporting_stop);
         journal.send_replace(Some(ctx.journal.clone()));
         ctx.journal
             .event("agent.started", event_data(json!({ "name": name })), None);
@@ -102,7 +102,7 @@ impl Agent {
         match serve_over_iroh(&ctx, app, peers, &dialler).await {
             Ok(serving) => Ok(Self {
                 ctx,
-                journal_stop,
+                reporting_stop,
                 journalled,
                 system,
                 dialler,
@@ -115,8 +115,8 @@ impl Agent {
                 system.stop().await;
                 ctx.journal
                     .event("agent.stopped", event_data(json!({ "name": name })), None);
-                ctx.journal.stop().await;
-                journal_stop.cancel();
+                ctx.reporter.stop().await;
+                reporting_stop.cancel();
                 journal.send_replace(None);
                 Err(error)
             }
@@ -146,8 +146,8 @@ impl Agent {
         self.ctx
             .journal
             .event("agent.stopped", event_data(json!({ "name": name })), None);
-        self.ctx.journal.stop().await;
-        self.journal_stop.cancel();
+        self.ctx.reporter.stop().await;
+        self.reporting_stop.cancel();
         journal.send_replace(None);
     }
 }
