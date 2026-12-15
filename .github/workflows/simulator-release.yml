@@ -35,6 +35,8 @@ jobs:
           ref: ${{ env.TAG }}
           # verify checks the tag is on main.
           fetch-depth: 0
+      # setup-node reads `packageManager` from package.json and fails without pnpm on the path.
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
           node-version: 24
