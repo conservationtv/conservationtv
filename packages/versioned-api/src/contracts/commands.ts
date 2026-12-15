@@ -3,11 +3,20 @@ import { join, relative } from 'node:path';
 import { z } from 'zod';
 import { compareReleases, releaseName, type ContractsProject } from './config.js';
 import { generateBundle } from './openapi.js';
-import { compatibilityChanges, contractChanges, type ContractChanges, type ReleaseDocument } from './compare.js';
+import {
+  compatibilityChanges,
+  contractChanges,
+  contractsOf,
+  type CompatibilityChange,
+  type ContractChanges,
+  type ReleaseDocument
+} from './compare.js';
 import {
   checkReleasedContracts,
   checkSnapshotFiles,
   readBundleAt,
+  readAcceptedDrift,
+  type AcceptsDrift,
   readCurrent,
   readReleases,
   readSnapshot
@@ -85,6 +94,21 @@ function report(env: CiEnvironment, message: string, warning = false): void {
   if (env.stepSummary) appendFileSync(env.stepSummary, `- ${message}\n`);
 }
 
+/**
+ * Whether a change from a release's frozen contract needs no warning on every PR: an intentionally retired version, or
+ * drift accepted to exactly the contract the operation has now. Only newly removed contracts warn, against the PR base.
+ */
+function settled(
+  change: CompatibilityChange,
+  release: string,
+  accepts: AcceptsDrift,
+  contracts: Map<string, string>
+): boolean {
+  if (change.kind === 'removed') return true;
+  const contract = contracts.get(change.operation);
+  return contract !== undefined && accepts(change.operation, release, contract);
+}
+
 /** Compare both the PR base and released history, so removing a snapshot cannot hide a published contract. */
 function warnCompatibility(
   project: ContractsProject,
@@ -94,12 +118,13 @@ function warnCompatibility(
 ) {
   if (!base) throw new Error('PR compatibility requires API_BASE_REF');
   const baselines = [{ name: 'PR base', document: readBundleAt(project, base) }, ...readReleases(project)];
+  const accepts = readAcceptedDrift(project);
+  const contracts = contractsOf(current);
   const warnings = new Map<string, string>();
   for (const baseline of baselines) {
     // Deduplicate historical changes while reporting retirement only against the PR base.
     for (const change of compatibilityChanges(baseline.document, current)) {
-      // Only newly removed contracts warn; an intentionally retired historical version should not warn on every PR.
-      if (change.kind === 'removed' && baseline.name !== 'PR base') continue;
+      if (baseline.name !== 'PR base' && settled(change, baseline.name, accepts, contracts)) continue;
       warnings.set(
         `${change.operation}:${change.kind}`,
         `${change.operation}: ${change.kind} relative to ${baseline.name}. ${
@@ -130,6 +155,20 @@ function releaseGate(project: ContractsProject, env: CiEnvironment, current: Rel
 export interface Changes extends ContractChanges {
   /** The snapshot compared with: the one before the release's, or the latest when comparing the current bundle. */
   previous: string | null;
+  /** Operations changed from their frozen contract in `previous` exactly as an accepted drift allows. */
+  accepted: string[];
+}
+
+/** What changed from `previous` to `document`, with accepted drift apart from the changes that still need a version. */
+function changesSince(project: ContractsProject, previous: string | null, document: ReleaseDocument): Changes {
+  const found = contractChanges(previous ? readSnapshot(project, previous) : undefined, document);
+  const accepts = readAcceptedDrift(project);
+  const contracts = contractsOf(document);
+  const isAccepted = (operation: string) =>
+    previous !== null && accepts(operation, previous, contracts.get(operation)!);
+  const accepted = found.changed.filter(isAccepted);
+  const changed = found.changed.filter(operation => !accepted.includes(operation));
+  return { ...found, previous, changed, accepted };
 }
 
 /**
@@ -140,20 +179,16 @@ export function changes(project: ContractsProject, tag: string | undefined): Cha
   const names = snapshotNames(project);
   if (tag === undefined) {
     const previous = names.at(-1) ?? null;
-    return {
-      previous,
-      ...contractChanges(previous ? readSnapshot(project, previous) : undefined, readCurrent(project))
-    };
+    return changesSince(project, previous, readCurrent(project));
   }
   const name = releaseName(tag);
   const index = names.indexOf(name);
   if (index === -1) {
     const previous = names.filter(other => compareReleases(other, name) < 0).at(-1) ?? null;
-    return { previous, added: [], changed: [], removed: [] };
+    return { previous, added: [], changed: [], removed: [], accepted: [] };
   }
   const previous = names[index - 1] ?? null;
-  const document = readSnapshot(project, name);
-  return { previous, ...contractChanges(previous ? readSnapshot(project, previous) : undefined, document) };
+  return changesSince(project, previous, readSnapshot(project, name));
 }
 
 export function ci(project: ContractsProject, modeArgument: string | undefined, env: CiEnvironment): void {

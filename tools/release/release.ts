@@ -35,6 +35,8 @@ interface Changes {
   added: string[];
   changed: string[];
   removed: string[];
+  /** Changed in place from the previous snapshot, as its accepted drift allows. */
+  accepted: string[];
 }
 
 function git(...args: string[]): string {
@@ -202,8 +204,8 @@ function bullets(operations: string[]): string[] {
 
 /** One API's section of the notes: what the release adds and removes, or nothing when it did not change. */
 function section(api: Api, tag: string): string[] {
-  const { previous, added, removed } = changesOf(api, tag);
-  if (!added.length && !removed.length) return [];
+  const { previous, added, removed, accepted } = changesOf(api, tag);
+  if (!added.length && !removed.length && !accepted.length) return [];
   // A first release adds everything, so it is summed up, with the list folded away.
   if (!previous) {
     const count = `${added.length} operation version${added.length === 1 ? '' : 's'}`;
@@ -213,6 +215,8 @@ function section(api: Api, tag: string): string[] {
   const lines = [`### ${api.name} (since ${previous})`, ''];
   if (added.length) lines.push('Added:', ...bullets(added), '');
   if (removed.length) lines.push('Removed:', ...bullets(removed), '');
+  if (accepted.length)
+    lines.push('Changed in place, accepted once (`contracts/accepted-drift.json`):', ...bullets(accepted), '');
   return lines;
 }
 
