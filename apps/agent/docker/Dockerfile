@@ -43,18 +43,13 @@ RUN case "$TARGETARCH" in \
       touch /cross.env; \
     fi
 WORKDIR /src
-# Only what the workspace is built from: its manifests, its members (the agent contract among them) and the schema's
-# JSON, which build.rs reads. A change elsewhere (the studio's web app, say) reuses the build.
+# The workspace's manifests and everything under apps and packages, which hold its members and the files their build
+# scripts read (the schema's JSON, say). Not a list of members: a crate added to the workspace would break this build,
+# and only at release. The .dockerignore keeps node_modules and build output out; any change under either directory
+# rebuilds the agent, which the cached target directory keeps to the crates that changed.
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
-COPY packages/schema/rust packages/schema/rust
-COPY packages/schema/json packages/schema/json
-COPY packages/versioned-api/rust packages/versioned-api/rust
-COPY apps/studio/sdk-rust apps/studio/sdk-rust
-COPY apps/agent/sdk-rust apps/agent/sdk-rust
-COPY apps/agent/contract apps/agent/contract
-COPY apps/agent/rust apps/agent/rust
-# A workspace member, so Cargo can load the workspace; it isn't built here.
-COPY apps/agent/desktop/src-tauri apps/agent/desktop/src-tauri
+COPY apps apps
+COPY packages packages
 # The registry, git checkouts and target directory are cached between local builds; the binary is copied out of the
 # cached target directory, its symbols stripped. COPY keeps the context's modification times, which Cargo goes by, so
 # a source older than the cached build of another tree would pass for built: the workspace's own sources are touched,
