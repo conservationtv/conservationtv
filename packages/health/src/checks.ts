@@ -3,20 +3,17 @@ import {
   formatSeconds,
   formatShare,
   type MetricDefinition,
-  type MetricDimensions,
-  type MetricSummary
+  type MetricDimensions
 } from '@conservationtv/reports';
 import { type Check, windowOf } from './evaluator.ts';
 import { type Evidence, FINDINGS_LOCALE, type Finding, type Health } from './health.ts';
 import type { Reading } from './metrics.ts';
+import type { Band, CheckRule, Statistic } from './rules.ts';
 
 // Checks evaluators are made of (evaluators.ts): each reads one metric over a window and judges it against
 // thresholds. A metric can have several series about one subject, told apart by their dimensions; a check judges the
 // worst of them and cites it. A metric with no points in the window can't be judged: the finding is `unknown`,
 // which never outweighs a judgement.
-
-/** Which of a summary's values a check judges. */
-export type Statistic = keyof Omit<MetricSummary, 'count'>;
 
 const STATISTIC_WORDS = { min: 'least', max: 'most', avg: 'mean', last: 'last' } satisfies Record<Statistic, string>;
 
@@ -109,6 +106,14 @@ export function floor(metric: MetricDefinition, options: FloorOptions): Check<un
   };
 }
 
+/** The check a rule of the table describes (rules.ts). */
+export function checkOf({ kind, metric, over, of, whole, band }: CheckRule): Check<unknown> {
+  if (kind === 'share') return share(metric, { over, unhealthyBelow: band.unhealthy, degradedBelow: band.degraded });
+  if (kind === 'ceiling')
+    return ceiling(metric, { over, of, whole, degradedAbove: band.degraded, unhealthyAbove: band.unhealthy });
+  return floor(metric, { over, of, whole, degradedBelow: band.degraded, unhealthyBelow: band.unhealthy });
+}
+
 /** A finding of nothing to judge `metric` by in the window. */
 export function nothingIn(metric: MetricDefinition, over: number): Finding {
   return {
@@ -133,6 +138,16 @@ export function worstOf(readings: Reading[], statistic: Statistic, worst: 'least
 
 export function evidenceOf({ seriesId, dimensions }: Reading, value: number): Evidence {
   return { seriesId, dimensions, value };
+}
+
+/** A value's health against a floor: below its unhealthy threshold unhealthy, below only its degraded one degraded. */
+export function healthBelow(value: number, { unhealthy, degraded }: Band): Health {
+  return below(value, unhealthy, degraded);
+}
+
+/** A value's health against a ceiling: above its unhealthy threshold unhealthy, above only its degraded one degraded. */
+export function healthAbove(value: number, { unhealthy, degraded }: Band): Health {
+  return above(value, unhealthy, degraded);
 }
 
 // The worse threshold first: below both is unhealthy, below only the milder degraded, and either may be unset.

@@ -320,6 +320,129 @@ fn moq(json: &Path) -> String {
     out
 }
 
+/// A number as an `f64` literal.
+fn number(value: &Value) -> String {
+    format!("{:?}", value.as_f64().expect("a number"))
+}
+
+fn metric_literal(metric: &Value) -> String {
+    format!(
+        "Metric {{ name: {}, unit: {}, label: {} }}",
+        lit(metric["name"].as_str().unwrap()),
+        lit(metric["unit"].as_str().unwrap()),
+        lit(metric["label"].as_str().unwrap())
+    )
+}
+
+fn band_literal(band: &Value) -> String {
+    let threshold = |name: &str| {
+        band.get(name).map_or_else(
+            || "None".to_owned(),
+            |value| format!("Some({})", number(value)),
+        )
+    };
+    format!(
+        "Band {{ degraded: {}, unhealthy: {} }}",
+        threshold("degraded"),
+        threshold("unhealthy")
+    )
+}
+
+fn is_metric(value: &Value) -> bool {
+    ["name", "unit", "label"]
+        .iter()
+        .all(|key| value.get(key).is_some_and(Value::is_string))
+}
+
+fn is_band(value: &Value) -> bool {
+    value.as_object().is_some_and(|object| {
+        object.iter().all(|(key, value)| {
+            matches!(key.as_str(), "degraded" | "unhealthy") && value.is_number()
+        })
+    })
+}
+
+/// One entry of the health table, as Rust: a number, a metric, a band, a check, a free share, a metric's band (with
+/// any number beside it, as a constant of its own), or a module of more entries.
+fn health_entry(out: &mut String, key: &str, value: &Value, depth: usize) {
+    let indent = "    ".repeat(depth);
+    let name = key.to_shouty_snake_case();
+    if value.is_number() {
+        writeln!(out, "{indent}pub const {name}: f64 = {};", number(value)).unwrap();
+    } else if is_metric(value) {
+        writeln!(
+            out,
+            "{indent}pub const {name}: Metric = {};",
+            metric_literal(value)
+        )
+        .unwrap();
+    } else if is_band(value) {
+        writeln!(
+            out,
+            "{indent}pub const {name}: Band = {};",
+            band_literal(value)
+        )
+        .unwrap();
+    } else if let Some(kind) = value.get("kind").and_then(Value::as_str) {
+        let of = value.get("of").and_then(Value::as_str).unwrap_or("avg");
+        let whole = value.get("whole").and_then(Value::as_bool).unwrap_or(false);
+        writeln!(
+            out,
+            "{indent}pub const {name}: CheckRule = CheckRule {{ kind: CheckKind::{}, metric: {}, over: {}, of: Statistic::{}, whole: {whole}, band: {} }};",
+            kind.to_upper_camel_case(),
+            metric_literal(&value["metric"]),
+            number(&value["over"]),
+            of.to_upper_camel_case(),
+            band_literal(&value["band"])
+        )
+        .unwrap();
+    } else if value.get("free").is_some() {
+        writeln!(
+            out,
+            "{indent}pub const {name}: FreeShareRule = FreeShareRule {{ label: {}, free: {}, total: {}, band: {} }};",
+            lit(value["label"].as_str().unwrap()),
+            metric_literal(&value["free"]),
+            metric_literal(&value["total"]),
+            band_literal(&value["band"])
+        )
+        .unwrap();
+    } else if let (Some(metric), Some(band)) = (value.get("metric"), value.get("band")) {
+        writeln!(
+            out,
+            "{indent}pub const {name}: MetricBand = MetricBand {{ metric: {}, band: {} }};",
+            metric_literal(metric),
+            band_literal(band)
+        )
+        .unwrap();
+        for (beside, number) in value.as_object().unwrap() {
+            if beside != "metric" && beside != "band" {
+                health_entry(out, &format!("{key}_{beside}"), number, depth);
+            }
+        }
+    } else {
+        let module = key.to_snake_case();
+        writeln!(out, "{indent}pub mod {module} {{").unwrap();
+        writeln!(
+            out,
+            "{indent}    #[allow(unused_imports)]\n{indent}    use super::*;"
+        )
+        .unwrap();
+        for (inner, value) in value.as_object().expect("an object") {
+            health_entry(out, inner, value, depth + 1);
+        }
+        writeln!(out, "{indent}}}").unwrap();
+    }
+}
+
+fn health(json: &Path) -> String {
+    let data = read(json, "health.json");
+    let mut out = String::new();
+    for (key, value) in data.as_object().unwrap() {
+        health_entry(&mut out, key, value, 0);
+    }
+    out
+}
+
 /// A JSON Schema as Rust types, by typify, after taking out the `$schema` and `title` typify reads as a name.
 fn types(json: &Path, files: &[&str]) -> String {
     let mut space =
@@ -343,6 +466,7 @@ fn main() {
         ("chat.rs", chat(&json)),
         ("cameras.rs", cameras(&json)),
         ("moq.rs", moq(&json)),
+        ("health.rs", health(&json)),
         (
             "types.rs",
             types(

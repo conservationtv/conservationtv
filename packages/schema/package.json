@@ -11,6 +11,7 @@
   "dependencies": {
     "@conservationtv/cameras": "workspace:*",
     "@conservationtv/chat": "workspace:*",
+    "@conservationtv/health": "workspace:*",
     "@conservationtv/moq-generation": "workspace:*",
     "@conservationtv/protocols": "workspace:*",
     "@conservationtv/reports": "workspace:*",

@@ -481,9 +481,9 @@ bucket without points is absent, so gaps are times nothing was reported.
 Only TimescaleDB's Apache-licensed features are used, because PlanetScale ships no others: hypertables, `time_bucket`,
 `last` and `drop_chunks`, but no continuous aggregates, compression or retention policies. Local Postgres runs the
 `-oss` image, which has nothing else. Nothing rolls points up or drops old chunks yet. An agent's series have a point
-every 15 seconds (`REPORT_INTERVAL_MS`), about 173,000 a month, and channels' a point a minute; a read is bucketed to at
-most 1000 steps, so a month of one series is still one bounded query, but the table grows four times faster than it
-did at a minute. When retention is needed, one scheduled
+every 15 seconds while something about them is news and a point a minute while nothing is (the agent's
+`ctv_agent_core::cadence`), at most about 173,000 a month, and channels' a point a minute; a read is bucketed to at
+most 1000 steps, so a month of one series is still one bounded query. When retention is needed, one scheduled
 `select drop_chunks('metric_point', older_than => interval '…')` is enough. On PlanetScale, enable the extension in the
 cluster's configuration before migrating.
 
@@ -535,7 +535,9 @@ The opinion keeps its findings (`Ready 62% of the last 2 min`), what it read, si
 change it is waiting to take. It holds for its evaluator's `ttl`, three of the slowest report intervals (agents report
 every 15 seconds while something is changing and every minute while nothing is, and a channel every minute). The subject's state is the worst of its fresh opinions, with their
 findings; with none fresh, it keeps the health it had, and is stale. The thresholds are a first opinion, to be tuned
-against what the fleet reports.
+against what the fleet reports. They are one table, `HEALTH_RULES` (packages/health/src/rules.ts), which the agent
+judges what it is about to report by too (packages/schema emits it, and its `ctv-health` crate ports the evaluators),
+to know when something is news.
 
 Some checks judge a window's greatest sample rather than its mean, where any of it is the outage: one reconnection of
 a show's programme, however brief, holds it unhealthy until the reconnection leaves the two-minute window, and then

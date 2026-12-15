@@ -10,6 +10,7 @@ members = [
   "apps/studio/sdk-rust",
   "apps/agent/sdk-rust",
   "apps/agent/rust/core",
+  "apps/agent/rust/health",
   "apps/agent/rust/mediamtx",
   "apps/agent/rust/gateway",
   "apps/agent/rust/telemetry",
@@ -40,6 +41,7 @@ conservationtv-schema = { path = "packages/schema/rust" }
 conservationtv-studio-sdk = { path = "apps/studio/sdk-rust" }
 conservationtv-agent-sdk = { path = "apps/agent/sdk-rust" }
 ctv-agent-core = { path = "apps/agent/rust/core" }
+ctv-health = { path = "apps/agent/rust/health" }
 ctv-mediamtx = { path = "apps/agent/rust/mediamtx" }
 ctv-agent-gateway = { path = "apps/agent/rust/gateway" }
 ctv-agent-telemetry = { path = "apps/agent/rust/telemetry" }

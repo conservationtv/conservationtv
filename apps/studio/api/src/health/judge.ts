@@ -105,11 +105,11 @@ function keepJudged(reporter: Reporter, subjectId: string, opinion: Opinion, kep
 function isNews(opinion: Opinion, kept: KeptOpinion | undefined): boolean {
   if (kept === undefined || kept.sentSignature === null || kept.sentExpiresAt === null) return true;
   if (kept.sentSignature !== signatureOf(opinion)) return true;
-  // Renew it once half of what was sent has passed: with an agent reporting every minute while nothing changes, every
-  // other batch, which leaves a minute for the next to renew it if one is lost.
+  // Renew it once a quarter of what was sent has passed: with an agent reporting every minute while nothing changes,
+  // every batch, so two can be lost, or arrive behind an agent's slow clock, before it lapses.
   const at = opinion.observedAt.getTime();
   const lasts = opinion.expiresAt.getTime() - at;
-  return kept.sentExpiresAt - at < lasts / 2;
+  return kept.sentExpiresAt - at < (lasts * 3) / 4;
 }
 
 /**

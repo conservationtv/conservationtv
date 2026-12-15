@@ -11,6 +11,7 @@ publish.workspace = true
 conservationtv-schema.workspace = true
 conservationtv-studio-sdk.workspace = true
 conservationtv-agent-sdk.workspace = true
+ctv-health.workspace = true
 anyhow.workspace = true
 async-trait.workspace = true
 base64.workspace = true

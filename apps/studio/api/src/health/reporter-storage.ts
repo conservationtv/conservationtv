@@ -7,6 +7,11 @@ import { KEPT_MS, type WindowPoint } from './windows.ts';
 // Storage bills a row for every row written and every one deleted, so each batch's points are one row, kept until the
 // newest of them is `KEPT_MS` old, and the reporter's opinions and contexts are one more, written once a batch. A batch
 // costs three rows written however many points and subjects it has: its own, the one it outlives, and the reporter's.
+// A row holds at most `POINTS_PER_ROW` points, well inside the 2 MB a row may be: what is hydrated from Postgres, the
+// whole window at once, takes several.
+
+/** The most points one row holds: about 300 bytes each as JSON. */
+const POINTS_PER_ROW = 2_000;
 
 /** A value the object's SQL storage holds. */
 type SqlValue = ArrayBuffer | string | number | null;
@@ -52,12 +57,15 @@ export function createReporterTables(sql: SqlStore): void {
   )`);
 }
 
-/** Store a batch's points, as one row. */
+/** Store a batch's points, as one row, or as several when there are more than one holds. */
 export function keepBatch(sql: SqlStore, points: readonly WindowPoint[]): void {
-  if (points.length === 0) return;
-  const stored: StoredPoint[] = points.map(point => ({ ...point, observedAt: point.observedAt.getTime() }));
-  const newest = Math.max(...stored.map(point => point.observedAt));
-  sql.exec('insert into batch (newest_at, points) values (?, ?)', newest, JSON.stringify(stored));
+  for (let from = 0; from < points.length; from += POINTS_PER_ROW) {
+    const stored: StoredPoint[] = points
+      .slice(from, from + POINTS_PER_ROW)
+      .map(point => ({ ...point, observedAt: point.observedAt.getTime() }));
+    const newest = stored.reduce((newest, point) => Math.max(newest, point.observedAt), 0);
+    sql.exec('insert into batch (newest_at, points) values (?, ?)', newest, JSON.stringify(stored));
+  }
 }
 
 /** Forget the batches whose newest point is older than `KEPT_MS` before `now`. */

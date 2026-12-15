@@ -1,8 +1,8 @@
-//! Machine metrics: on an interval, sample the machine the agent runs on and submit the samples to the studio API as
-//! metrics about the agent's device. Each sample also finds the machine's addresses ([`super::addresses`]), reported
-//! whenever they change.
+//! Machine metrics: on an interval, sample the machine the agent runs on and queue the samples for the agent's
+//! reporter to send to the studio API as metrics about the agent's device. Each sample also finds the machine's
+//! addresses ([`super::addresses`]), reported whenever they change.
 //!
-//! Each sample is submitted as it is, a gauge, rather than summarised per interval as the other monitors' are, so this
+//! Each sample is queued as it is, a gauge, rather than summarised per interval as the other monitors' are, so this
 //! runtime keeps its own timer rather than a sampler's: it shares only the agent's reporter.
 //!
 //! The machine's clock offset, as its time service says ([`super::clock`]), is asked at most every [`CLOCK_CHECK`],
@@ -10,7 +10,7 @@
 //! one.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
@@ -20,7 +20,9 @@ use conservationtv_agent_sdk::versions::system_get_v3::{
 };
 use conservationtv_agent_sdk::versions::system_spec_v3::SystemMachine;
 use conservationtv_schema::reports::metrics::machine as metric;
-use ctv_agent_core::reporting::{Dimensions, MetricPayload, MetricQueue, gauge};
+use ctv_agent_core::reporting::{
+    Dimensions, MetricPayload, MetricQueue, QueueListener, Submission, gauge,
+};
 use ctv_agent_core::{Cancel, Ctx, Runtime};
 use parking_lot::Mutex;
 use sysinfo::{Disks, Pid, ProcessesToUpdate, System};
@@ -223,7 +225,7 @@ impl Shared {
         Ok((system, sample))
     }
 
-    /// Samples, queues the sample's metrics, and submits them and the addresses.
+    /// Samples, queues the sample's metrics, and submits the addresses.
     async fn tick(&self, system: System) -> System {
         let directory = self.ctx.config.directory.clone();
         let (system, sample) = match self.sample(system, directory).await {
@@ -245,22 +247,26 @@ impl Shared {
         system
     }
 
-    /// Submits every pending report, keeping them for the next tick if that fails, and the addresses if they
-    /// changed, tried again next tick likewise.
+    /// Submits the addresses if they changed, tried again next tick if that fails.
     async fn submit(&self, addresses: &[LanAddress]) {
-        let result = async {
-            let submission = self.queue.submit().await?;
-            self.update(|status| {
-                status.submitted += submission.accepted as f64;
-                status.last_submitted_at = Some(submission.submitted_at);
-                status.last_error = None;
-            });
-            self.addresses.submit(&self.ctx.studio, addresses).await
-        }
-        .await;
-        if let Err(error) = result {
+        if let Err(error) = self.addresses.submit(&self.ctx.studio, addresses).await {
             self.update(|status| status.last_error = Some(format!("{error:#}")));
         }
+    }
+}
+
+/// What became of the samples' metrics, which the reporter sends with everything else.
+impl QueueListener for Shared {
+    fn accepted(&self, submission: &Submission) {
+        self.update(|status| {
+            status.submitted += submission.accepted as f64;
+            status.last_submitted_at = Some(submission.submitted_at.clone());
+            status.last_error = None;
+        });
+    }
+
+    fn failed(&self, reason: &str) {
+        self.update(|status| status.last_error = Some(reason.to_owned()));
     }
 }
 
@@ -280,8 +286,12 @@ impl MachineRuntime {
             status,
             clock_asked_at: Mutex::new(None),
         };
+        let shared = Arc::new(shared);
+        let listener: Arc<dyn QueueListener> = shared.clone();
+        let listener: Weak<dyn QueueListener> = Arc::downgrade(&listener);
+        shared.queue.listen(listener);
         Self {
-            shared: Arc::new(shared),
+            shared,
             timer: Mutex::new(None),
         }
     }

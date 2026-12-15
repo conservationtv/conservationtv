@@ -1439,6 +1439,7 @@ dependencies = [
  "conservationtv-agent-sdk",
  "conservationtv-schema",
  "conservationtv-studio-sdk",
+ "ctv-health",
  "flate2",
  "futures-util",
  "hex",
@@ -1615,6 +1616,13 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
+]
+
+[[package]]
+name = "ctv-health"
+version = "0.1.0"
+dependencies = [
+ "conservationtv-schema",
 ]
 
 [[package]]

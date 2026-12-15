@@ -1,0 +1,367 @@
+{
+  "window": 120,
+  "ttl": 180,
+  "recoveryWindow": 45,
+  "settle": {
+    "worsenAfter": 0,
+    "recoverAfter": 60
+  },
+  "machine": {
+    "cpu": {
+      "kind": "ceiling",
+      "metric": {
+        "name": "machine.cpu.utilisation",
+        "unit": "percent",
+        "label": "CPU utilisation"
+      },
+      "over": 120,
+      "band": {
+        "degraded": 85,
+        "unhealthy": 97
+      }
+    },
+    "memory": {
+      "label": "Memory",
+      "free": {
+        "name": "machine.memory.available",
+        "unit": "bytes",
+        "label": "Available memory"
+      },
+      "total": {
+        "name": "machine.memory.total",
+        "unit": "bytes",
+        "label": "Memory"
+      },
+      "band": {
+        "unhealthy": 0.03,
+        "degraded": 0.1
+      }
+    },
+    "disk": {
+      "label": "Disk",
+      "free": {
+        "name": "machine.disk.free",
+        "unit": "bytes",
+        "label": "Free disk"
+      },
+      "total": {
+        "name": "machine.disk.total",
+        "unit": "bytes",
+        "label": "Disk"
+      },
+      "band": {
+        "unhealthy": 0.03,
+        "degraded": 0.1
+      }
+    }
+  },
+  "camera": {
+    "reachable": {
+      "kind": "share",
+      "metric": {
+        "name": "camera.reachable",
+        "unit": "boolean",
+        "label": "Reachable"
+      },
+      "over": 120,
+      "band": {
+        "unhealthy": 0.5,
+        "degraded": 0.99
+      }
+    }
+  },
+  "program": {
+    "ready": {
+      "kind": "share",
+      "metric": {
+        "name": "program.ready",
+        "unit": "boolean",
+        "label": "Ready"
+      },
+      "over": 120,
+      "band": {
+        "unhealthy": 0.5,
+        "degraded": 0.99
+      }
+    },
+    "fallback": {
+      "name": "program.fallback",
+      "unit": "boolean",
+      "label": "On the offline segment"
+    },
+    "fps": {
+      "metric": {
+        "name": "obs.fps",
+        "unit": "frames/s",
+        "label": "OBS frame rate"
+      },
+      "band": {
+        "degraded": 0.9,
+        "unhealthy": 0.5
+      }
+    },
+    "renderSkipped": {
+      "kind": "ceiling",
+      "metric": {
+        "name": "obs.render.skipped",
+        "unit": "frames/s",
+        "label": "Frames skipped rendering"
+      },
+      "over": 120,
+      "band": {
+        "degraded": 0.5,
+        "unhealthy": 5
+      }
+    },
+    "outputSkipped": {
+      "kind": "ceiling",
+      "metric": {
+        "name": "obs.output.skipped",
+        "unit": "frames/s",
+        "label": "Frames skipped encoding"
+      },
+      "over": 120,
+      "band": {
+        "degraded": 0.5,
+        "unhealthy": 5
+      }
+    },
+    "congestion": {
+      "kind": "ceiling",
+      "metric": {
+        "name": "obs.output.congestion",
+        "unit": "ratio",
+        "label": "Stream congestion"
+      },
+      "over": 120,
+      "band": {
+        "degraded": 0.3,
+        "unhealthy": 0.8
+      }
+    },
+    "reconnecting": {
+      "kind": "ceiling",
+      "metric": {
+        "name": "obs.output.reconnecting",
+        "unit": "boolean",
+        "label": "Reconnecting"
+      },
+      "over": 120,
+      "band": {
+        "unhealthy": 0
+      },
+      "of": "max",
+      "whole": true
+    }
+  },
+  "sendsProgramme": {
+    "received": {
+      "name": "program.ingest.bitrate",
+      "unit": "bits/s",
+      "label": "Ingest bitrate"
+    },
+    "band": {
+      "unhealthy": 0.5,
+      "degraded": 0.9
+    },
+    "anything": {
+      "unhealthy": 1
+    }
+  },
+  "forward": {
+    "connected": {
+      "kind": "share",
+      "metric": {
+        "name": "forward.connected",
+        "unit": "boolean",
+        "label": "Connected"
+      },
+      "over": 120,
+      "band": {
+        "unhealthy": 0.5,
+        "degraded": 0.99
+      }
+    },
+    "egress": {
+      "name": "forward.egress.bitrate",
+      "unit": "bits/s",
+      "label": "Egress bitrate"
+    }
+  },
+  "preview": {
+    "connected": {
+      "kind": "share",
+      "metric": {
+        "name": "preview.connected",
+        "unit": "boolean",
+        "label": "Connected"
+      },
+      "over": 120,
+      "band": {
+        "unhealthy": 0.5,
+        "degraded": 0.99
+      }
+    },
+    "egress": {
+      "name": "preview.egress.bitrate",
+      "unit": "bits/s",
+      "label": "Egress bitrate"
+    }
+  },
+  "recorder": {
+    "active": {
+      "kind": "share",
+      "metric": {
+        "name": "recorder.active",
+        "unit": "boolean",
+        "label": "Recording"
+      },
+      "over": 120,
+      "band": {
+        "unhealthy": 0.5,
+        "degraded": 0.99
+      }
+    }
+  },
+  "channel": {
+    "live": {
+      "kind": "share",
+      "metric": {
+        "name": "channel.live",
+        "unit": "boolean",
+        "label": "Live"
+      },
+      "over": 120,
+      "band": {
+        "unhealthy": 0.5,
+        "degraded": 0.99
+      }
+    },
+    "worsenAfter": 120
+  },
+  "exposure": {
+    "minDemand": 0.25,
+    "watchedBitrate": 16000,
+    "ready": {
+      "metric": {
+        "name": "path.ready",
+        "unit": "boolean",
+        "label": "Ready"
+      },
+      "band": {
+        "unhealthy": 0.5,
+        "degraded": 0.99
+      },
+      "degradedOnDemand": 0.8
+    },
+    "ingest": {
+      "metric": {
+        "name": "path.ingest.bitrate",
+        "unit": "bits/s",
+        "label": "Ingest bitrate"
+      },
+      "band": {
+        "unhealthy": 1
+      }
+    },
+    "frameErrors": {
+      "metric": {
+        "name": "path.ingest.frame_errors",
+        "unit": "frames/s",
+        "label": "Ingest frame errors"
+      },
+      "band": {
+        "degraded": 0,
+        "unhealthy": 5
+      }
+    },
+    "publisher": {
+      "metric": {
+        "name": "path.egress.publisher.bitrate",
+        "unit": "bits/s",
+        "label": "Publisher egress bitrate"
+      },
+      "band": {
+        "unhealthy": 0.5,
+        "degraded": 0.9
+      }
+    },
+    "announced": {
+      "metric": {
+        "name": "relay.announced",
+        "unit": "boolean",
+        "label": "On the relay"
+      },
+      "band": {
+        "unhealthy": 0.5,
+        "degraded": 0.99
+      }
+    },
+    "stale": {
+      "kind": "ceiling",
+      "metric": {
+        "name": "relay.stale.share",
+        "unit": "share",
+        "label": "Skipped for slow viewers"
+      },
+      "over": 120,
+      "band": {
+        "degraded": 0.05
+      }
+    },
+    "uplink": {
+      "rtt": {
+        "kind": "ceiling",
+        "metric": {
+          "name": "uplink.rtt",
+          "unit": "ms",
+          "label": "Uplink round trip"
+        },
+        "over": 120,
+        "band": {
+          "degraded": 300,
+          "unhealthy": 800
+        }
+      },
+      "loss": {
+        "kind": "ceiling",
+        "metric": {
+          "name": "uplink.loss",
+          "unit": "share",
+          "label": "Uplink loss"
+        },
+        "over": 120,
+        "band": {
+          "degraded": 0.02,
+          "unhealthy": 0.1
+        }
+      },
+      "headroom": {
+        "kind": "floor",
+        "metric": {
+          "name": "uplink.headroom",
+          "unit": "ratio",
+          "label": "Uplink headroom"
+        },
+        "over": 120,
+        "band": {
+          "degraded": 1.5,
+          "unhealthy": 1
+        }
+      },
+      "reported": {
+        "kind": "share",
+        "metric": {
+          "name": "uplink.reported",
+          "unit": "boolean",
+          "label": "Publisher reporting"
+        },
+        "over": 120,
+        "band": {
+          "degraded": 0.9,
+          "unhealthy": 0.5
+        }
+      }
+    }
+  }
+}

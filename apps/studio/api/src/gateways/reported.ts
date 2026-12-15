@@ -7,8 +7,13 @@ import type { LiveDeliveries } from './provider.ts';
 // agent's reports: a MediaMTX gateway's paths, as the agent running it says they are, and a relay's stats page, as the
 // agent covering it reads it. Read by trusted code, for deliveries the caller has already seen.
 
-/** How recent a report must be to say whether a delivery is live: a few report intervals. */
-const REPORT_SECONDS = 45;
+/**
+ * How recent a report must be to say whether a delivery is live: the slowest an agent reports while nothing changes
+ * (a minute), and two of its looks (fifteen seconds each), since a quiet batch is stamped with its newest summary's
+ * time, which can be a look before it is sent. A delivery that stops is news, sent within a look, so this never
+ * holds a stopped one live.
+ */
+const REPORT_SECONDS = 90;
 
 /**
  * Whether each delivery is live, by the last value reported of `metric` about it, a boolean one: any of its series at

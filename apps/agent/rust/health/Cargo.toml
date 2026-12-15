@@ -1,0 +1,11 @@
+[package]
+name = "ctv-health"
+version = "0.1.0"
+description = "How a reporter's opinion of a subject is formed from its metrics: @conservationtv/health's evaluators, by the windows and thresholds packages/schema emits of its table, for the agent to judge what it is about to report."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+conservationtv-schema.workspace = true

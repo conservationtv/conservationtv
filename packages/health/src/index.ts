@@ -1,4 +1,16 @@
-export { ceiling, evidenceOf, floor, nothingIn, period, share, worstOf, type Statistic } from './checks.ts';
+export {
+  ceiling,
+  checkOf,
+  evidenceOf,
+  floor,
+  healthAbove,
+  healthBelow,
+  nothingIn,
+  period,
+  share,
+  worstOf
+} from './checks.ts';
+export { HEALTH_RULES, type Band, type CheckRule, type FreeShareRule, type Statistic } from './rules.ts';
 export {
   allOf,
   defineEvaluator,

@@ -13,6 +13,7 @@
 //! - [`studio`]: leases on what the studio API hands out, and dialling a relay.
 
 pub mod binaries;
+pub mod cadence;
 pub mod config;
 pub mod converge;
 pub mod files;

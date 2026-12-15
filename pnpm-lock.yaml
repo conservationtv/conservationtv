@@ -1510,6 +1510,9 @@ importers:
       '@conservationtv/chat':
         specifier: workspace:*
         version: link:../chat
+      '@conservationtv/health':
+        specifier: workspace:*
+        version: link:../health
       '@conservationtv/moq-generation':
         specifier: workspace:*
         version: link:../moq-generation

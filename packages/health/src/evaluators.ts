@@ -1,17 +1,5 @@
-import {
-  cameraMetrics,
-  channelMetrics,
-  formatShare,
-  forwardMetrics,
-  machineMetrics,
-  previewMetrics,
-  programMetrics,
-  programSubject,
-  recorderMetrics,
-  type MetricDefinition,
-  SUBJECT_KINDS
-} from '@conservationtv/reports';
-import { ceiling, evidenceOf, floor, nothingIn, period, share, worstOf } from './checks.ts';
+import { formatShare, programSubject, type MetricDefinition, SUBJECT_KINDS } from '@conservationtv/reports';
+import { checkOf, evidenceOf, floor, healthBelow, nothingIn, period, worstOf } from './checks.ts';
 import {
   allOf,
   type Check,
@@ -23,7 +11,8 @@ import {
   windowOf
 } from './evaluator.ts';
 import { evaluateExposure, type ExposureContext } from './exposure.ts';
-import { FINDINGS_LOCALE, type Finding, type Health } from './health.ts';
+import { FINDINGS_LOCALE, type Finding } from './health.ts';
+import { type FreeShareRule, HEALTH_RULES } from './rules.ts';
 
 // A reporter's opinion of each kind of subject: one evaluator per kind that is reported about, or `null` for one that
 // isn't judged from its own reports. A stream, an agent or a network is judged by its parts, as the studio API rolls
@@ -40,33 +29,15 @@ import { FINDINGS_LOCALE, type Finding, type Health } from './health.ts';
 // holds for three minutes before going stale, three of the slowest intervals, and checks judge the last two minutes:
 // eight summaries, or two of a minute each. A subject that was unwell is judged over the last 45
 // seconds first, and taken as recovered at once when it is better over them (`formOpinion`, evaluator.ts):
-// otherwise it would stay down for two minutes more however soon it came back. The thresholds are a first opinion, to
-// be tuned against what the fleet reports.
+// otherwise it would stay down for two minutes more however soon it came back. The windows and thresholds are the
+// table's (rules.ts), a first opinion, to be tuned against what the fleet reports.
 
 export type SubjectKind = (typeof SUBJECT_KINDS)[number];
 
-/** Seconds of reports a check judges: two of the slowest report intervals. */
-const WINDOW = 120;
-
-/**
- * Seconds an opinion holds without a report: three of the slowest report intervals, a minute each, which is a
- * channel's, an earlier agent's, and any agent's while it has nothing new to say.
- */
-const TTL = 180;
-
-/** The shares of a capacity free below which a machine is unhealthy, or degraded. */
-interface FreeThresholds {
-  unhealthyBelow: number;
-  degradedBelow: number;
-}
+const { window: WINDOW, ttl: TTL } = HEALTH_RULES;
 
 /** The free share of a capacity, from two metrics' last values in the window: available memory of memory, free disk of disk. */
-function freeShare(
-  label: string,
-  free: MetricDefinition,
-  total: MetricDefinition,
-  { unhealthyBelow, degradedBelow }: FreeThresholds
-): Check<unknown> {
+function freeShare({ label, free, total, band }: FreeShareRule): Check<unknown> {
   return async input => {
     const { metrics } = input;
     const over = windowOf(input, WINDOW);
@@ -78,10 +49,9 @@ function freeShare(
     if (worstFree === undefined || worstTotal === undefined || worstTotal.summary.last <= 0)
       return nothingIn(free, over);
     const value = worstFree.summary.last / worstTotal.summary.last;
-    const health: Health = value < unhealthyBelow ? 'unhealthy' : value < degradedBelow ? 'degraded' : 'healthy';
     return {
       check: free.name,
-      health,
+      health: healthBelow(value, band),
       summary: `${label} ${formatShare(value, FINDINGS_LOCALE)} free`,
       evidence: [evidenceOf(worstFree, value)]
     };
@@ -97,16 +67,13 @@ export interface DeviceContext {
 
 /** An agent's machine: busy, or running out of memory or disk. */
 const machineChecks = allOf(
-  ceiling(machineMetrics.cpuUtilisation, { over: WINDOW, degradedAbove: 85, unhealthyAbove: 97 }),
-  freeShare('Memory', machineMetrics.memoryAvailable, machineMetrics.memoryTotal, {
-    unhealthyBelow: 0.03,
-    degradedBelow: 0.1
-  }),
-  freeShare('Disk', machineMetrics.diskFree, machineMetrics.diskTotal, { unhealthyBelow: 0.03, degradedBelow: 0.1 })
+  checkOf(HEALTH_RULES.machine.cpu),
+  freeShare(HEALTH_RULES.machine.memory),
+  freeShare(HEALTH_RULES.machine.disk)
 );
 
 /** A camera, as an agent on its network probes it: whether it answers, whatever is reading its streams. */
-const cameraChecks = allOf(share(cameraMetrics.reachable, { over: WINDOW, unhealthyBelow: 0.5, degradedBelow: 0.99 }));
+const cameraChecks = allOf(checkOf(HEALTH_RULES.camera.reachable));
 
 /**
  * A device: an agent's machine, by what it reports of itself, or a camera, by what an agent's probe of it finds. A
@@ -135,21 +102,18 @@ export interface ProgramContext {
 }
 
 /** OBS's own health, judged only while it publishes the programme: its frame stats mean nothing otherwise. */
+const { program: PROGRAM } = HEALTH_RULES;
 const obsChecks = allOf<ProgramContext>(
-  input =>
-    floor(programMetrics.fps, {
-      over: WINDOW,
-      degradedBelow: input.context.fps * 0.9,
-      unhealthyBelow: input.context.fps * 0.5
-    })(input),
-  ceiling(programMetrics.renderSkipped, { over: WINDOW, degradedAbove: 0.5, unhealthyAbove: 5 }),
-  ceiling(programMetrics.outputSkipped, { over: WINDOW, degradedAbove: 0.5, unhealthyAbove: 5 }),
-  ceiling(programMetrics.congestion, { over: WINDOW, degradedAbove: 0.3, unhealthyAbove: 0.8 }),
-  // Any reconnection in the window is unhealthy, however brief: the programme dropped out for viewers. Judged by its
-  // greatest sample, so one blip holds the programme unhealthy until it leaves the window, two minutes on, and then
-  // for the minute recovery waits; moving to the offline segment doesn't end it sooner, since the blip happened. On
-  // purpose: a reconnection is the outage itself, not a sign of one.
-  ceiling(programMetrics.reconnecting, { over: WINDOW, of: 'max', unhealthyAbove: 0, whole: true })
+  input => {
+    const { metric, band } = PROGRAM.fps;
+    const { fps } = input.context;
+    const scaled = { over: WINDOW, degradedBelow: fps * band.degraded, unhealthyBelow: fps * band.unhealthy };
+    return floor(metric, scaled)(input);
+  },
+  checkOf(PROGRAM.renderSkipped),
+  checkOf(PROGRAM.outputSkipped),
+  checkOf(PROGRAM.congestion),
+  checkOf(PROGRAM.reconnecting)
 );
 
 /**
@@ -162,15 +126,15 @@ const program = defineEvaluator<ProgramContext>({
   // Whether the programme is ready; then whether it was on the offline segment, which is degraded, and if it was
   // throughout, all there is to say; otherwise, OBS's own checks too.
   async evaluate(input) {
-    const ready = await share(programMetrics.ready, { over: WINDOW, unhealthyBelow: 0.5, degradedBelow: 0.99 })(input);
+    const ready = await checkOf(PROGRAM.ready)(input);
     const over = windowOf(input, WINDOW);
-    const fallback = await input.metrics.over(programMetrics.fallback, over);
+    const fallback = await input.metrics.over(PROGRAM.fallback, over);
     const mostlyOffline = worstOf(fallback, 'avg', 'greatest');
     const findings: Finding[] = ready === undefined ? [] : [ready];
     if (mostlyOffline !== undefined && mostlyOffline.summary.avg > 0) {
       const value = mostlyOffline.summary.avg;
       findings.push({
-        check: programMetrics.fallback.name,
+        check: PROGRAM.fallback.name,
         health: 'degraded',
         summary: `On the offline segment ${formatShare(value, FINDINGS_LOCALE)} of the last ${period(over)}`,
         evidence: [evidenceOf(mostlyOffline, value)]
@@ -198,18 +162,16 @@ function sendsProgramme(egress: MetricDefinition, label: string): Check<OutputPa
     // Nothing sent is nothing to judge; without the programme's own rate, only whether anything was sent at all;
     // otherwise how much of what the programme received was sent on.
     const over = windowOf(input, WINDOW);
+    const rules = HEALTH_RULES.sendsProgramme;
     const program = input.metrics.about(programSubject(input.context.outputId));
-    const [sent, received] = await Promise.all([
-      input.metrics.over(egress, over),
-      program.over(programMetrics.ingestBitrate, over)
-    ]);
+    const [sent, received] = await Promise.all([input.metrics.over(egress, over), program.over(rules.received, over)]);
     const sending = worstOf(sent, 'avg', 'least');
     if (sending === undefined) return nothingIn(egress, over);
     const receiving = worstOf(received, 'avg', 'least');
     if (receiving === undefined || receiving.summary.avg <= 0)
-      return floor(egress, { over: WINDOW, unhealthyBelow: 1 })(input);
+      return checkOf({ kind: 'floor', metric: egress, over: WINDOW, band: rules.anything })(input);
     const value = sending.summary.avg / receiving.summary.avg;
-    const health: Health = value < 0.5 ? 'unhealthy' : value < 0.9 ? 'degraded' : 'healthy';
+    const health = healthBelow(value, rules.band);
     const formatted = formatShare(Math.min(1, value), FINDINGS_LOCALE);
     return {
       check: egress.name,
@@ -221,8 +183,8 @@ function sendsProgramme(egress: MetricDefinition, label: string): Check<OutputPa
 }
 
 const forwardChecks = allOf<OutputPart>(
-  share(forwardMetrics.connected, { over: WINDOW, unhealthyBelow: 0.5, degradedBelow: 0.99 }),
-  sendsProgramme(forwardMetrics.egressBitrate, 'The forward')
+  checkOf(HEALTH_RULES.forward.connected),
+  sendsProgramme(HEALTH_RULES.forward.egress, 'The forward')
 );
 
 /** An output's forward: the output it forwards, and whether it is switched on. */
@@ -243,15 +205,15 @@ const forward = defineEvaluator<ForwardContext>({
 const preview = defineEvaluator<OutputPart>({
   ttl: TTL,
   evaluate: allOf<OutputPart>(
-    share(previewMetrics.connected, { over: WINDOW, unhealthyBelow: 0.5, degradedBelow: 0.99 }),
-    sendsProgramme(previewMetrics.egressBitrate, 'The preview')
+    checkOf(HEALTH_RULES.preview.connected),
+    sendsProgramme(HEALTH_RULES.preview.egress, 'The preview')
   )
 });
 
 /** An output's recorder: OBS records whenever the output has one, so not recording is a failure. */
 const recorder = defineEvaluator({
   ttl: TTL,
-  evaluate: allOf(share(recorderMetrics.active, { over: WINDOW, unhealthyBelow: 0.5, degradedBelow: 0.99 }))
+  evaluate: allOf(checkOf(HEALTH_RULES.recorder.active))
 });
 
 /** Whether a channel should be live. */
@@ -260,7 +222,7 @@ export interface ChannelContext {
   forwarded: boolean;
 }
 
-const channelChecks = allOf(share(channelMetrics.live, { over: WINDOW, unhealthyBelow: 0.5, degradedBelow: 0.99 }));
+const channelChecks = allOf(checkOf(HEALTH_RULES.channel.live));
 
 /**
  * A channel an output goes out to, as its platform says: live while a forward sends to it. The platform takes a while to
@@ -272,7 +234,7 @@ const channel = defineEvaluator<ChannelContext>({
     if (!input.context.forwarded) return inactive('off', 'forwarded', 'Nothing forwards to it');
     return channelChecks(input);
   },
-  settle: hysteresis({ worsenAfter: 120 })
+  settle: hysteresis({ worsenAfter: HEALTH_RULES.channel.worsenAfter })
 });
 
 /** Each kind of subject's evaluator, or `null` for one judged by its parts. */

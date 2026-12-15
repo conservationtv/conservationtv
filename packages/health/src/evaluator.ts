@@ -9,6 +9,7 @@ import {
   worstHealth
 } from './health.ts';
 import type { SubjectMetrics } from './metrics.ts';
+import { HEALTH_RULES } from './rules.ts';
 
 // How a reporter's opinion of a subject is formed, for one kind of subject (evaluators.ts registers one per kind). Each evaluation runs in three steps:
 //
@@ -154,11 +155,8 @@ export async function formOpinion<Context>(
   return { health: settled.health, activity: verdict.activity, state, observedAt: subject.at, expiresAt };
 }
 
-/**
- * Seconds a subject must have been well for to have recovered: three of an agent's reports. Judging a recovery over
- * the evaluators' whole window would keep a subject down for as long again as it was, however soon it came back.
- */
-export const RECOVERY_WINDOW = 45;
+/** Seconds a subject must have been well for to have recovered (rules.ts). */
+export const RECOVERY_WINDOW = HEALTH_RULES.recoveryWindow;
 
 const WELL = { healthy: true, degraded: true, unhealthy: false, unknown: false } satisfies Record<Health, boolean>;
 
@@ -249,9 +247,9 @@ export function unknownFinding(check: string, summary: string): Finding {
 }
 
 export interface HysteresisOptions {
-  /** How many seconds a worse verdict must hold before the opinion takes it. 0 by default: at once. */
+  /** How many seconds a worse verdict must hold before the opinion takes it. At once by default (rules.ts). */
   worsenAfter?: number;
-  /** How many seconds a better verdict must hold before the opinion takes it. */
+  /** How many seconds a better verdict must hold before the opinion takes it: a minute by default (rules.ts). */
   recoverAfter?: number;
 }
 
@@ -260,7 +258,10 @@ export interface HysteresisOptions {
  * `recoverAfter`. By time rather than by evaluations, since a reporter's monitors each submit on their own schedule, so
  * how often a subject is judged varies. A first opinion is taken as it is.
  */
-export function hysteresis({ worsenAfter = 0, recoverAfter = 60 }: HysteresisOptions = {}): Settle {
+export function hysteresis({
+  worsenAfter = HEALTH_RULES.settle.worsenAfter,
+  recoverAfter = HEALTH_RULES.settle.recoverAfter
+}: HysteresisOptions = {}): Settle {
   return (verdict, previous, at) => {
     // The same health as before holds, and clears any change seen. A different one is pending from when a change in
     // the same direction was first seen (unhealthy to degraded, then healthy, is one recovery), or from now; once
