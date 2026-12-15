@@ -35,6 +35,8 @@ jobs:
           ref: ${{ env.TAG }}
           # verify checks the tag is on main.
           fetch-depth: 0
+      # setup-node reads `packageManager` from package.json and fails without pnpm on the path.
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -276,6 +278,13 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ env.TAG }}
+      # The ARM runner images haven't always carried rustup; rust-toolchain.toml picks the toolchain either way.
+      - name: Install rustup if missing
+        run: |
+          if ! command -v rustup > /dev/null; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
       - uses: Swatinem/rust-cache@v2
         with:
           key: simulator-linux-arm64
