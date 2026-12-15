@@ -66,7 +66,7 @@ export const showListQueryOptions = (organisationId: string) =>
   queryOptions({
     queryKey: ['shows', organisationId, 'list'] as const,
     queryFn: async () => {
-      const result = await api.organisations.shows.list.v2({ id: organisationId });
+      const result = await api.organisations.shows.list.v3({ id: organisationId });
       if (result instanceof Error) throw result;
       return result.shows;
     }
@@ -82,7 +82,7 @@ export const showQueryOptions = (organisationId: string, showId: string) =>
     queryKey: ['shows', organisationId, 'get', showId] as const,
     queryFn: async ({ client, queryKey }) => {
       const asked = Date.now();
-      const result = await api.organisations.shows.get.v2({ id: organisationId, showId });
+      const result = await api.organisations.shows.get.v3({ id: organisationId, showId });
       if (result instanceof Error) throw result;
       // A read asked before the API answered an operation from here (one on the half-minute, on focus, or after
       // another operation) may not have it: answering with it would undo the change shown at once, until the
@@ -451,7 +451,7 @@ export function useCreateShow(organisationId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (show: Omit<ShowCreateParams, 'id'>) => {
-      const result = await api.organisations.shows.create.v1({ id: organisationId, ...show });
+      const result = await api.organisations.shows.create.v2({ id: organisationId, ...show });
       if (result instanceof Error) throw result;
       return result;
     },

@@ -4,7 +4,8 @@ import {
   soundSources,
   type BroadcastChannel,
   type BroadcastState,
-  type BroadcastStream
+  type BroadcastStream,
+  type ShowOrientation
 } from '@conservationtv/shows';
 import type { BuiltinGatewayId } from '../gateways/index.ts';
 import { exposureSubject } from '@conservationtv/reports';
@@ -58,10 +59,11 @@ export interface MemberFact {
   audioStreamId: string | null;
 }
 
-/** The show's own row: its layout, its mix and its takeover. */
+/** The show's own row: its orientation, its layout, its mix and its takeover. */
 export interface ShowFact {
   id: string;
   organisationId: string;
+  orientation: ShowOrientation;
   slots: number;
   volumeDb: number;
   muted: boolean;
@@ -368,7 +370,7 @@ export function resolveShow(facts: ShowFacts): BroadcastState {
   const audio = { ...pictured, ...sounds };
   const mix = { volumeDb: show.volumeDb, muted: show.muted };
   const exposures = legacyExposures(normal, Object.keys(audio));
-  return { slots: show.slots, cameras, takeover, audio, mix, exposures };
+  return { orientation: show.orientation, slots: show.slots, cameras, takeover, audio, mix, exposures };
 }
 
 /**

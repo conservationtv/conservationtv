@@ -1368,6 +1368,7 @@ export const ShowSchema = z.object({
     name: z.string(),
     id: z.string(),
     createdAt: z.string(),
+    orientation: z.enum(['landscape', 'portrait']),
     slots: z.number(),
     volumeDb: z.number(),
     muted: z.boolean(),
@@ -3868,6 +3869,7 @@ export const GetOrganisationsByIdShowsResponseSchema = z.object({
         name: z.string(),
         id: z.string(),
         createdAt: z.string(),
+        orientation: z.enum(['landscape', 'portrait']),
         slots: z.number(),
         volumeDb: z.number(),
         muted: z.boolean(),
@@ -3894,7 +3896,10 @@ export const GetOrganisationsByIdShowsResponseSchema = z.object({
 export const PostOrganisationsByIdShowsBodySchema = z.object({
     name: z.string().min(1).max(120).register(z.globalRegistry, {
         description: 'What the show is called in the studio.'
-    })
+    }),
+    orientation: z.enum(['landscape', 'portrait']).register(z.globalRegistry, {
+        description: 'Its canvas: `landscape`, 1920×1080, or `portrait`, 1080×1920, for vertical video. Each has its own layouts. Chosen when the show is made, and never changed.'
+    }).optional()
 });
 
 export const PostOrganisationsByIdShowsPathSchema = z.object({
@@ -3909,6 +3914,7 @@ export const PostOrganisationsByIdShowsPathSchema = z.object({
 export const PostOrganisationsByIdShowsResponseSchema = z.object({
     id: z.string(),
     name: z.string(),
+    orientation: z.enum(['landscape', 'portrait']),
     createdAt: z.string()
 }).register(z.globalRegistry, {
     description: 'The new show'
@@ -4315,7 +4321,7 @@ export const PutOrganisationsByIdShowsByShowIdFramesBySlotsBodySchema = z.union(
             description: 'A picture of the show\'s own.'
         }),
         data: z.string().min(1).max(5592410).regex(/^$|^(?:[0-9a-zA-Z+\/]{4})*(?:(?:[0-9a-zA-Z+\/]{2}==)|(?:[0-9a-zA-Z+\/]{3}=))?$/).register(z.globalRegistry, {
-            description: 'The picture, as base64: a PNG of the canvas\'s shape, from 1280×720 to 3840×2160, at most 4 MiB.'
+            description: 'The picture, as base64: a PNG of the show\'s orientation, at most 4 MiB: 16:9 for a landscape show, from 1280×720 to 3840×2160, and 9:16 for a portrait one, from 720×1280 to 2160×3840.'
         })
     })
 ]);

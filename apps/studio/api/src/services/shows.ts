@@ -1,4 +1,4 @@
-import { DEFAULT_TIME_ZONE, LAYER_COMPOSITIONS, layerComposition } from '@conservationtv/shows';
+import { DEFAULT_TIME_ZONE, LAYER_COMPOSITIONS, layerComposition, type ShowOrientation } from '@conservationtv/shows';
 import type { Principal } from '@conservationtv/umbrella';
 import { and, asc, eq, max, sql } from 'drizzle-orm';
 import { outputs, showLayers, shows, showStreams } from '../db/schema.ts';
@@ -34,6 +34,8 @@ import { organisationScope } from './organisations.ts';
 
 export interface NewShow {
   name: string;
+  /** Its canvas: landscape unless given. */
+  orientation?: ShowOrientation;
 }
 
 export interface ShowChanges {
@@ -77,6 +79,7 @@ export interface ShowStreamChanges {
 const SHOW_COLUMNS = {
   id: true,
   name: true,
+  orientation: true,
   slots: true,
   volumeDb: true,
   muted: true,
@@ -105,6 +108,7 @@ const SHOW_OUTPUTS = {
 /** What a show is read with from the versions that operate it, which earlier versions leave out. */
 interface OperatedShow {
   layers: unknown;
+  orientation: ShowOrientation;
   slots: number;
   volumeDb: number;
   muted: boolean;
@@ -113,11 +117,13 @@ interface OperatedShow {
 }
 
 /**
- * A show as the operations before shows had controls or layers return it (`organisations.shows.list` and `get` v1).
+ * A show as the operations before shows had controls, layers or orientations return it (`organisations.shows.list` and
+ * `get` v1).
  */
 export function withoutControls<Show extends OperatedShow>(show: Show) {
   const {
     layers: _layers,
+    orientation: _orientation,
     slots: _slots,
     volumeDb: _volumeDb,
     muted: _muted,
@@ -125,6 +131,14 @@ export function withoutControls<Show extends OperatedShow>(show: Show) {
     takeoverLive: _takeoverLive,
     ...rest
   } = show;
+  return rest;
+}
+
+/**
+ * A show as the operations from before orientations return it (`organisations.shows.create` v1, `list` and `get` v2).
+ */
+export function withoutOrientation<Show extends Pick<OperatedShow, 'orientation'>>(show: Show) {
+  const { orientation: _orientation, ...rest } = show;
   return rest;
 }
 
@@ -178,13 +192,16 @@ export async function selectShowIds(organisationId: string) {
   return rows.map(row => row.id);
 }
 
-/** A new show: its base, the grid, with the layer every show started with over it, a clock reading Central Time. */
+/**
+ * A new show, of its orientation (landscape unless given): its base, the grid, with the layer every show started with
+ * over it, a clock reading Central Time.
+ */
 export async function createShow(organisationId: string, payload: NewShow) {
   const db = useDB();
   const [row] = await db
     .insert(shows)
-    .values({ organisationId, name: payload.name })
-    .returning({ id: shows.id, name: shows.name, createdAt: shows.createdAt });
+    .values({ organisationId, name: payload.name, orientation: payload.orientation })
+    .returning({ id: shows.id, name: shows.name, orientation: shows.orientation, createdAt: shows.createdAt });
   const show = row!;
   const { clock } = LAYER_COMPOSITIONS;
   await db.insert(showLayers).values({

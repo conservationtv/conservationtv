@@ -37,6 +37,7 @@ function facts(overrides: Partial<ShowFacts> = {}): ShowFacts {
     show: {
       id: 'show',
       organisationId: 'organisation',
+      orientation: 'landscape',
       slots: 2,
       volumeDb: 0,
       muted: false,

@@ -30,7 +30,9 @@ import {
   PlanProposeV1ParamsSchema,
   type PublishingGetV1Output,
   type ShowGetV2Output,
+  type ShowGetV3Output,
   type ShowListV2Output,
+  type ShowListV3Output,
   type StateListV2Output,
   type StatusGetV1Output,
   type StreamListV2Output,
@@ -111,7 +113,9 @@ export type ProjectedResponse =
   | DeliveryProposeV1Output
   | PublishingGetV1Output
   | ShowGetV2Output
+  | ShowGetV3Output
   | ShowListV2Output
+  | ShowListV3Output
   | StateListV2Output
   | StatusGetV1Output
   | StreamListV2Output
@@ -228,10 +232,10 @@ export function liveOf(world: World): LiveListV1Output {
 }
 
 /**
- * A show as `organisations.shows.get` v2 reads it: its row, its lineup, how it mixes its takeover, and which of the
+ * A show as `organisations.shows.get` v3 reads it: its row, its lineup, how it mixes its takeover, and which of the
  * streams it needs each output following it with an agent cannot reach.
  */
-function showOf(world: World, showId: string): ShowGetV2Output {
+function showOf(world: World, showId: string): ShowGetV3Output {
   const show = world.shows.find(candidate => candidate.id === showId);
   if (!show) throw notFound('show');
   const sources = sourcesOf(world);
@@ -243,6 +247,16 @@ function showOf(world: World, showId: string): ShowGetV2Output {
   const unreachable = unreachableOf(sources, world, show, networks);
   const lineup = lineupEntries(facts);
   return { ...show, lineup, addable: addableStreams(facts), takeoverMix: takeoverMix(facts), unreachable };
+}
+
+/** Anything with an orientation, as a show has. */
+interface Oriented {
+  orientation: unknown;
+}
+
+/** A show as the versions from before shows had an orientation read it: every show was landscape. */
+function withoutOrientation<T extends Oriented>({ orientation: _orientation, ...show }: T): Omit<T, 'orientation'> {
+  return show;
 }
 
 /**
@@ -345,8 +359,11 @@ export const PROJECTIONS = new Map(
       return publishing;
     },
     'organisations.streams.live.list@1': (call): LiveListV1Output => liveOf(scope(call)),
-    'organisations.shows.list@2': (call): ShowListV2Output => ({ shows: scope(call).shows }),
-    'organisations.shows.get@2': (call): ShowGetV2Output => showOf(scope(call), call.params.showId ?? ''),
+    'organisations.shows.list@2': (call): ShowListV2Output => ({ shows: scope(call).shows.map(withoutOrientation) }),
+    'organisations.shows.list@3': (call): ShowListV3Output => ({ shows: scope(call).shows }),
+    'organisations.shows.get@2': (call): ShowGetV2Output =>
+      withoutOrientation(showOf(scope(call), call.params.showId ?? '')),
+    'organisations.shows.get@3': (call): ShowGetV3Output => showOf(scope(call), call.params.showId ?? ''),
     'organisations.outputs.list@2': (call): OutputListV2Output => ({ outputs: scope(call).outputs }),
     'organisations.outputs.control.get@1': (call): ControlGetV1Output => {
       const world = scope(call);

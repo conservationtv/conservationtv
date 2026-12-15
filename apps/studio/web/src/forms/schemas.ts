@@ -1,5 +1,6 @@
 import { chatName, MAX_ALIAS_LENGTH, MAX_ALIASES } from '@conservationtv/cameras';
 import { STANDARD_WORDS } from '@conservationtv/chat';
+import { ORIENTATIONS } from '@conservationtv/shows/layouts';
 import { z } from 'zod';
 
 // Form inputs, validated in the browser before anything is sent. Limits mirror the studio API's own validation.
@@ -58,6 +59,15 @@ export const NameSchema = z.object({
 });
 export type Name = z.output<typeof NameSchema>;
 export type NameInput = z.input<typeof NameSchema>;
+
+/** A show's orientation: its canvas, chosen when it is made and never changed. */
+export const OrientationSchema = z.enum(ORIENTATIONS);
+export type Orientation = z.output<typeof OrientationSchema>;
+
+/** A new show: its name and its orientation. */
+export const NewShowSchema = NameSchema.extend({ orientation: OrientationSchema });
+export type NewShow = z.output<typeof NewShowSchema>;
+export type NewShowInput = z.input<typeof NewShowSchema>;
 
 /** A layer's name: none, left empty, for the name its composition gives it. */
 export const LayerNameSchema = z

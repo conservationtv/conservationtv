@@ -259,7 +259,7 @@ export default new Hono()
       ...operationVersion(1),
       summary: 'Create an output',
       description:
-        "Administrators only. Under `show` control (the default) it follows the show given, if any; under `external`, none. The programme's encoding defaults to 1920×1080 at 30 fps, 6000 kbps, with 2-second keyframes. It goes out once it has a device.",
+        "Administrators only. Under `show` control (the default) it follows the show given, if any; under `external`, none. The programme's encoding defaults to 1920×1080 at 30 fps, 6000 kbps, with 2-second keyframes. A show and the programme it goes out on are the same orientation: given no width or height, the programme is the show's canvas (1080×1920 for a portrait show), and a size of another orientation is refused (`invalid_request`). It goes out once it has a device.",
       responses: {
         201: { description: 'The new output' },
         400: invalidRequest,
@@ -299,7 +299,7 @@ export default new Hono()
       ...operationVersion(2),
       summary: 'Create an output',
       description:
-        "Administrators only. Under `show` control (the default) it follows the show given, if any; under `external`, none. OBS draws its programme unless `renderer` is `native`, vignette's experimental native runtime, which only an output under `show` control can use. The programme's encoding defaults to 1920×1080 at 30 fps, 6000 kbps, with 2-second keyframes. It reads every stream from its `inputGatewayId` when that names one (built in, or the organisation's own: `invalid_reference` otherwise), and each from whichever suits it when null, the default. It goes out once it has a device.",
+        "Administrators only. Under `show` control (the default) it follows the show given, if any; under `external`, none. OBS draws its programme unless `renderer` is `native`, vignette's experimental native runtime, which only an output under `show` control can use. The programme's encoding defaults to 1920×1080 at 30 fps, 6000 kbps, with 2-second keyframes. A show and the programme it goes out on are the same orientation: given no width or height, the programme is the show's canvas (1080×1920 for a portrait show), and a size of another orientation is refused (`invalid_request`). It reads every stream from its `inputGatewayId` when that names one (built in, or the organisation's own: `invalid_reference` otherwise), and each from whichever suits it when null, the default. It goes out once it has a device.",
       responses: {
         201: { description: 'The new output' },
         400: invalidRequest,
@@ -395,7 +395,7 @@ export default new Hono()
       ...operationVersion(1),
       summary: 'Update an output',
       description:
-        "Administrators only: rename it, change its programme's encoding, the show it follows, or who drives it. Changes only the fields given; `external` control leaves the show it followed, and a show under `external` control is a conflict.",
+        "Administrators only: rename it, change its programme's encoding, the show it follows, or who drives it. Changes only the fields given; `external` control leaves the show it followed, and a show under `external` control is a conflict. Following a show of another orientation than its programme's is refused (`invalid_request`): to move to a show of the other orientation, give its size in the same change.",
       responses: {
         200: { description: 'The updated output, without its device, forwards, previews and recorders' },
         400: invalidRequest,
@@ -438,7 +438,7 @@ export default new Hono()
       ...operationVersion(2),
       summary: 'Update an output',
       description:
-        "Administrators only: rename it, change its programme's encoding, the show it follows, who drives it, what draws it (`renderer`), or the one gateway it reads every stream from (`inputGatewayId`: built in, or the organisation's own, else `invalid_reference`; null to let each stream's read choose). Changes only the fields given; `external` control leaves the show it followed and goes back to the `obs` renderer, and a show or the `native` renderer under `external` control is a conflict.",
+        "Administrators only: rename it, change its programme's encoding, the show it follows, who drives it, what draws it (`renderer`), or the one gateway it reads every stream from (`inputGatewayId`: built in, or the organisation's own, else `invalid_reference`; null to let each stream's read choose). Changes only the fields given; `external` control leaves the show it followed and goes back to the `obs` renderer, and a show or the `native` renderer under `external` control is a conflict. Following a show of another orientation than its programme's is refused (`invalid_request`): to move to a show of the other orientation, give its size in the same change.",
       responses: {
         200: { description: 'The updated output, without its device, forwards, previews and recorders' },
         400: invalidRequest,

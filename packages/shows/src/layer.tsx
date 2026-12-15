@@ -2,6 +2,8 @@ import type { FC, ReactElement } from 'react';
 import { Scene, Show } from '@strangecyan/vignette';
 import type { z } from 'zod';
 
+import { canvasOf, type ShowOrientation } from './layouts.ts';
+
 // What every one of a show's layers shares (docs/shows.md, "Layers"). A show is its base, the grid
 // (broadcast.show.tsx), with its layers stacked over it, bottom first: each a vignette show of its own, composed by the
 // show's object under the layer's ID and stacked by the output's agent in OBS and by the studio's stage. A layer is
@@ -9,11 +11,9 @@ import type { z } from 'zod';
 // this package never sees.
 //
 // A composition is only what it draws: `defineLayer` wraps it in what every layer is, so no composition restates it.
-// That is the base's canvas, so the layers stack exactly; one scene, with no background, so whatever is under the
-// layer shows through wherever it draws nothing; and the show's own level as its master bus, as it is every layer's.
-
-/** Every layer's frame: the base's, so they stack exactly. */
-export const LAYER_CANVAS = { width: 1920, height: 1080 };
+// That is the base's canvas, of the show's orientation, so the layers stack exactly; one scene, with no background, so
+// whatever is under the layer shows through wherever it draws nothing; and the show's own level as its master bus, as
+// it is every layer's.
 
 /** A layer's one scene. */
 const LAYER_SCENE = 'main';
@@ -37,6 +37,8 @@ export interface LayerMix {
 
 /** The show a layer is of: what every layer is composed with, beside its own params. */
 export interface LayerShow {
+  /** Its orientation: every layer is drawn at its canvas, the base's, so they stack exactly. */
+  orientation: ShowOrientation;
   mix: LayerMix;
 }
 
@@ -79,7 +81,7 @@ export function defineLayer<Schema extends z.ZodType<JsonObject>>(
     const parsed = params.safeParse(kept);
     if (!parsed.success) return undefined;
     return (
-      <Show id={id} canvas={LAYER_CANVAS} activeScene={LAYER_SCENE} mix={{ volumeDb: show.mix.volumeDb }}>
+      <Show id={id} canvas={canvasOf(show.orientation)} activeScene={LAYER_SCENE} mix={{ volumeDb: show.mix.volumeDb }}>
         <Scene id={LAYER_SCENE}>
           <Draw params={parsed.data} show={show} />
         </Scene>

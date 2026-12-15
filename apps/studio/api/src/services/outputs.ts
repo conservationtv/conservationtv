@@ -1,5 +1,7 @@
+import { canvasOf, fitsOrientation, type ShowOrientation } from '@conservationtv/shows/layouts';
 import { device } from '@conservationtv/umbrella';
 import { and, eq, sql } from 'drizzle-orm';
+import { HTTPException } from 'hono/http-exception';
 import { channelBroadcaster } from '../db/roles.ts';
 import {
   channels,
@@ -9,7 +11,8 @@ import {
   outputForwards,
   outputPreviews,
   outputRecorders,
-  outputs
+  outputs,
+  shows
 } from '../db/schema.ts';
 import { useAccess, useDB } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
@@ -180,31 +183,75 @@ export async function outputVisible(organisationId: string, outputId: string) {
   return row !== undefined;
 }
 
+/** The show's orientation, if it is the organisation's and visible: what an output following it must be. */
+async function selectShowOrientation(organisationId: string, showId: string): Promise<ShowOrientation | undefined> {
+  const db = useDB();
+  const [row] = await db
+    .select({ orientation: shows.orientation })
+    .from(shows)
+    .where(and(eq(shows.organisationId, organisationId), eq(shows.id, showId)));
+  return row?.orientation;
+}
+
+/** What an output's orientation is checked from: the show it follows, if any, and its programme's size. */
+interface FollowingOutput {
+  showId: string | null;
+  width: number;
+  height: number;
+}
+
+/**
+ * Refuse an output whose programme is not the orientation of the show it follows, as a malformed request
+ * (`invalid_request`, saying which orientation), as it is after a write, in the same transaction: OBS's canvas is the
+ * programme's size, and the show is drawn at its own canvas, so the two must be the same orientation, or the show would
+ * not fill it. A show that is not there is the foreign key's to refuse.
+ */
+async function checkOutputOrientation(organisationId: string, output: FollowingOutput) {
+  if (output.showId === null) return;
+  const orientation = await selectShowOrientation(organisationId, output.showId);
+  if (orientation === undefined || fitsOrientation(orientation, output.width, output.height)) return;
+  const { width, height } = canvasOf(orientation);
+  const message = `An output following a ${orientation} show must be ${orientation} too, such as ${String(width)}×${String(height)}`;
+  throw new HTTPException(400, { message });
+}
+
 /**
  * Create an output, its encoding the defaults where not given: following the show given, under `show` control (the
- * default), and none when `external`; drawn by the renderer given, or OBS, and always OBS when `external`; reading every stream from the input gateway given, or each from whichever suits
- * it. The show and the gateway (unless built in) must be the organisation's (`invalid_reference`).
+ * default), and none when `external`; drawn by the renderer given, or OBS, and always OBS when `external`; reading
+ * every stream from the input gateway given, or each from whichever suits it. The show and the gateway (unless built
+ * in) must be the organisation's (`invalid_reference`). Given neither width nor height, it is its show's canvas,
+ * 1920×1080 for a landscape show (and with none) and 1080×1920 for a portrait one; a size given must be the show's
+ * orientation (`invalid_request`).
  */
 export async function createOutput(organisationId: string, payload: NewOutput) {
   const db = useDB();
+  const showId = payload.control === 'external' ? null : payload.showId;
+  const sized = payload.width !== undefined || payload.height !== undefined;
+  const orientation = sized || showId == null ? undefined : await selectShowOrientation(organisationId, showId);
+  const canvas = orientation === undefined ? {} : canvasOf(orientation);
   const [row] = await db
     .insert(outputs)
     .values({
       organisationId,
       ...payload,
-      showId: payload.control === 'external' ? null : payload.showId,
+      // Only when no size was given, so after the payload, whose width and height may be there but undefined.
+      ...canvas,
+      showId,
       renderer: payload.control === 'external' ? 'obs' : payload.renderer
     })
     .returning(OUTPUT_RETURNING);
   if (row!.inputGatewayId !== null) await checkGateway(organisationId, row!.inputGatewayId);
+  await checkOutputOrientation(organisationId, row!);
   return row!;
 }
 
 /**
  * Rename the output, change its encoding, who drives it, what draws it, or its input gateway: `external` leaves the
  * show it followed and goes back to OBS; a show, or the `native` renderer, given under `external` control is a
- * `conflict` (the table's checks); an input gateway that is neither built in nor the
- * organisation's is an `invalid_reference`. `forbidden` or `not_found` when the write reaches no row.
+ * `conflict` (the table's checks); an input gateway that is neither built in nor the organisation's is an
+ * `invalid_reference`; following a show of another orientation than its programme's is an `invalid_request`, so a
+ * change to the other orientation gives the show and the size together. `forbidden` or `not_found` when the write
+ * reaches no row.
  */
 export async function updateOutput(organisationId: string, outputId: string, changes: OutputChanges) {
   const db = useDB();
@@ -229,6 +276,7 @@ export async function updateOutput(organisationId: string, outputId: string, cha
     .returning(OUTPUT_RETURNING);
   if (!row) throw await unchanged(outputs.id, outputId);
   if (changes.inputGatewayId != null) await checkGateway(organisationId, changes.inputGatewayId);
+  await checkOutputOrientation(organisationId, row);
   return row;
 }
 

@@ -109,11 +109,11 @@ pub const SUPPORTED: ::versioned_api_client::Supported = &[
     ("organisations.plan.get", &[1u32]),
     ("organisations.plan.propose", &[1u32]),
     ("organisations.shows.controls.update", &[1u32]),
-    ("organisations.shows.create", &[1u32]),
+    ("organisations.shows.create", &[1u32, 2u32]),
     ("organisations.shows.delete", &[1u32]),
     ("organisations.shows.frames.list", &[1u32]),
     ("organisations.shows.frames.set", &[1u32]),
-    ("organisations.shows.get", &[1u32, 2u32]),
+    ("organisations.shows.get", &[1u32, 2u32, 3u32]),
     ("organisations.shows.layers.add", &[1u32]),
     ("organisations.shows.layers.order", &[1u32]),
     ("organisations.shows.layers.remove", &[1u32]),
@@ -121,7 +121,7 @@ pub const SUPPORTED: ::versioned_api_client::Supported = &[
     ("organisations.shows.lineup.add", &[1u32]),
     ("organisations.shows.lineup.remove", &[1u32]),
     ("organisations.shows.lineup.swap", &[1u32]),
-    ("organisations.shows.list", &[1u32, 2u32]),
+    ("organisations.shows.list", &[1u32, 2u32, 3u32]),
     ("organisations.shows.streams.mix", &[1u32]),
     ("organisations.shows.update", &[1u32]),
     ("organisations.status.get", &[1u32]),
@@ -433,7 +433,7 @@ impl<'a> OrganisationsShowsLayers<'a> {
 }
 /// List an organisation's shows
 ///
-/// Each with how it is operated (its layout, its mix and its takeover), the outputs following it and its layers, as `organisations.shows.get` reads one, without its lineup. Empty for organisations you are not a member of.
+/// Each with its orientation, how it is operated (its layout, its mix and its takeover), the outputs following it and its layers, as `organisations.shows.get` reads one, without its lineup. Empty for organisations you are not a member of.
 #[derive(Clone, Copy)]
 pub struct OrganisationsShowsList<'a> {
     core: &'a ::versioned_api_client::ClientCore,
@@ -474,10 +474,22 @@ impl<'a> OrganisationsShowsList<'a> {
     > {
         self.core.versioned(Self::OPERATION_ID, 2u32, params.request()).await
     }
+    /// List an organisation's shows
+    ///
+    /// Each with its orientation, how it is operated (its layout, its mix and its takeover), the outputs following it and its layers, as `organisations.shows.get` reads one, without its lineup. Empty for organisations you are not a member of.
+    pub async fn v3(
+        &self,
+        params: super::versions::organisations_shows_list_v3::ShowListV3Params,
+    ) -> ::std::result::Result<
+        super::versions::organisations_shows_list_v3::ShowListV3Response,
+        ::versioned_api_client::Error,
+    > {
+        self.core.versioned(Self::OPERATION_ID, 3u32, params.request()).await
+    }
 }
 /// Create a show
 ///
-/// Administrators only. It is on screen once it is composed, and goes out through each output that follows it (`organisations.outputs.update`).
+/// Administrators only. Its `orientation` is its canvas, `landscape` (the default) or `portrait`, and is never changed: a vertical stream is a portrait show of its own. It starts with a grid and a clock over it (`organisations.shows.layers.add` adds more). It is on screen once it is composed, and goes out through each output that follows it (`organisations.outputs.update`), which must be the same orientation.
 #[derive(Clone, Copy)]
 pub struct OrganisationsShowsCreate<'a> {
     core: &'a ::versioned_api_client::ClientCore,
@@ -506,10 +518,22 @@ impl<'a> OrganisationsShowsCreate<'a> {
     > {
         self.core.versioned(Self::OPERATION_ID, 1u32, params.request()).await
     }
+    /// Create a show
+    ///
+    /// Administrators only. Its `orientation` is its canvas, `landscape` (the default) or `portrait`, and is never changed: a vertical stream is a portrait show of its own. It starts with a grid and a clock over it (`organisations.shows.layers.add` adds more). It is on screen once it is composed, and goes out through each output that follows it (`organisations.outputs.update`), which must be the same orientation.
+    pub async fn v2(
+        &self,
+        params: super::versions::organisations_shows_create_v2::ShowCreateV2Params,
+    ) -> ::std::result::Result<
+        super::versions::organisations_shows_create_v2::ShowCreateV2Response,
+        ::versioned_api_client::Error,
+    > {
+        self.core.versioned(Self::OPERATION_ID, 2u32, params.request()).await
+    }
 }
 /// Read a show
 ///
-/// How it is operated (`slots`, its layout; `volumeDb` and `muted`, its own mix; `takeoverStreamId`, the stream armed to take over, and `takeoverLive`, whether it has), the outputs following it, and its `lineup`: the streams its operators put in it, in order (the first `slots` with a position are on screen), each with its position (from 1), or none while it is skipped because its camera is locked (`absence: locked`; it keeps its place, and the rest move up), and each with how the show mixes its sound. Anything else in the lineup keeps its place, showing its offline card while it has nothing to show, until it is removed (`organisations.shows.lineup.remove`). A camera stream new to the show joins at the end once it is enabled and delivered; anything else is added (`organisations.shows.lineup.add`). `addable` is what could be: every camera stream out of the lineup (`state`: `ready`, `locked`, which cannot be added, `disabled` or `undelivered`) and every pushed stream someone is publishing (`live`, as the health of its deliveries says). `takeoverMix` is how the show mixes the stream armed to take over, as a lineup entry says it but for where it is (null with none armed): a stream not in the lineup has its level and mute here. `unreachable` says, for each output following the show that has an agent (an output with none reads nothing, and is left out), which of the streams the show needs its agent reaches no delivery of (`streamIds`, empty when it reaches them all): the cameras on screen, the stream armed to take over, and any stream one of those brings the sound of, each with at least one delivery but none at a gateway the agent reaches, from its network or the internet, and only at the gateway the output reads from when it names one (`inputGatewayId`). The output still places such a stream, so its card shows there. Protocols are not considered: which an agent asks with is its own.
+/// Its `orientation`: its canvas, `landscape` (1920×1080) or `portrait` (1080×1920), chosen when it was made and never changed, which its layouts are of. How it is operated (`slots`, its layout; `volumeDb` and `muted`, its own mix; `takeoverStreamId`, the stream armed to take over, and `takeoverLive`, whether it has), the outputs following it, and its `lineup`: the streams its operators put in it, in order (the first `slots` with a position are on screen), each with its position (from 1), or none while it is skipped because its camera is locked (`absence: locked`; it keeps its place, and the rest move up), and each with how the show mixes its sound. Anything else in the lineup keeps its place, showing its offline card while it has nothing to show, until it is removed (`organisations.shows.lineup.remove`). A camera stream new to the show joins at the end once it is enabled and delivered; anything else is added (`organisations.shows.lineup.add`). `addable` is what could be: every camera stream out of the lineup (`state`: `ready`, `locked`, which cannot be added, `disabled` or `undelivered`) and every pushed stream someone is publishing (`live`, as the health of its deliveries says). `takeoverMix` is how the show mixes the stream armed to take over, as a lineup entry says it but for where it is (null with none armed): a stream not in the lineup has its level and mute here. `unreachable` says, for each output following the show that has an agent (an output with none reads nothing, and is left out), which of the streams the show needs its agent reaches no delivery of (`streamIds`, empty when it reaches them all): the cameras on screen, the stream armed to take over, and any stream one of those brings the sound of, each with at least one delivery but none at a gateway the agent reaches, from its network or the internet, and only at the gateway the output reads from when it names one (`inputGatewayId`). The output still places such a stream, so its card shows there. Protocols are not considered: which an agent asks with is its own.
 #[derive(Clone, Copy)]
 pub struct OrganisationsShowsGet<'a> {
     core: &'a ::versioned_api_client::ClientCore,
@@ -549,6 +573,18 @@ impl<'a> OrganisationsShowsGet<'a> {
         ::versioned_api_client::Error,
     > {
         self.core.versioned(Self::OPERATION_ID, 2u32, params.request()).await
+    }
+    /// Read a show
+    ///
+    /// Its `orientation`: its canvas, `landscape` (1920×1080) or `portrait` (1080×1920), chosen when it was made and never changed, which its layouts are of. How it is operated (`slots`, its layout; `volumeDb` and `muted`, its own mix; `takeoverStreamId`, the stream armed to take over, and `takeoverLive`, whether it has), the outputs following it, and its `lineup`: the streams its operators put in it, in order (the first `slots` with a position are on screen), each with its position (from 1), or none while it is skipped because its camera is locked (`absence: locked`; it keeps its place, and the rest move up), and each with how the show mixes its sound. Anything else in the lineup keeps its place, showing its offline card while it has nothing to show, until it is removed (`organisations.shows.lineup.remove`). A camera stream new to the show joins at the end once it is enabled and delivered; anything else is added (`organisations.shows.lineup.add`). `addable` is what could be: every camera stream out of the lineup (`state`: `ready`, `locked`, which cannot be added, `disabled` or `undelivered`) and every pushed stream someone is publishing (`live`, as the health of its deliveries says). `takeoverMix` is how the show mixes the stream armed to take over, as a lineup entry says it but for where it is (null with none armed): a stream not in the lineup has its level and mute here. `unreachable` says, for each output following the show that has an agent (an output with none reads nothing, and is left out), which of the streams the show needs its agent reaches no delivery of (`streamIds`, empty when it reaches them all): the cameras on screen, the stream armed to take over, and any stream one of those brings the sound of, each with at least one delivery but none at a gateway the agent reaches, from its network or the internet, and only at the gateway the output reads from when it names one (`inputGatewayId`). The output still places such a stream, so its card shows there. Protocols are not considered: which an agent asks with is its own.
+    pub async fn v3(
+        &self,
+        params: super::versions::organisations_shows_get_v3::ShowGetV3Params,
+    ) -> ::std::result::Result<
+        super::versions::organisations_shows_get_v3::ShowGetV3Response,
+        ::versioned_api_client::Error,
+    > {
+        self.core.versioned(Self::OPERATION_ID, 3u32, params.request()).await
     }
 }
 /// Rename a show
@@ -961,7 +997,7 @@ impl<'a> OrganisationsShows<'a> {
     }
     /// List an organisation's shows
     ///
-    /// Each with how it is operated (its layout, its mix and its takeover), the outputs following it and its layers, as `organisations.shows.get` reads one, without its lineup. Empty for organisations you are not a member of.
+    /// Each with its orientation, how it is operated (its layout, its mix and its takeover), the outputs following it and its layers, as `organisations.shows.get` reads one, without its lineup. Empty for organisations you are not a member of.
     pub fn list(&self) -> OrganisationsShowsList<'a> {
         OrganisationsShowsList {
             core: self.core,
@@ -969,7 +1005,7 @@ impl<'a> OrganisationsShows<'a> {
     }
     /// Create a show
     ///
-    /// Administrators only. It is on screen once it is composed, and goes out through each output that follows it (`organisations.outputs.update`).
+    /// Administrators only. Its `orientation` is its canvas, `landscape` (the default) or `portrait`, and is never changed: a vertical stream is a portrait show of its own. It starts with a grid and a clock over it (`organisations.shows.layers.add` adds more). It is on screen once it is composed, and goes out through each output that follows it (`organisations.outputs.update`), which must be the same orientation.
     pub fn create(&self) -> OrganisationsShowsCreate<'a> {
         OrganisationsShowsCreate {
             core: self.core,
@@ -977,7 +1013,7 @@ impl<'a> OrganisationsShows<'a> {
     }
     /// Read a show
     ///
-    /// How it is operated (`slots`, its layout; `volumeDb` and `muted`, its own mix; `takeoverStreamId`, the stream armed to take over, and `takeoverLive`, whether it has), the outputs following it, and its `lineup`: the streams its operators put in it, in order (the first `slots` with a position are on screen), each with its position (from 1), or none while it is skipped because its camera is locked (`absence: locked`; it keeps its place, and the rest move up), and each with how the show mixes its sound. Anything else in the lineup keeps its place, showing its offline card while it has nothing to show, until it is removed (`organisations.shows.lineup.remove`). A camera stream new to the show joins at the end once it is enabled and delivered; anything else is added (`organisations.shows.lineup.add`). `addable` is what could be: every camera stream out of the lineup (`state`: `ready`, `locked`, which cannot be added, `disabled` or `undelivered`) and every pushed stream someone is publishing (`live`, as the health of its deliveries says). `takeoverMix` is how the show mixes the stream armed to take over, as a lineup entry says it but for where it is (null with none armed): a stream not in the lineup has its level and mute here. `unreachable` says, for each output following the show that has an agent (an output with none reads nothing, and is left out), which of the streams the show needs its agent reaches no delivery of (`streamIds`, empty when it reaches them all): the cameras on screen, the stream armed to take over, and any stream one of those brings the sound of, each with at least one delivery but none at a gateway the agent reaches, from its network or the internet, and only at the gateway the output reads from when it names one (`inputGatewayId`). The output still places such a stream, so its card shows there. Protocols are not considered: which an agent asks with is its own.
+    /// Its `orientation`: its canvas, `landscape` (1920×1080) or `portrait` (1080×1920), chosen when it was made and never changed, which its layouts are of. How it is operated (`slots`, its layout; `volumeDb` and `muted`, its own mix; `takeoverStreamId`, the stream armed to take over, and `takeoverLive`, whether it has), the outputs following it, and its `lineup`: the streams its operators put in it, in order (the first `slots` with a position are on screen), each with its position (from 1), or none while it is skipped because its camera is locked (`absence: locked`; it keeps its place, and the rest move up), and each with how the show mixes its sound. Anything else in the lineup keeps its place, showing its offline card while it has nothing to show, until it is removed (`organisations.shows.lineup.remove`). A camera stream new to the show joins at the end once it is enabled and delivered; anything else is added (`organisations.shows.lineup.add`). `addable` is what could be: every camera stream out of the lineup (`state`: `ready`, `locked`, which cannot be added, `disabled` or `undelivered`) and every pushed stream someone is publishing (`live`, as the health of its deliveries says). `takeoverMix` is how the show mixes the stream armed to take over, as a lineup entry says it but for where it is (null with none armed): a stream not in the lineup has its level and mute here. `unreachable` says, for each output following the show that has an agent (an output with none reads nothing, and is left out), which of the streams the show needs its agent reaches no delivery of (`streamIds`, empty when it reaches them all): the cameras on screen, the stream armed to take over, and any stream one of those brings the sound of, each with at least one delivery but none at a gateway the agent reaches, from its network or the internet, and only at the gateway the output reads from when it names one (`inputGatewayId`). The output still places such a stream, so its card shows there. Protocols are not considered: which an agent asks with is its own.
     pub fn get(&self) -> OrganisationsShowsGet<'a> {
         OrganisationsShowsGet {
             core: self.core,

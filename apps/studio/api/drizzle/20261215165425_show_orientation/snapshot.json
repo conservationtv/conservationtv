@@ -1,0 +1,77 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "5a7e5bdb-b7fa-4a32-b9a8-c32460badb10",
+  "prevIds": [
+    "5bc5320f-2dc9-47d6-be24-c776962749da",
+    "a17ab7bd-c65c-49ed-8627-26829f1b455f"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "show",
+        "orientation"
+      ],
+      "writes": [
+        "s|col|public.show.orientation",
+        "n|col|public.show.orientation",
+        "e|col|public.show.orientation"
+      ],
+      "reads": [
+        "n|tbl|public.show",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "show"
+      ],
+      "writes": [
+        "s|ck|public.show.show_orientation",
+        "n|ck|public.show.show_orientation",
+        "e|ck|public.show.show_orientation",
+        "n|con|public.show.show_orientation"
+      ],
+      "reads": [
+        "n|tbl|public.show",
+        "n|sch|public",
+        "n|col|public.show.orientation"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show",
+        "name": "orientation",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'landscape'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show",
+        "name": "show_orientation",
+        "value": "orientation in ('landscape', 'portrait')",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

@@ -4,7 +4,6 @@ export { ClockLayer, DEFAULT_TIME_ZONE, type ClockLayerParams } from './clock.sh
 export {
   defineLayer,
   FILL,
-  LAYER_CANVAS,
   type JsonObject,
   type JsonValue,
   type LayerComposition,
@@ -24,7 +23,20 @@ export {
 } from './layers.ts';
 export { WebLayer, type WebLayerParams } from './web.show.tsx';
 export { CtvStream } from './ctv-stream.ts';
-export { GRID_UNITS, LAYOUTS, MAX_SLOTS, layoutOf, type SlotRect } from './layouts.ts';
+export {
+  CANVASES,
+  GRID_UNITS,
+  LAYOUTS,
+  MAX_SLOTS,
+  ORIENTATIONS,
+  canvasOf,
+  fitsOrientation,
+  layoutOf,
+  type CanvasSize,
+  type OrientationLayouts,
+  type ShowOrientation,
+  type SlotRect
+} from './layouts.ts';
 export {
   FRAMED_LAYOUTS,
   MIN_FRAMED_SLOTS,

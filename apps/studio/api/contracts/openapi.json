@@ -4869,6 +4869,13 @@
           "createdAt": {
             "type": "string"
           },
+          "orientation": {
+            "type": "string",
+            "enum": [
+              "landscape",
+              "portrait"
+            ]
+          },
           "slots": {
             "type": "number"
           },
@@ -4978,6 +4985,7 @@
           "name",
           "id",
           "createdAt",
+          "orientation",
           "slots",
           "volumeDb",
           "muted",
@@ -18621,9 +18629,9 @@
     "/organisations/{id}/shows": {
       "get": {
         "operationId": "organisations.shows.list",
-        "x-operation-version": 2,
+        "x-operation-version": 3,
         "summary": "List an organisation's shows",
-        "description": "Each with how it is operated (its layout, its mix and its takeover), the outputs following it and its layers, as `organisations.shows.get` reads one, without its lineup. Empty for organisations you are not a member of.",
+        "description": "Each with its orientation, how it is operated (its layout, its mix and its takeover), the outputs following it and its layers, as `organisations.shows.get` reads one, without its lineup. Empty for organisations you are not a member of.",
         "responses": {
           "200": {
             "description": "The shows, oldest first",
@@ -18645,6 +18653,13 @@
                           },
                           "createdAt": {
                             "type": "string"
+                          },
+                          "orientation": {
+                            "type": "string",
+                            "enum": [
+                              "landscape",
+                              "portrait"
+                            ]
                           },
                           "slots": {
                             "type": "number"
@@ -18751,6 +18766,7 @@
                           "name",
                           "id",
                           "createdAt",
+                          "orientation",
                           "slots",
                           "volumeDb",
                           "muted",
@@ -18825,14 +18841,15 @@
         ],
         "x-operation-versions": [
           1,
-          2
+          2,
+          3
         ]
       },
       "post": {
         "operationId": "organisations.shows.create",
-        "x-operation-version": 1,
+        "x-operation-version": 2,
         "summary": "Create a show",
-        "description": "Administrators only. It starts with a grid and a clock over it (`organisations.shows.layers.add` adds more). It is on screen once it is composed, and goes out through each output that follows it (`organisations.outputs.update`).",
+        "description": "Administrators only. Its `orientation` is its canvas, `landscape` (the default) or `portrait`, and is never changed: a vertical stream is a portrait show of its own. It starts with a grid and a clock over it (`organisations.shows.layers.add` adds more). It is on screen once it is composed, and goes out through each output that follows it (`organisations.outputs.update`), which must be the same orientation.",
         "responses": {
           "201": {
             "description": "The new show",
@@ -18847,6 +18864,13 @@
                     "name": {
                       "type": "string"
                     },
+                    "orientation": {
+                      "type": "string",
+                      "enum": [
+                        "landscape",
+                        "portrait"
+                      ]
+                    },
                     "createdAt": {
                       "type": "string"
                     }
@@ -18854,6 +18878,7 @@
                   "required": [
                     "id",
                     "name",
+                    "orientation",
                     "createdAt"
                   ]
                 }
@@ -18936,6 +18961,14 @@
                     "minLength": 1,
                     "maxLength": 120,
                     "description": "What the show is called in the studio."
+                  },
+                  "orientation": {
+                    "type": "string",
+                    "enum": [
+                      "landscape",
+                      "portrait"
+                    ],
+                    "description": "Its canvas: `landscape`, 1920×1080, or `portrait`, 1080×1920, for vertical video. Each has its own layouts. Chosen when the show is made, and never changed."
                   }
                 },
                 "required": [
@@ -18947,16 +18980,17 @@
           }
         },
         "x-operation-versions": [
-          1
+          1,
+          2
         ]
       }
     },
     "/organisations/{id}/shows/{showId}": {
       "get": {
         "operationId": "organisations.shows.get",
-        "x-operation-version": 2,
+        "x-operation-version": 3,
         "summary": "Read a show",
-        "description": "How it is operated (`slots`, its layout; `volumeDb` and `muted`, its own mix; `takeoverStreamId`, the stream armed to take over, and `takeoverLive`, whether it has), the outputs following it, and its `lineup`: the streams its operators put in it, in order (the first `slots` with a position are on screen), each with its position (from 1), or none while it is skipped because its camera is locked (`absence: locked`; it keeps its place, and the rest move up), and each with how the show mixes its sound. Anything else in the lineup keeps its place, showing its offline card while it has nothing to show, until it is removed (`organisations.shows.lineup.remove`). A camera stream new to the show joins at the end once it is enabled and delivered; anything else is added (`organisations.shows.lineup.add`). `addable` is what could be: every camera stream out of the lineup (`state`: `ready`, `locked`, which cannot be added, `disabled` or `undelivered`) and every pushed stream someone is publishing (`live`, as the health of its deliveries says). `takeoverMix` is how the show mixes the stream armed to take over, as a lineup entry says it but for where it is (null with none armed): a stream not in the lineup has its level and mute here. `unreachable` says, for each output following the show that has an agent (an output with none reads nothing, and is left out), which of the streams the show needs its agent reaches no delivery of (`streamIds`, empty when it reaches them all): the cameras on screen, the stream armed to take over, and any stream one of those brings the sound of, each with at least one delivery but none at a gateway the agent reaches, from its network or the internet, and only at the gateway the output reads from when it names one (`inputGatewayId`). The output still places such a stream, so its card shows there. Protocols are not considered: which an agent asks with is its own.",
+        "description": "Its `orientation`: its canvas, `landscape` (1920×1080) or `portrait` (1080×1920), chosen when it was made and never changed, which its layouts are of. How it is operated (`slots`, its layout; `volumeDb` and `muted`, its own mix; `takeoverStreamId`, the stream armed to take over, and `takeoverLive`, whether it has), the outputs following it, and its `lineup`: the streams its operators put in it, in order (the first `slots` with a position are on screen), each with its position (from 1), or none while it is skipped because its camera is locked (`absence: locked`; it keeps its place, and the rest move up), and each with how the show mixes its sound. Anything else in the lineup keeps its place, showing its offline card while it has nothing to show, until it is removed (`organisations.shows.lineup.remove`). A camera stream new to the show joins at the end once it is enabled and delivered; anything else is added (`organisations.shows.lineup.add`). `addable` is what could be: every camera stream out of the lineup (`state`: `ready`, `locked`, which cannot be added, `disabled` or `undelivered`) and every pushed stream someone is publishing (`live`, as the health of its deliveries says). `takeoverMix` is how the show mixes the stream armed to take over, as a lineup entry says it but for where it is (null with none armed): a stream not in the lineup has its level and mute here. `unreachable` says, for each output following the show that has an agent (an output with none reads nothing, and is left out), which of the streams the show needs its agent reaches no delivery of (`streamIds`, empty when it reaches them all): the cameras on screen, the stream armed to take over, and any stream one of those brings the sound of, each with at least one delivery but none at a gateway the agent reaches, from its network or the internet, and only at the gateway the output reads from when it names one (`inputGatewayId`). The output still places such a stream, so its card shows there. Protocols are not considered: which an agent asks with is its own.",
         "responses": {
           "200": {
             "description": "The show",
@@ -19045,7 +19079,8 @@
         ],
         "x-operation-versions": [
           1,
-          2
+          2,
+          3
         ]
       },
       "patch": {
@@ -21059,7 +21094,7 @@
         "operationId": "organisations.shows.frames.list",
         "x-operation-version": 1,
         "summary": "Read a show's frames",
-        "description": "Any member. What the grid draws over its cameras, under their names, for each layout of two to six slots: its default frame, none, or a picture of the show's own, with where that picture is served (`url`, null for none).",
+        "description": "Any member. What the grid draws over its cameras, under their names, for each layout of two to six slots of the show's orientation: its default frame, none, or a picture of the show's own, with where that picture is served (`url`, null for none). A portrait layout has no default frame yet, so its default's `url` is null.",
         "responses": {
           "200": {
             "description": "The show's frames, by layout",
@@ -21156,7 +21191,7 @@
         "operationId": "organisations.shows.frames.set",
         "x-operation-version": 1,
         "summary": "Choose a show's frame for a layout",
-        "description": "Administrators only. What the grid draws over its cameras, under their names, while the show has this layout: its default frame, none, or a picture of the show's own. A picture is a PNG of the canvas's shape (16:9), from 1280×720 to 3840×2160 and at most 4 MiB, transparent wherever the cameras should show; it is drawn stretched over the whole canvas. Every output sending the show out downloads it before drawing it. Returns the show's frames after, by layout.",
+        "description": "Administrators only. What the grid draws over its cameras, under their names, while the show has this layout: its default frame, none, or a picture of the show's own. A picture is a PNG of the show's orientation, at most 4 MiB, transparent wherever the cameras should show: 16:9 for a landscape show, from 1280×720 to 3840×2160, and 9:16 for a portrait one, from 720×1280 to 2160×3840. One of the other orientation is refused (`invalid_request`). It is drawn stretched over the whole canvas. Every output sending the show out downloads it before drawing it. A portrait layout has no default frame yet: its default is none. Returns the show's frames after, by layout.",
         "responses": {
           "200": {
             "description": "The show's frames after, by layout",
@@ -21311,7 +21346,7 @@
                         "format": "base64",
                         "contentEncoding": "base64",
                         "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
-                        "description": "The picture, as base64: a PNG of the canvas's shape, from 1280×720 to 3840×2160, at most 4 MiB."
+                        "description": "The picture, as base64: a PNG of the show's orientation, at most 4 MiB: 16:9 for a landscape show, from 1280×720 to 3840×2160, and 9:16 for a portrait one, from 720×1280 to 2160×3840."
                       }
                     },
                     "required": [
@@ -21865,7 +21900,7 @@
         "operationId": "organisations.outputs.create",
         "x-operation-version": 2,
         "summary": "Create an output",
-        "description": "Administrators only. Under `show` control (the default) it follows the show given, if any; under `external`, none. OBS draws its programme unless `renderer` is `native`, vignette's experimental native runtime, which only an output under `show` control can use. The programme's encoding defaults to 1920×1080 at 30 fps, 6000 kbps, with 2-second keyframes. It reads every stream from its `inputGatewayId` when that names one (built in, or the organisation's own: `invalid_reference` otherwise), and each from whichever suits it when null, the default. It goes out once it has a device.",
+        "description": "Administrators only. Under `show` control (the default) it follows the show given, if any; under `external`, none. OBS draws its programme unless `renderer` is `native`, vignette's experimental native runtime, which only an output under `show` control can use. The programme's encoding defaults to 1920×1080 at 30 fps, 6000 kbps, with 2-second keyframes. A show and the programme it goes out on are the same orientation: given no width or height, the programme is the show's canvas (1080×1920 for a portrait show), and a size of another orientation is refused (`invalid_request`). It reads every stream from its `inputGatewayId` when that names one (built in, or the organisation's own: `invalid_reference` otherwise), and each from whichever suits it when null, the default. It goes out once it has a device.",
         "responses": {
           "201": {
             "description": "The new output",
@@ -22239,7 +22274,7 @@
         "operationId": "organisations.outputs.update",
         "x-operation-version": 2,
         "summary": "Update an output",
-        "description": "Administrators only: rename it, change its programme's encoding, the show it follows, who drives it, what draws it (`renderer`), or the one gateway it reads every stream from (`inputGatewayId`: built in, or the organisation's own, else `invalid_reference`; null to let each stream's read choose). Changes only the fields given; `external` control leaves the show it followed and goes back to the `obs` renderer, and a show or the `native` renderer under `external` control is a conflict.",
+        "description": "Administrators only: rename it, change its programme's encoding, the show it follows, who drives it, what draws it (`renderer`), or the one gateway it reads every stream from (`inputGatewayId`: built in, or the organisation's own, else `invalid_reference`; null to let each stream's read choose). Changes only the fields given; `external` control leaves the show it followed and goes back to the `obs` renderer, and a show or the `native` renderer under `external` control is a conflict. Following a show of another orientation than its programme's is refused (`invalid_request`): to move to a show of the other orientation, give its size in the same change.",
         "responses": {
           "200": {
             "description": "The updated output, without its device, forwards, previews and recorders",
@@ -59121,10 +59156,279 @@
           "Show": {
             "type": "object",
             "properties": {
-              "id": {
+              "shows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "orientation": {
+                      "type": "string",
+                      "enum": [
+                        "landscape",
+                        "portrait"
+                      ]
+                    },
+                    "slots": {
+                      "type": "number"
+                    },
+                    "volumeDb": {
+                      "type": "number"
+                    },
+                    "muted": {
+                      "type": "boolean"
+                    },
+                    "takeoverStreamId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "takeoverLive": {
+                      "type": "boolean"
+                    },
+                    "outputs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "id"
+                        ]
+                      }
+                    },
+                    "layers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "params": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "additionalProperties": {}
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "position": {
+                            "type": "number"
+                          },
+                          "composition": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "params",
+                          "id",
+                          "url",
+                          "enabled",
+                          "position",
+                          "composition"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "id",
+                    "createdAt",
+                    "orientation",
+                    "slots",
+                    "volumeDb",
+                    "muted",
+                    "takeoverStreamId",
+                    "takeoverLive",
+                    "outputs",
+                    "layers"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "shows"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/organisations/{id}/shows": {
+          "get": {
+            "operationId": "organisations.shows.list",
+            "x-operation-version": 3,
+            "summary": "List an organisation's shows",
+            "description": "Each with its orientation, how it is operated (its layout, its mix and its takeover), the outputs following it and its layers, as `organisations.shows.get` reads one, without its lineup. Empty for organisations you are not a member of.",
+            "responses": {
+              "200": {
+                "description": "The shows, oldest first",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Show"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "No signed-in session was presented",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "The database is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "path",
+                "name": "id",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The organisation."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "3"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
                 "type": "string"
               },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "Show": {
+            "type": "object",
+            "properties": {
               "name": {
+                "type": "string"
+              },
+              "id": {
                 "type": "string"
               },
               "createdAt": {
@@ -59132,8 +59436,8 @@
               }
             },
             "required": [
-              "id",
               "name",
+              "id",
               "createdAt"
             ]
           }
@@ -59145,7 +59449,7 @@
             "operationId": "organisations.shows.create",
             "x-operation-version": 1,
             "summary": "Create a show",
-            "description": "Administrators only. It starts with a grid and a clock over it (`organisations.shows.layers.add` adds more). It is on screen once it is composed, and goes out through each output that follows it (`organisations.outputs.update`).",
+            "description": "Administrators only. It is landscape (`organisations.shows.create` v2 makes a portrait one). It starts with a grid and a clock over it (`organisations.shows.layers.add` adds more). It is on screen once it is composed, and goes out through each output that follows it (`organisations.outputs.update`).",
             "responses": {
               "201": {
                 "description": "The new show",
@@ -59243,6 +59547,197 @@
                         "minLength": 1,
                         "maxLength": 120,
                         "description": "What the show is called in the studio."
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "Show": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "orientation": {
+                "type": "string",
+                "enum": [
+                  "landscape",
+                  "portrait"
+                ]
+              },
+              "createdAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "orientation",
+              "createdAt"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/organisations/{id}/shows": {
+          "post": {
+            "operationId": "organisations.shows.create",
+            "x-operation-version": 2,
+            "summary": "Create a show",
+            "description": "Administrators only. Its `orientation` is its canvas, `landscape` (the default) or `portrait`, and is never changed: a vertical stream is a portrait show of its own. It starts with a grid and a clock over it (`organisations.shows.layers.add` adds more). It is on screen once it is composed, and goes out through each output that follows it (`organisations.outputs.update`), which must be the same orientation.",
+            "responses": {
+              "201": {
+                "description": "The new show",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Show"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "No signed-in session was presented",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "403": {
+                "description": "The resource is visible, but this account may not do this to it",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "The database is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "path",
+                "name": "id",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The organisation."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "2"
+                }
+              }
+            ],
+            "requestBody": {
+              "required": true,
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120,
+                        "description": "What the show is called in the studio."
+                      },
+                      "orientation": {
+                        "type": "string",
+                        "enum": [
+                          "landscape",
+                          "portrait"
+                        ],
+                        "description": "Its canvas: `landscape`, 1920×1080, or `portrait`, 1080×1920, for vertical video. Each has its own layouts. Chosen when the show is made, and never changed."
                       }
                     },
                     "required": [
@@ -59433,6 +59928,494 @@
                 "schema": {
                   "type": "string",
                   "const": "1"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "Show": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "slots": {
+                "type": "number"
+              },
+              "volumeDb": {
+                "type": "number"
+              },
+              "muted": {
+                "type": "boolean"
+              },
+              "takeoverStreamId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "takeoverLive": {
+                "type": "boolean"
+              },
+              "outputs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "id"
+                  ]
+                }
+              },
+              "layers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "position": {
+                      "type": "number"
+                    },
+                    "composition": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "params",
+                    "id",
+                    "url",
+                    "enabled",
+                    "position",
+                    "composition"
+                  ]
+                }
+              },
+              "unreachable": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "outputId": {
+                      "type": "string"
+                    },
+                    "inputGatewayId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "streamIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "outputId",
+                    "inputGatewayId",
+                    "streamIds"
+                  ]
+                }
+              },
+              "lineup": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "streamId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "position": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "absence": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "locked"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "volumeDb": {
+                      "type": "number"
+                    },
+                    "muted": {
+                      "type": "boolean"
+                    },
+                    "syncOffsetMs": {
+                      "type": "number"
+                    },
+                    "audioStreamId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "streamId",
+                    "name",
+                    "code",
+                    "position",
+                    "absence",
+                    "volumeDb",
+                    "muted",
+                    "syncOffsetMs",
+                    "audioStreamId"
+                  ]
+                }
+              },
+              "addable": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "streamId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "camera",
+                        "pushed"
+                      ]
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "live",
+                        "locked",
+                        "disabled",
+                        "ready",
+                        "undelivered"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "streamId",
+                    "name",
+                    "code",
+                    "source",
+                    "state"
+                  ]
+                }
+              },
+              "takeoverMix": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "streamId": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "code": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "volumeDb": {
+                        "type": "number"
+                      },
+                      "muted": {
+                        "type": "boolean"
+                      },
+                      "syncOffsetMs": {
+                        "type": "number"
+                      },
+                      "audioStreamId": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "streamId",
+                      "name",
+                      "code",
+                      "volumeDb",
+                      "muted",
+                      "syncOffsetMs",
+                      "audioStreamId"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "id",
+              "createdAt",
+              "slots",
+              "volumeDb",
+              "muted",
+              "takeoverStreamId",
+              "takeoverLive",
+              "outputs",
+              "layers",
+              "unreachable",
+              "lineup",
+              "addable",
+              "takeoverMix"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/organisations/{id}/shows/{showId}": {
+          "get": {
+            "operationId": "organisations.shows.get",
+            "x-operation-version": 2,
+            "summary": "Read a show",
+            "description": "How it is operated (`slots`, its layout; `volumeDb` and `muted`, its own mix; `takeoverStreamId`, the stream armed to take over, and `takeoverLive`, whether it has), the outputs following it, and its `lineup`: the streams its operators put in it, in order (the first `slots` with a position are on screen), each with its position (from 1), or none while it is skipped because its camera is locked (`absence: locked`; it keeps its place, and the rest move up), and each with how the show mixes its sound. Anything else in the lineup keeps its place, showing its offline card while it has nothing to show, until it is removed (`organisations.shows.lineup.remove`). A camera stream new to the show joins at the end once it is enabled and delivered; anything else is added (`organisations.shows.lineup.add`). `addable` is what could be: every camera stream out of the lineup (`state`: `ready`, `locked`, which cannot be added, `disabled` or `undelivered`) and every pushed stream someone is publishing (`live`, as the health of its deliveries says). `takeoverMix` is how the show mixes the stream armed to take over, as a lineup entry says it but for where it is (null with none armed): a stream not in the lineup has its level and mute here. `unreachable` says, for each output following the show that has an agent (an output with none reads nothing, and is left out), which of the streams the show needs its agent reaches no delivery of (`streamIds`, empty when it reaches them all): the cameras on screen, the stream armed to take over, and any stream one of those brings the sound of, each with at least one delivery but none at a gateway the agent reaches, from its network or the internet, and only at the gateway the output reads from when it names one (`inputGatewayId`). The output still places such a stream, so its card shows there. Protocols are not considered: which an agent asks with is its own.",
+            "responses": {
+              "200": {
+                "description": "The show",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Show"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "No signed-in session was presented",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "404": {
+                "description": "The resource does not exist or is not visible to this account",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "The database is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "path",
+                "name": "id",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The organisation."
+              },
+              {
+                "in": "path",
+                "name": "showId",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The show."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "2"
                 }
               }
             ]
@@ -59701,6 +60684,13 @@
               "createdAt": {
                 "type": "string"
               },
+              "orientation": {
+                "type": "string",
+                "enum": [
+                  "landscape",
+                  "portrait"
+                ]
+              },
               "slots": {
                 "type": "number"
               },
@@ -59810,6 +60800,7 @@
               "name",
               "id",
               "createdAt",
+              "orientation",
               "slots",
               "volumeDb",
               "muted",
@@ -59825,9 +60816,9 @@
         "/organisations/{id}/shows/{showId}": {
           "get": {
             "operationId": "organisations.shows.get",
-            "x-operation-version": 2,
+            "x-operation-version": 3,
             "summary": "Read a show",
-            "description": "How it is operated (`slots`, its layout; `volumeDb` and `muted`, its own mix; `takeoverStreamId`, the stream armed to take over, and `takeoverLive`, whether it has), the outputs following it, and its `lineup`: the streams its operators put in it, in order (the first `slots` with a position are on screen), each with its position (from 1), or none while it is skipped because its camera is locked (`absence: locked`; it keeps its place, and the rest move up), and each with how the show mixes its sound. Anything else in the lineup keeps its place, showing its offline card while it has nothing to show, until it is removed (`organisations.shows.lineup.remove`). A camera stream new to the show joins at the end once it is enabled and delivered; anything else is added (`organisations.shows.lineup.add`). `addable` is what could be: every camera stream out of the lineup (`state`: `ready`, `locked`, which cannot be added, `disabled` or `undelivered`) and every pushed stream someone is publishing (`live`, as the health of its deliveries says). `takeoverMix` is how the show mixes the stream armed to take over, as a lineup entry says it but for where it is (null with none armed): a stream not in the lineup has its level and mute here. `unreachable` says, for each output following the show that has an agent (an output with none reads nothing, and is left out), which of the streams the show needs its agent reaches no delivery of (`streamIds`, empty when it reaches them all): the cameras on screen, the stream armed to take over, and any stream one of those brings the sound of, each with at least one delivery but none at a gateway the agent reaches, from its network or the internet, and only at the gateway the output reads from when it names one (`inputGatewayId`). The output still places such a stream, so its card shows there. Protocols are not considered: which an agent asks with is its own.",
+            "description": "Its `orientation`: its canvas, `landscape` (1920×1080) or `portrait` (1080×1920), chosen when it was made and never changed, which its layouts are of. How it is operated (`slots`, its layout; `volumeDb` and `muted`, its own mix; `takeoverStreamId`, the stream armed to take over, and `takeoverLive`, whether it has), the outputs following it, and its `lineup`: the streams its operators put in it, in order (the first `slots` with a position are on screen), each with its position (from 1), or none while it is skipped because its camera is locked (`absence: locked`; it keeps its place, and the rest move up), and each with how the show mixes its sound. Anything else in the lineup keeps its place, showing its offline card while it has nothing to show, until it is removed (`organisations.shows.lineup.remove`). A camera stream new to the show joins at the end once it is enabled and delivered; anything else is added (`organisations.shows.lineup.add`). `addable` is what could be: every camera stream out of the lineup (`state`: `ready`, `locked`, which cannot be added, `disabled` or `undelivered`) and every pushed stream someone is publishing (`live`, as the health of its deliveries says). `takeoverMix` is how the show mixes the stream armed to take over, as a lineup entry says it but for where it is (null with none armed): a stream not in the lineup has its level and mute here. `unreachable` says, for each output following the show that has an agent (an output with none reads nothing, and is left out), which of the streams the show needs its agent reaches no delivery of (`streamIds`, empty when it reaches them all): the cameras on screen, the stream armed to take over, and any stream one of those brings the sound of, each with at least one delivery but none at a gateway the agent reaches, from its network or the internet, and only at the gateway the output reads from when it names one (`inputGatewayId`). The output still places such a stream, so its card shows there. Protocols are not considered: which an agent asks with is its own.",
             "responses": {
               "200": {
                 "description": "The show",
@@ -59920,7 +60911,7 @@
                 "description": "Selects this immutable operation contract.",
                 "schema": {
                   "type": "string",
-                  "const": "2"
+                  "const": "3"
                 }
               }
             ]
@@ -62977,7 +63968,7 @@
             "operationId": "organisations.shows.frames.list",
             "x-operation-version": 1,
             "summary": "Read a show's frames",
-            "description": "Any member. What the grid draws over its cameras, under their names, for each layout of two to six slots: its default frame, none, or a picture of the show's own, with where that picture is served (`url`, null for none).",
+            "description": "Any member. What the grid draws over its cameras, under their names, for each layout of two to six slots of the show's orientation: its default frame, none, or a picture of the show's own, with where that picture is served (`url`, null for none). A portrait layout has no default frame yet, so its default's `url` is null.",
             "responses": {
               "200": {
                 "description": "The show's frames, by layout",
@@ -63185,7 +64176,7 @@
             "operationId": "organisations.shows.frames.set",
             "x-operation-version": 1,
             "summary": "Choose a show's frame for a layout",
-            "description": "Administrators only. What the grid draws over its cameras, under their names, while the show has this layout: its default frame, none, or a picture of the show's own. A picture is a PNG of the canvas's shape (16:9), from 1280×720 to 3840×2160 and at most 4 MiB, transparent wherever the cameras should show; it is drawn stretched over the whole canvas. Every output sending the show out downloads it before drawing it. Returns the show's frames after, by layout.",
+            "description": "Administrators only. What the grid draws over its cameras, under their names, while the show has this layout: its default frame, none, or a picture of the show's own. A picture is a PNG of the show's orientation, at most 4 MiB, transparent wherever the cameras should show: 16:9 for a landscape show, from 1280×720 to 3840×2160, and 9:16 for a portrait one, from 720×1280 to 2160×3840. One of the other orientation is refused (`invalid_request`). It is drawn stretched over the whole canvas. Every output sending the show out downloads it before drawing it. A portrait layout has no default frame yet: its default is none. Returns the show's frames after, by layout.",
             "responses": {
               "200": {
                 "description": "The show's frames after, by layout",
@@ -63350,7 +64341,7 @@
                             "format": "base64",
                             "contentEncoding": "base64",
                             "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
-                            "description": "The picture, as base64: a PNG of the canvas's shape, from 1280×720 to 3840×2160, at most 4 MiB."
+                            "description": "The picture, as base64: a PNG of the show's orientation, at most 4 MiB: 16:9 for a landscape show, from 1280×720 to 3840×2160, and 9:16 for a portrait one, from 720×1280 to 2160×3840."
                           }
                         },
                         "required": [
@@ -64099,7 +65090,7 @@
             "operationId": "organisations.outputs.create",
             "x-operation-version": 1,
             "summary": "Create an output",
-            "description": "Administrators only. Under `show` control (the default) it follows the show given, if any; under `external`, none. The programme's encoding defaults to 1920×1080 at 30 fps, 6000 kbps, with 2-second keyframes. It goes out once it has a device.",
+            "description": "Administrators only. Under `show` control (the default) it follows the show given, if any; under `external`, none. The programme's encoding defaults to 1920×1080 at 30 fps, 6000 kbps, with 2-second keyframes. A show and the programme it goes out on are the same orientation: given no width or height, the programme is the show's canvas (1080×1920 for a portrait show), and a size of another orientation is refused (`invalid_request`). It goes out once it has a device.",
             "responses": {
               "201": {
                 "description": "The new output",
@@ -64395,7 +65386,7 @@
             "operationId": "organisations.outputs.create",
             "x-operation-version": 2,
             "summary": "Create an output",
-            "description": "Administrators only. Under `show` control (the default) it follows the show given, if any; under `external`, none. OBS draws its programme unless `renderer` is `native`, vignette's experimental native runtime, which only an output under `show` control can use. The programme's encoding defaults to 1920×1080 at 30 fps, 6000 kbps, with 2-second keyframes. It reads every stream from its `inputGatewayId` when that names one (built in, or the organisation's own: `invalid_reference` otherwise), and each from whichever suits it when null, the default. It goes out once it has a device.",
+            "description": "Administrators only. Under `show` control (the default) it follows the show given, if any; under `external`, none. OBS draws its programme unless `renderer` is `native`, vignette's experimental native runtime, which only an output under `show` control can use. The programme's encoding defaults to 1920×1080 at 30 fps, 6000 kbps, with 2-second keyframes. A show and the programme it goes out on are the same orientation: given no width or height, the programme is the show's canvas (1080×1920 for a portrait show), and a size of another orientation is refused (`invalid_request`). It reads every stream from its `inputGatewayId` when that names one (built in, or the organisation's own: `invalid_reference` otherwise), and each from whichever suits it when null, the default. It goes out once it has a device.",
             "responses": {
               "201": {
                 "description": "The new output",
@@ -65352,7 +66343,7 @@
             "operationId": "organisations.outputs.update",
             "x-operation-version": 1,
             "summary": "Update an output",
-            "description": "Administrators only: rename it, change its programme's encoding, the show it follows, or who drives it. Changes only the fields given; `external` control leaves the show it followed, and a show under `external` control is a conflict.",
+            "description": "Administrators only: rename it, change its programme's encoding, the show it follows, or who drives it. Changes only the fields given; `external` control leaves the show it followed, and a show under `external` control is a conflict. Following a show of another orientation than its programme's is refused (`invalid_request`): to move to a show of the other orientation, give its size in the same change.",
             "responses": {
               "200": {
                 "description": "The updated output, without its device, forwards, previews and recorders",
@@ -65676,7 +66667,7 @@
             "operationId": "organisations.outputs.update",
             "x-operation-version": 2,
             "summary": "Update an output",
-            "description": "Administrators only: rename it, change its programme's encoding, the show it follows, who drives it, what draws it (`renderer`), or the one gateway it reads every stream from (`inputGatewayId`: built in, or the organisation's own, else `invalid_reference`; null to let each stream's read choose). Changes only the fields given; `external` control leaves the show it followed and goes back to the `obs` renderer, and a show or the `native` renderer under `external` control is a conflict.",
+            "description": "Administrators only: rename it, change its programme's encoding, the show it follows, who drives it, what draws it (`renderer`), or the one gateway it reads every stream from (`inputGatewayId`: built in, or the organisation's own, else `invalid_reference`; null to let each stream's read choose). Changes only the fields given; `external` control leaves the show it followed and goes back to the `obs` renderer, and a show or the `native` renderer under `external` control is a conflict. Following a show of another orientation than its programme's is refused (`invalid_request`): to move to a show of the other orientation, give its size in the same change.",
             "responses": {
               "200": {
                 "description": "The updated output, without its device, forwards, previews and recorders",

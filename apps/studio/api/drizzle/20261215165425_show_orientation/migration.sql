@@ -1,0 +1,2 @@
+ALTER TABLE "show" ADD COLUMN "orientation" text DEFAULT 'landscape' NOT NULL;--> statement-breakpoint
+ALTER TABLE "show" ADD CONSTRAINT "show_orientation" CHECK (orientation in ('landscape', 'portrait'));

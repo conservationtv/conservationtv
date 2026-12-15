@@ -20,41 +20,45 @@ is built, never where state lives. Nobody hands the show's object state: callers
 
 ## Decisions
 
-| Question                            | Decision                                                                                               |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Where state lives                   | The database. The object's copy is a cache, rebuilt from the database whenever it is missing or poked. |
-| What is in the lineup               | What its operators put there: add a stream (at the end) or take it out. Nothing else changes it.       |
-| A new cam                           | Joins at the end once enabled and delivered, so it never disrupts what is on screen. Swap it in.       |
-| A cam locked                        | Skipped, keeping its place: the rest move up, and it comes back to its place once unlocked.            |
-| A cam disabled or not delivered     | Stays where it was put, on its offline card, until someone takes it out.                               |
-| Someone goes live (a pushed stream) | Offered to add while it is published, never on air by itself. Stays until taken out, like a camera.    |
-| A cam deleted                       | Leaves the lineup; the rest move up.                                                                   |
-| Fewer cams than slots               | The layout keeps its shape; the spare slots show the empty card.                                       |
-| A cam never given audio settings    | Standard volume (0 dB), not muted.                                                                     |
-| Short codes                         | `stream.code`, at most 4 characters, unique in the organisation.                                       |
-| A cam an output cannot reach        | Keeps its slot and shows its card on that output; the show's controls warn, naming the output.         |
-| Who operates a show                 | Any member: slots, order, audio, takeover. Naming and deleting stay with administrators.               |
-| What delivers a stream              | Not the show's business. Each reader resolves its own delivery.                                        |
-| Takeover                            | A mode of the show, not slot one. The grid's state is untouched, and not placed while it is live.      |
-| A takeover that drops               | Holds on its card until someone ends it.                                                               |
-| Sizes                               | No named renditions. Readers say what size they need; a delivery gives the closest it has.             |
-| A stream with no source             | Pushed: its deliveries are plumbing the API makes when someone publishes it, and keeps.                |
-| Who goes live                       | Holders of `streamPublisher`: administrators, and members one lets. It also reads and replaces keys.   |
-| What is drawn over the grid         | The grid is the show's base; layers stack over it, each a vignette stream, in an order members set.    |
-| Frames                              | Drawn inside the grid, between cameras and names: a default per layout, or none, or the show's own.    |
+| Question                                  | Decision                                                                                               |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Where state lives                         | The database. The object's copy is a cache, rebuilt from the database whenever it is missing or poked. |
+| What is in the lineup                     | What its operators put there: add a stream (at the end) or take it out. Nothing else changes it.       |
+| A new cam                                 | Joins at the end once enabled and delivered, so it never disrupts what is on screen. Swap it in.       |
+| A cam locked                              | Skipped, keeping its place: the rest move up, and it comes back to its place once unlocked.            |
+| A cam disabled or not delivered           | Stays where it was put, on its offline card, until someone takes it out.                               |
+| Someone goes live (a pushed stream)       | Offered to add while it is published, never on air by itself. Stays until taken out, like a camera.    |
+| A cam deleted                             | Leaves the lineup; the rest move up.                                                                   |
+| Fewer cams than slots                     | The layout keeps its shape; the spare slots show the empty card.                                       |
+| A cam never given audio settings          | Standard volume (0 dB), not muted.                                                                     |
+| Short codes                               | `stream.code`, at most 4 characters, unique in the organisation.                                       |
+| A cam an output cannot reach              | Keeps its slot and shows its card on that output; the show's controls warn, naming the output.         |
+| Who operates a show                       | Any member: slots, order, audio, takeover. Naming and deleting stay with administrators.               |
+| What delivers a stream                    | Not the show's business. Each reader resolves its own delivery.                                        |
+| Takeover                                  | A mode of the show, not slot one. The grid's state is untouched, and not placed while it is live.      |
+| A takeover that drops                     | Holds on its card until someone ends it.                                                               |
+| Sizes                                     | No named renditions. Readers say what size they need; a delivery gives the closest it has.             |
+| A stream with no source                   | Pushed: its deliveries are plumbing the API makes when someone publishes it, and keeps.                |
+| Who goes live                             | Holders of `streamPublisher`: administrators, and members one lets. It also reads and replaces keys.   |
+| What is drawn over the grid               | The grid is the show's base; layers stack over it, each a vignette stream, in an order members set.    |
+| Frames                                    | Drawn inside the grid, between cameras and names: a default per layout, or none, or the show's own.    |
+| Orientations                              | A show is landscape (1920×1080) or portrait (1080×1920), chosen when it is made and never changed.     |
+| Vertical and landscape at once            | Two shows, each with its own lineup: one show's composition is one orientation.                        |
+| Layouts                                   | Fixed presets per orientation in packages/shows. No layouts drawn by members.                          |
+| A camera in a slot of another orientation | Centre-cropped, as in every slot (`fit="cover"`). No focus point yet.                                  |
 
 ## Data
 
-| Table             | Columns added                                                                                                                                       |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `stream`          | `code` (text, nullable, 1–4 of `A-Z0-9`, unique per organisation)                                                                                   |
-| `show`            | `slots` (0–6, default 6), `volume_db` (default 0), `muted` (default false), `takeover_stream_id` (nullable), `takeover_live` (default false)        |
-| `show_stream`     | new: `show_id`, `stream_id` (primary key together), `organisation_id`, `rank` (nullable), `volume_db`, `muted`, `sync_offset_ms`, `audio_stream_id` |
-| `output`          | `input_gateway_id` (text, nullable): read every stream from this gateway; null chooses per stream                                                   |
-| `stream_key`      | new: `stream_id` (primary key), `organisation_id`, `key` (encrypted), `key_sha256`, `created_at`: a pushed stream's encoder key                     |
-| `personal_stream` | new: `organisation_id`, `user_id`, `device` (`phone`, `computer`) (primary key together), `stream_id` (unique), `created_at`                        |
-| `show_layer`      | new: `id`, `organisation_id`, `show_id`, `position`, `enabled`, `name`, `composition` + `params`, or `url`, `created_at`: one over the grid         |
-| `show_frame`      | new: `id`, `organisation_id`, `show_id`, `slots` (2–6, unique per show), `hash` (nullable), `created_at`: a layout's frame, where not the default   |
+| Table             | Columns added                                                                                                                                                                                                         |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stream`          | `code` (text, nullable, 1–4 of `A-Z0-9`, unique per organisation)                                                                                                                                                     |
+| `show`            | `orientation` (`landscape`, `portrait`; default `landscape`; immutable), `slots` (0–6, default 6), `volume_db` (default 0), `muted` (default false), `takeover_stream_id` (nullable), `takeover_live` (default false) |
+| `show_stream`     | new: `show_id`, `stream_id` (primary key together), `organisation_id`, `rank` (nullable), `volume_db`, `muted`, `sync_offset_ms`, `audio_stream_id`                                                                   |
+| `output`          | `input_gateway_id` (text, nullable): read every stream from this gateway; null chooses per stream                                                                                                                     |
+| `stream_key`      | new: `stream_id` (primary key), `organisation_id`, `key` (encrypted), `key_sha256`, `created_at`: a pushed stream's encoder key                                                                                       |
+| `personal_stream` | new: `organisation_id`, `user_id`, `device` (`phone`, `computer`) (primary key together), `stream_id` (unique), `created_at`                                                                                          |
+| `show_layer`      | new: `id`, `organisation_id`, `show_id`, `position`, `enabled`, `name`, `composition` + `params`, or `url`, `created_at`: one over the grid                                                                           |
+| `show_frame`      | new: `id`, `organisation_id`, `show_id`, `slots` (2–6, unique per show), `hash` (nullable), `created_at`: a layout's frame, where not the default                                                                     |
 
 - `show_stream` is one stream's membership of one show. It is made the first time something needs it, and is gone with
   its show or its stream. Its audio columns outlive the stream's time on screen.
@@ -103,11 +107,38 @@ the command's transaction, against the lineup as it is then. `swap(a, b)` exchan
 are: both on screen, or one off it, which is how a stream is brought on. `add(s)` ranks a stream after the last, so
 it is on screen at once if a slot is free; `remove(s)` clears its rank, and the rest move up.
 
+## Orientations
+
+A show's `orientation` is its canvas: `landscape`, 1920×1080, or `portrait`, 1080×1920, for vertical video. It is chosen
+when an administrator makes the show (`organisations.shows.create` v2; v1 makes a landscape one) and never changed:
+`orientation` is immutable to every request session, as `name` is, so a show that should go out the other way up is another
+show, with its own lineup, layouts, frames and layers. `organisations.shows.list` and `get` v3 say it; earlier versions
+leave it out.
+
+- **Everything over the show is its orientation.** The base is drawn at its canvas, and every layer is composed at the same
+  one (`defineLayer`, from the show's `orientation`), so they stack exactly. A clock keeps to its corner, and a web page is
+  laid out at 1080×1920.
+- **Streams keep their own orientation.** A camera's stream is laid out as the 16:9 frame it is (`CtvStream`'s `size`), and
+  each slot crops it to its own orientation, centred. A portrait slot of a landscape camera shows its middle.
+- **Labels and cards scale by pixels.** They are sized for a 640×360 slot (2×2 units of a landscape canvas), and scale by
+  whichever side of a slot is shorter for its orientation, so they fit either way.
+- **An output is its show's orientation.** OBS's canvas is the programme's size (`output.width`, `height`), so an output
+  following a show must be its orientation: given no size, `organisations.outputs.create` makes the programme the show's
+  canvas (1080×1920 for a portrait show), and a size of the other orientation, or a change to follow a show of the other
+  orientation without the size, is refused (`invalid_request`, saying which orientation). An output following no show, or under
+  `external` control, is any size.
+- **Sizes read are by what is drawn.** The agent's drawn sizes are in canvas pixels, whatever the orientation, so a
+  1080×640 band reads the rendition that covers it (the 720 rung), as a landscape slot does.
+
 ## Layouts
 
-`packages/shows` has one table: for each slot count, a rectangle per position on a 6×6 grid of the 1920×1080 canvas
-(a unit is 320×180). Position 1 is always the largest. Video fills its slot, centred and cropped (`fit="cover"`). The
-studio draws its layout picker from the same table.
+`packages/shows` has one table per orientation: for each slot count, a rectangle per position on a 6×6 grid of the canvas (a
+unit is 320×180 of a landscape canvas, 180×320 of a portrait one). Video fills its slot, centred and cropped
+(`fit="cover"`). The studio draws its layout picker from the same table, for the show's orientation.
+
+### Landscape
+
+Position 1 is always the largest.
 
 ```
  1            2            3            4            5            6
@@ -129,6 +160,34 @@ studio draws its layout picker from the same table.
 | 5     | `[2,0,4,3]` `[2,3,4,3]` `[0,0,2,2]` `[0,2,2,2]` `[0,4,2,2]`             |
 | 6     | `[2,0,4,4]` `[0,0,2,2]` `[0,2,2,2]` `[0,4,2,2]` `[2,4,2,2]` `[4,4,2,2]` |
 
+### Portrait
+
+Position 1 is at the top, and is the largest but in three, where the slots are equal bands, each close to 16:9
+(1080×640), so a landscape camera loses little to the crop. Elsewhere the slots below the hero are as close to 16:9 as
+the canvas leaves them.
+
+```
+ 1          2          3          4          5          6
+┌──────┐  ┌──────┐  ┌──────┐  ┌──────┐  ┌──────┐  ┌──────┐
+│      │  │      │  │  1   │  │      │  │      │  │      │
+│      │  │  1   │  │      │  │  1   │  │  1   │  │  1   │
+│  1   │  │      │  ├──────┤  │      │  │      │  ├───┬──┤
+│      │  │      │  │  2   │  │      │  ├───┬──┤  │ 2 │3 │
+│      │  ├──────┤  │      │  ├─┬──┬─┤  │ 2 │3 │  │   │  │
+│      │  │  2   │  ├──────┤  │2│3 │4│  ├───┼──┤  ├─┬─┴┬─┤
+│      │  │      │  │  3   │  │ │  │ │  │ 4 │5 │  │4│5 │6│
+└──────┘  └──────┘  └──────┘  └─┴──┴─┘  └───┴──┘  └─┴──┴─┘
+```
+
+| Slots | Rectangles `[column, row, width, height]`, in position order            | Pixels                           |
+| ----- | ----------------------------------------------------------------------- | -------------------------------- |
+| 1     | `[0,0,6,6]`                                                             | 1080×1920                        |
+| 2     | `[0,0,6,4]` `[0,4,6,2]`                                                 | 1080×1280, 1080×640              |
+| 3     | `[0,0,6,2]` `[0,2,6,2]` `[0,4,6,2]`                                     | 1080×640 each                    |
+| 4     | `[0,0,6,4]` `[0,4,2,2]` `[2,4,2,2]` `[4,4,2,2]`                         | 1080×1280, then 360×640          |
+| 5     | `[0,0,6,4]` `[0,4,3,1]` `[3,4,3,1]` `[0,5,3,1]` `[3,5,3,1]`             | 1080×1280, then 540×320          |
+| 6     | `[0,0,6,3]` `[0,3,3,2]` `[3,3,3,2]` `[0,5,2,1]` `[2,5,2,1]` `[4,5,2,1]` | 1080×960, 540×640 ×2, 360×320 ×3 |
+
 ## Frames
 
 The grid draws a frame for each layout of two to six slots: a picture over the whole canvas, transparent where the
@@ -138,12 +197,15 @@ single camera, an empty grid and a takeover have none.
 - With a frame, every name moves down 16 pixels, below the bar along its slot's top (the bars are about 20 wide,
   centred on the slots' edges, in every layout).
 
-- Each of those layouts has a default, in packages/shows (`src/assets/frames/frame-N-cams.png`, 1920×1080, drawn to
-  the layouts' rectangles), served with the show's bundle like any of its assets.
+- Each of those landscape layouts has a default, in packages/shows (`src/assets/frames/frame-N-cams.png`, 1920×1080,
+  drawn to the layouts' rectangles), served with the show's bundle like any of its assets. A portrait layout has no
+  default yet: its default is no frame (`organisations.shows.frames.list` says `default` with a null `url`) until one
+  is drawn.
 - A show can choose, per layout, no frame, or a picture of its own: `show_frame`, a row per layout that is not the
   default. `hash` is the picture's SHA-256 (hex), or null for none. Members read them; administrators choose them.
-- A picture of a show's own is a PNG of the canvas's shape (16:9), 1280 to 3840 wide, at most 4 MiB, checked before it
-  is kept. It is stored in R2 by its hash under the organisation (`organisations/:id/show-frames/:hash.png`), so the
+- A picture of a show's own is a PNG of its show's orientation, at most 4 MiB, checked before it is kept: 16:9 from 1280×720
+  to 3840×2160 for a landscape show, 9:16 from 720×1280 to 2160×3840 for a portrait one. The request is checked
+  against either orientation, and the picture against its show's once the show is read (`invalid_request` otherwise). It is stored in R2 by its hash under the organisation (`organisations/:id/show-frames/:hash.png`), so the
   same picture is kept once, and served under the show's bundle's assets (`/show/assets/custom/:organisationId/
 :hash.png`, cached for good: its name is its content). A picture no layout of the organisation chooses any more is
   deleted from R2 once the choice that dropped it commits; failing to delete it is logged, not an error.

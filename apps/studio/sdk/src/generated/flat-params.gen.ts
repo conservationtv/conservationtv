@@ -1419,7 +1419,8 @@ export type ShowListOutput = GetOrganisationsByIdShowsResponse;
 
 export const ShowCreateParamsSchema = z.object({
     id: PostOrganisationsByIdShowsPathSchema.shape.id.nonoptional().describe('The organisation.'),
-    name: PostOrganisationsByIdShowsBodySchema.shape.name.nonoptional().describe('What the show is called in the studio.')
+    name: PostOrganisationsByIdShowsBodySchema.shape.name.nonoptional().describe('What the show is called in the studio.'),
+    orientation: PostOrganisationsByIdShowsBodySchema.shape.orientation.optional().describe('Its canvas: `landscape`, 1920×1080, or `portrait`, 1080×1920, for vertical video. Each has its own layouts. Chosen when the show is made, and never changed.')
 });
 
 export type ShowCreateParams = z.infer<typeof ShowCreateParamsSchema>;
@@ -1427,6 +1428,7 @@ export type ShowCreateParams = z.infer<typeof ShowCreateParamsSchema>;
 export type ShowCreateInput = {
     id: string;
     name: string;
+    orientation?: 'landscape' | 'portrait';
 };
 
 export type ShowCreateOutput = PostOrganisationsByIdShowsResponse;
@@ -1720,7 +1722,7 @@ export type FrameSetInput = {
          */
         frame: 'custom';
         /**
-         * The picture, as base64: a PNG of the canvas's shape, from 1280×720 to 3840×2160, at most 4 MiB.
+         * The picture, as base64: a PNG of the show's orientation, at most 4 MiB: 16:9 for a landscape show, from 1280×720 to 3840×2160, and 9:16 for a portrait one, from 720×1280 to 2160×3840.
          */
         data: string;
     };
