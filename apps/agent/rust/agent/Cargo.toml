@@ -1,6 +1,6 @@
 [package]
 name = "ctv-agent"
-version = "1.0.1"
+version = "2.0.0"
 description = "The conservation.tv agent: one binary that runs every key of the system the studio configures."
 edition.workspace = true
 rust-version.workspace = true

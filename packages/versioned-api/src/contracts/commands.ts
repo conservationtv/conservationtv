@@ -155,6 +155,20 @@ function releaseGate(project: ContractsProject, env: CiEnvironment, current: Rel
 export interface Changes extends ContractChanges {
   /** The snapshot compared with: the one before the release's, or the latest when comparing the current bundle. */
   previous: string | null;
+  /** Operations changed from their frozen contract in `previous` exactly as an accepted drift allows. */
+  accepted: string[];
+}
+
+/** What changed from `previous` to `document`, with accepted drift apart from the changes that still need a version. */
+function changesSince(project: ContractsProject, previous: string | null, document: ReleaseDocument): Changes {
+  const found = contractChanges(previous ? readSnapshot(project, previous) : undefined, document);
+  const accepts = readAcceptedDrift(project);
+  const contracts = contractsOf(document);
+  const isAccepted = (operation: string) =>
+    previous !== null && accepts(operation, previous, contracts.get(operation)!);
+  const accepted = found.changed.filter(isAccepted);
+  const changed = found.changed.filter(operation => !accepted.includes(operation));
+  return { ...found, previous, changed, accepted };
 }
 
 /**
@@ -165,20 +179,16 @@ export function changes(project: ContractsProject, tag: string | undefined): Cha
   const names = snapshotNames(project);
   if (tag === undefined) {
     const previous = names.at(-1) ?? null;
-    return {
-      previous,
-      ...contractChanges(previous ? readSnapshot(project, previous) : undefined, readCurrent(project))
-    };
+    return changesSince(project, previous, readCurrent(project));
   }
   const name = releaseName(tag);
   const index = names.indexOf(name);
   if (index === -1) {
     const previous = names.filter(other => compareReleases(other, name) < 0).at(-1) ?? null;
-    return { previous, added: [], changed: [], removed: [] };
+    return { previous, added: [], changed: [], removed: [], accepted: [] };
   }
   const previous = names[index - 1] ?? null;
-  const document = readSnapshot(project, name);
-  return { previous, ...contractChanges(previous ? readSnapshot(project, previous) : undefined, document) };
+  return changesSince(project, previous, readSnapshot(project, name));
 }
 
 export function ci(project: ContractsProject, modeArgument: string | undefined, env: CiEnvironment): void {
