@@ -1,6 +1,6 @@
 [package]
 name = "axis-simulator"
-version = "0.5.0"
+version = "0.6.0"
 description = "Asset-backed AXIS-style PTZ camera simulator library and CLI"
 edition.workspace = true
 rust-version.workspace = true

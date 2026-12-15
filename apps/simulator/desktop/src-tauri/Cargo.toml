@@ -1,6 +1,6 @@
 [package]
 name = "axis-simulator-desktop"
-version = "0.5.0"
+version = "0.6.0"
 description = "The camera simulator as a desktop app: AXIS-style PTZ cameras hosted in process, made from scene bundles or from scans of real places."
 edition.workspace = true
 rust-version.workspace = true
