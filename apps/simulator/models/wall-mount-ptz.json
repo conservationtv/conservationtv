@@ -1,0 +1,25 @@
+{
+  "name": "Wall-mount PTZ, 180° pan",
+  "description": "A PTZ on a wall bracket: it pans 90° either side of straight out and tilts down to the floor. Uses the scene's lens.",
+  "product": "SIM-PTZ-W",
+  "ptz": true,
+  "lens": null,
+  "pan": {
+    "continuous": false,
+    "min_degrees": -90,
+    "max_degrees": 90,
+    "max_speed_dps": 120
+  },
+  "tilt": {
+    "min_degrees": -89,
+    "max_degrees": 10,
+    "max_speed_dps": 90
+  },
+  "zoom_seconds": 3,
+  "focus_seconds": 2,
+  "home": {
+    "pan": 0,
+    "tilt": -10,
+    "zoom": 1
+  }
+}

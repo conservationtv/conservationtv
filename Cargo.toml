@@ -1,5 +1,6 @@
 # The Rust half of the workspace: the versioned-API runtime and generator, the SDKs generated with them, what the
-# studio and the agent share (packages/schema), and the agent (apps/agent/rust, docs/rust-agent.md).
+# studio and the agent share (packages/schema), the agent (apps/agent/rust, docs/rust-agent.md), and the camera
+# simulator (apps/simulator).
 [workspace]
 resolver = "3"
 members = [
@@ -22,6 +23,8 @@ members = [
   "apps/agent/rust/moq",
   "apps/agent/rust/vendor/iroh-http",
   "apps/agent/desktop/src-tauri",
+  "apps/simulator/engine",
+  "apps/simulator/desktop/src-tauri",
 ]
 
 [workspace.package]
@@ -47,6 +50,7 @@ ctv-agent-chat = { path = "apps/agent/rust/chat" }
 ctv-agent = { path = "apps/agent/rust/agent" }
 ctv-agent-contract = { path = "apps/agent/contract" }
 ctv-agent-moq = { path = "apps/agent/rust/moq" }
+axis-simulator = { path = "apps/simulator/engine" }
 iroh-http = { path = "apps/agent/rust/vendor/iroh-http" }
 # Keep the OBS runtime, shared target and native driver on the same release as the standalone renderer.
 vignette-native-process = { git = "https://github.com/changesbyjames/vignette", tag = "v4.0.1" }

@@ -6,6 +6,7 @@ name: release
 # It also attaches the release's files (release-files, below): the agent binary for every platform and the desktop app.
 # Each publishing job can be re-run alone: one that already published its version skips it, and release-files replaces
 # what an earlier run attached, but only with every file (it keeps the other jobs' files for a week).
+# The camera simulator releases apart, as `simulator-vX.Y.Z` (simulator-release.yml).
 on:
   release:
     types: [published]
@@ -21,6 +22,8 @@ env:
 
 jobs:
   verify:
+    # Every other job needs this one, so none runs for another kind of release (`simulator-vX.Y.Z`).
+    if: startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

@@ -1,0 +1,345 @@
+name: simulator-release
+
+# The camera simulator (apps/simulator) releases apart from everything else, at a version of its own: publishing a
+# GitHub release `simulator-vX.Y.Z` (from a commit on main that `pnpm simulator:release:prepare` prepared; see
+# tools/release/simulator.ts) attaches to it the desktop app and the `axis-simulator` CLI for macOS, Windows and Linux,
+# and the CLI alone for 64-bit ARM Linux (the Raspberry Pis). The macOS files are signed with the same Developer ID as
+# the agent's and notarized as the agent's are (release.yml, which leaves these tags alone as this leaves its
+# `vX.Y.Z`). Each job can be re-run alone: release-files replaces what an earlier run attached, but only with every
+# file (it keeps the other jobs' files for a week).
+#
+# The CLI's files keep the names the simulator's own repository released them under (`axis-simulator-cli-<version>-
+# <platform>`), each archive holding a folder of that name with the binary and the README: the Pi fleet's deploy finds
+# the linux-arm64 one by its name, and checks it against its `.sha256`.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: simulator-release-${{ github.event.release.tag_name }}
+
+env:
+  TAG: ${{ github.event.release.tag_name }}
+
+jobs:
+  verify:
+    # Every other job needs this one, so none runs for another kind of release.
+    if: startsWith(github.event.release.tag_name, 'simulator-v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+          # verify checks the tag is on main.
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Check the tag is the prepared version, on main
+        run: node tools/release/simulator.ts verify "$TAG"
+
+  # GitHub makes a published release the repository's latest unless told otherwise (`--latest=false`), and the
+  # repository's latest is its own newest `vX.Y.Z`: put that back if this release took its place.
+  latest:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Keep the repository's latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [ "$(gh release view --json tagName --jq .tagName)" != "$TAG" ]; then
+            echo "$TAG is not the latest release."
+            exit 0
+          fi
+          main=$(gh release list --exclude-drafts --exclude-pre-releases --limit 200 --json tagName --jq '
+            [.[].tagName | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))]
+            | sort_by(ltrimstr("v") | split(".") | map(tonumber)) | last // empty')
+          if [ -n "$main" ]; then
+            gh release edit "$main" --latest
+          else
+            gh release edit "$TAG" --latest=false
+          fi
+
+  # The desktop app (apps/simulator/desktop) for macOS: one app for Apple silicon and Intel, signed with the Developer
+  # ID (hardened runtime), notarized and stapled by Tauri, so it opens offline. Zipped with ditto, which keeps the
+  # bundle's signature intact. The CLI beside it, one binary for both, signed and notarized as the agent's binary is: a
+  # bare executable can't have its ticket stapled, so Gatekeeper looks it up online the first time it runs.
+  macos:
+    needs: verify
+    runs-on: macos-15
+    # The Developer ID and the App Store Connect key, as the agent's release uses them. The environment lets only the
+    # tags it names use them, so it has to name `simulator-v*` beside `v*`.
+    environment: apple
+    permissions:
+      contents: read
+    env:
+      CARGO_PROFILE_RELEASE_STRIP: symbols
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile --filter @conservationtv/simulator-desktop...
+      - name: Add the targets
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: simulator-macos
+      - uses: ./.github/actions/apple-signing
+        with:
+          certificate: ${{ secrets.APPLE_CERTIFICATE }}
+          certificate-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          signing-identity: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          api-key: ${{ secrets.APPLE_API_KEY }}
+          api-key-id: ${{ secrets.APPLE_API_KEY_ID }}
+          api-issuer: ${{ secrets.APPLE_API_ISSUER }}
+      # Tauri signs with APPLE_SIGNING_IDENTITY from the keychain, and notarizes with the API key: APPLE_API_KEY is the
+      # key's ID to Tauri, beside APPLE_API_KEY_PATH and APPLE_API_ISSUER.
+      - name: Build, sign and notarize the app
+        run: APPLE_API_KEY="$APPLE_API_KEY_ID" pnpm --filter @conservationtv/simulator-desktop build --target universal-apple-darwin
+      - name: Check and archive the app
+        run: |
+          app="target/universal-apple-darwin/release/bundle/macos/Conservation.tv Camera Simulator.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          xcrun stapler validate "$app"
+          spctl --assess --type execute --verbose=2 "$app"
+          mkdir -p "$RUNNER_TEMP/files"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/files/Conservation.tv-Camera-Simulator-${TAG#simulator-v}-macos.zip"
+      - name: Build the CLI
+        run: |
+          cargo build --locked --release -p axis-simulator --target aarch64-apple-darwin --target x86_64-apple-darwin
+          mkdir -p "$RUNNER_TEMP/cli"
+          lipo -create target/aarch64-apple-darwin/release/axis-simulator target/x86_64-apple-darwin/release/axis-simulator \
+            -output "$RUNNER_TEMP/cli/axis-simulator"
+      - name: Sign the CLI
+        run: |
+          codesign --force --timestamp --options runtime --identifier tv.conservation.axis-simulator \
+            --sign "$APPLE_SIGNING_IDENTITY" "$RUNNER_TEMP/cli/axis-simulator"
+          codesign --verify --strict --verbose=2 "$RUNNER_TEMP/cli/axis-simulator"
+      # notarytool's --wait returns when Apple has decided, whatever it decided.
+      - name: Notarize the CLI
+        run: |
+          ditto -c -k "$RUNNER_TEMP/cli" "$RUNNER_TEMP/notarize.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --wait --output-format json \
+            --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" > "$RUNNER_TEMP/notarized.json"
+          cat "$RUNNER_TEMP/notarized.json"
+          if [ "$(jq -r .status "$RUNNER_TEMP/notarized.json")" != "Accepted" ]; then
+            xcrun notarytool log "$(jq -r .id "$RUNNER_TEMP/notarized.json")" \
+              --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER"
+            exit 1
+          fi
+      - name: Archive the CLI
+        run: |
+          name="axis-simulator-cli-${TAG#simulator-v}-macos-universal"
+          mkdir -p "$RUNNER_TEMP/archive/$name"
+          cp "$RUNNER_TEMP/cli/axis-simulator" apps/simulator/engine/README.md "$RUNNER_TEMP/archive/$name/"
+          tar -czf "$RUNNER_TEMP/files/$name.tar.gz" -C "$RUNNER_TEMP/archive" "$name"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simulator-release-files-macos
+          path: ${{ runner.temp }}/files/*
+          if-no-files-found: error
+          retention-days: 7
+
+  # The desktop app for Windows as an installer, which installs WebView2 where Windows doesn't have it, and the CLI.
+  # Built natively with MSVC. Not signed: there's no Windows code-signing certificate yet, so each asks to be let run
+  # the first time (SmartScreen).
+  windows:
+    needs: verify
+    runs-on: windows-2025
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_PROFILE_RELEASE_STRIP: symbols
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile --filter @conservationtv/simulator-desktop...
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: simulator-windows
+      - name: Build the app
+        run: pnpm --filter @conservationtv/simulator-desktop tauri build --bundles nsis
+      - name: Build the CLI
+        run: cargo build --locked --release -p axis-simulator
+      - name: Archive
+        run: |
+          version="${TAG#simulator-v}"
+          mkdir -p "$RUNNER_TEMP/files"
+          installers=(target/release/bundle/nsis/*-setup.exe)
+          if [ "${#installers[@]}" -ne 1 ]; then
+            echo "::error::Expected one installer, found: ${installers[*]}"
+            exit 1
+          fi
+          cp "${installers[0]}" "$RUNNER_TEMP/files/Conservation.tv-Camera-Simulator-$version-windows-x64-setup.exe"
+          name="axis-simulator-cli-$version-windows-x64"
+          mkdir -p "$RUNNER_TEMP/archive/$name"
+          cp target/release/axis-simulator.exe apps/simulator/engine/README.md "$RUNNER_TEMP/archive/$name/"
+          (cd "$RUNNER_TEMP/archive" && 7z a -tzip "$RUNNER_TEMP/files/$name.zip" "$name" > /dev/null)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simulator-release-files-windows
+          path: ${{ runner.temp }}/files/*
+          if-no-files-found: error
+          retention-days: 7
+
+  # The desktop app for x64 Linux as a .deb and an AppImage, and the CLI, built on the oldest supported Ubuntu so they
+  # run on older glibc too (2.35 and later). The app needs WebKitGTK; the .deb names it, and the AppImage carries it.
+  linux:
+    needs: verify
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    env:
+      CARGO_PROFILE_RELEASE_STRIP: symbols
+      # The AppImage tools are AppImages themselves: unpacked rather than mounted, as a runner has no FUSE.
+      APPIMAGE_EXTRACT_AND_RUN: 1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+      # Tauri's Linux prerequisites: WebKitGTK and what its bundler needs.
+      - name: Install the system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile --filter @conservationtv/simulator-desktop...
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: simulator-linux-x64
+      - name: Build the app
+        run: pnpm --filter @conservationtv/simulator-desktop tauri build --bundles deb,appimage
+      - name: Build the CLI
+        run: cargo build --locked --release -p axis-simulator
+      - name: Archive
+        run: |
+          version="${TAG#simulator-v}"
+          mkdir -p "$RUNNER_TEMP/files"
+          for kind in deb:deb appimage:AppImage; do
+            dir="${kind%%:*}" extension="${kind##*:}"
+            found=(target/release/bundle/"$dir"/*."$extension")
+            if [ "${#found[@]}" -ne 1 ] || [ ! -f "${found[0]}" ]; then
+              echo "::error::Expected one .$extension, found: ${found[*]}"
+              exit 1
+            fi
+            cp "${found[0]}" "$RUNNER_TEMP/files/Conservation.tv-Camera-Simulator-$version-linux-x64.$extension"
+          done
+          name="axis-simulator-cli-$version-linux-x64"
+          mkdir -p "$RUNNER_TEMP/archive/$name"
+          cp target/release/axis-simulator apps/simulator/engine/README.md "$RUNNER_TEMP/archive/$name/"
+          tar -czf "$RUNNER_TEMP/files/$name.tar.gz" -C "$RUNNER_TEMP/archive" "$name"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simulator-release-files-linux-x64
+          path: ${{ runner.temp }}/files/*
+          if-no-files-found: error
+          retention-days: 7
+
+  # The CLI alone for 64-bit ARM Linux, for the Raspberry Pis (64-bit Raspberry Pi OS or Debian 12 and later, glibc
+  # 2.35 and later), built natively. Its `.sha256` is what the Pi fleet's deploy checks the download against.
+  linux-arm64:
+    needs: verify
+    runs-on: ubuntu-22.04-arm
+    permissions:
+      contents: read
+    env:
+      CARGO_PROFILE_RELEASE_STRIP: symbols
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: simulator-linux-arm64
+      - name: Build the CLI
+        run: cargo build --locked --release -p axis-simulator
+      - name: Archive
+        run: |
+          name="axis-simulator-cli-${TAG#simulator-v}-linux-arm64"
+          mkdir -p "$RUNNER_TEMP/files" "$RUNNER_TEMP/archive/$name"
+          cp target/release/axis-simulator apps/simulator/engine/README.md "$RUNNER_TEMP/archive/$name/"
+          tar -czf "$RUNNER_TEMP/files/$name.tar.gz" -C "$RUNNER_TEMP/archive" "$name"
+          (cd "$RUNNER_TEMP/files" && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simulator-release-files-linux-arm64
+          path: ${{ runner.temp }}/files/*
+          if-no-files-found: error
+          retention-days: 7
+
+  # Every file attached to the release, with SHA256SUMS, which cosign signs keylessly with this workflow's identity and
+  # records in Rekor's public log. Verify with:
+  #   cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+  #     --certificate-identity-regexp 'https://github.com/conservationtv/.+/simulator-release.yml@.+' \
+  #     --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
+  #   sha256sum --check --ignore-missing SHA256SUMS
+  release-files:
+    needs: [macos, windows, linux, linux-arm64]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: simulator-release-files-*
+          path: ${{ runner.temp }}/files
+          merge-multiple: true
+      - uses: sigstore/cosign-installer@v3
+      # Every file, or nothing: signed sums over only some of them would replace the full ones. A re-run more than a
+      # week after the release finds the other jobs' files gone, and has to re-run them all.
+      - name: Sum and sign
+        working-directory: ${{ runner.temp }}/files
+        run: |
+          version="${TAG#simulator-v}"
+          expected=(
+            "Conservation.tv-Camera-Simulator-$version-macos.zip"
+            "Conservation.tv-Camera-Simulator-$version-windows-x64-setup.exe"
+            "Conservation.tv-Camera-Simulator-$version-linux-x64.deb"
+            "Conservation.tv-Camera-Simulator-$version-linux-x64.AppImage"
+            "axis-simulator-cli-$version-macos-universal.tar.gz"
+            "axis-simulator-cli-$version-windows-x64.zip"
+            "axis-simulator-cli-$version-linux-x64.tar.gz"
+            "axis-simulator-cli-$version-linux-arm64.tar.gz"
+            "axis-simulator-cli-$version-linux-arm64.tar.gz.sha256"
+          )
+          diff <(printf '%s\n' "${expected[@]}" | sort) <(printf '%s\n' * | sort) || {
+            echo "::error::The release's files aren't all here (< expected, > found)."
+            exit 1
+          }
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+          cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
+      - name: Attach to the release
+        working-directory: ${{ runner.temp }}/files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" ./* --clobber --repo "$GITHUB_REPOSITORY"

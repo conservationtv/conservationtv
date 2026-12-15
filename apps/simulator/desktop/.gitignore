@@ -1,0 +1,5 @@
+node_modules/
+# The window, built by Vite for the bundle.
+dist/
+# Tauri's generated schemas: rebuilt by every build.
+src-tauri/gen/

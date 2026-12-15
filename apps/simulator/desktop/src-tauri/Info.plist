@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merged into the app's own by Tauri. Sharing announces each camera on the network (Bonjour, UPnP and ONVIF
+     WS-Discovery), which macOS asks the user to allow, with this reason; Bonjour names the service it advertises. -->
+<plist version="1.0">
+<dict>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Camera Simulator announces its simulated cameras on your network (Bonjour, UPnP and ONVIF discovery) when sharing is on.</string>
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_axis-video._tcp</string>
+  </array>
+</dict>
+</plist>

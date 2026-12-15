@@ -1,0 +1,31 @@
+{
+  "name": "Outdoor PTZ, 30× zoom",
+  "description": "A fast pole-mount PTZ with a long zoom that can't tilt far above the horizon. Illustrative figures, not a particular product.",
+  "product": "SIM-Q60",
+  "ptz": true,
+  "lens": {
+    "wide_fov_degrees": 62,
+    "tele_fov_degrees": 2.1,
+    "min_focus_m": 1,
+    "max_focus_m": 1000,
+    "defocus_scale": 22
+  },
+  "pan": {
+    "continuous": true,
+    "min_degrees": -180,
+    "max_degrees": 180,
+    "max_speed_dps": 450
+  },
+  "tilt": {
+    "min_degrees": -89,
+    "max_degrees": 20,
+    "max_speed_dps": 300
+  },
+  "zoom_seconds": 4.5,
+  "focus_seconds": 2,
+  "home": {
+    "pan": 0,
+    "tilt": 0,
+    "zoom": 1
+  }
+}
