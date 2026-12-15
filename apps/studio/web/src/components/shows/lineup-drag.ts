@@ -209,7 +209,7 @@ export function useLineupSource(lineup: LineupDrag, stream: LineupStream): Lineu
 /** What a target that's pressed as well as dropped on is given: a target's props, and the press. */
 export interface LineupTargetProps extends LineupDropProps {
   onPointerDownCapture: (event: PointerEvent<HTMLElement>) => void;
-  onClick: (event: MouseEvent<HTMLElement>) => void;
+  onClickCapture: (event: MouseEvent<HTMLElement>) => void;
 }
 
 /**
@@ -232,10 +232,11 @@ export function useLineupTarget(
     onPointerDownCapture: event => {
       if (armed && !inHandle(event)) event.preventDefault();
     },
-    // Only an armed target's own press swaps: a handle in it presses itself.
-    onClick: event => {
+    // Only an armed target's own press swaps, before a control under it sees the click: a handle in it presses itself.
+    onClickCapture: event => {
       if (!armed || !picked || !stream || inHandle(event)) return;
       event.preventDefault();
+      event.stopPropagation();
       swapStreams(picked.streamId, stream.streamId);
       setPicked(null);
     }
