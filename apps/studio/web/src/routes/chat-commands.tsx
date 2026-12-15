@@ -53,7 +53,8 @@ import {
   SectionTitle
 } from '@/components/common/page';
 import { PageLoading } from '@/components/common/page-loading';
-import { useIsAdministrator, useOrganisationId } from '@/hooks/use-organisation';
+import { useOrganisationId } from '@/hooks/use-organisation';
+import { usePermissionCheck } from '@/hooks/use-permission-check';
 import { formatRelative } from '@/lib/format';
 import {
   chatCommandListQueryOptions,
@@ -118,7 +119,7 @@ export default ChatCommandsRoute;
 /** The standard commands by group, then the organisation's own; or that it has none of its own yet, and who adds them. */
 const ChatCommandSections: FC = () => {
   const organisationId = useOrganisationId();
-  const administrator = useIsAdministrator();
+  const canCreateCommands = usePermissionCheck('chatCommands.create');
   const [standardQuery, commandsQuery] = useSuspenseQueries({
     queries: [standardChatCommandListQueryOptions(organisationId), chatCommandListQueryOptions(organisationId)]
   });
@@ -152,7 +153,7 @@ const ChatCommandSections: FC = () => {
               standard command is used by.
             </SectionDescription>
           </SectionHeading>
-          {administrator && (
+          {canCreateCommands && (
             <Button variant="outline" size="sm" nativeButton={false} render={<Link to="new" />}>
               <PlusIcon />
               Add command
@@ -173,7 +174,7 @@ const ChatCommandSections: FC = () => {
               </EmptyMedia>
               <EmptyTitle>No commands of your own yet</EmptyTitle>
               <EmptyDescription>
-                {administrator ? 'Add one to answer what viewers often ask.' : 'An administrator adds them.'}
+                {canCreateCommands ? 'Add one to answer what viewers often ask.' : 'An administrator adds them.'}
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -196,10 +197,9 @@ interface StandardChatCommandRowProps {
 
 /**
  * A standard command: the word it is used by and its aliases, how it is typed, what it does, who may use it and how
- * long it rests; and, for administrators, switching it on or off, changing it, and resetting it once it is changed.
+ * long it rests; and what may be done to it.
  */
 const StandardChatCommandRow: FC<StandardChatCommandRowProps> = ({ command }) => {
-  const administrator = useIsAdministrator();
   const GroupIcon = STANDARD_GROUP_ICONS[command.group];
   const changed = command.changedAt !== null;
   return (
@@ -229,14 +229,30 @@ const StandardChatCommandRow: FC<StandardChatCommandRowProps> = ({ command }) =>
           {command.target === 'camera' ? ' of that camera' : ' in that show'}
         </ItemDescription>
       </ItemContent>
-      {administrator && (
-        <ItemActions>
+      <StandardChatCommandActions command={command} />
+    </Item>
+  );
+};
+
+/**
+ * For those who may, switching a standard command on or off and changing it, which keeps the organisation's setting
+ * for it, and resetting it once it is changed, which removes that setting. Nothing for anyone who may do neither.
+ */
+const StandardChatCommandActions: FC<StandardChatCommandRowProps> = ({ command }) => {
+  const canChange = usePermissionCheck('chatCommandSettings.create', 'chatCommandSettings.edit');
+  const canReset = usePermissionCheck('chatCommandSettings.remove');
+  const resettable = canReset && command.changedAt !== null;
+  if (!canChange && !resettable) return null;
+  return (
+    <ItemActions>
+      {canChange && (
+        <>
           <StandardChatCommandSwitch command={command} />
           <EditStandardChatCommandDialog command={command} />
-          {changed && <ResetStandardChatCommandDialog command={command} />}
-        </ItemActions>
+        </>
       )}
-    </Item>
+      {resettable && <ResetStandardChatCommandDialog command={command} />}
+    </ItemActions>
   );
 };
 
@@ -265,10 +281,11 @@ interface ChatCommandRowProps {
 
 /**
  * One of the organisation's own commands: the word it is used by, what it says, who may use it, how long it rests and
- * when it last ran; and, for administrators, switching it on or off, changing it and removing it.
+ * when it last ran; and, for those who may, switching it on or off, changing it and removing it.
  */
 const ChatCommandRow: FC<ChatCommandRowProps> = ({ command }) => {
-  const administrator = useIsAdministrator();
+  const canEdit = usePermissionCheck('chatCommands.edit');
+  const canRemove = usePermissionCheck('chatCommands.remove');
   return (
     <Item variant="outline">
       <ItemMedia variant="icon">
@@ -285,11 +302,15 @@ const ChatCommandRow: FC<ChatCommandRowProps> = ({ command }) => {
           {command.triggeredAt ? `Last used ${formatRelative(command.triggeredAt)}` : 'Never used'}
         </ItemDescription>
       </ItemContent>
-      {administrator && (
+      {(canEdit || canRemove) && (
         <ItemActions>
-          <ChatCommandSwitch command={command} />
-          <EditChatCommandDialog command={command} />
-          <DeleteChatCommandDialog command={command} />
+          {canEdit && (
+            <>
+              <ChatCommandSwitch command={command} />
+              <EditChatCommandDialog command={command} />
+            </>
+          )}
+          {canRemove && <DeleteChatCommandDialog command={command} />}
         </ItemActions>
       )}
     </Item>

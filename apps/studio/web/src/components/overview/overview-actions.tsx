@@ -25,8 +25,9 @@ import {
   DropdownMenuTrigger
 } from '@conservationtv/ui/components/dropdown-menu';
 
-import { AdministratorsOnly, PublishersOnly } from '@/components/app/organisation';
+import { Permitted } from '@/components/app/organisation';
 import { useOrganisationId } from '@/hooks/use-organisation';
+import { usePermissionCheck } from '@/hooks/use-permission-check';
 import { useConnectTwitch } from '@/queries/channels';
 
 // The overview's header actions: the ways to what the signal map can't show — going live, and making something new.
@@ -38,22 +39,23 @@ import { useConnectTwitch } from '@/queries/channels';
 //     <OverviewNew />
 //   </PageActions>
 
-/** Going live from this browser: only for those who may. Waits on the organisations list, alone. */
+/** Going live from this browser: only for those who may. Waits on what the account may do, alone. */
 export const OverviewGoLive: FC = () => {
   return (
     <Suspense fallback={null}>
-      <PublishersOnly>
+      <Permitted to={['streamKeys.create']}>
         <Button variant="outline" nativeButton={false} render={<Link to="live" />}>
           <RecordIcon />
           Go live
         </Button>
-      </PublishersOnly>
+      </Permitted>
     </Suspense>
   );
 };
 
 /**
- * Making anything new, in a menu: everyone may add a channel, and administrators anything else. Each item opens the
+ * Making anything new, in a menu: everyone may add a channel, and anything else is offered to those who may make it.
+ * Each item opens the
  * dialog that adds it, routed over its list, so closing it leaves that list open. Connecting Twitch leaves for Twitch
  * instead, and comes back to the channels.
  */
@@ -66,50 +68,72 @@ export const OverviewNew: FC = () => {
         <CaretDownIcon />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-52">
-        {/* Only the channels are anyone's to add; the rest wait on the organisations list, as their list pages do. */}
+        {/* Only the channels are anyone's to add; the rest wait on what the account may do, as their list pages do. */}
         <Suspense fallback={null}>
           <DropdownMenuGroup>
             <DropdownMenuLabel>On air</DropdownMenuLabel>
-            <AdministratorsOnly>
+            <Permitted to={['cameras.create', 'devices.create']}>
               <NewItem to="cameras/new" icon={<VideoCameraIcon />}>
                 Camera
               </NewItem>
+            </Permitted>
+            <Permitted to={['streams.create', 'exposures.create']}>
               <NewItem to="streams/new" icon={<VideoIcon />}>
                 Published stream
               </NewItem>
+            </Permitted>
+            <Permitted to={['shows.create']}>
               <NewItem to="shows/new" icon={<MonitorPlayIcon />}>
                 Show
               </NewItem>
+            </Permitted>
+            <Permitted to={['outputs.create']}>
               <NewItem to="outputs/new" icon={<ScreencastIcon />}>
                 Output
               </NewItem>
-            </AdministratorsOnly>
+            </Permitted>
             <ConnectTwitchItem />
             <NewItem to="channels/rtmp/new" icon={<BroadcastIcon />}>
               RTMP destination
             </NewItem>
           </DropdownMenuGroup>
-          <AdministratorsOnly>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>Infrastructure</DropdownMenuLabel>
-              <NewItem to="agents/new" icon={<HardDrivesIcon />}>
-                Agent
-              </NewItem>
-              <NewItem to="gateways/new" icon={<CloudIcon />}>
-                Gateway
-              </NewItem>
-            </DropdownMenuGroup>
+          <NewInfrastructure />
+          <Permitted to={['organisationInvitations.create']}>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <NewItem to="settings/members/invite" icon={<UserPlusIcon />}>
                 Invite a member
               </NewItem>
             </DropdownMenuGroup>
-          </AdministratorsOnly>
+          </Permitted>
         </Suspense>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+};
+
+/** Adding an agent or a gateway, each for those who may, under a heading that shows only with either beneath it. */
+const NewInfrastructure: FC = () => {
+  const canCreateAgents = usePermissionCheck('agents.create', 'devices.create');
+  const canCreateGateways = usePermissionCheck('gateways.create');
+  if (!canCreateAgents && !canCreateGateways) return null;
+  return (
+    <>
+      <DropdownMenuSeparator />
+      <DropdownMenuGroup>
+        <DropdownMenuLabel>Infrastructure</DropdownMenuLabel>
+        {canCreateAgents && (
+          <NewItem to="agents/new" icon={<HardDrivesIcon />}>
+            Agent
+          </NewItem>
+        )}
+        {canCreateGateways && (
+          <NewItem to="gateways/new" icon={<CloudIcon />}>
+            Gateway
+          </NewItem>
+        )}
+      </DropdownMenuGroup>
+    </>
   );
 };
 

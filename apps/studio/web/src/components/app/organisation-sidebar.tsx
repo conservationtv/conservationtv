@@ -40,7 +40,7 @@ import {
 } from '@conservationtv/ui/components/sidebar';
 import { useSidebar } from '@conservationtv/ui/hooks/use-sidebar';
 
-import { PublishersOnly } from '@/components/app/organisation';
+import { Permitted } from '@/components/app/organisation';
 import { BrandLockup, BrandName } from '@conservationtv/ui/brand/brand-lockup';
 import { BrandMark } from '@conservationtv/ui/brand/brand-mark';
 import { useOrganisation, useOrganisationId } from '@/hooks/use-organisation';
@@ -68,14 +68,14 @@ export const OrganisationSidebar: FC = () => {
                 <HouseIcon />
                 <span>Overview</span>
               </SidebarNavItem>
-              {/* Only for those who may go live: it waits on the organisations list, alone. */}
+              {/* Only for those who may go live: it waits on what the account may do, alone. */}
               <Suspense fallback={null}>
-                <PublishersOnly>
+                <Permitted to={['streamKeys.create']}>
                   <SidebarNavItem to="live">
                     <RecordIcon />
                     <span>Go live</span>
                   </SidebarNavItem>
-                </PublishersOnly>
+                </Permitted>
               </Suspense>
               <SidebarNavItem to="controls">
                 <JoystickIcon />

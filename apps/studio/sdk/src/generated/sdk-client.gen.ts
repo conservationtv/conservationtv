@@ -15,6 +15,7 @@ import type { InvitationDeclineV1Input, InvitationDeclineV1Output } from '../ver
 import type { InvitationGetV1Input, InvitationGetV1Output } from '../versions/invitations.get-v1/flat-params.gen.js';
 import type { InvitationListMineV1Output } from '../versions/invitations.listMine-v1/flat-params.gen.js';
 import type { IrohSessionCreateV1Output } from '../versions/irohSessions.create-v1/flat-params.gen.js';
+import type { AccessGetV1Input, AccessGetV1Output } from '../versions/organisations.access.get-v1/flat-params.gen.js';
 import type { AgentCreateV1Input, AgentCreateV1Output } from '../versions/organisations.agents.create-v1/flat-params.gen.js';
 import type { AgentDeleteV1Input, AgentDeleteV1Output } from '../versions/organisations.agents.delete-v1/flat-params.gen.js';
 import type { AgentGetV1Input, AgentGetV1Output } from '../versions/organisations.agents.get-v1/flat-params.gen.js';
@@ -1226,6 +1227,13 @@ export class Client extends ClientCore {
             get: this.versioned('organisations.status.get', { v1: operation<StatusGetV1Output, StatusGetV1Input>({
                     method: 'GET',
                     url: '/organisations/{id}/status',
+                    fields: [{ in: 'path', key: 'id' }]
+                }) })
+        },
+        access: {
+            get: this.versioned('organisations.access.get', { v1: operation<AccessGetV1Output, AccessGetV1Input>({
+                    method: 'GET',
+                    url: '/organisations/{id}/access',
                     fields: [{ in: 'path', key: 'id' }]
                 }) })
         },

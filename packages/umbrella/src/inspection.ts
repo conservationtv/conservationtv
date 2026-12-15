@@ -1,5 +1,5 @@
 import { and, eq, getColumns, getTableName, not, sql, Subquery, type InferSelectModel, type SQL } from 'drizzle-orm';
-import { boolean, pgTable, text, type PgTable } from 'drizzle-orm/pg-core';
+import { boolean, pgTable, text, timestamp, type PgTable } from 'drizzle-orm/pg-core';
 import { assignmentColumns, roleAssignments } from './assignments.js';
 import { activeSQL, contextSQL, grantSQL, principalSQL, scopeIdSQL } from './authorization.js';
 import {
@@ -92,6 +92,24 @@ export interface InspectQueryOptions<T extends AnyProtectedTable = AnyProtectedT
 export interface InspectOptions<T extends AnyProtectedTable = AnyProtectedTable> extends InspectQueryOptions<T> {
   principal: Principal;
 }
+export interface PermissionsAtOptions {
+  principal: Principal;
+  scope: ScopeRef;
+  now?: Date;
+}
+/** Everything one principal may do at one scope, across every resource bound to it. */
+export interface ScopePermissions {
+  principal: Principal;
+  scope: ScopeRef;
+  evaluatedAt: Date;
+  /** The actions allowed on each resource, by resource name; a resource the principal may do nothing with is absent. */
+  permissions: Record<string, string[]>;
+  /**
+   * When this answer next changes by time alone: the soonest an active grant behind it expires, or a pending one that
+   * would add to it starts. Null when no grant is time-limited. Grants stored or revoked change it at any time.
+   */
+  changesAt: Date | null;
+}
 
 // These are query result layouts, never persistent migration tables.
 const catalogColumns = pgTable('__authz_catalog', {
@@ -130,6 +148,13 @@ const summaryColumns = pgTable('__authz_access', {
   roles: text().array().notNull(),
   permissions: text().array().notNull()
 });
+const scopePermissionColumns = pgTable('__authz_scope_permissions', {
+  resource: text().notNull(),
+  permission: text().notNull(),
+  allowed: boolean().notNull(),
+  changesAt: timestamp('changes_at', { withTimezone: true })
+});
+type ScopePermissionRow = InferSelectModel<typeof scopePermissionColumns>;
 export type PermissionEffect = InferSelectModel<typeof effectColumns>;
 function relation<T extends PgTable>(table: T, query: SQL) {
   const fields = getColumns(table);
@@ -263,6 +288,19 @@ function explain(schema: AccessSchema, meta: Metadata, rows: readonly Permission
   return { roles: [...roles.values()], permissions };
 }
 
+/** Each resource's allowed actions, sorted, and the soonest any row's grants change by time. */
+function scopePermissions(rows: readonly ScopePermissionRow[]): Pick<ScopePermissions, 'permissions' | 'changesAt'> {
+  const permissions: Record<string, string[]> = {};
+  const changes = rows.flatMap(row => (row.changesAt ? [row.changesAt.getTime()] : []));
+  for (const row of rows.filter(row => row.allowed)) {
+    const actions = permissions[row.resource] ?? [];
+    actions.push(row.permission);
+    permissions[row.resource] = actions;
+  }
+  for (const actions of Object.values(permissions)) actions.sort();
+  return { permissions, changesAt: changes.length ? new Date(Math.min(...changes)) : null };
+}
+
 /** Reports evaluate time windows at a fixed instant, captured when the query is built. */
 function reportTime(clock: () => Date, now: Date | undefined): SQL {
   return sql`${sql.param(authorizationTime(now ?? clock()), roleAssignments.startsAt)}`;
@@ -312,6 +350,33 @@ export function createAccessQueries(db: Database, schema: AccessSchema, clock: (
       from (${effectsSQL(schema, options, reportTime(clock, options.now))}) as effects group by principal_kind, principal_id`;
     return db.select(getColumns(summaryColumns)).from(relation(summaryColumns, query)).$dynamic();
   }
+  /**
+   * Every action `principal` may perform at `scope`, on every resource bound to it (`inspect` for all of them at once),
+   * in one query: for a client that asks once what it may do, and checks each permission after without a round trip.
+   * Actions with no SQL operations, which only the application checks, are included like any other.
+   */
+  async function permissionsAt(options: PermissionsAtOptions): Promise<ScopePermissions> {
+    const subject = principal(options.principal.kind, options.principal.id);
+    const scope = schema.scope(options.scope);
+    const evaluatedAt = authorizationTime(options.now ?? clock());
+    const now = reportTime(clock, evaluatedAt);
+    const bound = schema.entries().filter(meta => Object.values(meta.scopes).flatMap(scopeNames).includes(scope.name));
+    if (!bound.length) return { principal: subject, scope, evaluatedAt, permissions: {}, changesAt: null };
+    const effects = sql.join(
+      bound.map(meta => {
+        // SAFETY: every registered definition's table was wrapped by withAccess, so it is a protected table.
+        const resource = meta.table as AnyProtectedTable;
+        return sql`(${effectsSQL(schema, { resource, principal: subject, scope }, now)})`;
+      }),
+      sql` union all `
+    );
+    const query = sql`select target_resource as resource, permission,
+      bool_or(active) as allowed,
+      min(case when active then expires_at when status = 'pending' then starts_at end) as changes_at
+      from (${effects}) as effects group by target_resource, permission`;
+    const rows = await db.select(getColumns(scopePermissionColumns)).from(relation(scopePermissionColumns, query));
+    return { principal: subject, scope, evaluatedAt, ...scopePermissions(rows) };
+  }
   async function inspect<T extends AnyProtectedTable>(options: InspectOptions<T>) {
     const subject = principal(options.principal.kind, options.principal.id);
     const scope = schema.scope(options.scope);
@@ -324,6 +389,7 @@ export function createAccessQueries(db: Database, schema: AccessSchema, clock: (
     catalog: (): AccessCatalog => structuredClone(definitions),
     grantsQuery,
     inspectQuery,
-    inspect
+    inspect,
+    permissionsAt
   };
 }

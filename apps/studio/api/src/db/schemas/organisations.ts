@@ -83,7 +83,9 @@ export const organisationMemberships = withAccess(
       account: users.$access.scope.via(t.userId)
     },
     immutable: [t.createdAt],
-    actions: { read: ['select'], remove: ['delete'] },
+    // `grant`: give members roles and take them away (`organisations.members.grantAdmin` and the rest), which changes
+    // grants rather than rows, as trusted code.
+    actions: { read: ['select'], remove: ['delete'], grant: [] },
     // Leaving changes grants too, so only trusted code does (endMembership).
     trusted: ['remove'],
     roles: {
@@ -101,7 +103,7 @@ export const organisationMemberships = withAccess(
       },
       admin: {
         label: 'Administrator',
-        permissions: ['read', 'remove'],
+        permissions: ['read', 'remove', 'grant'],
         assignableScopes: ['organisation'],
         includedIn: [organisationAdmin]
       }

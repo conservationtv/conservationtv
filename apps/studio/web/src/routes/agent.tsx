@@ -61,7 +61,8 @@ import { deviceSubjectId } from '@/components/devices/subjects';
 import { AgentSettingsSchema, type AgentSettingsInput } from '@/forms/schemas';
 import { TextField } from '@/forms/text-field';
 import { useDialog } from '@/hooks/use-dialog';
-import { useIsAdministrator, useOrganisationId } from '@/hooks/use-organisation';
+import { useOrganisationId } from '@/hooks/use-organisation';
+import { usePermissionCheck } from '@/hooks/use-permission-check';
 import { useUnpinPage } from '@/hooks/use-unpin-page';
 import { formatDate, formatRelative, shortPublicId } from '@/lib/format';
 import { agentListQueryOptions, useDeleteAgent, useUpdateAgent } from '@/queries/agents';
@@ -97,7 +98,6 @@ interface AgentViewProps {
 /** The agent, under the page's way back: what it is, what it says right now, and managing it; or that it is gone. */
 const AgentView: FC<AgentViewProps> = ({ agentId }) => {
   const organisationId = useOrganisationId();
-  const administrator = useIsAdministrator();
   const [agentsQuery, networksQuery, outputsQuery] = useSuspenseQueries({
     queries: [
       agentListQueryOptions(organisationId),
@@ -205,39 +205,63 @@ const AgentView: FC<AgentViewProps> = ({ agentId }) => {
         </Facts>
       </Section>
 
-      {administrator && (
-        <>
-          <Section>
-            <SectionHeader>
-              <SectionHeading>
-                <SectionTitle>Run it</SectionTitle>
-                <SectionDescription>
-                  Sign in from the desktop agent app on a machine at its site and pick this agent, or start it there
-                  with this environment. One machine at a time: a second one started with the same key takes over from
-                  the first.
-                </SectionDescription>
-              </SectionHeading>
-            </SectionHeader>
-            <AgentSetup key={agent.id} agentId={agent.id} name={agent.device.name} />
-          </Section>
-
-          <Section>
-            <SectionHeader>
-              <SectionTitle>Manage</SectionTitle>
-            </SectionHeader>
-            <div className="flex flex-wrap items-center gap-2">
-              <EditAgentDialog agent={agent} name={agent.device.name} />
-              {!agent.active && <MakeActiveButton agent={agent} />}
-              <DeleteAgentDialog agent={agent} name={agent.device.name} />
-            </div>
-          </Section>
-        </>
-      )}
+      <AgentManagement agent={agent} name={agent.device.name} />
     </>
   );
 };
 
 export default AgentRoute;
+
+interface AgentManagementProps {
+  agent: Agent;
+  /** Its device's name. */
+  name: string;
+}
+
+/**
+ * Running the agent, for those who may read its key pair, and managing it, each part for those who may: renaming it
+ * and changing its priority, making it its network's active one, and removing it. Nothing for anyone who may do none.
+ */
+const AgentManagement: FC<AgentManagementProps> = ({ agent, name }) => {
+  const canProvision = usePermissionCheck('devices.provision');
+  const canEdit = usePermissionCheck('devices.edit', 'agents.edit');
+  // Which agent is active is the agents' own flag, which the network's operation sets.
+  const canMakeActive = usePermissionCheck('agents.edit');
+  const canRemove = usePermissionCheck('agents.remove', 'devices.remove');
+  const activatable = canMakeActive && !agent.active;
+  return (
+    <>
+      {canProvision && (
+        <Section>
+          <SectionHeader>
+            <SectionHeading>
+              <SectionTitle>Run it</SectionTitle>
+              <SectionDescription>
+                Sign in from the desktop agent app on a machine at its site and pick this agent, or start it there with
+                this environment. One machine at a time: a second one started with the same key takes over from the
+                first.
+              </SectionDescription>
+            </SectionHeading>
+          </SectionHeader>
+          <AgentSetup key={agent.id} agentId={agent.id} name={name} />
+        </Section>
+      )}
+
+      {(canEdit || activatable || canRemove) && (
+        <Section>
+          <SectionHeader>
+            <SectionTitle>Manage</SectionTitle>
+          </SectionHeader>
+          <div className="flex flex-wrap items-center gap-2">
+            {canEdit && <EditAgentDialog agent={agent} name={name} />}
+            {activatable && <MakeActiveButton agent={agent} />}
+            {canRemove && <DeleteAgentDialog agent={agent} name={name} />}
+          </div>
+        </Section>
+      )}
+    </>
+  );
+};
 
 /** An output, as the agent's header names the one it runs. */
 interface AgentOutput {
@@ -327,7 +351,7 @@ interface EditAgentDialogProps extends AgentActionProps {
 }
 
 /**
- * Edits what an administrator may change: the agent's name, which is its device's, and its priority, which is its own.
+ * Edits what may be changed of the agent: its name, which is its device's, and its priority, which is its own.
  * Only what changed is sent, the name first. An agent's network can't change: it is added to the one it runs on.
  */
 const EditAgentDialog: FC<EditAgentDialogProps> = ({ agent, name }) => {

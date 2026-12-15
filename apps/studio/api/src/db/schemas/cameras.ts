@@ -17,7 +17,7 @@ import { CAMERA_STATES, type CameraState } from '../../cameras/states.ts';
 import { encrypted, json } from '../encrypted.ts';
 import { devices } from './devices.ts';
 import { organisations } from './organisations.ts';
-import { topologyActions, topologyRoles } from './topology-access.ts';
+import { topologyActions, topologyRoles, topologyRolesWith } from './topology-access.ts';
 
 /**
  * A device that is a camera: it shares the device's ID, and with it the device's name, network and identity. Its
@@ -60,8 +60,9 @@ export const cameras = withAccess(
     name: 'cameras',
     scope: organisations.$access.scope.via(t.organisationId),
     hidden: [t.credentials],
-    actions: topologyActions,
-    roles: topologyRoles
+    // `operate`: point it and move it between presets (`organisations.cameras.control.connect`), which changes no row.
+    actions: { ...topologyActions, operate: [] },
+    roles: topologyRolesWith({ member: [], admin: ['operate'] })
   })
 );
 

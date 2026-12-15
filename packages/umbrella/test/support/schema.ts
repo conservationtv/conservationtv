@@ -56,7 +56,8 @@ export const tasks = withAccess(
   table => ({
     name: 'tasks',
     scope: projects.$access.scope.via(table.projectId),
-    actions: { read: ['select'], write: ['insert', 'update'], remove: ['delete'] },
+    // `assign` maps to no SQL operation: the application checks it, and the policies never mention it.
+    actions: { read: ['select'], write: ['insert', 'update'], remove: ['delete'], assign: [] },
     roles: {
       viewer: {
         permissions: ['read'],
@@ -65,7 +66,7 @@ export const tasks = withAccess(
       },
       editor: { permissions: ['read', 'write'], assignableScopes: ['project'] },
       owner: {
-        permissions: ['read', 'write', 'remove'],
+        permissions: ['read', 'write', 'remove', 'assign'],
         assignableScopes: ['organisation', 'project'],
         includedIn: [orgAdmin]
       }

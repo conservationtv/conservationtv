@@ -26,7 +26,7 @@ import {
 import { CameraSurface, CameraSurfaceTitle } from '@/components/cameras/control/parts/camera-surface';
 import { PageTabsActions, PageTabsBar, PageTabsList, PageTabsTrigger } from '@/components/common/page-tabs';
 import { CTVMoQPreview } from '@/components/streams/ctv-moq-preview';
-import { useIsAdministrator } from '@/hooks/use-organisation';
+import { usePermissionCheck } from '@/hooks/use-permission-check';
 
 // A camera's deck: its picture and, in the same card, what is done with it. The camera's own page sets it down among
 // what else there is to know of the camera; the control view (src/routes/controls.tsx) gives it the whole screen.
@@ -38,10 +38,10 @@ interface CameraOperationProps {
 }
 
 /**
- * An administrator's page controls the camera for as long as it is open: what moves the camera comes with the
- * control session, and is absent, with why, while the camera can't be controlled. Anyone else has its picture and
- * its presets to look at. Its own boundary holds the deck's place while the session is asked for, so the rest of the
- * page doesn't wait on it.
+ * The page of someone who may operate the camera (`cameras.operate`) controls it for as long as it is open: what moves
+ * the camera comes with the control session, and is absent, with why, while the camera can't be controlled. Anyone
+ * else has its picture and its presets to look at. Its own boundary holds the deck's place while the session is asked
+ * for, so the rest of the page doesn't wait on it.
  */
 export const CameraOperation: FC<CameraOperationProps> = ({ cameraId, children }) => {
   return (
@@ -57,8 +57,8 @@ export const CameraOperation: FC<CameraOperationProps> = ({ cameraId, children }
  * camera to the next, so the camera on screen stays there while the next one's session is asked for.
  */
 export const CameraOperated: FC<CameraOperationProps> = ({ cameraId, children }) => {
-  const administrator = useIsAdministrator();
-  if (!administrator) return children;
+  const canOperate = usePermissionCheck('cameras.operate');
+  if (!canOperate) return children;
   return <CameraControl cameraId={cameraId}>{children}</CameraControl>;
 };
 
@@ -127,7 +127,8 @@ interface CameraDeckPanelProps {
  * controlled, when it can't, is said under the tabs, whichever is open.
  */
 export const CameraDeckPanel: FC<CameraDeckPanelProps> = ({ camera }) => {
-  const administrator = useIsAdministrator();
+  const canOperate = usePermissionCheck('cameras.operate');
+  const canCreatePresets = usePermissionCheck('cameraPresets.create');
   const control = useCameraControl();
   const [tab, setTab] = useState<DeckTab>('controls');
   return (
@@ -150,11 +151,9 @@ export const CameraDeckPanel: FC<CameraDeckPanelProps> = ({ camera }) => {
             </PageTabsTrigger>
           )}
         </PageTabsList>
-        <PageTabsActions>
-          <SavePresetDialog />
-        </PageTabsActions>
+        <PageTabsActions>{canCreatePresets && <SavePresetDialog />}</PageTabsActions>
       </PageTabsBar>
-      {administrator && <CameraNotices cameraId={camera.id} />}
+      {canOperate && <CameraNotices cameraId={camera.id} />}
       <TabsContent value="controls">
         <div className="flex flex-col sm:flex-row">
           <CameraJoystick />
@@ -183,11 +182,13 @@ interface CameraPresetsProps {
 }
 
 /**
- * The camera's presets, oldest first, as tiles. In a control session a tile points the camera at its preset; an
- * administrator's has a menu to rename it, set it to where the camera points now, remove its picture, or delete it.
+ * The camera's presets, oldest first, as tiles. In a control session a tile points the camera at its preset; for
+ * those who may change presets, it has a menu to rename it, set it to where the camera points now, remove its
+ * picture, or delete it.
  */
 const CameraPresets: FC<CameraPresetsProps> = ({ camera }) => {
-  const administrator = useIsAdministrator();
+  const canCreatePresets = usePermissionCheck('cameraPresets.create');
+  const canEditPresets = usePermissionCheck('cameraPresets.edit');
   if (camera.presets.length === 0) {
     return (
       // The same height as two rows of tiles, so the panel doesn't jump when the first preset is saved, or between
@@ -196,7 +197,7 @@ const CameraPresets: FC<CameraPresetsProps> = ({ camera }) => {
         <EmptyHeader className="gap-1">
           <EmptyTitle className="text-custom-13">No presets yet</EmptyTitle>
           <EmptyDescription className="text-custom-12">
-            {administrator
+            {canCreatePresets
               ? 'Point the camera somewhere worth coming back to, then save the position under a name.'
               : 'An administrator saves them, from where the camera points.'}
           </EmptyDescription>
@@ -210,7 +211,7 @@ const CameraPresets: FC<CameraPresetsProps> = ({ camera }) => {
         <PresetTile key={preset.id} preset={preset}>
           <PresetPicture cameraId={camera.id} preset={preset} />
           <PresetGo preset={preset} />
-          {administrator && (
+          {canEditPresets && (
             <PresetOverwrite preset={preset}>
               <PresetMenu cameraId={camera.id} preset={preset}>
                 <PresetOverwriteItem />

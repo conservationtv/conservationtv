@@ -1,12 +1,13 @@
 import { Hono } from 'hono';
 import { describeRoute } from 'hono-openapi';
+import { requires } from '../permissions/requirement.ts';
 import { z } from 'zod';
 import { transaction, trustedTransaction } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
-import { requirePrincipal, useUser } from '../middleware/principal.ts';
+import { requirePrincipal } from '../middleware/principal.ts';
 import { audited } from '../audit/audit.ts';
 import { createAgent, deleteAgent, getAgent, listAgents, updateAgent } from '../services/agents.ts';
-import { createDevice, deleteDevice, requireDevicePermission } from '../services/devices.ts';
+import { createDevice, deleteDevice } from '../services/devices.ts';
 import { DeviceNameSchema } from './devices.ts';
 import {
   forbidden,
@@ -64,6 +65,7 @@ export default new Hono()
     describeRoute({
       operationId: 'organisations.agents.create',
       ...operationVersion(1),
+      ...requires('agents.create', 'devices.create'),
       summary: 'Add an agent',
       description:
         'Administrators only. Creates the agent’s device on the network it serves, with a new Ed25519 identity, and the agent as a standby.',
@@ -91,10 +93,8 @@ export default new Hono()
     async c => {
       const { id } = c.req.valid('param');
       const body = c.req.valid('json');
-      const principal = useUser();
       // Trusted, so the device's principal grant is made with it (src/services/devices.ts).
       const row = await trustedTransaction(async () => {
-        await requireDevicePermission(id, principal.id, 'create');
         const device = await createDevice(id, { kind: 'agent', name: body.name, networkId: body.networkId });
         await createAgent(id, device.id, { networkId: body.networkId, priority: body.priority });
         const agent = await getAgent(id, device.id);
@@ -168,6 +168,7 @@ export default new Hono()
     describeRoute({
       operationId: 'organisations.agents.delete',
       ...operationVersion(1),
+      ...requires('agents.remove', 'devices.remove'),
       summary: 'Remove an agent',
       description:
         'Administrators only. Removes its device too; its reports remain. Refused while a stream uses its device as its source.',
@@ -187,10 +188,8 @@ export default new Hono()
     validator('param', AgentParamsSchema),
     async c => {
       const { id, agentId } = c.req.valid('param');
-      const principal = useUser();
       // Trusted, so the device's principal grant is revoked with it (src/services/devices.ts).
       await trustedTransaction(async () => {
-        await requireDevicePermission(id, principal.id, 'remove');
         await deleteAgent(id, agentId);
         await deleteDevice(id, agentId);
       });

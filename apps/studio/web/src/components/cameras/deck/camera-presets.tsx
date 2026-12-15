@@ -39,6 +39,7 @@ import { FormError } from '@/components/common/form-error';
 import { PresetNameSchema, type PresetNameInput } from '@/forms/schemas';
 import { TextField } from '@/forms/text-field';
 import { useOrganisationId } from '@/hooks/use-organisation';
+import { usePermissionCheck } from '@/hooks/use-permission-check';
 import { conflictAs } from '@/lib/conflict';
 import { presetActionMutationKey, useDeletePreset, useRemovePresetPicture, useUpdatePreset } from '@/queries/cameras';
 
@@ -181,12 +182,13 @@ export interface PresetMenuProps {
 }
 
 /**
- * What an administrator does with a preset, behind a small button at its tile's corner so the grid stays pictures:
- * rename it, remove its picture, delete it, and whatever the page adds. The dialogs are set beside the menu rather
- * than in it, since the menu's items go when it closes.
+ * What someone who may change presets (`cameraPresets.edit`) does with one, behind a small button at its tile's corner
+ * so the grid stays pictures: rename it, remove its picture, delete it if they may remove presets too, and whatever
+ * the page adds. The dialogs are set beside the menu rather than in it, since the menu's items go when it closes.
  */
 export const PresetMenu: FC<PresetMenuProps> = ({ cameraId, preset, children }) => {
   const organisationId = useOrganisationId();
+  const canRemovePresets = usePermissionCheck('cameraPresets.remove');
   const removePicture = useRemovePresetPicture(organisationId, cameraId);
   const [dialog, setDialog] = useState<PresetDialog | null>(null);
   return (
@@ -216,11 +218,15 @@ export const PresetMenu: FC<PresetMenuProps> = ({ cameraId, preset, children }) 
               Remove thumbnail
             </DropdownMenuItem>
           )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onClick={() => setDialog('delete')}>
-            <TrashIcon />
-            Delete
-          </DropdownMenuItem>
+          {canRemovePresets && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onClick={() => setDialog('delete')}>
+                <TrashIcon />
+                Delete
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <RenamePresetDialog

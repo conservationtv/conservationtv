@@ -7,7 +7,7 @@ import { Button } from '@conservationtv/ui/components/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@conservationtv/ui/components/empty';
 
 import type { Route } from './+types/cameras';
-import { AdministratorsOnly } from '@/components/app/organisation';
+import { Permitted } from '@/components/app/organisation';
 import { CameraStateBadge } from '@/components/cameras/camera-state-badge';
 import { cameraStateDetailsOf } from '@/components/cameras/cameras';
 import {
@@ -42,7 +42,8 @@ import { StreamCode } from '@/components/streams/stream-code';
 import { streamPageOf, type PageStream } from '@/components/streams/stream-page';
 import { TopologyDiagram } from '@/components/streams/stream-topology';
 import { subjectStatusesOf } from '@/components/streams/topology';
-import { useIsAdministrator, useOrganisationId } from '@/hooks/use-organisation';
+import { useOrganisationId } from '@/hooks/use-organisation';
+import { usePermissionCheck } from '@/hooks/use-permission-check';
 import type { RouteHandle } from '@/lib/page-prefetch';
 import { cameraListQueryOptions } from '@/queries/cameras';
 import { deviceListQueryOptions } from '@/queries/devices';
@@ -84,14 +85,14 @@ const CamerasRoute: FC = () => {
           </PageDescription>
         </PageHeading>
         <Suspense fallback={null}>
-          <AdministratorsOnly>
+          <Permitted to={['cameras.create', 'devices.create']}>
             <PageActions>
               <Button nativeButton={false} render={<Link to="new" />}>
                 <PlusIcon />
                 Add camera
               </Button>
             </PageActions>
-          </AdministratorsOnly>
+          </Permitted>
         </Suspense>
       </PageHeader>
       <Suspense fallback={<PageLoading />}>
@@ -108,7 +109,8 @@ export default CamerasRoute;
 /** The cameras, each as its stream, then the streams that are published to: everything but their charts, read at once. */
 const CameraStreams: FC = () => {
   const organisationId = useOrganisationId();
-  const administrator = useIsAdministrator();
+  const canCreateCameras = usePermissionCheck('cameras.create', 'devices.create');
+  const canCreateStreams = usePermissionCheck('streams.create', 'exposures.create');
   const [streamsQuery, camerasQuery, devicesQuery, gatewaysQuery, networksQuery, statusQuery] = useSuspenseQueries({
     queries: [
       streamListQueryOptions(organisationId),
@@ -153,14 +155,14 @@ const CameraStreams: FC = () => {
             </EmptyMedia>
             <EmptyTitle>No cameras yet</EmptyTitle>
             <EmptyDescription>
-              {administrator
+              {canCreateCameras
                 ? 'Add a camera by its address on your network. Its stream is made with it, and sent to conservation.tv.'
                 : 'An administrator adds cameras, by their address on the network.'}
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
       )}
-      {(published.length > 0 || administrator) && (
+      {(published.length > 0 || canCreateStreams) && (
         <Section>
           <SectionHeader>
             <SectionHeading>
@@ -169,7 +171,7 @@ const CameraStreams: FC = () => {
                 Streams with no camera of their own: whatever is sent to them, from a phone, a backpack or an encoder.
               </SectionDescription>
             </SectionHeading>
-            {administrator && (
+            {canCreateStreams && (
               <Button variant="outline" nativeButton={false} render={<Link to="../streams/new" relative="path" />}>
                 <PlusIcon />
                 New published stream

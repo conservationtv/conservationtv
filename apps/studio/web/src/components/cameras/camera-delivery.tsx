@@ -8,7 +8,8 @@ import { Item, ItemContent, ItemGroup, ItemMedia, ItemTitle } from '@conservatio
 
 import { Section, SectionDescription, SectionHeader, SectionHeading, SectionTitle } from '@/components/common/page';
 import { PlannedLeg } from '@/components/plan/planned-leg';
-import { useIsAdministrator, useOrganisationId } from '@/hooks/use-organisation';
+import { useOrganisationId } from '@/hooks/use-organisation';
+import { usePermissionCheck } from '@/hooks/use-permission-check';
 import { gatewayListQueryOptions } from '@/queries/gateways';
 
 // A camera's stream on the camera's page: where it is delivered, and what the plan says of each delivery. A camera
@@ -22,7 +23,7 @@ export interface CameraDeliveryProps {
 
 /** Where the camera's picture goes: each of its streams' deliveries, or a way to give it a stream if it has none. */
 export const CameraDelivery: FC<CameraDeliveryProps> = ({ streams }) => {
-  const administrator = useIsAdministrator();
+  const canCreateStreams = usePermissionCheck('streams.create', 'exposures.create');
   if (streams.length === 0) {
     return (
       <Section>
@@ -31,7 +32,7 @@ export const CameraDelivery: FC<CameraDeliveryProps> = ({ streams }) => {
             <SectionTitle>Delivery</SectionTitle>
             <SectionDescription>This camera has no stream, so its picture goes nowhere.</SectionDescription>
           </SectionHeading>
-          {administrator && (
+          {canCreateStreams && (
             <Button variant="outline" nativeButton={false} render={<Link to="../../streams/new" relative="path" />}>
               Add a stream
             </Button>

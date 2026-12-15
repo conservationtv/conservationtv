@@ -1,6 +1,7 @@
 import { PROTOCOL_IDS, ProtocolSchema } from '@conservationtv/protocols';
 import { Hono } from 'hono';
 import { describeRoute } from 'hono-openapi';
+import { requires } from '../permissions/requirement.ts';
 import { z } from 'zod';
 import { transaction, trustedTransaction } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
@@ -918,6 +919,7 @@ export default new Hono()
     describeRoute({
       operationId: 'organisations.outputs.previews.connect',
       ...operationVersion(1),
+      ...requires('outputs.preview'),
       summary: 'Connect to a preview',
       description: `${PREVIEW_CONNECT_DESCRIPTION} A preview offers one rendition, \`default\`, and \`renditions\`, what the connection carries, says so.`,
       responses: {
@@ -959,6 +961,7 @@ export default new Hono()
     describeRoute({
       operationId: 'organisations.outputs.previews.connect',
       ...operationVersion(2),
+      ...requires('outputs.preview'),
       summary: 'Connect to a preview',
       description: PREVIEW_CONNECT_DESCRIPTION,
       responses: {
@@ -991,6 +994,7 @@ export default new Hono()
     describeRoute({
       operationId: 'organisations.outputs.previews.connect',
       ...operationVersion(3),
+      ...requires('outputs.preview'),
       summary: 'Connect to a preview',
       description: `${PREVIEW_CONNECT_DESCRIPTION} From this version the caller names every protocol it can send or play, in its order of preference (\`protocols\`), and the connection is by the first the gateway speaks for the action, preferring one it has a server for now; \`protocol\` in the answer says which. \`unsupported_protocol\` when it speaks none of them.`,
       responses: {

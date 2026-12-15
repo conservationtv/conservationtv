@@ -4488,6 +4488,162 @@
           "subjects"
         ]
       },
+      "Access": {
+        "type": "object",
+        "properties": {
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "users.read",
+                "users.edit",
+                "organisations.read",
+                "organisations.edit",
+                "organisations.remove",
+                "organisationMemberships.read",
+                "organisationMemberships.remove",
+                "organisationMemberships.grant",
+                "organisationProfiles.read",
+                "organisationProfiles.edit",
+                "organisationInvitations.read",
+                "organisationInvitations.create",
+                "organisationInvitations.cancel",
+                "networks.read",
+                "networks.edit",
+                "networks.remove",
+                "networks.create",
+                "devices.read",
+                "devices.edit",
+                "devices.remove",
+                "devices.create",
+                "devices.provision",
+                "gatewayCertificates.read",
+                "deviceAddresses.read",
+                "cameras.read",
+                "cameras.edit",
+                "cameras.remove",
+                "cameras.create",
+                "cameras.operate",
+                "cameraPresets.read",
+                "cameraPresets.edit",
+                "cameraPresets.remove",
+                "cameraPresets.create",
+                "browsers.read",
+                "agents.read",
+                "agents.edit",
+                "agents.remove",
+                "agents.create",
+                "gateways.read",
+                "gateways.edit",
+                "gateways.remove",
+                "gateways.create",
+                "gatewayEndpoints.read",
+                "streams.read",
+                "streams.edit",
+                "streams.remove",
+                "streams.create",
+                "streams.watch",
+                "exposures.read",
+                "exposures.edit",
+                "exposures.remove",
+                "exposures.create",
+                "recorders.read",
+                "recorders.edit",
+                "recorders.remove",
+                "recorders.create",
+                "streamKeys.read",
+                "streamKeys.edit",
+                "streamKeys.remove",
+                "streamKeys.create",
+                "personalStreams.read",
+                "shows.read",
+                "shows.remove",
+                "shows.create",
+                "shows.operate",
+                "showStreams.read",
+                "showStreams.edit",
+                "showStreams.remove",
+                "showStreams.create",
+                "showFrames.read",
+                "showFrames.edit",
+                "showFrames.remove",
+                "showFrames.create",
+                "showLayers.read",
+                "showLayers.remove",
+                "showLayers.create",
+                "showLayers.operate",
+                "outputs.read",
+                "outputs.edit",
+                "outputs.remove",
+                "outputs.create",
+                "outputs.preview",
+                "outputDevices.read",
+                "outputDevices.edit",
+                "outputDevices.remove",
+                "outputDevices.create",
+                "outputControlChannels.read",
+                "outputControlChannels.edit",
+                "outputControlChannels.remove",
+                "outputControlChannels.create",
+                "channels.read",
+                "channels.edit",
+                "channels.remove",
+                "channels.create",
+                "channels.connect",
+                "outputForwards.read",
+                "outputForwards.edit",
+                "outputForwards.remove",
+                "outputForwards.create",
+                "outputPreviews.read",
+                "outputPreviews.edit",
+                "outputPreviews.remove",
+                "outputPreviews.create",
+                "outputRecorders.read",
+                "outputRecorders.edit",
+                "outputRecorders.remove",
+                "outputRecorders.create",
+                "outputControls.read",
+                "channelCredentials.read",
+                "channelCredentials.edit",
+                "channelCredentials.remove",
+                "channelCredentials.create",
+                "chatCommands.read",
+                "chatCommands.edit",
+                "chatCommands.remove",
+                "chatCommands.create",
+                "chatCommandSettings.read",
+                "chatCommandSettings.edit",
+                "chatCommandSettings.remove",
+                "chatCommandSettings.create",
+                "chatCommandTurns.read",
+                "observations.read",
+                "reporterOpinions.read",
+                "subjectStates.read",
+                "subjectTransitions.read",
+                "metricSeries.read",
+                "metricPoints.read",
+                "logRecords.read",
+                "auditEntries.read"
+              ]
+            }
+          },
+          "changesAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "permissions",
+          "changesAt"
+        ]
+      },
       "Show": {
         "type": "object",
         "properties": {
@@ -7327,6 +7483,11 @@
       "put": {
         "operationId": "organisations.members.grantAdmin",
         "x-operation-version": 1,
+        "x-permissions": {
+          "allOf": [
+            "organisationMemberships.grant"
+          ]
+        },
         "summary": "Make a member an administrator",
         "description": "Administrators only. Granting it to someone who already holds it changes nothing.",
         "responses": {
@@ -7425,6 +7586,11 @@
       "delete": {
         "operationId": "organisations.members.revokeAdmin",
         "x-operation-version": 1,
+        "x-permissions": {
+          "allOf": [
+            "organisationMemberships.grant"
+          ]
+        },
         "summary": "Remove a member's administrator role",
         "description": "Administrators only, themselves included. The member stays a member. The last administrator cannot lose it.",
         "responses": {
@@ -7535,6 +7701,11 @@
       "put": {
         "operationId": "organisations.members.grantPublisher",
         "x-operation-version": 1,
+        "x-permissions": {
+          "allOf": [
+            "organisationMemberships.grant"
+          ]
+        },
         "summary": "Let a member go live",
         "description": "Administrators only. Gives the member `streamPublisher`: going live on the organisation's streams from a browser, and reading and replacing the keys encoders publish them with. Administrators hold it as part of their role. Granting it to someone who already holds it changes nothing.",
         "responses": {
@@ -7633,6 +7804,11 @@
       "delete": {
         "operationId": "organisations.members.revokePublisher",
         "x-operation-version": 1,
+        "x-permissions": {
+          "allOf": [
+            "organisationMemberships.grant"
+          ]
+        },
         "summary": "Remove a member's right to go live",
         "description": "Administrators only. Takes away `streamPublisher` as it was granted on its own: an administrator keeps it through their role. The member stays a member, and their streams stay the organisation's.",
         "responses": {
@@ -7877,6 +8053,11 @@
       "post": {
         "operationId": "organisations.invitations.create",
         "x-operation-version": 1,
+        "x-permissions": {
+          "allOf": [
+            "organisationInvitations.create"
+          ]
+        },
         "summary": "Invite someone",
         "description": "Administrators only. Give exactly one of `email`, which is sent a link with a one-time code that whoever holds it can accept, or `userId`, an account that accepts by signing in. Invitations last 14 days. Inviting an address again replaces its open invitation and sends a new link; the old one stops working.",
         "responses": {
@@ -8058,6 +8239,11 @@
       "delete": {
         "operationId": "organisations.invitations.cancel",
         "x-operation-version": 1,
+        "x-permissions": {
+          "allOf": [
+            "organisationInvitations.cancel"
+          ]
+        },
         "summary": "Cancel an invitation",
         "description": "Administrators only.",
         "responses": {
@@ -9370,6 +9556,11 @@
       "get": {
         "operationId": "organisations.devices.getKeyPair",
         "x-operation-version": 1,
+        "x-permissions": {
+          "allOf": [
+            "devices.provision"
+          ]
+        },
         "summary": "Read a device's key pair",
         "description": "Administrators only. The Ed25519 identity the device was created with: its public key (unpadded base64url), its public ID (the iroh endpoint ID, lowercase hex) and its private key (the raw 32-byte seed, unpadded base64url), so the device can be provisioned to act as it.",
         "responses": {
@@ -9881,6 +10072,12 @@
       "post": {
         "operationId": "organisations.cameras.create",
         "x-operation-version": 2,
+        "x-permissions": {
+          "allOf": [
+            "cameras.create",
+            "devices.create"
+          ]
+        },
         "summary": "Add a camera",
         "description": "Administrators only. Creates the camera’s device, with a new Ed25519 identity, and the camera: its `settings` name the driver that reads and controls it, and its `credentials`, never returned, how to authenticate to it. It starts `enabled` unless a `state` is given. A camera comes with its stream, of the same name, delivered to the gateway on site on its network, if there is one, and to conservation.tv (`stream.defaults`, `plan.rules.list`). From this version, with its `aliases`: `conflict` (409) when another camera is already called by one.",
         "responses": {
@@ -10447,6 +10644,12 @@
       "delete": {
         "operationId": "organisations.cameras.delete",
         "x-operation-version": 1,
+        "x-permissions": {
+          "allOf": [
+            "cameras.remove",
+            "devices.remove"
+          ]
+        },
         "summary": "Remove a camera",
         "description": "Administrators only. Removes its device too, its presets, and every stream that comes from it, with their deliveries and recorders.",
         "responses": {
@@ -11368,6 +11571,11 @@
       "post": {
         "operationId": "organisations.cameras.control.connect",
         "x-operation-version": 1,
+        "x-permissions": {
+          "allOf": [
+            "cameras.operate"
+          ]
+        },
         "summary": "Ask to control a camera",
         "description": "Administrators only, signed in. Controlling a camera never passes through this API: this returns the `agent` that reaches the camera (the active agent on its network, to dial over iroh at its `publicId`) and a `grant` to present to it with each command, in the `Camera-Grant` header. The grant is a JWT signed with that agent's own identity, which it verifies itself, naming the camera, the session's browser device as the only one that may present it, and that any command is admitted until `expiresAt`, a few minutes on: ask again to stay at the controls. `browser_required` (409) before `organisations.browser.ensure` has made the session's browser; `camera_unavailable` (503) when the camera is not `enabled` or its network has no active agent.",
         "responses": {
@@ -11765,6 +11973,12 @@
       "post": {
         "operationId": "organisations.agents.create",
         "x-operation-version": 1,
+        "x-permissions": {
+          "allOf": [
+            "agents.create",
+            "devices.create"
+          ]
+        },
         "summary": "Add an agent",
         "description": "Administrators only. Creates the agent’s device on the network it serves, with a new Ed25519 identity, and the agent as a standby.",
         "responses": {
@@ -12118,6 +12332,12 @@
       "delete": {
         "operationId": "organisations.agents.delete",
         "x-operation-version": 1,
+        "x-permissions": {
+          "allOf": [
+            "agents.remove",
+            "devices.remove"
+          ]
+        },
         "summary": "Remove an agent",
         "description": "Administrators only. Removes its device too; its reports remain. Refused while a stream uses its device as its source.",
         "responses": {
@@ -14573,6 +14793,11 @@
       "post": {
         "operationId": "organisations.streams.connect",
         "x-operation-version": 1,
+        "x-permissions": {
+          "allOf": [
+            "streams.watch"
+          ]
+        },
         "summary": "Read or publish a stream",
         "description": "Read a stream by whatever delivers it, or publish one that has no source of its own, given the protocols the caller can play or send, in its order of preference: the exposure to read or publish (`exposureId`, at `gatewayId`) and its `connection`, as `organisations.streams.exposures.connect` gives one. Ask again before `connection.expiresAt`: the answer may name another exposure.\n\nReading: the candidates are the stream's exposures on gateways the caller reaches, read by a protocol it named: a gateway on no network is on the internet, reached by everyone, and one on a network is reached by a device on that network alone, so a member's browser reaches internet gateways only. An output's agent reads only from its output's input gateway, when it names one. Of those, one on the caller's own network is preferred, then conservation.tv, then any other internet gateway; exposures whose health is failing come last, and for a stream with no source, after them any its gateway says is not live. Members read, signed in. Devices call with an RFC 9421 HTTP Message Signature by their own identity: an output's agent reads what the show its output follows places, or under `external` control any of its organisation's streams.\n\nPublishing (`action: publish`): only a stream with no source device (`not_pushed` otherwise). The gateway is chosen as a reader's is, from those the publisher reaches (the internet, and the network it names as `networkId`) published to by a protocol it named, and the stream's exposure there is made if it has none, with one at conservation.tv that the gateway's agent republishes it to when it is elsewhere; both are kept for the next time. Members with the right to publish (`streamPublisher`, which administrators hold), signed in, or their browser's own device (`organisations.browser.ensure`) signing for them; a member's own stream (`organisations.streams.personal.ensure`) is published by that member alone (`forbidden` for anyone else). A new exposure at a MediaMTX gateway is served once its agent next asks for its configuration, within about half a minute: until then publishing there is refused, so try again.",
         "responses": {
@@ -15697,6 +15922,11 @@
       "post": {
         "operationId": "organisations.streams.exposures.connect",
         "x-operation-version": 3,
+        "x-permissions": {
+          "allOf": [
+            "streams.watch"
+          ]
+        },
         "summary": "Connect to an exposure",
         "description": "Where to read or publish the exposure at its gateway by one of its protocols, with the short-lived credential that admits the caller there: a MoQ relay, path and token, or a URL (such as a WebRTC WHEP or WHIP endpoint) and a token to present as a bearer token, or as the URL's `jwt` query parameter where the protocol has no headers (RTSP, RTMP). A connection by URL carries the one picture the exposure's source gives; a MoQ broadcast's catalog lists it, and any smaller pictures beside it, each by its size, for a reader to pick from by the size it needs. Ask again before `expiresAt`, when the gateway stops admitting the caller. Members read, signed in. Devices call with an RFC 9421 HTTP Message Signature by their own identity, as for `reports.submit`: they publish the exposures they are the pinned publisher of, and read those exposures' upstreams; an output's agent reads any exposure of a stream its output may play that it reaches: on the internet, or on its own network, and on its output's input gateway when that names one (see `organisations.streams.connect`, which chooses the exposure for the reader). From this version the caller names every protocol it can send or play, in its order of preference (`protocols`), as it does to `organisations.streams.connect`, and the connection is by the first the gateway speaks for the action, preferring one it has a server for now; `protocol` in the answer says which. `unsupported_protocol` when it speaks none of them. A URL that carries its own credential, such as a stream key, has no `token`, and one that lasts until it is replaced no `expiresAt`: keep it until the publisher's configuration says the delivery's credentials changed, or it is refused.",
         "responses": {
@@ -18302,6 +18532,92 @@
         ]
       }
     },
+    "/organisations/{id}/access": {
+      "get": {
+        "operationId": "organisations.access.get",
+        "x-operation-version": 1,
+        "summary": "Read what you may do",
+        "description": "Everything the caller may do in the organisation, each as `<resource>.<action>` (`cameras.edit`, `cameras.operate`): row-level security's actions on each table, and those only the API checks, which operations list as `x-permissions`. From every role the caller holds there, directly or through a role that includes it. `changesAt` is when the answer next changes by time alone, as a time-limited role ends or one begins (null for none); granting or revoking a role changes it at any time, so read it again after either, and after any `forbidden`. `not_found` for an organisation the caller has no part in.",
+        "responses": {
+          "200": {
+            "description": "What the caller may do",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Access"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session was presented",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or is not visible to this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The selected operation version is not served",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "required": true,
+            "description": "The organisation."
+          }
+        ],
+        "x-operation-versions": [
+          1
+        ]
+      }
+    },
     "/organisations/{id}/shows": {
       "get": {
         "operationId": "organisations.shows.list",
@@ -18978,6 +19294,11 @@
       "patch": {
         "operationId": "organisations.shows.controls.update",
         "x-operation-version": 1,
+        "x-permissions": {
+          "allOf": [
+            "shows.operate"
+          ]
+        },
         "summary": "Operate a show",
         "description": "Any member: change its layout (`slots`), its own mix (`volumeDb`, `muted`), or its takeover: `takeoverStreamId` arms any of the organisation's streams, placed off air so it is already playing, and `takeoverLive` puts it on air, which takes the grid off and releases its cameras. Arming another stream, or disarming (`takeoverStreamId: null`), ends a live takeover unless `takeoverLive` is given too: `{ takeoverStreamId, takeoverLive: true }` cuts straight to the new stream. A stream whose camera is locked or switched off cannot be armed, by anyone (`conflict`), until an administrator unlocks it (`organisations.cameras.update`). A takeover whose stream drops holds on its card until someone ends it. Only the fields given change; everyone following the show sees the result as its next update.",
         "responses": {
@@ -19194,6 +19515,11 @@
       "post": {
         "operationId": "organisations.shows.lineup.swap",
         "x-operation-version": 1,
+        "x-permissions": {
+          "allOf": [
+            "shows.operate"
+          ]
+        },
         "summary": "Swap two streams in a show's lineup",
         "description": "Any member. `a` and `b` each name a stream in the lineup, by its ID or its position (from 1), resolved against the lineup as it is when the swap is made; the two exchange places wherever they are: both on screen, or one off it, which is how a stream is brought on. Refused (`invalid_reference`) for a stream that is not in the lineup, a position past its end, or a camera that is locked: locked is locked for everyone, until an administrator unlocks it. Returns the lineup after, as `organisations.shows.get` reads it.",
         "responses": {
@@ -19398,6 +19724,11 @@
       "post": {
         "operationId": "organisations.shows.lineup.add",
         "x-operation-version": 1,
+        "x-permissions": {
+          "allOf": [
+            "shows.operate"
+          ]
+        },
         "summary": "Add a stream to a show's lineup",
         "description": "Any member. Adds `streamId` at the end of the lineup: on screen at once if a slot is free, otherwise off it, to be swapped on. Any of `addable` but a locked camera: refused (`invalid_reference`) for a stream already in the lineup, a camera that is locked, a pushed stream nobody is publishing, or a stream that is neither. Returns the lineup and `addable` after, as `organisations.shows.get` reads them.",
         "responses": {
@@ -19668,6 +19999,11 @@
       "post": {
         "operationId": "organisations.shows.lineup.remove",
         "x-operation-version": 1,
+        "x-permissions": {
+          "allOf": [
+            "shows.operate"
+          ]
+        },
         "summary": "Take a stream out of a show's lineup",
         "description": "Any member. Takes `stream` (by its ID or its position, from 1) out of the lineup, and the rest move up. It is then among `addable`, and a camera does not rejoin by itself. Refused (`invalid_reference`) for a stream that is not in the lineup, or a position past its end. Returns the lineup and `addable` after, as `organisations.shows.get` reads them.",
         "responses": {
@@ -19967,6 +20303,11 @@
       "patch": {
         "operationId": "organisations.shows.streams.mix",
         "x-operation-version": 1,
+        "x-permissions": {
+          "allOf": [
+            "shows.operate"
+          ]
+        },
         "summary": "Set how a show mixes a stream",
         "description": "Any member: the stream's level (`volumeDb`), whether it is muted, how far its sound is shifted against its picture (`syncOffsetMs`), and whose sound it brings (`audioStreamId`, null for its own). Kept for the show whether or not the stream is on screen. A stream never given any is at standard volume, not muted. A stream that brings another's sound is placed without its own, and the other is placed for its sound alone. Only the fields given change; everyone following the show hears the result in its next update.",
         "responses": {
@@ -23845,6 +24186,11 @@
       "post": {
         "operationId": "organisations.outputs.previews.connect",
         "x-operation-version": 3,
+        "x-permissions": {
+          "allOf": [
+            "outputs.preview"
+          ]
+        },
         "summary": "Connect to a preview",
         "description": "Where to read or publish the output's programme at the preview's gateway by one of its protocols, with the short-lived credential that admits the caller there, as `organisations.streams.exposures.connect` gives for an exposure: a MoQ relay, path and token, or a URL and a token. The programme is one encoding, so a preview carries that one picture. Ask again before `expiresAt`. Members read, signed in. The agent the output runs on publishes, signed as its device (an RFC 9421 HTTP Message Signature by its own identity, as for `reports.submit`). From this version the caller names every protocol it can send or play, in its order of preference (`protocols`), and the connection is by the first the gateway speaks for the action, preferring one it has a server for now; `protocol` in the answer says which. `unsupported_protocol` when it speaks none of them.",
         "responses": {
@@ -24802,6 +25148,11 @@
       "post": {
         "operationId": "organisations.channels.twitch.authorize",
         "x-operation-version": 1,
+        "x-permissions": {
+          "allOf": [
+            "channels.connect"
+          ]
+        },
         "summary": "Start connecting a Twitch channel",
         "description": "Where to send the browser to approve on Twitch; Twitch sends it back to this API, which connects the channel (or refreshes it, if it is connected already) and returns to the studio's channels page. Valid for 10 minutes; only administrators' connections are kept.",
         "responses": {
@@ -30871,6 +31222,11 @@
           "put": {
             "operationId": "organisations.members.grantAdmin",
             "x-operation-version": 1,
+            "x-permissions": {
+              "allOf": [
+                "organisationMemberships.grant"
+              ]
+            },
             "summary": "Make a member an administrator",
             "description": "Administrators only. Granting it to someone who already holds it changes nothing.",
             "responses": {
@@ -31019,6 +31375,11 @@
           "delete": {
             "operationId": "organisations.members.revokeAdmin",
             "x-operation-version": 1,
+            "x-permissions": {
+              "allOf": [
+                "organisationMemberships.grant"
+              ]
+            },
             "summary": "Remove a member's administrator role",
             "description": "Administrators only, themselves included. The member stays a member. The last administrator cannot lose it.",
             "responses": {
@@ -31177,6 +31538,11 @@
           "put": {
             "operationId": "organisations.members.grantPublisher",
             "x-operation-version": 1,
+            "x-permissions": {
+              "allOf": [
+                "organisationMemberships.grant"
+              ]
+            },
             "summary": "Let a member go live",
             "description": "Administrators only. Gives the member `streamPublisher`: going live on the organisation's streams from a browser, and reading and replacing the keys encoders publish them with. Administrators hold it as part of their role. Granting it to someone who already holds it changes nothing.",
             "responses": {
@@ -31325,6 +31691,11 @@
           "delete": {
             "operationId": "organisations.members.revokePublisher",
             "x-operation-version": 1,
+            "x-permissions": {
+              "allOf": [
+                "organisationMemberships.grant"
+              ]
+            },
             "summary": "Remove a member's right to go live",
             "description": "Administrators only. Takes away `streamPublisher` as it was granted on its own: an administrator keeps it through their role. The member stays a member, and their streams stay the organisation's.",
             "responses": {
@@ -31722,6 +32093,11 @@
           "post": {
             "operationId": "organisations.invitations.create",
             "x-operation-version": 1,
+            "x-permissions": {
+              "allOf": [
+                "organisationInvitations.create"
+              ]
+            },
             "summary": "Invite someone",
             "description": "Administrators only. Give exactly one of `email`, which is sent a link with a one-time code that whoever holds it can accept, or `userId`, an account that accepts by signing in. Invitations last 14 days. Inviting an address again replaces its open invitation and sends a new link; the old one stops working.",
             "responses": {
@@ -31902,6 +32278,11 @@
           "delete": {
             "operationId": "organisations.invitations.cancel",
             "x-operation-version": 1,
+            "x-permissions": {
+              "allOf": [
+                "organisationInvitations.cancel"
+              ]
+            },
             "summary": "Cancel an invitation",
             "description": "Administrators only.",
             "responses": {
@@ -33964,6 +34345,11 @@
           "get": {
             "operationId": "organisations.devices.getKeyPair",
             "x-operation-version": 1,
+            "x-permissions": {
+              "allOf": [
+                "devices.provision"
+              ]
+            },
             "summary": "Read a device's key pair",
             "description": "Administrators only. The Ed25519 identity the device was created with: its public key (unpadded base64url), its public ID (the iroh endpoint ID, lowercase hex) and its private key (the raw 32-byte seed, unpadded base64url), so the device can be provisioned to act as it.",
             "responses": {
@@ -35235,6 +35621,12 @@
           "post": {
             "operationId": "organisations.cameras.create",
             "x-operation-version": 1,
+            "x-permissions": {
+              "allOf": [
+                "cameras.create",
+                "devices.create"
+              ]
+            },
             "summary": "Add a camera",
             "description": "Administrators only. Creates the camera’s device, with a new Ed25519 identity, and the camera: its `settings` name the driver that reads it, and its `credentials`, never returned, how to authenticate to its streams. It starts `enabled` unless a `state` is given. A camera comes with its stream, of the same name, delivered to the gateway on site on its network, if there is one, and to conservation.tv (`stream.defaults`, `plan.rules.list`).",
             "responses": {
@@ -35678,6 +36070,12 @@
           "post": {
             "operationId": "organisations.cameras.create",
             "x-operation-version": 2,
+            "x-permissions": {
+              "allOf": [
+                "cameras.create",
+                "devices.create"
+              ]
+            },
             "summary": "Add a camera",
             "description": "Administrators only. Creates the camera’s device, with a new Ed25519 identity, and the camera: its `settings` name the driver that reads and controls it, and its `credentials`, never returned, how to authenticate to it. It starts `enabled` unless a `state` is given. A camera comes with its stream, of the same name, delivered to the gateway on site on its network, if there is one, and to conservation.tv (`stream.defaults`, `plan.rules.list`). From this version, with its `aliases`: `conflict` (409) when another camera is already called by one.",
             "responses": {
@@ -37382,6 +37780,12 @@
           "delete": {
             "operationId": "organisations.cameras.delete",
             "x-operation-version": 1,
+            "x-permissions": {
+              "allOf": [
+                "cameras.remove",
+                "devices.remove"
+              ]
+            },
             "summary": "Remove a camera",
             "description": "Administrators only. Removes its device too, its presets, and every stream that comes from it, with their deliveries and recorders.",
             "responses": {
@@ -38832,6 +39236,11 @@
           "post": {
             "operationId": "organisations.cameras.control.connect",
             "x-operation-version": 1,
+            "x-permissions": {
+              "allOf": [
+                "cameras.operate"
+              ]
+            },
             "summary": "Ask to control a camera",
             "description": "Administrators only, signed in. Controlling a camera never passes through this API: this returns the `agent` that reaches the camera (the active agent on its network, to dial over iroh at its `publicId`) and a `grant` to present to it with each command, in the `Camera-Grant` header. The grant is a JWT signed with that agent's own identity, which it verifies itself, naming the camera, the session's browser device as the only one that may present it, and that any command is admitted until `expiresAt`, a few minutes on: ask again to stay at the controls. `browser_required` (409) before `organisations.browser.ensure` has made the session's browser; `camera_unavailable` (503) when the camera is not `enabled` or its network has no active agent.",
             "responses": {
@@ -39475,6 +39884,12 @@
           "post": {
             "operationId": "organisations.agents.create",
             "x-operation-version": 1,
+            "x-permissions": {
+              "allOf": [
+                "agents.create",
+                "devices.create"
+              ]
+            },
             "summary": "Add an agent",
             "description": "Administrators only. Creates the agent’s device on the network it serves, with a new Ed25519 identity, and the agent as a standby.",
             "responses": {
@@ -40124,6 +40539,12 @@
           "delete": {
             "operationId": "organisations.agents.delete",
             "x-operation-version": 1,
+            "x-permissions": {
+              "allOf": [
+                "agents.remove",
+                "devices.remove"
+              ]
+            },
             "summary": "Remove an agent",
             "description": "Administrators only. Removes its device too; its reports remain. Refused while a stream uses its device as its source.",
             "responses": {
@@ -46135,6 +46556,11 @@
           "post": {
             "operationId": "organisations.streams.connect",
             "x-operation-version": 1,
+            "x-permissions": {
+              "allOf": [
+                "streams.watch"
+              ]
+            },
             "summary": "Read or publish a stream",
             "description": "Read a stream by whatever delivers it, or publish one that has no source of its own, given the protocols the caller can play or send, in its order of preference: the exposure to read or publish (`exposureId`, at `gatewayId`) and its `connection`, as `organisations.streams.exposures.connect` gives one. Ask again before `connection.expiresAt`: the answer may name another exposure.\n\nReading: the candidates are the stream's exposures on gateways the caller reaches, read by a protocol it named: a gateway on no network is on the internet, reached by everyone, and one on a network is reached by a device on that network alone, so a member's browser reaches internet gateways only. An output's agent reads only from its output's input gateway, when it names one. Of those, one on the caller's own network is preferred, then conservation.tv, then any other internet gateway; exposures whose health is failing come last, and for a stream with no source, after them any its gateway says is not live. Members read, signed in. Devices call with an RFC 9421 HTTP Message Signature by their own identity: an output's agent reads what the show its output follows places, or under `external` control any of its organisation's streams.\n\nPublishing (`action: publish`): only a stream with no source device (`not_pushed` otherwise). The gateway is chosen as a reader's is, from those the publisher reaches (the internet, and the network it names as `networkId`) published to by a protocol it named, and the stream's exposure there is made if it has none, with one at conservation.tv that the gateway's agent republishes it to when it is elsewhere; both are kept for the next time. Members with the right to publish (`streamPublisher`, which administrators hold), signed in, or their browser's own device (`organisations.browser.ensure`) signing for them; a member's own stream (`organisations.streams.personal.ensure`) is published by that member alone (`forbidden` for anyone else). A new exposure at a MediaMTX gateway is served once its agent next asks for its configuration, within about half a minute: until then publishing there is refused, so try again.",
             "responses": {
@@ -48693,6 +49119,11 @@
           "post": {
             "operationId": "organisations.streams.exposures.connect",
             "x-operation-version": 1,
+            "x-permissions": {
+              "allOf": [
+                "streams.watch"
+              ]
+            },
             "summary": "Connect to an exposure",
             "description": "Where to read or publish the exposure at its gateway by one of its protocols, with the short-lived credential that admits the caller there: a MoQ relay, path and token, or a URL (such as a WebRTC WHEP or WHIP endpoint) and a token to present as a bearer token, or as the URL's `jwt` query parameter where the protocol has no headers (RTSP, RTMP). A connection by URL carries the one picture the exposure's source gives; a MoQ broadcast's catalog lists it, and any smaller pictures beside it, each by its size, for a reader to pick from by the size it needs. Ask again before `expiresAt`, when the gateway stops admitting the caller. Members read, signed in. Devices call with an RFC 9421 HTTP Message Signature by their own identity, as for `reports.submit`: they publish the exposures they are the pinned publisher of, and read those exposures' upstreams; an output's agent reads any exposure of a stream its output may play that it reaches: on the internet, or on its own network, and on its output's input gateway when that names one (see `organisations.streams.connect`, which chooses the exposure for the reader). `rendition` may only be `default`, the one every exposure offers, and `renditions`, what the connection carries, says so.",
             "responses": {
@@ -48969,6 +49400,11 @@
           "post": {
             "operationId": "organisations.streams.exposures.connect",
             "x-operation-version": 2,
+            "x-permissions": {
+              "allOf": [
+                "streams.watch"
+              ]
+            },
             "summary": "Connect to an exposure",
             "description": "Where to read or publish the exposure at its gateway by one of its protocols, with the short-lived credential that admits the caller there: a MoQ relay, path and token, or a URL (such as a WebRTC WHEP or WHIP endpoint) and a token to present as a bearer token, or as the URL's `jwt` query parameter where the protocol has no headers (RTSP, RTMP). A connection by URL carries the one picture the exposure's source gives; a MoQ broadcast's catalog lists it, and any smaller pictures beside it, each by its size, for a reader to pick from by the size it needs. Ask again before `expiresAt`, when the gateway stops admitting the caller. Members read, signed in. Devices call with an RFC 9421 HTTP Message Signature by their own identity, as for `reports.submit`: they publish the exposures they are the pinned publisher of, and read those exposures' upstreams; an output's agent reads any exposure of a stream its output may play that it reaches: on the internet, or on its own network, and on its output's input gateway when that names one (see `organisations.streams.connect`, which chooses the exposure for the reader).",
             "responses": {
@@ -49240,6 +49676,11 @@
           "post": {
             "operationId": "organisations.streams.exposures.connect",
             "x-operation-version": 3,
+            "x-permissions": {
+              "allOf": [
+                "streams.watch"
+              ]
+            },
             "summary": "Connect to an exposure",
             "description": "Where to read or publish the exposure at its gateway by one of its protocols, with the short-lived credential that admits the caller there: a MoQ relay, path and token, or a URL (such as a WebRTC WHEP or WHIP endpoint) and a token to present as a bearer token, or as the URL's `jwt` query parameter where the protocol has no headers (RTSP, RTMP). A connection by URL carries the one picture the exposure's source gives; a MoQ broadcast's catalog lists it, and any smaller pictures beside it, each by its size, for a reader to pick from by the size it needs. Ask again before `expiresAt`, when the gateway stops admitting the caller. Members read, signed in. Devices call with an RFC 9421 HTTP Message Signature by their own identity, as for `reports.submit`: they publish the exposures they are the pinned publisher of, and read those exposures' upstreams; an output's agent reads any exposure of a stream its output may play that it reaches: on the internet, or on its own network, and on its output's input gateway when that names one (see `organisations.streams.connect`, which chooses the exposure for the reader). From this version the caller names every protocol it can send or play, in its order of preference (`protocols`), as it does to `organisations.streams.connect`, and the connection is by the first the gateway speaks for the action, preferring one it has a server for now; `protocol` in the answer says which. `unsupported_protocol` when it speaks none of them. A URL that carries its own credential, such as a stream key, has no `token`, and one that lasts until it is replaced no `expiresAt`: keep it until the publisher's configuration says the delivery's credentials changed, or it is refused.",
             "responses": {
@@ -57953,6 +58394,296 @@
               "error_description"
             ]
           },
+          "Access": {
+            "type": "object",
+            "properties": {
+              "permissions": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "users.read",
+                    "users.edit",
+                    "organisations.read",
+                    "organisations.edit",
+                    "organisations.remove",
+                    "organisationMemberships.read",
+                    "organisationMemberships.remove",
+                    "organisationMemberships.grant",
+                    "organisationProfiles.read",
+                    "organisationProfiles.edit",
+                    "organisationInvitations.read",
+                    "organisationInvitations.create",
+                    "organisationInvitations.cancel",
+                    "networks.read",
+                    "networks.edit",
+                    "networks.remove",
+                    "networks.create",
+                    "devices.read",
+                    "devices.edit",
+                    "devices.remove",
+                    "devices.create",
+                    "devices.provision",
+                    "gatewayCertificates.read",
+                    "deviceAddresses.read",
+                    "cameras.read",
+                    "cameras.edit",
+                    "cameras.remove",
+                    "cameras.create",
+                    "cameras.operate",
+                    "cameraPresets.read",
+                    "cameraPresets.edit",
+                    "cameraPresets.remove",
+                    "cameraPresets.create",
+                    "browsers.read",
+                    "agents.read",
+                    "agents.edit",
+                    "agents.remove",
+                    "agents.create",
+                    "gateways.read",
+                    "gateways.edit",
+                    "gateways.remove",
+                    "gateways.create",
+                    "gatewayEndpoints.read",
+                    "streams.read",
+                    "streams.edit",
+                    "streams.remove",
+                    "streams.create",
+                    "streams.watch",
+                    "exposures.read",
+                    "exposures.edit",
+                    "exposures.remove",
+                    "exposures.create",
+                    "recorders.read",
+                    "recorders.edit",
+                    "recorders.remove",
+                    "recorders.create",
+                    "streamKeys.read",
+                    "streamKeys.edit",
+                    "streamKeys.remove",
+                    "streamKeys.create",
+                    "personalStreams.read",
+                    "shows.read",
+                    "shows.remove",
+                    "shows.create",
+                    "shows.operate",
+                    "showStreams.read",
+                    "showStreams.edit",
+                    "showStreams.remove",
+                    "showStreams.create",
+                    "showFrames.read",
+                    "showFrames.edit",
+                    "showFrames.remove",
+                    "showFrames.create",
+                    "showLayers.read",
+                    "showLayers.remove",
+                    "showLayers.create",
+                    "showLayers.operate",
+                    "outputs.read",
+                    "outputs.edit",
+                    "outputs.remove",
+                    "outputs.create",
+                    "outputs.preview",
+                    "outputDevices.read",
+                    "outputDevices.edit",
+                    "outputDevices.remove",
+                    "outputDevices.create",
+                    "outputControlChannels.read",
+                    "outputControlChannels.edit",
+                    "outputControlChannels.remove",
+                    "outputControlChannels.create",
+                    "channels.read",
+                    "channels.edit",
+                    "channels.remove",
+                    "channels.create",
+                    "channels.connect",
+                    "outputForwards.read",
+                    "outputForwards.edit",
+                    "outputForwards.remove",
+                    "outputForwards.create",
+                    "outputPreviews.read",
+                    "outputPreviews.edit",
+                    "outputPreviews.remove",
+                    "outputPreviews.create",
+                    "outputRecorders.read",
+                    "outputRecorders.edit",
+                    "outputRecorders.remove",
+                    "outputRecorders.create",
+                    "outputControls.read",
+                    "channelCredentials.read",
+                    "channelCredentials.edit",
+                    "channelCredentials.remove",
+                    "channelCredentials.create",
+                    "chatCommands.read",
+                    "chatCommands.edit",
+                    "chatCommands.remove",
+                    "chatCommands.create",
+                    "chatCommandSettings.read",
+                    "chatCommandSettings.edit",
+                    "chatCommandSettings.remove",
+                    "chatCommandSettings.create",
+                    "chatCommandTurns.read",
+                    "observations.read",
+                    "reporterOpinions.read",
+                    "subjectStates.read",
+                    "subjectTransitions.read",
+                    "metricSeries.read",
+                    "metricPoints.read",
+                    "logRecords.read",
+                    "auditEntries.read"
+                  ]
+                }
+              },
+              "changesAt": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "permissions",
+              "changesAt"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/organisations/{id}/access": {
+          "get": {
+            "operationId": "organisations.access.get",
+            "x-operation-version": 1,
+            "summary": "Read what you may do",
+            "description": "Everything the caller may do in the organisation, each as `<resource>.<action>` (`cameras.edit`, `cameras.operate`): row-level security's actions on each table, and those only the API checks, which operations list as `x-permissions`. From every role the caller holds there, directly or through a role that includes it. `changesAt` is when the answer next changes by time alone, as a time-limited role ends or one begins (null for none); granting or revoking a role changes it at any time, so read it again after either, and after any `forbidden`. `not_found` for an organisation the caller has no part in.",
+            "responses": {
+              "200": {
+                "description": "What the caller may do",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Access"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "No signed-in session was presented",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "404": {
+                "description": "The resource does not exist or is not visible to this account",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "The database is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "path",
+                "name": "id",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The organisation."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "1"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
           "Show": {
             "type": "object",
             "properties": {
@@ -59482,6 +60213,11 @@
           "patch": {
             "operationId": "organisations.shows.controls.update",
             "x-operation-version": 1,
+            "x-permissions": {
+              "allOf": [
+                "shows.operate"
+              ]
+            },
             "summary": "Operate a show",
             "description": "Any member: change its layout (`slots`), its own mix (`volumeDb`, `muted`), or its takeover: `takeoverStreamId` arms any of the organisation's streams, placed off air so it is already playing, and `takeoverLive` puts it on air, which takes the grid off and releases its cameras. Arming another stream, or disarming (`takeoverStreamId: null`), ends a live takeover unless `takeoverLive` is given too: `{ takeoverStreamId, takeoverLive: true }` cuts straight to the new stream. A stream whose camera is locked or switched off cannot be armed, by anyone (`conflict`), until an administrator unlocks it (`organisations.cameras.update`). A takeover whose stream drops holds on its card until someone ends it. Only the fields given change; everyone following the show sees the result as its next update.",
             "responses": {
@@ -59788,6 +60524,11 @@
           "post": {
             "operationId": "organisations.shows.lineup.swap",
             "x-operation-version": 1,
+            "x-permissions": {
+              "allOf": [
+                "shows.operate"
+              ]
+            },
             "summary": "Swap two streams in a show's lineup",
             "description": "Any member. `a` and `b` each name a stream in the lineup, by its ID or its position (from 1), resolved against the lineup as it is when the swap is made; the two exchange places wherever they are: both on screen, or one off it, which is how a stream is brought on. Refused (`invalid_reference`) for a stream that is not in the lineup, a position past its end, or a camera that is locked: locked is locked for everyone, until an administrator unlocks it. Returns the lineup after, as `organisations.shows.get` reads it.",
             "responses": {
@@ -60174,6 +60915,11 @@
           "post": {
             "operationId": "organisations.shows.lineup.add",
             "x-operation-version": 1,
+            "x-permissions": {
+              "allOf": [
+                "shows.operate"
+              ]
+            },
             "summary": "Add a stream to a show's lineup",
             "description": "Any member. Adds `streamId` at the end of the lineup: on screen at once if a slot is free, otherwise off it, to be swapped on. Any of `addable` but a locked camera: refused (`invalid_reference`) for a stream already in the lineup, a camera that is locked, a pushed stream nobody is publishing, or a stream that is neither. Returns the lineup and `addable` after, as `organisations.shows.get` reads them.",
             "responses": {
@@ -60495,6 +61241,11 @@
           "post": {
             "operationId": "organisations.shows.lineup.remove",
             "x-operation-version": 1,
+            "x-permissions": {
+              "allOf": [
+                "shows.operate"
+              ]
+            },
             "summary": "Take a stream out of a show's lineup",
             "description": "Any member. Takes `stream` (by its ID or its position, from 1) out of the lineup, and the rest move up. It is then among `addable`, and a camera does not rejoin by itself. Refused (`invalid_reference`) for a stream that is not in the lineup, or a position past its end. Returns the lineup and `addable` after, as `organisations.shows.get` reads them.",
             "responses": {
@@ -60745,6 +61496,11 @@
           "patch": {
             "operationId": "organisations.shows.streams.mix",
             "x-operation-version": 1,
+            "x-permissions": {
+              "allOf": [
+                "shows.operate"
+              ]
+            },
             "summary": "Set how a show mixes a stream",
             "description": "Any member: the stream's level (`volumeDb`), whether it is muted, how far its sound is shifted against its picture (`syncOffsetMs`), and whose sound it brings (`audioStreamId`, null for its own). Kept for the show whether or not the stream is on screen. A stream never given any is at standard volume, not muted. A stream that brings another's sound is placed without its own, and the other is placed for its sound alone. Only the fields given change; everyone following the show hears the result in its next update.",
             "responses": {
@@ -67809,6 +68565,11 @@
           "post": {
             "operationId": "organisations.outputs.previews.connect",
             "x-operation-version": 1,
+            "x-permissions": {
+              "allOf": [
+                "outputs.preview"
+              ]
+            },
             "summary": "Connect to a preview",
             "description": "Where to read or publish the output's programme at the preview's gateway by one of its protocols, with the short-lived credential that admits the caller there, as `organisations.streams.exposures.connect` gives for an exposure: a MoQ relay, path and token, or a URL and a token. The programme is one encoding, so a preview carries that one picture. Ask again before `expiresAt`. Members read, signed in. The agent the output runs on publishes, signed as its device (an RFC 9421 HTTP Message Signature by its own identity, as for `reports.submit`). A preview offers one rendition, `default`, and `renditions`, what the connection carries, says so.",
             "responses": {
@@ -68085,6 +68846,11 @@
           "post": {
             "operationId": "organisations.outputs.previews.connect",
             "x-operation-version": 2,
+            "x-permissions": {
+              "allOf": [
+                "outputs.preview"
+              ]
+            },
             "summary": "Connect to a preview",
             "description": "Where to read or publish the output's programme at the preview's gateway by one of its protocols, with the short-lived credential that admits the caller there, as `organisations.streams.exposures.connect` gives for an exposure: a MoQ relay, path and token, or a URL and a token. The programme is one encoding, so a preview carries that one picture. Ask again before `expiresAt`. Members read, signed in. The agent the output runs on publishes, signed as its device (an RFC 9421 HTTP Message Signature by its own identity, as for `reports.submit`).",
             "responses": {
@@ -68356,6 +69122,11 @@
           "post": {
             "operationId": "organisations.outputs.previews.connect",
             "x-operation-version": 3,
+            "x-permissions": {
+              "allOf": [
+                "outputs.preview"
+              ]
+            },
             "summary": "Connect to a preview",
             "description": "Where to read or publish the output's programme at the preview's gateway by one of its protocols, with the short-lived credential that admits the caller there, as `organisations.streams.exposures.connect` gives for an exposure: a MoQ relay, path and token, or a URL and a token. The programme is one encoding, so a preview carries that one picture. Ask again before `expiresAt`. Members read, signed in. The agent the output runs on publishes, signed as its device (an RFC 9421 HTTP Message Signature by its own identity, as for `reports.submit`). From this version the caller names every protocol it can send or play, in its order of preference (`protocols`), and the connection is by the first the gateway speaks for the action, preferring one it has a server for now; `protocol` in the answer says which. `unsupported_protocol` when it speaks none of them.",
             "responses": {
@@ -69734,6 +70505,11 @@
           "post": {
             "operationId": "organisations.channels.twitch.authorize",
             "x-operation-version": 1,
+            "x-permissions": {
+              "allOf": [
+                "channels.connect"
+              ]
+            },
             "summary": "Start connecting a Twitch channel",
             "description": "Where to send the browser to approve on Twitch; Twitch sends it back to this API, which connects the channel (or refreshes it, if it is connected already) and returns to the studio's channels page. Valid for 10 minutes; only administrators' connections are kept.",
             "responses": {

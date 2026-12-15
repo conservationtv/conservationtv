@@ -6,6 +6,7 @@ import { ApiFailure } from '../errors.ts';
 import { useEnvironment } from '../env/env.ts';
 import { recordActor } from '../requests/record.ts';
 import { traced } from '../tracing/trace.ts';
+import { enforceRequirement } from '../permissions/enforce.ts';
 import { requireDevice } from './device.ts';
 
 /** Who the request runs as: a signed-in account, or a device that signed it. */
@@ -37,8 +38,8 @@ function presentedSession(headers: Headers) {
 
 /**
  * Resolve the request to its umbrella principal: the device that signed it, when it carries a signature
- * (`requireDevice`), and otherwise the session (cookie, or the CLI's bearer token); 401 without one. Row-level security
- * decides what either may do.
+ * (`requireDevice`), and otherwise the session (cookie, or the CLI's bearer token); 401 without one. Then refuse a
+ * caller who lacks what the operation requires (`requires`, src/permissions/); row-level security decides the rest.
  */
 export const requirePrincipal = createMiddleware(async (c, next) => {
   if (c.req.header('signature') !== undefined) return requireDevice(c, next);
@@ -46,5 +47,10 @@ export const requirePrincipal = createMiddleware(async (c, next) => {
   if (!session) throw new ApiFailure('unauthenticated');
   const principal = user(session.user.id);
   recordActor({ principal, sessionId: session.session.id });
-  await withPrincipal(principal, () => withAuthSession(session.session.id, next));
+  await withPrincipal(principal, () =>
+    withAuthSession(session.session.id, async () => {
+      await enforceRequirement();
+      await next();
+    })
+  );
 });

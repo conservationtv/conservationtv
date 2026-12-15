@@ -52,7 +52,8 @@ import {
 } from '@/forms/schemas';
 import { SelectField } from '@/forms/select-field';
 import { TextField } from '@/forms/text-field';
-import { useIsAdministrator, useOrganisationId } from '@/hooks/use-organisation';
+import { useOrganisationId } from '@/hooks/use-organisation';
+import { usePermissionCheck } from '@/hooks/use-permission-check';
 import { cameraListQueryOptions } from '@/queries/cameras';
 import { deviceListQueryOptions } from '@/queries/devices';
 import { gatewayListQueryOptions } from '@/queries/gateways';
@@ -90,10 +91,10 @@ const StreamNewRoute: FC = () => {
 
 export default StreamNewRoute;
 
-/** The form for administrators; everyone else is told who can make one. */
+/** The form for those who may make a stream and its deliveries; everyone else is told who can make one. */
 const NewStreamGate: FC = () => {
-  const administrator = useIsAdministrator();
-  if (administrator) return <NewStreamForm />;
+  const canCreateStreams = usePermissionCheck('streams.create', 'exposures.create');
+  if (canCreateStreams) return <NewStreamForm />;
   return (
     <Empty className="border">
       <EmptyHeader>

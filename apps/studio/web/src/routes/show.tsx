@@ -8,7 +8,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@c
 import { Item, ItemContent, ItemGroup, ItemMedia, ItemTitle } from '@conservationtv/ui/components/item';
 
 import type { Route } from './+types/show';
-import { AdministratorsOnly } from '@/components/app/organisation';
+import { Permitted } from '@/components/app/organisation';
 import { PinButton } from '@/components/app/pins';
 import {
   BackLink,
@@ -63,7 +63,8 @@ import { ShowLiveSources } from '@/components/shows/show-live-sources';
 import { ShowReadRefresh, ShowStack, ShowStackStage, StageSound, StageStatus } from '@/components/shows/show-stage';
 import { ShowTakeover } from '@/components/shows/show-takeover';
 import { StreamReadRefresh } from '@/components/shows/stream-read-refresh';
-import { useIsAdministrator, useOrganisationId } from '@/hooks/use-organisation';
+import { useOrganisationId } from '@/hooks/use-organisation';
+import { usePermissionCheck } from '@/hooks/use-permission-check';
 import { formatDate } from '@/lib/format';
 import { showListQueryOptions, type ListedShow } from '@/queries/shows';
 
@@ -98,7 +99,7 @@ interface ShowLayersControlsProps {
 }
 
 /**
- * The show's layers, over its grid, top first: every member turns them on and off and moves them; administrators add
+ * The show's layers, over its grid, top first: every member turns them on and off and moves them; those who may add
  * a clock, a web page or a vignette stream from elsewhere, and remove one.
  */
 const ShowLayersControls: FC<ShowLayersControlsProps> = ({ showId }) => {
@@ -106,7 +107,7 @@ const ShowLayersControls: FC<ShowLayersControlsProps> = ({ showId }) => {
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
         <span className="text-custom-13 text-muted-foreground">Layers</span>
-        <AdministratorsOnly>
+        <Permitted to={['showLayers.create']}>
           <AddShowLayer showId={showId}>
             <AddShowLayerMenu>
               <AddShowLayerItem dialog="clock">
@@ -126,7 +127,7 @@ const ShowLayersControls: FC<ShowLayersControlsProps> = ({ showId }) => {
             <AddWebLayerDialog dialog="web" />
             <AddStreamLayerDialog dialog="stream" />
           </AddShowLayer>
-        </AdministratorsOnly>
+        </Permitted>
       </div>
       <NoShowLayers showId={showId}>
         <p className="text-custom-12 text-muted-foreground">No layers: the grid is all that is on screen.</p>
@@ -140,14 +141,14 @@ const ShowLayersControls: FC<ShowLayersControlsProps> = ({ showId }) => {
             <ShowLayerSwitch />
             <ShowLayerMenu>
               <ShowLayerMoveItems />
-              <AdministratorsOnly>
+              <Permitted to={['showLayers.remove']}>
                 <DropdownMenuSeparator />
                 <ShowLayerRemoveItem />
-              </AdministratorsOnly>
+              </Permitted>
             </ShowLayerMenu>
-            <AdministratorsOnly>
+            <Permitted to={['showLayers.remove']}>
               <ShowLayerRemoveDialog />
-            </AdministratorsOnly>
+            </Permitted>
           </ShowLayerRow>
         )}
       </ShowLayerList>
@@ -157,7 +158,9 @@ const ShowLayersControls: FC<ShowLayersControlsProps> = ({ showId }) => {
 
 /** The show, from the organisation's list, read from the cache that the shows page shares. */
 const ShowView: FC<ShowViewProps> = ({ showId }) => {
-  const administrator = useIsAdministrator();
+  // Renaming a show is decided by whether one may make shows: there is no permission to change one.
+  const canRenameShows = usePermissionCheck('shows.create');
+  const canRemoveShows = usePermissionCheck('shows.remove');
   const organisationId = useOrganisationId();
   const { data: show } = useSuspenseQuery({
     ...showListQueryOptions(organisationId),
@@ -217,7 +220,7 @@ const ShowView: FC<ShowViewProps> = ({ showId }) => {
             <FactLabel>Name</FactLabel>
             <FactValue className="flex items-center gap-1">
               <span className="truncate">{show.name}</span>
-              {administrator && <RenameShowDialog show={show} />}
+              {canRenameShows && <RenameShowDialog show={show} />}
             </FactValue>
           </Fact>
           <Fact>
@@ -227,7 +230,7 @@ const ShowView: FC<ShowViewProps> = ({ showId }) => {
         </Facts>
       </Section>
       <ShowOutputs show={show} />
-      {administrator && (
+      {canRemoveShows && (
         <Section className="border-t border-border pt-8">
           <SectionHeader>
             <SectionHeading>
@@ -250,7 +253,7 @@ interface ShowFramesSectionProps {
 
 /**
  * What the grid draws over its cameras, under their names, for each layout of two to six cameras. Every member sees
- * them; administrators choose each: its default, none, or a picture of the show's own.
+ * them; those who may make, change and remove frames choose each: its default, none, or a picture of the show's own.
  */
 const ShowFramesSection: FC<ShowFramesSectionProps> = ({ showId }) => {
   return (
@@ -271,11 +274,11 @@ const ShowFramesSection: FC<ShowFramesSectionProps> = ({ showId }) => {
               <ShowFramePreview />
               <div className="flex items-start justify-between gap-2">
                 <ShowFrameTitle />
-                <AdministratorsOnly>
+                <Permitted to={['showFrames.create', 'showFrames.edit', 'showFrames.remove']}>
                   <ShowFrameMenu>
                     <ShowFrameChoiceItems />
                   </ShowFrameMenu>
-                </AdministratorsOnly>
+                </Permitted>
               </div>
               <ShowFrameError />
             </ShowFrameCard>

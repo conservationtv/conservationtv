@@ -3,6 +3,7 @@ import { getDotPath } from '@standard-schema/utils';
 import type { ValidationTargets } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import { HTTPException } from 'hono/http-exception';
+import { z } from 'zod';
 import { resolver, validator as openApiValidator, type ResponsesWithResolver } from 'hono-openapi';
 import { DuplicateMemberError, parseStrictJson } from './json.js';
 import { ApiErrorSchema } from './schemas.js';
@@ -16,6 +17,38 @@ export function operationVersion(version: number): OperationVersionExtension {
   if (!Number.isSafeInteger(version) || version < 1)
     throw new Error('Operation version must be a positive safe integer');
   return { 'x-operation-version': version };
+}
+
+const PermissionNamesSchema = z.array(z.string().min(1)).nonempty();
+type PermissionNames = z.output<typeof PermissionNamesSchema>;
+
+const AllOfSchema = z.strictObject({ allOf: PermissionNamesSchema });
+/** Every one of the permissions it names. */
+export type AllOf = z.output<typeof AllOfSchema>;
+const AnyOfSchema = z.strictObject({ anyOf: PermissionNamesSchema });
+/** Any one of the permissions it names. */
+export type AnyOf = z.output<typeof AnyOfSchema>;
+
+/**
+ * What an operation requires of its caller, as `x-permissions` declares it: every permission named, or any one of
+ * them. The names are the application's own; the router reads the declaration when the operation is registered, so a
+ * malformed one fails then, and hands it to `aroundOperation` with the operation.
+ */
+export const PermissionRequirementSchema = z.union([AllOfSchema, AnyOfSchema]);
+export type PermissionRequirement = z.output<typeof PermissionRequirementSchema>;
+
+/** Every one of the named permissions. */
+export interface AllOfPermissions<Name extends string> {
+  allOf: Name[];
+}
+/** Any one of the named permissions. */
+export interface AnyOfPermissions<Name extends string> {
+  anyOf: Name[];
+}
+
+/** An operation's requirement, spread into its `describeRoute` as `operationVersion` is: see `PermissionRequirement`. */
+export interface PermissionsExtension<Name extends string = PermissionNames[number]> {
+  'x-permissions': AllOfPermissions<Name> | AnyOfPermissions<Name>;
 }
 
 export interface WebSocketExtension {

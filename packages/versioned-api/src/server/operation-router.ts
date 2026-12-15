@@ -6,6 +6,7 @@ import { findTargetHandler } from 'hono/utils/handler';
 import { uniqueSymbol, type DescribeRouteOptions } from 'hono-openapi';
 import { z } from 'zod';
 import { OperationVersionMismatchError } from './errors.js';
+import { PermissionRequirementSchema, type PermissionRequirement } from './openapi.js';
 
 export const OPERATION_VERSION_HEADER = 'Operation-Version';
 
@@ -15,6 +16,11 @@ export interface OperationRoute {
   method: string;
   path: string;
   routes: RouterRoute[];
+  /**
+   * The permissions the operation requires of its caller (`x-permissions`), as its description declared them; absent
+   * for none. The application decides what each names, and checks them.
+   */
+  requires?: PermissionRequirement;
 }
 
 type Entry = [H, RouterRoute];
@@ -40,7 +46,8 @@ export interface OperationRouterOptions {
   aroundOperation?: (c: Context, selected: SelectedOperation, run: OperationRun) => Promise<Response | void>;
 }
 
-interface OperationDescription extends DescribeRouteOptions {
+/** An operation's `describeRoute` options, with this package's own extensions. */
+export interface OperationDescription extends DescribeRouteOptions {
   'x-operation-version'?: number;
 }
 interface OpenApiMetadata {
@@ -52,7 +59,8 @@ interface HandlerMetadata {
 type DescribedHandler = H & HandlerMetadata;
 const IdentitySchema = z.object({
   operationId: z.string().regex(/^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$/),
-  'x-operation-version': z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional()
+  'x-operation-version': z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
+  'x-permissions': PermissionRequirementSchema.optional()
 });
 type Identity = z.output<typeof IdentitySchema>;
 
@@ -95,7 +103,7 @@ export class OperationRouter implements Router<Entry> {
   /** Validate identity and wire location once, when the operation is registered. */
   private register(description: OperationDescription, method: string, path: string, key: string): void {
     const identityData: Identity = IdentitySchema.parse(description);
-    const { operationId, 'x-operation-version': version } = identityData;
+    const { operationId, 'x-operation-version': version, 'x-permissions': requires } = identityData;
     const identity = `${operationId}@${version ?? 'versionless'}`;
     if (this.identities.has(identity)) throw new Error(`Duplicate operation: ${identity}`);
     const location = this.locations.get(operationId);
@@ -104,7 +112,14 @@ export class OperationRouter implements Router<Entry> {
     if (previous && (previous.operationId !== operationId || previous.version === undefined || version === undefined)) {
       throw new Error(`${key}: duplicate routes must share an operationId and declare distinct versions`);
     }
-    const operation: OperationRoute = { operationId, version, method, path, routes: [] };
+    const operation: OperationRoute = {
+      operationId,
+      version,
+      method,
+      path,
+      routes: [],
+      requires
+    };
     this.operations.push(operation);
     this.active.set(key, operation);
     this.identities.add(identity);

@@ -1,10 +1,8 @@
 import { and, eq, ne } from 'drizzle-orm';
 import { chatName, type CameraCredentials, type CameraPosition, type CameraSettings } from '@conservationtv/cameras';
 import type { CameraState } from '../cameras/states.ts';
-import { user } from '@conservationtv/umbrella';
 import { cameraPresets, cameras, devices } from '../db/schema.ts';
-import { useAccess, useDB } from '../db/transaction.ts';
-import { organisationScope } from './organisations.ts';
+import { useDB } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
 import { unchanged } from '../topology/transaction.ts';
 
@@ -38,19 +36,6 @@ export interface NewCameraPreset {
 export interface CameraPresetChanges {
   name?: string;
   position?: CameraPosition;
-}
-
-/**
- * Refuses the user unless they may `edit` the organisation's cameras, which is who may control them: `not_found` if
- * they cannot see them, `forbidden` if they may not. The decision row-level security would make, from the cameras
- * table's own roles, for trusted code that signs with an agent's identity.
- */
-export async function requireCameraPermission(organisationId: string, userId: string, action: 'edit') {
-  const access = useAccess();
-  const scope = organisationScope(organisationId);
-  const decision = await access.inspect({ principal: user(userId), resource: cameras, scope });
-  if (!decision.permissions.read?.allowed) throw new ApiFailure('not_found');
-  if (!decision.permissions[action]?.allowed) throw new ApiFailure('forbidden');
 }
 
 /** The organisation's cameras, oldest first, each with its device, its aliases and its presets. */

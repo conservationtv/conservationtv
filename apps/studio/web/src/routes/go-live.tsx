@@ -6,7 +6,7 @@ import type { Route } from './+types/go-live';
 import { PageLoading } from '@/components/common/page-loading';
 import { BackLink, Page, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
 import { GoLive } from '@/components/go-live/go-live';
-import { useMayPublish } from '@/hooks/use-organisation';
+import { usePermissionCheck } from '@/hooks/use-permission-check';
 
 export const meta: Route.MetaFunction = () => [{ title: 'Go live · conservation.tv studio' }];
 
@@ -36,10 +36,10 @@ const GoLiveRoute: FC = () => {
 
 /** Going live, for those who may; why not, for anyone else. */
 const GoLiveGate: FC = () => {
-  const mayPublish = useMayPublish();
+  const canPublish = usePermissionCheck('streamKeys.create');
   return (
     <>
-      {mayPublish ? (
+      {canPublish ? (
         <GoLive />
       ) : (
         <Empty>
