@@ -49,7 +49,8 @@ pub fn prelude() -> Option<ExitCode> {
 }
 
 /// A process's host of the agent: the log tail every line goes to, and the journal the agent's warnings and errors go
-/// to the studio API through while one runs. One per process, since tracing's subscriber is.
+/// to the studio API through while one runs. One per process, since tracing's subscriber is: a clone shares it.
+#[derive(Clone)]
 pub struct Host {
     logs: LogTail,
     journal: watch::Sender<Option<Journal>>,

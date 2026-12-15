@@ -29,7 +29,8 @@ export const organisationMember = role('organisationMember', {
 /**
  * Granted at its organisation to every device when it is created, and revoked when it is deleted
  * (src/services/devices.ts). A device principal reads its organisation's devices, for an iroh allowlist of
- * their public IDs, and nothing else.
+ * their public IDs. What else a device may do comes with the `device` roles on the resources it serves: watching
+ * streams (`streams.watch`) and previewing outputs (`outputs.preview`).
  */
 export const organisationDevice = role('organisationDevice', {
   label: 'Device',

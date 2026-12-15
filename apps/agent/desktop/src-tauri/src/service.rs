@@ -9,8 +9,14 @@
 //! - Linux: a systemd user unit, `~/.config/systemd/user/tv.conservation.agent.service`;
 //! - Windows: a scheduled task run at logon, `Conservation.tv Agent`.
 //!
-//! Each restarts it when it fails, not when it ends on purpose: it ends on purpose when another already runs, or when
-//! the app isn't set up.
+//! launchd and systemd restart it when it fails, not when it ends on purpose: it ends on purpose when another already
+//! runs, or when the app isn't set up. Task Scheduler restarts a task only when it fails to launch, not when it exits
+//! with an error, so on Windows the service starts itself again after it fails or panics ([`run`]).
+//!
+//! It is installed from where the app is, so not from a place that goes away: on macOS, a quarantined app run where it
+//! was downloaded (App Translocation's random copy, gone at restart) or from a mounted disk image.
+//!
+//! Installing and uninstalling wait for each other, so one started while the other runs can't undo it halfway.
 //!
 //! The agent runs in one process at a time. While the service is installed the window's app doesn't run it, but
 //! follows the service's over its control socket (a Unix socket in the data directory; a named pipe on Windows): one
@@ -51,6 +57,9 @@ const RECONNECT: Duration = Duration::from_secs(1);
 /// studio may not be there yet.
 const RETRY_START: Duration = Duration::from_secs(30);
 
+/// Held while the service is installed or uninstalled, so neither runs over the other.
+static CHANGING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// What was installed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -66,6 +75,20 @@ impl Record {
             version: env!("CARGO_PKG_VERSION").to_owned(),
         })
     }
+}
+
+/// Refuse to install from somewhere that won't be there at the next login: on macOS, App Translocation's copy of a
+/// quarantined app, or a mounted disk image.
+fn refuse_temporary(executable: &Path) -> anyhow::Result<()> {
+    if cfg!(target_os = "macos") {
+        let path = executable.to_string_lossy();
+        if path.contains("/AppTranslocation/") || path.starts_with("/Volumes/") {
+            bail!(
+                "The app is running from a temporary place ({path}). Move it to Applications, open it from there, and turn this on again."
+            );
+        }
+    }
+    Ok(())
 }
 
 fn read_record(data: &Path) -> Option<Record> {
@@ -85,7 +108,9 @@ pub fn current(data: &Path) -> bool {
 
 /// Install the service and start it, in place of one installed before: once that one has stopped.
 pub async fn install(data: &Path, logs: &Path) -> anyhow::Result<()> {
+    let _changing = CHANGING.lock().await;
     let record = Record::current()?;
+    refuse_temporary(&record.executable)?;
     if let Err(error) = os::remove(data).await {
         tracing::debug!(error = %format!("{error:#}"), "No service was removed");
     }
@@ -112,8 +137,10 @@ pub async fn install(data: &Path, logs: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Stop the service and uninstall it: resolves once it has stopped.
+/// Stop the service and uninstall it: resolves once it has stopped. One the OS no longer has (removed by hand, or by
+/// a cleaner) is uninstalled all the same.
 pub async fn uninstall(data: &Path) -> anyhow::Result<()> {
+    let _changing = CHANGING.lock().await;
     os::remove(data).await?;
     wait_gone(data).await?;
     match std::fs::remove_file(data.join(RECORD_FILE)) {
@@ -241,15 +268,14 @@ mod os {
 
     pub async fn remove(_data: &Path) -> anyhow::Result<()> {
         let path = plist()?;
-        let stopped = command("launchctl", &["bootout", &format!("{}/{LABEL}", domain())]).await;
+        // Booting out what isn't loaded fails, which says nothing: it's gone with its plist.
+        let _ = command("launchctl", &["bootout", &format!("{}/{LABEL}", domain())]).await;
         match std::fs::remove_file(&path) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                return Err(error).with_context(|| format!("{} can't be removed", path.display()));
+                Err(error).with_context(|| format!("{} can't be removed", path.display()))
             }
-            Ok(()) => return Ok(()),
-            _ => {}
+            _ => Ok(()),
         }
-        stopped
     }
 }
 
@@ -308,24 +334,22 @@ mod os {
 
     pub async fn remove(_data: &Path) -> anyhow::Result<()> {
         let path = unit()?;
-        let stopped = command("systemctl", &["--user", "disable", "--now", UNIT]).await;
+        // Disabling a unit that isn't there fails, which says nothing: it's gone with its file.
+        let _ = command("systemctl", &["--user", "disable", "--now", UNIT]).await;
         match std::fs::remove_file(&path) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                return Err(error).with_context(|| format!("{} can't be removed", path.display()));
+                Err(error).with_context(|| format!("{} can't be removed", path.display()))
             }
-            Ok(()) => {
-                command("systemctl", &["--user", "daemon-reload"]).await?;
-                return Ok(());
-            }
-            _ => {}
+            Ok(()) => command("systemctl", &["--user", "daemon-reload"]).await,
+            Err(_) => Ok(()),
         }
-        stopped
     }
 }
 
 #[cfg(windows)]
 mod os {
-    //! A scheduled task, run at the person's logon in their session, and again if it fails. Windows has no SIGTERM:
+    //! A scheduled task, run at the person's logon in their session; the service starts itself again if it fails
+    //! (`run`), since the task restarts it only when it fails to launch. Windows has no SIGTERM:
     //! it is asked to stop over its control socket, and ended only if it doesn't.
 
     use super::{STOP_WAIT, command, control, xml};
@@ -443,9 +467,12 @@ mod os {
                 let _ = command("schtasks", &["/End", "/TN", TASK]).await;
             }
         }
-        command("schtasks", &["/Delete", "/TN", TASK, "/F"])
-            .await
-            .context("The scheduled task can't be deleted")
+        let deleted = command("schtasks", &["/Delete", "/TN", TASK, "/F"]).await;
+        // A task that isn't there is deleted already.
+        if deleted.is_err() && command("schtasks", &["/Query", "/TN", TASK]).await.is_err() {
+            return Ok(());
+        }
+        deleted.context("The scheduled task can't be deleted")
     }
 }
 
@@ -595,7 +622,8 @@ mod control {
 }
 
 /// The service: `<exe> service --data <dir> --logs <dir>`. It ends successfully when another service already runs,
-/// when the app isn't set up, and when it is stopped.
+/// when the app isn't set up, and when it is stopped. On Windows, where nothing restarts it when it fails, it serves
+/// again after a failure or a panic, a little later.
 pub fn run(arguments: impl Iterator<Item = String>) -> ExitCode {
     let mut data = None;
     let mut logs = None;
@@ -628,12 +656,24 @@ pub fn run(arguments: impl Iterator<Item = String>) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    match runtime.block_on(serve(host, data)) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            tracing::error!(error = %format!("{error:#}"), "The service failed");
-            ExitCode::FAILURE
+    runtime.block_on(supervise(host, data))
+}
+
+/// Serve, on Windows again after each failure; elsewhere the OS's manager restarts it.
+async fn supervise(host: ctv_agent::Host, data: PathBuf) -> ExitCode {
+    loop {
+        // A panic in serving is its task's, so it's a failure like any other here.
+        let result = tokio::spawn(serve(host.clone(), data.clone())).await;
+        let error = match result {
+            Ok(Ok(())) => return ExitCode::SUCCESS,
+            Ok(Err(error)) => format!("{error:#}"),
+            Err(panic) => format!("it panicked: {panic}"),
+        };
+        tracing::error!(%error, "The service failed");
+        if !cfg!(windows) {
+            return ExitCode::FAILURE;
         }
+        tokio::time::sleep(RETRY_START).await;
     }
 }
 
