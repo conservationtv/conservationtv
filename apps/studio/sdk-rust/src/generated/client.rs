@@ -12,6 +12,7 @@ pub const SUPPORTED: ::versioned_api_client::Supported = &[
     ("invitations.get", &[1u32]),
     ("invitations.listMine", &[1u32]),
     ("irohSessions.create", &[1u32]),
+    ("organisations.access.get", &[1u32]),
     ("organisations.agents.create", &[1u32]),
     ("organisations.agents.delete", &[1u32]),
     ("organisations.agents.get", &[1u32]),
@@ -4876,6 +4877,53 @@ impl<'a> OrganisationsStatus<'a> {
         }
     }
 }
+/// Read what you may do
+///
+/// Everything the caller may do in the organisation, each as `<resource>.<action>` (`cameras.edit`, `cameras.operate`): row-level security's actions on each table, and those only the API checks, which operations list as `x-permissions`. From every role the caller holds there, directly or through a role that includes it. `changesAt` is when the answer next changes by time alone, as a time-limited role ends or one begins (null for none); granting or revoking a role changes it at any time, so read it again after either, and after any `forbidden`. `not_found` for an organisation the caller has no part in.
+#[derive(Clone, Copy)]
+pub struct OrganisationsAccessGet<'a> {
+    core: &'a ::versioned_api_client::ClientCore,
+}
+impl<'a> OrganisationsAccessGet<'a> {
+    pub const OPERATION_ID: &'static str = "organisations.access.get";
+    /// The version negotiated with the server, or `None` if it serves none of the versions this client
+    /// has. Errors before a handshake.
+    pub fn version(
+        &self,
+    ) -> ::std::result::Result<
+        ::std::option::Option<u32>,
+        ::versioned_api_client::HandshakeRequiredError,
+    > {
+        self.core.version_of(Self::OPERATION_ID)
+    }
+    /// Read what you may do
+    ///
+    /// Everything the caller may do in the organisation, each as `<resource>.<action>` (`cameras.edit`, `cameras.operate`): row-level security's actions on each table, and those only the API checks, which operations list as `x-permissions`. From every role the caller holds there, directly or through a role that includes it. `changesAt` is when the answer next changes by time alone, as a time-limited role ends or one begins (null for none); granting or revoking a role changes it at any time, so read it again after either, and after any `forbidden`. `not_found` for an organisation the caller has no part in.
+    pub async fn v1(
+        &self,
+        params: super::versions::organisations_access_get_v1::AccessGetV1Params,
+    ) -> ::std::result::Result<
+        super::versions::organisations_access_get_v1::AccessGetV1Response,
+        ::versioned_api_client::Error,
+    > {
+        self.core.versioned(Self::OPERATION_ID, 1u32, params.request()).await
+    }
+}
+/// The `organisations.access` operations.
+#[derive(Clone, Copy)]
+pub struct OrganisationsAccess<'a> {
+    core: &'a ::versioned_api_client::ClientCore,
+}
+impl<'a> OrganisationsAccess<'a> {
+    /// Read what you may do
+    ///
+    /// Everything the caller may do in the organisation, each as `<resource>.<action>` (`cameras.edit`, `cameras.operate`): row-level security's actions on each table, and those only the API checks, which operations list as `x-permissions`. From every role the caller holds there, directly or through a role that includes it. `changesAt` is when the answer next changes by time alone, as a time-limited role ends or one begins (null for none); granting or revoking a role changes it at any time, so read it again after either, and after any `forbidden`. `not_found` for an organisation the caller has no part in.
+    pub fn get(&self) -> OrganisationsAccessGet<'a> {
+        OrganisationsAccessGet {
+            core: self.core,
+        }
+    }
+}
 /// List an organisation's outputs
 ///
 /// Each with its renderer, input gateway, device (null for none), forwards, control channels, previews and recorders, as `organisations.outputs.get` reads one. Empty for organisations you are not a member of.
@@ -6898,6 +6946,12 @@ impl<'a> Organisations<'a> {
     /// The `organisations.status` operations.
     pub fn status(&self) -> OrganisationsStatus<'a> {
         OrganisationsStatus {
+            core: self.core,
+        }
+    }
+    /// The `organisations.access` operations.
+    pub fn access(&self) -> OrganisationsAccess<'a> {
+        OrganisationsAccess {
             core: self.core,
         }
     }

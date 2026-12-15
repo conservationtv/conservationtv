@@ -15,6 +15,7 @@ pub mod invitations_decline_v1;
 pub mod invitations_get_v1;
 pub mod invitations_list_mine_v1;
 pub mod iroh_sessions_create_v1;
+pub mod organisations_access_get_v1;
 pub mod organisations_agents_create_v1;
 pub mod organisations_agents_delete_v1;
 pub mod organisations_agents_get_v1;
