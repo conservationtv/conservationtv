@@ -24,7 +24,8 @@ import type { PlanNames } from '@/components/plan/words';
 import { AddExposureDialog, type ExposureChoices } from '@/components/streams/exposure-dialogs';
 import type { Delivery } from '@/components/streams/stream-detail';
 import { statusLabels } from '@/components/streams/topology';
-import { useIsAdministrator, useMayPublish, useOrganisationId } from '@/hooks/use-organisation';
+import { useOrganisationId } from '@/hooks/use-organisation';
+import { usePermissionCheck } from '@/hooks/use-permission-check';
 import { legsOf, planQueryOptions, type Leg } from '@/queries/plan';
 import { deliveryPublishingQueryOptions, useReplaceStreamKey, type DeliveryPublishing } from '@/queries/publishing';
 
@@ -43,7 +44,7 @@ export interface ConnectPanelProps {
 /** Each of the stream's deliveries, with what publishes it or what to publish it with. */
 export const ConnectPanel: FC<ConnectPanelProps> = ({ deliveries, choices, names }) => {
   const organisationId = useOrganisationId();
-  const administrator = useIsAdministrator();
+  const canCreateExposures = usePermissionCheck('exposures.create');
   const { stream } = choices;
   const legsQuery = useSuspenseQuery({
     ...planQueryOptions(organisationId),
@@ -61,7 +62,7 @@ export const ConnectPanel: FC<ConnectPanelProps> = ({ deliveries, choices, names
               : 'This stream comes from a camera, so its agents publish it and there is nothing to connect. Each delivery is shown as it is planned.'}
           </SectionDescription>
         </SectionHeading>
-        {administrator && <AddExposureDialog choices={choices} />}
+        {canCreateExposures && <AddExposureDialog choices={choices} />}
       </SectionHeader>
       {deliveries.length > 0 ? (
         <ItemGroup className="gap-2">
@@ -80,7 +81,7 @@ export const ConnectPanel: FC<ConnectPanelProps> = ({ deliveries, choices, names
           <EmptyHeader>
             <EmptyTitle>Nowhere to publish it yet</EmptyTitle>
             <EmptyDescription>
-              {administrator
+              {canCreateExposures
                 ? 'Add a delivery to a gateway first: on one of your networks, on conservation.tv, or to a relay.'
                 : 'An administrator adds a delivery to a gateway first: on a network, on conservation.tv, or to a relay.'}
             </EmptyDescription>
@@ -103,7 +104,7 @@ interface ConnectDeliveryProps {
  * publish it with. One an agent or a pinned device carries is dimmed: it is there to be seen, not connected to.
  */
 const ConnectDelivery: FC<ConnectDeliveryProps> = ({ streamId, delivery, leg, names }) => {
-  const mayPublish = useMayPublish();
+  const canPublish = usePermissionCheck('streamKeys.create');
   const external = leg?.carrier?.kind === 'external';
   const internet = delivery.gateway?.networkId === null;
   return (
@@ -120,7 +121,7 @@ const ConnectDelivery: FC<ConnectDeliveryProps> = ({ streamId, delivery, leg, na
       </div>
       {external && leg.runs && (
         <div className="flex flex-col gap-3 border-t border-border px-5 py-3.5">
-          {mayPublish ? (
+          {canPublish ? (
             <PublishDetails streamId={streamId} exposureId={delivery.exposure.id} />
           ) : (
             <p className="text-custom-12 text-muted-foreground">

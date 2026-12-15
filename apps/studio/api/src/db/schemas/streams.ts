@@ -4,8 +4,9 @@ import { check, foreignKey, index, jsonb, pgTable, smallint, text, timestamp, un
 import { type ExposureParams, type Settings } from '../../topology/settings.ts';
 import { EXPOSURE_SIZES, type ExposureSize } from '../../topology/sizes.ts';
 import { devices } from './devices.ts';
+import { organisationDevice } from '../roles.ts';
 import { organisations } from './organisations.ts';
-import { topologyActions, topologyRoles } from './topology-access.ts';
+import { topologyActions, topologyRoles, topologyRolesWith } from './topology-access.ts';
 
 // The named qualities exposures and recorders were set to before a delivery carried one picture (docs/shows.md, Sizes),
 // which only the deprecated `exposure.renditions` and `recorder.rendition` still hold.
@@ -48,8 +49,18 @@ export const streams = withAccess(
     name: 'streams',
     scope: organisations.$access.scope.via(t.organisationId),
     immutable: [t.createdAt],
-    actions: topologyActions,
-    roles: topologyRoles
+    // `watch`: be given a connection to its video (`organisations.streams.connect`), which changes no row. Devices hold
+    // it too, to connect at all: which exposures each may read or publish is the connection's own rule beyond that.
+    actions: { ...topologyActions, watch: [] },
+    roles: {
+      ...topologyRolesWith({ member: ['watch'], admin: ['watch'] }),
+      device: {
+        label: 'Device',
+        permissions: ['watch'],
+        assignableScopes: ['organisation'],
+        includedIn: [organisationDevice]
+      }
+    }
   })
 );
 

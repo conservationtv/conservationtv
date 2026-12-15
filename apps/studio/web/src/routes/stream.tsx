@@ -66,7 +66,12 @@ import type { PlanNames } from '@/components/plan/words';
 import { ConnectPanel } from '@/components/streams/connect-panel';
 import { LocalRead } from '@/components/streams/local-read';
 import { MoqRead } from '@/components/streams/output-read';
-import { AddRecorderDialog, DeleteRecorderDialog, EditRecorderDialog } from '@/components/streams/recorder-dialogs';
+import {
+  AddRecorderDialog,
+  DeleteRecorderDialog,
+  EditRecorderDialog,
+  type RecorderDialogProps
+} from '@/components/streams/recorder-dialogs';
 import { BitrateChartLegend, BitrateChartPlaceholder } from '@/components/streams/stream-chart';
 import { STREAM_LINES } from '@/components/streams/stream-charts';
 import { streamDetailOf, type Delivery, type StreamDetail } from '@/components/streams/stream-detail';
@@ -76,7 +81,8 @@ import { TopologyDiagram } from '@/components/streams/stream-topology';
 import { StreamTrafficChart } from '@/components/streams/stream-traffic';
 import { isGoingOut, subjectStatusesOf } from '@/components/streams/topology';
 import { useTabsQuery } from '@/hooks/use-tabs-query';
-import { useIsAdministrator, useOrganisationId } from '@/hooks/use-organisation';
+import { useOrganisationId } from '@/hooks/use-organisation';
+import { usePermissionCheck } from '@/hooks/use-permission-check';
 import { formatDate } from '@/lib/format';
 import { cameraListQueryOptions } from '@/queries/cameras';
 import { deviceListQueryOptions } from '@/queries/devices';
@@ -277,13 +283,13 @@ interface StreamSourceProps {
 }
 
 /**
- * Where the stream comes from. A stream is made as a camera's or as one published to, and stays that, so an
- * administrator swaps a camera's stream to another camera and nothing else; anyone else reads what it is.
+ * Where the stream comes from. A stream is made as a camera's or as one published to, and stays that, so someone who
+ * may change streams swaps a camera's stream to another camera and nothing else; anyone else reads what it is.
  */
 const StreamSource: FC<StreamSourceProps> = ({ detail, cameras }) => {
-  const administrator = useIsAdministrator();
+  const canEditStreams = usePermissionCheck('streams.edit');
   const { stream, source } = detail;
-  if (administrator && stream.sourceDeviceId !== null) {
+  if (canEditStreams && stream.sourceDeviceId !== null) {
     return <SourceSelect stream={stream} cameras={cameras} source={source} />;
   }
   return source?.name ?? 'None: published to it';
@@ -295,22 +301,28 @@ interface DeliveryActionsProps {
 }
 
 /**
- * What an administrator does to a delivery: change what feeds it and who sends it, or remove it. One at a gateway that
- * holds one signal is only what is published to it, so nothing about it changes: it is only removed.
+ * What may be done to a delivery: change what feeds it and who sends it, or remove it, each for those who may. One at
+ * a gateway that holds one signal is only what is published to it, so nothing about it changes: it is only removed.
  */
 const DeliveryActions: FC<DeliveryActionsProps> = ({ choices, delivery }) => {
+  const canEditExposures = usePermissionCheck('exposures.edit');
+  const canRemoveExposures = usePermissionCheck('exposures.remove');
   const single = holdsOne(choices.records, delivery.exposure.gatewayId);
+  const editable = canEditExposures && !single;
+  if (!editable && !canRemoveExposures) return null;
   return (
     <ItemActions>
-      {!single && <EditExposureDialog choices={choices} delivery={delivery} />}
-      <DeleteExposureDialog choices={choices} delivery={delivery} />
+      {editable && <EditExposureDialog choices={choices} delivery={delivery} />}
+      {canRemoveExposures && <DeleteExposureDialog choices={choices} delivery={delivery} />}
     </ItemActions>
   );
 };
 
 /** The stream's name and source, its delivery drawn and as rows to change, its traffic, and deleting it. */
 const ConfigurationPanel: FC<StreamTabsProps> = ({ detail, choices, cameras, planned }) => {
-  const administrator = useIsAdministrator();
+  const canEditStreams = usePermissionCheck('streams.edit');
+  const canRemoveStreams = usePermissionCheck('streams.remove');
+  const canCreateExposures = usePermissionCheck('exposures.create');
   const { stream } = detail;
   return (
     <>
@@ -320,7 +332,7 @@ const ConfigurationPanel: FC<StreamTabsProps> = ({ detail, choices, cameras, pla
             <FactLabel>Name</FactLabel>
             <FactValue className="flex items-center gap-1">
               <span className="truncate">{stream.name}</span>
-              {administrator && <RenameStreamDialog stream={stream} />}
+              {canEditStreams && <RenameStreamDialog stream={stream} />}
             </FactValue>
           </Fact>
           <Fact>
@@ -349,7 +361,7 @@ const ConfigurationPanel: FC<StreamTabsProps> = ({ detail, choices, cameras, pla
               The gateways it is sent to, on its networks and the internet, and how the stream gets to each.
             </SectionDescription>
           </SectionHeading>
-          {administrator && <AddExposureDialog choices={choices} />}
+          {canCreateExposures && <AddExposureDialog choices={choices} />}
         </SectionHeader>
         {detail.topology.nodes.length > 0 && (
           <div className="rounded-xl border border-border p-5">
@@ -367,7 +379,7 @@ const ConfigurationPanel: FC<StreamTabsProps> = ({ detail, choices, cameras, pla
                       <LegNote leg={planned.legs.get(delivery.exposure.id)} names={planned.names} />
                       <LegDecisions leg={planned.legs.get(delivery.exposure.id)} />
                     </DeliverySummary>
-                    {administrator && <DeliveryActions choices={choices} delivery={delivery} />}
+                    <DeliveryActions choices={choices} delivery={delivery} />
                   </DeliveryRow>
                 ))}
               </DeliveryRows>
@@ -402,7 +414,7 @@ const ConfigurationPanel: FC<StreamTabsProps> = ({ detail, choices, cameras, pla
           </p>
         )}
       </Section>
-      {administrator && (
+      {canRemoveStreams && (
         <Section className="border-t border-border pt-8">
           <SectionHeader>
             <SectionHeading>
@@ -423,7 +435,7 @@ interface PanelProps {
 
 /** The stream's recorders, which delivery each keeps, and what recording amounts to today. */
 const RecordingPanel: FC<PanelProps> = ({ detail }) => {
-  const administrator = useIsAdministrator();
+  const canCreateRecorders = usePermissionCheck('recorders.create');
   const { stream } = detail;
   const deliveries = detail.sections.flatMap(section => section.deliveries);
   return (
@@ -436,7 +448,7 @@ const RecordingPanel: FC<PanelProps> = ({ detail }) => {
             agent records, and there are no archives to play back.
           </SectionDescription>
         </SectionHeading>
-        {administrator && <AddRecorderDialog streamId={stream.id} deliveries={deliveries} />}
+        {canCreateRecorders && <AddRecorderDialog streamId={stream.id} deliveries={deliveries} />}
       </SectionHeader>
       {stream.recorders.length > 0 ? (
         <ItemGroup className="gap-2">
@@ -451,12 +463,7 @@ const RecordingPanel: FC<PanelProps> = ({ detail }) => {
                   {recorder.kind} · added {formatDate(recorder.createdAt)}
                 </ItemDescription>
               </ItemContent>
-              {administrator && (
-                <ItemActions>
-                  <EditRecorderDialog streamId={stream.id} recorder={recorder} deliveries={deliveries} />
-                  <DeleteRecorderDialog streamId={stream.id} recorder={recorder} />
-                </ItemActions>
-              )}
+              <RecorderActions streamId={stream.id} recorder={recorder} deliveries={deliveries} />
             </Item>
           ))}
         </ItemGroup>
@@ -476,6 +483,19 @@ const RecordingPanel: FC<PanelProps> = ({ detail }) => {
         </Empty>
       )}
     </Section>
+  );
+};
+
+/** Changing a recorder and removing it, each for those who may. Nothing for anyone who may do neither. */
+const RecorderActions: FC<RecorderDialogProps> = ({ streamId, recorder, deliveries }) => {
+  const canEditRecorders = usePermissionCheck('recorders.edit');
+  const canRemoveRecorders = usePermissionCheck('recorders.remove');
+  if (!canEditRecorders && !canRemoveRecorders) return null;
+  return (
+    <ItemActions>
+      {canEditRecorders && <EditRecorderDialog streamId={streamId} recorder={recorder} deliveries={deliveries} />}
+      {canRemoveRecorders && <DeleteRecorderDialog streamId={streamId} recorder={recorder} />}
+    </ItemActions>
   );
 };
 

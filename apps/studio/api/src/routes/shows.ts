@@ -9,6 +9,7 @@ import {
 import { MAX_SYNC_OFFSET_MS, MIN_SYNC_OFFSET_MS } from '@strangecyan/vignette';
 import { Hono } from 'hono';
 import { describeRoute } from 'hono-openapi';
+import { requires } from '../permissions/requirement.ts';
 import { z } from 'zod';
 import { transaction, trustedTransaction } from '../db/transaction.ts';
 import { useEnvironment } from '../env/env.ts';
@@ -480,6 +481,7 @@ export default new Hono()
     describeRoute({
       operationId: 'organisations.shows.controls.update',
       ...operationVersion(1),
+      ...requires('shows.operate'),
       summary: 'Operate a show',
       description:
         "Any member: change its layout (`slots`), its own mix (`volumeDb`, `muted`), or its takeover: `takeoverStreamId` arms any of the organisation's streams, placed off air so it is already playing, and `takeoverLive` puts it on air, which takes the grid off and releases its cameras. Arming another stream, or disarming (`takeoverStreamId: null`), ends a live takeover unless `takeoverLive` is given too: `{ takeoverStreamId, takeoverLive: true }` cuts straight to the new stream. A stream whose camera is locked or switched off cannot be armed, by anyone (`conflict`), until an administrator unlocks it (`organisations.cameras.update`). A takeover whose stream drops holds on its card until someone ends it. Only the fields given change; everyone following the show sees the result as its next update.",
@@ -523,6 +525,7 @@ export default new Hono()
     describeRoute({
       operationId: 'organisations.shows.lineup.swap',
       ...operationVersion(1),
+      ...requires('shows.operate'),
       summary: "Swap two streams in a show's lineup",
       description:
         'Any member. `a` and `b` each name a stream in the lineup, by its ID or its position (from 1), resolved against the lineup as it is when the swap is made; the two exchange places wherever they are: both on screen, or one off it, which is how a stream is brought on. Refused (`invalid_reference`) for a stream that is not in the lineup, a position past its end, or a camera that is locked: locked is locked for everyone, until an administrator unlocks it. Returns the lineup after, as `organisations.shows.get` reads it.',
@@ -555,6 +558,7 @@ export default new Hono()
     describeRoute({
       operationId: 'organisations.shows.lineup.add',
       ...operationVersion(1),
+      ...requires('shows.operate'),
       summary: "Add a stream to a show's lineup",
       description:
         'Any member. Adds `streamId` at the end of the lineup: on screen at once if a slot is free, otherwise off it, to be swapped on. Any of `addable` but a locked camera: refused (`invalid_reference`) for a stream already in the lineup, a camera that is locked, a pushed stream nobody is publishing, or a stream that is neither. Returns the lineup and `addable` after, as `organisations.shows.get` reads them.',
@@ -587,6 +591,7 @@ export default new Hono()
     describeRoute({
       operationId: 'organisations.shows.lineup.remove',
       ...operationVersion(1),
+      ...requires('shows.operate'),
       summary: "Take a stream out of a show's lineup",
       description:
         'Any member. Takes `stream` (by its ID or its position, from 1) out of the lineup, and the rest move up. It is then among `addable`, and a camera does not rejoin by itself. Refused (`invalid_reference`) for a stream that is not in the lineup, or a position past its end. Returns the lineup and `addable` after, as `organisations.shows.get` reads them.',
@@ -619,6 +624,7 @@ export default new Hono()
     describeRoute({
       operationId: 'organisations.shows.streams.mix',
       ...operationVersion(1),
+      ...requires('shows.operate'),
       summary: 'Set how a show mixes a stream',
       description:
         "Any member: the stream's level (`volumeDb`), whether it is muted, how far its sound is shifted against its picture (`syncOffsetMs`), and whose sound it brings (`audioStreamId`, null for its own). Kept for the show whether or not the stream is on screen. A stream never given any is at standard volume, not muted. A stream that brings another's sound is placed without its own, and the other is placed for its sound alone. Only the fields given change; everyone following the show hears the result in its next update.",

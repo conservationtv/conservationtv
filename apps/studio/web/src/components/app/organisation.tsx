@@ -1,25 +1,22 @@
 import type { FC, ReactNode } from 'react';
 
-import { useIsAdministrator, useMayPublish, useOrganisation } from '@/hooks/use-organisation';
+import { useOrganisation } from '@/hooks/use-organisation';
+import { usePermissionCheck, type Permissions } from '@/hooks/use-permission-check';
 
-interface PublishersOnlyProps {
+interface PermittedProps {
+  /** What the signed-in account must hold, every one of them, for the children to show. */
+  to: Permissions;
   children: ReactNode;
 }
 
-/** What only those who may go live see (`streamPublisher`, which administrators hold): nothing for anyone else. */
-export const PublishersOnly: FC<PublishersOnlyProps> = ({ children }) => {
-  const mayPublish = useMayPublish();
-  return mayPublish ? children : null;
-};
-
-interface AdministratorsOnlyProps {
-  children: ReactNode;
-}
-
-/** What only the organisation's administrators see: nothing for anyone else. Waits on the organisations list. */
-export const AdministratorsOnly: FC<AdministratorsOnlyProps> = ({ children }) => {
-  const administrator = useIsAdministrator();
-  return administrator ? children : null;
+/**
+ * What only those who may do something see: nothing for anyone else. `<Permitted to={['cameras.create',
+ * 'devices.create']}>` around what adds a camera, say, with the permissions the operation it leads to requires.
+ * Suspends until what the account may do has loaded, which the organisation layout starts as it opens.
+ */
+export const Permitted: FC<PermittedProps> = ({ to, children }) => {
+  const permitted = usePermissionCheck(...to);
+  return permitted ? children : null;
 };
 
 /** The organisation's name, for the app bar over its pages on a phone. Suspends until the organisation has loaded. */

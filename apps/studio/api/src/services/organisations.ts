@@ -254,14 +254,6 @@ export async function requireMemberRemoval(organisationId: string, userId: strin
   if (!decision.permissions.remove?.allowed) throw new ApiFailure('forbidden');
 }
 
-/** Refuses the user unless they hold an active administrator grant at the organisation: `forbidden`. */
-export async function requireAdmin(organisationId: string, userId: string) {
-  const access = useAccess();
-  const scope = organisationScope(organisationId);
-  const held = await access.grantsQuery({ principal: user(userId), role: organisationAdmin, scope, active: true });
-  if (held.length === 0) throw new ApiFailure('forbidden');
-}
-
 /** Refuses to take the last active administrator away: `last_admin` unless someone besides the user holds it too. */
 export async function keepAnotherAdmin(organisationId: string, userId: string) {
   const access = useAccess();

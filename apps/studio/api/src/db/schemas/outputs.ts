@@ -25,12 +25,12 @@ import {
 } from '../../topology/output-recorder-kinds.ts';
 import type { Settings } from '../../topology/settings.ts';
 import { encrypted, Utf8Schema } from '../encrypted.ts';
-import { organisationAdmin } from '../roles.ts';
+import { organisationAdmin, organisationDevice } from '../roles.ts';
 import { agents } from './agents.ts';
 import { channels } from './channels.ts';
 import { organisations } from './organisations.ts';
 import { shows } from './shows.ts';
-import { topologyActions, topologyRoles } from './topology-access.ts';
+import { topologyActions, topologyRoles, topologyRolesWith } from './topology-access.ts';
 
 /** `kind in ('a', 'b')`, for a check constraint on a closed vocabulary. */
 const oneOf = (column: string, values: readonly string[]) =>
@@ -94,8 +94,18 @@ export const outputs = withAccess(
     name: 'outputs',
     scope: organisations.$access.scope.via(t.organisationId),
     immutable: [t.createdAt],
-    actions: topologyActions,
-    roles: topologyRoles
+    // `preview`: be given a connection to its programme at a preview (`organisations.outputs.previews.connect`), which
+    // changes no row. Devices hold it too: the output's own agent publishes there.
+    actions: { ...topologyActions, preview: [] },
+    roles: {
+      ...topologyRolesWith({ member: ['preview'], admin: ['preview'] }),
+      device: {
+        label: 'Device',
+        permissions: ['preview'],
+        assignableScopes: ['organisation'],
+        includedIn: [organisationDevice]
+      }
+    }
   })
 );
 

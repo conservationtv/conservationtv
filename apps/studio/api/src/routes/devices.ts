@@ -1,9 +1,10 @@
 import { Hono } from 'hono';
 import { describeRoute } from 'hono-openapi';
+import { requires } from '../permissions/requirement.ts';
 import { z } from 'zod';
 import { transaction, trustedTransaction } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
-import { requirePrincipal, useUser } from '../middleware/principal.ts';
+import { requirePrincipal } from '../middleware/principal.ts';
 import { audited } from '../audit/audit.ts';
 import {
   getDevice,
@@ -11,7 +12,6 @@ import {
   listDevicePublicIds,
   listDevices,
   listDevicesWithMembers,
-  requireDevicePermission,
   updateDevice
 } from '../services/devices.ts';
 import { listDeviceAddresses } from '../services/device-addresses.ts';
@@ -151,6 +151,7 @@ export default new Hono()
     describeRoute({
       operationId: 'organisations.devices.getKeyPair',
       ...operationVersion(1),
+      ...requires('devices.provision'),
       summary: "Read a device's key pair",
       description:
         'Administrators only. The Ed25519 identity the device was created with: its public key (unpadded base64url), its public ID (the iroh endpoint ID, lowercase hex) and its private key (the raw 32-byte seed, unpadded base64url), so the device can be provisioned to act as it.',
@@ -169,12 +170,8 @@ export default new Hono()
     validator('param', DeviceParamsSchema),
     async c => {
       const { id, deviceId } = c.req.valid('param');
-      const principal = useUser();
       // Trusted, since request sessions cannot read private keys: after the decision row-level security would make.
-      const keyPair = await trustedTransaction(async () => {
-        await requireDevicePermission(id, principal.id, 'edit');
-        return getDeviceKeyPair(id, deviceId);
-      });
+      const keyPair = await trustedTransaction(() => getDeviceKeyPair(id, deviceId));
       if (!keyPair) throw new ApiFailure('not_found');
       const privateKey = Buffer.from(keyPair.privateKey).toString('base64url');
       c.header('Cache-Control', 'no-store');

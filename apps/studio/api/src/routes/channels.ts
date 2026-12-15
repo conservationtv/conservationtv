@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { Hono } from 'hono';
 import { describeRoute } from 'hono-openapi';
+import { requires } from '../permissions/requirement.ts';
 import { z } from 'zod';
 import {
   freshTwitchCredentials,
@@ -132,6 +133,7 @@ export default new Hono()
     describeRoute({
       operationId: 'organisations.channels.twitch.authorize',
       ...operationVersion(1),
+      ...requires('channels.connect'),
       summary: 'Start connecting a Twitch channel',
       description:
         "Where to send the browser to approve on Twitch; Twitch sends it back to this API, which connects the channel (or refreshes it, if it is connected already) and returns to the studio's channels page. Valid for 10 minutes; only administrators' connections are kept.",

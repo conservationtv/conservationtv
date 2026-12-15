@@ -26,7 +26,7 @@ import {
 import { PageLoading } from '@/components/common/page-loading';
 import { StatusLabel } from '@/components/common/status';
 import { outputDetailOf, type OutputDetail } from '@/components/outputs/output-detail';
-import { AdministratorsOnly } from '@/components/app/organisation';
+import { Permitted } from '@/components/app/organisation';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { counted } from '@/lib/format';
 import { agentListQueryOptions } from '@/queries/agents';
@@ -78,12 +78,12 @@ const OutputsRoute: FC = () => {
             Shows
           </Button>
           <Suspense fallback={null}>
-            <AdministratorsOnly>
+            <Permitted to={['outputs.create']}>
               <Button nativeButton={false} render={<Link to="new" />}>
                 <PlusIcon />
                 New output
               </Button>
-            </AdministratorsOnly>
+            </Permitted>
           </Suspense>
         </PageActions>
       </PageHeader>

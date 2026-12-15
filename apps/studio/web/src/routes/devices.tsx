@@ -18,7 +18,8 @@ import { DEVICE_KINDS, DeviceKindIcon } from '@/components/devices/device-kind';
 import { devicePathOf, networkNameOf } from '@/components/devices/devices';
 import { EditDeviceDialog } from '@/components/devices/edit-device-dialog';
 import { useTabsQuery } from '@/hooks/use-tabs-query';
-import { useIsAdministrator, useOrganisationId } from '@/hooks/use-organisation';
+import { useOrganisationId } from '@/hooks/use-organisation';
+import { usePermissionCheck } from '@/hooks/use-permission-check';
 import { formatDate, shortPublicId } from '@/lib/format';
 import { deviceListQueryOptions } from '@/queries/devices';
 import { networkListQueryOptions } from '@/queries/networks';
@@ -168,7 +169,7 @@ interface DeviceRowProps {
 
 /** A device: its name (linking to its agent's or camera's page), kind, network, public ID and age. */
 const DeviceRow: FC<DeviceRowProps> = ({ device, networks }) => {
-  const administrator = useIsAdministrator();
+  const canEditDevices = usePermissionCheck('devices.edit');
   const networkName = networkNameOf(networks, device.networkId);
   const kind = DEVICE_KINDS.find(candidate => candidate.kind === device.kind);
   return (
@@ -197,7 +198,7 @@ const DeviceRow: FC<DeviceRowProps> = ({ device, networks }) => {
       <TableCell>
         <span className="flex justify-end gap-1">
           <DeviceDetailsDialog device={device} networkName={networkName} />
-          {administrator && <EditDeviceDialog device={device} networks={networks} />}
+          {canEditDevices && <EditDeviceDialog device={device} networks={networks} />}
         </span>
       </TableCell>
     </TableRow>

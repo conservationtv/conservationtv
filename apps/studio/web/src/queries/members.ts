@@ -2,6 +2,7 @@ import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query
 import type { InvitationCreateParams, MemberUpdateSelfParams } from '@conservationtv/studio-sdk';
 
 import { api } from '@/lib/api';
+import { accessQueryOptions } from '@/queries/access';
 
 // Who is in an organisation, what each may do there, and who has been asked to join
 // (apps/studio/api/src/routes/organisations.ts). Every member reads the directory; administrators change it.
@@ -49,7 +50,11 @@ export function useGrantAdmin(organisationId: string) {
       const result = await api.organisations.members.grantAdmin.v1({ id: organisationId, userId });
       if (result instanceof Error) throw result;
     },
-    onSuccess: () => client.invalidateQueries({ queryKey: ['members', organisationId] })
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: ['members', organisationId] }),
+        client.invalidateQueries({ queryKey: accessQueryOptions(organisationId).queryKey })
+      ])
   });
 }
 
@@ -65,7 +70,9 @@ export function useRevokeAdmin(organisationId: string) {
     onSuccess: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: ['members', organisationId] }),
-        client.invalidateQueries({ queryKey: ['organisations', 'list'] })
+        client.invalidateQueries({ queryKey: ['organisations', 'list'] }),
+        // What the signed-in account may do changes if the role was its own.
+        client.invalidateQueries({ queryKey: accessQueryOptions(organisationId).queryKey })
       ])
   });
 }
@@ -82,7 +89,9 @@ export function useGrantPublisher(organisationId: string) {
     onSuccess: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: ['members', organisationId] }),
-        client.invalidateQueries({ queryKey: ['organisations', 'list'] })
+        client.invalidateQueries({ queryKey: ['organisations', 'list'] }),
+        // What the signed-in account may do changes if the role was its own.
+        client.invalidateQueries({ queryKey: accessQueryOptions(organisationId).queryKey })
       ])
   });
 }
@@ -98,7 +107,9 @@ export function useRevokePublisher(organisationId: string) {
     onSuccess: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: ['members', organisationId] }),
-        client.invalidateQueries({ queryKey: ['organisations', 'list'] })
+        client.invalidateQueries({ queryKey: ['organisations', 'list'] }),
+        // What the signed-in account may do changes if the role was its own.
+        client.invalidateQueries({ queryKey: accessQueryOptions(organisationId).queryKey })
       ])
   });
 }
@@ -114,7 +125,9 @@ export function useRemoveMember(organisationId: string) {
     onSuccess: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: ['members', organisationId] }),
-        client.invalidateQueries({ queryKey: ['organisations', 'list'] })
+        client.invalidateQueries({ queryKey: ['organisations', 'list'] }),
+        // What the signed-in account may do changes if the role was its own.
+        client.invalidateQueries({ queryKey: accessQueryOptions(organisationId).queryKey })
       ])
   });
 }

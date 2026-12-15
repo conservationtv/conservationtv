@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { describeRoute } from 'hono-openapi';
+import { requires } from '../permissions/requirement.ts';
 import { z } from 'zod';
 import {
   CameraCredentialsSchema,
@@ -14,7 +15,7 @@ import { transaction, trustedTransaction } from '../db/transaction.ts';
 import { useEnvironment } from '../env/env.ts';
 import { ApiFailure } from '../errors.ts';
 import { controlGrant, selectServingAgent } from '../cameras/grants.ts';
-import { requirePrincipal, useAuthSession, useUser } from '../middleware/principal.ts';
+import { requirePrincipal, useAuthSession } from '../middleware/principal.ts';
 import { audited } from '../audit/audit.ts';
 import { getSessionBrowser } from '../services/browsers.ts';
 import {
@@ -26,13 +27,12 @@ import {
   getPresetThumbnail,
   listCameras,
   presetThumbnailKey,
-  requireCameraPermission,
   requireFreeAliases,
   setPresetThumbnail,
   updateCamera,
   updateCameraPreset
 } from '../services/cameras.ts';
-import { createDevice, deleteDevice, requireDevicePermission } from '../services/devices.ts';
+import { createDevice, deleteDevice } from '../services/devices.ts';
 import { createStreamDelivered, deleteStream, listSourceStreams } from '../services/streams.ts';
 import { loadFacts, loadOrigin } from '../plan/load.ts';
 import { proposeCameraDeliveries } from '../plan/propose.ts';
@@ -151,9 +151,7 @@ const AT_LEAST_ONE = 'Provide at least one field to change';
 
 /** Create the camera's device and the camera, as trusted code, so the device's principal grant is made with it. */
 async function addCamera(organisationId: string, body: NewCamera, aliases: string[]) {
-  const principal = useUser();
   return trustedTransaction(async () => {
-    await requireDevicePermission(organisationId, principal.id, 'create');
     await requireFreeAliases(organisationId, undefined, aliases);
     const device = await createDevice(organisationId, { kind: 'camera', name: body.name, networkId: body.networkId });
     await createCamera(organisationId, device.id, {
@@ -249,6 +247,7 @@ export default new Hono()
     describeRoute({
       operationId: 'organisations.cameras.create',
       ...operationVersion(1),
+      ...requires('cameras.create', 'devices.create'),
       summary: 'Add a camera',
       description:
         'Administrators only. Creates the camera’s device, with a new Ed25519 identity, and the camera: its `settings` name the driver that reads it, and its `credentials`, never returned, how to authenticate to its streams. It starts `enabled` unless a `state` is given. A camera comes with its stream, of the same name, delivered to the gateway on site on its network, if there is one, and to conservation.tv (`stream.defaults`, `plan.rules.list`).',
@@ -271,6 +270,7 @@ export default new Hono()
     describeRoute({
       operationId: 'organisations.cameras.create',
       ...operationVersion(2),
+      ...requires('cameras.create', 'devices.create'),
       summary: 'Add a camera',
       description:
         'Administrators only. Creates the camera’s device, with a new Ed25519 identity, and the camera: its `settings` name the driver that reads and controls it, and its `credentials`, never returned, how to authenticate to it. It starts `enabled` unless a `state` is given. A camera comes with its stream, of the same name, delivered to the gateway on site on its network, if there is one, and to conservation.tv (`stream.defaults`, `plan.rules.list`). From this version, with its `aliases`: `conflict` (409) when another camera is already called by one.',
@@ -392,6 +392,7 @@ export default new Hono()
     describeRoute({
       operationId: 'organisations.cameras.delete',
       ...operationVersion(1),
+      ...requires('cameras.remove', 'devices.remove'),
       summary: 'Remove a camera',
       description:
         'Administrators only. Removes its device too, its presets, and every stream that comes from it, with their deliveries and recorders.',
@@ -411,10 +412,8 @@ export default new Hono()
     validator('param', CameraParamsSchema),
     async c => {
       const { id, cameraId } = c.req.valid('param');
-      const principal = useUser();
       // Trusted, so the device's principal grant is revoked with it (src/services/devices.ts).
       await trustedTransaction(async () => {
-        await requireDevicePermission(id, principal.id, 'remove');
         // Its streams go with it: a camera and its stream are made and removed together.
         const streams = await listSourceStreams(id, cameraId);
         for (const stream of streams) await deleteStream(id, stream.id);
@@ -625,6 +624,7 @@ export default new Hono()
     describeRoute({
       operationId: 'organisations.cameras.control.connect',
       ...operationVersion(1),
+      ...requires('cameras.operate'),
       summary: 'Ask to control a camera',
       description:
         "Administrators only, signed in. Controlling a camera never passes through this API: this returns the `agent` that reaches the camera (the active agent on its network, to dial over iroh at its `publicId`) and a `grant` to present to it with each command, in the `Camera-Grant` header. The grant is a JWT signed with that agent's own identity, which it verifies itself, naming the camera, the session's browser device as the only one that may present it, and that any command is admitted until `expiresAt`, a few minutes on: ask again to stay at the controls. `browser_required` (409) before `organisations.browser.ensure` has made the session's browser; `camera_unavailable` (503) when the camera is not `enabled` or its network has no active agent.",
@@ -643,12 +643,10 @@ export default new Hono()
     validator('param', CameraParamsSchema),
     async c => {
       const { id, cameraId } = c.req.valid('param');
-      const principal = useUser();
       const sessionId = useAuthSession();
       // Trusted: the agent's identity signs the grant, after the decision row-level security would make.
       const connection = await trustedTransaction(
         async () => {
-          await requireCameraPermission(id, principal.id, 'edit');
           const browser = await getSessionBrowser(id, sessionId);
           if (browser === undefined) throw new ApiFailure('browser_required');
           const agent = await selectServingAgent(id, cameraId);

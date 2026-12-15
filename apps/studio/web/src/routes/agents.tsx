@@ -37,7 +37,8 @@ import {
 import { PageLoading } from '@/components/common/page-loading';
 import { SubjectHealth } from '@/components/devices/subject-health';
 import { deviceSubjectId } from '@/components/devices/subjects';
-import { useIsAdministrator, useOrganisationId } from '@/hooks/use-organisation';
+import { useOrganisationId } from '@/hooks/use-organisation';
+import { usePermissionCheck } from '@/hooks/use-permission-check';
 import { agentListQueryOptions } from '@/queries/agents';
 import { networkListQueryOptions } from '@/queries/networks';
 import { organisationStatusQueryOptions } from '@/queries/organisations';
@@ -83,12 +84,12 @@ const AgentsRoute: FC = () => {
   );
 };
 
-/** Adding an agent: for administrators, once there is a network to add it to. */
+/** Adding an agent: for those who may, once there is a network to add it to. */
 const AddAgentAction: FC = () => {
   const organisationId = useOrganisationId();
-  const administrator = useIsAdministrator();
+  const canCreateAgents = usePermissionCheck('agents.create', 'devices.create');
   const networksQuery = useSuspenseQuery(networkListQueryOptions(organisationId));
-  if (!administrator || networksQuery.data.length === 0) return null;
+  if (!canCreateAgents || networksQuery.data.length === 0) return null;
   return (
     <PageActions>
       <Button nativeButton={false} render={<Link to="new" />}>

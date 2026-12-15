@@ -6,6 +6,7 @@ import { z } from 'zod';
 import type { ApiFailureCode } from '../errors.ts';
 import type { RequestPrincipal } from '../middleware/principal.ts';
 import type { DeviceKind } from '../topology/device-kinds.ts';
+import { declaredRequirement, type PermissionRequirement } from '../permissions/requirement.ts';
 
 // What a request did, gathered once, as it runs, by the pieces that already know each part: the router names the
 // operation (`recordOperation`), the principal and device middleware the actor, the error handler the failure, and
@@ -33,6 +34,8 @@ export interface RecordedOperation {
   params: Record<string, string>;
   /** What the operation acts on: its path parameters besides the organisation's, e.g. `{ deviceId: '…' }`. */
   targets: Record<string, string>;
+  /** What the operation requires of its caller (`requires`), held at its organisation; absent for no requirement. */
+  requires?: PermissionRequirement;
 }
 
 /** A failure's code, as the error handler rendered it: the API's own, or a common one (routing, validation, 500s). */
@@ -92,12 +95,15 @@ export function recordOperation({ operation, params }: SelectedOperation) {
   const record = currentRecord();
   if (!record) return;
   const { operationId: id, version, method, path } = operation;
+  const requires = declaredRequirement(operation);
   if (!ORGANISATION_PATH.test(path)) {
+    // Permissions are held at an organisation, so only an operation whose path names one can require any.
+    if (requires) throw new Error(`${id} requires permissions, but its path names no organisation`);
     record.operation = { id, version, method, path, params, targets: params };
     return;
   }
   const { id: organisationId, ...targets } = params;
-  record.operation = { id, version, method, path, params, targets };
+  record.operation = { id, version, method, path, params, targets, requires };
   record.organisationId = organisationId;
 }
 

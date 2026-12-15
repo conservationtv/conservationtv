@@ -3,6 +3,7 @@ import { createStore } from '@conservationtv/store';
 import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import { describeRoute } from 'hono-openapi';
+import { requires } from '../permissions/requirement.ts';
 import { z } from 'zod';
 import { connectExposure, connectStream } from '../gateways/connect.ts';
 import { deliveryPublishing, publishStream } from '../gateways/publish.ts';
@@ -541,6 +542,7 @@ export default new Hono()
     describeRoute({
       operationId: 'organisations.streams.connect',
       ...operationVersion(1),
+      ...requires('streams.watch'),
       summary: 'Read or publish a stream',
       description:
         "Read a stream by whatever delivers it, or publish one that has no source of its own, given the protocols the caller can play or send, in its order of preference: the exposure to read or publish (`exposureId`, at `gatewayId`) and its `connection`, as `organisations.streams.exposures.connect` gives one. Ask again before `connection.expiresAt`: the answer may name another exposure.\n\nReading: the candidates are the stream's exposures on gateways the caller reaches, read by a protocol it named: a gateway on no network is on the internet, reached by everyone, and one on a network is reached by a device on that network alone, so a member's browser reaches internet gateways only. An output's agent reads only from its output's input gateway, when it names one. Of those, one on the caller's own network is preferred, then conservation.tv, then any other internet gateway; exposures whose health is failing come last, and for a stream with no source, after them any its gateway says is not live. Members read, signed in. Devices call with an RFC 9421 HTTP Message Signature by their own identity: an output's agent reads what the show its output follows places, or under `external` control any of its organisation's streams.\n\nPublishing (`action: publish`): only a stream with no source device (`not_pushed` otherwise). The gateway is chosen as a reader's is, from those the publisher reaches (the internet, and the network it names as `networkId`) published to by a protocol it named, and the stream's exposure there is made if it has none, with one at conservation.tv that the gateway's agent republishes it to when it is elsewhere; both are kept for the next time. Members with the right to publish (`streamPublisher`, which administrators hold), signed in, or their browser's own device (`organisations.browser.ensure`) signing for them; a member's own stream (`organisations.streams.personal.ensure`) is published by that member alone (`forbidden` for anyone else). A new exposure at a MediaMTX gateway is served once its agent next asks for its configuration, within about half a minute: until then publishing there is refused, so try again.",
@@ -903,6 +905,7 @@ export default new Hono()
     describeRoute({
       operationId: 'organisations.streams.exposures.connect',
       ...operationVersion(1),
+      ...requires('streams.watch'),
       summary: 'Connect to an exposure',
       description: `${CONNECT_DESCRIPTION} \`rendition\` may only be \`default\`, the one every exposure offers, and \`renditions\`, what the connection carries, says so.`,
       responses: {
@@ -942,6 +945,7 @@ export default new Hono()
     describeRoute({
       operationId: 'organisations.streams.exposures.connect',
       ...operationVersion(2),
+      ...requires('streams.watch'),
       summary: 'Connect to an exposure',
       description: CONNECT_DESCRIPTION,
       responses: {
@@ -972,6 +976,7 @@ export default new Hono()
     describeRoute({
       operationId: 'organisations.streams.exposures.connect',
       ...operationVersion(3),
+      ...requires('streams.watch'),
       summary: 'Connect to an exposure',
       description: `${CONNECT_DESCRIPTION} From this version the caller names every protocol it can send or play, in its order of preference (\`protocols\`), as it does to \`organisations.streams.connect\`, and the connection is by the first the gateway speaks for the action, preferring one it has a server for now; \`protocol\` in the answer says which. \`unsupported_protocol\` when it speaks none of them. A URL that carries its own credential, such as a stream key, has no \`token\`, and one that lasts until it is replaced no \`expiresAt\`: keep it until the publisher's configuration says the delivery's credentials changed, or it is refused.`,
       responses: {

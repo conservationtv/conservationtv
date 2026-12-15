@@ -12,6 +12,7 @@ import { useEnvironment } from '../env/env.ts';
 import { recordActor, recordDeviceOrganisation } from '../requests/record.ts';
 import { traced } from '../tracing/trace.ts';
 import type { DeviceKind } from '../topology/device-kinds.ts';
+import { enforceRequirement } from '../permissions/enforce.ts';
 import { withPrincipal } from './principal.ts';
 
 // Devices authenticate with their own identity (src/topology/identity.ts): each request carries an RFC 9421 HTTP
@@ -129,12 +130,18 @@ async function signingDevice(c: Context) {
 }
 
 /**
- * Require a device's signature on the request (see above), checked in its own `authenticate` span. Downstream,
- * `useDevice()` is the device, and `usePrincipal()` its principal.
+ * Require a device's signature on the request (see above), checked in its own `authenticate` span, then what the
+ * operation requires of it (`requires`, src/permissions/). Downstream, `useDevice()` is the device, and `usePrincipal()`
+ * its principal.
  */
 export const requireDevice = createMiddleware(async (c, next) => {
   const device = await traced('authenticate', { 'studio.authentication.method': 'signature' }, () => signingDevice(c));
   recordActor({ principal: device.principal, deviceKind: device.kind });
   recordDeviceOrganisation(device.organisationId);
-  await withDevice(device, () => withPrincipal(device.principal, next));
+  await withDevice(device, () =>
+    withPrincipal(device.principal, async () => {
+      await enforceRequirement();
+      await next();
+    })
+  );
 });

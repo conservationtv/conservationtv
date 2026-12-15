@@ -41,12 +41,13 @@ import { NativeSelect, NativeSelectOption } from '@conservationtv/ui/components/
 import type { Route } from './+types/networks';
 import { FormError } from '@/components/common/form-error';
 import { PageActions, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
-import { AdministratorsOnly } from '@/components/app/organisation';
+import { Permitted } from '@/components/app/organisation';
 import { PageLoading } from '@/components/common/page-loading';
 import { NameSchema, type NameInput } from '@/forms/schemas';
 import { TextField } from '@/forms/text-field';
 import { useDialog } from '@/hooks/use-dialog';
-import { useIsAdministrator, useOrganisationId } from '@/hooks/use-organisation';
+import { useOrganisationId } from '@/hooks/use-organisation';
+import { usePermissionCheck } from '@/hooks/use-permission-check';
 import { counted } from '@/lib/format';
 import { agentListQueryOptions } from '@/queries/agents';
 import { cameraListQueryOptions } from '@/queries/cameras';
@@ -84,14 +85,15 @@ const NetworksRoute: FC = () => {
           </PageDescription>
         </PageHeading>
         <Suspense fallback={null}>
-          <AdministratorsOnly>
+          {/* A network comes with its gateway on site, made in the same write. */}
+          <Permitted to={['networks.create', 'gateways.create']}>
             <PageActions>
               <Button nativeButton={false} render={<Link to="new" />}>
                 <PlusIcon />
                 Add network
               </Button>
             </PageActions>
-          </AdministratorsOnly>
+          </Permitted>
         </Suspense>
       </PageHeader>
       <Suspense fallback={<PageLoading />}>
@@ -154,9 +156,14 @@ interface NetworkRowProps {
   gatewayCount: number;
 }
 
-/** A network: what is on it, its active agent, and for administrators, renaming and removing it. */
+/**
+ * A network: what is on it, its active agent, and for those who may, renaming and removing it and choosing its active
+ * agent, which is the agents' own flag.
+ */
 const NetworkRow: FC<NetworkRowProps> = ({ network, agents, cameraCount, gatewayCount }) => {
-  const administrator = useIsAdministrator();
+  const canEditNetworks = usePermissionCheck('networks.edit');
+  const canRemoveNetworks = usePermissionCheck('networks.remove');
+  const canChooseActiveAgent = usePermissionCheck('agents.edit');
   const active = agents.find(agent => agent.id === network.activeAgent?.id);
   return (
     <Item variant="outline">
@@ -171,15 +178,15 @@ const NetworkRow: FC<NetworkRowProps> = ({ network, agents, cameraCount, gateway
           <CountLink to="../gateways">{counted(gatewayCount, 'gateway')}</CountLink>
         </ItemDescription>
       </ItemContent>
-      {administrator && (
+      {(canEditNetworks || canRemoveNetworks) && (
         <ItemActions>
-          <RenameNetworkDialog network={network} />
-          <DeleteNetworkDialog network={network} />
+          {canEditNetworks && <RenameNetworkDialog network={network} />}
+          {canRemoveNetworks && <DeleteNetworkDialog network={network} />}
         </ItemActions>
       )}
       <ItemFooter className="justify-start gap-3 border-t border-border pt-2.5">
         <span className="text-custom-12 text-custom-text-secondary">Active agent</span>
-        {administrator ? (
+        {canChooseActiveAgent ? (
           <ActiveAgentSelect network={network} agents={agents} />
         ) : (
           <span className="text-custom-12 text-foreground">{active?.device?.name ?? 'None'}</span>

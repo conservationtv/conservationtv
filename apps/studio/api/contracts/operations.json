@@ -281,6 +281,9 @@
     "organisations.status.get": [
       1
     ],
+    "organisations.access.get": [
+      1
+    ],
     "organisations.shows.list": [
       1,
       2

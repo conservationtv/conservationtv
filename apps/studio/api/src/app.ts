@@ -9,6 +9,9 @@ import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import { describeRoute } from 'hono-openapi';
 import { handleError, handleNotFound } from './middleware/errors.ts';
+import { requireDevice } from './middleware/device.ts';
+import { requirePrincipal } from './middleware/principal.ts';
+import { declaredRequirement } from './permissions/requirement.ts';
 import { recordOperation, recordRequest } from './requests/record.ts';
 import { traceOperation, traceRequest } from './tracing/trace.ts';
 import account from './routes/account.ts';
@@ -31,6 +34,7 @@ import networks from './routes/networks.ts';
 import organisations from './routes/organisations.ts';
 import reports from './routes/reports.ts';
 import outputs from './routes/outputs.ts';
+import access from './routes/access.ts';
 import shows from './routes/shows.ts';
 import standardChatCommands from './routes/standard-chat-commands.ts';
 import streams from './routes/streams.ts';
@@ -129,6 +133,8 @@ const app = new Hono({ router: operationRouter })
   .route('/organisations/:id/plan', plan)
   .route('/plan/rules', planRules)
   .route('/organisations/:id/status', status)
+  // What the caller may do there, read once by a client and checked from then on (src/permissions/).
+  .route('/organisations/:id/access', access)
   // What is on screen, each show followed over a WebSocket rather than called, and the outputs that send it out.
   .route('/organisations/:id/shows', shows)
   .route('/organisations/:id/outputs', outputs)
@@ -158,5 +164,18 @@ const app = new Hono({ router: operationRouter })
   .get(`${EMAIL_ASSETS_PATH}*`, describeRoute({ hide: true }), serveStaticAsset)
   .notFound(handleNotFound)
   .onError(handleError);
+
+// An operation's requirement is checked by the middleware that authenticates its caller (src/permissions/enforce.ts),
+// so one that requires permissions without authenticating would never be checked: refuse to start instead.
+for (const operation of operationRouter.operations) {
+  if (!declaredRequirement(operation)) continue;
+  const authenticated = operation.routes.some(
+    route => route.handler === requirePrincipal || route.handler === requireDevice
+  );
+  if (!authenticated)
+    throw new Error(
+      `${operation.operationId} requires permissions but authenticates with neither requirePrincipal nor requireDevice`
+    );
+}
 
 export default app;

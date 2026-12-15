@@ -24,7 +24,7 @@ import {
   PageTitle
 } from '@/components/common/page';
 import { PageLoading } from '@/components/common/page-loading';
-import { AdministratorsOnly } from '@/components/app/organisation';
+import { Permitted } from '@/components/app/organisation';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { showListQueryOptions } from '@/queries/shows';
 import type { RouteHandle } from '@/lib/page-prefetch';
@@ -56,14 +56,14 @@ const ShowsRoute: FC = () => {
           </PageDescription>
         </PageHeading>
         <Suspense fallback={null}>
-          <AdministratorsOnly>
+          <Permitted to={['shows.create']}>
             <PageActions>
               <Button nativeButton={false} render={<Link to="new" />}>
                 <PlusIcon />
                 New show
               </Button>
             </PageActions>
-          </AdministratorsOnly>
+          </Permitted>
         </Suspense>
       </PageHeader>
       <Suspense fallback={<PageLoading />}>

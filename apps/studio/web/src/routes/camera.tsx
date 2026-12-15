@@ -50,7 +50,8 @@ import { networkNameOf } from '@/components/devices/devices';
 import { EditDeviceDialog } from '@/components/devices/edit-device-dialog';
 import { SubjectHealth } from '@/components/devices/subject-health';
 import { deviceSubjectId } from '@/components/devices/subjects';
-import { useIsAdministrator, useOrganisationId } from '@/hooks/use-organisation';
+import { useOrganisationId } from '@/hooks/use-organisation';
+import { usePermissionCheck } from '@/hooks/use-permission-check';
 import { formatDate, shortPublicId } from '@/lib/format';
 import { cameraListQueryOptions } from '@/queries/cameras';
 import { networkListQueryOptions } from '@/queries/networks';
@@ -277,10 +278,15 @@ interface CameraManagementProps {
   networks: Network[];
 }
 
-/** What administrators change about the camera, each beside what it does. Nothing for anyone else. */
+/**
+ * What may be changed about the camera, each beside what it does, for those who may: its name and network are its
+ * device's, the rest the camera's own, and deleting it deletes its device too. Nothing for anyone who may do none.
+ */
 const CameraManagement: FC<CameraManagementProps> = ({ camera, name, networks }) => {
-  const administrator = useIsAdministrator();
-  if (!administrator) return null;
+  const canEditDevices = usePermissionCheck('devices.edit');
+  const canEditCameras = usePermissionCheck('cameras.edit');
+  const canRemoveCameras = usePermissionCheck('cameras.remove', 'devices.remove');
+  if (!canEditDevices && !canEditCameras && !canRemoveCameras) return null;
   return (
     <Section>
       <SectionHeader>
@@ -289,75 +295,93 @@ const CameraManagement: FC<CameraManagementProps> = ({ camera, name, networks })
         </SectionHeading>
       </SectionHeader>
       <ItemGroup className="gap-2">
-        <Item variant="outline">
-          <ItemContent>
-            <ItemTitle>Name and network</ItemTitle>
-            <ItemDescription>
-              {name} · {networkNameOf(networks, camera.device?.networkId ?? null)}
-            </ItemDescription>
-          </ItemContent>
-          <ItemActions>
-            {camera.device && (
-              <EditDeviceDialog
-                device={{ id: camera.id, kind: 'camera', name, networkId: camera.device.networkId }}
-                networks={networks}
-              />
-            )}
-          </ItemActions>
-        </Item>
-        <Item variant="outline">
-          <ItemContent>
-            <ItemTitle>How it’s reached</ItemTitle>
-            <ItemDescription>Its driver, and the address its network’s agent pulls from.</ItemDescription>
-          </ItemContent>
-          <ItemActions>
-            <CameraSettingsDialog camera={camera} name={name} />
-          </ItemActions>
-        </Item>
-        <Item variant="outline">
-          <ItemContent>
-            <ItemTitle>Names in chat</ItemTitle>
-            <ItemDescription>
-              {camera.aliases.length > 0
-                ? `Also called ${camera.aliases.join(', ')}.`
-                : 'Chat commands find it by its name alone.'}
-            </ItemDescription>
-          </ItemContent>
-          <ItemActions>
-            <CameraAliasesDialog camera={camera} name={name} />
-          </ItemActions>
-        </Item>
-        <Item variant="outline">
-          <ItemContent>
-            <ItemTitle>Credentials</ItemTitle>
-            <ItemDescription>
-              Kept encrypted and never shown. Replace them, or clear them if it needs none.
-            </ItemDescription>
-          </ItemContent>
-          <ItemActions>
-            <ClearCredentialsDialog cameraId={camera.id} name={name} />
-            <ReplaceCredentialsDialog cameraId={camera.id} name={name} />
-          </ItemActions>
-        </Item>
-        <Item variant="outline">
-          <ItemContent>
-            <ItemTitle>State</ItemTitle>
-            <ItemDescription>Only an enabled camera feeds its streams.</ItemDescription>
-          </ItemContent>
-          <ItemActions className="flex-col items-end">
-            <CameraStateSelect camera={camera} name={name} />
-          </ItemActions>
-        </Item>
-        <Item variant="outline">
-          <ItemContent>
-            <ItemTitle>Delete camera</ItemTitle>
-            <ItemDescription>Once no stream starts from it.</ItemDescription>
-          </ItemContent>
-          <ItemActions>
-            <DeleteCameraDialog cameraId={camera.id} name={name} />
-          </ItemActions>
-        </Item>
+        {canEditDevices && (
+          <Item variant="outline">
+            <ItemContent>
+              <ItemTitle>Name and network</ItemTitle>
+              <ItemDescription>
+                {name} · {networkNameOf(networks, camera.device?.networkId ?? null)}
+              </ItemDescription>
+            </ItemContent>
+            <ItemActions>
+              {camera.device && (
+                <EditDeviceDialog
+                  device={{ id: camera.id, kind: 'camera', name, networkId: camera.device.networkId }}
+                  networks={networks}
+                />
+              )}
+            </ItemActions>
+          </Item>
+        )}
+        {canEditCameras && <CameraSettingsItems camera={camera} name={name} />}
+        {canRemoveCameras && (
+          <Item variant="outline">
+            <ItemContent>
+              <ItemTitle>Delete camera</ItemTitle>
+              <ItemDescription>Once no stream starts from it.</ItemDescription>
+            </ItemContent>
+            <ItemActions>
+              <DeleteCameraDialog cameraId={camera.id} name={name} />
+            </ItemActions>
+          </Item>
+        )}
       </ItemGroup>
     </Section>
+  );
+};
+
+interface CameraSettingsItemsProps {
+  camera: Camera;
+  name: string;
+}
+
+/** What is the camera's own to change, as its management rows: how it is reached, its names, credentials and state. */
+const CameraSettingsItems: FC<CameraSettingsItemsProps> = ({ camera, name }) => {
+  return (
+    <>
+      <Item variant="outline">
+        <ItemContent>
+          <ItemTitle>How it’s reached</ItemTitle>
+          <ItemDescription>Its driver, and the address its network’s agent pulls from.</ItemDescription>
+        </ItemContent>
+        <ItemActions>
+          <CameraSettingsDialog camera={camera} name={name} />
+        </ItemActions>
+      </Item>
+      <Item variant="outline">
+        <ItemContent>
+          <ItemTitle>Names in chat</ItemTitle>
+          <ItemDescription>
+            {camera.aliases.length > 0
+              ? `Also called ${camera.aliases.join(', ')}.`
+              : 'Chat commands find it by its name alone.'}
+          </ItemDescription>
+        </ItemContent>
+        <ItemActions>
+          <CameraAliasesDialog camera={camera} name={name} />
+        </ItemActions>
+      </Item>
+      <Item variant="outline">
+        <ItemContent>
+          <ItemTitle>Credentials</ItemTitle>
+          <ItemDescription>
+            Kept encrypted and never shown. Replace them, or clear them if it needs none.
+          </ItemDescription>
+        </ItemContent>
+        <ItemActions>
+          <ClearCredentialsDialog cameraId={camera.id} name={name} />
+          <ReplaceCredentialsDialog cameraId={camera.id} name={name} />
+        </ItemActions>
+      </Item>
+      <Item variant="outline">
+        <ItemContent>
+          <ItemTitle>State</ItemTitle>
+          <ItemDescription>Only an enabled camera feeds its streams.</ItemDescription>
+        </ItemContent>
+        <ItemActions className="flex-col items-end">
+          <CameraStateSelect camera={camera} name={name} />
+        </ItemActions>
+      </Item>
+    </>
   );
 };

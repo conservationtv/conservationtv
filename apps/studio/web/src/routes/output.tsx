@@ -100,7 +100,8 @@ import { LocalRead } from '@/components/streams/local-read';
 import { MoqRead } from '@/components/streams/output-read';
 import { TopologyDiagram } from '@/components/streams/stream-topology';
 import { statusLabels, subjectStatusesOf } from '@/components/streams/topology';
-import { useIsAdministrator, useOrganisationId } from '@/hooks/use-organisation';
+import { useOrganisationId } from '@/hooks/use-organisation';
+import { usePermissionCheck } from '@/hooks/use-permission-check';
 import { useTabsQuery } from '@/hooks/use-tabs-query';
 import { formatDate } from '@/lib/format';
 import { agentListQueryOptions } from '@/queries/agents';
@@ -295,7 +296,8 @@ const OutputTabs: FC<OutputTabsProps> = ({ detail, choices }) => {
 
 /** What OBS is doing on the agent now, its way out drawn and as rows to change, and deleting it. */
 const ConfigurationPanel: FC<OutputTabsProps> = ({ detail, choices }) => {
-  const administrator = useIsAdministrator();
+  const canReadControl = usePermissionCheck('outputControls.read');
+  const canRemoveOutputs = usePermissionCheck('outputs.remove');
   const { output } = detail;
   return (
     <>
@@ -329,11 +331,11 @@ const ConfigurationPanel: FC<OutputTabsProps> = ({ detail, choices }) => {
           <RecorderRow detail={detail} />
         </ItemGroup>
       </Section>
-      {administrator && output.control === 'external' && <ControlSection detail={detail} />}
+      {canReadControl && output.control === 'external' && <ControlSection detail={detail} />}
       <ChannelsSection detail={detail} channels={choices.channels} />
       <ChatControlSection detail={detail} channels={choices.channels} />
       <PreviewsSection detail={detail} gateways={choices.gateways} />
-      {administrator && (
+      {canRemoveOutputs && (
         <Section className="border-t border-border pt-8">
           <SectionHeader>
             <SectionHeading>
@@ -354,9 +356,9 @@ interface OutputFactsProps {
   output: Output;
 }
 
-/** The output's name, with renaming it for administrators, and when it was made. */
+/** The output's name, with renaming it for those who may, and when it was made. */
 const OutputFacts: FC<OutputFactsProps> = ({ output }) => {
-  const administrator = useIsAdministrator();
+  const canEditOutputs = usePermissionCheck('outputs.edit');
   return (
     <Section>
       <Facts>
@@ -364,7 +366,7 @@ const OutputFacts: FC<OutputFactsProps> = ({ output }) => {
           <FactLabel>Name</FactLabel>
           <FactValue className="flex items-center gap-1">
             <span className="truncate">{output.name}</span>
-            {administrator && <RenameOutputDialog output={output} />}
+            {canEditOutputs && <RenameOutputDialog output={output} />}
           </FactValue>
         </Fact>
         <Fact>
@@ -406,9 +408,9 @@ const RightNow: FC<RowProps> = ({ detail }) => {
 };
 
 /**
- * How something outside the studio drives OBS, for administrators of an output under `external` control: obs-websocket
- * on the agent, the scene collection it runs, and where OBS reads the organisation's streams. Nothing to read until the
- * output has an agent, which reports it.
+ * How something outside the studio drives OBS, for those who may read it, of an output under `external` control:
+ * obs-websocket on the agent, the scene collection it runs, and where OBS reads the organisation's streams. Nothing to
+ * read until the output has an agent, which reports it.
  */
 const ControlSection: FC<RowProps> = ({ detail }) => {
   const { agent, output } = detail;
@@ -446,9 +448,9 @@ interface ChannelsSectionProps {
   channels: Channel[];
 }
 
-/** The channels the output is forwarded to, each on or off, and for administrators, adding another. */
+/** The channels the output is forwarded to, each on or off, and for those who may, adding another. */
 const ChannelsSection: FC<ChannelsSectionProps> = ({ detail, channels }) => {
-  const administrator = useIsAdministrator();
+  const canCreateForwards = usePermissionCheck('outputForwards.create');
   return (
     <Section>
       <SectionHeader>
@@ -458,7 +460,7 @@ const ChannelsSection: FC<ChannelsSectionProps> = ({ detail, channels }) => {
             Where the output sends the programme. A channel that is off stays the output’s, but isn’t sent anything.
           </SectionDescription>
         </SectionHeading>
-        {administrator && <AddForwardMenu output={detail.output} channels={channels} />}
+        {canCreateForwards && <AddForwardMenu output={detail.output} channels={channels} />}
       </SectionHeader>
       {detail.forwards.length > 0 ? (
         <ItemGroup className="gap-2">
@@ -482,10 +484,11 @@ const ChannelsSection: FC<ChannelsSectionProps> = ({ detail, channels }) => {
 
 /**
  * The Twitch channels whose chat controls the output's broadcast: those added for it, and those it is forwarded to,
- * which control it without being added. For administrators, adding another and removing one added.
+ * which control it without being added. For those who may, adding another and removing one added.
  */
 const ChatControlSection: FC<ChannelsSectionProps> = ({ detail, channels }) => {
-  const administrator = useIsAdministrator();
+  const canCreateControlChannels = usePermissionCheck('outputControlChannels.create');
+  const canRemoveControlChannels = usePermissionCheck('outputControlChannels.remove');
   const { output } = detail;
   const forwarded = detail.forwards.filter(part => {
     // The Twitch channels it is sent to control it already, if they have a login to be listened to by: those not also
@@ -507,7 +510,7 @@ const ChatControlSection: FC<ChannelsSectionProps> = ({ detail, channels }) => {
             channel it doesn’t stream to.
           </SectionDescription>
         </SectionHeading>
-        {administrator && <AddControlChannelMenu output={output} channels={channels} />}
+        {canCreateControlChannels && <AddControlChannelMenu output={output} channels={channels} />}
       </SectionHeader>
       {output.controlChannels.length > 0 || forwarded.length > 0 ? (
         <ItemGroup className="gap-2">
@@ -525,7 +528,7 @@ const ChatControlSection: FC<ChannelsSectionProps> = ({ detail, channels }) => {
                     {channelDescriptionOf(channel)} · added {formatDate(control.createdAt)}
                   </ItemDescription>
                 </ItemContent>
-                {administrator && (
+                {canRemoveControlChannels && (
                   <ItemActions>
                     <RemoveControlChannelDialog outputId={output.id} channelId={control.channelId} name={name} />
                   </ItemActions>
@@ -566,9 +569,10 @@ interface PreviewsSectionProps {
   gateways: ListedGateway[];
 }
 
-/** The gateways the output is previewed at, and for administrators, adding or removing one. */
+/** The gateways the output is previewed at, and for those who may, adding or removing one. */
 const PreviewsSection: FC<PreviewsSectionProps> = ({ detail, gateways }) => {
-  const administrator = useIsAdministrator();
+  const canCreatePreviews = usePermissionCheck('outputPreviews.create');
+  const canRemovePreviews = usePermissionCheck('outputPreviews.remove');
   return (
     <Section>
       <SectionHeader>
@@ -579,14 +583,14 @@ const PreviewsSection: FC<PreviewsSectionProps> = ({ detail, gateways }) => {
             from anywhere, or at a gateway on a network from that network.
           </SectionDescription>
         </SectionHeading>
-        {administrator && <AddPreviewMenu output={detail.output} gateways={gateways} />}
+        {canCreatePreviews && <AddPreviewMenu output={detail.output} gateways={gateways} />}
       </SectionHeader>
       {detail.previews.length > 0 ? (
         <ItemGroup className="gap-2">
           {detail.previews.map(part => (
             <DeliveryRow key={part.preview.id}>
               <PreviewSummary part={part} agent={detail.agent?.name} />
-              {administrator && (
+              {canRemovePreviews && (
                 <ItemActions>
                   <RemovePreviewDialog outputId={detail.output.id} part={part} />
                 </ItemActions>
@@ -618,10 +622,10 @@ interface DriverRowProps extends RowProps {
 
 /**
  * What drives the output's scenes: the show it follows, opening its page, or none; or something outside the studio.
- * For administrators, choosing the show, and switching between the two.
+ * For those who may change the output, choosing the show, and switching between the two.
  */
 const DriverRow: FC<DriverRowProps> = ({ detail, shows }) => {
-  const administrator = useIsAdministrator();
+  const canEditOutputs = usePermissionCheck('outputs.edit');
   const { output, show } = detail;
   const external = output.control === 'external';
   return (
@@ -647,7 +651,7 @@ const DriverRow: FC<DriverRowProps> = ({ detail, shows }) => {
               : 'It follows no show, so nothing drives OBS’s scenes and it reads no streams. Choose a show to follow.'}
         </ItemDescription>
       </ItemContent>
-      {administrator && (
+      {canEditOutputs && (
         <ItemActions>
           {!external && <ShowSelect output={output} shows={shows} />}
           <ControlDialog output={output} />
@@ -658,11 +662,11 @@ const DriverRow: FC<DriverRowProps> = ({ detail, shows }) => {
 };
 
 /**
- * What draws the programme: OBS, or vignette's experimental native renderer, and for administrators, changing it. Only
- * an output that follows a show has the choice: one driven from outside is driven through OBS.
+ * What draws the programme: OBS, or vignette's experimental native renderer, and for those who may change the output,
+ * changing it. Only an output that follows a show has the choice: one driven from outside is driven through OBS.
  */
 const RendererRow: FC<RowProps> = ({ detail }) => {
-  const administrator = useIsAdministrator();
+  const canEditOutputs = usePermissionCheck('outputs.edit');
   const { output } = detail;
   const external = output.control === 'external';
   return (
@@ -681,7 +685,7 @@ const RendererRow: FC<RowProps> = ({ detail }) => {
             : RENDERERS[output.renderer].hint}
         </ItemDescription>
       </ItemContent>
-      {administrator && !external && (
+      {canEditOutputs && !external && (
         <ItemActions>
           <RendererDialog output={output} />
         </ItemActions>
@@ -694,10 +698,13 @@ interface AgentRowProps extends RowProps {
   choices: OutputChoices;
 }
 
-/** The agent that runs the output's OBS, how it is doing, and for administrators, choosing or clearing it. */
+/** The agent that runs the output's OBS, how it is doing, and for those who may, choosing or clearing it. */
 const AgentRow: FC<AgentRowProps> = ({ detail, choices }) => {
-  const administrator = useIsAdministrator();
+  // Choosing one keeps it in place of any other, so it makes or changes the output's device.
+  const canSetDevice = usePermissionCheck('outputDevices.create', 'outputDevices.edit');
+  const canClearDevice = usePermissionCheck('outputDevices.remove');
   const { agent, output } = detail;
+  const clearable = canClearDevice && Boolean(agent);
   return (
     <Item variant="outline">
       <ItemMedia variant="icon">
@@ -714,10 +721,10 @@ const AgentRow: FC<AgentRowProps> = ({ detail, choices }) => {
             : 'An agent on Windows or macOS runs OBS for the output. Until one is chosen, nothing sends it out.'}
         </ItemDescription>
       </ItemContent>
-      {administrator && (
+      {(canSetDevice || clearable) && (
         <ItemActions>
-          <DeviceSelect output={output} agents={choices.agents} outputs={choices.outputs} />
-          {agent && <ClearDeviceDialog output={output} />}
+          {canSetDevice && <DeviceSelect output={output} agents={choices.agents} outputs={choices.outputs} />}
+          {clearable && <ClearDeviceDialog output={output} />}
         </ItemActions>
       )}
     </Item>
@@ -726,10 +733,10 @@ const AgentRow: FC<AgentRowProps> = ({ detail, choices }) => {
 
 /**
  * Where the output's agent reads the show's streams from, Automatic or one gateway, with what that means, and for
- * administrators, changing it.
+ * those who may change the output, changing it.
  */
 const InputGatewayRow: FC<RowProps> = ({ detail }) => {
-  const administrator = useIsAdministrator();
+  const canEditOutputs = usePermissionCheck('outputs.edit');
   const organisationId = useOrganisationId();
   const { output } = detail;
   const [gatewaysQuery, networksQuery] = useSuspenseQueries({
@@ -751,7 +758,7 @@ const InputGatewayRow: FC<RowProps> = ({ detail }) => {
         </ItemTitle>
         <ItemDescription>{inputGatewayHintOf(gatewayId, gateways, networksQuery.data)}</ItemDescription>
       </ItemContent>
-      {administrator && (
+      {canEditOutputs && (
         <ItemActions>
           <InputGatewayDialog output={output} />
         </ItemActions>
@@ -760,9 +767,9 @@ const InputGatewayRow: FC<RowProps> = ({ detail }) => {
   );
 };
 
-/** The programme OBS encodes, how it is doing, and for administrators, changing its encoding. */
+/** The programme OBS encodes, how it is doing, and for those who may change the output, changing its encoding. */
 const ProgrammeRow: FC<RowProps> = ({ detail }) => {
-  const administrator = useIsAdministrator();
+  const canEditOutputs = usePermissionCheck('outputs.edit');
   const { output } = detail;
   return (
     <Item variant="outline">
@@ -780,7 +787,7 @@ const ProgrammeRow: FC<RowProps> = ({ detail }) => {
           {detail.encoding} · {output.width} × {output.height} · keyframes every {output.keyframeSeconds} s
         </ItemDescription>
       </ItemContent>
-      {administrator && (
+      {canEditOutputs && (
         <ItemActions>
           <EncodingDialog output={output} />
         </ItemActions>
@@ -789,9 +796,9 @@ const ProgrammeRow: FC<RowProps> = ({ detail }) => {
   );
 };
 
-/** Whether OBS records the programme, and for administrators, turning it on or off. */
+/** Whether OBS records the programme, and for those who may both add and remove its recorder, turning it on or off. */
 const RecorderRow: FC<RowProps> = ({ detail }) => {
-  const administrator = useIsAdministrator();
+  const canSwitchRecorder = usePermissionCheck('outputRecorders.create', 'outputRecorders.remove');
   const { recorder, agent } = detail;
   return (
     <Item variant="outline">
@@ -812,7 +819,7 @@ const RecorderRow: FC<RowProps> = ({ detail }) => {
         </ItemDescription>
       </ItemContent>
       <ItemActions>
-        {administrator ? (
+        {canSwitchRecorder ? (
           <RecorderSwitch output={detail.output} />
         ) : (
           <span className="text-custom-13 text-custom-text-secondary">{recorder ? 'On' : 'Off'}</span>
@@ -828,11 +835,12 @@ interface ForwardRowProps {
 }
 
 /**
- * A channel the output goes to: what it is, how it is doing, what its platform last said of it, and for
- * administrators, switching or removing it.
+ * A channel the output goes to: what it is, how it is doing, what its platform last said of it, and for those who may,
+ * switching or removing it.
  */
 const ForwardRow: FC<ForwardRowProps> = ({ outputId, part }) => {
-  const administrator = useIsAdministrator();
+  const canEditForwards = usePermissionCheck('outputForwards.edit');
+  const canRemoveForwards = usePermissionCheck('outputForwards.remove');
   const { forward, channel } = part;
   return (
     <Item variant="outline">
@@ -857,14 +865,12 @@ const ForwardRow: FC<ForwardRowProps> = ({ outputId, part }) => {
         {forward.enabled && <PlannedLeg deliveryId={forward.id} />}
       </ItemContent>
       <ItemActions>
-        {administrator ? (
-          <>
-            <ForwardSwitch outputId={outputId} part={part} />
-            <RemoveForwardDialog outputId={outputId} part={part} />
-          </>
+        {canEditForwards ? (
+          <ForwardSwitch outputId={outputId} part={part} />
         ) : (
           <span className="text-custom-13 text-custom-text-secondary">{forward.enabled ? 'On' : 'Off'}</span>
         )}
+        {canRemoveForwards && <RemoveForwardDialog outputId={outputId} part={part} />}
       </ItemActions>
     </Item>
   );
