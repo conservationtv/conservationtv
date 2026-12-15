@@ -1,7 +1,7 @@
 [package]
 name = "ctv-agent-desktop"
 # The agent's version (apps/agent/rust/agent/Cargo.toml), which Tauri gives the app: tools/release/release.ts sets both.
-version = "2.0.0"
+version = "2.0.1"
 description = "The conservation.tv agent as a desktop app: the Rust agent in process, set up by signing in to the studio."
 edition.workspace = true
 rust-version.workspace = true
