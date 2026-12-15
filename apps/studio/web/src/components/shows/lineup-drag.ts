@@ -3,6 +3,7 @@ import {
   use,
   useRef,
   useState,
+  type RefObject,
   type Dispatch,
   type KeyboardEvent,
   type MouseEvent,
@@ -51,6 +52,10 @@ export interface Drag {
   touch: boolean;
   startX: number;
   startY: number;
+  /**
+   * How far it has moved, as of the last render. Between renders (while the target beneath stays the same) the ghost
+   * is moved directly, so following the pointer never waits on React.
+   */
   dx: number;
   dy: number;
   /** Whether it has moved far enough to be a drag rather than a press. */
@@ -97,6 +102,8 @@ export interface LineupDrag {
   landed: readonly string[];
   /** The picked stream, for saying what it is. */
   pickedStream: LineupStream | undefined;
+  /** The ghost a moving drag carries, moved with the pointer without a render. */
+  ghost: RefObject<HTMLDivElement | null>;
 }
 
 export const LineupDragContext = createContext<LineupDrag | null>(null);
@@ -116,6 +123,7 @@ export function useLineupDragState(showId: string): LineupDrag {
   const [following, setDrag] = useState<Drag | null>(null);
   const [landed, setLanded] = useState<readonly string[]>([]);
   const timers = useRef<LandedTimers>({});
+  const ghost = useRef<HTMLDivElement>(null);
   const inLineup = (streamId: string | undefined) => lineupQuery.data.find(stream => stream.streamId === streamId);
   // A drag whose stream has left the lineup (another member took it out) is over.
   const drag = inLineup(following?.streamId) ? following : null;
@@ -140,7 +148,8 @@ export function useLineupDragState(showId: string): LineupDrag {
     swap,
     swapStreams,
     landed,
-    pickedStream: inLineup(picked?.streamId)
+    pickedStream: inLineup(picked?.streamId),
+    ghost
   };
 }
 
@@ -290,7 +299,7 @@ function canSwap(held: Picked | null, streamId: string | undefined, kind: DropKi
 }
 
 function useHandle(lineup: LineupDrag, stream: LineupStream | undefined, source: boolean): LineupHandleProps {
-  const { drag, setDrag, picked, setPicked, swapStreams } = lineup;
+  const { drag, setDrag, picked, setPicked, swapStreams, ghost } = lineup;
   const streamId = stream?.streamId;
 
   /**
@@ -310,7 +319,7 @@ function useHandle(lineup: LineupDrag, stream: LineupStream | undefined, source:
     'data-dragging': mark(streamId !== undefined && drag?.moving === true && drag.streamId === streamId),
     'aria-pressed': picked !== null && picked.streamId === streamId,
     onPointerDown: event => startDrag(event, stream, source, setDrag),
-    onPointerMove: event => moveDrag(event, drag, setDrag),
+    onPointerMove: event => moveDrag(event, drag, setDrag, ghost.current),
     // A press if it never moved, else a drop on whatever target it is over: the ghost settles there and the two pop
     // into place, or it goes back home.
     onPointerUp: event => {
@@ -320,7 +329,7 @@ function useHandle(lineup: LineupDrag, stream: LineupStream | undefined, source:
         return press();
       }
       const beneath = targetBeneath(event, drag);
-      const settling = boxOf(beneath?.element ?? event.currentTarget);
+      const settling = restingBoxOf(beneath?.element ?? event.currentTarget);
       setDrag({ ...drag, over: beneath?.key ?? null, settling });
       window.setTimeout(() => setDrag(current => (current?.settling === settling ? null : current)), SETTLE_MS);
       if (beneath) swapStreams(drag.streamId, beneath.streamId, SETTLE_MS);
@@ -343,6 +352,22 @@ function boxOf(element: Element): Box {
   return { left, top, width, height };
 }
 
+/**
+ * Where an element rests, unscaled: a target under a drag comes up to meet it (a `scale`), and lets go of that as the
+ * ghost lands, so the ghost lands on the box it settles back to. Scaling keeps its centre.
+ */
+function restingBoxOf(element: HTMLElement): Box {
+  const { left, top, width, height } = element.getBoundingClientRect();
+  const restingWidth = element.offsetWidth;
+  const restingHeight = element.offsetHeight;
+  return {
+    left: left + (width - restingWidth) / 2,
+    top: top + (height - restingHeight) / 2,
+    width: restingWidth,
+    height: restingHeight
+  };
+}
+
 /** Enter or Space presses a handle; Escape lets go of the one picked. */
 function keyed(event: KeyboardEvent, press: () => void, cancel: () => void) {
   if (event.key === 'Escape') return cancel();
@@ -363,9 +388,10 @@ function startDrag(
   const element = event.currentTarget;
   if (!touch) {
     // A mouse or pen press would otherwise start selecting text, which a drag then sweeps across the page; keeping it
-    // from doing so also keeps it from focusing the handle, so that's done here.
+    // from doing so also keeps it from focusing the handle, so that's done here (so Escape reaches it), without the
+    // focus ring a keyboard's focus has.
     event.preventDefault();
-    element.focus({ preventScroll: true });
+    element.focus({ preventScroll: true, focusVisible: false });
     element.setPointerCapture(event.pointerId);
   }
   setDrag({
@@ -387,10 +413,16 @@ function startDrag(
 }
 
 /**
- * Moves the ghost with the pointer, once it has gone far enough, and notes the target beneath it. A finger that goes as
- * far is scrolling the page, and is no longer a press.
+ * Moves the ghost with the pointer, once it has gone far enough, and notes the target beneath it. The ghost is moved
+ * directly; the drag is only set (and everything under <ShowLineupDrag> rendered again) when it starts moving or the
+ * target beneath changes. A finger that goes as far is scrolling the page, and is no longer a press.
  */
-function moveDrag(event: PointerEvent<HTMLElement>, drag: Drag | null, setDrag: (drag: Drag | null) => void) {
+function moveDrag(
+  event: PointerEvent<HTMLElement>,
+  drag: Drag | null,
+  setDrag: (drag: Drag | null) => void,
+  ghost: HTMLDivElement | null
+) {
   if (drag?.pointerId !== event.pointerId || drag.settling) return;
   const dx = event.clientX - drag.startX;
   const dy = event.clientY - drag.startY;
@@ -399,8 +431,21 @@ function moveDrag(event: PointerEvent<HTMLElement>, drag: Drag | null, setDrag: 
     if (far) setDrag(null);
     return;
   }
-  const moving = drag.moving || far;
-  setDrag({ ...drag, dx, dy, moving, over: moving ? (targetBeneath(event, drag)?.key ?? null) : null });
+  if (drag.moving || far) follow(event, drag, dx, dy, setDrag, ghost);
+}
+
+/** Moves a moving drag's ghost to the pointer, and sets the drag if it has only just moved or is over another target. */
+function follow(
+  event: PointerEvent<HTMLElement>,
+  drag: Drag,
+  dx: number,
+  dy: number,
+  setDrag: (drag: Drag | null) => void,
+  ghost: HTMLDivElement | null
+) {
+  ghost?.style.setProperty('translate', `${String(dx)}px ${String(dy)}px`);
+  const over = targetBeneath(event, drag)?.key ?? null;
+  if (!drag.moving || over !== drag.over) setDrag({ ...drag, dx, dy, moving: true, over });
 }
 
 /**

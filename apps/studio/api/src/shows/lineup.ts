@@ -74,6 +74,7 @@ export async function readShowFacts(location: ShowLocation, lock = false): Promi
     .select({
       id: shows.id,
       organisationId: shows.organisationId,
+      orientation: shows.orientation,
       slots: shows.slots,
       volumeDb: shows.volumeDb,
       muted: shows.muted,
@@ -96,6 +97,7 @@ export async function readOrganisationShowFacts(organisationId: string): Promise
     .select({
       id: shows.id,
       organisationId: shows.organisationId,
+      orientation: shows.orientation,
       slots: shows.slots,
       volumeDb: shows.volumeDb,
       muted: shows.muted,
@@ -177,7 +179,7 @@ export async function syncedShow(location: ShowLocation): Promise<SyncedShow | u
   const facts = await readShowFacts(location, true);
   if (facts === undefined) return undefined;
   const normal = await normaliseLineup(facts);
-  const { organisationId, id: showId, volumeDb, muted } = normal.show;
+  const { organisationId, id: showId, orientation, volumeDb, muted } = normal.show;
   const db = useDB();
   const rows = await db
     .select({ id: showLayers.id, composition: showLayers.composition, params: showLayers.params })
@@ -199,5 +201,11 @@ export async function syncedShow(location: ShowLocation): Promise<SyncedShow | u
     .from(showFrames)
     .where(and(eq(showFrames.organisationId, organisationId), eq(showFrames.showId, showId)))
     .orderBy(showFrames.slots);
-  return { organisationId, state: resolveShow(normal), frames, show: { mix: { volumeDb, muted } }, layers };
+  return {
+    organisationId,
+    state: resolveShow(normal),
+    frames,
+    show: { orientation, mix: { volumeDb, muted } },
+    layers
+  };
 }

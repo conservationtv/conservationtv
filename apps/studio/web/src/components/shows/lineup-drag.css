@@ -1,6 +1,6 @@
 /*
- * Swapping a show's streams by hand (lineup-drag.ts), in motion. What's held wiggles: a slot picked by a press in place,
- * a dragged one as the ghost that follows the pointer, leaving a faint outline behind. While something is held, the
+ * Swapping a show's streams by hand (lineup-drag.ts), in motion. A slot picked by a press wiggles in place; a dragged one
+ * lifts off as the ghost that follows the pointer, tilted, leaving a faint outline behind. While something is held, the
  * targets it could swap with fade back, the one under it comes up to meet it, and the rest fade further. Let go, the
  * ghost settles onto its target (or back home) and the two swapped pop into place. The timings agree with
  * SETTLE_MS and LANDED_MS there.
@@ -91,37 +91,57 @@
   box-shadow: inset 0 0 0 1px var(--border);
 }
 
+/*
+ * The ghost is moved by `translate` as the pointer moves, never transitioned while it follows (so it never trails the
+ * pointer); it lifts off where it was picked up, growing and tilting a little as its shadow deepens.
+ */
 .lineup-ghost {
   position: fixed;
   z-index: 100;
   pointer-events: none;
-  scale: 1.06;
+  will-change: translate;
+  scale: 1.05;
+  rotate: 1.5deg;
   box-shadow:
     0 12px 28px -8px rgb(0 0 0 / 0.25),
     0 0 0 1px var(--border);
-  animation: lineup-wiggle 280ms ease-in-out infinite;
+  transition-property: scale, rotate, box-shadow;
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* Let go: it stops wiggling and eases onto where it lands, as large as what it lands on. */
+  @starting-style {
+    scale: 1;
+    rotate: 0deg;
+    box-shadow:
+      0 0 0 0 rgb(0 0 0 / 0),
+      0 0 0 1px var(--border);
+  }
+
+  /* Let go: it eases onto where it lands, as large as what it lands on, and sets down. */
   &[data-settling] {
     scale: 1;
     rotate: 0deg;
-    animation: none;
-    transition-property: left, top, width, height, scale, box-shadow;
+    box-shadow:
+      0 0 0 0 rgb(0 0 0 / 0),
+      0 0 0 1px var(--border);
+    transition-property: translate, width, height, scale, rotate, box-shadow;
     transition-duration: 240ms;
-    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .lineup-handle[data-picked],
-  .lineup-ghost,
   .lineup-picked,
   [data-drop-kind][data-landed] {
     animation: none;
   }
   [data-drop-kind],
+  .lineup-ghost,
   .lineup-ghost[data-settling] {
     transition: opacity 120ms ease;
+  }
+  .lineup-ghost {
+    rotate: 0deg;
   }
   [data-drop-kind][data-target],
   [data-drop-kind][data-armed]:hover {

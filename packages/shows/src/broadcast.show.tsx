@@ -13,20 +13,21 @@ import {
 
 import { CtvStream } from './ctv-stream.ts';
 import { frameOf, type ShowFrames } from './frames.ts';
-import { GRID_UNITS, layoutOf, type SlotRect } from './layouts.ts';
+import { canvasOf, GRID_UNITS, layoutOf, type CanvasSize, type SlotRect } from './layouts.ts';
 import { outline } from './outline.ts';
 import { soundFrom, soundSources, type BroadcastCard, type BroadcastState, type BroadcastStream } from './state.ts';
 
-// An organisation's broadcast (docs/shows.md), in two scenes. `main` is the grid: the show's layout (src/layouts.ts),
-// each position holding a lineup camera's stream over its card, or the empty card where there are fewer cameras than
-// slots; over them the layout's frame (src/frames.ts: its default, the show's own, or none), and over that each
-// camera's name, centred across the top of its slot. `takeover` is one stream, fitted whole on black over its card. Both
-// are opaque. It is the show's base, composed under the show's own ID: what else the show draws, such as a clock
-// (clock.show.tsx) or a page (web.show.tsx), are its layers (layer.tsx), each a show of its own composed under its
-// layer's ID, stacked over it by the output's agent in OBS and by the studio's stage. The show is on whichever scene
-// its takeover says: `takeover` while one is live, else `main`. An armed takeover is placed in its
-// scene off air, so its picture is already playing when it is cut to; while one is live the grid is not placed, so its
-// cameras' inputs are released, and ending it brings the grid back through their cards.
+// An organisation's broadcast (docs/shows.md), in two scenes, drawn at the canvas of its orientation (src/layouts.ts):
+// 1920×1080 landscape or 1080×1920 portrait. `main` is the grid: the show's layout (src/layouts.ts), each position
+// holding a lineup camera's stream over its card, or the empty card where there are fewer cameras than slots; over them
+// the layout's frame (src/frames.ts: its default, the show's own, or none), and over that each camera's name, centred
+// across the top of its slot. `takeover` is one stream, fitted whole on black over its card. Both are opaque. It is the
+// show's base, composed under the show's own ID: what else the show draws, such as a clock (clock.show.tsx) or a page
+// (web.show.tsx), are its layers (layer.tsx), each a show of its own composed under its layer's ID, stacked over it by
+// the output's agent in OBS and by the studio's stage. The show is on whichever scene its takeover says: `takeover`
+// while one is live, else `main`. An armed takeover is placed in its scene off air, so its picture is already playing
+// when it is cut to; while one is live the grid is not placed, so its cameras' inputs are released, and ending it
+// brings the grid back through their cards.
 //
 // A card is under every video, and the video is always placed: a stream's health only chooses which card is there, so
 // a late or wrong verdict can never hide a live picture, and a picture that returns covers its card at once. Cards and
@@ -47,18 +48,21 @@ import { soundFrom, soundSources, type BroadcastCard, type BroadcastState, type 
 // A show is a pure function of its state: it is composed afresh for each change, in a Durable Object that hibernates
 // between them, so it holds no state and starts nothing (the lint rules for `*.show.tsx` refuse hooks and timers).
 
-/** The broadcast's frame, and each stream's. */
-const CANVAS = { width: 1920, height: 1080 };
+/**
+ * Each stream's frame, which its layer fits into its slot: a camera's, 16:9, whatever the show's orientation. A slot of
+ * another orientation crops it, centred.
+ */
+const STREAM_SIZE = { width: 1920, height: 1080 };
 
-/** One unit of the layouts' grid: 320 by 180, the canvas's shape a sixth the size. */
-const UNIT = { width: CANVAS.width / GRID_UNITS, height: CANVAS.height / GRID_UNITS };
+/** The slot a label and a card are sized for: 2×2 units of a landscape canvas. Other slots scale them (`scaleOf`). */
+const REFERENCE_SLOT = { width: 640, height: 360 };
 
 const FILL = { position: 'absolute', width: '100%', height: '100%' } as const;
 
 /** The font the broadcast's text is set in: an asset of the show's bundle. */
 const FONT = 'fonts/Nunito.woff2';
 
-/** A label's height, type size, outline width and inset in a 2×2 slot; other slots scale them (`scaleOf`). */
+/** A label's height, type size, outline width and inset in the reference slot; other slots scale them (`scaleOf`). */
 const LABEL_HEIGHT = 48;
 const LABEL_FONT_SIZE = 26;
 const LABEL_OUTLINE = 2;
@@ -71,7 +75,7 @@ const LABEL_INSET = 16;
  */
 const LABEL_FRAME_DROP = 16;
 
-/** A card's type size in a 2×2 slot. */
+/** A card's type size in the reference slot. */
 const CARD_FONT_SIZE = 32;
 
 /** The scenes: the grid, and a takeover. */
@@ -102,20 +106,25 @@ function holdOf(stream: BroadcastStream): PendingProps['hold'] {
   return stream.card === 'offline' ? 'none' : 'previous';
 }
 
-/** Where a slot sits on the canvas. */
-function placement([column, row, width, height]: SlotRect) {
+/** Where a slot sits on the canvas: a unit of its grid is a sixth of the canvas each way. */
+function placement([column, row, width, height]: SlotRect, canvas: CanvasSize) {
+  const unit = { width: canvas.width / GRID_UNITS, height: canvas.height / GRID_UNITS };
   return {
     position: 'absolute',
-    left: column * UNIT.width,
-    top: row * UNIT.height,
-    width: width * UNIT.width,
-    height: height * UNIT.height
+    left: column * unit.width,
+    top: row * unit.height,
+    width: width * unit.width,
+    height: height * unit.height
   } as const;
 }
 
-/** How much a slot scales its label and card text by: 1 for a 2×2 slot, by its shorter side. */
-function scaleOf([, , width, height]: SlotRect): number {
-  return Math.min(width, height) / 2;
+/**
+ * How much a slot scales its label and card text by: 1 for the reference slot (640×360), and by whichever side of the
+ * slot is shorter for its orientation, so the text fits it either way.
+ */
+function scaleOf(rect: SlotRect, canvas: CanvasSize): number {
+  const { width, height } = placement(rect, canvas);
+  return Math.min(width / REFERENCE_SLOT.width, height / REFERENCE_SLOT.height);
 }
 
 /** The whole canvas, as a slot: what a takeover fills. */
@@ -134,25 +143,26 @@ export interface BroadcastProps {
 
 /** The broadcast: the grid and the takeover, on whichever the takeover says. */
 export const Broadcast: FC<BroadcastProps> = ({ id, state, frames }) => {
+  const canvas = canvasOf(state.orientation);
   const live = state.takeover?.live ?? false;
   const grid = live ? [] : state.cameras;
   const takeover = state.takeover === null ? [] : [state.takeover];
   return (
     // An output's agent nests the active scene in its stack's scene, which it keeps on program
     // (apps/agent/rust/output/src/show/mod.rs); a browser shows it.
-    <Show id={id} canvas={CANVAS} activeScene={live ? TAKEOVER : MAIN} mix={{ volumeDb: state.mix.volumeDb }}>
+    <Show id={id} canvas={canvas} activeScene={live ? TAKEOVER : MAIN} mix={{ volumeDb: state.mix.volumeDb }}>
       <Scene id={MAIN}>
         <Layer id="background" style={FILL}>
           <Color color="#000000" />
         </Layer>
-        {live ? null : <Grid state={state} frame={frameOf(frames, state.slots)} />}
+        {live ? null : <Grid state={state} canvas={canvas} frame={frameOf(frames, state.orientation, state.slots)} />}
         <Sounds state={state} pictured={grid} prefix="sound" />
       </Scene>
       <Scene id={TAKEOVER}>
         <Layer id="background" style={FILL}>
           <Color color="#000000" />
         </Layer>
-        {state.takeover === null ? null : <Takeover state={state} stream={state.takeover} />}
+        {state.takeover === null ? null : <Takeover state={state} canvas={canvas} stream={state.takeover} />}
         <Sounds state={state} pictured={takeover} prefix="takeover-sound" />
       </Scene>
     </Show>
@@ -197,7 +207,7 @@ const Sounds: FC<SoundsProps> = ({ state, pictured, prefix }) => {
           organisationId={first.organisationId}
           streamId={streamId}
           exposureId={state.exposures?.[streamId]}
-          size={CANVAS}
+          size={STREAM_SIZE}
           video={false}
           audio={heardChannel(state, streamId)}
         />
@@ -208,6 +218,7 @@ const Sounds: FC<SoundsProps> = ({ state, pictured, prefix }) => {
 
 interface GridProps {
   state: BroadcastState;
+  canvas: CanvasSize;
   /** The layout's frame: an asset of the show's, or null for none. */
   frame: string | null;
 }
@@ -216,20 +227,28 @@ interface GridProps {
  * The layout's positions in order, each a camera, or the empty card past the last camera; the frame over them all; and
  * each camera's name over that, so a frame never covers one.
  */
-const Grid: FC<GridProps> = ({ state, frame }) => {
-  const rects = layoutOf(state.slots);
+const Grid: FC<GridProps> = ({ state, canvas, frame }) => {
+  const rects = layoutOf(state.orientation, state.slots);
   const slots = rects.map((rect, index) => {
     const camera = state.cameras[index];
-    if (camera === undefined) return <EmptySlot key={`empty-${String(index)}`} rect={rect} position={index + 1} />;
+    if (camera === undefined)
+      return <EmptySlot key={`empty-${String(index)}`} rect={rect} canvas={canvas} position={index + 1} />;
     return (
-      <CameraSlot key={`slot-${String(index + 1)}`} state={state} camera={camera} rect={rect} position={index + 1} />
+      <CameraSlot
+        key={`slot-${String(index + 1)}`}
+        state={state}
+        camera={camera}
+        rect={rect}
+        canvas={canvas}
+        position={index + 1}
+      />
     );
   });
   const labels = rects.flatMap((rect, index) => {
     const camera = state.cameras[index];
     if (camera === undefined) return [];
     const id = `label-${String(index + 1)}`;
-    return [<Label key={id} id={id} text={camera.name} rect={rect} framed={frame !== null} />];
+    return [<Label key={id} id={id} text={camera.name} rect={rect} canvas={canvas} framed={frame !== null} />];
   });
   return (
     <>
@@ -248,6 +267,7 @@ interface CameraSlotProps {
   state: BroadcastState;
   camera: BroadcastStream;
   rect: SlotRect;
+  canvas: CanvasSize;
   /** The slot's position, from 1. */
   position: number;
 }
@@ -259,12 +279,12 @@ interface CameraSlotProps {
  * and source are named for its stream, so a stream that moves to another slot keeps playing where it moved, at its new
  * size, rather than its player being replaced. The video is cropped to fill the slot, centred.
  */
-const CameraSlot: FC<CameraSlotProps> = ({ state, camera, rect, position }) => {
+const CameraSlot: FC<CameraSlotProps> = ({ state, camera, rect, canvas, position }) => {
   const slot = `slot-${String(position)}`;
   const id = `camera-${camera.streamId}`;
-  const scale = scaleOf(rect);
+  const scale = scaleOf(rect, canvas);
   return (
-    <Layer id={slot} style={placement(rect)}>
+    <Layer id={slot} style={placement(rect, canvas)}>
       <Card id={`${slot}-card`} kind={camera.card} scale={scale} />
       <Pending hold={holdOf(camera)}>
         <Layer id={id} style={FILL} fit="cover">
@@ -273,7 +293,7 @@ const CameraSlot: FC<CameraSlotProps> = ({ state, camera, rect, position }) => {
             organisationId={camera.organisationId}
             streamId={camera.streamId}
             exposureId={state.exposures?.[camera.streamId]}
-            size={CANVAS}
+            size={STREAM_SIZE}
             audio={pictureChannel(state, camera.streamId)}
           />
         </Layer>
@@ -284,20 +304,22 @@ const CameraSlot: FC<CameraSlotProps> = ({ state, camera, rect, position }) => {
 
 interface EmptySlotProps {
   rect: SlotRect;
+  canvas: CanvasSize;
   position: number;
 }
 
 /** A position with no camera: the empty card. */
-const EmptySlot: FC<EmptySlotProps> = ({ rect, position }) => {
+const EmptySlot: FC<EmptySlotProps> = ({ rect, canvas, position }) => {
   return (
-    <Layer id={`empty-${String(position)}`} style={placement(rect)}>
-      <Card id={`empty-card-${String(position)}`} kind="empty" scale={scaleOf(rect)} />
+    <Layer id={`empty-${String(position)}`} style={placement(rect, canvas)}>
+      <Card id={`empty-card-${String(position)}`} kind="empty" scale={scaleOf(rect, canvas)} />
     </Layer>
   );
 };
 
 interface TakeoverProps {
   state: BroadcastState;
+  canvas: CanvasSize;
   stream: BroadcastStream;
 }
 
@@ -306,11 +328,11 @@ interface TakeoverProps {
  * whichever stream it is, so a takeover switched to another stream holds the old picture until the new one draws, as a
  * grid slot does (`holdOf`).
  */
-const Takeover: FC<TakeoverProps> = ({ state, stream }) => {
+const Takeover: FC<TakeoverProps> = ({ state, canvas, stream }) => {
   const id = `takeover-${stream.streamId}`;
   return (
     <Layer id="takeover-slot" style={FILL}>
-      <Card id="takeover-card" kind={stream.card} scale={scaleOf(WHOLE)} />
+      <Card id="takeover-card" kind={stream.card} scale={scaleOf(WHOLE, canvas)} />
       <Pending hold={holdOf(stream)}>
         <Layer id={id} style={FILL} fit="contain">
           <CtvStream
@@ -318,7 +340,7 @@ const Takeover: FC<TakeoverProps> = ({ state, stream }) => {
             organisationId={stream.organisationId}
             streamId={stream.streamId}
             exposureId={state.exposures?.[stream.streamId]}
-            size={CANVAS}
+            size={STREAM_SIZE}
             audio={pictureChannel(state, stream.streamId)}
           />
         </Layer>
@@ -368,15 +390,16 @@ interface LabelProps {
   text: string;
   /** The slot it names. */
   rect: SlotRect;
+  canvas: CanvasSize;
   /** Whether a frame is drawn over the slots, which the name sits below. */
   framed: boolean;
 }
 
 /** A name centred across the top of its slot (below a frame's bar), white with a black outline, sized for the slot. */
-const Label: FC<LabelProps> = ({ id, text, rect, framed }) => {
-  const scale = scaleOf(rect);
+const Label: FC<LabelProps> = ({ id, text, rect, canvas, framed }) => {
+  const scale = scaleOf(rect, canvas);
   const inset = LABEL_INSET * scale;
-  const { left, top, width } = placement(rect);
+  const { left, top, width } = placement(rect, canvas);
   const drop = framed ? LABEL_FRAME_DROP : 0;
   return (
     <Layer

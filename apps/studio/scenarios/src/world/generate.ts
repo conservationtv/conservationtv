@@ -535,6 +535,7 @@ function showsOf(build: Build, streams: StreamRow[]): Shows {
       name: build.names.show(s),
       id: rng.uuid(created),
       createdAt: created.toISOString(),
+      orientation: 'landscape',
       slots: slotsOf(build, rng, leftUncomposed, setUpWith.length),
       volumeDb: 0,
       muted: false,

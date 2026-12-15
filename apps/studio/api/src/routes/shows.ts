@@ -4,10 +4,13 @@ import {
   LAYER_COMPOSITION_KEYS,
   LAYER_COMPOSITIONS,
   MAX_SLOTS,
-  type FramedLayout
+  ORIENTATIONS,
+  type FramedLayout,
+  type ShowOrientation
 } from '@conservationtv/shows';
 import { MAX_SYNC_OFFSET_MS, MIN_SYNC_OFFSET_MS } from '@strangecyan/vignette';
 import { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 import { describeRoute } from 'hono-openapi';
 import { requires } from '../permissions/requirement.ts';
 import { z } from 'zod';
@@ -53,7 +56,8 @@ import {
   updateShowControls,
   updateShowLayer,
   updateShowStream,
-  withoutControls
+  withoutControls,
+  withoutOrientation
 } from '../services/shows.ts';
 import {
   conflict,
@@ -75,6 +79,12 @@ const ShowParamsSchema = OrganisationParamsSchema.extend({ showId: z.uuid().desc
 export type ShowParams = z.output<typeof ShowParamsSchema>;
 const ShowNameSchema = z.string().trim().min(1).max(120).describe('What the show is called in the studio.');
 export type ShowName = z.output<typeof ShowNameSchema>;
+const OrientationSchema = z
+  .enum(ORIENTATIONS)
+  .describe(
+    'Its canvas: `landscape`, 1920×1080, or `portrait`, 1080×1920, for vertical video. Each has its own layouts. Chosen when the show is made, and never changed.'
+  );
+export type Orientation = z.output<typeof OrientationSchema>;
 const ShowStreamParamsSchema = ShowParamsSchema.extend({ streamId: z.uuid().describe('The stream.') });
 export type ShowStreamParams = z.output<typeof ShowStreamParamsSchema>;
 const SlotsSchema = z
@@ -174,7 +184,9 @@ const ShowFrameChoiceSchema = z
         .base64()
         .min(1)
         .max(Math.ceil((MAX_FRAME_BYTES * 4) / 3) + 4)
-        .describe("The picture, as base64: a PNG of the canvas's shape, from 1280×720 to 3840×2160, at most 4 MiB.")
+        .describe(
+          "The picture, as base64: a PNG of the show's orientation, at most 4 MiB: 16:9 for a landscape show, from 1280×720 to 3840×2160, and 9:16 for a portrait one, from 720×1280 to 2160×3840."
+        )
         .superRefine((data, context) => {
           const issue = frameIssue(framePicture(data));
           if (issue !== undefined) context.addIssue({ code: 'custom', message: issue });
@@ -241,11 +253,19 @@ interface FrameView {
   url: string | null;
 }
 
-/** Every layout that has a frame, with what the show draws it with. */
-function frameViews(organisationId: string, kept: readonly KeptFrame[], apiUrl: string): FrameView[] {
+/** Every layout that has a frame, with what the show draws it with. A portrait layout's default is none yet. */
+function frameViews(
+  organisationId: string,
+  orientation: ShowOrientation,
+  kept: readonly KeptFrame[],
+  apiUrl: string
+): FrameView[] {
   return FRAMED_LAYOUTS.map(slots => {
     const own = kept.find(frame => frame.slots === slots);
-    if (own === undefined) return { slots, frame: 'default', url: frameUrl(apiUrl, defaultFrame(slots)) };
+    if (own === undefined) {
+      const asset = defaultFrame(orientation, slots);
+      return { slots, frame: 'default', url: asset === null ? null : frameUrl(apiUrl, asset) };
+    }
     if (own.hash === null) return { slots, frame: 'none', url: null };
     return { slots, frame: 'custom', url: frameUrl(apiUrl, frameAsset(organisationId, own.hash)) };
   });
@@ -277,7 +297,10 @@ async function applyFrameChoice({ id, showId, slots }: ShowFrameParams, choice: 
   if (choice.frame === 'default') return transaction(() => resetShowFrame(principal, id, showId, slots));
   if (choice.frame === 'none') return transaction(() => chooseShowFrame(principal, id, showId, slots, null));
   const bytes = framePicture(choice.data);
-  await transaction(() => requireFrameChoice(principal, id, showId));
+  const orientation = await transaction(() => requireFrameChoice(principal, id, showId));
+  // The request was checked against either orientation; the picture must be its show's: a malformed request otherwise.
+  const issue = frameIssue(bytes, orientation);
+  if (issue !== undefined) throw new HTTPException(400, { message: issue });
   const hash = await frameHash(bytes);
   const environment = useEnvironment();
   await environment.media.put(frameKey(id, hash), bytes, 'image/png');
@@ -347,6 +370,32 @@ export default new Hono()
       const { id } = c.req.valid('param');
       const rows = await transaction(() => listShows(id));
       c.header('Cache-Control', 'no-store');
+      // As they were before shows had orientations.
+      return c.json({ shows: rows.map(withoutOrientation) }, 200);
+    }
+  )
+  .get(
+    '/',
+    describeRoute({
+      operationId: 'organisations.shows.list',
+      ...operationVersion(3),
+      summary: "List an organisation's shows",
+      description:
+        'Each with its orientation, how it is operated (its layout, its mix and its takeover), the outputs following it and its layers, as `organisations.shows.get` reads one, without its lineup. Empty for organisations you are not a member of.',
+      responses: {
+        200: { description: 'The shows, oldest first' },
+        400: invalidRequest,
+        401: unauthenticated,
+        412: versionMismatch,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    validator('param', OrganisationParamsSchema),
+    async c => {
+      const { id } = c.req.valid('param');
+      const rows = await transaction(() => listShows(id));
+      c.header('Cache-Control', 'no-store');
       return c.json({ shows: rows }, 200);
     }
   )
@@ -357,7 +406,7 @@ export default new Hono()
       ...operationVersion(1),
       summary: 'Create a show',
       description:
-        'Administrators only. It starts with a grid and a clock over it (`organisations.shows.layers.add` adds more). It is on screen once it is composed, and goes out through each output that follows it (`organisations.outputs.update`).',
+        'Administrators only. It is landscape (`organisations.shows.create` v2 makes a portrait one). It starts with a grid and a clock over it (`organisations.shows.layers.add` adds more). It is on screen once it is composed, and goes out through each output that follows it (`organisations.outputs.update`).',
       responses: {
         201: { description: 'The new show' },
         400: invalidRequest,
@@ -371,6 +420,35 @@ export default new Hono()
     audited('configuration'),
     validator('param', OrganisationParamsSchema),
     validator('json', z.strictObject({ name: ShowNameSchema })),
+    async c => {
+      const { id } = c.req.valid('param');
+      const body = c.req.valid('json');
+      const row = await transaction(() => createShow(id, body));
+      c.header('Cache-Control', 'no-store');
+      return c.json(withoutOrientation(row), 201);
+    }
+  )
+  .post(
+    '/',
+    describeRoute({
+      operationId: 'organisations.shows.create',
+      ...operationVersion(2),
+      summary: 'Create a show',
+      description:
+        'Administrators only. Its `orientation` is its canvas, `landscape` (the default) or `portrait`, and is never changed: a vertical stream is a portrait show of its own. It starts with a grid and a clock over it (`organisations.shows.layers.add` adds more). It is on screen once it is composed, and goes out through each output that follows it (`organisations.outputs.update`), which must be the same orientation.',
+      responses: {
+        201: { description: 'The new show' },
+        400: invalidRequest,
+        401: unauthenticated,
+        403: forbidden,
+        412: versionMismatch,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    audited('configuration'),
+    validator('param', OrganisationParamsSchema),
+    validator('json', z.strictObject({ name: ShowNameSchema, orientation: OrientationSchema.optional() })),
     async c => {
       const { id } = c.req.valid('param');
       const body = c.req.valid('json');
@@ -413,6 +491,48 @@ export default new Hono()
       summary: 'Read a show',
       description:
         'How it is operated (`slots`, its layout; `volumeDb` and `muted`, its own mix; `takeoverStreamId`, the stream armed to take over, and `takeoverLive`, whether it has), the outputs following it, and its `lineup`: the streams its operators put in it, in order (the first `slots` with a position are on screen), each with its position (from 1), or none while it is skipped because its camera is locked (`absence: locked`; it keeps its place, and the rest move up), and each with how the show mixes its sound. Anything else in the lineup keeps its place, showing its offline card while it has nothing to show, until it is removed (`organisations.shows.lineup.remove`). A camera stream new to the show joins at the end once it is enabled and delivered; anything else is added (`organisations.shows.lineup.add`). `addable` is what could be: every camera stream out of the lineup (`state`: `ready`, `locked`, which cannot be added, `disabled` or `undelivered`) and every pushed stream someone is publishing (`live`, as the health of its deliveries says). `takeoverMix` is how the show mixes the stream armed to take over, as a lineup entry says it but for where it is (null with none armed): a stream not in the lineup has its level and mute here. `unreachable` says, for each output following the show that has an agent (an output with none reads nothing, and is left out), which of the streams the show needs its agent reaches no delivery of (`streamIds`, empty when it reaches them all): the cameras on screen, the stream armed to take over, and any stream one of those brings the sound of, each with at least one delivery but none at a gateway the agent reaches, from its network or the internet, and only at the gateway the output reads from when it names one (`inputGatewayId`). The output still places such a stream, so its card shows there. Protocols are not considered: which an agent asks with is its own.',
+      responses: {
+        200: { description: 'The show' },
+        400: invalidRequest,
+        401: unauthenticated,
+        404: notFound,
+        412: versionMismatch,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    validator('param', ShowParamsSchema),
+    async c => {
+      const { id, showId } = c.req.valid('param');
+      const row = await transaction(async () => {
+        // The show, its lineup, its takeover's mix and what its outputs cannot reach, as one transaction sees them;
+        // nothing for one it cannot see.
+        const show = await getShow(id, showId);
+        if (!show) return undefined;
+        const mixed = await getShowLineup(id, showId);
+        const unreachable = mixed?.unreachable ?? [];
+        return {
+          ...show,
+          lineup: mixed?.lineup ?? [],
+          addable: mixed?.addable ?? [],
+          takeoverMix: mixed?.takeover ?? null,
+          unreachable
+        };
+      });
+      if (!row) throw new ApiFailure('not_found');
+      c.header('Cache-Control', 'no-store');
+      // As it was before shows had orientations.
+      return c.json(withoutOrientation(row), 200);
+    }
+  )
+  .get(
+    '/:showId',
+    describeRoute({
+      operationId: 'organisations.shows.get',
+      ...operationVersion(3),
+      summary: 'Read a show',
+      description:
+        'Its `orientation`: its canvas, `landscape` (1920×1080) or `portrait` (1080×1920), chosen when it was made and never changed, which its layouts are of. How it is operated (`slots`, its layout; `volumeDb` and `muted`, its own mix; `takeoverStreamId`, the stream armed to take over, and `takeoverLive`, whether it has), the outputs following it, and its `lineup`: the streams its operators put in it, in order (the first `slots` with a position are on screen), each with its position (from 1), or none while it is skipped because its camera is locked (`absence: locked`; it keeps its place, and the rest move up), and each with how the show mixes its sound. Anything else in the lineup keeps its place, showing its offline card while it has nothing to show, until it is removed (`organisations.shows.lineup.remove`). A camera stream new to the show joins at the end once it is enabled and delivered; anything else is added (`organisations.shows.lineup.add`). `addable` is what could be: every camera stream out of the lineup (`state`: `ready`, `locked`, which cannot be added, `disabled` or `undelivered`) and every pushed stream someone is publishing (`live`, as the health of its deliveries says). `takeoverMix` is how the show mixes the stream armed to take over, as a lineup entry says it but for where it is (null with none armed): a stream not in the lineup has its level and mute here. `unreachable` says, for each output following the show that has an agent (an output with none reads nothing, and is left out), which of the streams the show needs its agent reaches no delivery of (`streamIds`, empty when it reaches them all): the cameras on screen, the stream armed to take over, and any stream one of those brings the sound of, each with at least one delivery but none at a gateway the agent reaches, from its network or the internet, and only at the gateway the output reads from when it names one (`inputGatewayId`). The output still places such a stream, so its card shows there. Protocols are not considered: which an agent asks with is its own.',
       responses: {
         200: { description: 'The show' },
         400: invalidRequest,
@@ -819,7 +939,7 @@ export default new Hono()
       ...operationVersion(1),
       summary: "Read a show's frames",
       description:
-        "Any member. What the grid draws over its cameras, under their names, for each layout of two to six slots: its default frame, none, or a picture of the show's own, with where that picture is served (`url`, null for none).",
+        "Any member. What the grid draws over its cameras, under their names, for each layout of two to six slots of the show's orientation: its default frame, none, or a picture of the show's own, with where that picture is served (`url`, null for none). A portrait layout has no default frame yet, so its default's `url` is null.",
       responses: {
         200: { description: "The show's frames, by layout" },
         400: invalidRequest,
@@ -833,10 +953,10 @@ export default new Hono()
     validator('param', ShowParamsSchema),
     async c => {
       const { id, showId } = c.req.valid('param');
-      const kept = await transaction(() => listShowFrames(id, showId));
+      const { orientation, frames } = await transaction(() => listShowFrames(id, showId));
       const environment = useEnvironment();
       c.header('Cache-Control', 'no-store');
-      return c.json({ frames: frameViews(id, kept, environment.variables.APP_URL) }, 200);
+      return c.json({ frames: frameViews(id, orientation, frames, environment.variables.APP_URL) }, 200);
     }
   )
   .put(
@@ -846,7 +966,7 @@ export default new Hono()
       ...operationVersion(1),
       summary: "Choose a show's frame for a layout",
       description:
-        "Administrators only. What the grid draws over its cameras, under their names, while the show has this layout: its default frame, none, or a picture of the show's own. A picture is a PNG of the canvas's shape (16:9), from 1280×720 to 3840×2160 and at most 4 MiB, transparent wherever the cameras should show; it is drawn stretched over the whole canvas. Every output sending the show out downloads it before drawing it. Returns the show's frames after, by layout.",
+        "Administrators only. What the grid draws over its cameras, under their names, while the show has this layout: its default frame, none, or a picture of the show's own. A picture is a PNG of the show's orientation, at most 4 MiB, transparent wherever the cameras should show: 16:9 for a landscape show, from 1280×720 to 3840×2160, and 9:16 for a portrait one, from 720×1280 to 2160×3840. One of the other orientation is refused (`invalid_request`). It is drawn stretched over the whole canvas. Every output sending the show out downloads it before drawing it. A portrait layout has no default frame yet: its default is none. Returns the show's frames after, by layout.",
       responses: {
         200: { description: "The show's frames after, by layout" },
         400: invalidRequest,
@@ -869,7 +989,7 @@ export default new Hono()
       await discardFrame(id, change);
       const environment = useEnvironment();
       c.header('Cache-Control', 'no-store');
-      return c.json({ frames: frameViews(id, change.frames, environment.variables.APP_URL) }, 200);
+      return c.json({ frames: frameViews(id, change.orientation, change.frames, environment.variables.APP_URL) }, 200);
     }
   )
   .get(

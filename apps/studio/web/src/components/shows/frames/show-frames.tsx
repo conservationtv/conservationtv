@@ -16,11 +16,12 @@ import { FormError } from '@/components/common/form-error';
 import { FrameScopeContext, pictureData, useFrameScope } from '@/components/shows/frames/frame-scope';
 import { LayoutCell, LayoutGrid } from '@/components/shows/layout-grid';
 import { useOrganisationId } from '@/hooks/use-organisation';
-import { showFramesQueryOptions, useSetShowFrame, type ShowFrame } from '@/queries/shows';
+import { showFramesQueryOptions, showQueryOptions, useSetShowFrame, type ShowFrame } from '@/queries/shows';
 
 // A show's frames (packages/shows/src/frames.ts): what the grid draws over its cameras, under their names, for each
-// layout of two to six slots. Every member sees them; administrators choose each layout's: its default, none, or a
-// picture of the show's own. Each layout is a card the page builds from these parts.
+// layout of two to six slots, of the show's orientation. Every member sees them; administrators choose each layout's:
+// its default, none, or a picture of the show's own. A portrait layout has no default frame yet, so its default is
+// none. Each layout is a card the page builds from these parts.
 
 export interface ShowFramesProps extends Omit<ComponentProps<'div'>, 'children'> {
   showId: string;
@@ -88,7 +89,13 @@ export const ShowFrameCard: FC<ComponentProps<'div'>> = ({ className, ...props }
 
 /** The layout drawn with its frame over it: its slots, as the cameras would be, and the picture on top. */
 export const ShowFramePreview: FC<ComponentProps<'div'>> = ({ className, ...props }) => {
-  const { frame, choose } = useFrameScope();
+  const { showId, frame, choose } = useFrameScope();
+  const organisationId = useOrganisationId();
+  const orientationQuery = useSuspenseQuery({
+    ...showQueryOptions(organisationId, showId),
+    select: show => show.orientation
+  });
+  const orientation = orientationQuery.data;
   return (
     <div
       className={cn(
@@ -98,8 +105,8 @@ export const ShowFramePreview: FC<ComponentProps<'div'>> = ({ className, ...prop
       )}
       {...props}
     >
-      <LayoutGrid aria-hidden className="gap-px">
-        {layoutOf(frame.slots).map(rect => (
+      <LayoutGrid aria-hidden orientation={orientation} className="gap-px">
+        {layoutOf(orientation, frame.slots).map(rect => (
           <LayoutCell key={rect.join()} rect={rect} className="bg-muted/40" />
         ))}
       </LayoutGrid>
@@ -121,7 +128,7 @@ export const ShowFrameTitle: FC<ComponentProps<'div'>> = ({ className, ...props 
   return (
     <div className={cn('flex min-w-0 flex-col', className)} {...props}>
       <span className="truncate text-custom-13">{frame.slots} cameras</span>
-      <span className="truncate text-custom-12 text-muted-foreground">{FRAME_NAMES[frame.frame]}</span>
+      <span className="truncate text-custom-12 text-muted-foreground">{frameName(frame)}</span>
     </div>
   );
 };
@@ -132,6 +139,11 @@ const FRAME_NAMES = {
   none: 'No frame',
   custom: 'Own picture'
 } satisfies Record<ShowFrame['frame'], string>;
+
+/** What a layout's frame is called: a default with no picture (a portrait layout's, for now) is no frame. */
+function frameName(frame: ShowFrame): string {
+  return frame.frame === 'default' && frame.url === null ? 'No frame (default)' : FRAME_NAMES[frame.frame];
+}
 
 export interface ShowFrameMenuProps {
   children: ReactNode;
@@ -155,8 +167,9 @@ export const ShowFrameMenu: FC<ShowFrameMenuProps> = ({ children }) => {
 };
 
 /**
- * Chooses the layout's frame, from its menu: its default, none, or a PNG picked from this computer (16:9, from 1280×720
- * to 3840×2160, transparent wherever the cameras should show). Administrators only, as the API decides.
+ * Chooses the layout's frame, from its menu: its default, none, or a PNG picked from this computer, of the show's
+ * orientation (16:9 from 1280×720 to 3840×2160, or 9:16 from 720×1280 to 2160×3840), transparent wherever the cameras
+ * should show. Administrators only, as the API decides, and it refuses a picture of the other orientation, saying why.
  */
 export const ShowFrameChoiceItems: FC = () => {
   const { frame, choose, pick } = useFrameScope();

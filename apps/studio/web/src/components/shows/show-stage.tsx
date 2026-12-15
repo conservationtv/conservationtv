@@ -88,6 +88,31 @@ function shownStreams(organisationId: string, showId: string, layers: readonly S
   return [base, ...shown];
 }
 
+export interface ShowStageFrameProps extends ComponentProps<'div'> {
+  showId: string;
+}
+
+/**
+ * Where the stage and what is placed over it go: the column's width for a landscape show, and for a portrait one only
+ * as wide as lets the stage, which takes the proportions of the show's canvas, fit three quarters of the screen's
+ * height, centred.
+ */
+export const ShowStageFrame: FC<ShowStageFrameProps> = ({ showId, className, ...props }) => {
+  const organisationId = useOrganisationId();
+  const orientationQuery = useSuspenseQuery({
+    ...showQueryOptions(organisationId, showId),
+    select: show => show.orientation
+  });
+  const portrait = orientationQuery.data === 'portrait';
+  return (
+    <div
+      className={cn('relative w-full', portrait && 'mx-auto max-w-[calc(75svh*9/16)]', className)}
+      data-orientation={orientationQuery.data}
+      {...props}
+    />
+  );
+};
+
 /** The stacked picture. Isolated, so the layers' own stacking stays inside it, under anything placed over it. */
 export const ShowStackStage: FC<ComponentProps<typeof StackStage>> = ({ className, ...props }) => {
   return <StackStage className={cn('isolate w-full overflow-hidden rounded-lg bg-black', className)} {...props} />;

@@ -1,7 +1,7 @@
-import type { FC } from 'react';
+import type { ComponentProps, FC } from 'react';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { WarningIcon } from '@phosphor-icons/react';
-import { LAYOUTS, layoutOf, type SlotRect } from '@conservationtv/shows';
+import { LAYOUTS, layoutOf, type ShowOrientation, type SlotRect } from '@conservationtv/shows';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@conservationtv/ui/components/select';
 import { cn } from '@conservationtv/ui/lib/utils';
 
@@ -13,7 +13,7 @@ import { useOrganisationId } from '@/hooks/use-organisation';
 import { showQueryOptions, useUpdateShowControls, type LineupStream } from '@/queries/shows';
 
 // A show's layout, as its controls operate it: how many slots it has, and what is in each. Both are drawn from the
-// layout table in packages/shows, which the broadcast is composed from.
+// layout table in packages/shows, which the broadcast is composed from, for the show's orientation.
 
 export interface ShowLayoutProps {
   showId: string;
@@ -35,8 +35,11 @@ export const ShowLayoutPicker: FC<ShowLayoutProps> = ({ showId }) => {
 export const ShowLayoutSelect: FC<ShowLayoutProps> = ({ showId }) => {
   const organisationId = useOrganisationId();
   const update = useUpdateShowControls(organisationId, showId);
-  const slotsQuery = useSuspenseQuery({ ...showQueryOptions(organisationId, showId), select: show => show.slots });
-  const slots = slotsQuery.data;
+  const layoutQuery = useSuspenseQuery({
+    ...showQueryOptions(organisationId, showId),
+    select: show => ({ slots: show.slots, orientation: show.orientation })
+  });
+  const { slots, orientation } = layoutQuery.data;
   return (
     <div className="flex flex-col items-end gap-1">
       <Select<number>
@@ -49,13 +52,13 @@ export const ShowLayoutSelect: FC<ShowLayoutProps> = ({ showId }) => {
           <SelectValue>{(value: number) => layoutName(value)}</SelectValue>
         </SelectTrigger>
         <SelectContent align="end" alignItemWithTrigger={false} className="w-auto min-w-44 p-1">
-          {LAYOUTS.map((rects, count) => (
+          {LAYOUTS[orientation].map((rects, count) => (
             <SelectItem
               key={count}
               value={count}
               className="group/layout min-h-10 gap-3 py-1.5 pr-9 pl-1.5 text-custom-13 data-selected:font-medium"
             >
-              <LayoutThumbnail rects={rects} />
+              <LayoutThumbnail orientation={orientation} rects={rects} />
               {layoutName(count)}
             </SelectItem>
           ))}
@@ -67,20 +70,35 @@ export const ShowLayoutSelect: FC<ShowLayoutProps> = ({ showId }) => {
 };
 
 interface LayoutThumbnailProps {
+  orientation: ShowOrientation;
   /** The layout's positions, from the layout table. */
   rects: readonly SlotRect[];
 }
+
+/** A thumbnail's size: 48 wide when landscape, and as tall as that (27) when portrait, so every item is as tall. */
+const THUMBNAIL_SIZES = { landscape: 'w-12', portrait: 'h-[27px] w-auto' } satisfies Record<ShowOrientation, string>;
 
 /**
  * A layout drawn small, for choosing it: its positions as cells, tinted for the one chosen (under a `group/layout`
  * item); an empty frame, dashed, for none.
  */
-const LayoutThumbnail: FC<LayoutThumbnailProps> = ({ rects }) => {
+const LayoutThumbnail: FC<LayoutThumbnailProps> = ({ orientation, rects }) => {
+  const size = THUMBNAIL_SIZES[orientation];
   if (rects.length === 0) {
-    return <span aria-hidden className="aspect-video w-12 shrink-0 rounded-[3px] border border-dashed border-border" />;
+    return (
+      <LayoutGrid
+        aria-hidden
+        orientation={orientation}
+        className={cn(size, 'shrink-0 rounded-[3px] border border-dashed border-border')}
+      />
+    );
   }
   return (
-    <LayoutGrid aria-hidden className="w-12 shrink-0 gap-[2px] rounded-[3px] border border-border p-[2px]">
+    <LayoutGrid
+      aria-hidden
+      orientation={orientation}
+      className={cn(size, 'shrink-0 gap-[2px] rounded-[3px] border border-border p-[2px]')}
+    >
       {rects.map(rect => (
         <LayoutCell
           key={rect.join()}
@@ -113,40 +131,54 @@ export const ShowLayoutMap: FC<ShowLayoutMapProps> = ({ showId, label = codeOrNa
   const showQuery = useSuspenseQuery(showQueryOptions(organisationId, showId));
   const lineupDrag = useLineupDrag();
   const show = showQuery.data;
-  const { slots, lineup } = show;
-  const rects = layoutOf(slots);
+  const { orientation, slots, lineup } = show;
+  const rects = layoutOf(orientation, slots);
+  // A portrait map takes the height its frame gives it (`MapFrame`), centred, in a light 9:16 border of its own, so it
+  // reads as a tall canvas rather than loose cells.
+  const size = orientation === 'portrait' ? 'h-full w-auto rounded-lg border border-border/70 p-1.5' : undefined;
   const at = (position: number) => lineup.find(stream => stream.position === position);
 
   if (rects.length === 0) {
     return (
-      <LayoutGrid className="place-items-center rounded-lg border border-dashed text-custom-13 text-muted-foreground">
-        <span className="col-span-full row-span-full">No cameras on screen</span>
-      </LayoutGrid>
+      <MapFrame orientation={orientation}>
+        <LayoutGrid
+          orientation={orientation}
+          className={cn(
+            size,
+            'place-items-center rounded-lg border border-dashed text-custom-13 text-muted-foreground'
+          )}
+        >
+          <span className="col-span-full row-span-full text-center">No cameras on screen</span>
+        </LayoutGrid>
+      </MapFrame>
     );
   }
   return (
     <div className="flex flex-col gap-1">
-      <LayoutGrid
-        className="gap-1.5"
-        role="group"
-        aria-label="What is on screen, by slot"
-        aria-describedby={`${showId}-slots-help`}
-      >
-        {rects.map((rect, index) => {
-          const stream = at(index + 1);
-          return (
-            <MapSlot
-              key={rect.join()}
-              lineupDrag={lineupDrag}
-              rect={rect}
-              position={index + 1}
-              stream={stream}
-              label={stream ? label(stream) : 'Empty'}
-              unreaching={stream ? unreachingOutputsOf(show, stream.streamId).map(output => output.name) : []}
-            />
-          );
-        })}
-      </LayoutGrid>
+      <MapFrame orientation={orientation}>
+        <LayoutGrid
+          orientation={orientation}
+          className={cn(size, 'gap-1.5')}
+          role="group"
+          aria-label="What is on screen, by slot"
+          aria-describedby={`${showId}-slots-help`}
+        >
+          {rects.map((rect, index) => {
+            const stream = at(index + 1);
+            return (
+              <MapSlot
+                key={rect.join()}
+                lineupDrag={lineupDrag}
+                rect={rect}
+                position={index + 1}
+                stream={stream}
+                label={stream ? label(stream) : 'Empty'}
+                unreaching={stream ? unreachingOutputsOf(show, stream.streamId).map(output => output.name) : []}
+              />
+            );
+          })}
+        </LayoutGrid>
+      </MapFrame>
       <p id={`${showId}-slots-help`} className="sr-only" aria-live="polite">
         {lineupDrag.pickedStream
           ? `${lineupDrag.pickedStream.name} picked: choose another to swap it with, or press Escape.`
@@ -154,6 +186,28 @@ export const ShowLayoutMap: FC<ShowLayoutMapProps> = ({ showId, label = codeOrNa
       </p>
       <FormError error={lineupDrag.swap.error} />
     </div>
+  );
+};
+
+interface MapFrameProps extends ComponentProps<'div'> {
+  orientation: ShowOrientation;
+}
+
+/**
+ * Where the map goes, as wide as the column: 16:9 for a landscape map, which fills it, and a quarter taller than that
+ * for a portrait one (64:45), centred in it, so a tall map stays close to a landscape one's height in a card.
+ */
+const MapFrame: FC<MapFrameProps> = ({ orientation, className, ...props }) => {
+  return (
+    <div
+      data-orientation={orientation}
+      className={cn(
+        'flex w-full justify-center',
+        orientation === 'portrait' ? 'aspect-[64/45]' : 'aspect-video',
+        className
+      )}
+      {...props}
+    />
   );
 };
 

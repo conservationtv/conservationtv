@@ -286,14 +286,17 @@
     ],
     "organisations.shows.list": [
       1,
-      2
+      2,
+      3
     ],
     "organisations.shows.create": [
-      1
+      1,
+      2
     ],
     "organisations.shows.get": [
       1,
-      2
+      2,
+      3
     ],
     "organisations.shows.update": [
       1

@@ -15,6 +15,7 @@ import {
   unique,
   uuid
 } from 'drizzle-orm/pg-core';
+import { ORIENTATIONS, type ShowOrientation } from '@conservationtv/shows/layouts';
 import type { Settings } from '../../topology/settings.ts';
 import { organisationAdmin, organisationMember } from '../roles.ts';
 import { organisations } from './organisations.ts';
@@ -23,13 +24,13 @@ import { topologyActions, topologyRoles } from './topology-access.ts';
 
 /**
  * A show (docs/shows.md): what is on screen, and the few attributes it is operated by. It is its base, the grid, with
- * its layers (`show_layer`) over it. `slots` is the grid's layout, from none to six (packages/shows); `volume_db` and
- * `muted` its own mix, every layer's master; `takeover_stream_id` arms a stream to take over the grid, and
- * `takeover_live` puts it on air, never without one armed. Its object (src/shows/host.tsx, keyed by the show's ID)
- * composes the grid from these and its streams (`show_stream`), and each layer from its own params, and is followed by
- * the outputs that send it out
- * (`output.show_id`, src/db/schemas/outputs.ts). It says nothing of how it goes out: an output's encoding, forwards,
- * previews and recorders are the output's.
+ * its layers (`show_layer`) over it. `orientation` is its canvas, `landscape` (1920×1080) or `portrait` (1080×1920),
+ * chosen when it is made and never changed. `slots` is the grid's layout of that orientation, from none to six
+ * (packages/shows); `volume_db` and `muted` its own mix, every layer's master; `takeover_stream_id` arms a stream to
+ * take over the grid, and `takeover_live` puts it on air, never without one armed. Its object (src/shows/host.tsx,
+ * keyed by the show's ID) composes the grid from these and its streams (`show_stream`), and each layer from its own
+ * params, and is followed by the outputs that send it out (`output.show_id`, src/db/schemas/outputs.ts). It says
+ * nothing of how it goes out: an output's encoding, forwards, previews and recorders are the output's.
  *
  * Any member operates a show: `operate` is the one update, of everything but its name. Administrators alone create,
  * name and delete one. The name is immutable to every request session, so a rename is trusted code that first asks
@@ -50,6 +51,7 @@ export const shows = withAccess(
         .notNull()
         .references(() => organisations.id, { onDelete: 'cascade' }),
       name: text('name').notNull(),
+      orientation: text('orientation').$type<ShowOrientation>().default('landscape').notNull(),
       slots: integer('slots').default(6).notNull(),
       volumeDb: doublePrecision('volume_db').default(0).notNull(),
       muted: boolean('muted').default(false).notNull(),
@@ -59,6 +61,10 @@ export const shows = withAccess(
     },
     t => [
       unique('show_organisation_id').on(t.organisationId, t.id),
+      check(
+        'show_orientation',
+        sql.raw(`orientation in (${ORIENTATIONS.map(orientation => `'${orientation}'`).join(', ')})`)
+      ),
       check('show_slots', sql`${t.slots} between 0 and 6`),
       // A takeover is on air only while a stream is armed for it.
       check('show_takeover_live', sql`${t.takeoverStreamId} is not null or not ${t.takeoverLive}`),
@@ -73,7 +79,7 @@ export const shows = withAccess(
   t => ({
     name: 'shows',
     scope: organisations.$access.scope.via(t.organisationId),
-    immutable: [t.name, t.createdAt],
+    immutable: [t.name, t.orientation, t.createdAt],
     actions: { read: ['select'], create: ['insert'], operate: ['update'], remove: ['delete'] },
     roles: {
       member: {

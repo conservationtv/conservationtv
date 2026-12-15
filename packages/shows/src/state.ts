@@ -2,6 +2,8 @@
 // database and the current state of its organisation's streams (src/shows in the studio API). It names streams, never
 // how they are delivered: each reader finds its own delivery when it plays one.
 
+import type { ShowOrientation } from './layouts.ts';
+
 /** What a stream shows under its video, whenever the video has no picture. */
 export type BroadcastCard = 'loading' | 'offline';
 
@@ -38,7 +40,9 @@ export interface BroadcastMix {
 
 /** Everything the broadcast is composed from. */
 export interface BroadcastState {
-  /** The layout: 0 to 6 (src/layouts.ts). */
+  /** The show's orientation, and so its canvas (src/layouts.ts). */
+  orientation: ShowOrientation;
+  /** The layout: 0 to 6, of the show's orientation (src/layouts.ts). */
   slots: number;
   /** The lineup's first `slots` streams, in position order. Fewer leaves empty slots. */
   cameras: BroadcastStream[];

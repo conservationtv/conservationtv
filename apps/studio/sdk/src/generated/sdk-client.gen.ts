@@ -134,11 +134,13 @@ import type { PlanGetV1Input, PlanGetV1Output } from '../versions/organisations.
 import type { PlanProposeV1Input, PlanProposeV1Output } from '../versions/organisations.plan.propose-v1/flat-params.gen.js';
 import type { ControlUpdateV1Input, ControlUpdateV1Output } from '../versions/organisations.shows.controls.update-v1/flat-params.gen.js';
 import type { ShowCreateV1Input, ShowCreateV1Output } from '../versions/organisations.shows.create-v1/flat-params.gen.js';
+import type { ShowCreateV2Input, ShowCreateV2Output } from '../versions/organisations.shows.create-v2/flat-params.gen.js';
 import type { ShowDeleteV1Input, ShowDeleteV1Output } from '../versions/organisations.shows.delete-v1/flat-params.gen.js';
 import type { FrameListV1Input, FrameListV1Output } from '../versions/organisations.shows.frames.list-v1/flat-params.gen.js';
 import type { FrameSetV1Input, FrameSetV1Output } from '../versions/organisations.shows.frames.set-v1/flat-params.gen.js';
 import type { ShowGetV1Input, ShowGetV1Output } from '../versions/organisations.shows.get-v1/flat-params.gen.js';
 import type { ShowGetV2Input, ShowGetV2Output } from '../versions/organisations.shows.get-v2/flat-params.gen.js';
+import type { ShowGetV3Input, ShowGetV3Output } from '../versions/organisations.shows.get-v3/flat-params.gen.js';
 import type { LayerAddV1Input, LayerAddV1Output } from '../versions/organisations.shows.layers.add-v1/flat-params.gen.js';
 import type { LayerOrderV1Input, LayerOrderV1Output } from '../versions/organisations.shows.layers.order-v1/flat-params.gen.js';
 import type { LayerRemoveV1Input, LayerRemoveV1Output } from '../versions/organisations.shows.layers.remove-v1/flat-params.gen.js';
@@ -148,6 +150,7 @@ import type { LineupRemoveV1Input, LineupRemoveV1Output } from '../versions/orga
 import type { LineupSwapV1Input, LineupSwapV1Output } from '../versions/organisations.shows.lineup.swap-v1/flat-params.gen.js';
 import type { ShowListV1Input, ShowListV1Output } from '../versions/organisations.shows.list-v1/flat-params.gen.js';
 import type { ShowListV2Input, ShowListV2Output } from '../versions/organisations.shows.list-v2/flat-params.gen.js';
+import type { ShowListV3Input, ShowListV3Output } from '../versions/organisations.shows.list-v3/flat-params.gen.js';
 import type { StreamMixV1Input, StreamMixV1Output } from '../versions/organisations.shows.streams.mix-v1/flat-params.gen.js';
 import type { ShowUpdateV1Input, ShowUpdateV1Output } from '../versions/organisations.shows.update-v1/flat-params.gen.js';
 import type { StatusGetV1Input, StatusGetV1Output } from '../versions/organisations.status.get-v1/flat-params.gen.js';
@@ -275,29 +278,53 @@ export class Client extends ClientCore {
                 url: '/organisations/{id}/shows/{showId}/compose',
                 fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'showId' }]
             })),
-            list: this.versioned('organisations.shows.list', { v1: operation<ShowListV1Output, ShowListV1Input>({
+            list: this.versioned('organisations.shows.list', {
+                v1: operation<ShowListV1Output, ShowListV1Input>({
                     method: 'GET',
                     url: '/organisations/{id}/shows',
                     fields: [{ in: 'path', key: 'id' }]
-                }), v2: operation<ShowListV2Output, ShowListV2Input>({
+                }),
+                v2: operation<ShowListV2Output, ShowListV2Input>({
                     method: 'GET',
                     url: '/organisations/{id}/shows',
                     fields: [{ in: 'path', key: 'id' }]
-                }) }),
+                }),
+                v3: operation<ShowListV3Output, ShowListV3Input>({
+                    method: 'GET',
+                    url: '/organisations/{id}/shows',
+                    fields: [{ in: 'path', key: 'id' }]
+                })
+            }),
             create: this.versioned('organisations.shows.create', { v1: operation<ShowCreateV1Output, ShowCreateV1Input>({
                     method: 'POST',
                     url: '/organisations/{id}/shows',
                     fields: [{ in: 'path', key: 'id' }, { in: 'body', key: 'name' }]
+                }), v2: operation<ShowCreateV2Output, ShowCreateV2Input>({
+                    method: 'POST',
+                    url: '/organisations/{id}/shows',
+                    fields: [
+                        { in: 'path', key: 'id' },
+                        { in: 'body', key: 'name' },
+                        { in: 'body', key: 'orientation' }
+                    ]
                 }) }),
-            get: this.versioned('organisations.shows.get', { v1: operation<ShowGetV1Output, ShowGetV1Input>({
+            get: this.versioned('organisations.shows.get', {
+                v1: operation<ShowGetV1Output, ShowGetV1Input>({
                     method: 'GET',
                     url: '/organisations/{id}/shows/{showId}',
                     fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'showId' }]
-                }), v2: operation<ShowGetV2Output, ShowGetV2Input>({
+                }),
+                v2: operation<ShowGetV2Output, ShowGetV2Input>({
                     method: 'GET',
                     url: '/organisations/{id}/shows/{showId}',
                     fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'showId' }]
-                }) }),
+                }),
+                v3: operation<ShowGetV3Output, ShowGetV3Input>({
+                    method: 'GET',
+                    url: '/organisations/{id}/shows/{showId}',
+                    fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'showId' }]
+                })
+            }),
             update: this.versioned('organisations.shows.update', { v1: operation<ShowUpdateV1Output, ShowUpdateV1Input>({
                     method: 'PATCH',
                     url: '/organisations/{id}/shows/{showId}',

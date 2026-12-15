@@ -1,4 +1,4 @@
-import { useEffect, type FC, type ReactNode } from 'react';
+import { useEffect, type FC, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { XIcon } from '@phosphor-icons/react';
 import { cn } from '@conservationtv/ui/lib/utils';
@@ -42,28 +42,40 @@ export const ShowLineupDrag: FC<ShowLineupDragProps> = ({ showId, children }) =>
   return (
     <LineupDragContext value={value}>
       {children}
-      {value.drag?.moving && <LineupDragGhost drag={value.drag} />}
+      {value.drag?.moving && <LineupDragGhost drag={value.drag} ghost={value.ghost} />}
     </LineupDragContext>
   );
 };
 
 interface LineupDragGhostProps {
   drag: Drag;
+  /** Where the drag moves it with the pointer, between renders. */
+  ghost: RefObject<HTMLDivElement | null>;
 }
 
 /**
- * What a drag carries: a copy of the handle picked up, over everything (popovers included), following the pointer
- * with a wiggle; once let go, it settles onto the target it was dropped on, or back where it came from.
+ * What a drag carries: a copy of the handle picked up, over everything (popovers included), lifted and following the
+ * pointer; once let go, it settles onto the target it was dropped on, or back where it came from. It stays where it was
+ * picked up and is moved by `translate` (by the drag itself, as the pointer moves), so following never lays out.
  */
-const LineupDragGhost: FC<LineupDragGhostProps> = ({ drag }) => {
+const LineupDragGhost: FC<LineupDragGhostProps> = ({ drag, ghost }) => {
   const { box, settling } = drag;
-  const at = settling ?? { ...box, left: box.left + drag.dx, top: box.top + drag.dy };
+  const dx = settling ? settling.left - box.left : drag.dx;
+  const dy = settling ? settling.top - box.top : drag.dy;
+  const size = settling ?? box;
   return createPortal(
     <div
+      ref={ghost}
       aria-hidden
       data-settling={settling ? '' : undefined}
       className={cn(drag.className, 'lineup-ghost rounded-md')}
-      style={{ left: at.left, top: at.top, width: at.width, height: at.height }}
+      style={{
+        left: box.left,
+        top: box.top,
+        width: size.width,
+        height: size.height,
+        translate: `${String(dx)}px ${String(dy)}px`
+      }}
     >
       {drag.label}
     </div>,

@@ -1,4 +1,4 @@
-import { Suspense, useState, type FC } from 'react';
+import { Suspense, useEffect, useRef, useState, type FC, type RefObject } from 'react';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { CaretDownIcon, DevicesIcon, GearIcon, JoystickIcon, LockIcon, VideoCameraIcon } from '@phosphor-icons/react';
 import { Link } from 'react-router';
@@ -66,30 +66,48 @@ export const OverviewBroadcastShow: FC<SignalBroadcastPartProps> = ({ broadcast 
     // loads, rather than the whole map's.
     <Suspense fallback={<Skeleton className="aspect-video w-full rounded-md" />}>
       <ShowLineupDrag showId={broadcast.showId}>
-        <div className="flex flex-col gap-2 whitespace-normal">
-          <div className="-my-1 flex justify-end">
-            <ShowLayoutSelect showId={broadcast.showId} />
-          </div>
-          <ShowLayoutMap showId={broadcast.showId} label={shortCodeOf} />
-          <OtherSources showId={broadcast.showId} />
-        </div>
+        <OverviewShowControls showId={broadcast.showId} />
       </ShowLineupDrag>
     </Suspense>
   );
 };
 
+interface OverviewShowControlsProps {
+  showId: string;
+}
+
+/** The layout's dropdown, its slots, and the rest of the lineup under them, which opens beside the whole. */
+const OverviewShowControls: FC<OverviewShowControlsProps> = ({ showId }) => {
+  const area = useRef<HTMLDivElement>(null);
+  return (
+    <div ref={area} className="flex flex-col gap-2 whitespace-normal">
+      <div className="-my-1 flex justify-end">
+        <ShowLayoutSelect showId={showId} />
+      </div>
+      <ShowLayoutMap showId={showId} label={shortCodeOf} />
+      <OtherSources showId={showId} area={area} />
+    </div>
+  );
+};
+
 interface OtherSourcesProps {
   showId: string;
+  /**
+   * The show's controls, the list's trigger at their foot: the list opens below them, or above them where there's no
+   * room below, so it never covers the slots a held one is dropped on.
+   */
+  area: RefObject<HTMLDivElement | null>;
 }
 
 /**
  * The show's lineup that isn't on screen, in a popover the width of the card: the streams waiting after the layout's
  * slots, and the cameras that are locked, skipped where they stand. Always there, so it says so when all of it is on
- * screen. A slot held (dragged, or picked by a press) opens it too, while there's anything to swap it with: dropped on
- * one of the rest it swaps with it, and dropped on the space at the top it goes off screen, the next waiting stream
- * coming on in its place. It closes again once the slot is let go, unless it was open already.
+ * screen. A slot held (picked by a press, or dragged for a moment) opens it too, while there's anything to swap it
+ * with: dropped on one of the rest it swaps with it, and dropped on the space at the top it goes off screen, the next
+ * waiting stream coming on in its place. It closes again once the slot is let go, unless it was open already, and keeps what it said
+ * while the slot was held until it has closed (or settled, if it stays open), so it never changes as it goes.
  */
-const OtherSources: FC<OtherSourcesProps> = ({ showId }) => {
+const OtherSources: FC<OtherSourcesProps> = ({ showId, area }) => {
   const organisationId = useOrganisationId();
   const showQuery = useSuspenseQuery(showQueryOptions(organisationId, showId));
   const lineupDrag = useLineupDrag();
@@ -99,13 +117,18 @@ const OtherSources: FC<OtherSourcesProps> = ({ showId }) => {
   const others = lineup.filter(stream => stream.position === null || stream.position > slots);
   const next = others.find(stream => stream.position !== null);
   const slotHeld = next !== undefined && holdingSlot(lineupDrag);
+  const { held, live, onClosed } = useHeldSlot(lineupDrag, next, slotHeld, open);
+  const openedByHold = useOpenedByHold(live, slotHeld);
   return (
     <Popover
-      open={open || slotHeld}
+      open={open || openedByHold}
       onOpenChange={(opening, details) => {
         // A press on a slot is part of swapping, and leaves the list open.
         if (!opening && pressedSlot(details.event)) return;
         setOpen(opening);
+      }}
+      onOpenChangeComplete={opened => {
+        if (!opened) onClosed();
       }}
     >
       <PopoverTrigger
@@ -129,14 +152,16 @@ const OtherSources: FC<OtherSourcesProps> = ({ showId }) => {
         <CaretDownIcon className="ml-auto size-3.5 shrink-0 text-muted-foreground transition-transform group-data-popup-open/other:rotate-180" />
       </PopoverTrigger>
       {/* Opened by a held slot, it leaves focus on the slot, so Escape still lets go of it. */}
+      {/* It grows out of a strip as tall as the trigger (h-8) at the edge it opens from, not out of the whole area. */}
       <PopoverContent
+        anchor={area}
         align="start"
         initialFocus={open}
         finalFocus={open}
-        className="w-(--anchor-width) max-w-[calc(100vw-2rem)] min-w-64 gap-1.5 p-1.5"
+        className="w-(--anchor-width) max-w-[calc(100vw-2rem)] gap-1.5 p-1.5 [--morph-across-y:calc(2rem_+_var(--morph-gap,0px))] [--morph-h:calc(100%_-_2rem)]"
       >
         <LineupPicked className="justify-between shadow-none" />
-        {slotHeld && <OffScreen lineupDrag={lineupDrag} next={next} />}
+        {held && <OffScreen lineupDrag={lineupDrag} next={held.next} />}
         {others.length === 0 ? (
           <p className="p-1.5 text-custom-13 text-muted-foreground">
             Everything in the lineup is on screen. Choose a layout with fewer slots to take some off, or add a stream on
@@ -149,13 +174,7 @@ const OtherSources: FC<OtherSourcesProps> = ({ showId }) => {
                 <OtherSource key={stream.streamId} lineupDrag={lineupDrag} stream={stream} onScreen={onScreen} />
               ))}
             </ul>
-            <p className="px-1.5 pb-0.5 text-custom-12 text-muted-foreground">
-              {slotHeld
-                ? lineupDrag.drag?.moving
-                  ? 'Drop it on one to swap them.'
-                  : 'Choose one to swap them.'
-                : 'Drag one onto a slot to put it on screen there, or choose the slot it takes.'}
-            </p>
+            <p className="px-1.5 pb-0.5 text-custom-12 text-muted-foreground">{sourcesHelp(held)}</p>
           </>
         )}
         <FormError error={lineupDrag.swap.error} />
@@ -163,6 +182,77 @@ const OtherSources: FC<OtherSourcesProps> = ({ showId }) => {
     </Popover>
   );
 };
+
+/** What the list says while a slot is held: how it's held, and what would come on in its place. */
+interface HeldSlot {
+  /** Whether it's dragged, rather than picked by a press. */
+  moving: boolean;
+  next: LineupStream;
+}
+
+/** What the list's last line says: how to swap with one of it, as a slot is held or not. */
+function sourcesHelp(held: HeldSlot | null): string {
+  if (!held) return 'Drag one onto a slot to put it on screen there, or choose the slot it takes.';
+  return held.moving ? 'Drop it on one to swap them.' : 'Choose one to swap them.';
+}
+
+/** What the list says of a held slot (`held`), the slot held now (`live`), and what to call once it has closed. */
+interface HeldSlotView {
+  held: HeldSlot | null;
+  live: HeldSlot | null;
+  onClosed: () => void;
+}
+
+/**
+ * What the list says while a slot is held, kept once it's let go: the swap it makes changes `next` at once, and the
+ * list shouldn't change under the slot as it settles, or as the list closes. Left open (it was open before), it says
+ * what it does when nothing's held as soon as the slot has settled.
+ */
+function useHeldSlot(
+  lineupDrag: LineupDrag,
+  next: LineupStream | undefined,
+  slotHeld: boolean,
+  open: boolean
+): HeldSlotView {
+  const [kept, setKept] = useState<HeldSlot | null>(null);
+  const live = liveHeldSlot(lineupDrag, next);
+  if (live && !sameHeldSlot(kept, live)) setKept(live);
+  if (!slotHeld && open && kept) setKept(null);
+  const lingering = slotHeld || !open ? kept : null;
+  return { held: live ?? lingering, live, onClosed: () => setKept(null) };
+}
+
+/**
+ * How long a slot is dragged before the list opens for it: a quick swap between two slots never opens it over what's
+ * below the card, only a drag that lingers (as one heading for the list does).
+ */
+const OPEN_AFTER_MS = 200;
+
+/**
+ * Whether a held slot opens the list: at once when it's picked by a press, and once it's been dragged a moment; once
+ * open, it stays open until the slot has settled.
+ */
+function useOpenedByHold(live: HeldSlot | null, slotHeld: boolean): boolean {
+  const [lingered, setLingered] = useState(false);
+  const dragging = live?.moving === true;
+  useEffect(() => {
+    if (!dragging) return;
+    const timer = window.setTimeout(() => setLingered(true), OPEN_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [dragging]);
+  if (!slotHeld && lingered) setLingered(false);
+  return slotHeld && (lingered || (live !== null && !live.moving));
+}
+
+/** What the list says of a slot held now (not one let go and settling), if one is. */
+function liveHeldSlot({ held, drag }: LineupDrag, next: LineupStream | undefined): HeldSlot | null {
+  if (next === undefined || held === null || held.source) return null;
+  return { moving: drag?.moving === true, next };
+}
+
+function sameHeldSlot(a: HeldSlot | null, b: HeldSlot): boolean {
+  return a !== null && a.moving === b.moving && a.next.streamId === b.next.streamId;
+}
 
 /** Whether a slot is held, or was just let go and is settling (perhaps in the list), which keeps the list open. */
 function holdingSlot({ held, drag }: LineupDrag): boolean {
@@ -184,7 +274,7 @@ interface OffScreenProps {
 
 /**
  * Where a held slot is dropped (or, picked by a press, pressed) to take it off screen: it swaps with the next stream
- * waiting, which comes on in its place.
+ * waiting, which comes on in its place (as it was while the slot was held, so it says the same once let go).
  */
 const OffScreen: FC<OffScreenProps> = ({ lineupDrag, next }) => {
   const target = useLineupTarget(lineupDrag, next, 'source', 'off-screen');
@@ -198,8 +288,7 @@ const OffScreen: FC<OffScreenProps> = ({ lineupDrag, next }) => {
       )}
     >
       <span className="font-medium">Take off screen</span>
-      {/* Once it's let go, `next` is what was just taken off. */}
-      {lineupDrag.held && <span className="text-custom-12">{`${shortCodeOf(next)} comes on in its place`}</span>}
+      <span className="text-custom-12">{`${shortCodeOf(next)} comes on in its place`}</span>
     </button>
   );
 };

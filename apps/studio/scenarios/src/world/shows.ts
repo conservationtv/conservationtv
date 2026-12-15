@@ -31,9 +31,18 @@ const oldestFirst = (a: Identified, b: Identified) => (a.id < b.id ? -1 : a.id >
  * each with its deliveries oldest first, its cameras, the show's members, and the states of what feeds the streams.
  */
 export function showFactsOf(sources: ShowSources, show: ShowRow): ShowFacts {
-  const { id, slots, volumeDb, muted, takeoverStreamId, takeoverLive } = show;
+  const { id, orientation, slots, volumeDb, muted, takeoverStreamId, takeoverLive } = show;
   return {
-    show: { id, organisationId: sources.organisationId, slots, volumeDb, muted, takeoverStreamId, takeoverLive },
+    show: {
+      id,
+      organisationId: sources.organisationId,
+      orientation,
+      slots,
+      volumeDb,
+      muted,
+      takeoverStreamId,
+      takeoverLive
+    },
     streams: [...sources.streams].sort(oldestFirst).map(({ id, name, code, sourceDeviceId, exposures }) => ({
       id,
       name,

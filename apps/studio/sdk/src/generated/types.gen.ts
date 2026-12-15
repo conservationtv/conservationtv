@@ -919,6 +919,7 @@ export type Show = {
     name: string;
     id: string;
     createdAt: string;
+    orientation: 'landscape' | 'portrait';
     slots: number;
     volumeDb: number;
     muted: boolean;
@@ -6564,6 +6565,7 @@ export type GetOrganisationsByIdShowsResponses = {
             name: string;
             id: string;
             createdAt: string;
+            orientation: 'landscape' | 'portrait';
             slots: number;
             volumeDb: number;
             muted: boolean;
@@ -6596,6 +6598,10 @@ export type PostOrganisationsByIdShowsData = {
          * What the show is called in the studio.
          */
         name: string;
+        /**
+         * Its canvas: `landscape`, 1920×1080, or `portrait`, 1080×1920, for vertical video. Each has its own layouts. Chosen when the show is made, and never changed.
+         */
+        orientation?: 'landscape' | 'portrait';
     };
     path: {
         /**
@@ -6639,6 +6645,7 @@ export type PostOrganisationsByIdShowsResponses = {
     201: {
         id: string;
         name: string;
+        orientation: 'landscape' | 'portrait';
         createdAt: string;
     };
 };
@@ -7577,7 +7584,7 @@ export type PutOrganisationsByIdShowsByShowIdFramesBySlotsData = {
          */
         frame: 'custom';
         /**
-         * The picture, as base64: a PNG of the canvas's shape, from 1280×720 to 3840×2160, at most 4 MiB.
+         * The picture, as base64: a PNG of the show's orientation, at most 4 MiB: 16:9 for a landscape show, from 1280×720 to 3840×2160, and 9:16 for a portrait one, from 720×1280 to 2160×3840.
          */
         data: string;
     };

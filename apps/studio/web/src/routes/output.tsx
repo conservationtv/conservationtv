@@ -94,7 +94,14 @@ import {
   PageTabsList,
   PageTabsTrigger
 } from '@/components/common/page-tabs';
-import { ShowReadRefresh, ShowStack, ShowStackStage, StageSound, StageStatus } from '@/components/shows/show-stage';
+import {
+  ShowReadRefresh,
+  ShowStack,
+  ShowStackStage,
+  ShowStageFrame,
+  StageSound,
+  StageStatus
+} from '@/components/shows/show-stage';
 import { DeliveryRow } from '@/components/streams/delivery-list';
 import { LocalRead } from '@/components/streams/local-read';
 import { MoqRead } from '@/components/streams/output-read';
@@ -264,10 +271,10 @@ const OutputTabs: FC<OutputTabsProps> = ({ detail, choices }) => {
         >
           {/* Another show is other streams, so the stack starts over. */}
           <ShowStack key={show.id} showId={show.id}>
-            <div className="relative">
+            <ShowStageFrame showId={show.id}>
               <ShowStackStage />
               <StageSound className="absolute right-2 bottom-2" />
-            </div>
+            </ShowStageFrame>
             <StageStatus showId={show.id} />
             <ShowReadRefresh showId={show.id} />
           </ShowStack>

@@ -195,3 +195,6 @@ export * from './organisations.chatCommands.uses.settle-v1/index.js';
 export * from './deviceConfiguration.get-v4/index.js';
 export * from './deviceConfiguration.get-v5/index.js';
 export * from './deviceConfiguration.get-v6/index.js';
+export * from './organisations.shows.list-v3/index.js';
+export * from './organisations.shows.create-v2/index.js';
+export * from './organisations.shows.get-v3/index.js';

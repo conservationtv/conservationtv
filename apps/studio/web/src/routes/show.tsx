@@ -61,7 +61,14 @@ import { ShowLayoutMap, ShowLayoutPicker } from '@/components/shows/show-layout'
 import { ShowLineup } from '@/components/shows/show-lineup';
 import { LineupPicked, ShowLineupDrag } from '@/components/shows/show-lineup-drag';
 import { ShowLiveSources } from '@/components/shows/show-live-sources';
-import { ShowReadRefresh, ShowStack, ShowStackStage, StageSound, StageStatus } from '@/components/shows/show-stage';
+import {
+  ShowReadRefresh,
+  ShowStack,
+  ShowStackStage,
+  ShowStageFrame,
+  StageSound,
+  StageStatus
+} from '@/components/shows/show-stage';
 import { ShowTakeover } from '@/components/shows/show-takeover';
 import { StreamReadRefresh } from '@/components/shows/stream-read-refresh';
 import { useOrganisationId } from '@/hooks/use-organisation';
@@ -182,10 +189,10 @@ const ShowView: FC<ShowViewProps> = ({ showId }) => {
         {/* Another show is other streams, so the stack starts over. */}
         <ShowStack key={show.id} showId={show.id}>
           <div className="flex flex-col gap-2">
-            <div className="relative">
+            <ShowStageFrame showId={show.id}>
               <ShowStackStage />
               <StageSound className="absolute right-2 bottom-2" />
-            </div>
+            </ShowStageFrame>
             <StageStatus showId={show.id} />
           </div>
           <ShowReadRefresh showId={show.id} />
