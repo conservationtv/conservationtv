@@ -19,7 +19,7 @@
 # no musl one). The agent is built on bookworm, so it needs no newer glibc than 2.36 and the binary the `binary` stage
 # gives also runs on bookworm-based systems (Raspberry Pi OS) outside the image; it runs on trixie as well. Rust at the
 # version rust-toolchain.toml pins, so rustup has nothing to install.
-FROM --platform=$BUILDPLATFORM rust:1.98.1-slim-bookworm@sha256:ff521445a372125ed4f76e1453a1f8098f2d05332d1601d30db1c1f62757e730 AS build
+FROM --platform=$BUILDPLATFORM rust:1.100.0-slim-bookworm@sha256:bb875b0f8ce726053e259034848c471840e96bfe591fd52556178ae9a05e6126 AS build
 ARG TARGETARCH
 ARG BUILDARCH
 # The target's Rust triple, and when it isn't the build's own, a C cross-compiler and libc for it (ring
