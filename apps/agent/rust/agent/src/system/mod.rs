@@ -17,6 +17,7 @@
 //! asks each crate for its keys' specs.
 
 pub mod configuration;
+pub mod controller;
 pub mod spec_file;
 
 use std::collections::BTreeMap;
@@ -107,6 +108,7 @@ pub struct AgentSystem {
     gateway: Option<GatewaySetup>,
     stop: Cancel,
     polling: JoinHandle<()>,
+    attending: JoinHandle<()>,
 }
 
 impl AgentSystem {
@@ -118,10 +120,11 @@ impl AgentSystem {
         }
     }
 
-    /// Stops asking for the configuration, then stops the runtimes (without finalising them).
+    /// Stops asking for the configuration and attending the controller, then stops the runtimes (without finalising them).
     pub async fn stop(self) {
         self.stop.cancel();
         let _ = self.polling.await;
+        let _ = self.attending.await;
         self.system.stop().await;
     }
 }
@@ -141,10 +144,31 @@ pub fn start_system(context: &SystemContext) -> anyhow::Result<AgentSystem> {
     let system = wired.keys.builder.start(restored, Some(file.sink()));
     let stop = Cancel::new();
     let leases = Leases::new(wired.gateway.as_ref());
+    let asked = Arc::new(tokio::sync::Notify::new());
     let polling = tokio::spawn(configuration::watch_studio_configuration(
         context.ctx.clone(),
         system.clone(),
         leases,
+        asked.clone(),
+        stop.clone(),
+    ));
+    // Whenever the controller hears the agent again: everything is reported afresh, since what it reported was ended
+    // if it was away long, and the gateway's endpoints are registered again, since another agent may have held them.
+    let reporter = context.ctx.reporter.clone();
+    let registration = wired
+        .gateway
+        .as_ref()
+        .map(|gateway| gateway.registration.clone());
+    let attended: controller::Attended = Arc::new(move || {
+        reporter.renew();
+        if let Some(registration) = &registration {
+            registration.renew();
+        }
+    });
+    let attending = tokio::spawn(controller::attend_controller(
+        context.ctx.clone(),
+        asked,
+        attended,
         stop.clone(),
     ));
     Ok(AgentSystem {
@@ -155,6 +179,7 @@ pub fn start_system(context: &SystemContext) -> anyhow::Result<AgentSystem> {
         gateway: wired.gateway,
         stop,
         polling,
+        attending,
     })
 }
 

@@ -45,12 +45,21 @@ export type ReportedAddresses = z.output<typeof ReportedAddressesSchema>;
 
 /**
  * Replace the device's addresses with what it reports now, all reported at once: trusted code, since the device's
- * signature authenticates it. Returns what is stored.
+ * signature authenticates it. Returns what is stored, and whether it differs from what was (`changed`): the plan
+ * reads them, so the organisation's controller is told of a change.
  */
 export async function replaceDeviceAddresses(device: AuthenticatedDevice, reported: ReportedAddresses) {
   const db = useDB({ trusted: true });
-  await db.delete(deviceAddresses).where(eq(deviceAddresses.deviceId, device.id));
-  if (reported.addresses.length === 0) return [];
+  const before = await db.delete(deviceAddresses).where(eq(deviceAddresses.deviceId, device.id)).returning({
+    address: deviceAddresses.address,
+    interface: deviceAddresses.interface,
+    preferred: deviceAddresses.preferred
+  });
+  const said = (each: Pick<ReportedAddress, 'address' | 'interface' | 'preferred'>) =>
+    `${each.address} ${each.interface} ${each.preferred}`;
+  const was = before.map(said).sort().join('\n');
+  const changed = was !== reported.addresses.map(said).sort().join('\n');
+  if (reported.addresses.length === 0) return { addresses: [], changed };
   const reportedAt = new Date();
   const rows = reported.addresses.map(address => ({
     organisationId: device.organisationId,
@@ -58,12 +67,13 @@ export async function replaceDeviceAddresses(device: AuthenticatedDevice, report
     ...address,
     reportedAt
   }));
-  return db.insert(deviceAddresses).values(rows).returning({
+  const addresses = await db.insert(deviceAddresses).values(rows).returning({
     address: deviceAddresses.address,
     interface: deviceAddresses.interface,
     preferred: deviceAddresses.preferred,
     reportedAt: deviceAddresses.reportedAt
   });
+  return { addresses, changed };
 }
 
 /** The addresses the device last reported, preferred first, then by address. */

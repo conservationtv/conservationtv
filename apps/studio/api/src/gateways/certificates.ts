@@ -12,7 +12,7 @@ import {
   type AcmeAuthority
 } from './acme.ts';
 import { ApiFailure } from '../errors.ts';
-import { upsertRecord, type DnsZone } from './dns.ts';
+import { setRecords, type DnsZone } from './dns.ts';
 
 // A hostname for each MediaMTX gateway an agent runs, `<gateway>.<organisation>.<GATEWAY_DOMAIN>`, pointing at the
 // agent on its network, with a certificate for it from an ACME authority (acme.ts), so readers and publishers on the
@@ -135,12 +135,29 @@ function update(gatewayId: string, changes: Partial<CertificateRow>) {
   );
 }
 
-/** Points the hostname at the address, when there is one and it does not already. Refusals are logged, not thrown. */
-async function pointAt(row: CertificateRow, address: string | undefined, zone: DnsZone) {
-  if (address === undefined || row.address === address) return;
+/**
+ * Points the hostname at the addresses, when there are any and it does not already: a record for each, the agent's
+ * and its standbys', so the name needs no change when a standby takes over (a changed record takes its TTL, a minute,
+ * to reach whoever resolved it before). Whoever dials tries each address in turn, and only the agent that runs the
+ * gateway answers. Refusals are logged, not thrown.
+ */
+async function pointAt(row: CertificateRow, addresses: string[], zone: DnsZone) {
+  const wanted = [...new Set(addresses)].sort();
+  if (wanted.length === 0 || row.addresses === wanted.join(',')) return;
   try {
-    await upsertRecord(zone, address.includes(':') ? 'AAAA' : 'A', row.hostname, address);
-    await update(row.gatewayId, { address });
+    await setRecords(
+      zone,
+      'A',
+      row.hostname,
+      wanted.filter(address => !address.includes(':'))
+    );
+    await setRecords(
+      zone,
+      'AAAA',
+      row.hostname,
+      wanted.filter(address => address.includes(':'))
+    );
+    await update(row.gatewayId, { addresses: wanted.join(',') });
   } catch (error) {
     console.warn(JSON.stringify({ event: 'gateway_dns_failed', hostname: row.hostname, cause: String(error) }));
   }
@@ -177,13 +194,13 @@ async function issue(row: CertificateRow, issuer: CertificateIssuer, now: number
  */
 export async function ensureGatewayTls(
   gateway: CertifiedGateway,
-  address: string | undefined
+  addresses: string[]
 ): Promise<GatewayTls | undefined> {
   const environment = useEnvironment();
   const issuer = environment.gatewayCertificates;
   if (issuer === undefined) return undefined;
   let row = await trustedTransaction(() => findOrCreate(gateway, issuer.domain), { name: 'gateway_certificate.find' });
-  await pointAt(row, address, issuer.zone);
+  await pointAt(row, addresses, issuer.zone);
 
   const now = environment.clock();
   if (due(row, now)) {

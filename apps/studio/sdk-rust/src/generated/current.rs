@@ -115,6 +115,64 @@ impl HealthGetParams {
         )
     }
 }
+#[doc = concat!("What a successful `", "organisations.controller.follow", "` returns.")]
+pub type ControllerFollowResponse = ();
+/// The parameters of `organisations.controller.follow`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ControllerFollowParams {
+    /// The organisation.
+    pub id: ::uuid::Uuid,
+}
+impl ControllerFollowParams {
+    /// With every required member; the optional ones start unset.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(id: ::uuid::Uuid) -> Self {
+        Self { id }
+    }
+    #[doc(hidden)]
+    pub fn request(
+        &self,
+    ) -> ::std::result::Result<
+        ::versioned_api_client::OperationRequest,
+        ::versioned_api_client::Error,
+    > {
+        ::std::result::Result::Ok(
+            ::versioned_api_client::OperationRequest::new(
+                    ::versioned_api_client::http::Method::GET,
+                    "/organisations/{id}/controller/follow",
+                )
+                .path("id", &self.id)?
+                .finish(),
+        )
+    }
+}
+#[doc = concat!("What a successful `", "deviceController.follow", "` returns.")]
+pub type DeviceControllerFollowResponse = ();
+/// The parameters of `deviceController.follow`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct DeviceControllerFollowParams {}
+impl DeviceControllerFollowParams {
+    /// With every required member; the optional ones start unset.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new() -> Self {
+        Self {}
+    }
+    #[doc(hidden)]
+    pub fn request(
+        &self,
+    ) -> ::std::result::Result<
+        ::versioned_api_client::OperationRequest,
+        ::versioned_api_client::Error,
+    > {
+        ::std::result::Result::Ok(
+            ::versioned_api_client::OperationRequest::new(
+                    ::versioned_api_client::http::Method::GET,
+                    "/device-controller",
+                )
+                .finish(),
+        )
+    }
+}
 #[doc = concat!(
     "What a successful `", "organisations.shows.layers.follow", "` returns."
 )]

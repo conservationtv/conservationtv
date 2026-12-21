@@ -65,10 +65,15 @@ export default defineConfig({
       /** Each reporting device's health, by its ID: its batches judged from what it keeps; see src/health/reporter-host.ts. */
       ReporterHost: exports.durableObject({ storage: 'sqlite' }),
       /**
-       * Each organisation's health, by its ID: its states kept, what lapses noticed and its shows poked; see
+       * Each organisation's health, by its ID: its states kept and what lapses noticed; see
        * src/health/organisation-host.ts.
        */
-      OrganisationHealthHost: exports.durableObject({ storage: 'sqlite' })
+      OrganisationHealthHost: exports.durableObject({ storage: 'sqlite' }),
+      /**
+       * Each organisation's controller, by its ID: its agents heard over WebSockets, and which device holds which work
+       * decided; see src/control/host.ts.
+       */
+      OrganisationControlHost: exports.durableObject({ storage: 'sqlite' })
     },
     env: {
       /**

@@ -25,7 +25,7 @@ import {
   selectGatewaySigners,
   selectNetworkCameras,
   selectPeers,
-  selectPreferredAddress
+  selectGatewayAddresses
 } from './helpers.ts';
 import type {
   AgentDuty,
@@ -299,16 +299,16 @@ async function planTopology(device: AuthenticatedDevice): Promise<PlannedTopolog
       const configuration: PlannedMediamtxConfiguration = { gatewayId, auth: mediamtxAuth(gatewayId), ...runs };
       configuration.previews = previews;
       const gateway = await selectGatewayIdentity(gatewayId);
-      const address = await selectPreferredAddress(device.id);
+      const addresses = await selectGatewayAddresses(device.id);
       const cameras = await selectCameras(device.organisationId, namedCameras(configuration));
-      return { relays, configuration, duties, gateway, address, cameras };
+      return { relays, configuration, duties, gateway, addresses, cameras };
     },
     { name: 'configuration.topology' }
   );
-  const { relays, configuration, duties, gateway, address, cameras } = planned;
+  const { relays, configuration, duties, gateway, addresses, cameras } = planned;
   if (configuration === undefined) return { relays };
 
-  const tls = await ensureGatewayTls(gateway, address);
+  const tls = await ensureGatewayTls(gateway, addresses);
   if (tls !== undefined) configuration.tls = tls;
   return { relays, gateway: { configuration, duties, cameras } };
 }

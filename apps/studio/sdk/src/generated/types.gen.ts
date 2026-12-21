@@ -878,8 +878,25 @@ export type Status = {
     }>;
 };
 
+export type Controller = {
+    agents: Array<{
+        deviceId: string;
+        attending: boolean;
+        quietSeconds: number | null;
+    }>;
+    decisions: Array<{
+        kind: 'output' | 'network';
+        subjectId: string;
+        deviceId: string | null;
+        previousDeviceId: string | null;
+        cause: 'quiet' | 'command';
+        detail: string | null;
+        decidedAt: string;
+    }>;
+};
+
 export type Access = {
-    permissions: Array<'users.read' | 'users.edit' | 'organisations.read' | 'organisations.edit' | 'organisations.remove' | 'organisationMemberships.read' | 'organisationMemberships.remove' | 'organisationMemberships.grant' | 'organisationProfiles.read' | 'organisationProfiles.edit' | 'organisationInvitations.read' | 'organisationInvitations.create' | 'organisationInvitations.cancel' | 'networks.read' | 'networks.edit' | 'networks.remove' | 'networks.create' | 'devices.read' | 'devices.edit' | 'devices.remove' | 'devices.create' | 'devices.provision' | 'gatewayCertificates.read' | 'deviceAddresses.read' | 'cameras.read' | 'cameras.edit' | 'cameras.remove' | 'cameras.create' | 'cameras.operate' | 'cameraPresets.read' | 'cameraPresets.edit' | 'cameraPresets.remove' | 'cameraPresets.create' | 'browsers.read' | 'agents.read' | 'agents.edit' | 'agents.remove' | 'agents.create' | 'gateways.read' | 'gateways.edit' | 'gateways.remove' | 'gateways.create' | 'gatewayEndpoints.read' | 'streams.read' | 'streams.edit' | 'streams.remove' | 'streams.create' | 'streams.watch' | 'exposures.read' | 'exposures.edit' | 'exposures.remove' | 'exposures.create' | 'recorders.read' | 'recorders.edit' | 'recorders.remove' | 'recorders.create' | 'streamKeys.read' | 'streamKeys.edit' | 'streamKeys.remove' | 'streamKeys.create' | 'personalStreams.read' | 'shows.read' | 'shows.remove' | 'shows.create' | 'shows.operate' | 'showStreams.read' | 'showStreams.edit' | 'showStreams.remove' | 'showStreams.create' | 'showFrames.read' | 'showFrames.edit' | 'showFrames.remove' | 'showFrames.create' | 'showLayers.read' | 'showLayers.remove' | 'showLayers.create' | 'showLayers.operate' | 'outputs.read' | 'outputs.edit' | 'outputs.remove' | 'outputs.create' | 'outputs.preview' | 'outputDevices.read' | 'outputDevices.edit' | 'outputDevices.remove' | 'outputDevices.create' | 'outputControlChannels.read' | 'outputControlChannels.edit' | 'outputControlChannels.remove' | 'outputControlChannels.create' | 'channels.read' | 'channels.edit' | 'channels.remove' | 'channels.create' | 'channels.connect' | 'outputForwards.read' | 'outputForwards.edit' | 'outputForwards.remove' | 'outputForwards.create' | 'outputPreviews.read' | 'outputPreviews.edit' | 'outputPreviews.remove' | 'outputPreviews.create' | 'outputRecorders.read' | 'outputRecorders.edit' | 'outputRecorders.remove' | 'outputRecorders.create' | 'outputControls.read' | 'channelCredentials.read' | 'channelCredentials.edit' | 'channelCredentials.remove' | 'channelCredentials.create' | 'chatCommands.read' | 'chatCommands.edit' | 'chatCommands.remove' | 'chatCommands.create' | 'chatCommandSettings.read' | 'chatCommandSettings.edit' | 'chatCommandSettings.remove' | 'chatCommandSettings.create' | 'chatCommandTurns.read' | 'observations.read' | 'reporterOpinions.read' | 'subjectStates.read' | 'subjectTransitions.read' | 'metricSeries.read' | 'metricPoints.read' | 'logRecords.read' | 'auditEntries.read'>;
+    permissions: Array<'users.read' | 'users.edit' | 'organisations.read' | 'organisations.edit' | 'organisations.remove' | 'organisationMemberships.read' | 'organisationMemberships.remove' | 'organisationMemberships.grant' | 'organisationProfiles.read' | 'organisationProfiles.edit' | 'organisationInvitations.read' | 'organisationInvitations.create' | 'organisationInvitations.cancel' | 'networks.read' | 'networks.edit' | 'networks.remove' | 'networks.create' | 'devices.read' | 'devices.edit' | 'devices.remove' | 'devices.create' | 'devices.provision' | 'gatewayCertificates.read' | 'deviceAddresses.read' | 'cameras.read' | 'cameras.edit' | 'cameras.remove' | 'cameras.create' | 'cameras.operate' | 'cameraPresets.read' | 'cameraPresets.edit' | 'cameraPresets.remove' | 'cameraPresets.create' | 'browsers.read' | 'agents.read' | 'agents.edit' | 'agents.remove' | 'agents.create' | 'decisions.read' | 'gateways.read' | 'gateways.edit' | 'gateways.remove' | 'gateways.create' | 'gatewayEndpoints.read' | 'streams.read' | 'streams.edit' | 'streams.remove' | 'streams.create' | 'streams.watch' | 'exposures.read' | 'exposures.edit' | 'exposures.remove' | 'exposures.create' | 'recorders.read' | 'recorders.edit' | 'recorders.remove' | 'recorders.create' | 'streamKeys.read' | 'streamKeys.edit' | 'streamKeys.remove' | 'streamKeys.create' | 'personalStreams.read' | 'shows.read' | 'shows.remove' | 'shows.create' | 'shows.operate' | 'showStreams.read' | 'showStreams.edit' | 'showStreams.remove' | 'showStreams.create' | 'showFrames.read' | 'showFrames.edit' | 'showFrames.remove' | 'showFrames.create' | 'showLayers.read' | 'showLayers.remove' | 'showLayers.create' | 'showLayers.operate' | 'outputs.read' | 'outputs.edit' | 'outputs.remove' | 'outputs.create' | 'outputs.preview' | 'outputDevices.read' | 'outputDevices.edit' | 'outputDevices.remove' | 'outputDevices.create' | 'outputControlChannels.read' | 'outputControlChannels.edit' | 'outputControlChannels.remove' | 'outputControlChannels.create' | 'channels.read' | 'channels.edit' | 'channels.remove' | 'channels.create' | 'channels.connect' | 'outputForwards.read' | 'outputForwards.edit' | 'outputForwards.remove' | 'outputForwards.create' | 'outputPreviews.read' | 'outputPreviews.edit' | 'outputPreviews.remove' | 'outputPreviews.create' | 'outputRecorders.read' | 'outputRecorders.edit' | 'outputRecorders.remove' | 'outputRecorders.create' | 'outputControls.read' | 'channelCredentials.read' | 'channelCredentials.edit' | 'channelCredentials.remove' | 'channelCredentials.create' | 'chatCommands.read' | 'chatCommands.edit' | 'chatCommands.remove' | 'chatCommands.create' | 'chatCommandSettings.read' | 'chatCommandSettings.edit' | 'chatCommandSettings.remove' | 'chatCommandSettings.create' | 'chatCommandTurns.read' | 'observations.read' | 'reporterOpinions.read' | 'subjectStates.read' | 'subjectTransitions.read' | 'metricSeries.read' | 'metricPoints.read' | 'logRecords.read' | 'auditEntries.read'>;
     changesAt: string | null;
 };
 
@@ -993,6 +1010,7 @@ export type Output = {
     device: {
         createdAt: string;
         deviceId: string;
+        standbyDeviceId: string | null;
     } | null;
     recorders: Array<{
         params: {
@@ -6476,6 +6494,113 @@ export type GetOrganisationsByIdStatusResponses = {
 
 export type GetOrganisationsByIdStatusResponse = GetOrganisationsByIdStatusResponses[keyof GetOrganisationsByIdStatusResponses];
 
+export type GetOrganisationsByIdControllerData = {
+    body?: never;
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/controller';
+};
+
+export type GetOrganisationsByIdControllerErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type GetOrganisationsByIdControllerError = GetOrganisationsByIdControllerErrors[keyof GetOrganisationsByIdControllerErrors];
+
+export type GetOrganisationsByIdControllerResponses = {
+    /**
+     * The agents and decisions
+     */
+    200: Controller;
+};
+
+export type GetOrganisationsByIdControllerResponse = GetOrganisationsByIdControllerResponses[keyof GetOrganisationsByIdControllerResponses];
+
+export type GetOrganisationsByIdControllerFollowData = {
+    body?: never;
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/controller/follow';
+};
+
+export type GetOrganisationsByIdControllerFollowErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The request is not a WebSocket handshake
+     */
+    426: unknown;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type GetOrganisationsByIdControllerFollowError = GetOrganisationsByIdControllerFollowErrors[keyof GetOrganisationsByIdControllerFollowErrors];
+
+export type GetDeviceControllerData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/device-controller';
+};
+
+export type GetDeviceControllerErrors = {
+    /**
+     * The signature is missing, wrong, stale or replayed, its device is unknown, or the body does not match its digest
+     */
+    401: Error;
+    /**
+     * The request is not a WebSocket handshake
+     */
+    426: unknown;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type GetDeviceControllerError = GetDeviceControllerErrors[keyof GetDeviceControllerErrors];
+
 export type GetOrganisationsByIdAccessData = {
     body?: never;
     path: {
@@ -7823,6 +7948,7 @@ export type GetOrganisationsByIdOutputsResponses = {
             device: {
                 createdAt: string;
                 deviceId: string;
+                standbyDeviceId: string | null;
             } | null;
             recorders: Array<{
                 params: {
@@ -8355,6 +8481,78 @@ export type PutOrganisationsByIdOutputsByOutputIdDeviceResponses = {
 };
 
 export type PutOrganisationsByIdOutputsByOutputIdDeviceResponse = PutOrganisationsByIdOutputsByOutputIdDeviceResponses[keyof PutOrganisationsByIdOutputsByOutputIdDeviceResponses];
+
+export type PutOrganisationsByIdOutputsByOutputIdStandbyData = {
+    body: {
+        /**
+         * The agent that stands by for the output, or null for none: one of the organisation's, and neither the output's own agent, another output's, nor another output's standby.
+         */
+        deviceId: string | null;
+    };
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+        /**
+         * The output.
+         */
+        outputId: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/outputs/{outputId}/standby';
+};
+
+export type PutOrganisationsByIdOutputsByOutputIdStandbyErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource is visible, but this account may not do this to it
+     */
+    403: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The agent runs another output: an agent runs one OBS
+     */
+    409: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * A referenced resource does not exist, is not visible to this account, or belongs to another organisation
+     */
+    422: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type PutOrganisationsByIdOutputsByOutputIdStandbyError = PutOrganisationsByIdOutputsByOutputIdStandbyErrors[keyof PutOrganisationsByIdOutputsByOutputIdStandbyErrors];
+
+export type PutOrganisationsByIdOutputsByOutputIdStandbyResponses = {
+    /**
+     * The device, with its standby
+     */
+    200: {
+        outputId: string;
+        deviceId: string;
+        standbyDeviceId: string | null;
+        createdAt: string;
+    };
+};
+
+export type PutOrganisationsByIdOutputsByOutputIdStandbyResponse = PutOrganisationsByIdOutputsByOutputIdStandbyResponses[keyof PutOrganisationsByIdOutputsByOutputIdStandbyResponses];
 
 export type GetOrganisationsByIdOutputsByOutputIdControlData = {
     body?: never;

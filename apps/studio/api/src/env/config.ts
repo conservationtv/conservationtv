@@ -10,6 +10,7 @@ import type { Media } from '../media/media.ts';
 import { connectLazily } from '../db/client.ts';
 import { mailer, type MailBinding } from '../email/mailer.ts';
 import { certificateIssuer, type CertificateIssuer } from '../gateways/certificates.ts';
+import type { Controllers } from '../control/objects.ts';
 import type { HealthObjects } from '../health/objects.ts';
 import type { Broadcasts } from '../shows/broadcast.ts';
 import type { Tracer } from '../tracing/trace.ts';
@@ -90,6 +91,8 @@ export interface Bindings {
    * `OrganisationHealthHost` objects, through `ctx.exports` (src/health/objects.ts).
    */
   health: HealthObjects;
+  /** Each organisation's controller: the Worker's own `OrganisationControlHost` objects (src/control/host.ts). */
+  controllers: Controllers;
   background: Background;
   /** The Worker's static assets: the published OpenAPI document. */
   assets: StaticAssets;
@@ -172,6 +175,7 @@ export const services = (variables: Variables, bindings: Bindings) => {
     assets: bindings.assets,
     broadcasts: bindings.broadcasts,
     health: bindings.health,
+    controllers: bindings.controllers,
     tracing: bindings.tracing,
     mail,
     gatekeeper,

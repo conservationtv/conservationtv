@@ -281,8 +281,12 @@
     "organisations.status.get": [
       1
     ],
-    "organisations.access.get": [
+    "organisations.controller.get": [
       1
+    ],
+    "organisations.access.get": [
+      1,
+      2
     ],
     "organisations.shows.list": [
       1,
@@ -336,7 +340,8 @@
     ],
     "organisations.outputs.list": [
       1,
-      2
+      2,
+      3
     ],
     "organisations.outputs.create": [
       1,
@@ -344,7 +349,8 @@
     ],
     "organisations.outputs.get": [
       1,
-      2
+      2,
+      3
     ],
     "organisations.outputs.update": [
       1,
@@ -357,6 +363,9 @@
       1
     ],
     "organisations.outputs.setDevice": [
+      1
+    ],
+    "organisations.outputs.setStandby": [
       1
     ],
     "organisations.outputs.deleteDevice": [

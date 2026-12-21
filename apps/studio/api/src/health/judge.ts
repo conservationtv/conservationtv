@@ -28,6 +28,10 @@ import { KEPT_MS, Window, windowMetrics, type WindowPoint } from './windows.ts';
 // So a subject that says the same thing batch after batch costs a judgement here and nothing more, until its opinion
 // needs renewing before it goes stale. Its findings' words (`Ready 98% of the last 2 min`) are as of the last that was sent.
 //
+// A subject the reporter has stopped reporting about (a camera its agent no longer runs, an output moved to another)
+// is retired (`absentSubjects`): every batch carries each series the device still measures, so one with nothing in
+// `ABSENT_MS` up to the batch's newest point is no longer measured, and its opinion is ended rather than left to lapse.
+//
 // An object with nothing stored (the first after this was deployed, or one whose storage was lost) takes what Postgres
 // has of its reporter (`hydrateReporter`), so it judges as it would have had it never stopped.
 
@@ -105,8 +109,8 @@ function keepJudged(reporter: Reporter, subjectId: string, opinion: Opinion, kep
 function isNews(opinion: Opinion, kept: KeptOpinion | undefined): boolean {
   if (kept === undefined || kept.sentSignature === null || kept.sentExpiresAt === null) return true;
   if (kept.sentSignature !== signatureOf(opinion)) return true;
-  // Renew it once a quarter of what was sent has passed: with an agent reporting every minute while nothing changes,
-  // every batch, so two can be lost, or arrive behind an agent's slow clock, before it lapses.
+  // Renew it once a quarter of what was sent has passed: with an agent reporting every three minutes while nothing
+  // changes, every batch, so two can be lost, or arrive behind an agent's slow clock, before it lapses.
   const at = opinion.observedAt.getTime();
   const lasts = opinion.expiresAt.getTime() - at;
   return kept.sentExpiresAt - at < (lasts * 3) / 4;
@@ -277,4 +281,35 @@ export async function judgeBatch(reporter: Reporter, batch: JudgedBatch, now: nu
     if (isNews(opinion, kept)) updates.push({ subjectId, opinion });
   }
   return updates;
+}
+
+/**
+ * How far behind a batch's newest point a subject's last may be before the reporter is taken to have stopped reporting
+ * about it: over twice the slowest monitor's interval (a minute).
+ */
+const ABSENT_MS = 150_000;
+
+/**
+ * The subjects the reporter has an opinion of but has stopped reporting about, as of `batch`: forgotten here, and
+ * returned, for the organisation's object to end what was sent of them.
+ */
+export function absentSubjects(reporter: Reporter, batch: JudgedBatch): string[] {
+  if (batch.points.length === 0) return [];
+  const newest = Math.max(...batch.points.map(point => point.observedAt.getTime()));
+  const absent: string[] = [];
+  for (const [subjectId, kept] of reporter.opinions) {
+    if (kept.previous.observedAt.getTime() >= newest - ABSENT_MS) continue;
+    reporter.opinions.delete(subjectId);
+    reporter.contexts.delete(subjectId);
+    if (kept.sentSignature !== null) absent.push(subjectId);
+  }
+  return absent;
+}
+
+/** Forget what was sent of every subject, so each one's next opinion is news. */
+export function forgetSent(reporter: Reporter): void {
+  for (const kept of reporter.opinions.values()) {
+    kept.sentSignature = null;
+    kept.sentExpiresAt = null;
+  }
 }

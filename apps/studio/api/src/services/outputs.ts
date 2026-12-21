@@ -1,5 +1,5 @@
 import { device } from '@conservationtv/umbrella';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 import { channelBroadcaster } from '../db/roles.ts';
 import {
   channels,
@@ -170,6 +170,33 @@ export function getOutputWithTopology(organisationId: string, outputId: string) 
   });
 }
 
+/** An output's hops with its device's standby, as its reads return them from version 3. */
+const OUTPUT_HOPS_WITH_STANDBY = {
+  ...OUTPUT_HOPS,
+  device: { columns: { deviceId: true, standbyDeviceId: true, createdAt: true } }
+} as const;
+
+/** The organisation's outputs, as `listOutputs`, each device with the agent that stands by for it (or null). */
+export function listOutputsWithStandbys(organisationId: string) {
+  const db = useDB();
+  return db.query.outputs.findMany({
+    columns: OUTPUT_COLUMNS,
+    with: OUTPUT_HOPS_WITH_STANDBY,
+    where: { organisationId },
+    orderBy: { id: 'asc' }
+  });
+}
+
+/** The output, as `getOutputWithTopology`, its device with the agent that stands by for it (or null). */
+export function getOutputWithStandby(organisationId: string, outputId: string) {
+  const db = useDB();
+  return db.query.outputs.findFirst({
+    columns: OUTPUT_COLUMNS,
+    with: OUTPUT_HOPS_WITH_STANDBY,
+    where: { organisationId, id: outputId }
+  });
+}
+
 /** Whether the output is visible: what its hops' writes check first, so an output that is not there is `not_found`. */
 export async function outputVisible(organisationId: string, outputId: string) {
   const db = useDB();
@@ -254,20 +281,68 @@ export async function getOutputDevice(organisationId: string, outputId: string) 
 
 /**
  * Run the output on the agent, in place of any other: the output and the agent must be the organisation's
- * (`invalid_reference`), and the agent the device of no other output (`conflict`).
+ * (`invalid_reference`), and the agent neither the device of another output nor the standby of one (`conflict`).
+ * Moved to its own standby, the two swap places.
  */
 export async function setOutputDevice(organisationId: string, outputId: string, deviceId: string) {
   const db = useDB();
+  const [standing] = await db
+    .select({ outputId: outputDevices.outputId })
+    .from(outputDevices)
+    .where(
+      and(
+        eq(outputDevices.organisationId, organisationId),
+        eq(outputDevices.standbyDeviceId, deviceId),
+        ne(outputDevices.outputId, outputId)
+      )
+    );
+  if (standing !== undefined) throw new ApiFailure('conflict', { cause: 'The agent stands by for another output' });
   const [row] = await db
     .insert(outputDevices)
     .values({ outputId, organisationId, deviceId })
-    .onConflictDoUpdate({ target: outputDevices.outputId, set: { deviceId } })
+    // Moved to its standby, the two swap places: the device it leaves stands by for it.
+    .onConflictDoUpdate({
+      target: outputDevices.outputId,
+      set: {
+        deviceId,
+        standbyDeviceId: sql`case when ${outputDevices.standbyDeviceId} = ${deviceId} then ${outputDevices.deviceId} else ${outputDevices.standbyDeviceId} end`
+      }
+    })
     .returning({
       outputId: outputDevices.outputId,
       deviceId: outputDevices.deviceId,
       createdAt: outputDevices.createdAt
     });
   return row!;
+}
+
+/**
+ * Have the agent stand by for the output, in place of any other, or (null) nobody: the agent must be the
+ * organisation's (`invalid_reference`), and neither the output's own agent, another output's, nor the standby of
+ * another (`conflict`). An output with no agent has none to stand by for (`not_found`).
+ */
+export async function setOutputStandby(organisationId: string, outputId: string, deviceId: string | null) {
+  const db = useDB();
+  if (deviceId !== null) {
+    // An agent runs one OBS: taking the output over, it could not go on running another's.
+    const [running] = await db
+      .select({ outputId: outputDevices.outputId })
+      .from(outputDevices)
+      .where(and(eq(outputDevices.organisationId, organisationId), eq(outputDevices.deviceId, deviceId)));
+    if (running !== undefined) throw new ApiFailure('conflict', { cause: 'The agent runs an output' });
+  }
+  const [row] = await db
+    .update(outputDevices)
+    .set({ standbyDeviceId: deviceId })
+    .where(and(eq(outputDevices.organisationId, organisationId), eq(outputDevices.outputId, outputId)))
+    .returning({
+      outputId: outputDevices.outputId,
+      deviceId: outputDevices.deviceId,
+      standbyDeviceId: outputDevices.standbyDeviceId,
+      createdAt: outputDevices.createdAt
+    });
+  if (!row) throw await unchanged(outputDevices.outputId, outputId);
+  return row;
 }
 
 /** Stop running the output anywhere: `forbidden` or `not_found` when the write reaches no row. */

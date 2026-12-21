@@ -671,7 +671,6 @@ async fn watch_target(
         let connect = connect.streams();
         let connect = connect.exposures();
         let connect = connect.connect();
-        studio.handshake().await?;
         let action = ask.action.to_string().parse::<ExposureConnectV2Action>()?;
         let params = ExposureConnectV2Params::new(
             ask.id.parse()?,
@@ -711,7 +710,6 @@ async fn stats_target(
     ask: &StatsConnect,
 ) -> anyhow::Result<RelayStatsSource> {
     let lease = leased(leases, reach, &ask.gateway_id, || async {
-        studio.handshake().await?;
         let gateway_id: StatConnectV2GatewayId = ask.gateway_id.parse()?;
         let params = StatConnectV2Params::new(ask.id.parse()?, gateway_id);
         let stat = studio

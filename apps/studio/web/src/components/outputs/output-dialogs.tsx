@@ -46,11 +46,17 @@ import { useOrganisationId } from '@/hooks/use-organisation';
 import { useUnpinPage } from '@/hooks/use-unpin-page';
 import { gatewayListQueryOptions } from '@/queries/gateways';
 import { networkListQueryOptions } from '@/queries/networks';
-import { useClearOutputDevice, useDeleteOutput, useSetOutputDevice, useUpdateOutput } from '@/queries/outputs';
+import {
+  useClearOutputDevice,
+  useDeleteOutput,
+  useSetOutputDevice,
+  useSetOutputStandby,
+  useUpdateOutput
+} from '@/queries/outputs';
 
 // What an administrator changes about an output itself, beside its forwards, previews and recorder (making one is its
 // own route, output-new; what drives it is output-control): whether it exists, its name, how its programme is encoded,
-// what draws it, where it reads the show's streams from, and the agent it runs on.
+// what draws it, where it reads the show's streams from, the agent it runs on, and the agent that stands by for it.
 
 export interface OutputDialogProps {
   output: Output;
@@ -435,6 +441,45 @@ export const DeviceSelect: FC<DeviceSelectProps> = ({ output, agents, outputs })
             <NativeSelectOption key={agent.id} value={agent.id} disabled={other !== undefined}>
               {agent.device?.name ?? 'Unnamed agent'}
               {other ? ` (runs ${other.name})` : ''}
+            </NativeSelectOption>
+          );
+        })}
+      </NativeSelect>
+      <FormError error={set.error} />
+    </div>
+  );
+};
+
+/**
+ * Chooses the agent that stands by for the output, or none. An agent that runs an output, this one included, or
+ * stands by for another isn't a choice: an agent runs one OBS. Shows the choice being saved until it is.
+ */
+export const StandbySelect: FC<DeviceSelectProps> = ({ output, agents, outputs }) => {
+  const organisationId = useOrganisationId();
+  const set = useSetOutputStandby(organisationId);
+  const stored = output.device?.standbyDeviceId ?? '';
+  const value = set.isPending ? (set.variables.deviceId ?? '') : stored;
+  return (
+    <div className="flex flex-col gap-1">
+      <NativeSelect
+        size="sm"
+        aria-label={`The agent that stands by for ${output.name}`}
+        value={value}
+        disabled={set.isPending}
+        onChange={event => set.mutate({ outputId: output.id, deviceId: event.target.value || null })}
+      >
+        <NativeSelectOption value="">No standby</NativeSelectOption>
+        {agents.map(agent => {
+          // Taken, and by what: an agent that runs an output (this one too), or stands by for another.
+          const runs = outputs.find(candidate => candidate.device?.deviceId === agent.id);
+          const standsBy = outputs.find(
+            candidate => candidate.id !== output.id && candidate.device?.standbyDeviceId === agent.id
+          );
+          const taken = runs ? ` (runs ${runs.name})` : standsBy ? ` (stands by for ${standsBy.name})` : '';
+          return (
+            <NativeSelectOption key={agent.id} value={agent.id} disabled={taken !== ''}>
+              {agent.device?.name ?? 'Unnamed agent'}
+              {taken}
             </NativeSelectOption>
           );
         })}

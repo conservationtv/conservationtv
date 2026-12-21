@@ -104,7 +104,6 @@ impl AddressReporter {
                 })
             })
             .collect();
-        studio.handshake().await?;
         studio
             .device_addresses()
             .replace()

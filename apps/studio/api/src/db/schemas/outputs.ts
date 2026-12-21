@@ -122,6 +122,12 @@ export const outputDevices = withAccess(
         .notNull()
         .references(() => organisations.id, { onDelete: 'cascade' }),
       deviceId: uuid('device_id').notNull(),
+      /**
+       * The agent that stands by for the output, if one does: it takes the output over from a device that has stopped
+       * answering the organisation's controller (src/control), and the two swap places. Another agent than the
+       * output's own, and one that stands by for no other output.
+       */
+      standbyDeviceId: uuid('standby_device_id'),
       createdAt: timestamp('created_at').defaultNow().notNull()
     },
     t => [
@@ -137,7 +143,14 @@ export const outputDevices = withAccess(
         columns: [t.organisationId, t.deviceId],
         foreignColumns: [agents.organisationId, agents.id]
       }).onDelete('cascade'),
-      uniqueIndex('output_device_device_idx').on(t.deviceId)
+      foreignKey({
+        name: 'output_device_standby_fk',
+        columns: [t.organisationId, t.standbyDeviceId],
+        foreignColumns: [agents.organisationId, agents.id]
+      }).onDelete('set null'),
+      uniqueIndex('output_device_device_idx').on(t.deviceId),
+      uniqueIndex('output_device_standby_idx').on(t.standbyDeviceId),
+      check('output_device_standby_other', sql`${t.standbyDeviceId} <> ${t.deviceId}`)
     ]
   ),
   t => ({

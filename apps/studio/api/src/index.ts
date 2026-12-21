@@ -17,3 +17,4 @@ export default {
 export { ShowHost } from './shows/host.tsx';
 export { OrganisationHealthHost } from './health/organisation-host.ts';
 export { ReporterHost } from './health/reporter-host.ts';
+export { OrganisationControlHost } from './control/host.ts';

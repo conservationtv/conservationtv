@@ -3,15 +3,18 @@
 //! URL: the gateway's hostname when it has a certificate, or else the address the agent prefers ([`preferred_address`]);
 //! the scheme TLS makes it; and the port MediaMTX listens on.
 //!
-//! A registration is a lease, which the studio API lets lapse unless it is renewed, so the agent renews it every
-//! [`RENEW_EVERY`] while its MediaMTX serves, and withdraws it when that stops: when the agent is no longer to run the
-//! gateway, and when the agent stops. Withdrawing on stopping is a courtesy, given [`CLOSE_WITHIN`] so a slow studio API
+//! A registration is a lease, which the studio API lets lapse unless it is renewed. While its MediaMTX serves, the
+//! agent finds its endpoints every [`CHECK_EVERY`], which asks only its own MediaMTX, and registers them when they are
+//! not what it last registered, when [`RENEW_EVERY`] has passed, and when its organisation's controller hears it again
+//! ([`EndpointRegistration::renew`]: another agent may have held the gateway meanwhile, and registered its own). It
+//! withdraws them when that stops: when the agent is no longer to run the gateway, and when the agent stops. What ends
+//! a dead agent's registration is the controller making a standby the gateway's agent, not the lease, which is long. Withdrawing on stopping is a courtesy, given [`CLOSE_WITHIN`] so a slow studio API
 //! never holds up the rest of shutdown; an agent that runs out of time, or dies outright, leaves its lease to lapse.
 
 use std::net::{IpAddr, UdpSocket};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use conservationtv_studio_sdk::Client;
 use conservationtv_studio_sdk::versions::gateway_endpoints_replace_v1::{
@@ -24,8 +27,12 @@ use tokio::task::JoinHandle;
 
 use crate::ports::MediamtxPorts;
 
-/// How often a registration is renewed: well within the lease the studio API grants.
-pub const RENEW_EVERY: Duration = Duration::from_secs(30);
+/// How often a registration is renewed when nothing about it changed: well within the lease the studio API grants.
+pub const RENEW_EVERY: Duration = Duration::from_secs(5 * 60);
+/// How often the endpoints are found, to register them if they changed.
+const CHECK_EVERY: Duration = Duration::from_secs(30);
+/// How long after a renewal that registered nothing the next is tried.
+const RETRY_AFTER: Duration = Duration::from_secs(2);
 
 /// How long withdrawing on stopping may take, behind any renewal in flight, before the lease is left to lapse.
 pub const CLOSE_WITHIN: Duration = Duration::from_secs(2);
@@ -81,7 +88,7 @@ pub fn preferred_address() -> Option<IpAddr> {
     probe("0.0.0.0:0", "1.1.1.1:53").or_else(|| probe("[::]:0", "[2606:4700:4700::1111]:53"))
 }
 
-/// Finds the endpoints each time they are renewed: none while there are none.
+/// Finds the endpoints each time they are checked: none while there are none.
 pub type FindEndpoints =
     Arc<dyn Fn() -> BoxFuture<'static, anyhow::Result<Vec<RealisedEndpoint>>> + Send + Sync>;
 
@@ -92,19 +99,31 @@ struct Registering {
     find: FindEndpoints,
 }
 
+/// What was last registered: the gateway, its endpoints, and when.
+#[derive(Clone)]
+struct Registered {
+    gateway_id: String,
+    endpoints: Vec<RealisedEndpoint>,
+    at: Instant,
+}
+
 struct Inner {
     studio: Client,
     registering: Mutex<Option<Registering>>,
-    /// The gateway endpoints were last registered for, so withdrawing knows whose, and whether it has anything to do.
-    /// Held across each call to the studio API, so they happen one at a time, in order: a renewal in flight never
-    /// re-registers what a withdrawal after it removed.
-    registered: tokio::sync::Mutex<Option<String>>,
+    /// What was last registered, so a check knows whether anything changed, and withdrawing knows whose, and whether
+    /// it has anything to do. Held across each call to the studio API, so they happen one at a time, in order: a
+    /// renewal in flight never re-registers what a withdrawal after it removed.
+    registered: tokio::sync::Mutex<Option<Registered>>,
+    /// Whether the next check registers whatever it finds, changed or not.
+    renewing: AtomicBool,
+    /// Wakes the timer for a check now.
+    check: tokio::sync::Notify,
     timer: Mutex<Option<JoinHandle<()>>>,
     closed: AtomicBool,
 }
 
-/// Keeps one gateway's endpoints registered with the studio API: renewed every [`RENEW_EVERY`] from whatever `find`
-/// says then, until withdrawn. A failed call is logged, and the next renewal tries again. Cloning it is cheap.
+/// Keeps one gateway's endpoints registered with the studio API: checked every [`CHECK_EVERY`] against whatever `find`
+/// says then, and registered when that changed or is due, until withdrawn. A failed call is logged, and the next renewal tries again. Cloning it is cheap.
 #[derive(Clone)]
 pub struct EndpointRegistration {
     inner: Arc<Inner>,
@@ -117,13 +136,21 @@ impl EndpointRegistration {
                 studio,
                 registering: Mutex::new(None),
                 registered: tokio::sync::Mutex::new(None),
+                renewing: AtomicBool::new(false),
+                check: tokio::sync::Notify::new(),
                 timer: Mutex::new(None),
                 closed: AtomicBool::new(false),
             }),
         }
     }
 
-    /// Register the gateway's endpoints from `find`, now and every [`RENEW_EVERY`] until withdrawn.
+    /// Register whatever is found at a check made now, changed or not. Nothing to do while nothing is being registered.
+    pub fn renew(&self) {
+        self.inner.renewing.store(true, Ordering::SeqCst);
+        self.inner.check.notify_one();
+    }
+
+    /// Register the gateway's endpoints from `find`, now and as they change or fall due until withdrawn.
     pub fn register(&self, gateway_id: &str, find: FindEndpoints) {
         if self.inner.closed.load(Ordering::SeqCst) {
             return;
@@ -137,8 +164,17 @@ impl EndpointRegistration {
             loop {
                 // Each renewal apart from the timer, so stopping the timer never cuts one off halfway.
                 let renewing = inner.clone();
-                tokio::spawn(async move { renewing.renew().await });
-                tokio::time::sleep(RENEW_EVERY).await;
+                let renewed = tokio::spawn(async move { renewing.renew().await });
+                // One that registered nothing (MediaMTX not answering yet, or the studio API refusing) is tried again
+                // shortly: readers are refused the gateway until it is registered.
+                let wait = match renewed.await {
+                    Ok(true) => CHECK_EVERY,
+                    _ => RETRY_AFTER,
+                };
+                tokio::select! {
+                    () = tokio::time::sleep(wait) => {}
+                    () = inner.check.notified() => {}
+                }
             }
         });
         if let Some(before) = self.inner.timer.lock().replace(timer) {
@@ -153,7 +189,7 @@ impl EndpointRegistration {
             timer.abort();
         }
         let mut registered = self.inner.registered.lock().await;
-        let gateway = registered.clone();
+        let gateway = registered.as_ref().map(|was| was.gateway_id.clone());
         self.inner
             .replace(&mut registered, gateway.as_deref(), Vec::new())
             .await;
@@ -173,13 +209,15 @@ impl EndpointRegistration {
 }
 
 impl Inner {
-    async fn renew(&self) {
+    /// Registers what `find` gives now, unless it is what is registered and not yet due again. False when nothing is
+    /// registered after it: none found, or the studio API refused.
+    async fn renew(&self) -> bool {
         let mut registered = self.registered.lock().await;
         let Some(registering) = self.registering.lock().clone() else {
-            return;
+            return true;
         };
         // Another gateway's go first: the studio API keeps one set per agent anyway.
-        if let Some(before) = registered.clone()
+        if let Some(before) = registered.as_ref().map(|was| was.gateway_id.clone())
             && before != registering.gateway_id
         {
             self.replace(&mut registered, Some(&before), Vec::new())
@@ -200,16 +238,40 @@ impl Inner {
             .as_ref()
             .is_none_or(|now| now.gateway_id != registering.gateway_id)
         {
-            return;
+            return true;
+        }
+        // None found while some are registered: MediaMTX didn't answer this once (busy, or being started again). What
+        // is registered stays, and lapses with its lease if MediaMTX stays down: withdrawing it would refuse every
+        // new reader until the next renewal, for a server that is back in seconds.
+        if endpoints.is_empty() && registered.is_some() {
+            tracing::warn!(
+                gateway_id = %registering.gateway_id,
+                "MediaMTX did not answer, so the gateway's endpoints are left as registered and found again shortly"
+            );
+            return false;
+        }
+        if endpoints.is_empty() {
+            return false;
+        }
+        // As registered, and not long ago: nothing to say, unless told to say it anyway.
+        let renewing = self.renewing.swap(false, Ordering::SeqCst);
+        let current = registered.as_ref().is_some_and(|was| {
+            was.gateway_id == registering.gateway_id
+                && was.endpoints == endpoints
+                && was.at.elapsed() < RENEW_EVERY
+        });
+        if current && !renewing {
+            return true;
         }
         self.replace(&mut registered, Some(&registering.gateway_id), endpoints)
             .await;
+        registered.is_some()
     }
 
     /// Tell the studio API the gateway's endpoints are `endpoints`: with none, withdrawn.
     async fn replace(
         &self,
-        registered: &mut Option<String>,
+        registered: &mut Option<Registered>,
         gateway_id: Option<&str>,
         endpoints: Vec<RealisedEndpoint>,
     ) {
@@ -218,8 +280,14 @@ impl Inner {
             return;
         }
         let withdrawing = endpoints.is_empty();
-        match self.ask_replace(gateway_id, endpoints).await {
-            Ok(()) => *registered = (!withdrawing).then(|| gateway_id.to_owned()),
+        match self.ask_replace(gateway_id, endpoints.clone()).await {
+            Ok(()) => {
+                *registered = (!withdrawing).then(|| Registered {
+                    gateway_id: gateway_id.to_owned(),
+                    endpoints,
+                    at: Instant::now(),
+                });
+            }
             Err(error) => {
                 tracing::error!(%gateway_id, "Registering the endpoints of the gateway failed: {error:#}");
             }
@@ -231,7 +299,6 @@ impl Inner {
         gateway_id: &str,
         endpoints: Vec<RealisedEndpoint>,
     ) -> anyhow::Result<()> {
-        self.studio.handshake().await?;
         let items = endpoints.into_iter().map(|endpoint| EndpointItem {
             protocol: endpoint.protocol,
             url: endpoint.url,

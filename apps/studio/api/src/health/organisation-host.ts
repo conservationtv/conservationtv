@@ -1,23 +1,30 @@
+import { deviceSubject } from '@conservationtv/reports';
 import { DurableObject, tracing } from 'cloudflare:workers';
 import { workerEnvironment } from '../env/bindings.ts';
 import { useEnvironment, withEnvironment } from '../env/env.ts';
-import { syncOrganisationShows } from '../shows/pokes.ts';
 import type { OpinionUpdate } from './judge.ts';
-import { type Changed, expire, nextExpiry, takeOpinions } from './states.ts';
+import { type Changed, expire, lapse, nextExpiry, takeOpinions } from './states.ts';
 
 // One organisation's health: an object per organisation, named by its ID, through which its reporters' opinions reach
-// Postgres (src/health/states.ts), and the clock health otherwise lacks. Reporters' objects (src/health/reporter-host.ts)
-// send it the opinions that are news; it writes them, and the states they combine to, one batch at a time. Postgres is
-// all there is of health: the object keeps only when it next has something to do.
+// Postgres (src/health/states.ts). Reporters' objects (src/health/reporter-host.ts) send it the opinions that are
+// news; it writes them, and the states they combine to, one batch at a time. Postgres is all there is of health: the
+// object keeps only when the next opinion lapses.
 //
-// Its alarm wakes when the next opinion lapses, so a reporter that stops reporting (an agent that died, and
-// everything it reported about) is noticed when it does, not when someone next reads. Whenever a state's health or
-// activity changes, or a subject goes quiet or comes back, the organisation's shows are poked (src/shows/pokes.ts),
-// since a show's cards are chosen by its streams' states.
+// An agent's opinions hold for as long as the organisation's controller hears the agent (src/control/host.ts), which
+// tells this object when it stops (`gone`): everything the agent said ends then, as of when it was last heard, rather
+// than minutes later when its opinions would have lapsed unrenewed. A reporter's object says likewise of the subjects
+// its device has stopped reporting about (`retired`). An opinion still lapses by itself when neither happens (a
+// reporter that is no agent, a controller that could not be reached), which is noticed the next time this object has
+// anything to do: opinions arriving, or the controller's tick (`look`). It sets no alarm: readers work out staleness
+// from each state's expiry whenever they read, so what waits on this object is only combining again and telling.
+//
+// Whenever a state's health or activity changes, or a subject goes quiet or comes back, the organisation's controller
+// is told, which has its shows look again, since a show's cards are chosen by its streams' states, and tells everyone
+// watching.
 //
 // Writing opinions and noticing lapses are taken in turn, one at a time, so states are combined in the order opinions
-// came. Poking shows, which waits on other objects, is not: it runs beside the turns, so it never holds up the
-// organisation's reports. Each runs in an environment of its own, on a connection of its own.
+// came. Telling the controller, which waits on another object, is not: it runs beside the turns, so it never holds up
+// the organisation's reports. Each runs in an environment of its own, on a connection of its own.
 
 /** How soon to look for lapses again after failing to. */
 const EXPIRY_RETRY_MS = 15_000;
@@ -35,23 +42,55 @@ const KEYS = {
 export class OrganisationHealthHost extends DurableObject<Env> {
   /** What is being done in turn, which the next waits for. */
   private turn: Promise<unknown> = Promise.resolve();
-  /** Whether the shows are being poked, and whether something changed meanwhile, so they are poked once more. */
-  private poking = false;
-  private pokeAgain = false;
 
   /** Take a reporter's opinions that are news (src/health/judge.ts). Throws when they couldn't be written. */
   async opinions(reporterId: string, updates: OpinionUpdate[]): Promise<void> {
     await this.inTurn(async organisationId => {
       const now = this.now();
+      await this.lookIfDue(organisationId, now);
       const changed = await takeOpinions(organisationId, reporterId, updates, now);
       this.react(organisationId, changed);
       await this.dueBy(KEYS.nextExpiry, Math.min(...updates.map(update => update.opinion.expiresAt.getTime())));
     });
   }
 
-  /** The alarm: notice what has lapsed, in turn. */
+  /** The reporter stopped reporting about `subjectIds`: its opinions of them end now. */
+  async retired(reporterId: string, subjectIds: string[]): Promise<void> {
+    await this.inTurn(async organisationId => {
+      const now = this.now();
+      const changed = await lapse(organisationId, reporterId, subjectIds, now, now);
+      this.react(organisationId, changed);
+    });
+  }
+
+  /**
+   * The device has gone, unheard by the controller since `since`: everything it said as a reporter ends then, and its
+   * object forgets what it sent, so whatever it next reports is news.
+   */
+  async gone(deviceId: string, since: number): Promise<void> {
+    await this.inTurn(async organisationId => {
+      const now = this.now();
+      const at = new Date(Math.min(since, now.getTime()));
+      const changed = await lapse(organisationId, deviceSubject(deviceId), undefined, at, now);
+      this.react(organisationId, changed);
+    });
+    const reporter = this.ctx.exports.ReporterHost.getByName(deviceId);
+    await reporter.forget();
+  }
+
+  /** Notice what has lapsed by itself, if anything was due to: the controller's tick. */
+  async look(): Promise<void> {
+    await this.inTurn(organisationId => this.lookIfDue(organisationId, this.now()));
+  }
+
+  /** An alarm set before this object stopped setting them: look once. None is set again. */
   async alarm(): Promise<void> {
-    await this.inTurn(organisationId => this.lookForLapses(organisationId, this.now()));
+    await this.look();
+  }
+
+  private async lookIfDue(organisationId: string, now: Date) {
+    const next = await this.ctx.storage.get<number>(KEYS.nextExpiry);
+    if (next !== undefined && next <= now.getTime()) await this.lookForLapses(organisationId, now);
   }
 
   /** Notice the opinions that lapsed since last looked, act on what that changed, and find when the next one does. */
@@ -71,30 +110,23 @@ export class OrganisationHealthHost extends DurableObject<Env> {
     }
   }
 
-  /** What follows a change: the shows poked. */
+  /**
+   * What follows a change: the organisation's controller is told (src/control/host.ts), which has its shows look
+   * again and tells everyone watching. Beside the turns, so it never holds up the organisation's reports; a failure is logged, and the next change
+   * tells it again.
+   */
   private react(organisationId: string, changed: Changed) {
     if (!changed.transitioned && !changed.freshness) return;
-    this.pokeShows(organisationId);
+    this.ctx.waitUntil(this.tellController(organisationId));
   }
 
-  /** Sync the organisation's shows beside the turns; while they are being synced, once more after. */
-  private pokeShows(organisationId: string) {
-    if (this.poking) {
-      this.pokeAgain = true;
-      return;
+  private async tellController(organisationId: string) {
+    const controller = this.ctx.exports.OrganisationControlHost.getByName(organisationId);
+    try {
+      await controller.healthChanged();
+    } catch (error) {
+      console.warn(JSON.stringify({ event: 'health_change_untold', organisationId, cause: String(error) }));
     }
-    this.poking = true;
-    const poke = async () => {
-      try {
-        do {
-          this.pokeAgain = false;
-          await this.inOwnEnvironment(() => syncOrganisationShows(organisationId));
-        } while (this.pokeAgain);
-      } finally {
-        this.poking = false;
-      }
-    };
-    this.ctx.waitUntil(poke());
   }
 
   private now() {
@@ -105,13 +137,6 @@ export class OrganisationHealthHost extends DurableObject<Env> {
   private async dueBy(key: string, due: number) {
     const current = await this.ctx.storage.get<number>(key);
     if (current === undefined || current > due) await this.ctx.storage.put(key, due);
-  }
-
-  /** Set the alarm for the next lapse; none when nothing is due to lapse. */
-  private async schedule() {
-    const next = await this.ctx.storage.get<number>(KEYS.nextExpiry);
-    if (next === undefined) await this.ctx.storage.deleteAlarm();
-    else await this.ctx.storage.setAlarm(next);
   }
 
   /** An environment of the object's own, with its own connection, for one piece of work. */
@@ -133,25 +158,21 @@ export class OrganisationHealthHost extends DurableObject<Env> {
 
   /**
    * Run `step` once everything before it in turn has finished, in an environment of its own, with the organisation's
-   * ID, then set the alarm for what is next. Undefined when the object doesn't know which organisation it is.
+   * ID. Undefined when the object doesn't know which organisation it is.
    */
   private inTurn<Result>(step: (organisationId: string) => Promise<Result>): Promise<Result | undefined> {
     const run = this.turn.then(async () => {
       const organisationId = await this.organisationId();
       if (organisationId === undefined) return undefined;
-      try {
-        return await this.inOwnEnvironment(() => step(organisationId));
-      } finally {
-        await this.schedule();
-      }
+      return this.inOwnEnvironment(() => step(organisationId));
     });
     this.turn = run.catch(() => undefined);
     return run;
   }
 
   /**
-   * Which organisation this object is: the name it was reached by, kept so it is known when the runtime does not say,
-   * as in an alarm it may not. The first time, lapses are looked for from then on.
+   * Which organisation this object is: the name it was reached by, kept so it is known when the runtime does not say.
+   * The first time, lapses are looked for from then on.
    */
   private async organisationId(): Promise<string | undefined> {
     const name = this.ctx.id.name;

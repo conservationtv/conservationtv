@@ -21,12 +21,15 @@ import {
 // shows again too; and a show's read says which streams each output's agent cannot reach (its network, and the gateway
 // the output reads from), so whatever changes an output's agent or input gateway does as well.
 
-/** The organisation's outputs, oldest first, each with its device (null for none), forwards, previews and recorders. */
+/**
+ * The organisation's outputs, oldest first, each with its device (null for none) and the agent standing by for it,
+ * forwards, previews and recorders.
+ */
 export const outputListQueryOptions = (organisationId: string) =>
   queryOptions({
     queryKey: ['outputs', organisationId, 'list'] as const,
     queryFn: async () => {
-      const result = await api.organisations.outputs.list.v2({ id: organisationId });
+      const result = await api.organisations.outputs.list.v3({ id: organisationId });
       if (result instanceof Error) throw result;
       return result.outputs;
     }
@@ -169,6 +172,25 @@ export function useSetOutputDevice(organisationId: string) {
         client.invalidateQueries({ queryKey: ['outputs', organisationId] }),
         client.invalidateQueries({ queryKey: ['shows', organisationId] })
       ])
+  });
+}
+
+/** An output's standby to set: the agent that takes it over when its own stops answering, or null for none. */
+export interface OutputStandbyChoice {
+  outputId: string;
+  deviceId: string | null;
+}
+
+/** Choose the agent that stands by for an output, in place of any other, or none. */
+export function useSetOutputStandby(organisationId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ outputId, deviceId }: OutputStandbyChoice) => {
+      const result = await api.organisations.outputs.setStandby.v1({ id: organisationId, outputId, deviceId });
+      if (result instanceof Error) throw result;
+      return result;
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: ['outputs', organisationId] })
   });
 }
 

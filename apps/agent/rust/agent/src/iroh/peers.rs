@@ -96,11 +96,9 @@ impl PeerList {
         }
         *rechecked_at = Some(Instant::now());
         let get = self.inner.studio.device_configuration();
-        let asked = tokio::time::timeout(RECHECK_TIMEOUT, async {
-            self.inner.studio.handshake().await?;
-            anyhow::Ok(get.get().v6().await?)
-        })
-        .await;
+        let asked =
+            tokio::time::timeout(RECHECK_TIMEOUT, async { anyhow::Ok(get.get().v6().await?) })
+                .await;
         match asked {
             Ok(Ok(configuration)) => {
                 let peers = configuration

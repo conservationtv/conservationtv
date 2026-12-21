@@ -1191,6 +1191,23 @@ export const StatusSchema = z.object({
     }))
 });
 
+export const ControllerSchema = z.object({
+    agents: z.array(z.object({
+        deviceId: z.string(),
+        attending: z.boolean(),
+        quietSeconds: z.number().nullable()
+    })),
+    decisions: z.array(z.object({
+        kind: z.enum(['output', 'network']),
+        subjectId: z.string(),
+        deviceId: z.string().nullable(),
+        previousDeviceId: z.string().nullable(),
+        cause: z.enum(['quiet', 'command']),
+        detail: z.string().nullable(),
+        decidedAt: z.string()
+    }))
+});
+
 export const AccessSchema = z.object({
     permissions: z.array(z.enum([
         'users.read',
@@ -1231,6 +1248,7 @@ export const AccessSchema = z.object({
         'agents.edit',
         'agents.remove',
         'agents.create',
+        'decisions.read',
         'gateways.read',
         'gateways.edit',
         'gateways.remove',
@@ -1447,7 +1465,8 @@ export const OutputSchema = z.object({
     keyframeSeconds: z.number(),
     device: z.object({
         createdAt: z.string(),
-        deviceId: z.string()
+        deviceId: z.string(),
+        standbyDeviceId: z.string().nullable()
     }).nullable(),
     recorders: z.array(z.object({
         params: z.record(z.string(), z.unknown()),
@@ -3843,6 +3862,23 @@ export const GetOrganisationsByIdStatusPathSchema = z.object({
  */
 export const GetOrganisationsByIdStatusResponseSchema = StatusSchema;
 
+export const GetOrganisationsByIdControllerPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    })
+});
+
+/**
+ * The agents and decisions
+ */
+export const GetOrganisationsByIdControllerResponseSchema = ControllerSchema;
+
+export const GetOrganisationsByIdControllerFollowPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    })
+});
+
 export const GetOrganisationsByIdAccessPathSchema = z.object({
     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
         description: 'The organisation.'
@@ -4399,7 +4435,8 @@ export const GetOrganisationsByIdOutputsResponseSchema = z.object({
         keyframeSeconds: z.number(),
         device: z.object({
             createdAt: z.string(),
-            deviceId: z.string()
+            deviceId: z.string(),
+            standbyDeviceId: z.string().nullable()
         }).nullable(),
         recorders: z.array(z.object({
             params: z.record(z.string(), z.unknown()),
@@ -4636,6 +4673,31 @@ export const PutOrganisationsByIdOutputsByOutputIdDeviceResponseSchema = z.objec
     createdAt: z.string()
 }).register(z.globalRegistry, {
     description: 'The device'
+});
+
+export const PutOrganisationsByIdOutputsByOutputIdStandbyBodySchema = z.object({
+    deviceId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).nullable()
+});
+
+export const PutOrganisationsByIdOutputsByOutputIdStandbyPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    }),
+    outputId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The output.'
+    })
+});
+
+/**
+ * The device, with its standby
+ */
+export const PutOrganisationsByIdOutputsByOutputIdStandbyResponseSchema = z.object({
+    outputId: z.string(),
+    deviceId: z.string(),
+    standbyDeviceId: z.string().nullable(),
+    createdAt: z.string()
+}).register(z.globalRegistry, {
+    description: 'The device, with its standby'
 });
 
 export const GetOrganisationsByIdOutputsByOutputIdControlPathSchema = z.object({

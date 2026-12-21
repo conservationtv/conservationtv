@@ -87,10 +87,12 @@ const floor = (metric: MetricDefinition, band: Band): CheckRule => ({ kind: 'flo
 export const HEALTH_RULES = {
   window: WINDOW,
   /**
-   * Seconds an opinion holds without a report: three of the slowest report intervals, a minute each, which is a
-   * channel's, an earlier agent's, and any agent's while it has nothing new to say.
+   * Seconds an opinion holds without a report: four of the slowest report intervals, three minutes each, which is any
+   * agent's while it has nothing new to say. This is the backstop: an agent that goes is known gone within a minute by
+   * its organisation's controller, which ends its opinions then, and a subject an agent stops reporting about is
+   * retired by its next report (the studio API's src/health).
    */
-  ttl: 180,
+  ttl: 720,
   /**
    * Seconds a subject must have been well for to have recovered: three of an agent's reports. Judging a recovery over
    * the evaluators' whole window would keep a subject down for as long again as it was, however soon it came back.

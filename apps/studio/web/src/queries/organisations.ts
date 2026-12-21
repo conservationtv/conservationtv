@@ -2,6 +2,7 @@ import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query
 import type { OrganisationCreateParams } from '@conservationtv/studio-sdk';
 
 import { api } from '@/lib/api';
+import { FOLLOWED_REFETCH_MS } from '@/queries/followed';
 
 /** The organisations the signed-in account belongs to, oldest first, each with the roles it holds there. */
 export const organisationListQueryOptions = () =>
@@ -69,7 +70,7 @@ export function useDeleteOrganisation(organisationId: string) {
 /**
  * What the organisation's subjects' states add up to, as the API works it out from its topology
  * (`organisations.status.get`): whether it is working, and the root causes if not, each with why and what it affects.
- * Refreshed while the page is open, as what is healthy changes with nothing here changing it.
+ * Asked for again whenever the organisation's controller says something changed (`useControllerFollow`).
  */
 export const organisationStatusQueryOptions = (organisationId: string) =>
   queryOptions({
@@ -79,5 +80,5 @@ export const organisationStatusQueryOptions = (organisationId: string) =>
       if (result instanceof Error) throw result;
       return result;
     },
-    refetchInterval: 30_000
+    refetchInterval: FOLLOWED_REFETCH_MS
   });

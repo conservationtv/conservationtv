@@ -40,6 +40,8 @@ export interface SignalBroadcast {
   height: number;
   recording: boolean;
   agent: string;
+  /** Why that agent runs it, when the controller has said: a takeover, or someone's choice. */
+  held?: string;
   /** The show it follows, when the studio drives it; none when it's driven from outside, or follows no show yet. */
   showId?: string;
   status: SignalStatus;
@@ -68,6 +70,8 @@ export interface SignalNetwork {
   agent: string;
   /** Its active agent, when it has one. */
   agentId?: string;
+  /** Why that agent is the active one, when the controller has said: a takeover, or someone's choice. */
+  held?: string;
   /** The agent's state: when it's down, nothing on the network can be seen. */
   status: SignalStatus;
 }

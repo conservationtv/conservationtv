@@ -1,6 +1,6 @@
 {
   "window": 120,
-  "ttl": 180,
+  "ttl": 720,
   "recoveryWindow": 45,
   "settle": {
     "worsenAfter": 0,

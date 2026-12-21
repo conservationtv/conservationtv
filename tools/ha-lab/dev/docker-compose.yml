@@ -1,0 +1,38 @@
+# The lab's own copy of the studio API's local database (apps/studio/api/docker-compose.yml), on ports of its own, so
+# experiments with the schema never touch the one `pnpm dev:staging` uses.
+name: ctv-halab
+services:
+  postgres:
+    image: timescale/timescaledb:2.30.2-pg18-oss
+    command: ['postgres', '-c', 'shared_preload_libraries=timescaledb', '-c', 'timescaledb.telemetry_level=off']
+    environment:
+      POSTGRES_USER: studio
+      POSTGRES_PASSWORD: studio
+      POSTGRES_DB: studio
+    ports:
+      - '127.0.0.1:5444:5432'
+    volumes:
+      - halab-postgres-18:/var/lib/postgresql
+      - ../../../apps/studio/api/docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U studio -d studio']
+      interval: 2s
+      timeout: 5s
+      retries: 15
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.25.2-p0
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:6444:5432'
+    volumes:
+      - ../../../apps/studio/api/docker/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
+      - ../../../apps/studio/api/docker/pgbouncer-users.txt:/etc/pgbouncer/userlist.txt:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'PGPASSWORD=studio psql -h 127.0.0.1 -U studio -d studio -c "SELECT 1" >/dev/null']
+      interval: 2s
+      timeout: 5s
+      retries: 15
+volumes:
+  halab-postgres-18:

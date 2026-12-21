@@ -15,6 +15,7 @@ import { OrganisationContext } from '@/hooks/use-organisation';
 import { useOutletKey } from '@/hooks/use-outlet-key';
 import { accessQueryOptions } from '@/queries/access';
 import { organisationQueryOptions } from '@/queries/organisations';
+import { useControllerFollow } from '@/hooks/use-controller-follow';
 
 /**
  * Wide enough for the sidebar's full column beside a page (80rem, where the page keeps a desktop's room). Narrower, on
@@ -34,6 +35,8 @@ const OrganisationLayout: FC<Route.ComponentProps> = ({ params }) => {
   usePrefetchQuery(organisationQueryOptions(params.organisationId));
   // What the signed-in account may do here, read once so every permission check below is a lookup (usePermissionCheck).
   usePrefetchQuery(accessQueryOptions(params.organisationId));
+  // Whatever page is open asks again for what it reads of the organisation the moment its controller says it changed.
+  useControllerFollow(params.organisationId);
   const wide = useMediaQuery(WIDE_QUERY);
   const pageKey = useOutletKey('routes/organisation-layout');
   return (

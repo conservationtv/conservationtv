@@ -1,6 +1,7 @@
 packages:
   - apps/**
   - packages/**
+  - tools/ha-lab
   - tools/review
   - tools/runner
   # The generated PlanetScale SDK copies its package.json into its build output.

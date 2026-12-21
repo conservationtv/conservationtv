@@ -30,6 +30,8 @@ export const gatewayCertificates = withAccess(
       attemptedAt: timestamp('attempted_at'),
       error: text('error'),
       address: inet('address'),
+      /** Every address the hostname's records point at, sorted and joined by commas: its agent's and its standbys'. */
+      addresses: text('addresses'),
       createdAt: timestamp('created_at').defaultNow().notNull()
     },
     t => [
