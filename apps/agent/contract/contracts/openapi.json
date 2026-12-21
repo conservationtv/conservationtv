@@ -2294,6 +2294,86 @@
         "required": [
           "neighbours"
         ]
+      },
+      "Download": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The binary, as its release names it: `vignette-native` (the native renderer), `mediamtx` or `moq`."
+          },
+          "version": {
+            "type": "string",
+            "description": "The release being installed, such as `4.0.1`."
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "downloading",
+              "unpacking",
+              "checking",
+              "failed"
+            ],
+            "description": "What the install is doing: `downloading` the release, `unpacking` it once its checksum matched, `checking` the executable reports its version and moving it into place; or `failed`, with its `error`."
+          },
+          "receivedBytes": {
+            "type": "integer",
+            "description": "How much of the release has arrived, in bytes."
+          },
+          "totalBytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The release's size in bytes, as its server said it (`Content-Length`): null until it has, or if it didn't."
+          },
+          "startedAt": {
+            "type": "string",
+            "description": "When the install started."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it failed: null unless `stage` is `failed`."
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "stage",
+          "receivedBytes",
+          "totalBytes",
+          "startedAt",
+          "error"
+        ]
+      },
+      "ActivitySnapshot": {
+        "type": "object",
+        "properties": {
+          "downloads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Download"
+            }
+          },
+          "system": {
+            "$ref": "#/components/schemas/System"
+          }
+        },
+        "required": [
+          "downloads",
+          "system"
+        ]
       }
     }
   },
@@ -3905,6 +3985,63 @@
                 "schema": {
                   "$ref": "#/components/schemas/Neighbour"
                 }
+              }
+            }
+          },
+          "412": {
+            "description": "The selected operation version is not served",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-operation-versions": [
+          1
+        ]
+      }
+    },
+    "/configuration/refresh": {
+      "post": {
+        "operationId": "configuration.refresh",
+        "x-operation-version": 1,
+        "summary": "Have the agent ask for its configuration now",
+        "description": "The agent asks the studio API for its configuration every 30 seconds; asked this, it asks again at once, so what was just changed there, such as a camera or an output added, is taken up without the wait. Answered before the ask is: whatever it brings shows in `system.get` once applied. Asked again while an ask is in flight, the agent asks once more after it, however many times it was asked. Any peer the agent serves may ask: it changes nothing but when the agent asks.",
+        "responses": {
+          "204": {
+            "description": "The agent will ask"
+          },
+          "412": {
+            "description": "The selected operation version is not served",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-operation-versions": [
+          1
+        ]
+      }
+    },
+    "/activity/events": {
+      "get": {
+        "operationId": "activity.events",
+        "x-operation-version": 1,
+        "summary": "Follow what the agent is doing",
+        "description": "A `text/event-stream` of what the agent is doing, each an `activity` event whose data is the whole of it (`{\"downloads\": […], \"system\": {…}}`): `system`, its runtimes, as `system.get` gives them; and `downloads`, each binary it is installing now, oldest first: the releases its runtimes run, such as the native renderer (`vignette-native`) an output with it needs, MediaMTX (`mediamtx`) and the moq CLI (`moq`), each downloaded, checked against its checksum, unpacked and checked on first use. With its `stage`, how much has arrived (`receivedBytes`) of how much (`totalBytes`, when its server says) and when it started (`startedAt`). An install that failed in the last five minutes is listed too, `failed`, with its `error`, until another of the same release starts; one that was cancelled, because what needed it stopped, isn't. No download is listed while the agent installs nothing: a binary already installed, or in the agent's binary cache, is never downloaded. One event at once, then another when anything in it changes, a quarter of a second apart at most often, and never one the same as the one before, with a `ping` when nothing has changed for a while. A download's progress is told every fifth of a second at most; its stages, and its end, as they come. The stream ends after ten minutes: ask again to keep following.",
+        "responses": {
+          "200": {
+            "description": "The events",
+            "x-events": {
+              "activity": {
+                "$ref": "#/components/schemas/ActivitySnapshot"
               }
             }
           },
@@ -12916,6 +13053,2144 @@
                     "schema": {
                       "$ref": "#/components/schemas/Neighbour"
                     }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "1"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Agent API",
+        "description": "The conservation.tv agent API, served by the agent itself.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/configuration/refresh": {
+          "post": {
+            "operationId": "configuration.refresh",
+            "x-operation-version": 1,
+            "summary": "Have the agent ask for its configuration now",
+            "description": "The agent asks the studio API for its configuration every 30 seconds; asked this, it asks again at once, so what was just changed there, such as a camera or an output added, is taken up without the wait. Answered before the ask is: whatever it brings shows in `system.get` once applied. Asked again while an ask is in flight, the agent asks once more after it, however many times it was asked. Any peer the agent serves may ask: it changes nothing but when the agent asks.",
+            "responses": {
+              "204": {
+                "description": "The agent will ask"
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "1"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Agent API",
+        "description": "The conservation.tv agent API, served by the agent itself.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "Download": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The binary, as its release names it: `vignette-native` (the native renderer), `mediamtx` or `moq`."
+              },
+              "version": {
+                "type": "string",
+                "description": "The release being installed, such as `4.0.1`."
+              },
+              "stage": {
+                "type": "string",
+                "enum": [
+                  "downloading",
+                  "unpacking",
+                  "checking",
+                  "failed"
+                ],
+                "description": "What the install is doing: `downloading` the release, `unpacking` it once its checksum matched, `checking` the executable reports its version and moving it into place; or `failed`, with its `error`."
+              },
+              "receivedBytes": {
+                "type": "integer",
+                "description": "How much of the release has arrived, in bytes."
+              },
+              "totalBytes": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The release's size in bytes, as its server said it (`Content-Length`): null until it has, or if it didn't."
+              },
+              "startedAt": {
+                "type": "string",
+                "description": "When the install started."
+              },
+              "error": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Why it failed: null unless `stage` is `failed`."
+              }
+            },
+            "required": [
+              "name",
+              "version",
+              "stage",
+              "receivedBytes",
+              "totalBytes",
+              "startedAt",
+              "error"
+            ]
+          },
+          "ActivitySnapshot": {
+            "type": "object",
+            "properties": {
+              "downloads": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Download"
+                }
+              },
+              "system": {
+                "type": "object",
+                "properties": {
+                  "machine": {
+                    "type": "object",
+                    "properties": {
+                      "runtime": {
+                        "type": "object",
+                        "properties": {
+                          "running": {
+                            "type": "boolean"
+                          },
+                          "intervalMs": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "subjectId": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "latest": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "observedAt": {
+                                    "type": "string"
+                                  },
+                                  "cpuUtilisation": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "cpuCount": {
+                                    "type": "number"
+                                  },
+                                  "load": {
+                                    "type": "number"
+                                  },
+                                  "memory": {
+                                    "type": "object",
+                                    "properties": {
+                                      "available": {
+                                        "type": "number"
+                                      },
+                                      "total": {
+                                        "type": "number"
+                                      },
+                                      "free": {
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "available",
+                                      "total",
+                                      "free"
+                                    ]
+                                  },
+                                  "disk": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "total": {
+                                            "type": "number"
+                                          },
+                                          "free": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "total",
+                                          "free"
+                                        ]
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "uptimeSeconds": {
+                                    "type": "number"
+                                  },
+                                  "agentRss": {
+                                    "type": "number"
+                                  },
+                                  "addresses": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "address": {
+                                          "type": "string"
+                                        },
+                                        "interface": {
+                                          "type": "string"
+                                        },
+                                        "preferred": {
+                                          "type": "boolean"
+                                        }
+                                      },
+                                      "required": [
+                                        "address",
+                                        "interface",
+                                        "preferred"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "observedAt",
+                                  "cpuUtilisation",
+                                  "cpuCount",
+                                  "load",
+                                  "memory",
+                                  "disk",
+                                  "uptimeSeconds",
+                                  "agentRss",
+                                  "addresses"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "pending": {
+                            "type": "number"
+                          },
+                          "submitted": {
+                            "type": "number"
+                          },
+                          "lastSubmittedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "lastError": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "running",
+                          "intervalMs",
+                          "subjectId",
+                          "latest",
+                          "pending",
+                          "submitted",
+                          "lastSubmittedAt",
+                          "lastError"
+                        ]
+                      },
+                      "apply": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "applying"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "applied"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "failed"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "error": {
+                                "type": "string"
+                              },
+                              "attempt": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision",
+                              "error",
+                              "attempt"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "runtime",
+                      "apply"
+                    ]
+                  },
+                  "streams": {
+                    "type": "object",
+                    "properties": {
+                      "runtime": {
+                        "type": "object",
+                        "properties": {
+                          "version": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "servingVersion": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "installing": {
+                            "type": "boolean"
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "running",
+                              "stopped",
+                              "starting",
+                              "crashed"
+                            ]
+                          },
+                          "pid": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "restarts": {
+                            "type": "number"
+                          },
+                          "lastError": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "version",
+                          "servingVersion",
+                          "installing",
+                          "state",
+                          "pid",
+                          "restarts",
+                          "lastError"
+                        ]
+                      },
+                      "apply": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "applying"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "applied"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "failed"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "error": {
+                                "type": "string"
+                              },
+                              "attempt": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision",
+                              "error",
+                              "attempt"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "runtime",
+                      "apply"
+                    ]
+                  },
+                  "metrics": {
+                    "type": "object",
+                    "properties": {
+                      "runtime": {
+                        "type": "object",
+                        "properties": {
+                          "running": {
+                            "type": "boolean"
+                          },
+                          "pending": {
+                            "type": "number"
+                          },
+                          "submitted": {
+                            "type": "number"
+                          },
+                          "lastSubmittedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "lastError": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "intervalMs": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "subjectId": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "lastScrapedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "samples": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "running",
+                          "pending",
+                          "submitted",
+                          "lastSubmittedAt",
+                          "lastError",
+                          "intervalMs",
+                          "subjectId",
+                          "lastScrapedAt",
+                          "samples"
+                        ]
+                      },
+                      "apply": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "applying"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "applied"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "failed"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "error": {
+                                "type": "string"
+                              },
+                              "attempt": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision",
+                              "error",
+                              "attempt"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "runtime",
+                      "apply"
+                    ]
+                  },
+                  "relayTraffic": {
+                    "type": "object",
+                    "properties": {
+                      "runtime": {
+                        "type": "object",
+                        "properties": {
+                          "running": {
+                            "type": "boolean"
+                          },
+                          "pending": {
+                            "type": "number"
+                          },
+                          "submitted": {
+                            "type": "number"
+                          },
+                          "lastSubmittedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "lastError": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sources": {
+                            "type": "number"
+                          },
+                          "nodes": {
+                            "type": "number"
+                          },
+                          "pages": {
+                            "type": "number"
+                          },
+                          "lastSampledAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "running",
+                          "pending",
+                          "submitted",
+                          "lastSubmittedAt",
+                          "lastError",
+                          "sources",
+                          "nodes",
+                          "pages",
+                          "lastSampledAt"
+                        ]
+                      },
+                      "apply": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "applying"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "applied"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "failed"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "error": {
+                                "type": "string"
+                              },
+                              "attempt": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision",
+                              "error",
+                              "attempt"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "runtime",
+                      "apply"
+                    ]
+                  },
+                  "probes": {
+                    "type": "object",
+                    "properties": {
+                      "runtime": {
+                        "type": "object",
+                        "properties": {
+                          "running": {
+                            "type": "boolean"
+                          },
+                          "pending": {
+                            "type": "number"
+                          },
+                          "submitted": {
+                            "type": "number"
+                          },
+                          "lastSubmittedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "lastError": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "cameras": {
+                            "type": "number"
+                          },
+                          "unreachable": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string"
+                            }
+                          },
+                          "lastProbedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "running",
+                          "pending",
+                          "submitted",
+                          "lastSubmittedAt",
+                          "lastError",
+                          "cameras",
+                          "unreachable",
+                          "lastProbedAt"
+                        ]
+                      },
+                      "apply": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "applying"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "applied"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "failed"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "error": {
+                                "type": "string"
+                              },
+                              "attempt": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision",
+                              "error",
+                              "attempt"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "runtime",
+                      "apply"
+                    ]
+                  },
+                  "cameras": {
+                    "type": "object",
+                    "properties": {
+                      "runtime": {
+                        "type": "object",
+                        "properties": {
+                          "cameras": {
+                            "type": "number"
+                          },
+                          "held": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "cameras",
+                          "held"
+                        ]
+                      },
+                      "apply": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "applying"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "applied"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "failed"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "error": {
+                                "type": "string"
+                              },
+                              "attempt": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision",
+                              "error",
+                              "attempt"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "runtime",
+                      "apply"
+                    ]
+                  },
+                  "obs": {
+                    "type": "object",
+                    "properties": {
+                      "runtime": {
+                        "type": "object",
+                        "properties": {
+                          "version": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "installing": {
+                            "type": "boolean"
+                          },
+                          "output": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "control": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "external",
+                                  "show"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "collection": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "streaming": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "reconnecting",
+                                  "starting",
+                                  "streaming"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "recording": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "recording",
+                                  "stopping",
+                                  "starting"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "program": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "forwards": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "previews": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "inputs": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "type": "object",
+                                      "properties": {
+                                        "fallback": {
+                                          "type": "boolean"
+                                        }
+                                      },
+                                      "required": [
+                                        "fallback"
+                                      ]
+                                    }
+                                  },
+                                  "state": {
+                                    "type": "string",
+                                    "enum": [
+                                      "running",
+                                      "stopped",
+                                      "starting",
+                                      "crashed"
+                                    ]
+                                  },
+                                  "pid": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "restarts": {
+                                    "type": "number"
+                                  },
+                                  "lastError": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "forwards",
+                                  "previews",
+                                  "inputs",
+                                  "state",
+                                  "pid",
+                                  "restarts",
+                                  "lastError"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "inputs": {
+                            "type": "object",
+                            "properties": {
+                              "reading": {
+                                "type": "object",
+                                "additionalProperties": {
+                                  "type": "number"
+                                }
+                              }
+                            },
+                            "required": [
+                              "reading"
+                            ]
+                          },
+                          "reports": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "running": {
+                                    "type": "boolean"
+                                  },
+                                  "pending": {
+                                    "type": "number"
+                                  },
+                                  "submitted": {
+                                    "type": "number"
+                                  },
+                                  "lastSubmittedAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "lastError": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "lastScrapedAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "running",
+                                  "pending",
+                                  "submitted",
+                                  "lastSubmittedAt",
+                                  "lastError",
+                                  "lastScrapedAt"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "running",
+                              "stopped",
+                              "starting",
+                              "crashed"
+                            ]
+                          },
+                          "pid": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "restarts": {
+                            "type": "number"
+                          },
+                          "lastError": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "version",
+                          "installing",
+                          "output",
+                          "control",
+                          "collection",
+                          "streaming",
+                          "recording",
+                          "program",
+                          "inputs",
+                          "reports",
+                          "state",
+                          "pid",
+                          "restarts",
+                          "lastError"
+                        ]
+                      },
+                      "apply": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "applying"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "applied"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "failed"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "error": {
+                                "type": "string"
+                              },
+                              "attempt": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision",
+                              "error",
+                              "attempt"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "runtime",
+                      "apply"
+                    ]
+                  },
+                  "channels": {
+                    "type": "object",
+                    "properties": {
+                      "runtime": {
+                        "type": "object",
+                        "properties": {
+                          "running": {
+                            "type": "boolean"
+                          },
+                          "pending": {
+                            "type": "number"
+                          },
+                          "submitted": {
+                            "type": "number"
+                          },
+                          "lastSubmittedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "lastError": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "channels": {
+                            "type": "number"
+                          },
+                          "lastReadAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "running",
+                          "pending",
+                          "submitted",
+                          "lastSubmittedAt",
+                          "lastError",
+                          "channels",
+                          "lastReadAt"
+                        ]
+                      },
+                      "apply": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "applying"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "applied"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "failed"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "error": {
+                                "type": "string"
+                              },
+                              "attempt": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision",
+                              "error",
+                              "attempt"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "runtime",
+                      "apply"
+                    ]
+                  },
+                  "show": {
+                    "type": "object",
+                    "properties": {
+                      "runtime": {
+                        "type": "object",
+                        "properties": {
+                          "show": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "phase": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "idle",
+                                  "error",
+                                  "settled",
+                                  "disposed",
+                                  "connecting",
+                                  "downloading-assets",
+                                  "synchronising",
+                                  "disconnected"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "show",
+                          "phase"
+                        ]
+                      },
+                      "apply": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "applying"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "applied"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "failed"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "error": {
+                                "type": "string"
+                              },
+                              "attempt": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision",
+                              "error",
+                              "attempt"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "runtime",
+                      "apply"
+                    ]
+                  },
+                  "chat": {
+                    "type": "object",
+                    "properties": {
+                      "runtime": {
+                        "type": "object",
+                        "properties": {
+                          "connected": {
+                            "type": "boolean"
+                          },
+                          "channels": {
+                            "type": "number"
+                          },
+                          "commands": {
+                            "type": "number"
+                          },
+                          "triggered": {
+                            "type": "number"
+                          },
+                          "lastTriggeredAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "connected",
+                          "channels",
+                          "commands",
+                          "triggered",
+                          "lastTriggeredAt"
+                        ]
+                      },
+                      "apply": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "applying"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "applied"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "failed"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "error": {
+                                "type": "string"
+                              },
+                              "attempt": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision",
+                              "error",
+                              "attempt"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "runtime",
+                      "apply"
+                    ]
+                  },
+                  "peers": {
+                    "type": "object",
+                    "properties": {
+                      "runtime": {
+                        "type": "object",
+                        "properties": {
+                          "peers": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "peers"
+                        ]
+                      },
+                      "apply": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "applying"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "applied"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "const": "failed"
+                              },
+                              "revision": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "error": {
+                                "type": "string"
+                              },
+                              "attempt": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "revision",
+                              "error",
+                              "attempt"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "runtime",
+                      "apply"
+                    ]
+                  }
+                },
+                "required": [
+                  "machine",
+                  "streams",
+                  "metrics",
+                  "relayTraffic",
+                  "probes",
+                  "cameras",
+                  "obs",
+                  "channels",
+                  "show",
+                  "chat",
+                  "peers"
+                ]
+              }
+            },
+            "required": [
+              "downloads",
+              "system"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/activity/events": {
+          "get": {
+            "operationId": "activity.events",
+            "x-operation-version": 1,
+            "summary": "Follow what the agent is doing",
+            "description": "A `text/event-stream` of what the agent is doing, each an `activity` event whose data is the whole of it (`{\"downloads\": […], \"system\": {…}}`): `system`, its runtimes, as `system.get` gives them; and `downloads`, each binary it is installing now, oldest first: the releases its runtimes run, such as the native renderer (`vignette-native`) an output with it needs, MediaMTX (`mediamtx`) and the moq CLI (`moq`), each downloaded, checked against its checksum, unpacked and checked on first use. With its `stage`, how much has arrived (`receivedBytes`) of how much (`totalBytes`, when its server says) and when it started (`startedAt`). An install that failed in the last five minutes is listed too, `failed`, with its `error`, until another of the same release starts; one that was cancelled, because what needed it stopped, isn't. No download is listed while the agent installs nothing: a binary already installed, or in the agent's binary cache, is never downloaded. One event at once, then another when anything in it changes, a quarter of a second apart at most often, and never one the same as the one before, with a `ping` when nothing has changed for a while. A download's progress is told every fifth of a second at most; its stages, and its end, as they come. The stream ends after ten minutes: ask again to keep following.",
+            "responses": {
+              "200": {
+                "description": "The events",
+                "x-events": {
+                  "activity": {
+                    "$ref": "#/components/schemas/ActivitySnapshot"
                   }
                 }
               },

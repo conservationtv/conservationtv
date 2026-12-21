@@ -11,6 +11,9 @@
 //! a relay goes down or comes back: making them is what renews a credential shortly before it expires (each part's
 //! leases, kept between times so the spec, and the processes run from it, stay the same between renewals), asks again
 //! where a failing push should go, and names the relays that answer. None of that needs the configuration asked for.
+//!
+//! Asked to through the agent API (`configuration.refresh`, through [`Refresh`]), it asks at once, as when the
+//! controller says to.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -35,6 +38,23 @@ fn ask_every() -> Duration {
         .ok()
         .and_then(|ms| ms.parse().ok())
         .map_or(ASK_EVERY, Duration::from_millis)
+}
+
+/// Has the configuration asked for again now, as the controller's word does. Cloned, it is the same one.
+#[derive(Clone)]
+pub struct Refresh(Arc<Notify>);
+
+impl Refresh {
+    /// A refresh that wakes whoever waits on `told`.
+    pub fn new(told: Arc<Notify>) -> Self {
+        Self(told)
+    }
+
+    /// Ask again as soon as the ask in flight, if there is one, has been answered. Asked any number of times before
+    /// then, it asks once more.
+    pub fn now(&self) {
+        self.0.notify_one();
+    }
 }
 
 /// Ask for the configuration now, whenever `told` and every [`ASK_EVERY`] until `stop`, applying each answer to

@@ -3,14 +3,17 @@
 //! without it the latest is served.
 //!
 //! Every request arrives over iroh, from a peer the QUIC handshake authenticated. Any peer the agent serves may read its
-//! status, its runtimes, its cameras and its logs; a camera command needs a grant the studio API signed for the peer
+//! status, its runtimes, its cameras, its logs and what it is doing, and have it ask for its configuration again; a camera
+//! command needs a grant the studio API signed for the peer
 //! sending it, in the `Camera-Grant` header.
 
 use serde_json::Value;
 
 use crate::Describe;
 use crate::Side;
+use crate::types::activity::ActivitySnapshot;
 use crate::types::cameras::{CameraList, CameraParams, CameraState, RunCommand};
+use crate::types::downloads::Download;
 use crate::types::logs::{LogList, LogsQuery};
 use crate::types::neighbours::NeighbourList;
 use crate::types::spec::{SystemSpecV1, SystemSpecV2, SystemSpecV3};
@@ -26,10 +29,25 @@ pub enum Content {
     Json(Schema),
     /// A `text/event-stream`, whose events the operation's description says.
     EventStream,
+    /// A `text/event-stream` whose events' data are named types, as well as said in the operation's description.
+    Events(&'static [Event]),
     /// A failure (`Error`).
     Error,
     /// Nothing.
     Empty,
+}
+
+/// One kind of event a stream sends, and the type of its data: named in `components.schemas`, with its `parts`, so an
+/// SDK can read it.
+pub struct Event {
+    /// The event's name, as the stream says it (`event: …`).
+    pub event: &'static str,
+    /// The name its data's type is given.
+    pub name: &'static str,
+    pub schema: Schema,
+    /// The types within it named too: wherever one appears in it, or another of the document's named types does, it
+    /// is referred to.
+    pub parts: &'static [(&'static str, Schema)],
 }
 
 /// One response an operation may answer with.
@@ -310,6 +328,42 @@ pub static OPERATIONS: &[Operation] = &[
             error(412, VERSION_MISMATCH),
         ],
         ..get("neighbours.list", 1, "/neighbours")
+    },
+    Operation {
+        method: "post",
+        summary: "Have the agent ask for its configuration now",
+        description: Some(
+            "The agent asks the studio API for its configuration every 30 seconds; asked this, it asks again at once, so what was just changed there, such as a camera or an output added, is taken up without the wait. Answered before the ask is: whatever it brings shows in `system.get` once applied. Asked again while an ask is in flight, the agent asks once more after it, however many times it was asked. Any peer the agent serves may ask: it changes nothing but when the agent asks.",
+        ),
+        responses: &[
+            Response {
+                status: 204,
+                description: "The agent will ask",
+                content: Content::Empty,
+            },
+            error(412, VERSION_MISMATCH),
+        ],
+        ..get("configuration.refresh", 1, "/configuration/refresh")
+    },
+    Operation {
+        summary: "Follow what the agent is doing",
+        description: Some(
+            "A `text/event-stream` of what the agent is doing, each an `activity` event whose data is the whole of it (`{\"downloads\": […], \"system\": {…}}`): `system`, its runtimes, as `system.get` gives them; and `downloads`, each binary it is installing now, oldest first: the releases its runtimes run, such as the native renderer (`vignette-native`) an output with it needs, MediaMTX (`mediamtx`) and the moq CLI (`moq`), each downloaded, checked against its checksum, unpacked and checked on first use. With its `stage`, how much has arrived (`receivedBytes`) of how much (`totalBytes`, when its server says) and when it started (`startedAt`). An install that failed in the last five minutes is listed too, `failed`, with its `error`, until another of the same release starts; one that was cancelled, because what needed it stopped, isn't. No download is listed while the agent installs nothing: a binary already installed, or in the agent's binary cache, is never downloaded. One event at once, then another when anything in it changes, a quarter of a second apart at most often, and never one the same as the one before, with a `ping` when nothing has changed for a while. A download's progress is told every fifth of a second at most; its stages, and its end, as they come. The stream ends after ten minutes: ask again to keep following.",
+        ),
+        responses: &[
+            Response {
+                status: 200,
+                description: "The events",
+                content: Content::Events(&[Event {
+                    event: "activity",
+                    name: "ActivitySnapshot",
+                    schema: <ActivitySnapshot as Describe>::describe,
+                    parts: &[("Download", <Download as Describe>::describe)],
+                }]),
+            },
+            error(412, VERSION_MISMATCH),
+        ],
+        ..get("activity.events", 1, "/activity/events")
     },
 ];
 

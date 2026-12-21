@@ -487,6 +487,36 @@ export const NeighbourSchema = z.object({
     }))
 });
 
+export const DownloadSchema = z.object({
+    name: z.string().register(z.globalRegistry, {
+        description: 'The binary, as its release names it: `vignette-native` (the native renderer), `mediamtx` or `moq`.'
+    }),
+    version: z.string().register(z.globalRegistry, {
+        description: 'The release being installed, such as `4.0.1`.'
+    }),
+    stage: z.enum([
+        'downloading',
+        'unpacking',
+        'checking',
+        'failed'
+    ]).register(z.globalRegistry, {
+        description: 'What the install is doing: `downloading` the release, `unpacking` it once its checksum matched, `checking` the executable reports its version and moving it into place; or `failed`, with its `error`.'
+    }),
+    receivedBytes: z.int().register(z.globalRegistry, {
+        description: 'How much of the release has arrived, in bytes.'
+    }),
+    totalBytes: z.int().nullable(),
+    startedAt: z.string().register(z.globalRegistry, {
+        description: 'When the install started.'
+    }),
+    error: z.string().nullable()
+});
+
+export const ActivitySnapshotSchema = z.object({
+    downloads: z.array(DownloadSchema),
+    system: SystemSchema
+});
+
 /**
  * The agent is serving requests
  */
@@ -835,3 +865,10 @@ export const GetLogsEventsQuerySchema = z.object({
  * The devices
  */
 export const GetNeighboursResponseSchema = NeighbourSchema;
+
+/**
+ * The agent will ask
+ */
+export const PostConfigurationRefreshResponseSchema = z.void().register(z.globalRegistry, {
+    description: 'The agent will ask'
+});

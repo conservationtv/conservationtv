@@ -23,6 +23,8 @@ pub const CAMERAS_EVENTS: Operation = Operation("cameras.events");
 pub const LOGS_LIST: Operation = Operation("logs.list");
 pub const LOGS_EVENTS: Operation = Operation("logs.events");
 pub const NEIGHBOURS_LIST: Operation = Operation("neighbours.list");
+pub const CONFIGURATION_REFRESH: Operation = Operation("configuration.refresh");
+pub const ACTIVITY_EVENTS: Operation = Operation("activity.events");
 
 impl Operation {
     /// The version `headers` ask for: the latest without `Operation-Version`.

@@ -20,6 +20,7 @@ import {
   sendInvitation
 } from '../services/invitations.ts';
 import { createOrganisationDefaults } from '../services/defaults.ts';
+import { SETUP_STEPS } from '../organisations/setup-steps.ts';
 import {
   addMember,
   createOrganisation,
@@ -28,6 +29,7 @@ import {
   getDisplayName,
   getMembership,
   getOrganisation,
+  getSetup,
   grantAdmin,
   grantPublisher,
   keepAnotherAdmin,
@@ -39,6 +41,7 @@ import {
   revokeAdmin,
   revokePublisher,
   updateOrganisation,
+  updateSetup,
   updateProfile
 } from '../services/organisations.ts';
 import {
@@ -181,6 +184,67 @@ export default new Hono()
       const { id } = c.req.valid('param');
       const changes = c.req.valid('json');
       const row = await transaction(() => updateOrganisation(id, changes));
+      c.header('Cache-Control', 'no-store');
+      return c.json(row, 200);
+    }
+  )
+  .get(
+    '/:id/setup',
+    describeRoute({
+      operationId: 'organisations.setup.get',
+      ...operationVersion(1),
+      summary: 'Read where getting started is',
+      description:
+        "The step of getting started the organisation's people are at: `connector` (a computer to connect cameras), `cameras`, `channels`, `layout` or `publishing`, in that order; null once it is set up, or was skipped, and for organisations made before getting started was offered. A new organisation starts at `connector`.",
+      responses: {
+        200: { description: 'Where getting started is' },
+        400: invalidRequest,
+        401: unauthenticated,
+        404: notFound,
+        412: versionMismatch,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    validator('param', OrganisationParamsSchema),
+    async c => {
+      const { id } = c.req.valid('param');
+      const row = await transaction(() => getSetup(id));
+      if (!row) throw new ApiFailure('not_found');
+      c.header('Cache-Control', 'no-store');
+      return c.json(row, 200);
+    }
+  )
+  .put(
+    '/:id/setup',
+    describeRoute({
+      operationId: 'organisations.setup.update',
+      ...operationVersion(1),
+      summary: 'Move getting started on',
+      description:
+        'Administrators only. Any step may be set, back as well as on, so getting started can be skipped to its end or gone back over; null finishes it, and the studio no longer offers it.',
+      responses: {
+        200: { description: 'Where getting started is now' },
+        400: invalidRequest,
+        401: unauthenticated,
+        403: forbidden,
+        404: notFound,
+        412: versionMismatch,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    validator('param', OrganisationParamsSchema),
+    validator(
+      'json',
+      z.strictObject({
+        step: z.enum(SETUP_STEPS).nullable().describe('The step to be at, or null to finish getting started.')
+      })
+    ),
+    async c => {
+      const { id } = c.req.valid('param');
+      const { step } = c.req.valid('json');
+      const row = await transaction(() => updateSetup(id, step));
       c.header('Cache-Control', 'no-store');
       return c.json(row, 200);
     }

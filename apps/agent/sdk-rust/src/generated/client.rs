@@ -2,10 +2,12 @@
 #![allow(clippy::all, clippy::pedantic)]
 /// The versions this client has of each versioned operation.
 pub const SUPPORTED: ::versioned_api_client::Supported = &[
+    ("activity.events", &[1u32]),
     ("cameras.commands.run", &[1u32]),
     ("cameras.events", &[1u32]),
     ("cameras.list", &[1u32]),
     ("cameras.state.get", &[1u32]),
+    ("configuration.refresh", &[1u32]),
     ("logs.events", &[1u32]),
     ("logs.list", &[1u32]),
     ("neighbours.list", &[1u32]),
@@ -60,6 +62,14 @@ impl Client {
     /// The `neighbours` operations.
     pub fn neighbours(&self) -> Neighbours<'_> {
         Neighbours { core: &self.core }
+    }
+    /// The `configuration` operations.
+    pub fn configuration(&self) -> Configuration<'_> {
+        Configuration { core: &self.core }
+    }
+    /// The `activity` operations.
+    pub fn activity(&self) -> Activity<'_> {
+        Activity { core: &self.core }
     }
 }
 /// Read the agent status
@@ -608,5 +618,109 @@ impl<'a> Neighbours<'a> {
     /// What answers the agent on its network, for now Axis cameras, found by Bonjour (`_axis-video._tcp`), UPnP (an SSDP search, then each device's description) and WS-Discovery (an ONVIF probe), merged by the `address` each answered from. Unless it just did, the agent listens for a few seconds before answering. Each device heard in the last few minutes is listed, with when it last was (`seenAt`), and what it says of itself: its `webUrl`, `hostname`, `name`, `model`, `serialNumber` and `rtspPort`, as far as it says them. Its RTSP port is asked of each device WS-Discovery finds, by ONVIF's `GetNetworkProtocols` without credentials, which most Axis cameras refuse. A device the agent cannot reach by multicast, such as one on another subnet, or any while the agent runs in a container without the host's network, isn't found.
     pub fn list(&self) -> NeighboursList<'a> {
         NeighboursList { core: self.core }
+    }
+}
+/// Have the agent ask for its configuration now
+///
+/// The agent asks the studio API for its configuration every 30 seconds; asked this, it asks again at once, so what was just changed there, such as a camera or an output added, is taken up without the wait. Answered before the ask is: whatever it brings shows in `system.get` once applied. Asked again while an ask is in flight, the agent asks once more after it, however many times it was asked. Any peer the agent serves may ask: it changes nothing but when the agent asks.
+#[derive(Clone, Copy)]
+pub struct ConfigurationRefresh<'a> {
+    core: &'a ::versioned_api_client::ClientCore,
+}
+impl<'a> ConfigurationRefresh<'a> {
+    pub const OPERATION_ID: &'static str = "configuration.refresh";
+    /// The version negotiated with the server, or `None` if it serves none of the versions this client
+    /// has. Errors before a handshake.
+    pub fn version(
+        &self,
+    ) -> ::std::result::Result<
+        ::std::option::Option<u32>,
+        ::versioned_api_client::HandshakeRequiredError,
+    > {
+        self.core.version_of(Self::OPERATION_ID)
+    }
+    /// Have the agent ask for its configuration now
+    ///
+    /// The agent asks the studio API for its configuration every 30 seconds; asked this, it asks again at once, so what was just changed there, such as a camera or an output added, is taken up without the wait. Answered before the ask is: whatever it brings shows in `system.get` once applied. Asked again while an ask is in flight, the agent asks once more after it, however many times it was asked. Any peer the agent serves may ask: it changes nothing but when the agent asks.
+    pub async fn v1(
+        &self,
+    ) -> ::std::result::Result<
+        super::versions::configuration_refresh_v1::ConfigurationRefreshV1Response,
+        ::versioned_api_client::Error,
+    > {
+        self.core
+            .versioned(
+                Self::OPERATION_ID,
+                1u32,
+                super::versions::configuration_refresh_v1::ConfigurationRefreshV1Params::default()
+                    .request(),
+            )
+            .await
+    }
+}
+/// The `configuration` operations.
+#[derive(Clone, Copy)]
+pub struct Configuration<'a> {
+    core: &'a ::versioned_api_client::ClientCore,
+}
+impl<'a> Configuration<'a> {
+    /// Have the agent ask for its configuration now
+    ///
+    /// The agent asks the studio API for its configuration every 30 seconds; asked this, it asks again at once, so what was just changed there, such as a camera or an output added, is taken up without the wait. Answered before the ask is: whatever it brings shows in `system.get` once applied. Asked again while an ask is in flight, the agent asks once more after it, however many times it was asked. Any peer the agent serves may ask: it changes nothing but when the agent asks.
+    pub fn refresh(&self) -> ConfigurationRefresh<'a> {
+        ConfigurationRefresh {
+            core: self.core,
+        }
+    }
+}
+/// Follow what the agent is doing
+///
+/// A `text/event-stream` of what the agent is doing, each an `activity` event whose data is the whole of it (`{"downloads": […], "system": {…}}`): `system`, its runtimes, as `system.get` gives them; and `downloads`, each binary it is installing now, oldest first: the releases its runtimes run, such as the native renderer (`vignette-native`) an output with it needs, MediaMTX (`mediamtx`) and the moq CLI (`moq`), each downloaded, checked against its checksum, unpacked and checked on first use. With its `stage`, how much has arrived (`receivedBytes`) of how much (`totalBytes`, when its server says) and when it started (`startedAt`). An install that failed in the last five minutes is listed too, `failed`, with its `error`, until another of the same release starts; one that was cancelled, because what needed it stopped, isn't. No download is listed while the agent installs nothing: a binary already installed, or in the agent's binary cache, is never downloaded. One event at once, then another when anything in it changes, a quarter of a second apart at most often, and never one the same as the one before, with a `ping` when nothing has changed for a while. A download's progress is told every fifth of a second at most; its stages, and its end, as they come. The stream ends after ten minutes: ask again to keep following.
+#[derive(Clone, Copy)]
+pub struct ActivityEvents<'a> {
+    core: &'a ::versioned_api_client::ClientCore,
+}
+impl<'a> ActivityEvents<'a> {
+    pub const OPERATION_ID: &'static str = "activity.events";
+    /// The version negotiated with the server, or `None` if it serves none of the versions this client
+    /// has. Errors before a handshake.
+    pub fn version(
+        &self,
+    ) -> ::std::result::Result<
+        ::std::option::Option<u32>,
+        ::versioned_api_client::HandshakeRequiredError,
+    > {
+        self.core.version_of(Self::OPERATION_ID)
+    }
+    /// Follow what the agent is doing
+    ///
+    /// A `text/event-stream` of what the agent is doing, each an `activity` event whose data is the whole of it (`{"downloads": […], "system": {…}}`): `system`, its runtimes, as `system.get` gives them; and `downloads`, each binary it is installing now, oldest first: the releases its runtimes run, such as the native renderer (`vignette-native`) an output with it needs, MediaMTX (`mediamtx`) and the moq CLI (`moq`), each downloaded, checked against its checksum, unpacked and checked on first use. With its `stage`, how much has arrived (`receivedBytes`) of how much (`totalBytes`, when its server says) and when it started (`startedAt`). An install that failed in the last five minutes is listed too, `failed`, with its `error`, until another of the same release starts; one that was cancelled, because what needed it stopped, isn't. No download is listed while the agent installs nothing: a binary already installed, or in the agent's binary cache, is never downloaded. One event at once, then another when anything in it changes, a quarter of a second apart at most often, and never one the same as the one before, with a `ping` when nothing has changed for a while. A download's progress is told every fifth of a second at most; its stages, and its end, as they come. The stream ends after ten minutes: ask again to keep following.
+    pub async fn v1(
+        &self,
+    ) -> ::std::result::Result<
+        super::versions::activity_events_v1::ActivityEventsV1Response,
+        ::versioned_api_client::Error,
+    > {
+        self.core
+            .versioned(
+                Self::OPERATION_ID,
+                1u32,
+                super::versions::activity_events_v1::ActivityEventsV1Params::default()
+                    .request(),
+            )
+            .await
+    }
+}
+/// The `activity` operations.
+#[derive(Clone, Copy)]
+pub struct Activity<'a> {
+    core: &'a ::versioned_api_client::ClientCore,
+}
+impl<'a> Activity<'a> {
+    /// Follow what the agent is doing
+    ///
+    /// A `text/event-stream` of what the agent is doing, each an `activity` event whose data is the whole of it (`{"downloads": […], "system": {…}}`): `system`, its runtimes, as `system.get` gives them; and `downloads`, each binary it is installing now, oldest first: the releases its runtimes run, such as the native renderer (`vignette-native`) an output with it needs, MediaMTX (`mediamtx`) and the moq CLI (`moq`), each downloaded, checked against its checksum, unpacked and checked on first use. With its `stage`, how much has arrived (`receivedBytes`) of how much (`totalBytes`, when its server says) and when it started (`startedAt`). An install that failed in the last five minutes is listed too, `failed`, with its `error`, until another of the same release starts; one that was cancelled, because what needed it stopped, isn't. No download is listed while the agent installs nothing: a binary already installed, or in the agent's binary cache, is never downloaded. One event at once, then another when anything in it changes, a quarter of a second apart at most often, and never one the same as the one before, with a `ping` when nothing has changed for a while. A download's progress is told every fifth of a second at most; its stages, and its end, as they come. The stream ends after ten minutes: ask again to keep following.
+    pub fn events(&self) -> ActivityEvents<'a> {
+        ActivityEvents { core: self.core }
     }
 }

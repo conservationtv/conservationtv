@@ -18,6 +18,12 @@
     "organisations.update": [
       1
     ],
+    "organisations.setup.get": [
+      1
+    ],
+    "organisations.setup.update": [
+      1
+    ],
     "organisations.delete": [
       1
     ],

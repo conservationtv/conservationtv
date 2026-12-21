@@ -137,6 +137,8 @@ import type { OutputUpdateRecorderV1Input, OutputUpdateRecorderV1Output } from '
 import type { DeliveryProposeV1Input, DeliveryProposeV1Output } from '../versions/organisations.plan.deliveries.propose-v1/flat-params.gen.js';
 import type { PlanGetV1Input, PlanGetV1Output } from '../versions/organisations.plan.get-v1/flat-params.gen.js';
 import type { PlanProposeV1Input, PlanProposeV1Output } from '../versions/organisations.plan.propose-v1/flat-params.gen.js';
+import type { SetupGetV1Input, SetupGetV1Output } from '../versions/organisations.setup.get-v1/flat-params.gen.js';
+import type { SetupUpdateV1Input, SetupUpdateV1Output } from '../versions/organisations.setup.update-v1/flat-params.gen.js';
 import type { ControlUpdateV1Input, ControlUpdateV1Output } from '../versions/organisations.shows.controls.update-v1/flat-params.gen.js';
 import type { ShowCreateV1Input, ShowCreateV1Output } from '../versions/organisations.shows.create-v1/flat-params.gen.js';
 import type { ShowDeleteV1Input, ShowDeleteV1Output } from '../versions/organisations.shows.delete-v1/flat-params.gen.js';
@@ -423,6 +425,18 @@ export class Client extends ClientCore {
                 url: '/organisations/{id}',
                 fields: [{ in: 'path', key: 'id' }, { in: 'body', key: 'name' }]
             }) }),
+        setup: {
+            get: this.versioned('organisations.setup.get', { v1: operation<SetupGetV1Output, SetupGetV1Input>({
+                    method: 'GET',
+                    url: '/organisations/{id}/setup',
+                    fields: [{ in: 'path', key: 'id' }]
+                }) }),
+            update: this.versioned('organisations.setup.update', { v1: operation<SetupUpdateV1Output, SetupUpdateV1Input>({
+                    method: 'PUT',
+                    url: '/organisations/{id}/setup',
+                    fields: [{ in: 'path', key: 'id' }, { in: 'body', key: 'step' }]
+                }) })
+        },
         delete: this.versioned('organisations.delete', { v1: operation<OrganisationDeleteV1Output, OrganisationDeleteV1Input>({
                 method: 'DELETE',
                 url: '/organisations/{id}',

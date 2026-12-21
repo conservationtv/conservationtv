@@ -105,6 +105,8 @@ pub struct AgentSystem {
     pub encoder: Option<Arc<dyn EncoderStatus>>,
     /// Which renderer draws the output's programme, as the `obs` key's spec last said: none until one has.
     pub renderer: watch::Receiver<Option<Renderer>>,
+    /// Has the studio configuration asked for again now, which the agent API does when asked to.
+    pub refresh: configuration::Refresh,
     gateway: Option<GatewaySetup>,
     stop: Cancel,
     polling: JoinHandle<()>,
@@ -145,6 +147,7 @@ pub fn start_system(context: &SystemContext) -> anyhow::Result<AgentSystem> {
     let stop = Cancel::new();
     let leases = Leases::new(wired.gateway.as_ref());
     let asked = Arc::new(tokio::sync::Notify::new());
+    let refresh = configuration::Refresh::new(asked.clone());
     let polling = tokio::spawn(configuration::watch_studio_configuration(
         context.ctx.clone(),
         system.clone(),
@@ -176,6 +179,7 @@ pub fn start_system(context: &SystemContext) -> anyhow::Result<AgentSystem> {
         cameras: wired.cameras,
         encoder: wired.encoder,
         renderer: wired.renderer,
+        refresh,
         gateway: wired.gateway,
         stop,
         polling,

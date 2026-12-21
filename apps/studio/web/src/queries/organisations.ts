@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
-import type { OrganisationCreateParams } from '@conservationtv/studio-sdk';
+import type { OrganisationCreateParams, SetupGetOutput } from '@conservationtv/studio-sdk';
 
 import { api } from '@/lib/api';
 import { FOLLOWED_REFETCH_MS } from '@/queries/followed';
@@ -82,3 +82,34 @@ export const organisationStatusQueryOptions = (organisationId: string) =>
     },
     refetchInterval: FOLLOWED_REFETCH_MS
   });
+
+/**
+ * Where the organisation's people are in getting started (`organisations.setup.get`): the step they are at, or none
+ * once it is set up or was skipped, as for organisations made before getting started was offered.
+ */
+export const organisationSetupQueryOptions = (organisationId: string) =>
+  queryOptions({
+    queryKey: ['organisations', organisationId, 'setup'] as const,
+    queryFn: async () => {
+      const result = await api.organisations.setup.get.v1({ id: organisationId });
+      if (result instanceof Error) throw result;
+      return result;
+    }
+  });
+
+/** Move getting started to a step, back or on, or finish it with none. Administrators only. */
+export function useUpdateSetup(organisationId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (step: SetupStep | null) => {
+      const result = await api.organisations.setup.update.v1({ id: organisationId, step });
+      if (result instanceof Error) throw result;
+      return result;
+    },
+    // The response is where it is now, so the cache takes it directly: the next step shows at once.
+    onSuccess: setup => client.setQueryData(organisationSetupQueryOptions(organisationId).queryKey, setup)
+  });
+}
+
+/** A step of getting started, as the API names it. */
+export type SetupStep = NonNullable<SetupGetOutput['step']>;

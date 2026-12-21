@@ -110,6 +110,8 @@ pub const SUPPORTED: ::versioned_api_client::Supported = &[
     ("organisations.plan.deliveries.propose", &[1u32]),
     ("organisations.plan.get", &[1u32]),
     ("organisations.plan.propose", &[1u32]),
+    ("organisations.setup.get", &[1u32]),
+    ("organisations.setup.update", &[1u32]),
     ("organisations.shows.controls.update", &[1u32]),
     ("organisations.shows.create", &[1u32]),
     ("organisations.shows.delete", &[1u32]),
@@ -1223,6 +1225,93 @@ impl<'a> OrganisationsUpdate<'a> {
         ::versioned_api_client::Error,
     > {
         self.core.versioned(Self::OPERATION_ID, 1u32, params.request()).await
+    }
+}
+/// Read where getting started is
+///
+/// The step of getting started the organisation's people are at: `connector` (a computer to connect cameras), `cameras`, `channels`, `layout` or `publishing`, in that order; null once it is set up, or was skipped, and for organisations made before getting started was offered. A new organisation starts at `connector`.
+#[derive(Clone, Copy)]
+pub struct OrganisationsSetupGet<'a> {
+    core: &'a ::versioned_api_client::ClientCore,
+}
+impl<'a> OrganisationsSetupGet<'a> {
+    pub const OPERATION_ID: &'static str = "organisations.setup.get";
+    /// The version negotiated with the server, or `None` if it serves none of the versions this client
+    /// has. Errors before a handshake.
+    pub fn version(
+        &self,
+    ) -> ::std::result::Result<
+        ::std::option::Option<u32>,
+        ::versioned_api_client::HandshakeRequiredError,
+    > {
+        self.core.version_of(Self::OPERATION_ID)
+    }
+    /// Read where getting started is
+    ///
+    /// The step of getting started the organisation's people are at: `connector` (a computer to connect cameras), `cameras`, `channels`, `layout` or `publishing`, in that order; null once it is set up, or was skipped, and for organisations made before getting started was offered. A new organisation starts at `connector`.
+    pub async fn v1(
+        &self,
+        params: super::versions::organisations_setup_get_v1::SetupGetV1Params,
+    ) -> ::std::result::Result<
+        super::versions::organisations_setup_get_v1::SetupGetV1Response,
+        ::versioned_api_client::Error,
+    > {
+        self.core.versioned(Self::OPERATION_ID, 1u32, params.request()).await
+    }
+}
+/// Move getting started on
+///
+/// Administrators only. Any step may be set, back as well as on, so getting started can be skipped to its end or gone back over; null finishes it, and the studio no longer offers it.
+#[derive(Clone, Copy)]
+pub struct OrganisationsSetupUpdate<'a> {
+    core: &'a ::versioned_api_client::ClientCore,
+}
+impl<'a> OrganisationsSetupUpdate<'a> {
+    pub const OPERATION_ID: &'static str = "organisations.setup.update";
+    /// The version negotiated with the server, or `None` if it serves none of the versions this client
+    /// has. Errors before a handshake.
+    pub fn version(
+        &self,
+    ) -> ::std::result::Result<
+        ::std::option::Option<u32>,
+        ::versioned_api_client::HandshakeRequiredError,
+    > {
+        self.core.version_of(Self::OPERATION_ID)
+    }
+    /// Move getting started on
+    ///
+    /// Administrators only. Any step may be set, back as well as on, so getting started can be skipped to its end or gone back over; null finishes it, and the studio no longer offers it.
+    pub async fn v1(
+        &self,
+        params: super::versions::organisations_setup_update_v1::SetupUpdateV1Params,
+    ) -> ::std::result::Result<
+        super::versions::organisations_setup_update_v1::SetupUpdateV1Response,
+        ::versioned_api_client::Error,
+    > {
+        self.core.versioned(Self::OPERATION_ID, 1u32, params.request()).await
+    }
+}
+/// The `organisations.setup` operations.
+#[derive(Clone, Copy)]
+pub struct OrganisationsSetup<'a> {
+    core: &'a ::versioned_api_client::ClientCore,
+}
+impl<'a> OrganisationsSetup<'a> {
+    /// Read where getting started is
+    ///
+    /// The step of getting started the organisation's people are at: `connector` (a computer to connect cameras), `cameras`, `channels`, `layout` or `publishing`, in that order; null once it is set up, or was skipped, and for organisations made before getting started was offered. A new organisation starts at `connector`.
+    pub fn get(&self) -> OrganisationsSetupGet<'a> {
+        OrganisationsSetupGet {
+            core: self.core,
+        }
+    }
+    /// Move getting started on
+    ///
+    /// Administrators only. Any step may be set, back as well as on, so getting started can be skipped to its end or gone back over; null finishes it, and the studio no longer offers it.
+    pub fn update(&self) -> OrganisationsSetupUpdate<'a> {
+        OrganisationsSetupUpdate {
+            core: self.core,
+        }
     }
 }
 /// Delete an organisation
@@ -7009,6 +7098,12 @@ impl<'a> Organisations<'a> {
     /// Administrators only.
     pub fn update(&self) -> OrganisationsUpdate<'a> {
         OrganisationsUpdate {
+            core: self.core,
+        }
+    }
+    /// The `organisations.setup` operations.
+    pub fn setup(&self) -> OrganisationsSetup<'a> {
+        OrganisationsSetup {
             core: self.core,
         }
     }

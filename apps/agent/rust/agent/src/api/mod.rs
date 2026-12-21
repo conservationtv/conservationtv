@@ -1,5 +1,6 @@
 //! The agent API: what peers ask the agent over iroh (iroh/serve.rs). It reads the running system (system/), its
-//! camera control, its latest log lines and what it finds on its network, and nothing else. Every route serves the versions the agent's contracts
+//! camera control, its latest log lines, what it finds on its network and what it is downloading, and nothing else
+//! but asking for its configuration again. Every route serves the versions the agent's contracts
 //! (apps/agent/contract/contracts) say, selected by the `Operation-Version` header (versions.rs).
 //!
 //! Every request arrives over iroh, from a peer the QUIC handshake authenticated: iroh-http puts its endpoint ID in the
@@ -17,9 +18,12 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::routing::{get, post};
+use ctv_agent_core::binaries::Downloads;
 use ctv_agent_core::converge::System;
 use ctv_agent_core::reporting::LogTail;
 use ctv_agent_discovery::Discovery;
+
+use crate::system::configuration::Refresh;
 
 // What the domain crates implement for the API (system/ wires them in).
 #[allow(unused_imports)]
@@ -38,6 +42,10 @@ pub struct ApiState {
     pub encoder: Option<Arc<dyn EncoderStatus>>,
     /// What the agent finds on its network, swept when asked.
     pub discovery: Arc<Discovery>,
+    /// What the agent's binary stores are installing, and what failed lately.
+    pub downloads: Downloads,
+    /// Has the studio configuration asked for again now.
+    pub refresh: Refresh,
 }
 
 /// The agent API's routes.
@@ -53,6 +61,11 @@ pub fn app(state: ApiState) -> Router {
         .route("/logs", get(routes::logs::list))
         .route("/logs/events", get(routes::logs::events))
         .route("/neighbours", get(routes::neighbours::list))
+        .route(
+            "/configuration/refresh",
+            post(routes::configuration::refresh),
+        )
+        .route("/activity/events", get(routes::activity::events))
         .route(
             openapi::OPERATION_MANIFEST_PATH,
             get(openapi::operation_manifest),

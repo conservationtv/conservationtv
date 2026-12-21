@@ -2,7 +2,7 @@
 
 import * as z from 'zod';
 
-import type { GetCamerasByCameraIdStateResponse, GetCamerasResponse, GetLogsResponse, GetNeighboursResponse, GetStatusResponse, GetSystemResponse, GetSystemSpecResponse, PostCamerasByCameraIdCommandsResponse } from './types.gen.js';
+import type { GetCamerasByCameraIdStateResponse, GetCamerasResponse, GetLogsResponse, GetNeighboursResponse, GetStatusResponse, GetSystemResponse, GetSystemSpecResponse, PostCamerasByCameraIdCommandsResponse, PostConfigurationRefreshResponse } from './types.gen.js';
 import { GetCamerasByCameraIdEventsPathSchema, GetCamerasByCameraIdStatePathSchema, GetLogsEventsQuerySchema, GetLogsQuerySchema, PostCamerasByCameraIdCommandsBodySchema, PostCamerasByCameraIdCommandsPathSchema } from './zod.gen.js';
 
 export const StatusGetParamsSchema = z.object({});
@@ -136,3 +136,15 @@ export const NeighbourListParamsSchema = z.object({});
 export type NeighbourListParams = z.infer<typeof NeighbourListParamsSchema>;
 
 export type NeighbourListOutput = GetNeighboursResponse;
+
+export const ConfigurationRefreshParamsSchema = z.object({});
+
+export type ConfigurationRefreshParams = z.infer<typeof ConfigurationRefreshParamsSchema>;
+
+export type ConfigurationRefreshOutput = PostConfigurationRefreshResponse;
+
+export const ActivityEventsParamsSchema = z.object({});
+
+export type ActivityEventsParams = z.infer<typeof ActivityEventsParamsSchema>;
+
+export type ActivityEventsOutput = unknown;

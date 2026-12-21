@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use conservationtv_studio_sdk::{Client, DeviceIdentity};
 
+use crate::binaries::Downloads;
 use crate::config::AgentConfig;
 use crate::relays::RelayReach;
 use crate::reporting::{Journal, LogTail, Reporter};
@@ -24,6 +25,9 @@ pub struct Services {
     pub logs: LogTail,
     /// Which MoQ relays answer.
     pub reach: RelayReach,
+    /// What the agent's binary stores are installing, and what failed lately, which the agent API serves: each store a
+    /// runtime makes reports to it.
+    pub downloads: Downloads,
 }
 
 /// The services, shared.

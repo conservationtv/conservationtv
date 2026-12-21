@@ -5,6 +5,7 @@ import { organisationAdmin, organisationMember, streamPublisher } from '../db/ro
 import { organisationInvitations, organisationMemberships, organisationProfiles, organisations } from '../db/schema.ts';
 import { useAccess, useDB } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
+import type { SetupStep } from '../organisations/setup-steps.ts';
 import { unchanged } from '../topology/transaction.ts';
 import { deleteOrganisationBrowsers } from './browsers.ts';
 import { dropPersonalStreamKeys } from './publishing.ts';
@@ -83,7 +84,8 @@ export async function createOrganisation(payload: NewOrganisation) {
   const db = useDB({ trusted: true });
   const [row] = await db
     .insert(organisations)
-    .values({ name: payload.name })
+    // A new organisation is offered getting started, from its first step.
+    .values({ name: payload.name, setupStep: 'connector' })
     .returning({ id: organisations.id, name: organisations.name, createdAt: organisations.createdAt });
   return row!;
 }
@@ -96,6 +98,28 @@ export async function updateOrganisation(organisationId: string, changes: Organi
     .set({ name: changes.name })
     .where(eq(organisations.id, organisationId))
     .returning({ id: organisations.id, name: organisations.name, createdAt: organisations.createdAt });
+  if (!row) throw await unchanged(organisations.id, organisationId);
+  return row;
+}
+
+/** Where the organisation's people are in getting started: none once it is set up, or was skipped. */
+export async function getSetup(organisationId: string) {
+  const db = useDB();
+  const [row] = await db
+    .select({ step: organisations.setupStep })
+    .from(organisations)
+    .where(and(eq(organisations.id, organisationId), isNull(organisations.deletedAt)));
+  return row;
+}
+
+/** Move getting started to `step`, or finish it with none: `forbidden` or `not_found` when the write reaches no row. */
+export async function updateSetup(organisationId: string, step: SetupStep | null) {
+  const db = useDB();
+  const [row] = await db
+    .update(organisations)
+    .set({ setupStep: step })
+    .where(eq(organisations.id, organisationId))
+    .returning({ step: organisations.setupStep });
   if (!row) throw await unchanged(organisations.id, organisationId);
   return row;
 }

@@ -83,6 +83,10 @@ export type Organisation = {
     createdAt: string;
 };
 
+export type Setup = {
+    step: 'connector' | 'cameras' | 'channels' | 'layout' | 'publishing' | null;
+};
+
 export type Member = {
     members: Array<{
         userId: string;
@@ -896,7 +900,7 @@ export type Controller = {
 };
 
 export type Access = {
-    permissions: Array<'users.read' | 'users.edit' | 'organisations.read' | 'organisations.edit' | 'organisations.remove' | 'organisationMemberships.read' | 'organisationMemberships.remove' | 'organisationMemberships.grant' | 'organisationProfiles.read' | 'organisationProfiles.edit' | 'organisationInvitations.read' | 'organisationInvitations.create' | 'organisationInvitations.cancel' | 'networks.read' | 'networks.edit' | 'networks.remove' | 'networks.create' | 'devices.read' | 'devices.edit' | 'devices.remove' | 'devices.create' | 'devices.provision' | 'gatewayCertificates.read' | 'deviceAddresses.read' | 'cameras.read' | 'cameras.edit' | 'cameras.remove' | 'cameras.create' | 'cameras.operate' | 'cameraPresets.read' | 'cameraPresets.edit' | 'cameraPresets.remove' | 'cameraPresets.create' | 'browsers.read' | 'agents.read' | 'agents.edit' | 'agents.remove' | 'agents.create' | 'decisions.read' | 'gateways.read' | 'gateways.edit' | 'gateways.remove' | 'gateways.create' | 'gatewayEndpoints.read' | 'streams.read' | 'streams.edit' | 'streams.remove' | 'streams.create' | 'streams.watch' | 'exposures.read' | 'exposures.edit' | 'exposures.remove' | 'exposures.create' | 'recorders.read' | 'recorders.edit' | 'recorders.remove' | 'recorders.create' | 'streamKeys.read' | 'streamKeys.edit' | 'streamKeys.remove' | 'streamKeys.create' | 'personalStreams.read' | 'shows.read' | 'shows.remove' | 'shows.create' | 'shows.operate' | 'showStreams.read' | 'showStreams.edit' | 'showStreams.remove' | 'showStreams.create' | 'showFrames.read' | 'showFrames.edit' | 'showFrames.remove' | 'showFrames.create' | 'showLayers.read' | 'showLayers.remove' | 'showLayers.create' | 'showLayers.operate' | 'outputs.read' | 'outputs.edit' | 'outputs.remove' | 'outputs.create' | 'outputs.preview' | 'outputDevices.read' | 'outputDevices.edit' | 'outputDevices.remove' | 'outputDevices.create' | 'outputControlChannels.read' | 'outputControlChannels.edit' | 'outputControlChannels.remove' | 'outputControlChannels.create' | 'channels.read' | 'channels.edit' | 'channels.remove' | 'channels.create' | 'channels.connect' | 'outputForwards.read' | 'outputForwards.edit' | 'outputForwards.remove' | 'outputForwards.create' | 'outputPreviews.read' | 'outputPreviews.edit' | 'outputPreviews.remove' | 'outputPreviews.create' | 'outputRecorders.read' | 'outputRecorders.edit' | 'outputRecorders.remove' | 'outputRecorders.create' | 'outputControls.read' | 'channelCredentials.read' | 'channelCredentials.edit' | 'channelCredentials.remove' | 'channelCredentials.create' | 'chatCommands.read' | 'chatCommands.edit' | 'chatCommands.remove' | 'chatCommands.create' | 'chatCommandSettings.read' | 'chatCommandSettings.edit' | 'chatCommandSettings.remove' | 'chatCommandSettings.create' | 'chatCommandTurns.read' | 'observations.read' | 'reporterOpinions.read' | 'subjectStates.read' | 'subjectTransitions.read' | 'metricSeries.read' | 'metricPoints.read' | 'logRecords.read' | 'auditEntries.read'>;
+    permissions: Array<'users.read' | 'users.edit' | 'cameras.read' | 'cameras.edit' | 'cameras.remove' | 'cameras.create' | 'cameras.operate' | 'channels.read' | 'channels.edit' | 'channels.remove' | 'channels.create' | 'channels.connect' | 'organisations.read' | 'organisations.edit' | 'organisations.remove' | 'organisationMemberships.read' | 'organisationMemberships.remove' | 'organisationMemberships.grant' | 'organisationProfiles.read' | 'organisationProfiles.edit' | 'organisationInvitations.read' | 'organisationInvitations.create' | 'organisationInvitations.cancel' | 'networks.read' | 'networks.edit' | 'networks.remove' | 'networks.create' | 'devices.read' | 'devices.edit' | 'devices.remove' | 'devices.create' | 'devices.provision' | 'gatewayCertificates.read' | 'deviceAddresses.read' | 'cameraPresets.read' | 'cameraPresets.edit' | 'cameraPresets.remove' | 'cameraPresets.create' | 'browsers.read' | 'agents.read' | 'agents.edit' | 'agents.remove' | 'agents.create' | 'decisions.read' | 'gateways.read' | 'gateways.edit' | 'gateways.remove' | 'gateways.create' | 'gatewayEndpoints.read' | 'streams.read' | 'streams.edit' | 'streams.remove' | 'streams.create' | 'streams.watch' | 'exposures.read' | 'exposures.edit' | 'exposures.remove' | 'exposures.create' | 'recorders.read' | 'recorders.edit' | 'recorders.remove' | 'recorders.create' | 'streamKeys.read' | 'streamKeys.edit' | 'streamKeys.remove' | 'streamKeys.create' | 'personalStreams.read' | 'shows.read' | 'shows.remove' | 'shows.create' | 'shows.operate' | 'showStreams.read' | 'showStreams.edit' | 'showStreams.remove' | 'showStreams.create' | 'showFrames.read' | 'showFrames.edit' | 'showFrames.remove' | 'showFrames.create' | 'showLayers.read' | 'showLayers.remove' | 'showLayers.create' | 'showLayers.operate' | 'outputs.read' | 'outputs.edit' | 'outputs.remove' | 'outputs.create' | 'outputs.preview' | 'outputDevices.read' | 'outputDevices.edit' | 'outputDevices.remove' | 'outputDevices.create' | 'outputControlChannels.read' | 'outputControlChannels.edit' | 'outputControlChannels.remove' | 'outputControlChannels.create' | 'outputForwards.read' | 'outputForwards.edit' | 'outputForwards.remove' | 'outputForwards.create' | 'outputPreviews.read' | 'outputPreviews.edit' | 'outputPreviews.remove' | 'outputPreviews.create' | 'outputRecorders.read' | 'outputRecorders.edit' | 'outputRecorders.remove' | 'outputRecorders.create' | 'outputControls.read' | 'channelCredentials.read' | 'channelCredentials.edit' | 'channelCredentials.remove' | 'channelCredentials.create' | 'chatCommands.read' | 'chatCommands.edit' | 'chatCommands.remove' | 'chatCommands.create' | 'chatCommandSettings.read' | 'chatCommandSettings.edit' | 'chatCommandSettings.remove' | 'chatCommandSettings.create' | 'chatCommandTurns.read' | 'observations.read' | 'reporterOpinions.read' | 'subjectStates.read' | 'subjectTransitions.read' | 'metricSeries.read' | 'metricPoints.read' | 'logRecords.read' | 'auditEntries.read'>;
     changesAt: string | null;
 };
 
@@ -1086,7 +1090,7 @@ export type Standard = {
     commands: Array<{
         name: 'slots' | 'ptzhome' | 'ptzload' | 'ptzlist' | 'ptzpan' | 'ptztilt' | 'ptzzoom' | 'ptzset' | 'ptzseta' | 'ptzmove' | 'ptzcenter' | 'ptzfocusa' | 'swap' | 'scenecams' | 'takeover' | 'livecams' | 'mute' | 'unmute' | 'setvolume' | 'getvolume' | 'resetvolume';
         aliases: Array<string>;
-        group: 'camera' | 'layout' | 'audio';
+        group: 'layout' | 'camera' | 'audio';
         target: 'camera' | 'show';
         usage: string;
         description: string;
@@ -1185,11 +1189,6 @@ export type DeviceConfiguration = {
         id: string;
         url: string;
     };
-    relays?: {
-        stats: Array<StatsConnect>;
-        watched: Array<WatchedExposure>;
-        pages?: Array<RelayPage>;
-    };
     cameras?: {
         cameras: Array<{
             id: string;
@@ -1211,6 +1210,11 @@ export type DeviceConfiguration = {
         grants: {
             issuer: string;
         };
+    };
+    relays?: {
+        stats: Array<StatsConnect>;
+        watched: Array<WatchedExposure>;
+        pages?: Array<RelayPage>;
     };
     chat?: {
         standard: Array<{
@@ -1609,6 +1613,107 @@ export type PatchOrganisationsByIdResponses = {
 };
 
 export type PatchOrganisationsByIdResponse = PatchOrganisationsByIdResponses[keyof PatchOrganisationsByIdResponses];
+
+export type GetOrganisationsByIdSetupData = {
+    body?: never;
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/setup';
+};
+
+export type GetOrganisationsByIdSetupErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type GetOrganisationsByIdSetupError = GetOrganisationsByIdSetupErrors[keyof GetOrganisationsByIdSetupErrors];
+
+export type GetOrganisationsByIdSetupResponses = {
+    /**
+     * Where getting started is
+     */
+    200: Setup;
+};
+
+export type GetOrganisationsByIdSetupResponse = GetOrganisationsByIdSetupResponses[keyof GetOrganisationsByIdSetupResponses];
+
+export type PutOrganisationsByIdSetupData = {
+    body: {
+        /**
+         * The step to be at, or null to finish getting started.
+         */
+        step: 'connector' | 'cameras' | 'channels' | 'layout' | 'publishing' | null;
+    };
+    path: {
+        /**
+         * The organisation.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/organisations/{id}/setup';
+};
+
+export type PutOrganisationsByIdSetupErrors = {
+    /**
+     * The request is malformed
+     */
+    400: Error;
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The resource is visible, but this account may not do this to it
+     */
+    403: Error;
+    /**
+     * The resource does not exist or is not visible to this account
+     */
+    404: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type PutOrganisationsByIdSetupError = PutOrganisationsByIdSetupErrors[keyof PutOrganisationsByIdSetupErrors];
+
+export type PutOrganisationsByIdSetupResponses = {
+    /**
+     * Where getting started is now
+     */
+    200: Setup;
+};
+
+export type PutOrganisationsByIdSetupResponse = PutOrganisationsByIdSetupResponses[keyof PutOrganisationsByIdSetupResponses];
 
 export type GetOrganisationsByIdMembersData = {
     body?: never;
@@ -10462,7 +10567,7 @@ export type DeleteOrganisationsByIdStandardChatCommandsByNameResponses = {
     200: {
         name: 'slots' | 'ptzhome' | 'ptzload' | 'ptzlist' | 'ptzpan' | 'ptztilt' | 'ptzzoom' | 'ptzset' | 'ptzseta' | 'ptzmove' | 'ptzcenter' | 'ptzfocusa' | 'swap' | 'scenecams' | 'takeover' | 'livecams' | 'mute' | 'unmute' | 'setvolume' | 'getvolume' | 'resetvolume';
         aliases: Array<string>;
-        group: 'camera' | 'layout' | 'audio';
+        group: 'layout' | 'camera' | 'audio';
         target: 'camera' | 'show';
         usage: string;
         description: string;
@@ -10536,7 +10641,7 @@ export type PatchOrganisationsByIdStandardChatCommandsByNameResponses = {
     200: {
         name: 'slots' | 'ptzhome' | 'ptzload' | 'ptzlist' | 'ptzpan' | 'ptztilt' | 'ptzzoom' | 'ptzset' | 'ptzseta' | 'ptzmove' | 'ptzcenter' | 'ptzfocusa' | 'swap' | 'scenecams' | 'takeover' | 'livecams' | 'mute' | 'unmute' | 'setvolume' | 'getvolume' | 'resetvolume';
         aliases: Array<string>;
-        group: 'camera' | 'layout' | 'audio';
+        group: 'layout' | 'camera' | 'audio';
         target: 'camera' | 'show';
         usage: string;
         description: string;

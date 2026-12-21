@@ -179,7 +179,8 @@ impl StreamsRuntime {
             reach: ctx.reach.clone(),
             moq_build: ctx.config.moq.clone(),
             launcher: ctv_mediamtx::hold::launcher_executable()?,
-            binaries: BinaryStore::new(directory.join("binaries"), ctx.config.binary_cache.clone()),
+            binaries: BinaryStore::new(directory.join("binaries"), ctx.config.binary_cache.clone())
+                .reporting_to(&ctx.downloads),
             process,
             redactor: Redactor::new(),
             config: ConfigFile::new(directory.join("mediamtx.yml")),

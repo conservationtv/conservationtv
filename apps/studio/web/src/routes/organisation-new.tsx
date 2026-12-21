@@ -17,7 +17,7 @@ export const meta: Route.MetaFunction = () => [{ title: 'New organisation · con
 
 /**
  * Starting an organisation: its name, and the name the signed-in account goes by there, which starts from the
- * account's own. The account becomes its first member and administrator, and the new organisation opens.
+ * account's own. The account becomes its first member and administrator, and the new organisation opens on getting started.
  */
 const OrganisationNewRoute: FC = () => {
   const navigate = useNavigate();
@@ -29,7 +29,7 @@ const OrganisationNewRoute: FC = () => {
     validators: { onSubmit: NewOrganisationSchema },
     onSubmit: ({ value }) =>
       create.mutate(NewOrganisationSchema.parse(value), {
-        onSuccess: organisation => navigate(`/organisations/${organisation.id}`)
+        onSuccess: organisation => navigate(`/organisations/${organisation.id}/get-started`)
       })
   });
   return (

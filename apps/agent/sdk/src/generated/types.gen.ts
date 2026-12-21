@@ -415,6 +415,42 @@ export type Neighbour = {
     }>;
 };
 
+export type Download = {
+    /**
+     * The binary, as its release names it: `vignette-native` (the native renderer), `mediamtx` or `moq`.
+     */
+    name: string;
+    /**
+     * The release being installed, such as `4.0.1`.
+     */
+    version: string;
+    /**
+     * What the install is doing: `downloading` the release, `unpacking` it once its checksum matched, `checking` the executable reports its version and moving it into place; or `failed`, with its `error`.
+     */
+    stage: 'downloading' | 'unpacking' | 'checking' | 'failed';
+    /**
+     * How much of the release has arrived, in bytes.
+     */
+    receivedBytes: number;
+    /**
+     * The release's size in bytes, as its server said it (`Content-Length`): null until it has, or if it didn't.
+     */
+    totalBytes: number | null;
+    /**
+     * When the install started.
+     */
+    startedAt: string;
+    /**
+     * Why it failed: null unless `stage` is `failed`.
+     */
+    error: string | null;
+};
+
+export type ActivitySnapshot = {
+    downloads: Array<Download>;
+    system: System;
+};
+
 export type GetStatusData = {
     body?: never;
     path?: never;
@@ -977,3 +1013,51 @@ export type GetNeighboursResponses = {
 };
 
 export type GetNeighboursResponse = GetNeighboursResponses[keyof GetNeighboursResponses];
+
+export type PostConfigurationRefreshData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/configuration/refresh';
+};
+
+export type PostConfigurationRefreshErrors = {
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+};
+
+export type PostConfigurationRefreshError = PostConfigurationRefreshErrors[keyof PostConfigurationRefreshErrors];
+
+export type PostConfigurationRefreshResponses = {
+    /**
+     * The agent will ask
+     */
+    204: void;
+};
+
+export type PostConfigurationRefreshResponse = PostConfigurationRefreshResponses[keyof PostConfigurationRefreshResponses];
+
+export type GetActivityEventsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/activity/events';
+};
+
+export type GetActivityEventsErrors = {
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+};
+
+export type GetActivityEventsError = GetActivityEventsErrors[keyof GetActivityEventsErrors];
+
+export type GetActivityEventsResponses = {
+    /**
+     * The events
+     */
+    200: unknown;
+};

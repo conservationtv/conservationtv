@@ -25,6 +25,17 @@ export function foundCameraKey({ device, networkId }: FoundCamera): string {
   return `${networkId}:${device.serialNumber ?? device.webUrl}`;
 }
 
+/**
+ * What a found camera is called here: the name it gives itself, unless that is still the one it came with (its model,
+ * then its serial number), when its model is plainer.
+ */
+export function foundCameraName({ device }: FoundCamera): string {
+  const { name, model, serialNumber, address } = device;
+  const factoryName = name !== undefined && serialNumber !== undefined && name.endsWith(` - ${serialNumber}`);
+  if (factoryName) return model ?? name.slice(0, -` - ${serialNumber}`.length);
+  return name ?? model ?? `Camera at ${address}`;
+}
+
 /** How long an agent's answer is used before it is asked again. */
 const FRESH_MS = 30_000;
 

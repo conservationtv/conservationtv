@@ -352,3 +352,31 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" ./* --clobber --repo "$GITHUB_REPOSITORY"
+      # The desktop apps again under names without their version, on a release of their own, `simulator-latest`, that
+      # always holds the newest: the studio's getting started links to releases/download/simulator-latest/<name>, as
+      # these releases are never the repository's latest. A pre-release, so it never becomes that either; made the first
+      # time. Only the newest simulator version moves it, so re-running an older release's job leaves it be.
+      - name: Attach the desktop apps to simulator-latest
+        working-directory: ${{ runner.temp }}/files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version="${TAG#simulator-v}"
+          newest=$(gh release list --exclude-drafts --limit 200 --json tagName --jq '
+            [.[].tagName | select(test("^simulator-v[0-9]+\\.[0-9]+\\.[0-9]+$"))]
+            | sort_by(ltrimstr("simulator-v") | split(".") | map(tonumber)) | last // empty')
+          if [ "$newest" != "$TAG" ]; then
+            echo "$TAG is not the newest simulator release ($newest is): simulator-latest stays."
+            exit 0
+          fi
+          lasting="${{ runner.temp }}/lasting"
+          mkdir -p "$lasting"
+          for platform in macos.zip windows-x64-setup.exe linux-x64.deb linux-x64.AppImage; do
+            cp "Conservation.tv-Camera-Simulator-$version-$platform" "$lasting/Conservation.tv-Camera-Simulator-$platform"
+          done
+          if ! gh release view simulator-latest > /dev/null 2>&1; then
+            gh release create simulator-latest --prerelease --latest=false --target main --title "Camera simulator (newest)" --notes "The newest camera simulator's desktop apps, under lasting names. Each version's own release has its checksums."
+          fi
+          gh release upload simulator-latest "$lasting"/* --clobber
+          gh release edit simulator-latest --notes "The camera simulator's desktop apps from $TAG, under lasting names. That release has their checksums and signature."

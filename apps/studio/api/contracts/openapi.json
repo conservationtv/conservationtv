@@ -301,6 +301,31 @@
           "createdAt"
         ]
       },
+      "Setup": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "connector",
+                  "cameras",
+                  "channels",
+                  "layout",
+                  "publishing"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "step"
+        ]
+      },
       "Member": {
         "type": "object",
         "properties": {
@@ -4603,6 +4628,16 @@
               "enum": [
                 "users.read",
                 "users.edit",
+                "cameras.read",
+                "cameras.edit",
+                "cameras.remove",
+                "cameras.create",
+                "cameras.operate",
+                "channels.read",
+                "channels.edit",
+                "channels.remove",
+                "channels.create",
+                "channels.connect",
                 "organisations.read",
                 "organisations.edit",
                 "organisations.remove",
@@ -4625,11 +4660,6 @@
                 "devices.provision",
                 "gatewayCertificates.read",
                 "deviceAddresses.read",
-                "cameras.read",
-                "cameras.edit",
-                "cameras.remove",
-                "cameras.create",
-                "cameras.operate",
                 "cameraPresets.read",
                 "cameraPresets.edit",
                 "cameraPresets.remove",
@@ -4692,11 +4722,6 @@
                 "outputControlChannels.edit",
                 "outputControlChannels.remove",
                 "outputControlChannels.create",
-                "channels.read",
-                "channels.edit",
-                "channels.remove",
-                "channels.create",
-                "channels.connect",
                 "outputForwards.read",
                 "outputForwards.edit",
                 "outputForwards.remove",
@@ -5744,8 +5769,8 @@
                 "group": {
                   "type": "string",
                   "enum": [
-                    "camera",
                     "layout",
+                    "camera",
                     "audio"
                   ]
                 },
@@ -6215,33 +6240,6 @@
               "url"
             ]
           },
-          "relays": {
-            "type": "object",
-            "properties": {
-              "stats": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/StatsConnect"
-                }
-              },
-              "watched": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/WatchedExposure"
-                }
-              },
-              "pages": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/RelayPage"
-                }
-              }
-            },
-            "required": [
-              "stats",
-              "watched"
-            ]
-          },
           "cameras": {
             "type": "object",
             "properties": {
@@ -6345,6 +6343,33 @@
             "required": [
               "cameras",
               "grants"
+            ]
+          },
+          "relays": {
+            "type": "object",
+            "properties": {
+              "stats": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/StatsConnect"
+                }
+              },
+              "watched": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/WatchedExposure"
+                }
+              },
+              "pages": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RelayPage"
+                }
+              }
+            },
+            "required": [
+              "stats",
+              "watched"
             ]
           },
           "chat": {
@@ -7275,6 +7300,220 @@
             "description": "The organisation."
           }
         ],
+        "x-operation-versions": [
+          1
+        ]
+      }
+    },
+    "/organisations/{id}/setup": {
+      "get": {
+        "operationId": "organisations.setup.get",
+        "x-operation-version": 1,
+        "summary": "Read where getting started is",
+        "description": "The step of getting started the organisation's people are at: `connector` (a computer to connect cameras), `cameras`, `channels`, `layout` or `publishing`, in that order; null once it is set up, or was skipped, and for organisations made before getting started was offered. A new organisation starts at `connector`.",
+        "responses": {
+          "200": {
+            "description": "Where getting started is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Setup"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session was presented",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or is not visible to this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The selected operation version is not served",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "required": true,
+            "description": "The organisation."
+          }
+        ],
+        "x-operation-versions": [
+          1
+        ]
+      },
+      "put": {
+        "operationId": "organisations.setup.update",
+        "x-operation-version": 1,
+        "summary": "Move getting started on",
+        "description": "Administrators only. Any step may be set, back as well as on, so getting started can be skipped to its end or gone back over; null finishes it, and the studio no longer offers it.",
+        "responses": {
+          "200": {
+            "description": "Where getting started is now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Setup"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session was presented",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The resource is visible, but this account may not do this to it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or is not visible to this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The selected operation version is not served",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "required": true,
+            "description": "The organisation."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "step": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "connector",
+                          "cameras",
+                          "channels",
+                          "layout",
+                          "publishing"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The step to be at, or null to finish getting started."
+                  }
+                },
+                "required": [
+                  "step"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "x-operation-versions": [
           1
         ]
@@ -12097,7 +12336,7 @@
           ]
         },
         "summary": "Add an agent",
-        "description": "Administrators only. Creates the agent’s device on the network it serves, with a new Ed25519 identity, and the agent as a standby.",
+        "description": "Administrators only. Creates the agent’s device on the network it serves, with a new Ed25519 identity, and the agent: its network’s active agent when the network has none, otherwise a standby.",
         "responses": {
           "201": {
             "description": "The new agent",
@@ -27798,8 +28037,8 @@
                     "group": {
                       "type": "string",
                       "enum": [
-                        "camera",
                         "layout",
+                        "camera",
                         "audio"
                       ]
                     },
@@ -28041,8 +28280,8 @@
                     "group": {
                       "type": "string",
                       "enum": [
-                        "camera",
                         "layout",
+                        "camera",
                         "audio"
                       ]
                     },
@@ -31018,6 +31257,368 @@
                     },
                     "required": [
                       "name"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "Setup": {
+            "type": "object",
+            "properties": {
+              "step": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "connector",
+                      "cameras",
+                      "channels",
+                      "layout",
+                      "publishing"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "step"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/organisations/{id}/setup": {
+          "get": {
+            "operationId": "organisations.setup.get",
+            "x-operation-version": 1,
+            "summary": "Read where getting started is",
+            "description": "The step of getting started the organisation's people are at: `connector` (a computer to connect cameras), `cameras`, `channels`, `layout` or `publishing`, in that order; null once it is set up, or was skipped, and for organisations made before getting started was offered. A new organisation starts at `connector`.",
+            "responses": {
+              "200": {
+                "description": "Where getting started is",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Setup"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "No signed-in session was presented",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "404": {
+                "description": "The resource does not exist or is not visible to this account",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "The database is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "path",
+                "name": "id",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The organisation."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "1"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "Setup": {
+            "type": "object",
+            "properties": {
+              "step": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "connector",
+                      "cameras",
+                      "channels",
+                      "layout",
+                      "publishing"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "step"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/organisations/{id}/setup": {
+          "put": {
+            "operationId": "organisations.setup.update",
+            "x-operation-version": 1,
+            "summary": "Move getting started on",
+            "description": "Administrators only. Any step may be set, back as well as on, so getting started can be skipped to its end or gone back over; null finishes it, and the studio no longer offers it.",
+            "responses": {
+              "200": {
+                "description": "Where getting started is now",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Setup"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "No signed-in session was presented",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "403": {
+                "description": "The resource is visible, but this account may not do this to it",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "404": {
+                "description": "The resource does not exist or is not visible to this account",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "The database is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "path",
+                "name": "id",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The organisation."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "1"
+                }
+              }
+            ],
+            "requestBody": {
+              "required": true,
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "step": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "connector",
+                              "cameras",
+                              "channels",
+                              "layout",
+                              "publishing"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The step to be at, or null to finish getting started."
+                      }
+                    },
+                    "required": [
+                      "step"
                     ],
                     "additionalProperties": false
                   }
@@ -40396,7 +40997,7 @@
               ]
             },
             "summary": "Add an agent",
-            "description": "Administrators only. Creates the agent’s device on the network it serves, with a new Ed25519 identity, and the agent as a standby.",
+            "description": "Administrators only. Creates the agent’s device on the network it serves, with a new Ed25519 identity, and the agent: its network’s active agent when the network has none, otherwise a standby.",
             "responses": {
               "201": {
                 "description": "The new agent",
@@ -59148,6 +59749,16 @@
                   "enum": [
                     "users.read",
                     "users.edit",
+                    "cameras.read",
+                    "cameras.edit",
+                    "cameras.remove",
+                    "cameras.create",
+                    "cameras.operate",
+                    "channels.read",
+                    "channels.edit",
+                    "channels.remove",
+                    "channels.create",
+                    "channels.connect",
                     "organisations.read",
                     "organisations.edit",
                     "organisations.remove",
@@ -59170,11 +59781,6 @@
                     "devices.provision",
                     "gatewayCertificates.read",
                     "deviceAddresses.read",
-                    "cameras.read",
-                    "cameras.edit",
-                    "cameras.remove",
-                    "cameras.create",
-                    "cameras.operate",
                     "cameraPresets.read",
                     "cameraPresets.edit",
                     "cameraPresets.remove",
@@ -59236,11 +59842,6 @@
                     "outputControlChannels.edit",
                     "outputControlChannels.remove",
                     "outputControlChannels.create",
-                    "channels.read",
-                    "channels.edit",
-                    "channels.remove",
-                    "channels.create",
-                    "channels.connect",
                     "outputForwards.read",
                     "outputForwards.edit",
                     "outputForwards.remove",
@@ -59438,6 +60039,16 @@
                   "enum": [
                     "users.read",
                     "users.edit",
+                    "cameras.read",
+                    "cameras.edit",
+                    "cameras.remove",
+                    "cameras.create",
+                    "cameras.operate",
+                    "channels.read",
+                    "channels.edit",
+                    "channels.remove",
+                    "channels.create",
+                    "channels.connect",
                     "organisations.read",
                     "organisations.edit",
                     "organisations.remove",
@@ -59460,11 +60071,6 @@
                     "devices.provision",
                     "gatewayCertificates.read",
                     "deviceAddresses.read",
-                    "cameras.read",
-                    "cameras.edit",
-                    "cameras.remove",
-                    "cameras.create",
-                    "cameras.operate",
                     "cameraPresets.read",
                     "cameraPresets.edit",
                     "cameraPresets.remove",
@@ -59527,11 +60133,6 @@
                     "outputControlChannels.edit",
                     "outputControlChannels.remove",
                     "outputControlChannels.create",
-                    "channels.read",
-                    "channels.edit",
-                    "channels.remove",
-                    "channels.create",
-                    "channels.connect",
                     "outputForwards.read",
                     "outputForwards.edit",
                     "outputForwards.remove",
@@ -75956,8 +76557,8 @@
                     "group": {
                       "type": "string",
                       "enum": [
-                        "camera",
                         "layout",
+                        "camera",
                         "audio"
                       ]
                     },
@@ -76182,8 +76783,8 @@
               "group": {
                 "type": "string",
                 "enum": [
-                  "camera",
                   "layout",
+                  "camera",
                   "audio"
                 ]
               },
@@ -76478,8 +77079,8 @@
               "group": {
                 "type": "string",
                 "enum": [
-                  "camera",
                   "layout",
+                  "camera",
                   "audio"
                 ]
               },
@@ -81940,33 +82541,6 @@
                   "program"
                 ]
               },
-              "relays": {
-                "type": "object",
-                "properties": {
-                  "stats": {
-                    "type": "array",
-                    "items": {
-                      "$ref": "#/components/schemas/StatsConnect"
-                    }
-                  },
-                  "watched": {
-                    "type": "array",
-                    "items": {
-                      "$ref": "#/components/schemas/WatchedExposure"
-                    }
-                  },
-                  "pages": {
-                    "type": "array",
-                    "items": {
-                      "$ref": "#/components/schemas/RelayPage"
-                    }
-                  }
-                },
-                "required": [
-                  "stats",
-                  "watched"
-                ]
-              },
               "cameras": {
                 "type": "object",
                 "properties": {
@@ -82070,6 +82644,33 @@
                 "required": [
                   "cameras",
                   "grants"
+                ]
+              },
+              "relays": {
+                "type": "object",
+                "properties": {
+                  "stats": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/StatsConnect"
+                    }
+                  },
+                  "watched": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/WatchedExposure"
+                    }
+                  },
+                  "pages": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/RelayPage"
+                    }
+                  }
+                },
+                "required": [
+                  "stats",
+                  "watched"
                 ]
               },
               "show": {
@@ -82846,33 +83447,6 @@
                   "url"
                 ]
               },
-              "relays": {
-                "type": "object",
-                "properties": {
-                  "stats": {
-                    "type": "array",
-                    "items": {
-                      "$ref": "#/components/schemas/StatsConnect"
-                    }
-                  },
-                  "watched": {
-                    "type": "array",
-                    "items": {
-                      "$ref": "#/components/schemas/WatchedExposure"
-                    }
-                  },
-                  "pages": {
-                    "type": "array",
-                    "items": {
-                      "$ref": "#/components/schemas/RelayPage"
-                    }
-                  }
-                },
-                "required": [
-                  "stats",
-                  "watched"
-                ]
-              },
               "cameras": {
                 "type": "object",
                 "properties": {
@@ -82976,6 +83550,33 @@
                 "required": [
                   "cameras",
                   "grants"
+                ]
+              },
+              "relays": {
+                "type": "object",
+                "properties": {
+                  "stats": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/StatsConnect"
+                    }
+                  },
+                  "watched": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/WatchedExposure"
+                    }
+                  },
+                  "pages": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/RelayPage"
+                    }
+                  }
+                },
+                "required": [
+                  "stats",
+                  "watched"
                 ]
               },
               "chat": {

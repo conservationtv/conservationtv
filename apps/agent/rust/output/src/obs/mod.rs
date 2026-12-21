@@ -153,7 +153,7 @@ impl ObsRuntime {
         );
         let (status, _) = watch::channel(stopped_status());
         let core = Arc::new(Core {
-            binaries: binary_store(&ctx.config),
+            binaries: binary_store(&ctx.config).reporting_to(&ctx.downloads),
             ctx,
             directory,
             renderer,

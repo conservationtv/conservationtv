@@ -31,19 +31,8 @@ import { TextField } from '@/forms/text-field';
 import { useDialog } from '@/hooks/use-dialog';
 import { useOrganisationId } from '@/hooks/use-organisation';
 import { useCreateCamera } from '@/queries/cameras';
-import { foundCameraKey, type FoundCamera } from '@/queries/neighbours';
+import { foundCameraKey, foundCameraName, type FoundCamera } from '@/queries/neighbours';
 import { networkListQueryOptions } from '@/queries/networks';
-
-/**
- * What a found camera is called here: the name it gives itself, unless that is still the one it came with (its model,
- * then its serial number), when its model is plainer.
- */
-function nameOf({ device }: FoundCamera): string {
-  const { name, model, serialNumber, address } = device;
-  const factoryName = name !== undefined && serialNumber !== undefined && name.endsWith(` - ${serialNumber}`);
-  if (factoryName) return model ?? name.slice(0, -` - ${serialNumber}`.length);
-  return name ?? model ?? `Camera at ${address}`;
-}
 
 /** The found camera last picked: its `foundCameraKey`, and the name it filled in. */
 interface PickedCamera {
@@ -86,7 +75,7 @@ export const AddCameraDialog: FC<AddCameraDialogProps> = ({ onAdded }) => {
   const dialog = useDialog(create, { closeTo: '..' });
   const [picked, setPicked] = useState<PickedCamera>();
   const pick = (camera: FoundCamera) => {
-    const name = nameOf(camera);
+    const name = foundCameraName(camera);
     const host = new URL(camera.device.webUrl).origin;
     // A name typed in is kept; one filled in by an earlier pick isn't.
     const typedName = form.getFieldValue('name');

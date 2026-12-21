@@ -28,6 +28,26 @@ pub enum AccessPermissionsItem {
     UsersRead,
     #[serde(rename = "users.edit")]
     UsersEdit,
+    #[serde(rename = "cameras.read")]
+    CamerasRead,
+    #[serde(rename = "cameras.edit")]
+    CamerasEdit,
+    #[serde(rename = "cameras.remove")]
+    CamerasRemove,
+    #[serde(rename = "cameras.create")]
+    CamerasCreate,
+    #[serde(rename = "cameras.operate")]
+    CamerasOperate,
+    #[serde(rename = "channels.read")]
+    ChannelsRead,
+    #[serde(rename = "channels.edit")]
+    ChannelsEdit,
+    #[serde(rename = "channels.remove")]
+    ChannelsRemove,
+    #[serde(rename = "channels.create")]
+    ChannelsCreate,
+    #[serde(rename = "channels.connect")]
+    ChannelsConnect,
     #[serde(rename = "organisations.read")]
     OrganisationsRead,
     #[serde(rename = "organisations.edit")]
@@ -72,16 +92,6 @@ pub enum AccessPermissionsItem {
     GatewayCertificatesRead,
     #[serde(rename = "deviceAddresses.read")]
     DeviceAddressesRead,
-    #[serde(rename = "cameras.read")]
-    CamerasRead,
-    #[serde(rename = "cameras.edit")]
-    CamerasEdit,
-    #[serde(rename = "cameras.remove")]
-    CamerasRemove,
-    #[serde(rename = "cameras.create")]
-    CamerasCreate,
-    #[serde(rename = "cameras.operate")]
-    CamerasOperate,
     #[serde(rename = "cameraPresets.read")]
     CameraPresetsRead,
     #[serde(rename = "cameraPresets.edit")]
@@ -206,16 +216,6 @@ pub enum AccessPermissionsItem {
     OutputControlChannelsRemove,
     #[serde(rename = "outputControlChannels.create")]
     OutputControlChannelsCreate,
-    #[serde(rename = "channels.read")]
-    ChannelsRead,
-    #[serde(rename = "channels.edit")]
-    ChannelsEdit,
-    #[serde(rename = "channels.remove")]
-    ChannelsRemove,
-    #[serde(rename = "channels.create")]
-    ChannelsCreate,
-    #[serde(rename = "channels.connect")]
-    ChannelsConnect,
     #[serde(rename = "outputForwards.read")]
     OutputForwardsRead,
     #[serde(rename = "outputForwards.edit")]
@@ -290,6 +290,16 @@ impl ::std::fmt::Display for AccessPermissionsItem {
         match *self {
             Self::UsersRead => f.write_str("users.read"),
             Self::UsersEdit => f.write_str("users.edit"),
+            Self::CamerasRead => f.write_str("cameras.read"),
+            Self::CamerasEdit => f.write_str("cameras.edit"),
+            Self::CamerasRemove => f.write_str("cameras.remove"),
+            Self::CamerasCreate => f.write_str("cameras.create"),
+            Self::CamerasOperate => f.write_str("cameras.operate"),
+            Self::ChannelsRead => f.write_str("channels.read"),
+            Self::ChannelsEdit => f.write_str("channels.edit"),
+            Self::ChannelsRemove => f.write_str("channels.remove"),
+            Self::ChannelsCreate => f.write_str("channels.create"),
+            Self::ChannelsConnect => f.write_str("channels.connect"),
             Self::OrganisationsRead => f.write_str("organisations.read"),
             Self::OrganisationsEdit => f.write_str("organisations.edit"),
             Self::OrganisationsRemove => f.write_str("organisations.remove"),
@@ -324,11 +334,6 @@ impl ::std::fmt::Display for AccessPermissionsItem {
             Self::DevicesProvision => f.write_str("devices.provision"),
             Self::GatewayCertificatesRead => f.write_str("gatewayCertificates.read"),
             Self::DeviceAddressesRead => f.write_str("deviceAddresses.read"),
-            Self::CamerasRead => f.write_str("cameras.read"),
-            Self::CamerasEdit => f.write_str("cameras.edit"),
-            Self::CamerasRemove => f.write_str("cameras.remove"),
-            Self::CamerasCreate => f.write_str("cameras.create"),
-            Self::CamerasOperate => f.write_str("cameras.operate"),
             Self::CameraPresetsRead => f.write_str("cameraPresets.read"),
             Self::CameraPresetsEdit => f.write_str("cameraPresets.edit"),
             Self::CameraPresetsRemove => f.write_str("cameraPresets.remove"),
@@ -395,11 +400,6 @@ impl ::std::fmt::Display for AccessPermissionsItem {
             Self::OutputControlChannelsCreate => {
                 f.write_str("outputControlChannels.create")
             }
-            Self::ChannelsRead => f.write_str("channels.read"),
-            Self::ChannelsEdit => f.write_str("channels.edit"),
-            Self::ChannelsRemove => f.write_str("channels.remove"),
-            Self::ChannelsCreate => f.write_str("channels.create"),
-            Self::ChannelsConnect => f.write_str("channels.connect"),
             Self::OutputForwardsRead => f.write_str("outputForwards.read"),
             Self::OutputForwardsEdit => f.write_str("outputForwards.edit"),
             Self::OutputForwardsRemove => f.write_str("outputForwards.remove"),
@@ -445,6 +445,16 @@ impl ::std::str::FromStr for AccessPermissionsItem {
         match value {
             "users.read" => Ok(Self::UsersRead),
             "users.edit" => Ok(Self::UsersEdit),
+            "cameras.read" => Ok(Self::CamerasRead),
+            "cameras.edit" => Ok(Self::CamerasEdit),
+            "cameras.remove" => Ok(Self::CamerasRemove),
+            "cameras.create" => Ok(Self::CamerasCreate),
+            "cameras.operate" => Ok(Self::CamerasOperate),
+            "channels.read" => Ok(Self::ChannelsRead),
+            "channels.edit" => Ok(Self::ChannelsEdit),
+            "channels.remove" => Ok(Self::ChannelsRemove),
+            "channels.create" => Ok(Self::ChannelsCreate),
+            "channels.connect" => Ok(Self::ChannelsConnect),
             "organisations.read" => Ok(Self::OrganisationsRead),
             "organisations.edit" => Ok(Self::OrganisationsEdit),
             "organisations.remove" => Ok(Self::OrganisationsRemove),
@@ -467,11 +477,6 @@ impl ::std::str::FromStr for AccessPermissionsItem {
             "devices.provision" => Ok(Self::DevicesProvision),
             "gatewayCertificates.read" => Ok(Self::GatewayCertificatesRead),
             "deviceAddresses.read" => Ok(Self::DeviceAddressesRead),
-            "cameras.read" => Ok(Self::CamerasRead),
-            "cameras.edit" => Ok(Self::CamerasEdit),
-            "cameras.remove" => Ok(Self::CamerasRemove),
-            "cameras.create" => Ok(Self::CamerasCreate),
-            "cameras.operate" => Ok(Self::CamerasOperate),
             "cameraPresets.read" => Ok(Self::CameraPresetsRead),
             "cameraPresets.edit" => Ok(Self::CameraPresetsEdit),
             "cameraPresets.remove" => Ok(Self::CameraPresetsRemove),
@@ -534,11 +539,6 @@ impl ::std::str::FromStr for AccessPermissionsItem {
             "outputControlChannels.edit" => Ok(Self::OutputControlChannelsEdit),
             "outputControlChannels.remove" => Ok(Self::OutputControlChannelsRemove),
             "outputControlChannels.create" => Ok(Self::OutputControlChannelsCreate),
-            "channels.read" => Ok(Self::ChannelsRead),
-            "channels.edit" => Ok(Self::ChannelsEdit),
-            "channels.remove" => Ok(Self::ChannelsRemove),
-            "channels.create" => Ok(Self::ChannelsCreate),
-            "channels.connect" => Ok(Self::ChannelsConnect),
             "outputForwards.read" => Ok(Self::OutputForwardsRead),
             "outputForwards.edit" => Ok(Self::OutputForwardsEdit),
             "outputForwards.remove" => Ok(Self::OutputForwardsRemove),
