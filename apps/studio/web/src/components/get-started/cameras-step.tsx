@@ -266,7 +266,6 @@ const CameraForm: FC<CameraFormProps> = ({ picked, onAdded }) => {
     queries: [networkListQueryOptions(organisationId), agentListQueryOptions(organisationId)]
   });
   const create = useCreateCamera(organisationId);
-  const [refreshing, setRefreshing] = useState(false);
   const defaultValues = cameraDefaults(picked, networks[0]?.id ?? '');
   const form = useForm({
     defaultValues,
@@ -274,14 +273,13 @@ const CameraForm: FC<CameraFormProps> = ({ picked, onAdded }) => {
     onSubmit: ({ value }) =>
       create.mutate(NewCameraSchema.parse(value), {
         onSuccess: async camera => {
-          // Every connector on its network is asked, as which of them pulls from it is the plan's to say.
+          // Every connector on its network is asked, as which of them pulls from it is the plan's to say. Not waited
+          // for: it is best effort, and one that is off would hold the form until it is given up on.
           const networkId = camera.device?.networkId ?? value.networkId;
-          const asked = agents.flatMap(agent =>
-            agent.networkId === networkId && agent.device ? [agent.device.publicId] : []
-          );
-          setRefreshing(true);
-          await Promise.all(asked.map(publicId => refreshAgentConfiguration(organisationId, publicId)));
-          setRefreshing(false);
+          for (const agent of agents) {
+            if (agent.networkId !== networkId || !agent.device) continue;
+            void refreshAgentConfiguration(organisationId, agent.device.publicId);
+          }
           await client.invalidateQueries({ queryKey: ['streams', organisationId] });
           onAdded();
         }
@@ -320,7 +318,7 @@ const CameraForm: FC<CameraFormProps> = ({ picked, onAdded }) => {
         </div>
         <FormError error={create.error} />
         <div>
-          <Button type="submit" loading={create.isPending || refreshing}>
+          <Button type="submit" loading={create.isPending}>
             Add camera
           </Button>
         </div>

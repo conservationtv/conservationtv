@@ -296,7 +296,8 @@ function useStartPublishing() {
       }
       const previewId = await ensurePreview(publishing);
       await forwardEverywhere(publishing);
-      if (agent.device) await refreshAgentConfiguration(organisationId, agent.device.publicId);
+      // Not waited for: best effort, and an agent that is off would hold the button until it is given up on.
+      if (agent.device) void refreshAgentConfiguration(organisationId, agent.device.publicId);
       return { outputId: publishing.id, showId: followed, previewId };
     } catch (failure) {
       setError(failure instanceof Error ? failure : new Error(String(failure)));

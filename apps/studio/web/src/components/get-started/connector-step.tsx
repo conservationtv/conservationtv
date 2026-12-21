@@ -22,7 +22,7 @@ import { usePermissionCheck } from '@/hooks/use-permission-check';
 import { AGENT_DOWNLOADS, AGENT_IMAGE, thisPlatform } from '@/lib/downloads';
 import { agentAnswersQueryOptions } from '@/queries/agent-readiness';
 import { agentListQueryOptions, useCreateAgent } from '@/queries/agents';
-import { networkListQueryOptions } from '@/queries/networks';
+import { networkListQueryOptions, useSetActiveAgent } from '@/queries/networks';
 
 /** How often the agent list is read while waiting for a connector to register itself. */
 const REGISTERED_MS = 3_000;
@@ -102,31 +102,60 @@ interface ConnectorAnswersProps extends ConnectorStepProps {
 
 /**
  * Whether any of the registered agents answers: the first that does is shown as connected for a moment, then the next
- * step opens, without the person pressing anything.
+ * step opens, without the person pressing anything. Only a network's active agent pulls its cameras, so one that
+ * answers while standing by, as a second desktop app or a server set up and then not used leaves it, is made active
+ * first, since the active one isn't answering.
  */
 const ConnectorAnswers: FC<ConnectorAnswersProps> = ({ registered, onConnected }) => {
   const organisationId = useOrganisationId();
   const answers = useSuspenseQueries({
     queries: registered.map(({ publicId }) => agentAnswersQueryOptions(organisationId, publicId))
   });
-  const connected = registered.find((_, index) => answers[index]?.data.answered)?.agent;
+  const answering = registered.filter((_, index) => answers[index]?.data.answered).map(({ agent }) => agent);
+  const connected = answering.find(agent => agent.active);
+  const standing = connected ? undefined : answering[0];
+  const takeOver = useMadeActive(standing);
   const connectedId = connected?.id;
   useEffect(() => {
     if (!connectedId) return;
     const timer = setTimeout(onConnected, CONNECTED_PAUSE_MS);
     return () => clearTimeout(timer);
   }, [connectedId, onConnected]);
-  if (!connected) {
-    const names = registered.map(({ agent }) => agent.device?.name ?? 'A connector').join(', ');
-    return <Waiting>{names} registered. Waiting for it to come online…</Waiting>;
+  if (connected) {
+    return (
+      <p className="flex items-center gap-2 text-custom-13 text-foreground" role="status">
+        <CheckCircleIcon weight="fill" className="size-4 text-emerald-600" />
+        {connected.device?.name ?? 'Your connector'} is connected.
+      </p>
+    );
   }
-  return (
-    <p className="flex items-center gap-2 text-custom-13 text-foreground" role="status">
-      <CheckCircleIcon weight="fill" className="size-4 text-emerald-600" />
-      {connected.device?.name ?? 'Your connector'} is connected.
-    </p>
-  );
+  if (standing) {
+    return (
+      <div className="flex flex-col gap-2">
+        <Waiting>{standing.device?.name ?? 'A connector'} answered. Making it your connector…</Waiting>
+        <FormError error={takeOver.error} />
+      </div>
+    );
+  }
+  const names = registered.map(({ agent }) => agent.device?.name ?? 'A connector').join(', ');
+  return <Waiting>{names} registered. Waiting for it to come online…</Waiting>;
 };
+
+/**
+ * Makes `agent` its network's active agent, once for each agent given; none, nothing. Its `active` flag follows when
+ * the agents are read again.
+ */
+function useMadeActive(agent: Agent | undefined) {
+  const organisationId = useOrganisationId();
+  const setActive = useSetActiveAgent(organisationId);
+  const { mutate } = setActive;
+  const agentId = agent?.id;
+  const networkId = agent?.networkId;
+  useEffect(() => {
+    if (agentId && networkId) mutate({ networkId, agentId });
+  }, [agentId, networkId, mutate]);
+  return setActive;
+}
 
 /** The agent made for a server: its ID, and its name, which its environment names it by. */
 interface MadeAgent {
