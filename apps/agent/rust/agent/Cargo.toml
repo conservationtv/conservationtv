@@ -18,6 +18,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["full"] }
 tokio-util.workspace = true
+tokio-tungstenite.workspace = true
 tracing.workspace = true
 ctv-mediamtx.workspace = true
 ctv-agent-gateway.workspace = true

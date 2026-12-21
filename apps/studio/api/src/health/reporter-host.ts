@@ -1,7 +1,15 @@
 import { DurableObject, tracing } from 'cloudflare:workers';
 import { workerEnvironment } from '../env/bindings.ts';
 import { useEnvironment, withEnvironment } from '../env/env.ts';
-import { hydrateReporter, type JudgedBatch, judgeBatch, markSent, type Reporter } from './judge.ts';
+import {
+  absentSubjects,
+  forgetSent,
+  hydrateReporter,
+  type JudgedBatch,
+  judgeBatch,
+  markSent,
+  type Reporter
+} from './judge.ts';
 import { createReporterTables, keepBatch, loadReporter, pruneBatches, saveReporter } from './reporter-storage.ts';
 
 // One reporter's health (src/health/judge.ts): an object per reporting device, named by its ID, which judges each
@@ -35,6 +43,23 @@ export class ReporterHost extends DurableObject<Env> {
     return run;
   }
 
+  /**
+   * Forget what was sent of each subject, in turn: the organisation's object ended the reporter's opinions, having
+   * heard it was gone, so whatever it reports next is news. Nothing to forget when nothing is kept.
+   */
+  forget(): Promise<void> {
+    const run = this.turn.then(() => {
+      const sql = this.ctx.storage.sql;
+      const reporter = this.reporter ?? loadReporter(sql);
+      if (reporter === undefined) return;
+      this.reporter = reporter;
+      forgetSent(reporter);
+      saveReporter(sql, reporter);
+    });
+    this.turn = run.catch(() => undefined);
+    return run;
+  }
+
   private async judgeNow(batch: JudgedBatch): Promise<void> {
     const { exports } = this.ctx;
     const context = { exports, waitUntil: (task: Promise<unknown>) => this.ctx.waitUntil(task), tracing };
@@ -47,11 +72,15 @@ export class ReporterHost extends DurableObject<Env> {
         keepBatch(sql, batch.points);
         pruneBatches(sql, now);
         const updates = await judgeBatch(reporter, batch, now);
+        const absent = absentSubjects(reporter, batch);
         try {
-          if (updates.length === 0) return;
           const organisation = environment.health.organisation(batch.organisationId);
-          await organisation.opinions(batch.reporterId, updates);
-          markSent(reporter, updates);
+          if (updates.length > 0) {
+            await organisation.opinions(batch.reporterId, updates);
+            markSent(reporter, updates);
+          }
+          // One that isn't told is left to lapse: the reporter no longer has it to say again.
+          if (absent.length > 0) await organisation.retired(batch.reporterId, absent);
         } finally {
           // What was judged is stored whether or not it reached the organisation's object; what didn't is sent again.
           saveReporter(sql, reporter);

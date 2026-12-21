@@ -19,8 +19,9 @@
 //!
 //! Everything listens on loopback only, and only loopback may publish or read, on ports chosen before each start:
 //! last time's if they are free, remembered in its directory, else the defaults, else any free. The config is
-//! rewritten whenever a forward or a preview changes, which a running MediaMTX reloads by itself; inputs never change
-//! it, as they are all read through one pattern.
+//! rewritten whenever a forward or a preview changes, which a running MediaMTX reloads by itself, spaced and checked so
+//! it loads every write (`ctv_mediamtx::ConfigFile`); inputs never change it, as they are all read through one
+//! pattern.
 
 pub mod metrics;
 
@@ -42,7 +43,7 @@ use ctv_mediamtx::config::{
 use ctv_mediamtx::ports::{
     ChooseOptions, PortUse, PortWanted, PortWish, Scope, Transport, choose_ports,
 };
-use ctv_mediamtx::{MediamtxConfig, PathConf, render_yaml};
+use ctv_mediamtx::{ConfigFile, MediamtxConfig, PathConf, render_yaml};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -179,14 +180,12 @@ struct Serving {
 
 struct Shared {
     directory: PathBuf,
-    config_file: PathBuf,
+    config: ConfigFile,
     defaults: ProgramPorts,
     reach: RelayReach,
     sockets: MoqSockets,
     redactor: Redactor,
     serving: Mutex<Serving>,
-    /// One write at a time.
-    writing: tokio::sync::Mutex<()>,
     status: watch::Sender<ProgramStatus>,
 }
 
@@ -207,7 +206,7 @@ impl ProgramMediamtx {
             inputs: BTreeSet::new(),
         });
         let shared = Arc::new(Shared {
-            config_file: directory.join("mediamtx.yml"),
+            config: ConfigFile::new(directory.join("mediamtx.yml")),
             directory: directory.clone(),
             defaults,
             reach,
@@ -223,7 +222,6 @@ impl ProgramMediamtx {
                 inputs: BTreeSet::new(),
                 recalled: false,
             }),
-            writing: tokio::sync::Mutex::new(()),
             status,
         });
         let probing = shared.clone();
@@ -327,7 +325,7 @@ impl ProgramMediamtx {
         let run = Run {
             key: mediamtx.id.clone(),
             binary: mediamtx.path.clone(),
-            args: vec![self.shared.config_file.to_string_lossy().into_owned()],
+            args: vec![self.shared.config.path().to_string_lossy().into_owned()],
             cwd: Some(self.shared.directory.clone()),
             env: vec![(
                 "MOQ_SOCKET_SECRET".to_owned(),
@@ -709,10 +707,15 @@ fn config_of(serving: &Serving, sockets: &MoqSockets) -> anyhow::Result<Mediamtx
 
 /// Writes the config if it has changed, one write at a time: MediaMTX reloads it whenever it is written.
 async fn write(shared: &Shared) -> anyhow::Result<()> {
-    let _writing = shared.writing.lock().await;
-    let (text, forwards, previews) = {
+    shared
+        .config
+        .write(|| {
+            let serving = shared.serving.lock();
+            render_yaml(&config_of(&serving, &shared.sockets)?)
+        })
+        .await?;
+    let (forwards, previews) = {
         let serving = shared.serving.lock();
-        let config = config_of(&serving, &shared.sockets)?;
         let forwards: Vec<String> = serving
             .forwards
             .iter()
@@ -723,13 +726,8 @@ async fn write(shared: &Shared) -> anyhow::Result<()> {
             .iter()
             .map(|preview| preview.preview_id.clone())
             .collect();
-        (render_yaml(&config)?, forwards, previews)
+        (forwards, previews)
     };
-    tokio::fs::create_dir_all(&shared.directory).await?;
-    let written = tokio::fs::read_to_string(&shared.config_file).await.ok();
-    if written.as_deref() != Some(text.as_str()) {
-        ctv_agent_core::files::write_private(&shared.config_file, &text).await?;
-    }
     shared.status.send_modify(|status| {
         status.forwards = forwards;
         status.previews = previews;

@@ -21,7 +21,7 @@ export const accessQueryOptions = (organisationId: string) =>
   queryOptions({
     queryKey: ['organisations', organisationId, 'access'],
     queryFn: async () => {
-      const result = await api.organisations.access.get.v1({ id: organisationId });
+      const result = await api.organisations.access.get.v2({ id: organisationId });
       if (result instanceof Error) throw result;
       return { permissions: new Set<Permission>(result.permissions), changesAt: result.changesAt };
     },

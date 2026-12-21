@@ -29,7 +29,10 @@ import {
   outputVisible,
   reportOutputControl,
   selectDeviceOutput,
+  getOutputWithStandby,
+  listOutputsWithStandbys,
   setOutputDevice,
+  setOutputStandby,
   syncBroadcasters,
   updateOutput,
   updateOutputForward,
@@ -108,6 +111,13 @@ const OutputDeviceSchema = z
   .uuid()
   .describe("The agent that runs the output's OBS: one of the organisation's, and no other output's.");
 export type OutputDevice = z.output<typeof OutputDeviceSchema>;
+const OutputStandbySchema = z
+  .uuid()
+  .nullable()
+  .describe(
+    "The agent that stands by for the output, or null for none: one of the organisation's, and neither the output's own agent, another output's, nor another output's standby."
+  );
+export type OutputStandby = z.output<typeof OutputStandbySchema>;
 const ForwardEnabledSchema = z.boolean().describe('Whether the programme goes out to the channel.');
 export type ForwardEnabled = z.output<typeof ForwardEnabledSchema>;
 const PreviewGatewaySchema = GatewayIdSchema.describe(
@@ -252,6 +262,31 @@ export default new Hono()
       return c.json({ outputs: rows }, 200);
     }
   )
+  .get(
+    '/',
+    describeRoute({
+      operationId: 'organisations.outputs.list',
+      ...operationVersion(3),
+      summary: "List an organisation's outputs",
+      description:
+        'Each with its renderer, input gateway, device (null for none) and the agent that stands by for it, forwards, control channels, previews and recorders, as `organisations.outputs.get` reads one. Empty for organisations you are not a member of.',
+      responses: {
+        200: { description: 'The outputs, oldest first, each with its forwards, previews and recorders, oldest first' },
+        400: invalidRequest,
+        401: unauthenticated,
+        412: versionMismatch,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    validator('param', OrganisationParamsSchema),
+    async c => {
+      const { id } = c.req.valid('param');
+      const rows = await transaction(() => listOutputsWithStandbys(id));
+      c.header('Cache-Control', 'no-store');
+      return c.json({ outputs: rows }, 200);
+    }
+  )
   .post(
     '/',
     describeRoute({
@@ -383,6 +418,33 @@ export default new Hono()
     async c => {
       const { id, outputId } = c.req.valid('param');
       const row = await transaction(() => getOutputWithTopology(id, outputId));
+      if (!row) throw new ApiFailure('not_found');
+      c.header('Cache-Control', 'no-store');
+      return c.json(row, 200);
+    }
+  )
+  .get(
+    '/:outputId',
+    describeRoute({
+      operationId: 'organisations.outputs.get',
+      ...operationVersion(3),
+      summary: 'Read an output',
+      description:
+        'As version 2, and its device says the agent that stands by for it (`standbyDeviceId`, null for none; `organisations.outputs.setStandby`): the agent that takes the output over when its own stops answering.',
+      responses: {
+        200: { description: 'The output' },
+        400: invalidRequest,
+        401: unauthenticated,
+        404: notFound,
+        412: versionMismatch,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    validator('param', OutputParamsSchema),
+    async c => {
+      const { id, outputId } = c.req.valid('param');
+      const row = await transaction(() => getOutputWithStandby(id, outputId));
       if (!row) throw new ApiFailure('not_found');
       c.header('Cache-Control', 'no-store');
       return c.json(row, 200);
@@ -563,6 +625,41 @@ export default new Hono()
         return setOutputDevice(id, outputId, deviceId);
       });
       await trustedTransaction(() => syncBroadcasters(id));
+      c.header('Cache-Control', 'no-store');
+      return c.json(row, 200);
+    }
+  )
+  .put(
+    '/:outputId/standby',
+    describeRoute({
+      operationId: 'organisations.outputs.setStandby',
+      ...operationVersion(1),
+      summary: 'Set the agent that stands by for an output',
+      description:
+        "Administrators only. The agent stands by for the output, in place of any other: when the output's own agent stops answering the organisation's controller for 10 s, the standby takes the output over and the two swap places, so the agent that went stands by once it returns (`organisations.controller.get` says when and why). Null leaves the output with no standby. The output must have an agent (`not_found` otherwise). An agent that runs an output, or stands by for another, is refused (`conflict`): an agent runs one OBS.",
+      responses: {
+        200: { description: 'The device, with its standby' },
+        400: invalidRequest,
+        401: unauthenticated,
+        403: forbidden,
+        404: notFound,
+        409: outputInUse,
+        412: versionMismatch,
+        422: invalidReference,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    audited('configuration'),
+    validator('param', OutputParamsSchema),
+    validator('json', z.strictObject({ deviceId: OutputStandbySchema })),
+    async c => {
+      const { id, outputId } = c.req.valid('param');
+      const { deviceId } = c.req.valid('json');
+      const row = await transaction(async () => {
+        if (!(await outputVisible(id, outputId))) throw new ApiFailure('not_found');
+        return setOutputStandby(id, outputId, deviceId);
+      });
       c.header('Cache-Control', 'no-store');
       return c.json(row, 200);
     }

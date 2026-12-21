@@ -1,0 +1,24 @@
+{
+  "name": "@conservationtv/ha-lab",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "On-prem HA experiments: a site of Boat VMs (cameras, gateway agents, show publishers, a programme sink) on staging, with faults injected and recovery measured.",
+  "scripts": {
+    "lab": "tsx src/cli.ts",
+    "experiments": "vitest run",
+    "report": "tsx src/report.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@boatdev/sdk": "1.17.0",
+    "@conservationtv/studio-sdk": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "tsx": "4.23.15",
+    "typescript": "catalog:",
+    "vitest": "5.0.3"
+  }
+}

@@ -12,7 +12,7 @@ pub const SUPPORTED: ::versioned_api_client::Supported = &[
     ("invitations.get", &[1u32]),
     ("invitations.listMine", &[1u32]),
     ("irohSessions.create", &[1u32]),
-    ("organisations.access.get", &[1u32]),
+    ("organisations.access.get", &[1u32, 2u32]),
     ("organisations.agents.create", &[1u32]),
     ("organisations.agents.delete", &[1u32]),
     ("organisations.agents.get", &[1u32]),
@@ -51,6 +51,7 @@ pub const SUPPORTED: ::versioned_api_client::Supported = &[
     ("organisations.chatCommands.update", &[1u32, 2u32]),
     ("organisations.chatCommands.uses.create", &[1u32]),
     ("organisations.chatCommands.uses.settle", &[1u32]),
+    ("organisations.controller.get", &[1u32]),
     ("organisations.create", &[1u32]),
     ("organisations.delete", &[1u32]),
     ("organisations.devices.allowlist", &[1u32]),
@@ -96,13 +97,14 @@ pub const SUPPORTED: ::versioned_api_client::Supported = &[
     ("organisations.outputs.forwards.create", &[1u32]),
     ("organisations.outputs.forwards.delete", &[1u32]),
     ("organisations.outputs.forwards.update", &[1u32, 2u32]),
-    ("organisations.outputs.get", &[1u32, 2u32]),
+    ("organisations.outputs.get", &[1u32, 2u32, 3u32]),
     ("organisations.outputs.getDevice", &[1u32]),
-    ("organisations.outputs.list", &[1u32, 2u32]),
+    ("organisations.outputs.list", &[1u32, 2u32, 3u32]),
     ("organisations.outputs.previews.connect", &[1u32, 2u32, 3u32]),
     ("organisations.outputs.previews.create", &[1u32]),
     ("organisations.outputs.previews.delete", &[1u32]),
     ("organisations.outputs.setDevice", &[1u32]),
+    ("organisations.outputs.setStandby", &[1u32]),
     ("organisations.outputs.update", &[1u32, 2u32]),
     ("organisations.outputs.updateRecorder", &[1u32]),
     ("organisations.plan.deliveries.propose", &[1u32]),
@@ -193,6 +195,12 @@ impl Client {
     pub fn organisations(&self) -> Organisations<'_> {
         Organisations { core: &self.core }
     }
+    /// The `deviceController` operations.
+    pub fn device_controller(&self) -> DeviceController<'_> {
+        DeviceController {
+            core: &self.core,
+        }
+    }
     /// The `account` operations.
     pub fn account(&self) -> Account<'_> {
         Account { core: &self.core }
@@ -250,6 +258,65 @@ impl<'a> Health<'a> {
         ::versioned_api_client::Error,
     > {
         self.core.versionless(super::current::HealthGetParams::default().request()).await
+    }
+}
+/// Read who holds an organisation's work, and why
+///
+/// Members: what the organisation's controller has decided. `agents` has each agent with whether it is answering the controller (`attending`: heard within the last 10 s) and how long since it was (`quietSeconds`, null for one not heard since the controller could have). `decisions` has the last decision for each network (`kind` `network`, the network as `subjectId`: which agent is its active one) and each output (`output`: which agent runs it): who holds it (`deviceId`, null for nobody), who did before (`previousDeviceId`), when (`decidedAt`) and why (`cause`): `quiet` when the controller moved it to a standby because its holder had stopped answering, with `detail` saying for how long, and `command` when someone changed it.
+#[derive(Clone, Copy)]
+pub struct OrganisationsControllerGet<'a> {
+    core: &'a ::versioned_api_client::ClientCore,
+}
+impl<'a> OrganisationsControllerGet<'a> {
+    pub const OPERATION_ID: &'static str = "organisations.controller.get";
+    /// The version negotiated with the server, or `None` if it serves none of the versions this client
+    /// has. Errors before a handshake.
+    pub fn version(
+        &self,
+    ) -> ::std::result::Result<
+        ::std::option::Option<u32>,
+        ::versioned_api_client::HandshakeRequiredError,
+    > {
+        self.core.version_of(Self::OPERATION_ID)
+    }
+    /// Read who holds an organisation's work, and why
+    ///
+    /// Members: what the organisation's controller has decided. `agents` has each agent with whether it is answering the controller (`attending`: heard within the last 10 s) and how long since it was (`quietSeconds`, null for one not heard since the controller could have). `decisions` has the last decision for each network (`kind` `network`, the network as `subjectId`: which agent is its active one) and each output (`output`: which agent runs it): who holds it (`deviceId`, null for nobody), who did before (`previousDeviceId`), when (`decidedAt`) and why (`cause`): `quiet` when the controller moved it to a standby because its holder had stopped answering, with `detail` saying for how long, and `command` when someone changed it.
+    pub async fn v1(
+        &self,
+        params: super::versions::organisations_controller_get_v1::ControllerGetV1Params,
+    ) -> ::std::result::Result<
+        super::versions::organisations_controller_get_v1::ControllerGetV1Response,
+        ::versioned_api_client::Error,
+    > {
+        self.core.versioned(Self::OPERATION_ID, 1u32, params.request()).await
+    }
+}
+/// The `organisations.controller` operations.
+#[derive(Clone, Copy)]
+pub struct OrganisationsController<'a> {
+    core: &'a ::versioned_api_client::ClientCore,
+}
+impl<'a> OrganisationsController<'a> {
+    /// Follow an organisation's controller
+    ///
+    /// Members: a WebSocket, sent `{"type":"changed"}` whenever a decision is made, the organisation's configuration changes, an agent starts or stops answering, or a subject's health, activity or freshness changes. It carries nothing else: read what changed (`organisations.controller.get`, `organisations.topology.get`, `organisations.status.get`). A follower may send the text `watch` every 15 s or so, on which the controller notices agents that have gone; `ping` is answered `pong`.
+    pub async fn follow(
+        &self,
+        params: super::current::ControllerFollowParams,
+    ) -> ::std::result::Result<
+        super::current::ControllerFollowResponse,
+        ::versioned_api_client::Error,
+    > {
+        self.core.versionless(params.request()).await
+    }
+    /// Read who holds an organisation's work, and why
+    ///
+    /// Members: what the organisation's controller has decided. `agents` has each agent with whether it is answering the controller (`attending`: heard within the last 10 s) and how long since it was (`quietSeconds`, null for one not heard since the controller could have). `decisions` has the last decision for each network (`kind` `network`, the network as `subjectId`: which agent is its active one) and each output (`output`: which agent runs it): who holds it (`deviceId`, null for nobody), who did before (`previousDeviceId`), when (`decidedAt`) and why (`cause`): `quiet` when the controller moved it to a standby because its holder had stopped answering, with `detail` saying for how long, and `command` when someone changed it.
+    pub fn get(&self) -> OrganisationsControllerGet<'a> {
+        OrganisationsControllerGet {
+            core: self.core,
+        }
     }
 }
 /// Add a layer to a show
@@ -4908,6 +4975,18 @@ impl<'a> OrganisationsAccessGet<'a> {
     > {
         self.core.versioned(Self::OPERATION_ID, 1u32, params.request()).await
     }
+    /// Read what you may do
+    ///
+    /// Everything the caller may do in the organisation, each as `<resource>.<action>` (`cameras.edit`, `cameras.operate`): row-level security's actions on each table, and those only the API checks, which operations list as `x-permissions`. From every role the caller holds there, directly or through a role that includes it. `changesAt` is when the answer next changes by time alone, as a time-limited role ends or one begins (null for none); granting or revoking a role changes it at any time, so read it again after either, and after any `forbidden`. `not_found` for an organisation the caller has no part in.
+    pub async fn v2(
+        &self,
+        params: super::versions::organisations_access_get_v2::AccessGetV2Params,
+    ) -> ::std::result::Result<
+        super::versions::organisations_access_get_v2::AccessGetV2Response,
+        ::versioned_api_client::Error,
+    > {
+        self.core.versioned(Self::OPERATION_ID, 2u32, params.request()).await
+    }
 }
 /// The `organisations.access` operations.
 #[derive(Clone, Copy)]
@@ -4926,7 +5005,7 @@ impl<'a> OrganisationsAccess<'a> {
 }
 /// List an organisation's outputs
 ///
-/// Each with its renderer, input gateway, device (null for none), forwards, control channels, previews and recorders, as `organisations.outputs.get` reads one. Empty for organisations you are not a member of.
+/// Each with its renderer, input gateway, device (null for none) and the agent that stands by for it, forwards, control channels, previews and recorders, as `organisations.outputs.get` reads one. Empty for organisations you are not a member of.
 #[derive(Clone, Copy)]
 pub struct OrganisationsOutputsList<'a> {
     core: &'a ::versioned_api_client::ClientCore,
@@ -4966,6 +5045,18 @@ impl<'a> OrganisationsOutputsList<'a> {
         ::versioned_api_client::Error,
     > {
         self.core.versioned(Self::OPERATION_ID, 2u32, params.request()).await
+    }
+    /// List an organisation's outputs
+    ///
+    /// Each with its renderer, input gateway, device (null for none) and the agent that stands by for it, forwards, control channels, previews and recorders, as `organisations.outputs.get` reads one. Empty for organisations you are not a member of.
+    pub async fn v3(
+        &self,
+        params: super::versions::organisations_outputs_list_v3::OutputListV3Params,
+    ) -> ::std::result::Result<
+        super::versions::organisations_outputs_list_v3::OutputListV3Response,
+        ::versioned_api_client::Error,
+    > {
+        self.core.versioned(Self::OPERATION_ID, 3u32, params.request()).await
     }
 }
 /// Create an output
@@ -5014,7 +5105,7 @@ impl<'a> OrganisationsOutputsCreate<'a> {
 }
 /// Read an output
 ///
-/// With its renderer (`renderer`), input gateway (`inputGatewayId`, null for none), its device (null for none), forwards, previews and recorders, and its `controlChannels`: the channels whose chat controls it besides those it goes out to (`organisations.outputs.controlChannels.create`).
+/// As version 2, and its device says the agent that stands by for it (`standbyDeviceId`, null for none; `organisations.outputs.setStandby`): the agent that takes the output over when its own stops answering.
 #[derive(Clone, Copy)]
 pub struct OrganisationsOutputsGet<'a> {
     core: &'a ::versioned_api_client::ClientCore,
@@ -5054,6 +5145,18 @@ impl<'a> OrganisationsOutputsGet<'a> {
         ::versioned_api_client::Error,
     > {
         self.core.versioned(Self::OPERATION_ID, 2u32, params.request()).await
+    }
+    /// Read an output
+    ///
+    /// As version 2, and its device says the agent that stands by for it (`standbyDeviceId`, null for none; `organisations.outputs.setStandby`): the agent that takes the output over when its own stops answering.
+    pub async fn v3(
+        &self,
+        params: super::versions::organisations_outputs_get_v3::OutputGetV3Params,
+    ) -> ::std::result::Result<
+        super::versions::organisations_outputs_get_v3::OutputGetV3Response,
+        ::versioned_api_client::Error,
+    > {
+        self.core.versioned(Self::OPERATION_ID, 3u32, params.request()).await
     }
 }
 /// Update an output
@@ -5191,6 +5294,38 @@ impl<'a> OrganisationsOutputsSetDevice<'a> {
         params: super::versions::organisations_outputs_set_device_v1::OutputSetDeviceV1Params,
     ) -> ::std::result::Result<
         super::versions::organisations_outputs_set_device_v1::OutputSetDeviceV1Response,
+        ::versioned_api_client::Error,
+    > {
+        self.core.versioned(Self::OPERATION_ID, 1u32, params.request()).await
+    }
+}
+/// Set the agent that stands by for an output
+///
+/// Administrators only. The agent stands by for the output, in place of any other: when the output's own agent stops answering the organisation's controller for 10 s, the standby takes the output over and the two swap places, so the agent that went stands by once it returns (`organisations.controller.get` says when and why). Null leaves the output with no standby. The output must have an agent (`not_found` otherwise). An agent that runs an output, or stands by for another, is refused (`conflict`): an agent runs one OBS.
+#[derive(Clone, Copy)]
+pub struct OrganisationsOutputsSetStandby<'a> {
+    core: &'a ::versioned_api_client::ClientCore,
+}
+impl<'a> OrganisationsOutputsSetStandby<'a> {
+    pub const OPERATION_ID: &'static str = "organisations.outputs.setStandby";
+    /// The version negotiated with the server, or `None` if it serves none of the versions this client
+    /// has. Errors before a handshake.
+    pub fn version(
+        &self,
+    ) -> ::std::result::Result<
+        ::std::option::Option<u32>,
+        ::versioned_api_client::HandshakeRequiredError,
+    > {
+        self.core.version_of(Self::OPERATION_ID)
+    }
+    /// Set the agent that stands by for an output
+    ///
+    /// Administrators only. The agent stands by for the output, in place of any other: when the output's own agent stops answering the organisation's controller for 10 s, the standby takes the output over and the two swap places, so the agent that went stands by once it returns (`organisations.controller.get` says when and why). Null leaves the output with no standby. The output must have an agent (`not_found` otherwise). An agent that runs an output, or stands by for another, is refused (`conflict`): an agent runs one OBS.
+    pub async fn v1(
+        &self,
+        params: super::versions::organisations_outputs_set_standby_v1::OutputSetStandbyV1Params,
+    ) -> ::std::result::Result<
+        super::versions::organisations_outputs_set_standby_v1::OutputSetStandbyV1Response,
         ::versioned_api_client::Error,
     > {
         self.core.versioned(Self::OPERATION_ID, 1u32, params.request()).await
@@ -5796,7 +5931,7 @@ pub struct OrganisationsOutputs<'a> {
 impl<'a> OrganisationsOutputs<'a> {
     /// List an organisation's outputs
     ///
-    /// Each with its renderer, input gateway, device (null for none), forwards, control channels, previews and recorders, as `organisations.outputs.get` reads one. Empty for organisations you are not a member of.
+    /// Each with its renderer, input gateway, device (null for none) and the agent that stands by for it, forwards, control channels, previews and recorders, as `organisations.outputs.get` reads one. Empty for organisations you are not a member of.
     pub fn list(&self) -> OrganisationsOutputsList<'a> {
         OrganisationsOutputsList {
             core: self.core,
@@ -5812,7 +5947,7 @@ impl<'a> OrganisationsOutputs<'a> {
     }
     /// Read an output
     ///
-    /// With its renderer (`renderer`), input gateway (`inputGatewayId`, null for none), its device (null for none), forwards, previews and recorders, and its `controlChannels`: the channels whose chat controls it besides those it goes out to (`organisations.outputs.controlChannels.create`).
+    /// As version 2, and its device says the agent that stands by for it (`standbyDeviceId`, null for none; `organisations.outputs.setStandby`): the agent that takes the output over when its own stops answering.
     pub fn get(&self) -> OrganisationsOutputsGet<'a> {
         OrganisationsOutputsGet {
             core: self.core,
@@ -5847,6 +5982,14 @@ impl<'a> OrganisationsOutputs<'a> {
     /// Administrators only. The agent, one of the organisation's and no other output's, runs the output's OBS in place of any other: its configuration gains the `obs` runtime, streaming the programme to the output's forwards, previews and recorders, and the `show` runtime while the output follows a show. OBS agents run on Windows and macOS.
     pub fn set_device(&self) -> OrganisationsOutputsSetDevice<'a> {
         OrganisationsOutputsSetDevice {
+            core: self.core,
+        }
+    }
+    /// Set the agent that stands by for an output
+    ///
+    /// Administrators only. The agent stands by for the output, in place of any other: when the output's own agent stops answering the organisation's controller for 10 s, the standby takes the output over and the two swap places, so the agent that went stands by once it returns (`organisations.controller.get` says when and why). Null leaves the output with no standby. The output must have an agent (`not_found` otherwise). An agent that runs an output, or stands by for another, is refused (`conflict`): an agent runs one OBS.
+    pub fn set_standby(&self) -> OrganisationsOutputsSetStandby<'a> {
+        OrganisationsOutputsSetStandby {
             core: self.core,
         }
     }
@@ -6825,6 +6968,12 @@ pub struct Organisations<'a> {
     core: &'a ::versioned_api_client::ClientCore,
 }
 impl<'a> Organisations<'a> {
+    /// The `organisations.controller` operations.
+    pub fn controller(&self) -> OrganisationsController<'a> {
+        OrganisationsController {
+            core: self.core,
+        }
+    }
     /// The `organisations.shows` operations.
     pub fn shows(&self) -> OrganisationsShows<'a> {
         OrganisationsShows {
@@ -6972,6 +7121,28 @@ impl<'a> Organisations<'a> {
         OrganisationsChatCommands {
             core: self.core,
         }
+    }
+}
+/// The `deviceController` operations.
+#[derive(Clone, Copy)]
+pub struct DeviceController<'a> {
+    core: &'a ::versioned_api_client::ClientCore,
+}
+impl<'a> DeviceController<'a> {
+    /// Attend the signing agent's organisation's controller
+    ///
+    /// A WebSocket an agent keeps open for as long as it runs, and is heard on every 3 s: it sends the text `ping`, or `watch` when it is told to, and is answered `pong`. An agent unheard for 10 s is taken as gone, and a standby takes over its work; one unheard for 30 s has what it reported of health ended, as of when it was last heard. It is sent `{"type":"role","watch":true|false,"tick":<seconds>}` when it connects and whenever that changes: `watch` is whether it stands by for anything, and so sends `watch` every time; `tick` is how often it otherwise sends `watch` in place of a `ping`, which is the controller's clock. It is sent `{"type":"configuration"}` whenever it should ask for its configuration at once (`deviceConfiguration.get`), which it also does whenever the socket opens, and otherwise only every few minutes.
+    pub async fn follow(
+        &self,
+    ) -> ::std::result::Result<
+        super::current::DeviceControllerFollowResponse,
+        ::versioned_api_client::Error,
+    > {
+        self.core
+            .versionless(
+                super::current::DeviceControllerFollowParams::default().request(),
+            )
+            .await
     }
 }
 /// Read your account

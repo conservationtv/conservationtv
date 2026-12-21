@@ -34,6 +34,7 @@ use ctv_agent_core::process::{
 use ctv_agent_core::relays::RelayReach;
 use ctv_agent_core::reporting::Journal;
 use ctv_agent_core::{Cancel, Ctx, Runtime};
+use ctv_mediamtx::ConfigFile;
 use ctv_mediamtx::ports::{PortMove, Scope};
 use futures_util::FutureExt as _;
 use parking_lot::RwLock;
@@ -103,10 +104,9 @@ struct Inner {
     process: AttachedProcess,
     /// Hides what the forwards and publishers carry from MediaMTX's log.
     redactor: Redactor,
-    config_path: PathBuf,
-    /// One write of the config at a time, each rendered as things are then, so one rendered from an older state never
-    /// lands after one rendered from a newer.
-    config_writes: tokio::sync::Mutex<()>,
+    /// The config, written one write at a time, each rendered when its turn comes, so one rendered from an older state
+    /// never lands after one rendered from a newer; spaced so a running MediaMTX loads every one (`ConfigFile`).
+    config: ConfigFile,
     tls_directory: PathBuf,
     answering: tokio::sync::Mutex<Option<AuthServer>>,
     /// Each pushed path's key digest, as the spec served now names them, which the answers read at every ask.
@@ -182,8 +182,7 @@ impl StreamsRuntime {
             binaries: BinaryStore::new(directory.join("binaries"), ctx.config.binary_cache.clone()),
             process,
             redactor: Redactor::new(),
-            config_path: directory.join("mediamtx.yml"),
-            config_writes: tokio::sync::Mutex::new(()),
+            config: ConfigFile::new(directory.join("mediamtx.yml")),
             tls_directory: directory.join("tls"),
             answering: tokio::sync::Mutex::new(None),
             key_digests: KeyDigests::default(),
@@ -327,7 +326,7 @@ impl Inner {
         let mut run = Run::new(
             &installed.id,
             &installed.path,
-            vec![this.config_path.to_string_lossy().into_owned()],
+            vec![this.config.path().to_string_lossy().into_owned()],
         );
         run.cwd = Some(this.directory.clone());
         run.env = this.sockets.env();
@@ -659,20 +658,10 @@ impl Inner {
         installed
     }
 
-    /// Writes the config as it renders now, after any write before it, and only when it has changed: a running
-    /// MediaMTX reloads the file whenever it is written.
+    /// Writes the config as it renders when its turn comes, unless the file says that already: spaced from the write
+    /// before it and checked against what a running MediaMTX serves (`ConfigFile`), which reloads the file by itself.
     async fn write_config(&self) -> anyhow::Result<()> {
-        let _serially = self.config_writes.lock().await;
-        let config = self.render()?;
-        if let Some(parent) = self.config_path.parent() {
-            tokio::fs::create_dir_all(parent).await?;
-        }
-        let written = tokio::fs::read_to_string(&self.config_path).await.ok();
-        if written.as_deref() != Some(config.as_str()) {
-            // It carries camera credentials and forward tokens.
-            ctv_agent_core::files::write_private(&self.config_path, config).await?;
-        }
-        Ok(())
+        self.config.write(|| self.render()).await
     }
 
     /// The config MediaMTX is to serve for the latest spec, on the ports it listens on now.

@@ -1,4 +1,4 @@
-import { and, eq, inArray, ne } from 'drizzle-orm';
+import { and, eq, gt, inArray, ne, or } from 'drizzle-orm';
 import { agents, cameras, deviceAddresses, devices, exposures, gateways, organisations } from '../../db/schema.ts';
 import { useDB } from '../../db/transaction.ts';
 import { useEnvironment } from '../../env/env.ts';
@@ -137,14 +137,26 @@ export async function selectGatewayIdentity(gatewayId: string) {
   return row!;
 }
 
-/** The address the agent last reported its default route leaves by, where its gateway's hostname should point. */
-export async function selectPreferredAddress(deviceId: string) {
+/**
+ * Where the agent's gateway's hostname should point: the address the agent last reported its default route leaves by,
+ * and those of the agents standing by for its network (priority above zero), any of which may come to run the gateway.
+ */
+export async function selectGatewayAddresses(deviceId: string): Promise<string[]> {
   const db = useDB({ trusted: true });
-  const [row] = await db
+  const [agent] = await db.select({ networkId: agents.networkId }).from(agents).where(eq(agents.id, deviceId));
+  if (agent === undefined) return [];
+  const rows = await db
     .select({ address: deviceAddresses.address })
     .from(deviceAddresses)
-    .where(and(eq(deviceAddresses.deviceId, deviceId), eq(deviceAddresses.preferred, true)));
-  return row?.address;
+    .innerJoin(agents, eq(agents.id, deviceAddresses.deviceId))
+    .where(
+      and(
+        eq(agents.networkId, agent.networkId),
+        eq(deviceAddresses.preferred, true),
+        or(eq(agents.id, deviceId), gt(agents.priority, 0))
+      )
+    );
+  return rows.map(row => row.address);
 }
 
 /**

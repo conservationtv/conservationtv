@@ -34,6 +34,8 @@ export function workerEnvironment(env: Env, context: WorkerContext) {
       reporter: deviceId => context.exports.ReporterHost.getByName(deviceId),
       organisation: organisationId => context.exports.OrganisationHealthHost.getByName(organisationId)
     },
+    // One controller per organisation, named by its ID (src/control/objects.ts).
+    controllers: { get: organisationId => context.exports.OrganisationControlHost.getByName(organisationId) },
     background: task => {
       tasks.push(task);
       context.waitUntil(task);

@@ -1,7 +1,8 @@
 //! MediaMTX's control API (`apiAddress`, on loopback), as far as the agent uses it: whether a MediaMTX is up and which
-//! version it is (`/v3/info`), whether a path is available (`/v3/paths/get/<name>`), and how a path's forwards are
-//! doing (`/v3/paths/forward-dests/list`).
+//! version it is (`/v3/info`), which paths its loaded config names (`/v3/config/paths/list`), whether a path is
+//! available (`/v3/paths/get/<name>`), and how a path's forwards are doing (`/v3/paths/forward-dests/list`).
 
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -16,6 +17,20 @@ pub struct MediamtxApi {
 #[derive(Deserialize)]
 struct Info {
     version: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ConfigPath {
+    name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ConfigPaths {
+    #[serde(default)]
+    page_count: u32,
+    #[serde(default)]
+    items: Vec<ConfigPath>,
 }
 
 #[derive(Deserialize)]
@@ -73,6 +88,26 @@ impl MediamtxApi {
             anyhow::bail!("MediaMTX's API answered {} to {path}", status.as_u16());
         }
         Ok(response.json().await?)
+    }
+
+    /// The paths its loaded config names, patterns included (`/v3/config/paths/list`), page by page.
+    pub async fn config_path_names(&self, timeout: Duration) -> anyhow::Result<BTreeSet<String>> {
+        let mut names = BTreeSet::new();
+        let mut page = 0;
+        // Every page from the first, until the last MediaMTX says there is.
+        loop {
+            let list = self
+                .get::<ConfigPaths>(
+                    &format!("/v3/config/paths/list?page={page}&itemsPerPage=1000"),
+                    timeout,
+                )
+                .await?;
+            names.extend(list.items.into_iter().map(|item| item.name));
+            page += 1;
+            if page >= list.page_count {
+                return Ok(names);
+            }
+        }
     }
 
     /// Whether a MediaMTX answers on the API within `timeout`.

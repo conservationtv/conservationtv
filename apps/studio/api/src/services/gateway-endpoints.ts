@@ -11,13 +11,14 @@ import type { AuthenticatedDevice } from '../middleware/device.ts';
 
 // Where a MediaMTX gateway's servers are reached (src/db/schemas/gateway-endpoints.ts), registered by the agent running
 // it from what its MediaMTX actually listens on, so `connect` hands out URLs that work rather than ones an administrator
-// guessed. The agent registers them signed, replacing its set whole, and renews them while it runs; each registration
-// holds for `ENDPOINT_LEASE_MS`, so a dead agent's stop counting soon after it does. Only the active agent on the
-// gateway's network may register for it, and only its count: one that has been replaced is ignored, even before its
-// lease runs out. Storing them is trusted code, as for device addresses; members read them in the request session.
+// guessed. The agent registers them signed, replacing its set whole, whenever they change, and again every few minutes
+// while it runs; each registration holds for `ENDPOINT_LEASE_MS`. Only the active agent on the gateway's network may
+// register for it, and only its count: one the organisation's controller has replaced with a standby
+// (src/control/host.ts) is ignored at once, which is what ends a dead agent's where there is a standby. Where there is
+// none, the gateway has nothing else to hand out anyway, and its lease only bounds how long that is said. Storing them is trusted code, as for device addresses; members read them in the request session.
 
-/** How long a registration holds unless it is renewed. Agents renew theirs well within it. */
-export const ENDPOINT_LEASE_MS = 2 * 60_000;
+/** How long a registration holds unless it is renewed. Agents renew theirs every five minutes. */
+export const ENDPOINT_LEASE_MS = 15 * 60_000;
 
 /** One of the gateway's protocols, and where its server is reached. */
 export const RegisteredEndpointSchema = z
@@ -60,12 +61,29 @@ export type RegisteredEndpoints = z.output<typeof RegisteredEndpointsSchema>;
  * Replace what the device registered with what it registers now, for `ENDPOINT_LEASE_MS`: trusted code, since the
  * device's signature authenticates it. Anything it registered before goes, for whichever gateway, and so does what
  * another device registered for this one. Refuses, as `conflict`, endpoints for a gateway the device does not run.
- * Withdrawing, with none, is always accepted. Returns what is stored.
+ * Withdrawing, with none, is always accepted. Returns what is stored, and whether it differs from what the device had
+ * registered (`changed`): which protocols a gateway serves is read by the plan, so the organisation's controller is
+ * told of a change, and not of a renewal.
  */
 export async function replaceGatewayEndpoints(device: AuthenticatedDevice, registration: RegisteredEndpoints) {
   const db = useDB({ trusted: true });
-  await db.delete(gatewayEndpoints).where(eq(gatewayEndpoints.deviceId, device.id));
-  if (registration.endpoints.length === 0) return [];
+  const before = await db.delete(gatewayEndpoints).where(eq(gatewayEndpoints.deviceId, device.id)).returning({
+    gatewayId: gatewayEndpoints.gatewayId,
+    protocol: gatewayEndpoints.protocol,
+    url: gatewayEndpoints.url
+  });
+  const said = (gatewayId: string, each: Pick<RegisteredEndpoint, 'url'> & Record<'protocol', string>) =>
+    `${gatewayId} ${each.protocol} ${each.url}`;
+  const was = before
+    .map(each => said(each.gatewayId, each))
+    .sort()
+    .join('\n');
+  const is = registration.endpoints
+    .map(each => said(registration.gatewayId, each))
+    .sort()
+    .join('\n');
+  const changed = was !== is;
+  if (registration.endpoints.length === 0) return { endpoints: [], changed };
   const gatewayId = await selectLocalGateway(device);
   if (gatewayId !== registration.gatewayId) {
     throw new ApiFailure('conflict', { cause: 'The device is not the active agent running this gateway' });
@@ -82,12 +100,13 @@ export async function replaceGatewayEndpoints(device: AuthenticatedDevice, regis
     registeredAt,
     expiresAt
   }));
-  return db.insert(gatewayEndpoints).values(rows).returning({
+  const endpoints = await db.insert(gatewayEndpoints).values(rows).returning({
     protocol: gatewayEndpoints.protocol,
     url: gatewayEndpoints.url,
     registeredAt: gatewayEndpoints.registeredAt,
     expiresAt: gatewayEndpoints.expiresAt
   });
+  return { endpoints, changed };
 }
 
 /** The gateway's endpoints that count: registered by the active agent on its network, and not expired. */

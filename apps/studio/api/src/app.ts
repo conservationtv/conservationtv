@@ -40,6 +40,7 @@ import standardChatCommands from './routes/standard-chat-commands.ts';
 import streams from './routes/streams.ts';
 import plan, { rules as planRules } from './routes/plan.ts';
 import status from './routes/status.ts';
+import { control, deviceControl } from './routes/control.ts';
 import subjects from './routes/subjects.ts';
 import topology from './routes/topology.ts';
 import whoami from './routes/whoami.ts';
@@ -133,6 +134,9 @@ const app = new Hono({ router: operationRouter })
   .route('/organisations/:id/plan', plan)
   .route('/plan/rules', planRules)
   .route('/organisations/:id/status', status)
+  // Who holds each piece of work and why, and the socket each agent is heard on (src/control/host.ts).
+  .route('/organisations/:id/controller', control)
+  .route('/device-controller', deviceControl)
   // What the caller may do there, read once by a client and checked from then on (src/permissions/).
   .route('/organisations/:id/access', access)
   // What is on screen, each show followed over a WebSocket rather than called, and the outputs that send it out.

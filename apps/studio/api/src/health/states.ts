@@ -12,7 +12,8 @@ import type { OpinionUpdate } from './judge.ts';
 // sent on by a reporter's object is written, and its subject's state combined again from what Postgres then has, in
 // one transaction; the object takes one organisation's opinions one at a time, so nothing else writes them meanwhile.
 //
-// An opinion lapses when its reporter stops renewing it. When one does (`expire`), its subject is combined again from
+// An opinion lapses when its reporter stops renewing it, or is ended sooner (`lapse`) when the reporter is known to
+// have gone or to have stopped reporting about the subject. When one does (`expire`), its subject is combined again from
 // the opinions still fresh, since another reporter's may now be the whole of it. With none left fresh, the subject is
 // stale, which readers work out from its expiry (src/services/subjects.ts), so it is written nothing; the object only
 // notices that it went quiet. Which opinions have lapsed is found by their expiry: those since the object last looked.
@@ -242,21 +243,85 @@ export async function expire(organisationId: string, since: Date, now: Date): Pr
             lte(reporterOpinions.expiresAt, now)
           )
         );
-      const lapsed = lapsedRows.map(row => row.subjectId);
-      if (lapsed.length === 0) return UNCHANGED;
-      const opinions = await opinionsOf(organisationId, lapsed);
-      const stillFresh = lapsed.filter(subjectId =>
-        (opinions.get(subjectId) ?? []).some(opinion => opinion.expiresAt > now)
+      return noticeLapsed(
+        organisationId,
+        lapsedRows.map(row => row.subjectId),
+        now
       );
-      // Combined again from the fresh opinions alone (combineOpinions ignores the rest while any is fresh); one with
-      // none is not combined at all, so old opinions of reporters long gone never make it a state.
-      const recombined = await recombine(organisationId, stillFresh, now);
-      await writeStates(organisationId, recombined, now);
-      return {
-        transitioned: recombined.some(each => each.transitioned),
-        freshness: stillFresh.length < lapsed.length
-      };
     },
     { name: 'health.expire' }
+  );
+}
+
+/**
+ * What follows opinions of `lapsed` having lapsed, in the caller's transaction: each subject with another opinion
+ * still fresh is combined again from those, and written; one with none left has gone quiet.
+ */
+async function noticeLapsed(organisationId: string, lapsed: readonly string[], now: Date): Promise<Changed> {
+  if (lapsed.length === 0) return UNCHANGED;
+  const opinions = await opinionsOf(organisationId, lapsed);
+  const stillFresh = lapsed.filter(subjectId =>
+    (opinions.get(subjectId) ?? []).some(opinion => opinion.expiresAt > now)
+  );
+  // Combined again from the fresh opinions alone (combineOpinions ignores the rest while any is fresh); one with
+  // none is not combined at all, so old opinions of reporters long gone never make it a state.
+  const recombined = await recombine(organisationId, stillFresh, now);
+  await writeStates(organisationId, recombined, now);
+  return {
+    transitioned: recombined.some(each => each.transitioned),
+    freshness: stillFresh.length < lapsed.length
+  };
+}
+
+/**
+ * End a reporter's opinions as of `at`, before they would have lapsed by themselves: all of them, when the reporter has
+ * gone (the organisation's controller no longer hears it), or those of `subjectIds`, which it has stopped reporting
+ * about. Each subject is then as it is when an opinion lapses: combined again from the opinions still fresh, or, with
+ * none, quiet since `at`, which its state is written, since readers take a state as fresh until its own expiry.
+ */
+export async function lapse(
+  organisationId: string,
+  reporterId: string,
+  subjectIds: readonly string[] | undefined,
+  at: Date,
+  now: Date
+): Promise<Changed> {
+  if (subjectIds?.length === 0) return UNCHANGED;
+  return trustedTransaction(
+    async () => {
+      const db = useDB({ trusted: true });
+      const ended = await db
+        .update(reporterOpinions)
+        .set({ expiresAt: at })
+        .where(
+          and(
+            eq(reporterOpinions.organisationId, organisationId),
+            eq(reporterOpinions.reporterId, reporterId),
+            subjectIds === undefined ? undefined : inArray(reporterOpinions.subjectId, subjectIds),
+            gt(reporterOpinions.expiresAt, at)
+          )
+        )
+        .returning({ subjectId: reporterOpinions.subjectId });
+      const lapsed = ended.map(row => row.subjectId);
+      if (lapsed.length === 0) return UNCHANGED;
+      const changed = await noticeLapsed(organisationId, lapsed, now);
+      const opinions = await opinionsOf(organisationId, lapsed);
+      const quiet = lapsed.filter(
+        subjectId => !(opinions.get(subjectId) ?? []).some(opinion => opinion.expiresAt > now)
+      );
+      if (quiet.length > 0)
+        await db
+          .update(subjectStates)
+          .set({ expiresAt: at })
+          .where(
+            and(
+              eq(subjectStates.organisationId, organisationId),
+              inArray(subjectStates.subjectId, quiet),
+              gt(subjectStates.expiresAt, at)
+            )
+          );
+      return changed;
+    },
+    { name: 'health.lapse' }
   );
 }

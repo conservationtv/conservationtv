@@ -26,9 +26,10 @@ use crate::reporting::{Dimensions, Summary, merge_summaries};
 /// How often the monitors summarise, and the reporter looks at what they have.
 pub const REPORT_INTERVAL: Duration = Duration::from_secs(15);
 
-/// How often everything is sent while nothing is news: well inside the three minutes an opinion holds without a
-/// report.
-pub const QUIET_INTERVAL: Duration = Duration::from_secs(60);
+/// How often everything is sent while nothing is news: well inside the twelve minutes an opinion holds without a
+/// report. What the agent reported holds meanwhile for as long as its organisation's controller hears it (the agent's
+/// system/controller.rs), which ends it within a minute of the agent going; this only has to keep the charts fed.
+pub const QUIET_INTERVAL: Duration = Duration::from_secs(180);
 
 /// How long after a judgement changed every summary is sent as it is: the window the evaluators judge over.
 const NEWS_HOLDS: Duration = Duration::from_secs(120);

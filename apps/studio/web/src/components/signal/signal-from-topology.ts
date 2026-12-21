@@ -17,6 +17,7 @@ import type {
   SignalSystem
 } from '@/components/signal/signal-system';
 import { statusOfSubject, type SubjectStatuses } from '@/components/streams/topology';
+import type { Decision } from '@/queries/controller';
 
 // The signal view's system from an organisation's real topology (`organisations.topology.get`): its outputs as the
 // broadcasts, each a programme going out from OBS on an agent; each output's forwards as the channels they go out to;
@@ -77,10 +78,25 @@ function placementsOf(topology: Topology) {
   });
 }
 
+/** The controller's last decision for each network and output, by its ID. */
+type Decisions = ReadonlyMap<string, Decision>;
+
+/** Why a network's or an output's agent holds it, in a line, as the controller's last decision for it says. */
+function heldOf(decision: Decision | undefined, devices: Map<string, TopologyDevice>): string | undefined {
+  if (decision === undefined) return undefined;
+  const since = new Date(decision.decidedAt).toLocaleString();
+  if (decision.cause === 'command') return `Chosen ${since}`;
+  const previous = decision.previousDeviceId ? devices.get(decision.previousDeviceId)?.name : undefined;
+  const from = previous ? ` from ${previous}` : '';
+  const why = decision.detail ? `: ${decision.detail.toLowerCase()}` : '';
+  return `Took over${from} ${since}${why}`;
+}
+
 function broadcastOf(
   output: TopologyOutput,
   devices: Map<string, TopologyDevice>,
-  statusOf: StatusOf
+  statusOf: StatusOf,
+  decisions: Decisions
 ): SignalBroadcast {
   const agent = output.device ? devices.get(output.device.deviceId) : undefined;
   return {
@@ -90,6 +106,7 @@ function broadcastOf(
     height: output.height,
     recording: output.recorders.length > 0,
     agent: agent?.name ?? 'No agent',
+    held: heldOf(decisions.get(output.id), devices),
     showId: output.control === 'show' ? (output.showId ?? undefined) : undefined,
     // With no agent, nothing runs it to report on it.
     status: output.device ? statusOf(programSubjectId(output.id)) : 'unknown'
@@ -124,7 +141,12 @@ function channelsOf(topology: Topology, broadcasts: SignalBroadcast[], statusOf:
   );
 }
 
-function networksOf(topology: Topology, devices: Map<string, TopologyDevice>, statusOf: StatusOf): SignalNetwork[] {
+function networksOf(
+  topology: Topology,
+  devices: Map<string, TopologyDevice>,
+  statusOf: StatusOf,
+  decisions: Decisions
+): SignalNetwork[] {
   return topology.networks.map(network => {
     const agent = network.activeAgent ? devices.get(network.activeAgent.id) : undefined;
     return {
@@ -132,6 +154,7 @@ function networksOf(topology: Topology, devices: Map<string, TopologyDevice>, st
       name: network.name,
       agent: agent?.name ?? 'No active agent',
       agentId: agent?.id,
+      held: heldOf(decisions.get(network.id), devices),
       // With no active agent, nothing on the network is being looked after, nor known to be down.
       status: agent ? statusOf(deviceSubjectId(agent.id)) : 'unknown'
     };
@@ -181,12 +204,16 @@ function sourceKindOf(device: TopologyDevice): SignalSource['kind'] {
   return 'rtmp';
 }
 
-export function signalSystemOf(topology: Topology, statuses: SubjectStatuses): SignalSystem {
+export function signalSystemOf(
+  topology: Topology,
+  statuses: SubjectStatuses,
+  decisions: Decisions = new Map()
+): SignalSystem {
   const statusOf: StatusOf = subjectId => statusOfSubject(statuses.status, subjectId);
   const devices = new Map(topology.devices.map(device => [device.id, device]));
   const placements = placementsOf(topology);
-  const broadcasts = topology.outputs.map(output => broadcastOf(output, devices, statusOf));
-  const networks = networksOf(topology, devices, statusOf);
+  const broadcasts = topology.outputs.map(output => broadcastOf(output, devices, statusOf, decisions));
+  const networks = networksOf(topology, devices, statusOf, decisions);
   const networkAgents = new Map(networks.map(network => [network.id, network.agent]));
 
   // What a show places feeds the outputs following it; an output driven from outside follows none.

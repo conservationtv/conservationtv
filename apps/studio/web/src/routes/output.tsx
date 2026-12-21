@@ -13,6 +13,7 @@ import {
   PlugsConnectedIcon,
   RecordIcon,
   ScreencastIcon,
+  SwapIcon,
   TwitchLogoIcon,
   XIcon
 } from '@phosphor-icons/react';
@@ -73,7 +74,8 @@ import {
   EncodingDialog,
   InputGatewayDialog,
   RenameOutputDialog,
-  RendererDialog
+  RendererDialog,
+  StandbySelect
 } from '@/components/outputs/output-dialogs';
 import { OutputLive } from '@/components/outputs/output-live';
 import {
@@ -326,6 +328,7 @@ const ConfigurationPanel: FC<OutputTabsProps> = ({ detail, choices }) => {
           <DriverRow detail={detail} shows={choices.shows} />
           <RendererRow detail={detail} />
           <AgentRow detail={detail} choices={choices} />
+          <StandbyRow detail={detail} choices={choices} />
           <InputGatewayRow detail={detail} />
           <ProgrammeRow detail={detail} />
           <RecorderRow detail={detail} />
@@ -725,6 +728,43 @@ const AgentRow: FC<AgentRowProps> = ({ detail, choices }) => {
         <ItemActions>
           {canSetDevice && <DeviceSelect output={output} agents={choices.agents} outputs={choices.outputs} />}
           {clearable && <ClearDeviceDialog output={output} />}
+        </ItemActions>
+      )}
+    </Item>
+  );
+};
+
+/**
+ * The agent that stands by for the output: it takes the output over when the output's own agent stops answering, and
+ * for those who may, choosing it. Only an output with an agent has one to stand by for.
+ */
+const StandbyRow: FC<AgentRowProps> = ({ detail, choices }) => {
+  const canSetStandby = usePermissionCheck('outputDevices.edit');
+  const { output } = detail;
+  if (!output.device) return null;
+  const standbyId = output.device.standbyDeviceId;
+  const standby = choices.agents.find(agent => agent.id === standbyId);
+  return (
+    <Item variant="outline">
+      <ItemMedia variant="icon">
+        <SwapIcon />
+      </ItemMedia>
+      <ItemContent className="min-w-0">
+        <ItemTitle className="flex-wrap">
+          Standby
+          <span className="font-normal text-muted-foreground">
+            {standbyId === null ? 'None' : (standby?.device?.name ?? 'Unnamed agent')}
+          </span>
+        </ItemTitle>
+        <ItemDescription>
+          {standbyId === null
+            ? 'Choose another agent to take the output over if its own stops answering.'
+            : 'Takes the output over in under half a minute if its agent stops answering. The two then swap places.'}
+        </ItemDescription>
+      </ItemContent>
+      {canSetStandby && (
+        <ItemActions>
+          <StandbySelect output={output} agents={choices.agents} outputs={choices.outputs} />
         </ItemActions>
       )}
     </Item>

@@ -11,7 +11,7 @@
 //! - [`journal_system`]: the system's status changes as events in the journal.
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
@@ -230,6 +230,8 @@ struct ReporterInner {
     sources: Mutex<Vec<Weak<dyn ReportSource>>>,
     /// The look under way, which a look meanwhile waits for.
     looking: tokio::sync::Mutex<Looking>,
+    /// Whether everything is to be sent at the next look, news or not.
+    renewing: AtomicBool,
     timer: Mutex<Option<Cancel>>,
 }
 
@@ -242,8 +244,9 @@ struct ReporterInner {
 ///
 /// - while something the agent measures is news, every look: each summary as its monitor made it;
 /// - whenever the journal has something, that look: an event or a log is news of its own;
-/// - otherwise every [`QUIET_INTERVAL`]: each series' summaries since the last batch merged into one, which says the
-///   same of the minute as they did of its parts, less when within it.
+/// - otherwise every [`QUIET_INTERVAL`], and when the controller hears the agent again ([`Reporter::renew`]): each
+///   series' summaries since the last batch merged into one, which says the same of that time as they did of its
+///   parts, less when within it.
 ///
 /// A batch that fails is kept and sent with the next look, each queue dropping its oldest beyond [`MAX_QUEUED`]. The API
 /// does not deduplicate events or logs, so a batch that failed after being stored may store them twice: these are
@@ -268,6 +271,7 @@ impl Reporter {
                     shown: HashSet::new(),
                     last_sent_at: 0.0,
                 }),
+                renewing: AtomicBool::new(false),
                 timer: Mutex::new(None),
             }),
         }
@@ -276,6 +280,13 @@ impl Reporter {
     /// `device:<id>`, once the studio API has said which device the agent is.
     pub fn subject_id(&self) -> Option<String> {
         self.inner.subject_id.lock().clone()
+    }
+
+    /// Send everything at the next look, whether or not any of it is news: the organisation's controller has only now
+    /// heard the agent again (the agent's system/controller.rs), and what the agent reported holds only while it is
+    /// heard, so it may all have been ended.
+    pub fn renew(&self) {
+        self.inner.renewing.store(true, Ordering::SeqCst);
     }
 
     /// A queue of a monitor's own, sent with everything else.
@@ -361,8 +372,10 @@ impl Reporter {
         looking.cadence.observe(fresh, own.as_deref(), now);
         let news = looking.cadence.news(now);
         let said = held.len() > metrics.len();
-        let quiet =
-            now - looking.last_sent_at >= (QUIET_INTERVAL - REPORT_INTERVAL / 2).as_millis() as f64;
+        let renewing = self.inner.renewing.load(Ordering::SeqCst);
+        let quiet = renewing
+            || now - looking.last_sent_at
+                >= (QUIET_INTERVAL - REPORT_INTERVAL / 2).as_millis() as f64;
         if !(last || news || said || quiet) || held.is_empty() {
             return;
         }
@@ -383,7 +396,12 @@ impl Reporter {
             outgoing.extend(merged_by_series(&metrics));
         }
         match self.submit(&sources, outgoing).await {
-            Ok(()) => looking.last_sent_at = now,
+            Ok(()) => {
+                looking.last_sent_at = now;
+                if renewing {
+                    self.inner.renewing.store(false, Ordering::SeqCst);
+                }
+            }
             Err(error) => {
                 let reason = describe(&error);
                 for source in &sources {
@@ -442,7 +460,6 @@ impl Reporter {
             return Ok(subject);
         }
         let studio = &self.inner.studio;
-        studio.handshake().await?;
         let device = studio.whoami().get().v1().await?;
         let subject = conservationtv_schema::reports::device_subject(&device.id);
         *self.inner.subject_id.lock() = Some(subject.clone());

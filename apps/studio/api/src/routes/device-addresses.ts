@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { describeRoute } from 'hono-openapi';
+import { announce } from '../control/announce.ts';
 import { trustedTransaction } from '../db/transaction.ts';
 import { requireDevice, useDevice } from '../middleware/device.ts';
 import { MAX_DEVICE_ADDRESSES, ReportedAddressesSchema, replaceDeviceAddresses } from '../services/device-addresses.ts';
@@ -34,7 +35,9 @@ export default new Hono().put(
   async c => {
     const reported = c.req.valid('json');
     const device = useDevice();
-    const addresses = await trustedTransaction(() => replaceDeviceAddresses(device, reported));
+    const { addresses, changed } = await trustedTransaction(() => replaceDeviceAddresses(device, reported));
+    // The plan gives others the device's addresses: they ask again now rather than in a few minutes.
+    if (changed) announce(device.organisationId);
     c.header('Cache-Control', 'no-store');
     return c.json({ addresses }, 200);
   }

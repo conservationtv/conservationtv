@@ -23,7 +23,6 @@ const RETRY_CAP: Duration = Duration::from_secs(5 * 60);
 
 /// Ask the studio API, signed as the agent's device, for an iroh session: its relay, and a lease on it.
 pub async fn request_iroh_session(studio: &Client) -> anyhow::Result<IrohSession> {
-    studio.handshake().await?;
     Ok(studio.iroh_sessions().create().v1().await?)
 }
 

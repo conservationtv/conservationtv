@@ -4488,6 +4488,111 @@
           "subjects"
         ]
       },
+      "Controller": {
+        "type": "object",
+        "properties": {
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "deviceId": {
+                  "type": "string"
+                },
+                "attending": {
+                  "type": "boolean"
+                },
+                "quietSeconds": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "deviceId",
+                "attending",
+                "quietSeconds"
+              ]
+            }
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "output",
+                    "network"
+                  ]
+                },
+                "subjectId": {
+                  "type": "string"
+                },
+                "deviceId": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "previousDeviceId": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "cause": {
+                  "type": "string",
+                  "enum": [
+                    "quiet",
+                    "command"
+                  ]
+                },
+                "detail": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "decidedAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "subjectId",
+                "deviceId",
+                "previousDeviceId",
+                "cause",
+                "detail",
+                "decidedAt"
+              ]
+            }
+          }
+        },
+        "required": [
+          "agents",
+          "decisions"
+        ]
+      },
       "Access": {
         "type": "object",
         "properties": {
@@ -4534,6 +4639,7 @@
                 "agents.edit",
                 "agents.remove",
                 "agents.create",
+                "decisions.read",
                 "gateways.read",
                 "gateways.edit",
                 "gateways.remove",
@@ -5274,11 +5380,22 @@
                   },
                   "deviceId": {
                     "type": "string"
+                  },
+                  "standbyDeviceId": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
                   "createdAt",
-                  "deviceId"
+                  "deviceId",
+                  "standbyDeviceId"
                 ]
               },
               {
@@ -18532,10 +18649,201 @@
         ]
       }
     },
+    "/organisations/{id}/controller": {
+      "get": {
+        "operationId": "organisations.controller.get",
+        "x-operation-version": 1,
+        "summary": "Read who holds an organisation's work, and why",
+        "description": "Members: what the organisation's controller has decided. `agents` has each agent with whether it is answering the controller (`attending`: heard within the last 10 s) and how long since it was (`quietSeconds`, null for one not heard since the controller could have). `decisions` has the last decision for each network (`kind` `network`, the network as `subjectId`: which agent is its active one) and each output (`output`: which agent runs it): who holds it (`deviceId`, null for nobody), who did before (`previousDeviceId`), when (`decidedAt`) and why (`cause`): `quiet` when the controller moved it to a standby because its holder had stopped answering, with `detail` saying for how long, and `command` when someone changed it.",
+        "responses": {
+          "200": {
+            "description": "The agents and decisions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Controller"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session was presented",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or is not visible to this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The selected operation version is not served",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "required": true,
+            "description": "The organisation."
+          }
+        ],
+        "x-operation-versions": [
+          1
+        ]
+      }
+    },
+    "/organisations/{id}/controller/follow": {
+      "get": {
+        "operationId": "organisations.controller.follow",
+        "x-websocket": true,
+        "summary": "Follow an organisation's controller",
+        "description": "Members: a WebSocket, sent `{\"type\":\"changed\"}` whenever a decision is made, the organisation's configuration changes, an agent starts or stops answering, or a subject's health, activity or freshness changes. It carries nothing else: read what changed (`organisations.controller.get`, `organisations.topology.get`, `organisations.status.get`). A follower may send the text `watch` every 15 s or so, on which the controller notices agents that have gone; `ping` is answered `pong`.",
+        "responses": {
+          "101": {
+            "description": "Following the controller"
+          },
+          "400": {
+            "description": "The request is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session was presented",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or is not visible to this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "The request is not a WebSocket handshake"
+          },
+          "503": {
+            "description": "The database is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "required": true,
+            "description": "The organisation."
+          }
+        ]
+      }
+    },
+    "/device-controller": {
+      "get": {
+        "operationId": "deviceController.follow",
+        "x-websocket": true,
+        "summary": "Attend the signing agent's organisation's controller",
+        "description": "A WebSocket an agent keeps open for as long as it runs, and is heard on every 3 s: it sends the text `ping`, or `watch` when it is told to, and is answered `pong`. An agent unheard for 10 s is taken as gone, and a standby takes over its work; one unheard for 30 s has what it reported of health ended, as of when it was last heard. It is sent `{\"type\":\"role\",\"watch\":true|false,\"tick\":<seconds>}` when it connects and whenever that changes: `watch` is whether it stands by for anything, and so sends `watch` every time; `tick` is how often it otherwise sends `watch` in place of a `ping`, which is the controller's clock. It is sent `{\"type\":\"configuration\"}` whenever it should ask for its configuration at once (`deviceConfiguration.get`), which it also does whenever the socket opens, and otherwise only every few minutes.",
+        "responses": {
+          "101": {
+            "description": "Attending"
+          },
+          "401": {
+            "description": "The signature is missing, wrong, stale or replayed, its device is unknown, or the body does not match its digest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "The request is not a WebSocket handshake"
+          },
+          "503": {
+            "description": "The database is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/organisations/{id}/access": {
       "get": {
         "operationId": "organisations.access.get",
-        "x-operation-version": 1,
+        "x-operation-version": 2,
         "summary": "Read what you may do",
         "description": "Everything the caller may do in the organisation, each as `<resource>.<action>` (`cameras.edit`, `cameras.operate`): row-level security's actions on each table, and those only the API checks, which operations list as `x-permissions`. From every role the caller holds there, directly or through a role that includes it. `changesAt` is when the answer next changes by time alone, as a time-limited role ends or one begins (null for none); granting or revoking a role changes it at any time, so read it again after either, and after any `forbidden`. `not_found` for an organisation the caller has no part in.",
         "responses": {
@@ -18614,7 +18922,8 @@
           }
         ],
         "x-operation-versions": [
-          1
+          1,
+          2
         ]
       }
     },
@@ -21582,9 +21891,9 @@
     "/organisations/{id}/outputs": {
       "get": {
         "operationId": "organisations.outputs.list",
-        "x-operation-version": 2,
+        "x-operation-version": 3,
         "summary": "List an organisation's outputs",
-        "description": "Each with its renderer, input gateway, device (null for none), forwards, control channels, previews and recorders, as `organisations.outputs.get` reads one. Empty for organisations you are not a member of.",
+        "description": "Each with its renderer, input gateway, device (null for none) and the agent that stands by for it, forwards, control channels, previews and recorders, as `organisations.outputs.get` reads one. Empty for organisations you are not a member of.",
         "responses": {
           "200": {
             "description": "The outputs, oldest first, each with its forwards, previews and recorders, oldest first",
@@ -21666,11 +21975,22 @@
                                   },
                                   "deviceId": {
                                     "type": "string"
+                                  },
+                                  "standbyDeviceId": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
                                   }
                                 },
                                 "required": [
                                   "createdAt",
-                                  "deviceId"
+                                  "deviceId",
+                                  "standbyDeviceId"
                                 ]
                               },
                               {
@@ -21858,7 +22178,8 @@
         ],
         "x-operation-versions": [
           1,
-          2
+          2,
+          3
         ]
       },
       "post": {
@@ -22141,9 +22462,9 @@
     "/organisations/{id}/outputs/{outputId}": {
       "get": {
         "operationId": "organisations.outputs.get",
-        "x-operation-version": 2,
+        "x-operation-version": 3,
         "summary": "Read an output",
-        "description": "With its renderer (`renderer`), input gateway (`inputGatewayId`, null for none), its device (null for none), forwards, previews and recorders, and its `controlChannels`: the channels whose chat controls it besides those it goes out to (`organisations.outputs.controlChannels.create`).",
+        "description": "As version 2, and its device says the agent that stands by for it (`standbyDeviceId`, null for none; `organisations.outputs.setStandby`): the agent that takes the output over when its own stops answering.",
         "responses": {
           "200": {
             "description": "The output",
@@ -22232,7 +22553,8 @@
         ],
         "x-operation-versions": [
           1,
-          2
+          2,
+          3
         ]
       },
       "patch": {
@@ -23007,6 +23329,189 @@
             "description": "The output."
           }
         ],
+        "x-operation-versions": [
+          1
+        ]
+      }
+    },
+    "/organisations/{id}/outputs/{outputId}/standby": {
+      "put": {
+        "operationId": "organisations.outputs.setStandby",
+        "x-operation-version": 1,
+        "summary": "Set the agent that stands by for an output",
+        "description": "Administrators only. The agent stands by for the output, in place of any other: when the output's own agent stops answering the organisation's controller for 10 s, the standby takes the output over and the two swap places, so the agent that went stands by once it returns (`organisations.controller.get` says when and why). Null leaves the output with no standby. The output must have an agent (`not_found` otherwise). An agent that runs an output, or stands by for another, is refused (`conflict`): an agent runs one OBS.",
+        "responses": {
+          "200": {
+            "description": "The device, with its standby",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "outputId": {
+                      "type": "string"
+                    },
+                    "deviceId": {
+                      "type": "string"
+                    },
+                    "standbyDeviceId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "outputId",
+                    "deviceId",
+                    "standbyDeviceId",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session was presented",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The resource is visible, but this account may not do this to it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or is not visible to this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The agent runs another output: an agent runs one OBS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The selected operation version is not served",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A referenced resource does not exist, is not visible to this account, or belongs to another organisation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "required": true,
+            "description": "The organisation."
+          },
+          {
+            "in": "path",
+            "name": "outputId",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "required": true,
+            "description": "The output."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "deviceId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The agent that stands by for the output, or null for none: one of the organisation's, and neither the output's own agent, another output's, nor another output's standby."
+                  }
+                },
+                "required": [
+                  "deviceId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "x-operation-versions": [
           1
         ]
@@ -29360,7 +29865,7 @@
         "operationId": "gatewayEndpoints.replace",
         "x-operation-version": 1,
         "summary": "Replace the endpoints of the signing agent's gateway",
-        "description": "Where each protocol's server of the MediaMTX gateway the signing agent runs is reached, as its MediaMTX actually listens: one base URL per protocol, whose scheme is the protocol's (`http` or `https` for HLS and WebRTC). They replace whatever it registered before, whole, and hold for 2 minutes unless registered again, which agents do while they run. `connect` builds its URLs from them, and members read them with `organisations.gateways.listEndpoints`. Refused, as `conflict`, unless the agent is the active agent on the gateway's network. An empty list withdraws them, always accepted. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`.",
+        "description": "Where each protocol's server of the MediaMTX gateway the signing agent runs is reached, as its MediaMTX actually listens: one base URL per protocol, whose scheme is the protocol's (`http` or `https` for HLS and WebRTC). They replace whatever it registered before, whole, and hold for 15 minutes unless registered again, which agents do every few minutes while they run; one replaced by a standby stops counting at once. `connect` builds its URLs from them, and members read them with `organisations.gateways.listEndpoints`. Refused, as `conflict`, unless the agent is the active agent on the gateway's network. An empty list withdraws them, always accepted. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`.",
         "responses": {
           "200": {
             "description": "The endpoints as stored, with when they expire",
@@ -58394,6 +58899,245 @@
               "error_description"
             ]
           },
+          "Controller": {
+            "type": "object",
+            "properties": {
+              "agents": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "deviceId": {
+                      "type": "string"
+                    },
+                    "attending": {
+                      "type": "boolean"
+                    },
+                    "quietSeconds": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "deviceId",
+                    "attending",
+                    "quietSeconds"
+                  ]
+                }
+              },
+              "decisions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "output",
+                        "network"
+                      ]
+                    },
+                    "subjectId": {
+                      "type": "string"
+                    },
+                    "deviceId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "previousDeviceId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "cause": {
+                      "type": "string",
+                      "enum": [
+                        "quiet",
+                        "command"
+                      ]
+                    },
+                    "detail": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "decidedAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "subjectId",
+                    "deviceId",
+                    "previousDeviceId",
+                    "cause",
+                    "detail",
+                    "decidedAt"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "agents",
+              "decisions"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/organisations/{id}/controller": {
+          "get": {
+            "operationId": "organisations.controller.get",
+            "x-operation-version": 1,
+            "summary": "Read who holds an organisation's work, and why",
+            "description": "Members: what the organisation's controller has decided. `agents` has each agent with whether it is answering the controller (`attending`: heard within the last 10 s) and how long since it was (`quietSeconds`, null for one not heard since the controller could have). `decisions` has the last decision for each network (`kind` `network`, the network as `subjectId`: which agent is its active one) and each output (`output`: which agent runs it): who holds it (`deviceId`, null for nobody), who did before (`previousDeviceId`), when (`decidedAt`) and why (`cause`): `quiet` when the controller moved it to a standby because its holder had stopped answering, with `detail` saying for how long, and `command` when someone changed it.",
+            "responses": {
+              "200": {
+                "description": "The agents and decisions",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Controller"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "No signed-in session was presented",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "404": {
+                "description": "The resource does not exist or is not visible to this account",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "The database is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "path",
+                "name": "id",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The organisation."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "1"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
           "Access": {
             "type": "object",
             "properties": {
@@ -58641,6 +59385,297 @@
                 "schema": {
                   "type": "string",
                   "const": "1"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "Access": {
+            "type": "object",
+            "properties": {
+              "permissions": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "users.read",
+                    "users.edit",
+                    "organisations.read",
+                    "organisations.edit",
+                    "organisations.remove",
+                    "organisationMemberships.read",
+                    "organisationMemberships.remove",
+                    "organisationMemberships.grant",
+                    "organisationProfiles.read",
+                    "organisationProfiles.edit",
+                    "organisationInvitations.read",
+                    "organisationInvitations.create",
+                    "organisationInvitations.cancel",
+                    "networks.read",
+                    "networks.edit",
+                    "networks.remove",
+                    "networks.create",
+                    "devices.read",
+                    "devices.edit",
+                    "devices.remove",
+                    "devices.create",
+                    "devices.provision",
+                    "gatewayCertificates.read",
+                    "deviceAddresses.read",
+                    "cameras.read",
+                    "cameras.edit",
+                    "cameras.remove",
+                    "cameras.create",
+                    "cameras.operate",
+                    "cameraPresets.read",
+                    "cameraPresets.edit",
+                    "cameraPresets.remove",
+                    "cameraPresets.create",
+                    "browsers.read",
+                    "agents.read",
+                    "agents.edit",
+                    "agents.remove",
+                    "agents.create",
+                    "decisions.read",
+                    "gateways.read",
+                    "gateways.edit",
+                    "gateways.remove",
+                    "gateways.create",
+                    "gatewayEndpoints.read",
+                    "streams.read",
+                    "streams.edit",
+                    "streams.remove",
+                    "streams.create",
+                    "streams.watch",
+                    "exposures.read",
+                    "exposures.edit",
+                    "exposures.remove",
+                    "exposures.create",
+                    "recorders.read",
+                    "recorders.edit",
+                    "recorders.remove",
+                    "recorders.create",
+                    "streamKeys.read",
+                    "streamKeys.edit",
+                    "streamKeys.remove",
+                    "streamKeys.create",
+                    "personalStreams.read",
+                    "shows.read",
+                    "shows.remove",
+                    "shows.create",
+                    "shows.operate",
+                    "showStreams.read",
+                    "showStreams.edit",
+                    "showStreams.remove",
+                    "showStreams.create",
+                    "showFrames.read",
+                    "showFrames.edit",
+                    "showFrames.remove",
+                    "showFrames.create",
+                    "showLayers.read",
+                    "showLayers.remove",
+                    "showLayers.create",
+                    "showLayers.operate",
+                    "outputs.read",
+                    "outputs.edit",
+                    "outputs.remove",
+                    "outputs.create",
+                    "outputs.preview",
+                    "outputDevices.read",
+                    "outputDevices.edit",
+                    "outputDevices.remove",
+                    "outputDevices.create",
+                    "outputControlChannels.read",
+                    "outputControlChannels.edit",
+                    "outputControlChannels.remove",
+                    "outputControlChannels.create",
+                    "channels.read",
+                    "channels.edit",
+                    "channels.remove",
+                    "channels.create",
+                    "channels.connect",
+                    "outputForwards.read",
+                    "outputForwards.edit",
+                    "outputForwards.remove",
+                    "outputForwards.create",
+                    "outputPreviews.read",
+                    "outputPreviews.edit",
+                    "outputPreviews.remove",
+                    "outputPreviews.create",
+                    "outputRecorders.read",
+                    "outputRecorders.edit",
+                    "outputRecorders.remove",
+                    "outputRecorders.create",
+                    "outputControls.read",
+                    "channelCredentials.read",
+                    "channelCredentials.edit",
+                    "channelCredentials.remove",
+                    "channelCredentials.create",
+                    "chatCommands.read",
+                    "chatCommands.edit",
+                    "chatCommands.remove",
+                    "chatCommands.create",
+                    "chatCommandSettings.read",
+                    "chatCommandSettings.edit",
+                    "chatCommandSettings.remove",
+                    "chatCommandSettings.create",
+                    "chatCommandTurns.read",
+                    "observations.read",
+                    "reporterOpinions.read",
+                    "subjectStates.read",
+                    "subjectTransitions.read",
+                    "metricSeries.read",
+                    "metricPoints.read",
+                    "logRecords.read",
+                    "auditEntries.read"
+                  ]
+                }
+              },
+              "changesAt": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "permissions",
+              "changesAt"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/organisations/{id}/access": {
+          "get": {
+            "operationId": "organisations.access.get",
+            "x-operation-version": 2,
+            "summary": "Read what you may do",
+            "description": "Everything the caller may do in the organisation, each as `<resource>.<action>` (`cameras.edit`, `cameras.operate`): row-level security's actions on each table, and those only the API checks, which operations list as `x-permissions`. From every role the caller holds there, directly or through a role that includes it. `changesAt` is when the answer next changes by time alone, as a time-limited role ends or one begins (null for none); granting or revoking a role changes it at any time, so read it again after either, and after any `forbidden`. `not_found` for an organisation the caller has no part in.",
+            "responses": {
+              "200": {
+                "description": "What the caller may do",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Access"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "No signed-in session was presented",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "404": {
+                "description": "The resource does not exist or is not visible to this account",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "The database is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "path",
+                "name": "id",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The organisation."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "2"
                 }
               }
             ]
@@ -64036,6 +65071,350 @@
           "Output": {
             "type": "object",
             "properties": {
+              "outputs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "showId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "control": {
+                      "type": "string",
+                      "enum": [
+                        "external",
+                        "show"
+                      ]
+                    },
+                    "renderer": {
+                      "type": "string",
+                      "enum": [
+                        "obs",
+                        "native"
+                      ]
+                    },
+                    "inputGatewayId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "width": {
+                      "type": "number"
+                    },
+                    "height": {
+                      "type": "number"
+                    },
+                    "fps": {
+                      "type": "number"
+                    },
+                    "bitrateKbps": {
+                      "type": "number"
+                    },
+                    "keyframeSeconds": {
+                      "type": "number"
+                    },
+                    "device": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "createdAt": {
+                              "type": "string"
+                            },
+                            "deviceId": {
+                              "type": "string"
+                            },
+                            "standbyDeviceId": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "createdAt",
+                            "deviceId",
+                            "standbyDeviceId"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "recorders": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "params": {
+                            "type": "object",
+                            "additionalProperties": {}
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "const": "obs"
+                          }
+                        },
+                        "required": [
+                          "params",
+                          "id",
+                          "createdAt",
+                          "kind"
+                        ]
+                      }
+                    },
+                    "forwards": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "channelId": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "createdAt",
+                          "enabled",
+                          "channelId"
+                        ]
+                      }
+                    },
+                    "controlChannels": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "channelId": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "createdAt",
+                          "channelId"
+                        ]
+                      }
+                    },
+                    "previews": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "gatewayId": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "createdAt",
+                          "gatewayId"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "id",
+                    "createdAt",
+                    "showId",
+                    "control",
+                    "renderer",
+                    "inputGatewayId",
+                    "width",
+                    "height",
+                    "fps",
+                    "bitrateKbps",
+                    "keyframeSeconds",
+                    "device",
+                    "recorders",
+                    "forwards",
+                    "controlChannels",
+                    "previews"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "outputs"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/organisations/{id}/outputs": {
+          "get": {
+            "operationId": "organisations.outputs.list",
+            "x-operation-version": 3,
+            "summary": "List an organisation's outputs",
+            "description": "Each with its renderer, input gateway, device (null for none) and the agent that stands by for it, forwards, control channels, previews and recorders, as `organisations.outputs.get` reads one. Empty for organisations you are not a member of.",
+            "responses": {
+              "200": {
+                "description": "The outputs, oldest first, each with its forwards, previews and recorders, oldest first",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Output"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "No signed-in session was presented",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "The database is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "path",
+                "name": "id",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The organisation."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "3"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "Output": {
+            "type": "object",
+            "properties": {
               "name": {
                 "type": "string"
               },
@@ -65315,6 +66694,360 @@
                   "show"
                 ]
               },
+              "renderer": {
+                "type": "string",
+                "enum": [
+                  "obs",
+                  "native"
+                ]
+              },
+              "inputGatewayId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "width": {
+                "type": "number"
+              },
+              "height": {
+                "type": "number"
+              },
+              "fps": {
+                "type": "number"
+              },
+              "bitrateKbps": {
+                "type": "number"
+              },
+              "keyframeSeconds": {
+                "type": "number"
+              },
+              "device": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "createdAt": {
+                        "type": "string"
+                      },
+                      "deviceId": {
+                        "type": "string"
+                      },
+                      "standbyDeviceId": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "createdAt",
+                      "deviceId",
+                      "standbyDeviceId"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "recorders": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "const": "obs"
+                    }
+                  },
+                  "required": [
+                    "params",
+                    "id",
+                    "createdAt",
+                    "kind"
+                  ]
+                }
+              },
+              "forwards": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "channelId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "createdAt",
+                    "enabled",
+                    "channelId"
+                  ]
+                }
+              },
+              "controlChannels": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "channelId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "createdAt",
+                    "channelId"
+                  ]
+                }
+              },
+              "previews": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "gatewayId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "createdAt",
+                    "gatewayId"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "name",
+              "id",
+              "createdAt",
+              "showId",
+              "control",
+              "renderer",
+              "inputGatewayId",
+              "width",
+              "height",
+              "fps",
+              "bitrateKbps",
+              "keyframeSeconds",
+              "device",
+              "recorders",
+              "forwards",
+              "controlChannels",
+              "previews"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/organisations/{id}/outputs/{outputId}": {
+          "get": {
+            "operationId": "organisations.outputs.get",
+            "x-operation-version": 3,
+            "summary": "Read an output",
+            "description": "As version 2, and its device says the agent that stands by for it (`standbyDeviceId`, null for none; `organisations.outputs.setStandby`): the agent that takes the output over when its own stops answering.",
+            "responses": {
+              "200": {
+                "description": "The output",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Output"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "No signed-in session was presented",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "404": {
+                "description": "The resource does not exist or is not visible to this account",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "The database is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "path",
+                "name": "id",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The organisation."
+              },
+              {
+                "in": "path",
+                "name": "outputId",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The output."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "3"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "Output": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "showId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "control": {
+                "type": "string",
+                "enum": [
+                  "external",
+                  "show"
+                ]
+              },
               "width": {
                 "type": "number"
               },
@@ -66425,6 +68158,240 @@
                         "format": "uuid",
                         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                         "description": "The agent that runs the output's OBS: one of the organisation's, and no other output's."
+                      }
+                    },
+                    "required": [
+                      "deviceId"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "Output": {
+            "type": "object",
+            "properties": {
+              "outputId": {
+                "type": "string"
+              },
+              "deviceId": {
+                "type": "string"
+              },
+              "standbyDeviceId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "createdAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "outputId",
+              "deviceId",
+              "standbyDeviceId",
+              "createdAt"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/organisations/{id}/outputs/{outputId}/standby": {
+          "put": {
+            "operationId": "organisations.outputs.setStandby",
+            "x-operation-version": 1,
+            "summary": "Set the agent that stands by for an output",
+            "description": "Administrators only. The agent stands by for the output, in place of any other: when the output's own agent stops answering the organisation's controller for 10 s, the standby takes the output over and the two swap places, so the agent that went stands by once it returns (`organisations.controller.get` says when and why). Null leaves the output with no standby. The output must have an agent (`not_found` otherwise). An agent that runs an output, or stands by for another, is refused (`conflict`): an agent runs one OBS.",
+            "responses": {
+              "200": {
+                "description": "The device, with its standby",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Output"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "No signed-in session was presented",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "403": {
+                "description": "The resource is visible, but this account may not do this to it",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "404": {
+                "description": "The resource does not exist or is not visible to this account",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "409": {
+                "description": "The agent runs another output: an agent runs one OBS",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "422": {
+                "description": "A referenced resource does not exist, is not visible to this account, or belongs to another organisation",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "The database is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "path",
+                "name": "id",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The organisation."
+              },
+              {
+                "in": "path",
+                "name": "outputId",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The output."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "1"
+                }
+              }
+            ],
+            "requestBody": {
+              "required": true,
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "deviceId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The agent that stands by for the output, or null for none: one of the organisation's, and neither the output's own agent, another output's, nor another output's standby."
                       }
                     },
                     "required": [
@@ -81532,7 +83499,7 @@
             "operationId": "gatewayEndpoints.replace",
             "x-operation-version": 1,
             "summary": "Replace the endpoints of the signing agent's gateway",
-            "description": "Where each protocol's server of the MediaMTX gateway the signing agent runs is reached, as its MediaMTX actually listens: one base URL per protocol, whose scheme is the protocol's (`http` or `https` for HLS and WebRTC). They replace whatever it registered before, whole, and hold for 2 minutes unless registered again, which agents do while they run. `connect` builds its URLs from them, and members read them with `organisations.gateways.listEndpoints`. Refused, as `conflict`, unless the agent is the active agent on the gateway's network. An empty list withdraws them, always accepted. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`.",
+            "description": "Where each protocol's server of the MediaMTX gateway the signing agent runs is reached, as its MediaMTX actually listens: one base URL per protocol, whose scheme is the protocol's (`http` or `https` for HLS and WebRTC). They replace whatever it registered before, whole, and hold for 15 minutes unless registered again, which agents do every few minutes while they run; one replaced by a standby stops counting at once. `connect` builds its URLs from them, and members read them with `organisations.gateways.listEndpoints`. Refused, as `conflict`, unless the agent is the active agent on the gateway's network. An empty list withdraws them, always accepted. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`.",
             "responses": {
               "200": {
                 "description": "The endpoints as stored, with when they expire",

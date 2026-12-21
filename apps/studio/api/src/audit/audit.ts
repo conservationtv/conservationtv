@@ -3,6 +3,7 @@ import type { Json } from '@conservationtv/versioned-api/server';
 import { and, eq, gt, isNull, lte, or, sql } from 'drizzle-orm';
 import { createMiddleware } from 'hono/factory';
 import type { BlankEnv } from 'hono/types';
+import { announce } from '../control/announce.ts';
 import { auditEntries } from '../db/schemas/audit.ts';
 import { trustedTransaction, useDB } from '../db/transaction.ts';
 import { useRequestRecord, type RequestFailureCode, type RequestRecord } from '../requests/record.ts';
@@ -26,6 +27,11 @@ import { currentTraceId } from '../tracing/trace.ts';
 // the organisation's for any other. This is the one place every such change passes. The poke starts once the entry is
 // written: finding the organisation's shows is a transaction on the request's connection too, and a transaction
 // begun on a connection already in one is a savepoint of it, so the two would commit or roll back together.
+//
+// The organisation's controller is told of the same changes (src/control/host.ts), so whatever it was (an output moved
+// to another agent, a camera added), the agents it concerns ask for their configuration at once: those of the outputs
+// following the show, for an operation on one show, and every agent for any other. Agents ask seldom otherwise, so a
+// change that passes neither here nor `announce` (src/control/announce.ts) reaches them only minutes later.
 
 /** What kind of change an audited operation is: who may do what, credentials, or what the organisation runs. */
 export type AuditCategory = 'access' | 'secrets' | 'configuration';
@@ -144,7 +150,9 @@ export function audited(category: AuditCategory) {
     } catch (error) {
       console.error(JSON.stringify({ event: 'audit_failed', operation: entry.operationId, cause: String(error) }));
     }
-    if (category === 'configuration' && entry.outcome === 'succeeded') pokeShows(entry);
+    if (category !== 'configuration' || entry.outcome !== 'succeeded') return;
+    pokeShows(entry);
+    announce(entry.organisationId, { showId: entry.targets?.showId });
   });
 }
 

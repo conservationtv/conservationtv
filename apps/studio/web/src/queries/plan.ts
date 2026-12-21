@@ -7,6 +7,7 @@ import type {
 } from '@conservationtv/studio-sdk/versions';
 
 import { api } from '@/lib/api';
+import { FOLLOWED_REFETCH_MS } from '@/queries/followed';
 
 // An organisation's plan (apps/studio/api/src/plan): every movement of every signal, who carries and who watches each,
 // and why each that cannot run cannot; how each reader reads each stream; and each gateway as the plan reads it. The
@@ -22,8 +23,8 @@ export type AgentPlan = Plan['agents'][number];
 export type AgentDuty = AgentPlan['duties'][number];
 
 /**
- * The organisation's plan, asked for again after anything is changed (src/lib/query-client.ts), and now and then for
- * what others change.
+ * The organisation's plan, asked for again after anything is changed (src/lib/query-client.ts), and whenever the
+ * organisation's controller says others changed something (`useControllerFollow`).
  */
 export const planQueryOptions = (organisationId: string) =>
   queryOptions({
@@ -33,7 +34,7 @@ export const planQueryOptions = (organisationId: string) =>
       if (result instanceof Error) throw result;
       return result;
     },
-    refetchInterval: 30_000
+    refetchInterval: FOLLOWED_REFETCH_MS
   });
 
 /** A signal's legs, by the delivery each arrives as. */

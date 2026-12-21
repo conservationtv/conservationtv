@@ -19,6 +19,7 @@ import { SignalStackView } from '@/components/signal/signal-stack-view';
 import { useSignalHoverPreview, type SignalColumnId, type SignalThing } from '@/components/signal/signal-things';
 import { subjectStatusesOf } from '@/components/streams/topology';
 import { useOrganisationId } from '@/hooks/use-organisation';
+import { controllerQueryOptions, decisionsOf } from '@/queries/controller';
 import { organisationStatusQueryOptions } from '@/queries/organisations';
 import { topologyQueryOptions } from '@/queries/topology';
 
@@ -81,15 +82,17 @@ function pagesAndTopology(topology: Topology) {
 export const OverviewSignal: FC = () => {
   const organisationId = useOrganisationId();
   // What it links to is worked out once a refresh of the topology; how each thing is doing, from the organisation's
-  // status, which refreshes itself.
-  const [topologyQuery, statusQuery] = useSuspenseQueries({
+  // status; who holds each network and output and why, from its controller. All are asked for again the moment the
+  // controller says something changed, which the organisation's layout follows it for.
+  const [topologyQuery, statusQuery, controllerQuery] = useSuspenseQueries({
     queries: [
-      { ...topologyQueryOptions(organisationId), select: pagesAndTopology, refetchInterval: 30_000 },
-      { ...organisationStatusQueryOptions(organisationId), select: subjectStatusesOf }
+      { ...topologyQueryOptions(organisationId), select: pagesAndTopology },
+      { ...organisationStatusQueryOptions(organisationId), select: subjectStatusesOf },
+      { ...controllerQueryOptions(organisationId), select: decisionsOf }
     ]
   });
   const { topology, pages } = topologyQuery.data;
-  const system = signalSystemOf(topology, statusQuery.data);
+  const system = signalSystemOf(topology, statusQuery.data, controllerQuery.data);
   if (system.broadcasts.length + system.cameras.length + system.ingests.length === 0) return null;
   // The first network open to begin with, so its cameras are on show; any other opens on a press.
   const firstNetwork = system.networks.slice(0, 1).map(network => network.id);

@@ -67,18 +67,18 @@ function list(zone: DnsZone, type: RecordType, name: string): Promise<DnsRecord[
   return call(zone, 'GET', `?${query}`, z.array(DnsRecordSchema));
 }
 
-/** The one record of the type at the name, with this content: created, or updated in place, or left as it is. */
-export async function upsertRecord(zone: DnsZone, type: RecordType, name: string, content: string): Promise<void> {
+/** The records of the type at the name are exactly these: the missing created, any others removed. */
+export async function setRecords(zone: DnsZone, type: RecordType, name: string, contents: string[]): Promise<void> {
   const existing = await list(zone, type, name);
-  const record: RecordInput = { type, name, content, ttl: TTL_SECONDS, proxied: false };
-  const [first, ...rest] = existing;
-  if (first === undefined) {
-    await call(zone, 'POST', '', DnsRecordSchema, record);
-    return;
+  const held = new Set(existing.map(record => record.content));
+  for (const content of contents) {
+    if (!held.has(content)) {
+      await call(zone, 'POST', '', DnsRecordSchema, { type, name, content, ttl: TTL_SECONDS, proxied: false });
+    }
   }
-  if (first.content !== content) await call(zone, 'PUT', `/${first.id}`, DnsRecordSchema, record);
-  // Only one record of the type should be at the name, so any others are leftovers.
-  for (const extra of rest) await call(zone, 'DELETE', `/${extra.id}`, z.unknown());
+  for (const record of existing) {
+    if (!contents.includes(record.content)) await call(zone, 'DELETE', `/${record.id}`, z.unknown());
+  }
 }
 
 /** A record of the type at the name, created beside any others there; returns how to remove it. */

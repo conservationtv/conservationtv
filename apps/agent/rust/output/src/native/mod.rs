@@ -43,9 +43,16 @@ use crate::spec::Encoding;
 const PROGRAM_OUTPUT: &str = "program";
 /// The recording's.
 const RECORD_OUTPUT: &str = "record";
-/// How often the runtime reports its statistics: as often as the OBS watchdog checks. Silence for three of these
-/// restarts it.
-const STATS_SECONDS: f64 = 5.0;
+/// How often the runtime reports its statistics. Silence for [`STALL`] restarts it.
+const STATS_SECONDS: f64 = 2.0;
+/// How long the runtime may report nothing before it is taken for stuck and started again: three reports missed. The
+/// time a hung renderer leaves a still picture going out is this plus a start.
+const STALL: Duration = Duration::from_secs(6);
+/// The longest the runtime waits to be started again after it fails, however often it has: a start takes about 7 s, so
+/// a runtime that fails twice in a row is still back inside half a minute. The library's own 30 s would not be.
+const RESTART_MAXIMUM: Duration = Duration::from_secs(5);
+/// A run this long counts as working, and the next failure is started again at once.
+const RESTART_HEALTHY: Duration = Duration::from_secs(20);
 /// How long the runtime has to dispose its sources and exit before it is killed: well within the agent's shutdown
 /// delay.
 const EXIT_GRACE: Duration = Duration::from_secs(5);
@@ -215,6 +222,9 @@ impl Inner {
         options.sources = vec![ctv_mediamtx::hold::launcher_executable()?];
         options.env = vec![(source::INPUTS_ENV.to_owned(), inputs.clone())];
         options.exit_grace = EXIT_GRACE;
+        options.restart.stall = Some(STALL);
+        options.restart.maximum = RESTART_MAXIMUM;
+        options.restart.healthy = RESTART_HEALTHY;
         let process = NativeProcess::spawn(options);
         state.generation += 1;
         tracing::info!(

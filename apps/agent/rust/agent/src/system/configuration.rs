@@ -1,4 +1,5 @@
-//! How the agent learns what to run. Every [`INTERVAL`] it:
+//! How the agent learns what to run. Whenever its organisation's controller says to (system/controller.rs), which is
+//! whenever something that concerns it changed, and otherwise only every [`ASK_EVERY`], it:
 //!
 //!   1. asks the studio API for its configuration (`deviceConfiguration.get` v6, signed as the agent's device): a section
 //!      for each part of the agent it is to run, and none for those it isn't;
@@ -6,36 +7,62 @@
 //!   3. hands them to converge, where each key changes what runs only when its spec changed, and is finalised when its
 //!      section is left out.
 //!
-//! The credentials a section's specs carry are kept between asks until shortly before they expire (each part's
-//! leases), so the spec, and the processes run from it, stay the same between renewals.
-//!
-//! TODO: Be told of changes rather than polling, once the studio API can push them.
+//! Between asks, the specs are made again from the configuration last answered every [`REMAKE_EVERY`], and as soon as
+//! a relay goes down or comes back: making them is what renews a credential shortly before it expires (each part's
+//! leases, kept between times so the spec, and the processes run from it, stay the same between renewals), asks again
+//! where a failing push should go, and names the relays that answer. None of that needs the configuration asked for.
 
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use conservationtv_studio_sdk::versions::device_configuration_get_v6::DeviceConfiguration;
 use ctv_agent_core::converge::System;
 use ctv_agent_core::{Cancel, Ctx};
+use tokio::sync::Notify;
 
 use super::{Leases, STUDIO_KEYS, studio_specs};
 
-/// How often the agent asks for its configuration.
-const INTERVAL: Duration = Duration::from_secs(30);
+/// How often the agent asks for its configuration when nothing tells it to: the backstop for word from the controller
+/// that never arrived, and for the few changes it is not told of (a gateway's certificate renewed).
+const ASK_EVERY: Duration = Duration::from_secs(5 * 60);
 
-/// Ask for the configuration now and every [`INTERVAL`] until `stop`, applying each answer to `system`. A failed ask
-/// keeps the spec as it was, and is tried again next time.
+/// How often the specs are made again from the configuration last answered.
+const REMAKE_EVERY: Duration = Duration::from_secs(30);
+
+/// [`ASK_EVERY`], or `AGENT_CONFIGURATION_INTERVAL_MS` from the environment, for trying others.
+fn ask_every() -> Duration {
+    std::env::var("AGENT_CONFIGURATION_INTERVAL_MS")
+        .ok()
+        .and_then(|ms| ms.parse().ok())
+        .map_or(ASK_EVERY, Duration::from_millis)
+}
+
+/// Ask for the configuration now, whenever `told` and every [`ASK_EVERY`] until `stop`, applying each answer to
+/// `system`, and what it comes to again every [`REMAKE_EVERY`]. A failed ask keeps the spec as it was, and is made
+/// again at the next remake.
 pub async fn watch_studio_configuration(
     ctx: Ctx,
     system: System,
     mut leases: Leases,
+    told: Arc<Notify>,
     stop: Cancel,
 ) {
     let mut reach = ctx.reach.subscribe();
+    let mut answered: Option<(DeviceConfiguration, Instant)> = None;
+    let mut ask = true;
     while !stop.is_cancelled() {
-        let asked = stop
+        let applied = stop
             .run_until_cancelled(async {
-                let configuration = ask_configuration(&ctx).await?;
-                let specs = studio_specs(&configuration, &ctx, &mut leases).await?;
+                let due = answered
+                    .as_ref()
+                    .is_none_or(|(_, at)| at.elapsed() >= ask_every());
+                if ask || due {
+                    answered = Some((ask_configuration(&ctx).await?, Instant::now()));
+                }
+                let Some((configuration, _)) = &answered else {
+                    return Ok(());
+                };
+                let specs = studio_specs(configuration, &ctx, &mut leases).await?;
                 system
                     .update(|draft| {
                         // A runtime the configuration leaves out is finalised: its key is absent.
@@ -49,26 +76,35 @@ pub async fn watch_studio_configuration(
                     .await
             })
             .await;
-        // Stopping cuts short whatever ask is in flight: that is no failure.
-        if let Some(Err(error)) = asked {
-            tracing::error!(error = %format!("{error:#}"), "Asking for the configuration failed");
-        }
-        // Until the next ask is due: the interval from now, or as soon as a relay goes down or comes back, since what
-        // dials it is named in the specs, which are made again with each ask.
+        // Stopping cuts short whatever is in flight: that is no failure. One that failed asks again next time.
+        ask = match applied {
+            Some(Err(error)) => {
+                tracing::error!(error = %format!("{error:#}"), "Applying the configuration failed");
+                true
+            }
+            _ => false,
+        };
+        // Until the specs are next made: in a while, as soon as the controller says to ask, or as soon as a relay goes
+        // down or comes back, since what dials it is named in the specs.
         reach.borrow_and_update();
         tokio::select! {
             () = stop.cancelled() => return,
-            () = tokio::time::sleep(INTERVAL) => {}
+            () = tokio::time::sleep(REMAKE_EVERY) => {}
+            () = told.notified() => ask = true,
             _ = reach.changed() => {}
         }
     }
 }
 
-/// One answer from the studio API, signed as the agent's device, at version 6: what the plan has it do.
+/// One answer from the studio API, signed as the agent's device, at version 6: what the plan has it do. Which versions
+/// the API serves is read when the controller's socket opens (system/controller.rs), and by the first call of any
+/// kind; a call the API refuses as no longer served reads them again itself.
 async fn ask_configuration(ctx: &Ctx) -> anyhow::Result<DeviceConfiguration> {
-    ctx.studio.handshake().await?;
     let get = ctx.studio.device_configuration();
     let get = get.get();
+    if get.version().is_err() {
+        ctx.studio.handshake().await?;
+    }
     if get.version()?.is_none_or(|version| version != 6) {
         anyhow::bail!(
             "The studio API doesn't serve deviceConfiguration.get at version 6, the only one this agent asks for"

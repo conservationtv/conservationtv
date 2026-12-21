@@ -96,6 +96,14 @@ use ctv_agent_core::redact::Redactor;
 pub const RETRY: Duration = Duration::from_secs(60);
 /// How long a relay's process may take to publish into its path once started.
 const READY_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long a pull may take to publish before its read is asked for again and it is started afresh with the answer:
+/// a gateway whose agent died is served by another within seconds, at another address or with another's tokens, and
+/// MediaMTX only ever retries the URL it started with. Doubled each time it happens again without MediaMTX saying its
+/// source failed, so a source that is only slow is given long enough in the end.
+const PULL_UNREADY: Duration = Duration::from_secs(4);
+/// How long after the API refuses a read, with nothing running yet, it is asked again: five times, then five times as
+/// long between.
+const ASK_AGAIN: Duration = Duration::from_secs(2);
 /// How long MediaMTX may take to let go of a stopped process's push.
 const VACATE: Duration = Duration::from_secs(2);
 
@@ -305,6 +313,9 @@ pub fn still_good(read: &Delivery, at: i64) -> bool {
 pub struct RelayError {
     pub message: String,
     pub studio_too_old: bool,
+    /// Whether the studio API answered, refusing: unlike an ask that never reached it, there is then nothing to read
+    /// as before.
+    pub refused: bool,
 }
 
 impl std::fmt::Display for RelayError {
@@ -318,6 +329,7 @@ impl RelayError {
         Self {
             message: message.into(),
             studio_too_old: false,
+            refused: false,
         }
     }
 }
@@ -359,6 +371,14 @@ struct Context {
     run: RunState,
     /// Whether the process ever ran: until it has, a failure is the relay's failure to start.
     ran: bool,
+    /// How many times in a row a pull was started afresh for not publishing in time, and whether the read being asked
+    /// for now is for the next.
+    unready: u32,
+    afresh: bool,
+    /// How many times the API has refused a read before anything ran.
+    refusals: u32,
+    /// Whether the pull started afresh next had a source that failed, rather than one that was slow.
+    failing: bool,
 }
 
 enum Event {
@@ -374,6 +394,8 @@ enum Event {
     Expired,
     Ran(u64),
     RunFailed(u64, String),
+    /// Run `seq`, a pull, has not published within its [`PULL_UNREADY`]; and whether MediaMTX said its source failed.
+    Unready(u64, bool),
     /// Run `seq`'s frames keep missing the programme's deadline, now it has joined.
     Late(u64),
     /// The relay the latest read is from, at the URL, stopped answering.
@@ -442,6 +464,10 @@ struct Inner {
     stopping: Cancel,
     outcome: watch::Sender<Outcome>,
     on_ended: Mutex<Option<OnEnded>>,
+    /// What cuts short the wait for the run being started, when another is started in its place.
+    starting: Mutex<Option<Cancel>>,
+    /// Whether the pull running now has said its source failed (MediaMTX's `ERR ... source]` lines).
+    pull_failing: std::sync::atomic::AtomicBool,
     alarm: Mutex<Option<(i64, JoinHandle<()>)>>,
     /// The relays held asked, as one string, and what keeps them asked.
     held: Mutex<(String, Option<Hold>)>,
@@ -494,7 +520,13 @@ impl Relay {
                 latest: None,
                 run: RunState::Idle,
                 ran: false,
+                unready: 0,
+                afresh: false,
+                refusals: 0,
+                failing: false,
             }),
+            pull_failing: std::sync::atomic::AtomicBool::new(false),
+            starting: Mutex::new(None),
             stopping: Cancel::new(),
             outcome,
             on_ended: Mutex::new(Some(on_ended)),
@@ -644,6 +676,20 @@ impl Inner {
                     delivery.exposure_id,
                     delivery.protocol()
                 );
+                // A pull that hasn't published by then is started afresh, with its read asked for again.
+                if delivery.moq().is_none() {
+                    let weak = Arc::downgrade(self);
+                    let patience =
+                        PULL_UNREADY * 2u32.saturating_pow(self.context.lock().unready.min(4));
+                    tokio::spawn(async move {
+                        tokio::time::sleep(patience).await;
+                        if let Some(inner) = weak.upgrade() {
+                            let failing =
+                                inner.pull_failing.load(std::sync::atomic::Ordering::SeqCst);
+                            Inner::dispatch(&inner, Event::Unready(seq, failing));
+                        }
+                    });
+                }
                 tokio::spawn(async move {
                     let event = match inner.run(seq, delivery).await {
                         Ok(()) => Event::Ran(seq),
@@ -790,7 +836,21 @@ impl Inner {
                     PULL_SOURCE_VARIABLE.to_owned(),
                     protocol.mediamtx_url(url, false),
                 )];
-                run.redact = Some(redactor.as_redact());
+                self.pull_failing
+                    .store(false, std::sync::atomic::Ordering::SeqCst);
+                let weak: Weak<Self> = Arc::downgrade(self);
+                let redact = redactor.as_redact();
+                run.redact = Some(Arc::new(move |line: &str| {
+                    if line.contains(" ERR ")
+                        && line.contains("source]")
+                        && let Some(inner) = weak.upgrade()
+                    {
+                        inner
+                            .pull_failing
+                            .store(true, std::sync::atomic::Ordering::SeqCst);
+                    }
+                    redact(line)
+                }));
                 (&self.pull, run)
             }
             ReadBy::Moq(read) => (&self.moq, self.moq_run(seq, read, &target)),
@@ -798,6 +858,10 @@ impl Inner {
         // The transcoder's broadcast has a short while to publish, for its publisher's to be read instead.
         let falls_back = delivery.falls_back();
         let cancel = self.stopping.child_token();
+        // A run still waiting to publish gives way to this one.
+        if let Some(before) = self.starting.lock().replace(cancel.clone()) {
+            before.cancel();
+        }
         let window = falls_back.then(|| {
             let cancel = cancel.clone();
             tokio::spawn(async move {
@@ -932,6 +996,13 @@ fn reduce(
                 return;
             }
             match seed {
+                // A pull is asked for afresh even with a seed still good: whoever serves a gateway's address may have
+                // changed since (another agent of its network took over), and a pull of the old address finds that
+                // out only by never starting. The seed is what it starts with if the API can't be asked.
+                Some(seed) if still_good(&seed, at) && seed.moq().is_none() => {
+                    context.latest = Some(seed);
+                    ask(context, effects);
+                }
                 // A seed too old to start with is still the read before the one asked for: one paced from arrival
                 // stays so.
                 Some(seed) if still_good(&seed, at) => {
@@ -955,6 +1026,21 @@ fn reduce(
                 start(context, delivery, effects);
                 return;
             }
+            // A pull that didn't publish in time starts afresh with this read.
+            if context.afresh && matches!(context.run, RunState::Starting(..)) {
+                context.afresh = false;
+                context.unready = if context.failing {
+                    0
+                } else {
+                    context.unready + 1
+                };
+                tracing::warn!(
+                    stream = %stream_id,
+                    "Stream {stream_id}'s pull has not published, so it is started again with a read asked for afresh"
+                );
+                start(context, delivery, effects);
+                return;
+            }
             // A run still starting settles once it runs.
             settle(context, stream_id, effects);
         }
@@ -964,12 +1050,39 @@ fn reduce(
                 return;
             }
             tracing::error!(stream = %stream_id, "Stream {stream_id} cannot be relayed: {error}");
-            if matches!(context.run, RunState::Idle) {
-                effects.push(Effect::Failed(error));
-                finished(context);
+            // The API out of reach, with the read from before still good: that is what it starts with.
+            if matches!(context.run, RunState::Idle)
+                && !error.refused
+                && let Some(seed) = context.latest.clone()
+                && still_good(&seed, at)
+            {
+                holding(context, seed.clone(), at);
+                start(context, seed, effects);
                 return;
             }
-            context.ask = Ask::Waiting(at.saturating_add(RETRY.as_millis() as i64));
+            // An API too old to ask never will answer: the relay's failure. Any other refusal before anything ran is
+            // asked again shortly, since what serves the stream may be between agents (a gateway whose agent just
+            // changed has no address for a few seconds): the reader waiting on the path is answered as soon as it has
+            // one, where failing would leave it to MediaMTX's launcher, which lets the next try in only after its
+            // start timeout.
+            if matches!(context.run, RunState::Idle) {
+                if error.studio_too_old {
+                    effects.push(Effect::Failed(error));
+                    finished(context);
+                    return;
+                }
+                context.refusals += 1;
+                let wait = if context.refusals <= 5 {
+                    ASK_AGAIN
+                } else {
+                    ASK_AGAIN * 5
+                };
+                context.ask = Ask::Waiting(at.saturating_add(wait.as_millis() as i64));
+                return;
+            }
+            // A pull waiting to start afresh asks again soon: its gateway may be between agents.
+            let wait = if context.afresh { PULL_UNREADY } else { RETRY };
+            context.ask = Ask::Waiting(at.saturating_add(wait.as_millis() as i64));
         }
         Event::AskDue => {
             let (Ask::Holding(until) | Ask::Waiting(until)) = context.ask else {
@@ -995,6 +1108,8 @@ fn reduce(
             }
             context.run = RunState::Running(seq, delivery.clone());
             context.ran = true;
+            context.unready = 0;
+            context.afresh = false;
             settle(context, stream_id, effects);
         }
         // Failing to start is the relay's failure, unless it read the transcoder's broadcast, when the publisher's is
@@ -1027,6 +1142,19 @@ fn reduce(
                 return;
             }
             end(context, None, effects);
+        }
+        Event::Unready(seq, failing) => {
+            let RunState::Starting(starting, delivery) = &context.run else {
+                return;
+            };
+            if *starting != seq || delivery.moq().is_some() {
+                return;
+            }
+            context.afresh = true;
+            context.failing = failing;
+            if matches!(context.ask, Ask::Holding(_) | Ask::Waiting(_)) {
+                ask(context, effects);
+            }
         }
         // Its frames keep missing the programme's deadline: it ends, for the next relay to start it paced from
         // arrival.
@@ -1170,8 +1298,12 @@ async fn read_delivery(
             message: "the studio API is older than this agent: it does not serve organisations.streams.connect"
                 .to_owned(),
             studio_too_old: true,
+            refused: true,
         }),
-        Err(error) => Err(RelayError::new(error.to_string())),
+        Err(error) => Err(RelayError {
+            refused: code_of(&error).is_some(),
+            ..RelayError::new(error.to_string())
+        }),
         Ok(stream_answer) => delivery_of(stream, reach, stream_answer).map_err(|error| RelayError::new(format!("{error:#}"))),
     }
 }

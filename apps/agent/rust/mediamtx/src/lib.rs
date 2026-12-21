@@ -3,6 +3,7 @@
 //!
 //! - [`config`]: a MediaMTX config ([`config::MediamtxConfig`]), the [`config::common`] step every one starts with, and
 //!   [`config::render_yaml`], the file's text;
+//! - [`config_file`]: the file, written so a running MediaMTX serves every write ([`config_file::ConfigFile`]);
 //! - [`command`]: a command for MediaMTX to run (`runOnInit` and the like), quoted as it splits them;
 //! - [`push`]: where a path's `forward` pushes to, from a connection by URL ([`push::push_destination`]);
 //! - [`hold`]: the hold server ([`hold::PathHolds`]), which a hook tells that a path is held, for as long as it is; the
@@ -16,6 +17,7 @@
 
 pub mod command;
 pub mod config;
+pub mod config_file;
 pub mod control;
 pub mod hold;
 pub mod metrics_page;
@@ -27,6 +29,7 @@ pub const VERSION_ARGS: &[&str] = &["--version"];
 
 pub use command::mediamtx_command;
 pub use config::{MediamtxConfig, PathConf, render_yaml};
+pub use config_file::ConfigFile;
 pub use control::MediamtxApi;
 pub use hold::PathHolds;
 pub use push::push_destination;

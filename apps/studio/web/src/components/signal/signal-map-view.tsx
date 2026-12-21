@@ -264,7 +264,11 @@ interface NetworkProps {
 const MapNetworkNote: FC<NetworkProps> = ({ group, network }) => {
   const thing = useSignalThing({ kind: 'agent', id: network.agentId ?? '' });
   return (
-    <SignalGroupNote tone={group.trouble ? 'destructive' : 'default'} {...(network.agentId ? thing : {})}>
+    <SignalGroupNote
+      tone={group.trouble ? 'destructive' : 'default'}
+      title={network.held}
+      {...(network.agentId ? thing : {})}
+    >
       {group.trouble ?? network.agent}
     </SignalGroupNote>
   );

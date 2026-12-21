@@ -16,6 +16,7 @@ import type { InvitationGetV1Input, InvitationGetV1Output } from '../versions/in
 import type { InvitationListMineV1Output } from '../versions/invitations.listMine-v1/flat-params.gen.js';
 import type { IrohSessionCreateV1Output } from '../versions/irohSessions.create-v1/flat-params.gen.js';
 import type { AccessGetV1Input, AccessGetV1Output } from '../versions/organisations.access.get-v1/flat-params.gen.js';
+import type { AccessGetV2Input, AccessGetV2Output } from '../versions/organisations.access.get-v2/flat-params.gen.js';
 import type { AgentCreateV1Input, AgentCreateV1Output } from '../versions/organisations.agents.create-v1/flat-params.gen.js';
 import type { AgentDeleteV1Input, AgentDeleteV1Output } from '../versions/organisations.agents.delete-v1/flat-params.gen.js';
 import type { AgentGetV1Input, AgentGetV1Output } from '../versions/organisations.agents.get-v1/flat-params.gen.js';
@@ -62,6 +63,7 @@ import type { ChatCommandUpdateV1Input, ChatCommandUpdateV1Output } from '../ver
 import type { ChatCommandUpdateV2Input, ChatCommandUpdateV2Output } from '../versions/organisations.chatCommands.update-v2/flat-params.gen.js';
 import type { UseCreateV1Input, UseCreateV1Output } from '../versions/organisations.chatCommands.uses.create-v1/flat-params.gen.js';
 import type { UseSettleV1Input, UseSettleV1Output } from '../versions/organisations.chatCommands.uses.settle-v1/flat-params.gen.js';
+import type { ControllerGetV1Input, ControllerGetV1Output } from '../versions/organisations.controller.get-v1/flat-params.gen.js';
 import type { OrganisationCreateV1Input, OrganisationCreateV1Output } from '../versions/organisations.create-v1/flat-params.gen.js';
 import type { OrganisationDeleteV1Input, OrganisationDeleteV1Output } from '../versions/organisations.delete-v1/flat-params.gen.js';
 import type { DeviceAllowlistV1Input, DeviceAllowlistV1Output } from '../versions/organisations.devices.allowlist-v1/flat-params.gen.js';
@@ -117,15 +119,18 @@ import type { ForwardUpdateV1Input, ForwardUpdateV1Output } from '../versions/or
 import type { ForwardUpdateV2Input, ForwardUpdateV2Output } from '../versions/organisations.outputs.forwards.update-v2/flat-params.gen.js';
 import type { OutputGetV1Input, OutputGetV1Output } from '../versions/organisations.outputs.get-v1/flat-params.gen.js';
 import type { OutputGetV2Input, OutputGetV2Output } from '../versions/organisations.outputs.get-v2/flat-params.gen.js';
+import type { OutputGetV3Input, OutputGetV3Output } from '../versions/organisations.outputs.get-v3/flat-params.gen.js';
 import type { OutputGetDeviceV1Input, OutputGetDeviceV1Output } from '../versions/organisations.outputs.getDevice-v1/flat-params.gen.js';
 import type { OutputListV1Input, OutputListV1Output } from '../versions/organisations.outputs.list-v1/flat-params.gen.js';
 import type { OutputListV2Input, OutputListV2Output } from '../versions/organisations.outputs.list-v2/flat-params.gen.js';
+import type { OutputListV3Input, OutputListV3Output } from '../versions/organisations.outputs.list-v3/flat-params.gen.js';
 import type { PreviewConnectV1Input, PreviewConnectV1Output } from '../versions/organisations.outputs.previews.connect-v1/flat-params.gen.js';
 import type { PreviewConnectV2Input, PreviewConnectV2Output } from '../versions/organisations.outputs.previews.connect-v2/flat-params.gen.js';
 import type { PreviewConnectV3Input, PreviewConnectV3Output } from '../versions/organisations.outputs.previews.connect-v3/flat-params.gen.js';
 import type { PreviewCreateV1Input, PreviewCreateV1Output } from '../versions/organisations.outputs.previews.create-v1/flat-params.gen.js';
 import type { PreviewDeleteV1Input, PreviewDeleteV1Output } from '../versions/organisations.outputs.previews.delete-v1/flat-params.gen.js';
 import type { OutputSetDeviceV1Input, OutputSetDeviceV1Output } from '../versions/organisations.outputs.setDevice-v1/flat-params.gen.js';
+import type { OutputSetStandbyV1Input, OutputSetStandbyV1Output } from '../versions/organisations.outputs.setStandby-v1/flat-params.gen.js';
 import type { OutputUpdateV1Input, OutputUpdateV1Output } from '../versions/organisations.outputs.update-v1/flat-params.gen.js';
 import type { OutputUpdateV2Input, OutputUpdateV2Output } from '../versions/organisations.outputs.update-v2/flat-params.gen.js';
 import type { OutputUpdateRecorderV1Input, OutputUpdateRecorderV1Output } from '../versions/organisations.outputs.updateRecorder-v1/flat-params.gen.js';
@@ -198,7 +203,7 @@ import type { WhoamiGetV1Output } from '../versions/whoami.get-v1/flat-params.ge
 import { buildClientParams, createClient, mergeHeaders } from './client/index.js';
 import { ClientCore, operation } from '@conservationtv/versioned-api/client';
 
-import type { HealthGetOutput, LayerFollowInput, LayerFollowOutput, ShowComposeInput, ShowComposeOutput, ShowFollowInput, ShowFollowOutput } from './flat-params.gen.js';
+import type { ControllerFollowInput, ControllerFollowOutput, DeviceControllerFollowOutput, HealthGetOutput, LayerFollowInput, LayerFollowOutput, ShowComposeInput, ShowComposeOutput, ShowFollowInput, ShowFollowOutput } from './flat-params.gen.js';
 
 /**
  * The SDK for servers running any release since the oldest supported snapshot. Call `handshake()` before versioned operations.
@@ -213,6 +218,18 @@ export class Client extends ClientCore {
         get: this.versionless(operation<HealthGetOutput>({ method: 'GET', url: '/health' }))
     };
     readonly organisations = {
+        controller: {
+            follow: this.webSocket(operation<ControllerFollowOutput, ControllerFollowInput>({
+                method: 'GET',
+                url: '/organisations/{id}/controller/follow',
+                fields: [{ in: 'path', key: 'id' }]
+            })),
+            get: this.versioned('organisations.controller.get', { v1: operation<ControllerGetV1Output, ControllerGetV1Input>({
+                    method: 'GET',
+                    url: '/organisations/{id}/controller',
+                    fields: [{ in: 'path', key: 'id' }]
+                }) })
+        },
         shows: {
             layers: {
                 follow: this.webSocket(operation<LayerFollowOutput, LayerFollowInput>({
@@ -1235,18 +1252,30 @@ export class Client extends ClientCore {
                     method: 'GET',
                     url: '/organisations/{id}/access',
                     fields: [{ in: 'path', key: 'id' }]
+                }), v2: operation<AccessGetV2Output, AccessGetV2Input>({
+                    method: 'GET',
+                    url: '/organisations/{id}/access',
+                    fields: [{ in: 'path', key: 'id' }]
                 }) })
         },
         outputs: {
-            list: this.versioned('organisations.outputs.list', { v1: operation<OutputListV1Output, OutputListV1Input>({
+            list: this.versioned('organisations.outputs.list', {
+                v1: operation<OutputListV1Output, OutputListV1Input>({
                     method: 'GET',
                     url: '/organisations/{id}/outputs',
                     fields: [{ in: 'path', key: 'id' }]
-                }), v2: operation<OutputListV2Output, OutputListV2Input>({
+                }),
+                v2: operation<OutputListV2Output, OutputListV2Input>({
                     method: 'GET',
                     url: '/organisations/{id}/outputs',
                     fields: [{ in: 'path', key: 'id' }]
-                }) }),
+                }),
+                v3: operation<OutputListV3Output, OutputListV3Input>({
+                    method: 'GET',
+                    url: '/organisations/{id}/outputs',
+                    fields: [{ in: 'path', key: 'id' }]
+                })
+            }),
             create: this.versioned('organisations.outputs.create', { v1: operation<OutputCreateV1Output, OutputCreateV1Input>({
                     method: 'POST',
                     url: '/organisations/{id}/outputs',
@@ -1278,15 +1307,23 @@ export class Client extends ClientCore {
                         { in: 'body', key: 'keyframeSeconds' }
                     ]
                 }) }),
-            get: this.versioned('organisations.outputs.get', { v1: operation<OutputGetV1Output, OutputGetV1Input>({
+            get: this.versioned('organisations.outputs.get', {
+                v1: operation<OutputGetV1Output, OutputGetV1Input>({
                     method: 'GET',
                     url: '/organisations/{id}/outputs/{outputId}',
                     fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'outputId' }]
-                }), v2: operation<OutputGetV2Output, OutputGetV2Input>({
+                }),
+                v2: operation<OutputGetV2Output, OutputGetV2Input>({
                     method: 'GET',
                     url: '/organisations/{id}/outputs/{outputId}',
                     fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'outputId' }]
-                }) }),
+                }),
+                v3: operation<OutputGetV3Output, OutputGetV3Input>({
+                    method: 'GET',
+                    url: '/organisations/{id}/outputs/{outputId}',
+                    fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'outputId' }]
+                })
+            }),
             update: this.versioned('organisations.outputs.update', { v1: operation<OutputUpdateV1Output, OutputUpdateV1Input>({
                     method: 'PATCH',
                     url: '/organisations/{id}/outputs/{outputId}',
@@ -1333,6 +1370,15 @@ export class Client extends ClientCore {
             setDevice: this.versioned('organisations.outputs.setDevice', { v1: operation<OutputSetDeviceV1Output, OutputSetDeviceV1Input>({
                     method: 'PUT',
                     url: '/organisations/{id}/outputs/{outputId}/device',
+                    fields: [
+                        { in: 'path', key: 'id' },
+                        { in: 'path', key: 'outputId' },
+                        { in: 'body', key: 'deviceId' }
+                    ]
+                }) }),
+            setStandby: this.versioned('organisations.outputs.setStandby', { v1: operation<OutputSetStandbyV1Output, OutputSetStandbyV1Input>({
+                    method: 'PUT',
+                    url: '/organisations/{id}/outputs/{outputId}/standby',
                     fields: [
                         { in: 'path', key: 'id' },
                         { in: 'path', key: 'outputId' },
@@ -1706,6 +1752,9 @@ export class Client extends ClientCore {
                     }) })
             }
         }
+    };
+    readonly deviceController = {
+        follow: this.webSocket(operation<DeviceControllerFollowOutput>({ method: 'GET', url: '/device-controller' }))
     };
     readonly account = {
         get: this.versioned('account.get', { v1: operation<AccountGetV1Output>({ method: 'GET', url: '/account' }) }),

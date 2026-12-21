@@ -8,7 +8,8 @@ import { topologyActions, topologyRoles } from './topology-access.ts';
 /**
  * A device that is an agent, serving the network it is on: the agent shares the device's ID, and with it the device's
  * name and identity. A network may have several agents for high availability; at most one is
- * active, which the partial unique index guarantees.
+ * active, which the partial unique index guarantees. An agent with a priority above zero stands by for the network: it
+ * takes over from an active agent that has stopped answering the organisation's controller (src/control).
  */
 export const agents = withAccess(
   pgTable(
