@@ -9,7 +9,10 @@
 //!   `Operation-Version` header;
 //! - a JSON response's type is named in `components.schemas` after its resource (`cameras.list` → `Camera`): the type a
 //!   `.get` operation answers with, or failing one the first answered with. A body of that type refers to it; another
-//!   of the same resource is written inline.
+//!   of the same resource is written inline;
+//! - a stream's events whose data are named types (`Content::Events`) are listed by its response (`x-events`), and
+//!   each type, with the parts named with it, is in `components.schemas` as named, referring to every other named type
+//!   within it.
 
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
@@ -137,6 +140,7 @@ fn document(operations: &[&Operation], served: Option<&IndexMap<&'static str, Ve
     let mut schemas = Map::new();
     schemas.insert("Error".to_owned(), ErrorBody::describe(Side::Output));
     schemas.extend(resources);
+    name_events(operations, &mut schemas);
     json!({
         "openapi": "3.1.0",
         "info": {
@@ -243,6 +247,54 @@ fn name_resources(
     resources.into_iter().collect()
 }
 
+/// Names each stream's event types, after their parts, each referring to the types named before it.
+fn name_events(operations: &[&Operation], named: &mut Map<String, Value>) {
+    for operation in operations {
+        for response in operation.responses {
+            let Content::Events(events) = response.content else {
+                continue;
+            };
+            for event in events {
+                let types = event
+                    .parts
+                    .iter()
+                    .copied()
+                    .chain(std::iter::once((event.name, event.schema)));
+                for (name, schema) in types {
+                    let mut schema = schema(Side::Output);
+                    refer(&mut schema, named);
+                    named.insert(name.to_owned(), schema);
+                }
+            }
+        }
+    }
+}
+
+/// Every schema within `schema` (not itself) that is exactly one of the `named`, as written, referred to.
+fn refer(schema: &mut Value, named: &Map<String, Value>) {
+    let written: Vec<(&String, String)> = named
+        .iter()
+        .map(|(name, schema)| (name, schema.to_string()))
+        .collect();
+    fn within(value: &mut Value, written: &[(&String, String)]) {
+        let children: Vec<&mut Value> = match value {
+            Value::Object(object) => object.values_mut().collect(),
+            Value::Array(items) => items.iter_mut().collect(),
+            _ => return,
+        };
+        for child in children {
+            let text = child.to_string();
+            match written.iter().find(|(_, schema)| *schema == text) {
+                Some((name, _)) => {
+                    *child = json!({ "$ref": format!("#/components/schemas/{name}") })
+                }
+                None => within(child, written),
+            }
+        }
+    }
+    within(schema, &written);
+}
+
 /// A path or query parameter for each of the object's properties.
 fn parameters(location: &str, object: &Value, into: &mut Vec<Value>) {
     let required: Vec<&str> = object
@@ -300,7 +352,7 @@ fn operation_object(
                 Some(json!({ "application/json": { "schema": schema } }))
             }
             // A stream's events are described in prose: the contract has never named a media type for them.
-            (Content::EventStream, _) => None,
+            (Content::EventStream | Content::Events(_), _) => None,
             (Content::Error, _) => {
                 Some(json!({ "application/json": { "schema": error_reference() } }))
             }
@@ -310,6 +362,17 @@ fn operation_object(
         object.insert("description".to_owned(), Value::from(response.description));
         if let Some(content) = content {
             object.insert("content".to_owned(), content);
+        }
+        if let Content::Events(events) = response.content {
+            let events: Map<String, Value> = events
+                .iter()
+                .map(|event| {
+                    let reference =
+                        json!({ "$ref": format!("#/components/schemas/{}", event.name) });
+                    (event.event.to_owned(), reference)
+                })
+                .collect();
+            object.insert("x-events".to_owned(), Value::Object(events));
         }
         responses.insert(response.status.to_string(), Value::Object(object));
     }

@@ -1,0 +1,2 @@
+ALTER TABLE "organisation" ADD COLUMN "setup_step" text;--> statement-breakpoint
+ALTER TABLE "organisation" ADD CONSTRAINT "organisation_setup_step" CHECK ("setup_step" is null or setup_step in ('connector', 'cameras', 'channels', 'layout', 'publishing'));

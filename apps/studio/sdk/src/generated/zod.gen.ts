@@ -90,6 +90,16 @@ export const OrganisationSchema = z.object({
     createdAt: z.string()
 });
 
+export const SetupSchema = z.object({
+    step: z.enum([
+        'connector',
+        'cameras',
+        'channels',
+        'layout',
+        'publishing'
+    ]).nullable()
+});
+
 export const MemberSchema = z.object({
     members: z.array(z.object({
         userId: z.string(),
@@ -1212,6 +1222,16 @@ export const AccessSchema = z.object({
     permissions: z.array(z.enum([
         'users.read',
         'users.edit',
+        'cameras.read',
+        'cameras.edit',
+        'cameras.remove',
+        'cameras.create',
+        'cameras.operate',
+        'channels.read',
+        'channels.edit',
+        'channels.remove',
+        'channels.create',
+        'channels.connect',
         'organisations.read',
         'organisations.edit',
         'organisations.remove',
@@ -1234,11 +1254,6 @@ export const AccessSchema = z.object({
         'devices.provision',
         'gatewayCertificates.read',
         'deviceAddresses.read',
-        'cameras.read',
-        'cameras.edit',
-        'cameras.remove',
-        'cameras.create',
-        'cameras.operate',
         'cameraPresets.read',
         'cameraPresets.edit',
         'cameraPresets.remove',
@@ -1301,11 +1316,6 @@ export const AccessSchema = z.object({
         'outputControlChannels.edit',
         'outputControlChannels.remove',
         'outputControlChannels.create',
-        'channels.read',
-        'channels.edit',
-        'channels.remove',
-        'channels.create',
-        'channels.connect',
         'outputForwards.read',
         'outputForwards.edit',
         'outputForwards.remove',
@@ -1569,8 +1579,8 @@ export const StandardSchema = z.object({
         ]),
         aliases: z.array(z.string()),
         group: z.enum([
-            'camera',
             'layout',
+            'camera',
             'audio'
         ]),
         target: z.enum(['camera', 'show']),
@@ -1684,11 +1694,6 @@ export const DeviceConfigurationSchema = z.object({
         id: z.string(),
         url: z.string()
     }).optional(),
-    relays: z.object({
-        stats: z.array(StatsConnectSchema),
-        watched: z.array(WatchedExposureSchema),
-        pages: z.array(RelayPageSchema).optional()
-    }).optional(),
     cameras: z.object({
         cameras: z.array(z.object({
             id: z.string(),
@@ -1717,6 +1722,11 @@ export const DeviceConfigurationSchema = z.object({
         grants: z.object({
             issuer: z.string()
         })
+    }).optional(),
+    relays: z.object({
+        stats: z.array(StatsConnectSchema),
+        watched: z.array(WatchedExposureSchema),
+        pages: z.array(RelayPageSchema).optional()
     }).optional(),
     chat: z.object({
         standard: z.array(z.object({
@@ -1904,6 +1914,38 @@ export const PatchOrganisationsByIdPathSchema = z.object({
  * The updated organisation
  */
 export const PatchOrganisationsByIdResponseSchema = OrganisationSchema;
+
+export const GetOrganisationsByIdSetupPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    })
+});
+
+/**
+ * Where getting started is
+ */
+export const GetOrganisationsByIdSetupResponseSchema = SetupSchema;
+
+export const PutOrganisationsByIdSetupBodySchema = z.object({
+    step: z.enum([
+        'connector',
+        'cameras',
+        'channels',
+        'layout',
+        'publishing'
+    ]).nullable()
+});
+
+export const PutOrganisationsByIdSetupPathSchema = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
+        description: 'The organisation.'
+    })
+});
+
+/**
+ * Where getting started is now
+ */
+export const PutOrganisationsByIdSetupResponseSchema = SetupSchema;
 
 export const GetOrganisationsByIdMembersPathSchema = z.object({
     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/).register(z.globalRegistry, {
@@ -5546,8 +5588,8 @@ export const DeleteOrganisationsByIdStandardChatCommandsByNameResponseSchema = z
     ]),
     aliases: z.array(z.string()),
     group: z.enum([
-        'camera',
         'layout',
+        'camera',
         'audio'
     ]),
     target: z.enum(['camera', 'show']),
@@ -5645,8 +5687,8 @@ export const PatchOrganisationsByIdStandardChatCommandsByNameResponseSchema = z.
     ]),
     aliases: z.array(z.string()),
     group: z.enum([
-        'camera',
         'layout',
+        'camera',
         'audio'
     ]),
     target: z.enum(['camera', 'show']),

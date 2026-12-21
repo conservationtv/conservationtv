@@ -137,6 +137,8 @@ pub mod organisations_outputs_update_recorder_v1;
 pub mod organisations_plan_deliveries_propose_v1;
 pub mod organisations_plan_get_v1;
 pub mod organisations_plan_propose_v1;
+pub mod organisations_setup_get_v1;
+pub mod organisations_setup_update_v1;
 pub mod organisations_shows_controls_update_v1;
 pub mod organisations_shows_create_v1;
 pub mod organisations_shows_delete_v1;

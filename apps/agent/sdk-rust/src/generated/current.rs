@@ -3094,3 +3094,57 @@ impl NeighbourListParams {
         )
     }
 }
+#[doc = concat!("What a successful `", "configuration.refresh", "` returns.")]
+pub type ConfigurationRefreshResponse = ();
+/// The parameters of `configuration.refresh` v1.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ConfigurationRefreshParams {}
+impl ConfigurationRefreshParams {
+    /// With every required member; the optional ones start unset.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new() -> Self {
+        Self {}
+    }
+    #[doc(hidden)]
+    pub fn request(
+        &self,
+    ) -> ::std::result::Result<
+        ::versioned_api_client::OperationRequest,
+        ::versioned_api_client::Error,
+    > {
+        ::std::result::Result::Ok(
+            ::versioned_api_client::OperationRequest::new(
+                    ::versioned_api_client::http::Method::POST,
+                    "/configuration/refresh",
+                )
+                .finish(),
+        )
+    }
+}
+#[doc = concat!("What a successful `", "activity.events", "` returns.")]
+pub type ActivityEventsResponse = ();
+/// The parameters of `activity.events` v1.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ActivityEventsParams {}
+impl ActivityEventsParams {
+    /// With every required member; the optional ones start unset.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new() -> Self {
+        Self {}
+    }
+    #[doc(hidden)]
+    pub fn request(
+        &self,
+    ) -> ::std::result::Result<
+        ::versioned_api_client::OperationRequest,
+        ::versioned_api_client::Error,
+    > {
+        ::std::result::Result::Ok(
+            ::versioned_api_client::OperationRequest::new(
+                    ::versioned_api_client::http::Method::GET,
+                    "/activity/events",
+                )
+                .finish(),
+        )
+    }
+}

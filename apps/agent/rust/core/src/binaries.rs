@@ -8,6 +8,9 @@
 //! order they're made, and a lookup sees every change asked for before it; downloading and unpacking happen outside
 //! that order, so installs still run side by side. One store per directory.
 //!
+//! What every store is downloading and installing now, and what failed lately, is kept in [`Downloads`]: one the
+//! agent's stores share, which its API follows (`activity.events`).
+//!
 //! [`manifests`] has the releases the agent runs (MediaMTX, the moq CLI), which builds carry which (variants), and
 //! which encoder the moq CLI makes sizes with.
 
@@ -15,14 +18,15 @@ pub mod manifests;
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, bail};
 use futures_util::StreamExt as _;
 use serde::{Deserialize, Serialize};
 use sha2::Digest as _;
 use tokio::io::AsyncWriteExt as _;
-use tokio::sync::{Mutex, OnceCell};
+use tokio::sync::{Mutex, OnceCell, watch};
 
 use crate::converge::Cancel;
 
@@ -130,6 +134,217 @@ const RECORDS: &str = ".installs.json";
 /// How long a binary has to report its version: some are slow to start, and macOS scans a new binary first.
 const VERSION_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// How long a failed install is kept in [`Downloads`], for the studio to say why.
+const FAILED_KEPT: Duration = Duration::from_secs(5 * 60);
+
+/// What an install is doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DownloadStage {
+    /// Fetching the release.
+    Downloading,
+    /// Unpacking the verified download.
+    Unpacking,
+    /// Checking the executable reports its version, and moving it into place.
+    Checking,
+    /// Failed: see its error.
+    Failed,
+}
+
+/// One install, as [`Downloads`] keeps it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Download {
+    pub name: String,
+    pub version: String,
+    pub stage: DownloadStage,
+    /// Of the release, so far.
+    pub received_bytes: u64,
+    /// The release's size, as its server said it (`Content-Length`), if it did.
+    pub total_bytes: Option<u64>,
+    /// ISO 8601.
+    pub started_at: String,
+    /// Why it failed, once it has.
+    pub error: Option<String>,
+}
+
+/// How often an install's progress tells those following [`Downloads`] how much has arrived: its stages, its size and
+/// its end are told at once.
+const PROGRESS_EVERY: Duration = Duration::from_millis(200);
+
+/// An install in [`Downloads`], and when it failed, if it has.
+struct Entry {
+    id: u64,
+    download: Download,
+    failed_at: Option<Instant>,
+    /// When its progress was last told.
+    told_at: Instant,
+}
+
+#[derive(Default)]
+struct Tracked {
+    next: u64,
+    entries: Vec<Entry>,
+}
+
+struct Shared {
+    tracked: parking_lot::Mutex<Tracked>,
+    /// Told each time the installs change (by [`PROGRESS_EVERY`] at most for the bytes arriving).
+    changed: watch::Sender<()>,
+}
+
+impl Default for Shared {
+    fn default() -> Self {
+        Self {
+            tracked: parking_lot::Mutex::default(),
+            changed: watch::Sender::new(()),
+        }
+    }
+}
+
+/// What the stores reporting to it are installing now, and those that failed in the last few minutes
+/// ([`FAILED_KEPT`]). Cloned, it is the same one: the agent gives its stores one (`Services::downloads`), so its API
+/// sees every install, whichever runtime asked for it. An install that was found, or was cancelled, isn't kept.
+/// [`Downloads::changes`] follows them; a failed install's leaving the list isn't told, only seen by the next
+/// [`Downloads::list`].
+#[derive(Clone, Default)]
+pub struct Downloads(Arc<Shared>);
+
+impl Downloads {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Each install running, and each that failed lately, in the order they started.
+    pub fn list(&self) -> Vec<Download> {
+        let mut tracked = self.0.tracked.lock();
+        tracked
+            .entries
+            .retain(|entry| entry.failed_at.is_none_or(|at| at.elapsed() < FAILED_KEPT));
+        tracked
+            .entries
+            .iter()
+            .map(|entry| entry.download.clone())
+            .collect()
+    }
+
+    /// Changed each time the installs do: one starting, moving on a stage, failing or ending at once, and the bytes
+    /// arriving every [`PROGRESS_EVERY`] at most.
+    pub fn changes(&self) -> watch::Receiver<()> {
+        self.0.changed.subscribe()
+    }
+
+    fn tell(&self) {
+        self.0.changed.send_replace(());
+    }
+
+    /// An install of `manifest` starting: it replaces any of the same release that failed before.
+    fn start(&self, manifest: &Manifest) -> Progress {
+        let id = {
+            let mut tracked = self.0.tracked.lock();
+            tracked.entries.retain(|entry| {
+                entry.failed_at.is_none()
+                    || entry.download.name != manifest.name
+                    || entry.download.version != manifest.version
+            });
+            tracked.next += 1;
+            let id = tracked.next;
+            tracked.entries.push(Entry {
+                id,
+                download: Download {
+                    name: manifest.name.clone(),
+                    version: manifest.version.clone(),
+                    stage: DownloadStage::Downloading,
+                    received_bytes: 0,
+                    total_bytes: None,
+                    started_at: now_iso(),
+                    error: None,
+                },
+                failed_at: None,
+                told_at: Instant::now(),
+            });
+            id
+        };
+        self.tell();
+        Progress {
+            downloads: self.clone(),
+            id,
+        }
+    }
+
+    /// Changes install `id`'s entry, and tells those following if `change` says to.
+    fn change(&self, id: u64, change: impl FnOnce(&mut Entry) -> bool) {
+        let tell = self
+            .0
+            .tracked
+            .lock()
+            .entries
+            .iter_mut()
+            .find(|entry| entry.id == id)
+            .is_some_and(change);
+        if tell {
+            self.tell();
+        }
+    }
+}
+
+/// One install's entry in [`Downloads`], updated as it goes. Dropped, it is removed, unless it failed.
+struct Progress {
+    downloads: Downloads,
+    id: u64,
+}
+
+impl Progress {
+    fn stage(&self, stage: DownloadStage) {
+        self.downloads.change(self.id, |entry| {
+            entry.download.stage = stage;
+            true
+        });
+    }
+
+    fn size(&self, total: Option<u64>) {
+        self.downloads.change(self.id, |entry| {
+            entry.download.total_bytes = total;
+            true
+        });
+    }
+
+    fn received(&self, bytes: u64) {
+        self.downloads.change(self.id, |entry| {
+            entry.download.received_bytes += bytes;
+            let all = entry.download.total_bytes == Some(entry.download.received_bytes);
+            if !all && entry.told_at.elapsed() < PROGRESS_EVERY {
+                return false;
+            }
+            entry.told_at = Instant::now();
+            true
+        });
+    }
+
+    fn failed(&self, error: &anyhow::Error) {
+        self.downloads.change(self.id, |entry| {
+            entry.download.stage = DownloadStage::Failed;
+            entry.download.error = Some(format!("{error:#}"));
+            entry.failed_at = Some(Instant::now());
+            true
+        });
+    }
+}
+
+impl Drop for Progress {
+    fn drop(&mut self) {
+        let removed = {
+            let mut tracked = self.downloads.0.tracked.lock();
+            let before = tracked.entries.len();
+            tracked
+                .entries
+                .retain(|entry| entry.id != self.id || entry.failed_at.is_some());
+            tracked.entries.len() != before
+        };
+        if removed {
+            self.downloads.tell();
+        }
+    }
+}
+
 /// The records as last saved, restored on first use.
 #[derive(Default)]
 struct Records {
@@ -148,6 +363,8 @@ pub struct BinaryStore {
     cached: OnceCell<Vec<InstallRecord>>,
     /// Staging folders of installs still running, which a prune must leave alone.
     staging: parking_lot::Mutex<HashSet<PathBuf>>,
+    /// Where its installs are reported.
+    downloads: Downloads,
 }
 
 impl BinaryStore {
@@ -160,7 +377,15 @@ impl BinaryStore {
             records: Mutex::new(Records::default()),
             cached: OnceCell::new(),
             staging: parking_lot::Mutex::new(HashSet::new()),
+            downloads: Downloads::new(),
         }
+    }
+
+    /// The store, reporting its installs to `downloads` rather than its own.
+    #[must_use]
+    pub fn reporting_to(mut self, downloads: &Downloads) -> Self {
+        self.downloads = downloads.clone();
+        self
     }
 
     /// The store's own directory.
@@ -202,10 +427,15 @@ impl BinaryStore {
             .join(&manifest.name)
             .join(format!("{STAGING}{}", uuid::Uuid::new_v4()));
         self.staging.lock().insert(staging.clone());
+        let progress = self.downloads.start(manifest);
+        // A cancelled install isn't a failure: it is dropped from the downloads, as a finished one is.
         let outcome = tokio::select! {
-            outcome = self.stage(manifest, &artifact, &path, &staging, version_args) => outcome,
+            outcome = self.stage(manifest, &artifact, &path, &staging, version_args, &progress) => {
+                outcome.inspect_err(|error| progress.failed(error))
+            }
             () = cancel.cancelled() => Err(anyhow::anyhow!("Installing {} {} was cancelled", manifest.name, manifest.version)),
         };
+        drop(progress);
         self.staging.lock().remove(&staging);
         let _ = tokio::fs::remove_dir_all(&staging).await;
         outcome
@@ -219,12 +449,15 @@ impl BinaryStore {
         path: &str,
         staging: &Path,
         version_args: &[&str],
+        progress: &Progress,
     ) -> anyhow::Result<Installed> {
         let files = staging.join("files");
         tokio::fs::create_dir_all(&files).await?;
         let downloaded = staging.join("download");
-        download(&self.http, artifact, &downloaded).await?;
+        download(&self.http, artifact, &downloaded, progress).await?;
+        progress.stage(DownloadStage::Unpacking);
         unpack(&artifact.format, &downloaded, &files, path).await?;
+        progress.stage(DownloadStage::Checking);
         let executable = files.join(path);
         if !exists(&executable).await {
             bail!("{} has no {path} in it", artifact.url);
@@ -438,8 +671,14 @@ fn now_iso() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }
 
-/// Downloads `artifact` to `path`, hashing as it goes, and fails if the checksum doesn't match.
-async fn download(http: &reqwest::Client, artifact: &Artifact, path: &Path) -> anyhow::Result<()> {
+/// Downloads `artifact` to `path`, hashing as it goes, and fails if the checksum doesn't match. What has arrived is told
+/// to `progress` as it does.
+async fn download(
+    http: &reqwest::Client,
+    artifact: &Artifact,
+    path: &Path,
+    progress: &Progress,
+) -> anyhow::Result<()> {
     let (algorithm, expected) = artifact
         .checksum
         .split_once(':')
@@ -464,12 +703,14 @@ async fn download(http: &reqwest::Client, artifact: &Artifact, path: &Path) -> a
             response.status().as_u16()
         );
     }
+    progress.size(response.content_length());
     let mut file = tokio::fs::File::create(path).await?;
     let mut body = response.bytes_stream();
     while let Some(chunk) = body.next().await {
         let chunk = chunk.with_context(|| format!("Downloading {} failed", artifact.url))?;
         hasher.update(&chunk);
         file.write_all(&chunk).await?;
+        progress.received(chunk.len() as u64);
     }
     file.flush().await?;
     if hex::encode(hasher.finalize()) != expected {

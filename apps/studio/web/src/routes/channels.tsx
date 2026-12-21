@@ -1,7 +1,7 @@
 import { Suspense, type FC } from 'react';
-import { useSuspenseQueries } from '@tanstack/react-query';
+import { useSuspenseQueries, useSuspenseQuery } from '@tanstack/react-query';
 import { Link, Outlet, useSearchParams } from 'react-router';
-import { BroadcastIcon, PlusIcon, TwitchLogoIcon } from '@phosphor-icons/react';
+import { ArrowRightIcon, BroadcastIcon, PlusIcon, TwitchLogoIcon } from '@phosphor-icons/react';
 import type { Channel, Output } from '@conservationtv/studio-sdk';
 import { Alert, AlertDescription, AlertTitle } from '@conservationtv/ui/components/alert';
 import { Button } from '@conservationtv/ui/components/button';
@@ -22,6 +22,7 @@ import { FormError } from '@/components/common/form-error';
 import { BackLink, Page, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
 import { PageLoading } from '@/components/common/page-loading';
 import { channelListQueryOptions, useConnectTwitch, useDeleteChannel } from '@/queries/channels';
+import { organisationSetupQueryOptions } from '@/queries/organisations';
 import { outputListQueryOptions } from '@/queries/outputs';
 import type { RouteHandle } from '@/lib/page-prefetch';
 
@@ -64,6 +65,9 @@ const ChannelsRoute: FC<Route.ComponentProps> = ({ params }) => {
         </PageHeading>
       </PageHeader>
       <ConnectOutcome />
+      <Suspense fallback={null}>
+        <BackToGetStarted organisationId={organisationId} />
+      </Suspense>
       <div className="flex flex-wrap items-center gap-2">
         <ConnectTwitchButton organisationId={organisationId} />
         <Button variant="outline" nativeButton={false} render={<Link to="rtmp/new" />}>
@@ -117,6 +121,27 @@ const ChannelList: FC<ChannelListProps> = ({ organisationId }) => {
 };
 
 export default ChannelsRoute;
+
+interface BackToGetStartedProps {
+  organisationId: string;
+}
+
+/**
+ * While getting started is at connecting channels, the way back to it: connecting Twitch comes back here, from Twitch,
+ * rather than to where it was started.
+ */
+const BackToGetStarted: FC<BackToGetStartedProps> = ({ organisationId }) => {
+  const { data: setup } = useSuspenseQuery(organisationSetupQueryOptions(organisationId));
+  if (setup.step !== 'channels') return null;
+  return (
+    <div>
+      <Button nativeButton={false} render={<Link to="../get-started" relative="path" />}>
+        Back to getting started
+        <ArrowRightIcon />
+      </Button>
+    </div>
+  );
+};
 
 /** The outcome of connecting Twitch, which the API's callback returns with; dismissed by clearing it from the URL. */
 const ConnectOutcome: FC = () => {

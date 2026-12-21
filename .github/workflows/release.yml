@@ -465,3 +465,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" ./* --clobber --repo "$GITHUB_REPOSITORY"
+      # The desktop app again under a name without its version, so the studio's getting started links to the newest one
+      # as releases/latest/download/Conservation.tv-Agent-macos.zip: this repository's latest release is its newest
+      # `vX.Y.Z` (simulator-release.yml keeps it so). Not summed: it is the same file as the one SHA256SUMS names.
+      - name: Attach the desktop app under a lasting name
+        working-directory: ${{ runner.temp }}/files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "Conservation.tv-Agent-${TAG#v}-macos.zip" "${{ runner.temp }}/Conservation.tv-Agent-macos.zip"
+          gh release upload "$TAG" "${{ runner.temp }}/Conservation.tv-Agent-macos.zip" --clobber --repo "$GITHUB_REPOSITORY"

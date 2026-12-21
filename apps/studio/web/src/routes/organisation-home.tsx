@@ -1,21 +1,18 @@
 import { Suspense, type FC } from 'react';
-import { useSuspenseQueries } from '@tanstack/react-query';
-import { CheckCircleIcon, CircleIcon } from '@phosphor-icons/react';
+import { useSuspenseQuery } from '@tanstack/react-query';
+import { ArrowRightIcon, RocketLaunchIcon } from '@phosphor-icons/react';
 import { Link } from 'react-router';
-import { Item, ItemContent, ItemGroup, ItemMedia, ItemTitle } from '@conservationtv/ui/components/item';
-import { cn } from '@conservationtv/ui/lib/utils';
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle
+} from '@conservationtv/ui/components/item';
 
 import type { Route } from './+types/organisation-home';
-import {
-  PageActions,
-  PageHeader,
-  PageHeading,
-  Section,
-  SectionDescription,
-  SectionHeader,
-  SectionHeading,
-  SectionTitle
-} from '@/components/common/page';
+import { PageActions, PageHeader, PageHeading, Section } from '@/components/common/page';
 import { PageLoading } from '@/components/common/page-loading';
 import { OverviewGoLive, OverviewNew } from '@/components/overview/overview-actions';
 import {
@@ -25,16 +22,19 @@ import {
   OverviewPageHeader,
   OverviewPageTitle
 } from '@/components/overview/overview-page';
-import { setupOf, type SetupStep } from '@/components/overview/overview';
+import { GET_STARTED_STEPS, indexOfStep } from '@/components/get-started/get-started';
 import { OverviewChannels } from '@/components/overview/overview-channels';
 import { OverviewSignal } from '@/components/overview/overview-signal';
 import { useOrganisation, useOrganisationId } from '@/hooks/use-organisation';
 import { agentListQueryOptions } from '@/queries/agents';
 import { cameraListQueryOptions } from '@/queries/cameras';
-import { channelListQueryOptions } from '@/queries/channels';
 import { networkListQueryOptions } from '@/queries/networks';
 import { streamListQueryOptions } from '@/queries/streams';
-import { organisationQueryOptions, organisationStatusQueryOptions } from '@/queries/organisations';
+import {
+  organisationQueryOptions,
+  organisationSetupQueryOptions,
+  organisationStatusQueryOptions
+} from '@/queries/organisations';
 import { topologyQueryOptions } from '@/queries/topology';
 import type { RouteHandle } from '@/lib/page-prefetch';
 
@@ -51,12 +51,13 @@ export const handle = {
     void queryClient.prefetchQuery(agentListQueryOptions(organisationId));
     void queryClient.prefetchQuery(topologyQueryOptions(organisationId));
     void queryClient.prefetchQuery(organisationStatusQueryOptions(organisationId));
+    void queryClient.prefetchQuery(organisationSetupQueryOptions(organisationId));
   }
 } satisfies RouteHandle<Route.ComponentProps['params']>;
 
 /**
  * Where an organisation opens: its signal, from the cameras to the channels, as the way to everything else; its
- * channels' weeks under that; and, for an organisation still being set up, the steps to its first stream. Its header
+ * channels' weeks under that; and, for an organisation still getting started, the way back to it. Its header
  * sits above a horizon (overview-page.tsx).
  */
 const OrganisationHomeRoute: FC = () => {
@@ -78,14 +79,14 @@ const OrganisationHomeRoute: FC = () => {
       </OverviewPageHeader>
       <OverviewHorizon />
       <OverviewPageBody>
+        <Suspense fallback={null}>
+          <OverviewSetup />
+        </Suspense>
         <Suspense fallback={<PageLoading />}>
           <OverviewSignal />
         </Suspense>
         <Suspense fallback={null}>
           <OverviewChannels />
-        </Suspense>
-        <Suspense fallback={null}>
-          <OverviewSetup />
         </Suspense>
       </OverviewPageBody>
     </OverviewPage>
@@ -101,53 +102,31 @@ const OrganisationTitle: FC = () => {
 };
 
 /**
- * The steps to a camera on air, for an organisation still being set up, read from its lists once and together; nothing
- * once they're all done.
+ * For an organisation still getting started, the way back to it: the step it is at, linking there. Nothing once it is
+ * set up, or getting started was skipped.
  */
 const OverviewSetup: FC = () => {
   const organisationId = useOrganisationId();
-  const [agentsQuery, camerasQuery, channelsQuery] = useSuspenseQueries({
-    queries: [
-      agentListQueryOptions(organisationId),
-      cameraListQueryOptions(organisationId),
-      channelListQueryOptions(organisationId)
-    ]
-  });
-  const steps = setupOf({
-    agents: agentsQuery.data,
-    cameras: camerasQuery.data,
-    channels: channelsQuery.data.channels
-  });
-  if (steps.every(step => step.done)) return null;
-  return <Setup steps={steps} />;
-};
-
-interface SetupProps {
-  steps: SetupStep[];
-}
-
-/** The way to a first stream, each step ticked once it is done, the rest linking to where they are done. */
-const Setup: FC<SetupProps> = ({ steps }) => {
+  const { data: setup } = useSuspenseQuery(organisationSetupQueryOptions(organisationId));
+  if (setup.step === null) return null;
+  const at = indexOfStep(setup.step);
+  const title = GET_STARTED_STEPS[at]?.title;
   return (
     <Section>
-      <SectionHeader>
-        <SectionHeading>
-          <SectionTitle>Getting set up</SectionTitle>
-          <SectionDescription>From nothing to a camera on air, in three steps.</SectionDescription>
-        </SectionHeading>
-      </SectionHeader>
-      <ItemGroup className="gap-2">
-        {steps.map(step => (
-          <Item key={step.to} variant="outline" size="sm" render={<Link to={step.to} />}>
-            <ItemMedia variant="icon">
-              {step.done ? <CheckCircleIcon weight="fill" className="text-emerald-600" /> : <CircleIcon />}
-            </ItemMedia>
-            <ItemContent>
-              <ItemTitle className={cn(step.done && 'text-custom-text-secondary line-through')}>{step.label}</ItemTitle>
-            </ItemContent>
-          </Item>
-        ))}
-      </ItemGroup>
+      <Item variant="outline" render={<Link to="get-started" />}>
+        <ItemMedia variant="icon">
+          <RocketLaunchIcon />
+        </ItemMedia>
+        <ItemContent>
+          <ItemTitle>Continue getting started</ItemTitle>
+          <ItemDescription>
+            Step {at + 1} of {GET_STARTED_STEPS.length}: {title}
+          </ItemDescription>
+        </ItemContent>
+        <ItemActions>
+          <ArrowRightIcon />
+        </ItemActions>
+      </Item>
     </Section>
   );
 };

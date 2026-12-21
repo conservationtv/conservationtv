@@ -3,7 +3,7 @@ import type { CameraCapabilities } from '@conservationtv/cameras';
 
 import { useCameraControlSession } from '@/components/cameras/control/camera-control-context';
 import { useOrganisationId } from '@/hooks/use-organisation';
-import { agentCameraListQueryOptions, cameraAbilityOf, type CameraAbility } from '@/queries/camera-control';
+import { cameraAbilityQueryOptions, type CameraAbility } from '@/queries/camera-control';
 
 /**
  * What is known of what the camera being controlled can do, as the agent that reaches it says: that the agent
@@ -13,10 +13,9 @@ import { agentCameraListQueryOptions, cameraAbilityOf, type CameraAbility } from
 export function useCameraAbility(): CameraAbility {
   const organisationId = useOrganisationId();
   const control = useCameraControlSession();
-  const abilityQuery = useSuspenseQuery({
-    ...agentCameraListQueryOptions(organisationId, control.session.agent.publicId),
-    select: answer => cameraAbilityOf(answer, control.cameraId)
-  });
+  const abilityQuery = useSuspenseQuery(
+    cameraAbilityQueryOptions(organisationId, control.session.agent.publicId, control.cameraId)
+  );
   return abilityQuery.data;
 }
 

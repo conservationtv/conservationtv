@@ -237,9 +237,9 @@ const AgentManagement: FC<AgentManagementProps> = ({ agent, name }) => {
             <SectionHeading>
               <SectionTitle>Run it</SectionTitle>
               <SectionDescription>
-                Sign in from the desktop agent app on a machine at its site and pick this agent, or start it there with
-                this environment. One machine at a time: a second one started with the same key takes over from the
-                first.
+                Start it on a machine at its site with this environment. One machine at a time: a second one started
+                with the same key takes over from the first. The desktop app needs none of this: signing in there
+                registers an agent of its own.
               </SectionDescription>
             </SectionHeading>
           </SectionHeader>

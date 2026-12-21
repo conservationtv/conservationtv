@@ -32,11 +32,16 @@ fn read<T: DeserializeOwned>(value: Value, what: &str) -> Result<T, ApiError> {
     })
 }
 
+/// Each runtime's live status, as the contract's current version says it.
+pub fn current(status: &Value) -> Result<SystemStatusV3, ApiError> {
+    read(status.clone(), "The system's status")
+}
+
 /// `system.get`: each runtime's live status, and whether it has accepted its latest spec.
 pub async fn get(State(state): State<ApiState>, headers: HeaderMap) -> Result<Response, ApiError> {
     let version = SYSTEM_GET.select(&headers)?;
     let status = state.system.status().borrow().clone();
-    let status: SystemStatusV3 = read(status, "The system's status")?;
+    let status = current(&status)?;
     Ok(match version {
         1 => no_store(SystemStatusV1::from(status)),
         2 => no_store(SystemStatusV2::from(status)),

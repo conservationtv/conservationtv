@@ -34,6 +34,12 @@
     ],
     "neighbours.list": [
       1
+    ],
+    "configuration.refresh": [
+      1
+    ],
+    "activity.events": [
+      1
     ]
   }
 }

@@ -166,6 +166,22 @@ export function cameraAbilityOf(answer: AgentCameraList, cameraId: string): Came
   return capabilities === null ? { status: 'unanswered' } : { status: 'answered', capabilities };
 }
 
+/**
+ * What one camera can do, from its agent's list of cameras: asked every few seconds until that camera has said,
+ * whether or not the agent has it yet, as a camera just added isn't on its list until the agent picks up its
+ * configuration; then as rarely as the list is otherwise asked. Shares the list's cache with every other reader.
+ */
+export const cameraAbilityQueryOptions = (organisationId: string, agentPublicId: string, cameraId: string) =>
+  queryOptions({
+    ...agentCameraListQueryOptions(organisationId, agentPublicId),
+    select: (answer: AgentCameraList) => cameraAbilityOf(answer, cameraId),
+    refetchInterval: query => {
+      const answer = query.state.data;
+      if (!answer) return false;
+      return cameraAbilityOf(answer, cameraId).status === 'answered' ? CAPABILITIES_MS : UNANSWERED_MS;
+    }
+  });
+
 /** What the agent's refusals of a command mean to someone at the controls, by the code each carries. */
 const COMMAND_REFUSALS = new Map([
   ['camera_held', 'Someone else is controlling this camera. It takes your commands once they let go.'],

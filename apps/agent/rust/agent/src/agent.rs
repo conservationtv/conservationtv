@@ -11,6 +11,7 @@
 use std::sync::Arc;
 
 use conservationtv_studio_sdk::{Client, ClientConfig, DeviceIdentity, device_signature};
+use ctv_agent_core::binaries::Downloads;
 use ctv_agent_core::config::AgentConfig;
 use ctv_agent_core::relays::RelayReach;
 use ctv_agent_core::reporting::{Journal, LogTail, Reporter};
@@ -74,6 +75,7 @@ impl Agent {
             journal: journal_.clone(),
             logs: logs.clone(),
             reach,
+            downloads: Downloads::new(),
         });
 
         let reporting_stop = Cancel::new();
@@ -98,6 +100,8 @@ impl Agent {
             cameras: system.cameras.clone(),
             encoder: system.encoder.clone(),
             discovery: Arc::new(Discovery::new()),
+            downloads: ctx.downloads.clone(),
+            refresh: system.refresh.clone(),
         });
         match serve_over_iroh(&ctx, app, peers, &dialler).await {
             Ok(serving) => Ok(Self {

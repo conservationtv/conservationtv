@@ -1,6 +1,6 @@
 import { createGateway } from './gateways.ts';
 import { createNetwork } from './networks.ts';
-import { createOutput } from './outputs.ts';
+import { createOutput, createOutputPreview } from './outputs.ts';
 import { createShow } from './shows.ts';
 
 // What an organisation starts with, so its first camera is on air without anyone setting up what almost every
@@ -21,9 +21,19 @@ export async function createNetworkWithGateway(organisationId: string, name: str
   return network;
 }
 
-/** A new organisation's network, with its gateway, and its Main broadcast: a show, and an output that follows it. */
+/**
+ * A new organisation's network, with its gateway, and its Main broadcast: a show, and an output that follows it, drawn
+ * by vignette's native runtime rather than OBS, so the agent it is given needs nothing else installed, and previewed
+ * at conservation.tv, so the programme can be watched in the studio as soon as it goes out.
+ */
 export async function createOrganisationDefaults(organisationId: string) {
   await createNetworkWithGateway(organisationId, 'Main network');
   const show = await createShow(organisationId, { name: 'Main' });
-  await createOutput(organisationId, { name: 'Main', control: 'show', showId: show.id });
+  const output = await createOutput(organisationId, {
+    name: 'Main',
+    control: 'show',
+    showId: show.id,
+    renderer: 'native'
+  });
+  await createOutputPreview(organisationId, output.id, 'conservationtv');
 }

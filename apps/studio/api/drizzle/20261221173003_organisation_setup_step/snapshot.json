@@ -1,0 +1,76 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a04343f0-ebb3-42ad-8d85-0158227d0f71",
+  "prevIds": [
+    "ef9e3310-dbb2-44b4-808c-fef8d8b6082b"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "organisation",
+        "setup_step"
+      ],
+      "writes": [
+        "s|col|public.organisation.setup_step",
+        "n|col|public.organisation.setup_step",
+        "e|col|public.organisation.setup_step"
+      ],
+      "reads": [
+        "n|tbl|public.organisation",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "organisation"
+      ],
+      "writes": [
+        "s|ck|public.organisation.organisation_setup_step",
+        "n|ck|public.organisation.organisation_setup_step",
+        "e|ck|public.organisation.organisation_setup_step",
+        "n|con|public.organisation.organisation_setup_step"
+      ],
+      "reads": [
+        "n|tbl|public.organisation",
+        "n|sch|public",
+        "n|col|public.organisation.setup_step"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organisation",
+        "name": "setup_step",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organisation",
+        "name": "organisation_setup_step",
+        "value": "\"setup_step\" is null or setup_step in ('connector', 'cameras', 'channels', 'layout', 'publishing')",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

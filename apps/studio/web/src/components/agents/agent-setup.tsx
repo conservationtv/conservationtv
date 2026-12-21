@@ -16,8 +16,8 @@ export interface AgentSetupProps {
 }
 
 /**
- * How to start the agent on a machine: the desktop app, which is set up by signing in there and picking the agent
- * (apps/agent/desktop), or its environment, with the secret key that makes it this agent. The key is asked for only
+ * How to start the agent on a machine: its environment, with the secret key that makes it this agent. (The desktop
+ * app, apps/agent/desktop, registers an agent of its own when signed in, so it needs none of this.) The key is asked for only
  * when someone presses a button, and kept only while the environment is on screen; anyone holding it can act as the
  * agent, so it is for administrators and is not shown until asked for.
  */
@@ -27,9 +27,6 @@ export const AgentSetup: FC<AgentSetupProps> = ({ agentId, name }) => {
   if (!reveal.data) {
     return (
       <div className="flex flex-col items-start gap-2">
-        <p className="text-custom-12 text-custom-text-secondary">
-          To run it from the desktop app, sign in there as an administrator and pick {name}.
-        </p>
         <Button variant="outline" loading={reveal.isPending} onClick={() => reveal.mutate(agentId)}>
           <KeyIcon />
           Show its environment

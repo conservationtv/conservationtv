@@ -22,6 +22,8 @@ export default [
       // An organisation's section sidebar, around its pages: everything under it is in that organisation.
       route('organisations/:organisationId', './routes/organisation-layout.tsx', [
         index('./routes/organisation-home.tsx'),
+        // Where a new organisation opens: from nothing to a show going out, a step at a time.
+        route('get-started', './routes/get-started.tsx'),
         // Operating the organisation's cameras: one on screen with its controls, the others beside it to swap to.
         route('controls', './routes/controls.tsx'),
         // Going live from this browser, a phone's or a computer's: a button in the overview's header.

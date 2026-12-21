@@ -1,6 +1,8 @@
 //! The agent API's routes, by what they serve.
 
+pub mod activity;
 pub mod cameras;
+pub mod configuration;
 pub mod logs;
 pub mod neighbours;
 pub mod status;

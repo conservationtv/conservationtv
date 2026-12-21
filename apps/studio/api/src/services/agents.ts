@@ -1,5 +1,5 @@
 import { EmptyFilter, and, eq } from 'drizzle-orm';
-import { agents } from '../db/schema.ts';
+import { agents, networks } from '../db/schema.ts';
 import { useDB } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
 import { unchanged } from '../topology/transaction.ts';
@@ -53,12 +53,28 @@ export function getAgent(organisationId: string, agentId: string) {
   });
 }
 
-/** Make the device an agent, as a standby. */
+/**
+ * Make the device an agent: its network's active agent when the network has none, otherwise a standby. The network's
+ * row is locked first, so two agents created on it at once can't both find it without one.
+ */
 export async function createAgent(organisationId: string, agentId: string, payload: NewAgent) {
   const db = useDB();
   await db
-    .insert(agents)
-    .values({ id: agentId, organisationId, networkId: payload.networkId, priority: payload.priority });
+    .select({ id: networks.id })
+    .from(networks)
+    .where(and(eq(networks.organisationId, organisationId), eq(networks.id, payload.networkId)))
+    .for('update');
+  const [active] = await db
+    .select({ id: agents.id })
+    .from(agents)
+    .where(and(eq(agents.networkId, payload.networkId), eq(agents.active, true)));
+  await db.insert(agents).values({
+    id: agentId,
+    organisationId,
+    networkId: payload.networkId,
+    priority: payload.priority,
+    active: !active
+  });
 }
 
 /** Change the agent's priority: `forbidden` or `not_found` when the write reaches no row. */

@@ -68,7 +68,7 @@ export default new Hono()
       ...requires('agents.create', 'devices.create'),
       summary: 'Add an agent',
       description:
-        'Administrators only. Creates the agent’s device on the network it serves, with a new Ed25519 identity, and the agent as a standby.',
+        'Administrators only. Creates the agent’s device on the network it serves, with a new Ed25519 identity, and the agent: its network’s active agent when the network has none, otherwise a standby.',
       responses: {
         201: { description: 'The new agent' },
         400: invalidRequest,
