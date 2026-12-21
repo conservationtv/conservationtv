@@ -39,6 +39,10 @@ every 3 seconds.
 | `configuration` | the controller, to an agent            | ask for your configuration now                               |
 | `changed`       | the controller, to a web page          | something changed: read again                                |
 
+An agent that has never attended is left alone: nothing is taken from it and nothing it reported is ended, since
+its silence says nothing (an agent from before the controller, or a network that carries no WebSockets). A site only
+has failover once its agents attend.
+
 There is no alarm and no cron. The clock is whoever is connected: a standby's `watch` every 3 seconds, every other
 agent's occasional `watch` (about one a minute per organisation), and each open studio page's every 15 seconds.
 

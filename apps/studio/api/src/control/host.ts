@@ -37,9 +37,12 @@ import { applyMoves, recordCommands, selectSite } from './site.ts';
 //
 // What it keeps is little: the site as last read, in memory; for each agent whose socket closed, when (`closed:<id>`),
 // so one that has gone is known to have been gone since then; and which agents the health object has been told are
-// gone (`gone:<id>`). An agent with neither a socket nor a closing time is taken as unheard since this object started:
-// a deploy drops every socket at once without saying so, and nothing is taken over until the agents have had as long
-// as ever to come back.
+// gone (`gone:<id>`); and which agents have ever attended (`attended:<id>`). An agent that has attended, with neither a
+// socket nor a closing time, is taken as unheard since this object started: a deploy drops every socket at once
+// without saying so, and nothing is taken over until the agents have had as long as ever to come back. One that has
+// never attended is not taken as unheard at all: it is an agent from before the controller, or one whose network
+// carries no WebSockets, and its silence here says nothing of whether it is working. Nothing is taken from it, and
+// nothing it reported is ended, until it has attended once.
 
 /** How long an agent may go unheard before what it reported is ended: long enough to dial again after a deploy. */
 const GONE_AFTER_MS = 30_000;
@@ -78,6 +81,18 @@ function goneKey(agentId: string): string {
   return `gone:${agentId}`;
 }
 
+function attendedKey(agentId: string): string {
+  return `attended:${agentId}`;
+}
+
+/** What is kept of agents with no socket open. */
+interface Kept {
+  /** When each agent whose sockets have all closed lost its last. */
+  closed: Map<string, number>;
+  /** Which agents have ever attended. */
+  attended: ReadonlySet<string>;
+}
+
 /** What an agent's socket carries; undefined for a watcher's, which carries nothing. */
 function attachmentOf(socket: WebSocket): AgentAttachment | undefined {
   const parsed = AgentAttachmentSchema.safeParse(socket.deserializeAttachment());
@@ -113,7 +128,7 @@ export class OrganisationControlHost extends DurableObject<Env> {
   private turn: Promise<unknown> = Promise.resolve();
   /** The site as last read; read again when something changed. */
   private site: Site | undefined;
-  /** When this object started: since when an agent it has never heard has been unheard. */
+  /** When this object started: since when an agent that has attended, and has not been heard since, is unheard. */
   private readonly startedAt = Date.now();
   /** Whether the shows are being poked, and whether something changed meanwhile, so they are poked once more. */
   private poking = false;
@@ -122,6 +137,8 @@ export class OrganisationControlHost extends DurableObject<Env> {
   private announced: Set<string> | 'all' | undefined;
   /** Which agents the health object has been told are gone; read from storage once. */
   private gone: Set<string> | undefined;
+  /** Which agents have ever attended; read from storage once. */
+  private attended: Set<string> | undefined;
   /** When opinions that lapsed by themselves were last looked for. */
   private lookedAt = 0;
 
@@ -158,11 +175,11 @@ export class OrganisationControlHost extends DurableObject<Env> {
     const attending = await this.inTurn(async organisationId => {
       const site = await this.read(organisationId);
       const now = Date.now();
-      const closed = await this.closed();
-      await this.notice(organisationId, site, closed, now);
+      const kept = await this.kept();
+      await this.notice(organisationId, site, kept, now);
       return site.agents.map(agent => {
-        const quiet = this.quiet(agent.id, closed, now);
-        const heard = this.heard(agent.id) !== undefined || closed.has(agent.id);
+        const quiet = this.quiet(agent.id, kept, now);
+        const heard = this.heard(agent.id) !== undefined || kept.closed.has(agent.id);
         const quietSeconds = heard ? Math.round(quiet / 1000) : null;
         return { deviceId: agent.id, attending: quiet < TAKEOVER_AFTER_MS && heard, quietSeconds };
       });
@@ -183,10 +200,11 @@ export class OrganisationControlHost extends DurableObject<Env> {
     this.ctx.acceptWebSocket(server!, [agentTag(agentId)]);
     server!.serializeAttachment({ agentId, heardAt: Date.now() } satisfies AgentAttachment);
     await this.ctx.storage.delete(closedKey(agentId));
+    await this.attend(agentId);
     const told = this.inTurn(async organisationId => {
       const site = await this.read(organisationId);
       this.tellRoles(site);
-      await this.notice(organisationId, site, await this.closed(), Date.now());
+      await this.notice(organisationId, site, await this.kept(), Date.now());
       this.tellWatchers();
     });
     // The socket is the agent's whether or not the site could be read: it is told its part on the next announcement.
@@ -211,7 +229,7 @@ export class OrganisationControlHost extends DurableObject<Env> {
       await this.inTurn(async organisationId => {
         await this.consider(organisationId, attachment.agentId);
         const site = await this.read(organisationId);
-        await this.notice(organisationId, site, await this.closed(), Date.now());
+        await this.notice(organisationId, site, await this.kept(), Date.now());
       });
     } catch (error) {
       console.warn(JSON.stringify({ event: 'control_failed', agentId: attachment.agentId, cause: String(error) }));
@@ -237,7 +255,7 @@ export class OrganisationControlHost extends DurableObject<Env> {
   private async look(): Promise<void> {
     await this.inTurn(async organisationId => {
       const site = await this.read(organisationId);
-      await this.notice(organisationId, site, await this.closed(), Date.now());
+      await this.notice(organisationId, site, await this.kept(), Date.now());
     });
   }
 
@@ -246,13 +264,13 @@ export class OrganisationControlHost extends DurableObject<Env> {
    * ends as of when it was last heard; and forget that of each that is back. One that could not be told is told the
    * next time. Now and then, the health object is also asked to notice what lapsed by itself.
    */
-  private async notice(organisationId: string, site: Site, closed: Map<string, number>, now: number): Promise<void> {
+  private async notice(organisationId: string, site: Site, kept: Kept, now: number): Promise<void> {
     const gone = await this.goneAgents();
     const health = this.ctx.exports.OrganisationHealthHost.getByName(organisationId);
     let changed = false;
     for (const agent of site.agents) {
       // One back within a takeover's time is no longer gone; one unheard for long enough, and not yet told of, is.
-      const quiet = this.quiet(agent.id, closed, now);
+      const quiet = this.quiet(agent.id, kept, now);
       if (quiet < TAKEOVER_AFTER_MS && gone.has(agent.id)) {
         gone.delete(agent.id);
         await this.ctx.storage.delete(goneKey(agent.id));
@@ -286,8 +304,8 @@ export class OrganisationControlHost extends DurableObject<Env> {
   private async consider(organisationId: string, agentId: string): Promise<void> {
     const site = await this.read(organisationId);
     const now = Date.now();
-    const closed = await this.closed();
-    const moves = decide(site, agentId, id => this.quiet(id, closed, now));
+    const kept = await this.kept();
+    const moves = decide(site, agentId, id => this.quiet(id, kept, now));
     if (moves.length === 0) return;
     const made = await this.inOwnEnvironment(() =>
       trustedTransaction(() => applyMoves(organisationId, moves), { name: 'control.move' })
@@ -295,6 +313,8 @@ export class OrganisationControlHost extends DurableObject<Env> {
     // Read again even when nothing was made: what was decided from was not how things are.
     this.site = undefined;
     for (const move of made) console.log(JSON.stringify({ event: 'takeover', organisationId, ...move }));
+    // A show's read says which streams each output's agent can reach, so the shows look again, as after a command.
+    if (made.length > 0) this.pokeShows(organisationId);
     await this.tell(organisationId);
   }
 
@@ -346,10 +366,27 @@ export class OrganisationControlHost extends DurableObject<Env> {
     return site;
   }
 
-  /** When each agent whose sockets have all closed lost its last. */
-  private async closed(): Promise<Map<string, number>> {
-    const kept = await this.ctx.storage.list<number>({ prefix: 'closed:' });
-    return new Map([...kept].map(([key, at]) => [key.slice('closed:'.length), at]));
+  /** What is kept of agents with no socket open: when each lost its last, and which have ever attended. */
+  private async kept(): Promise<Kept> {
+    const closings = await this.ctx.storage.list<number>({ prefix: 'closed:' });
+    const closed = new Map([...closings].map(([key, at]) => [key.slice('closed:'.length), at]));
+    const attended = await this.attendedAgents();
+    return { closed, attended };
+  }
+
+  private async attendedAgents(): Promise<Set<string>> {
+    if (this.attended !== undefined) return this.attended;
+    const kept = await this.ctx.storage.list<true>({ prefix: 'attended:' });
+    this.attended = new Set([...kept.keys()].map(key => key.slice('attended:'.length)));
+    return this.attended;
+  }
+
+  /** Keep that the agent has attended, so its silence after this object restarts is taken as silence. */
+  private async attend(agentId: string): Promise<void> {
+    const attended = await this.attendedAgents();
+    if (attended.has(agentId)) return;
+    attended.add(agentId);
+    await this.ctx.storage.put(attendedKey(agentId), true);
   }
 
   /** When the agent was last heard on a socket still open, if it has one. */
@@ -366,10 +403,14 @@ export class OrganisationControlHost extends DurableObject<Env> {
     return Math.max(answered === null ? 0 : answered.getTime(), attachment === undefined ? 0 : attachment.heardAt);
   }
 
-  /** How long the agent has gone unheard: since its last word, its last socket closing, or this object starting. */
-  private quiet(agentId: string, closed: Map<string, number>, now: number): number {
-    const since = this.heard(agentId) ?? closed.get(agentId) ?? this.startedAt;
-    return now - since;
+  /**
+   * How long the agent has gone unheard: since its last word, its last socket closing, or this object starting. Not
+   * at all, for one that has never attended: nothing is known of it here, so nothing is concluded from its silence.
+   */
+  private quiet(agentId: string, kept: Kept, now: number): number {
+    const since = this.heard(agentId) ?? kept.closed.get(agentId);
+    if (since !== undefined) return now - since;
+    return kept.attended.has(agentId) ? now - this.startedAt : 0;
   }
 
   /** Sync the organisation's shows beside the turns; while they are being synced, once more after. */

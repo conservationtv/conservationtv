@@ -8,7 +8,7 @@ const SETTLE_MS = 300;
 
 /**
  * Follow the organisation's controller while mounted: whenever it says something changed, what is read of the
- * organisation's topology, plan, status and decisions is asked for again, by whichever of them a page is showing. So a
+ * organisation's topology, plan, outputs, status and decisions is asked for again, by whichever of them a page is showing. So a
  * takeover, an agent going or a camera recovering shows as it happens, and none of those reads needs asking for on a
  * short timer (`FOLLOWED_REFETCH_MS`, src/queries/followed.ts).
  */
@@ -22,6 +22,8 @@ export function useControllerFollow(organisationId: string) {
       void queryClient.invalidateQueries({ queryKey: ['controller', organisationId] });
       void queryClient.invalidateQueries({ queryKey: ['topology', organisationId] });
       void queryClient.invalidateQueries({ queryKey: ['plan', organisationId] });
+      // Which agent runs each output and which stands by: a takeover swaps them.
+      void queryClient.invalidateQueries({ queryKey: ['outputs', organisationId, 'list'] });
       void queryClient.invalidateQueries({ queryKey: ['organisations', organisationId, 'status'] });
     };
     const changed = () => {

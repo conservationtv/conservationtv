@@ -413,8 +413,8 @@ export interface DeviceSelectProps {
 }
 
 /**
- * Chooses the agent that runs the output's OBS, in place of any other. An agent running another output isn't a
- * choice: an agent runs one OBS. Shows the choice being saved until it is.
+ * Chooses the agent that runs the output's OBS, in place of any other. An agent running another output, or standing by
+ * for another, isn't a choice: an agent runs one OBS. Shows the choice being saved until it is.
  */
 export const DeviceSelect: FC<DeviceSelectProps> = ({ output, agents, outputs }) => {
   const organisationId = useOrganisationId();
@@ -434,13 +434,17 @@ export const DeviceSelect: FC<DeviceSelectProps> = ({ output, agents, outputs })
       >
         {stored === '' && <NativeSelectOption value="">Choose an agent</NativeSelectOption>}
         {agents.map(agent => {
-          const other = outputs.find(
-            candidate => candidate.id !== output.id && candidate.device?.deviceId === agent.id
+          // Taken, and by what: an agent that runs another output, or stands by for another. This one's own standby
+          // is a choice: the two swap places.
+          const runs = outputs.find(candidate => candidate.id !== output.id && candidate.device?.deviceId === agent.id);
+          const standsBy = outputs.find(
+            candidate => candidate.id !== output.id && candidate.device?.standbyDeviceId === agent.id
           );
+          const taken = runs ? ` (runs ${runs.name})` : standsBy ? ` (stands by for ${standsBy.name})` : '';
           return (
-            <NativeSelectOption key={agent.id} value={agent.id} disabled={other !== undefined}>
+            <NativeSelectOption key={agent.id} value={agent.id} disabled={taken !== ''}>
               {agent.device?.name ?? 'Unnamed agent'}
-              {other ? ` (runs ${other.name})` : ''}
+              {taken}
             </NativeSelectOption>
           );
         })}
