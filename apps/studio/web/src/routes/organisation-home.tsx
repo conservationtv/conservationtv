@@ -26,10 +26,7 @@ import { GET_STARTED_STEPS, indexOfStep } from '@/components/get-started/get-sta
 import { OverviewChannels } from '@/components/overview/overview-channels';
 import { OverviewSignal } from '@/components/overview/overview-signal';
 import { useOrganisation, useOrganisationId } from '@/hooks/use-organisation';
-import { agentListQueryOptions } from '@/queries/agents';
-import { cameraListQueryOptions } from '@/queries/cameras';
-import { networkListQueryOptions } from '@/queries/networks';
-import { streamListQueryOptions } from '@/queries/streams';
+import { controllerQueryOptions } from '@/queries/controller';
 import {
   organisationQueryOptions,
   organisationSetupQueryOptions,
@@ -45,12 +42,9 @@ export const handle = {
   prefetch: ({ queryClient, params }) => {
     const { organisationId } = params;
     void queryClient.prefetchQuery(organisationQueryOptions(organisationId));
-    void queryClient.prefetchQuery(streamListQueryOptions(organisationId));
-    void queryClient.prefetchQuery(cameraListQueryOptions(organisationId));
-    void queryClient.prefetchQuery(networkListQueryOptions(organisationId));
-    void queryClient.prefetchQuery(agentListQueryOptions(organisationId));
     void queryClient.prefetchQuery(topologyQueryOptions(organisationId));
     void queryClient.prefetchQuery(organisationStatusQueryOptions(organisationId));
+    void queryClient.prefetchQuery(controllerQueryOptions(organisationId));
     void queryClient.prefetchQuery(organisationSetupQueryOptions(organisationId));
   }
 } satisfies RouteHandle<Route.ComponentProps['params']>;
