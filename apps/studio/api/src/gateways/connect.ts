@@ -127,6 +127,7 @@ async function organisationPlan(organisationId: string) {
   const { facts } = await loadFacts(organisationId);
   return { facts, planned: plan(facts) };
 }
+type OrganisationPlan = Awaited<ReturnType<typeof organisationPlan>>;
 
 /**
  * Whether the device publishes the exposure: as the plan says it carries it (`carries`, src/plan/plan.ts), which is
@@ -139,16 +140,14 @@ async function publishes(device: AuthenticatedDevice, location: ExposureLocation
 }
 
 /** Whether the device is pinned to publish an exposure of the stream that is fed by this one. */
-async function publishesFrom(deviceId: string, location: ExposureLocation) {
-  const { facts } = await organisationPlan(location.organisationId);
+function publishesFrom({ facts }: OrganisationPlan, deviceId: string, location: ExposureLocation) {
   const stream = facts.streams.find(candidate => candidate.id === location.streamId);
   const fed = stream?.deliveries.filter(delivery => delivery.feedDeliveryId === location.exposureId) ?? [];
   return fed.some(delivery => delivery.pinnedDeviceId === deviceId);
 }
 
 /** Whether the plan has the device watch the exposure on its relay (`watches`, src/plan/plan.ts). */
-async function covers(deviceId: string, location: ExposureLocation) {
-  const { planned } = await organisationPlan(location.organisationId);
+function covers({ planned }: OrganisationPlan, deviceId: string, location: ExposureLocation) {
   const leg = legInto(planned, location.exposureId);
   return leg !== undefined && watches(leg, deviceId);
 }
@@ -167,8 +166,9 @@ async function selectGatewayNetwork(gatewayId: string) {
  * `connectStream` would choose for it: never one on another network, whose LAN address it could not reach anyway.
  */
 async function reads(device: AuthenticatedDevice, location: ExposureLocation, exposure: VisibleExposure) {
-  if (await publishesFrom(device.id, location)) return true;
-  if (await covers(device.id, location)) return true;
+  const loaded = await organisationPlan(location.organisationId);
+  if (publishesFrom(loaded, device.id, location)) return true;
+  if (covers(loaded, device.id, location)) return true;
   if (!(await outputReads(device.id, location))) return false;
   const reader = await deviceReader(device, []);
   const networkId = await selectGatewayNetwork(exposure.gatewayId);
