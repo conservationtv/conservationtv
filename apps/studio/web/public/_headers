@@ -1,0 +1,7 @@
+# Response headers for the static assets, read by Cloudflare when the Worker (../worker) is uploaded, not served.
+#
+# The build names every file under /assets/ by a hash of its content, so browsers keep each for a year without asking
+# again. Never put a file there under a fixed name: browsers would hold its first version. Everything else, the pages
+# included, keeps the default and is checked on every load, so a release still shows at once.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
