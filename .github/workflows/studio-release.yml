@@ -154,10 +154,11 @@ jobs:
             --tag "$VERSION" --message "studio-web $VERSION"
 
       # Both Workers switch in the one update. The app negotiates operation versions with the API, so it tolerates the
-      # moment either runs ahead of the other.
+      # moment either runs ahead of the other. The infrastructure is already applied and nothing waits on a preview here,
+      # so it is skipped; the update still prints its diff.
       - name: Deploy the versions
         run: >-
-          pulumi up --stack "$STACK" --yes --non-interactive --diff
+          pulumi up --stack "$STACK" --yes --non-interactive --diff --skip-preview
           --config "apiVersion=$VERSION" --config "webVersion=$VERSION"
 
       - name: Name the web app's URL
