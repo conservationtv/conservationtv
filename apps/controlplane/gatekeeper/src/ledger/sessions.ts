@@ -1,4 +1,4 @@
-import { and, eq, exists, gte, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, eq, gte, isNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Database, Queryable } from '../db/client.ts';
 import { grants, moqSessionCredentials, moqSessions, relayNodes, usage } from '../db/schema.ts';
@@ -167,25 +167,26 @@ export async function recordCredentialEnd(session: ReportedSession, auth: string
     );
 }
 
-/** Close the credentials still attached to sessions their relays reported ended, with the session's own reason. */
-async function closeOrphanedCredentials(db: Queryable, at: Date): Promise<void> {
-  const ended = db
-    .select({ one: sql`1` })
-    .from(moqSessions)
-    .where(
-      and(
-        eq(moqSessions.node, moqSessionCredentials.node),
-        eq(moqSessions.id, moqSessionCredentials.sessionId),
-        isNotNull(moqSessions.endedAt)
-      )
-    );
+/**
+ * Close the credentials still attached to a session its relay reported ended, with the session's own reason. Only that
+ * session's: a credential whose attach was recorded just after its session ended stays open, which nothing reads.
+ */
+async function closeSessionCredentials(
+  db: Queryable,
+  session: ReportedSession,
+  reason: string,
+  at: Date
+): Promise<void> {
   await db
     .update(moqSessionCredentials)
-    .set({
-      endedAt: at,
-      endReason: sql`(select ${moqSessions.endReason} from ${moqSessions} where ${moqSessions.node} = ${moqSessionCredentials.node} and ${moqSessions.id} = ${moqSessionCredentials.sessionId})`
-    })
-    .where(and(isNull(moqSessionCredentials.endedAt), exists(ended)));
+    .set({ endedAt: at, endReason: reason })
+    .where(
+      and(
+        eq(moqSessionCredentials.node, session.node),
+        eq(moqSessionCredentials.sessionId, session.id),
+        isNull(moqSessionCredentials.endedAt)
+      )
+    );
 }
 
 /**
@@ -211,7 +212,7 @@ export async function recordEnd(session: ReportedSession, ended: EndedSession): 
       .where(and(eq(moqSessions.node, session.node), eq(moqSessions.id, session.id), isNull(moqSessions.endedAt)))
       .returning({ namespace: moqSessions.namespace, organisation: moqSessions.organisation });
     // The session's end ends every credential attached to it.
-    if (closed) await closeOrphanedCredentials(tx, now);
+    if (closed) await closeSessionCredentials(tx, session, ended.reason, now);
     if (!closed?.namespace || !closed.organisation) return;
     await tx
       .insert(usage)
