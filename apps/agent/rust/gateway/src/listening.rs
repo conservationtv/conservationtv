@@ -6,6 +6,7 @@
 //! Today MediaMTX is the agent's own child on the same machine, so every address is on loopback ([`local_reach`]).
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use ctv_mediamtx::MediamtxApi;
 use ctv_mediamtx::config::loopback;
@@ -13,6 +14,12 @@ use parking_lot::RwLock;
 
 use crate::auth::MEDIAMTX_AUTH_PATH;
 use crate::ports::MediamtxPorts;
+
+/// How long an unused connection to MediaMTX's control API is kept. MediaMTX closes one after 30 seconds, which no
+/// setting changes, and the endpoint check asks every 30 (`endpoints::CHECK_EVERY`): a connection kept that long can be
+/// closing as the check goes out on it, which reads as MediaMTX not answering. 10 seconds is well short of that, and
+/// still long enough for the probes of a start, every 100 ms, to share one.
+const IDLE_CONNECTION: Duration = Duration::from_secs(10);
 
 /// Where the agent and MediaMTX reach each other, and where MediaMTX reaches its own servers.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,9 +65,13 @@ impl GatewayListening {
     /// Listening on `ports` until told otherwise: MediaMTX's own, with the operator's pins over them, to start with.
     pub fn new(ports: MediamtxPorts) -> Self {
         let reach = local_reach(&ports);
+        let http = reqwest::Client::builder()
+            .pool_idle_timeout(IDLE_CONNECTION)
+            .build()
+            .unwrap_or_default();
         Self {
             current: Arc::new(RwLock::new(Current { ports, reach })),
-            http: reqwest::Client::new(),
+            http,
         }
     }
 
