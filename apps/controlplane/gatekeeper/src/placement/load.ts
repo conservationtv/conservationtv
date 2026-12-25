@@ -95,8 +95,8 @@ export async function relayLoads(db: Database, at: Moment, excludeGrant?: string
  * `freshSince`, with a session its relay never reported ended that was still
  * revalidating when the relay last called back. A relay with no sessions is never silent that way, as there is nothing
  * it should have said, and a session lost long before the relay's last callback says nothing of it now. Its next
- * callback makes it heard again. And one the scheduled run could not read the stats of (src/relays/traffic.ts), which
- * is known within a minute, sessions or none.
+ * callback makes it heard again, and so does each scheduled run that reads its stats (src/relays/traffic.ts). And one
+ * whose stats the run could not read, which is known within a minute, sessions or none.
  */
 export async function silentNodes(db: Database, at: Moment): Promise<Set<string>> {
   const silenceSeconds = (at.now.getTime() - at.freshSince.getTime()) / 1000;

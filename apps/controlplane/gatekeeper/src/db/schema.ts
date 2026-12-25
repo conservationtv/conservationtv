@@ -179,8 +179,8 @@ export const irohActiveRelay = pgTable('iroh_active_relay', {
 });
 
 /**
- * Each relay node gatekeeper has heard from, and when it last called back: whether it has gone silent is read from
- * that and its sessions (`silentNodes`).
+ * Each relay node gatekeeper has heard from, and when it last called back or had its stats read: whether it has gone
+ * silent is read from that and its sessions (`silentNodes`).
  */
 export const relayNodes = pgTable('relay_nodes', {
   node: text('node').primaryKey(),

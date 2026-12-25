@@ -357,15 +357,23 @@ async function standsBy(db: Database, node: string, lineage: string): Promise<bo
 const STATS_BROADCAST = /^\.stats\/(?:root\/(?:[^/\\]|\\.)+\/)?node\/[^/]+$/u;
 
 /**
+ * The stats broadcast a request reads over the relay's one-shot HTTP routes, if it is such a read: only gatekeeper's own
+ * reader is granted one. A consumer's path starts with its namespace, so it is never one.
+ */
+function statsBroadcastOf(request: MoqAuthRequest): string | undefined {
+  const broadcast = request.path.replace(/^\/+/u, '');
+  return request.transport === 'http' && STATS_BROADCAST.test(broadcast) ? broadcast : undefined;
+}
+
+/**
  * Gatekeeper's own read of a relay's stats (traffic.ts): a token it signed for itself, with no grant behind it, good
  * only for one node's stats broadcast over the relay's one-shot HTTP routes. `/fetch` reads the broadcast at the
  * grant's root, whatever the URL says, so the grant roots it at the broadcast asked for, once that is one.
  */
 function statsReaderGrant(request: MoqAuthRequest, claims: MoqTokenClaims): MoqGrant {
-  if (request.transport !== 'http') throw new Refusal('forbidden', 'the stats reader reads over HTTP only');
-  const broadcast = request.path.replace(/^\/+/u, '');
-  if (!STATS_BROADCAST.test(broadcast) || !broadcast.startsWith(`${claims.root}/`)) {
-    throw new Refusal('forbidden', "the stats reader reads a node's stats broadcast only");
+  const broadcast = statsBroadcastOf(request);
+  if (!broadcast?.startsWith(`${claims.root}/`)) {
+    throw new Refusal('forbidden', "the stats reader reads a node's stats broadcast only, over HTTP");
   }
   return {
     root: broadcast,
@@ -545,6 +553,18 @@ async function record(request: Exclude<MoqAuthRequest, EndRequest>, decision: De
 }
 
 /**
+ * Keep the ledger's record of an end: the attached credential's (`auth`), or the session's own. The end of gatekeeper's
+ * own stats read has nothing to close, as `record` kept nothing of it; the scheduled run that read it keeps the relay
+ * heard from instead (`recordRelayTraffic`).
+ */
+async function recordEnded(request: EndRequest): Promise<void> {
+  const session = reported(request);
+  if (request.auth !== undefined) return recordCredentialEnd(session, request.auth, request.reason);
+  if (statsBroadcastOf(request) !== undefined) return;
+  return recordEnd(session, endOf(request));
+}
+
+/**
  * moq-relay's `--auth-url` callout. Cluster sessions present a peer token for their link; consumer tokens are verified
  * against the control plane's keys and their recorded grants on connect and revalidation. The relay itself
  * authenticates every callback with the shared relay key.
@@ -558,9 +578,7 @@ export async function admitMoqSession(authorization: string | undefined, body: s
   const request = moqAuthRequest(body);
   if (!request) return { outcome: 'malformed' };
   if (request.event === 'end') {
-    const session = reported(request);
-    if (request.auth === undefined) await recordEnd(session, endOf(request));
-    else await recordCredentialEnd(session, request.auth, request.reason);
+    await recordEnded(request);
     return { outcome: 'noted' };
   }
   try {
