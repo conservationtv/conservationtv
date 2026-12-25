@@ -17,12 +17,14 @@ export async function purgeExpiredState(): Promise<void> {
 }
 
 /**
- * The scheduled run: each relay's traffic, machine and links are sampled, the Iroh relays' shared name is kept on one
+ * The scheduled run: each relay's machine, links and traffic are sampled, the Iroh relays' shared name is kept on one
  * that answers, and long-expired leases purged. Observations and garbage collection only: no decision waits on this
  * run to write a conclusion (a session's liveness, a relay's silence), which every read works out for itself.
  */
 export async function maintain(): Promise<void> {
-  await Promise.all([sampleRelayTraffic(), sampleMachines(), sampleLinks()]);
+  // These finish before traffic is metered: the run has one connection, so their writes would join its transactions.
+  await Promise.all([sampleMachines(), sampleLinks()]);
+  await sampleRelayTraffic();
   await keepIrohRelayAnswering();
   await purgeExpiredState();
 }
