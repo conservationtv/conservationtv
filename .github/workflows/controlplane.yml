@@ -94,5 +94,9 @@ jobs:
             pnpm --filter @conservationtv/gatekeeper run upload \
             --tag "$GITHUB_SHA" --message "gatekeeper $GITHUB_SHA" --secrets-file "$secrets"
 
+      # The infrastructure is already applied and nothing waits on a preview here, so it is skipped; the update still
+      # prints its diff.
       - name: Deploy the version
-        run: pulumi up --stack "$STACK" --yes --non-interactive --diff --config "gatekeeperVersion=$GITHUB_SHA"
+        run: >-
+          pulumi up --stack "$STACK" --yes --non-interactive --diff --skip-preview
+          --config "gatekeeperVersion=$GITHUB_SHA"
