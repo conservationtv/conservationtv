@@ -524,7 +524,9 @@ export async function sampleRelayTraffic(): Promise<void> {
     try {
       await recordRead(db, node, sample, at);
     } catch (error) {
-      console.error(JSON.stringify({ event: 'relay_traffic_unrecorded', node, error: String(error) }));
+      // Drizzle's error names the query that failed; Postgres's reason is its cause.
+      const cause = error instanceof Error ? String(error.cause ?? '') : '';
+      console.error(JSON.stringify({ event: 'relay_traffic_unrecorded', node, error: String(error), cause }));
     }
   }
   await db.delete(relayTraffic).where(lt(relayTraffic.sampledAt, new Date(environment.clock() - TRAFFIC_RETENTION_MS)));
