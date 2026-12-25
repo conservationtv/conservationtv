@@ -81,6 +81,8 @@ export default defineConfig({
        * under /show/ (src/app.ts).
        */
       ASSETS: bindings.assets(),
+      /** Which version of the Worker this is: what an isolate keeps of its assets is kept by it (src/shows/broadcast.ts). */
+      CF_VERSION_METADATA: bindings.versionMetadata(),
       /** The owning role: migrations, Better Auth's tables, and grant management. Never used for request queries. */
       HYPERDRIVE_ADMIN: bindings.hyperdrive({
         id: stack?.adminHyperdriveId ?? placeholderHyperdriveIds.admin,

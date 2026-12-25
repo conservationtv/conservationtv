@@ -379,7 +379,7 @@ export class ShowHost extends DurableObject<Env> {
         const synced = await trustedTransaction(() => syncedShow({ showId }), { name: 'show.sync' });
         if (synced === undefined) return undefined;
         const apiUrl = environment.variables.APP_URL;
-        const bundle = await broadcastBundle(environment.assets, apiUrl);
+        const bundle = await broadcastBundle(environment.assets, apiUrl, this.env.CF_VERSION_METADATA.id);
         const { organisationId, state, frames, show } = synced;
         // The base lists the show's own frames among its assets, beside the bundle's; its layers the bundle's alone.
         const base: PresentedLayer = {
