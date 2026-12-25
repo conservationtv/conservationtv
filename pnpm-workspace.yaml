@@ -93,3 +93,9 @@ minimumReleaseAgeExclude:
   - '@strangecyan/vignette@4.0.0'
   - drizzle-kit@1.0.0-rc.6
   - drizzle-orm@1.0.0-rc.6
+
+patchedDependencies:
+  # The Workers transport closes its socket with its connection, refused logins included. Unpatched, the socket stays
+  # open, which keeps a Durable Object that has queried the database in memory, and billable. Drop it once a release has
+  # the fix (drizzle-team/drizzle-orm issue 6729).
+  drizzle-orm@1.0.0-rc.6: patches/drizzle-orm@1.0.0-rc.6.patch

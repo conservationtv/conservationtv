@@ -1,0 +1,49 @@
+diff --git a/postgres/client/dist/cf.js b/postgres/client/dist/cf.js
+index 30db2835c171a88f47d46c6d224bbce3d0b6ebcc..b79cc8e670aebea6c59ae9a87b4277430cbf93fa 100644
+--- a/postgres/client/dist/cf.js	
++++ b/postgres/client/dist/cf.js
+@@ -39,7 +39,7 @@ async function openSocket(c) {
+ const cfTransport = {
+ 	connect: async (c) => {
+ 		const socket = await openSocket(c);
+-		return duplexFromWeb(socket.readable, socket.writable);
++		return duplexFromWeb(socket.readable, socket.writable, () => socket.close().catch(() => {}));
+ 	},
+ 	cancel: async (c, key, isQueryRunning) => {
+ 		const socket = await openSocket(c);
+diff --git a/postgres/client/dist/webstream.d.ts b/postgres/client/dist/webstream.d.ts
+index 56db78ae3dd02c98c26d13dd72151ef7596b2a4b..782c7434c81db81ea9d55311b1034dde70e0db53 100644
+--- a/postgres/client/dist/webstream.d.ts	
++++ b/postgres/client/dist/webstream.d.ts
+@@ -11,6 +11,6 @@ declare function sendCancelRequest(readable: unknown, writable: unknown, key: {
+   pid: number;
+   secret: number;
+ }, isQueryRunning: () => boolean): Promise<void>;
+-declare function duplexFromWeb(readable: unknown, writable: unknown): Duplex;
++declare function duplexFromWeb(readable: unknown, writable: unknown, close?: () => void): Duplex;
+ //#endregion
+ export { duplexFromWeb, negotiateSslRequest, sendCancelRequest };
+\ No newline at end of file
+diff --git a/postgres/client/dist/webstream.js b/postgres/client/dist/webstream.js
+index 650a617687361c60100636714e7c426ac2d3d8bd..db3a1313de9b411358ec41dd388e2775710f3bd1 100644
+--- a/postgres/client/dist/webstream.js	
++++ b/postgres/client/dist/webstream.js
+@@ -35,7 +35,7 @@ async function sendCancelRequest(readable, writable, key, isQueryRunning) {
+ 		writer.releaseLock();
+ 	}
+ }
+-function duplexFromWeb(readable, writable) {
++function duplexFromWeb(readable, writable, close) {
+ 	const reader = readable.getReader();
+ 	const writer = writable.getWriter();
+ 	reader.closed?.catch(() => {});
+@@ -75,7 +75,8 @@ function duplexFromWeb(readable, writable) {
+ 		},
+ 		destroy(err, cb) {
+ 			reader.cancel?.().catch(() => {});
+-			writer.abort?.().catch(() => {});
++			if (close) close();
++			else writer.abort?.().catch(() => {});
+ 			cb(err);
+ 		}
+ 	});
