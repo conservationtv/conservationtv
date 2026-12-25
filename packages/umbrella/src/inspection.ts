@@ -10,6 +10,7 @@ import {
   type AnyProtectedTable,
   type Metadata,
   type Operation,
+  type PermissionContribution,
   type Principal,
   type RoleRef,
   type ScopeRef
@@ -148,13 +149,14 @@ const summaryColumns = pgTable('__authz_access', {
   roles: text().array().notNull(),
   permissions: text().array().notNull()
 });
-const scopePermissionColumns = pgTable('__authz_scope_permissions', {
+const scopeGrantColumns = pgTable('__authz_scope_grants', {
   resource: text().notNull(),
-  permission: text().notNull(),
-  allowed: boolean().notNull(),
+  role: text().notNull(),
+  scopeName: text('scope_name').notNull(),
+  active: boolean().notNull(),
   changesAt: timestamp('changes_at', { withTimezone: true })
 });
-type ScopePermissionRow = InferSelectModel<typeof scopePermissionColumns>;
+type ScopeGrantRow = InferSelectModel<typeof scopeGrantColumns>;
 export type PermissionEffect = InferSelectModel<typeof effectColumns>;
 function relation<T extends PgTable>(table: T, query: SQL) {
   const fields = getColumns(table);
@@ -288,17 +290,44 @@ function explain(schema: AccessSchema, meta: Metadata, rows: readonly Permission
   return { roles: [...roles.values()], permissions };
 }
 
-/** Each resource's allowed actions, sorted, and the soonest any row's grants change by time. */
-function scopePermissions(rows: readonly ScopePermissionRow[]): Pick<ScopePermissions, 'permissions' | 'changesAt'> {
-  const permissions: Record<string, string[]> = {};
-  const changes = rows.flatMap(row => (row.changesAt ? [row.changesAt.getTime()] : []));
-  for (const row of rows.filter(row => row.allowed)) {
-    const actions = permissions[row.resource] ?? [];
-    actions.push(row.permission);
-    permissions[row.resource] = actions;
+/**
+ * One principal's grants that apply at a scope. PostgreSQL decides everything about them: whose they are, which scopes
+ * reach this one, whether each is active, and when each next changes by time (a `Date` would lose microseconds).
+ */
+function scopeGrantsSQL(schema: AccessSchema, meta: Metadata, subject: Principal, scope: ScopeRef, now: SQL): SQL {
+  return sql`select ${roleAssignments.resource}, ${roleAssignments.role}, ${roleAssignments.scopeName},
+    ${activeSQL(now)} as active,
+    case when ${activeSQL(now)} then ${roleAssignments.expiresAt}
+      when ${roleAssignments.startsAt} > ${now} then ${roleAssignments.startsAt} end as changes_at
+    from ${roleAssignments} where ${and(contextSQL(schema, meta, scope), principalSQL(subject))}`;
+}
+/** The definitions a stored grant contributes: the match `grantSQL` makes in PostgreSQL. */
+function contributedBy(grant: ScopeGrantRow, contributions: readonly PermissionContribution[]) {
+  return contributions.filter(
+    row => row.grantResource === grant.resource && row.grantRole === grant.role && row.scopeName === grant.scopeName
+  );
+}
+/** Each resource's allowed actions, sorted, and when they next change by time. `grants` come soonest change first. */
+function scopePermissions(
+  grants: readonly ScopeGrantRow[],
+  contributions: readonly PermissionContribution[]
+): Pick<ScopePermissions, 'permissions' | 'changesAt'> {
+  const allowed = new Map<string, Set<string>>();
+  let changesAt: Date | null = null;
+  for (const grant of grants) {
+    const contributed = contributedBy(grant, contributions);
+    // A grant of a role that gives nothing here, or no longer exists, changes nothing when it starts or expires.
+    if (!contributed.length) continue;
+    if (!changesAt) changesAt = grant.changesAt;
+    if (!grant.active) continue;
+    for (const row of contributed) {
+      const actions = allowed.get(row.resource) ?? new Set();
+      actions.add(row.permission);
+      allowed.set(row.resource, actions);
+    }
   }
-  for (const actions of Object.values(permissions)) actions.sort();
-  return { permissions, changesAt: changes.length ? new Date(Math.min(...changes)) : null };
+  const permissions = Object.fromEntries([...allowed].map(([resource, actions]) => [resource, [...actions].sort()]));
+  return { permissions, changesAt };
 }
 
 /** Reports evaluate time windows at a fixed instant, captured when the query is built. */
@@ -353,6 +382,8 @@ export function createAccessQueries(db: Database, schema: AccessSchema, clock: (
   /**
    * Every action `principal` may perform at `scope`, on every resource bound to it (`inspect` for all of them at once),
    * in one query: for a client that asks once what it may do, and checks each permission after without a round trip.
+   * The query reads only the principal's grants; what their roles permit comes from the definitions in memory, which
+   * would otherwise be sent to PostgreSQL with every check.
    * Actions with no SQL operations, which only the application checks, are included like any other.
    */
   async function permissionsAt(options: PermissionsAtOptions): Promise<ScopePermissions> {
@@ -362,20 +393,14 @@ export function createAccessQueries(db: Database, schema: AccessSchema, clock: (
     const now = reportTime(clock, evaluatedAt);
     const bound = schema.entries().filter(meta => Object.values(meta.scopes).flatMap(scopeNames).includes(scope.name));
     if (!bound.length) return { principal: subject, scope, evaluatedAt, permissions: {}, changesAt: null };
-    const effects = sql.join(
-      bound.map(meta => {
-        // SAFETY: every registered definition's table was wrapped by withAccess, so it is a protected table.
-        const resource = meta.table as AnyProtectedTable;
-        return sql`(${effectsSQL(schema, { resource, principal: subject, scope }, now)})`;
-      }),
-      sql` union all `
-    );
-    const query = sql`select target_resource as resource, permission,
-      bool_or(active) as allowed,
-      min(case when active then expires_at when status = 'pending' then starts_at end) as changes_at
-      from (${effects}) as effects group by target_resource, permission`;
-    const rows = await db.select(getColumns(scopePermissionColumns)).from(relation(scopePermissionColumns, query));
-    return { principal: subject, scope, evaluatedAt, ...scopePermissions(rows) };
+    const contributions = bound.flatMap(meta => schema.contributions(meta.table));
+    // Which grants apply depends on the scope alone, so any resource bound to it gives the same context.
+    const query = scopeGrantsSQL(schema, bound[0]!, subject, scope, now);
+    const grants = await db
+      .select(getColumns(scopeGrantColumns))
+      .from(relation(scopeGrantColumns, query))
+      .orderBy(scopeGrantColumns.changesAt);
+    return { principal: subject, scope, evaluatedAt, ...scopePermissions(grants, contributions) };
   }
   async function inspect<T extends AnyProtectedTable>(options: InspectOptions<T>) {
     const subject = principal(options.principal.kind, options.principal.id);

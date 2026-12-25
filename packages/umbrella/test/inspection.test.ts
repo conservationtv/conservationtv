@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { user, type Principal } from '../src/index.js';
+import { roleAssignments, user, type Principal } from '../src/index.js';
 import { useHarness } from './support/harness.js';
-import { VAULT, auditor, orgAdmin, organisation, project, tasks, vault, vaults } from './support/schema.js';
+import { VAULT, auditor, orgAdmin, organisation, project, tables, tasks, vault, vaults } from './support/schema.js';
 import { read } from './support/queries.js';
 
 const alice = user('alice');
@@ -108,5 +108,67 @@ describe('inspection', () => {
 
     const elsewhere = await h.secured.access.permissionsAt({ principal: bob, scope: project('zeus') });
     expect(elsewhere.permissions).toEqual({});
+  });
+
+  it('answers for every resource at once what inspect answers for each, for every role', async () => {
+    const h = harness();
+    const now = new Date();
+    h.setNow(now);
+    const later = new Date(now.getTime() + hour);
+    const earlier = new Date(now.getTime() - hour);
+    const windows = [
+      { startsAt: null, expiresAt: null },
+      { startsAt: null, expiresAt: earlier },
+      { startsAt: later, expiresAt: null },
+      { startsAt: earlier, expiresAt: later },
+      { startsAt: now, expiresAt: null },
+      { startsAt: null, expiresAt: now }
+    ];
+    const places = [
+      { scopeName: 'global', scopeId: '' },
+      { scopeName: 'organisation', scopeId: 'acme' },
+      { scopeName: 'project', scopeId: 'apollo' }
+    ];
+    const catalog = h.secured.access.catalog();
+    const roles = [...catalog.sharedRoles, ...catalog.resources.flatMap(resource => resource.roles)];
+    // One principal for each role, place and window, including places the role can't be assigned at.
+    const grants = roles.flatMap(role =>
+      places.flatMap(place =>
+        windows.map((window, index) => ({
+          principalKind: 'user',
+          principalId: `${role.id} at ${place.scopeName} in window ${index}`,
+          resource: role.resource,
+          role: role.name,
+          ...place,
+          ...window
+        }))
+      )
+    );
+    await h.raw.insert(roleAssignments).values(grants);
+
+    const scope = project('apollo');
+    const bound = new Set(catalog.resources.filter(resource => resource.scopes.includes('project')).map(r => r.name));
+    const resources = [tables.projects, tables.tasks, tables.transfers];
+    expect(resources.map(resource => resource.$access.name).sort()).toEqual([...bound].sort());
+    for (const { principalId } of grants) {
+      // Build the answer from inspect, one resource at a time: the allowed actions, and the soonest an active grant
+      // expires or a pending one starts. Then permissionsAt must give the same.
+      const who = user(principalId);
+      const permissions: Record<string, string[]> = {};
+      const changes: number[] = [];
+      for (const resource of resources) {
+        // Expired grants are reported too, but time changes nothing about them.
+        const report = await h.secured.access.inspect({ principal: who, resource, scope });
+        const allowed = Object.entries(report.permissions).filter(([, decision]) => decision.allowed);
+        if (allowed.length) permissions[report.resource] = allowed.map(([action]) => action).sort();
+        for (const role of report.roles) {
+          const change = role.active ? role.expiresAt : role.status === 'pending' ? role.startsAt : null;
+          if (change) changes.push(change.getTime());
+        }
+      }
+      const answer = await h.secured.access.permissionsAt({ principal: who, scope });
+      expect(answer.permissions, principalId).toEqual(permissions);
+      expect(answer.changesAt?.getTime(), principalId).toBe(changes.length ? Math.min(...changes) : undefined);
+    }
   });
 });
