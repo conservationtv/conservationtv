@@ -249,6 +249,27 @@ describe("a node's totals", () => {
     expect(await usageRows()).toEqual([expect.objectContaining({ meteredBytesSent: 900, meteredBytesReceived: 200 })]);
     expect((await nodeRow())?.unreadSince).toBeNull();
   });
+
+  it('hears from a relay with no sessions each time it is read, and not when it cannot be', async () => {
+    const quietSince = new Date(Date.now() - 60 * 60 * 1000);
+    const goQuiet = () => database.database.update(relayNodes).set({ lastSeenAt: quietSince });
+    nodeTotals({ cluster: tier(1_000, 1_000) });
+    await worker.scheduled();
+    await goQuiet();
+    await worker.scheduled();
+    expect((await nodeRow())?.lastSeenAt.getTime()).toBeGreaterThan(Date.now() - 60_000);
+    // Not answering, it is not heard from, and is taken to be down.
+    await goQuiet();
+    answers.set(NODE_STATS, { status: 504 });
+    await worker.scheduled();
+    expect(await nodeRow()).toMatchObject({ lastSeenAt: quietSince, unreadSince: expect.any(Date) });
+    // A callback later than the read is not taken back by it.
+    const calledBack = new Date(Date.now() + 60_000);
+    await database.database.update(relayNodes).set({ lastSeenAt: calledBack });
+    nodeTotals({ cluster: tier(2_000, 2_000) });
+    await worker.scheduled();
+    expect(await nodeRow()).toMatchObject({ lastSeenAt: calledBack, unreadSince: null });
+  });
 });
 
 describe("each live delivery's view", () => {

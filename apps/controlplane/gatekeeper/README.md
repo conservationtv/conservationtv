@@ -156,7 +156,10 @@ a tenant: their revalidations are each relay's heartbeat. A refused session is n
 ends a session: one that stops revalidating is simply not live (`isLive`: not ended, and revalidated within
 `MOQ_SILENCE_SECONDS`), which every decision works out when it is made, so a session that comes back is live again. A
 relay is silent while it has not called back within that window and has a session it never ended that was still
-revalidating when it last did; it is heard again at its next callback.
+revalidating when it last did; it is heard again at its next callback. The `end` of gatekeeper's own stats read is
+not recorded: a scheduled run that reads and records a relay's stats counts as hearing from it instead, which is all
+that is heard from a relay with no sessions. So that rests on the run recording every minute; the default window of
+150 seconds covers two missed runs.
 
 A session may outlive the grant it connected with: a client renews in band (moq-lite-07 AUTH), and each credential it
 attaches is a row of `moq_session_credentials` (node, session ID and the relay's `auth` ID), with its own grant,

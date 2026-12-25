@@ -2,7 +2,7 @@ import { GrantSchema, RefusalSchema } from '@moq/auth';
 import { and, eq, sql } from 'drizzle-orm';
 import { base64url, generateKeyPair, SignJWT } from 'jose';
 import { afterAll, beforeEach, describe, expect, inject, it } from 'vitest';
-import { grants, moqSessionCredentials, moqSessions } from '../src/db/schema.ts';
+import { grants, moqSessionCredentials, moqSessions, relayNodes } from '../src/db/schema.ts';
 import { type SetupToken } from '../src/relays/moq.ts';
 import { exampleGrant } from './support/consumer.ts';
 import { connectTestDatabase, startWorker, MOQ_KEY_ID, MOQ_RELAY_TOKEN, MOQ_SIGNING_KEY } from './support/harness.ts';
@@ -306,6 +306,12 @@ describe("Gatekeeper's own stats reads", () => {
       status: 200,
       body: { root, publish: [], subscribe: [''], expires: expect.any(Number), revalidate: 60 }
     });
+    // The read's end is acknowledged, and leaves no more trace in the ledger than its connect did.
+    expect((await admission({ event: 'end', path, transport: 'http' })).status).toBe(204);
+    expect(await database.database.select().from(relayNodes)).toEqual([]);
+    // Any other session's end says the relay was heard from, whatever its transport.
+    expect((await admission({ event: 'end', path: '/test/app-a', transport: 'http' })).status).toBe(204);
+    expect(await database.database.select().from(relayNodes)).toHaveLength(1);
   });
 
   it.each([

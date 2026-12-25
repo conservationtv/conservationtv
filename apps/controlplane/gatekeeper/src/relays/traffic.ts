@@ -450,6 +450,9 @@ const hasRestarted = (before: NodeBaseline | undefined, bytes: number) =>
  * sample, each tier's counters and each tenant's metered usage since then, and each live root's counters, rates and
  * viewers. One transaction, holding the node's row, so a tier's usage is never metered twice from the same baseline; a
  * sample read before the node's last one (two runs at once, the earlier finishing last) is stale, and left out.
+ *
+ * A relay that was read called gatekeeper to admit the read, so it was heard from then: `end`s of these reads are not
+ * recorded (moq.ts), and a relay with no sessions says nothing else. A later callback's time is kept.
  */
 export async function recordRelayTraffic(db: Database, node: string, sample: NodeSample, at: Date) {
   const bytes = totalBytes(sample.tiers);
@@ -468,7 +471,13 @@ export async function recordRelayTraffic(db: Database, node: string, sample: Nod
       .values({ node, firstSeenAt: at, lastSeenAt: at, measuredBytes: bytes, measuredKbps, measuredAt: at })
       .onConflictDoUpdate({
         target: relayNodes.node,
-        set: { measuredBytes: bytes, measuredKbps, measuredAt: at, unreadSince: null }
+        set: {
+          lastSeenAt: sql`greatest(${relayNodes.lastSeenAt}, excluded.last_seen_at)`,
+          measuredBytes: bytes,
+          measuredKbps,
+          measuredAt: at,
+          unreadSince: null
+        }
       });
     await recordTiers(tx, node, sample.tiers, restarted, at);
     await recordRoots(tx, node, sample.roots, at);
