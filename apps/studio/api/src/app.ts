@@ -109,7 +109,10 @@ const app = new Hono({ router: operationRouter })
         'Signature',
         'Signature-Input'
       ],
-      exposeHeaders: ['Operation-Version']
+      exposeHeaders: ['Operation-Version'],
+      // Two hours, the longest Chromium keeps a preflight's answer. For as long, a browser may still send requests from
+      // an origin since removed, though its pages cannot read the answers.
+      maxAge: 7200
     })
   )
   .route('/', health)
