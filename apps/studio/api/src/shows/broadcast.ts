@@ -78,11 +78,35 @@ export function showServe(organisationId: string, showId: string, layerId: strin
 }
 
 /**
+ * A bundle, and the version of the Worker whose assets it was read from. By version, because an isolate can outlive a
+ * deployment that changes only what the Worker is bound to, its assets among them.
+ */
+interface KeptBundle {
+  version: string;
+  bundle: ShowBundle;
+}
+
+/** The bundle this isolate last read. */
+let kept: KeptBundle | undefined = undefined;
+
+/**
+ * The show's bundle, read from the static assets of this `version` of the Worker once per isolate, as they never
+ * change within a version. A read that fails keeps nothing, so the next sync tries again. `cf dev` is one version for
+ * as long as it runs, so a bundle rebuilt under it is read once the Worker reloads.
+ */
+export async function broadcastBundle(assets: StaticAssets, apiUrl: string, version: string): Promise<ShowBundle> {
+  if (kept?.version === version) return kept.bundle;
+  const bundle = await readBundle(assets, apiUrl);
+  kept = { version, bundle };
+  return bundle;
+}
+
+/**
  * The bundle in the Worker's static assets: the manifest of its assets (`assets.json`), so the composition names the
  * fonts it serves, and its frame build (`frames.json`; none if it is missing or has none). Throws when either cannot
  * be read. The asset server ignores the URL's origin, so the API's own stands in for it.
  */
-export async function broadcastBundle(assets: StaticAssets, apiUrl: string): Promise<ShowBundle> {
+async function readBundle(assets: StaticAssets, apiUrl: string): Promise<ShowBundle> {
   const [manifestFile, framesFile] = await Promise.all([
     bundleFile(assets, apiUrl, 'assets.json'),
     bundleFile(assets, apiUrl, 'frames.json')

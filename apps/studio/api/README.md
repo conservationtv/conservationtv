@@ -131,6 +131,7 @@ bindings:
 | `HYPERDRIVE_APP`       | Hyperdrive | the application role (`studio_app`): request sessions, under RLS                                                     |
 | `CACHE`                | KV         | the key-value cache: Twitch connection state until its callback                                                      |
 | `MEDIA`                | R2         | the files the studio keeps: camera presets' thumbnails                                                               |
+| `CF_VERSION_METADATA`  | version    | the Worker version's ID, which the show bundle an isolate keeps is kept by                                           |
 | `BETTER_AUTH_SECRET`   | secret     | Better Auth's signing secret                                                                                         |
 | `FIELD_KEY`            | secret     | base64 32-byte master key for encrypted columns and blind indexes                                                    |
 | `APP_URL`              | text       | where the API is served; Better Auth's base URL                                                                      |
