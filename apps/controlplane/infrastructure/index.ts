@@ -258,6 +258,7 @@ const gatekeeperDatabase = new planetscale.PostgresBranch(
     organization: planetscaleOrganization,
     database: gatekeeperName,
     name: 'main',
+    // The Worker runs beside it: `placement` in ../gatekeeper/cloudflare.config.ts must name the same region.
     region: 'aws-eu-west-2',
     clusterSize: config.get('databaseClusterSize') ?? 'PS_5_AWS_X86',
     deletionProtected: true
