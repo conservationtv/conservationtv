@@ -445,7 +445,12 @@ fn borders<'a>(rect: Rect, radii: [f64; 4], edges: &[Edge; 4]) -> Vec<Svgr<'a>> 
             let (ex, ey) = point(length - r2 + (r2 - half) * turn, r2 - (r2 - half) * turn);
             d += &format!("A{0} {0} 0 0 1 {ex} {ey}", r2 - half);
         }
-        drawn.push(svgr!(<path d={d} fill="none" stroke={css(edge.c)} stroke-opacity={edge.c[3]} stroke-width={edge.w} />));
+        let dash = if edge.dashed {
+            format!("{0} {0}", edge.w * 3.)
+        } else {
+            "none".to_string()
+        };
+        drawn.push(svgr!(<path d={d} fill="none" stroke={css(edge.c)} stroke-opacity={edge.c[3]} stroke-width={edge.w} stroke-dasharray={dash} />));
     }
     drawn
 }

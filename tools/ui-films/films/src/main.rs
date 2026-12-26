@@ -116,6 +116,11 @@ fn main() -> ExitCode {
         (_, (700, 520)) => run::<1400, 1040, false>(args, show(Shot::Plain)),
         (_, (390, 844)) => run::<780, 1688, false>(args, show(Shot::Plain)),
         (_, (1000, 660)) => run::<2000, 1320, false>(args, show(Shot::Plain)),
+        (_, (900, 620)) => run::<1800, 1240, false>(args, show(Shot::Plain)),
+        (_, (760, 640)) => run::<1520, 1280, false>(args, show(Shot::Plain)),
+        (_, (760, 760)) => run::<1520, 1520, false>(args, show(Shot::Plain)),
+        (_, (580, 620)) => run::<1160, 1240, false>(args, show(Shot::Plain)),
+        (_, (1060, 640)) => run::<2120, 1280, false>(args, show(Shot::Plain)),
         (_, (1280, 720)) => run::<2560, 1440, false>(args, show(Shot::Plain)),
         _ => run::<2880, 1800, false>(args, show(Shot::Plain)),
     }

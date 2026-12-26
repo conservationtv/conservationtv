@@ -913,6 +913,7 @@ export function extractPage({ names, whole }: Wanted): Node {
 
   /** How far to the front the foremost of some elements is. */
   const heights = new WeakMap<Node[], number>();
+  const layersIn = new WeakMap<Node[], Layer[]>();
 
   // How far to the front an element is painted, among those beside it: by its own `z-index`, or else a placed element is
   // painted over those that aren't, wherever it is among them. One that only holds others, as what opens over the page is
@@ -923,6 +924,20 @@ export function extractPage({ names, whole }: Wanted): Node {
     if (zIndex !== 'auto') return Number(zIndex) || placed;
     const holds = PAINTS.every(part => part === 'k' || node[part] === undefined);
     return Math.max(placed, holds && node.k ? (heights.get(node.k) ?? 0) : 0);
+  };
+
+  /**
+   * What an element is painted as, among those beside it: itself, or what it holds, each at its own height, where it is
+   * no more than a box around things of different heights and so keeps none of them together.
+   */
+  const layersOf = (element: Element, node: Node): Layer[] => {
+    const own = [{ z: heightOf(element, node), node }];
+    const { kids = [], ...rest } = { kids: node.k, ...node, k: undefined };
+    const plain = Object.entries(rest).every(([part, value]) => part === 'b' || value === undefined);
+    const { position, zIndex, isolation } = getComputedStyle(element);
+    const held = layersIn.get(kids);
+    if (!held || !plain || position !== 'static' || zIndex !== 'auto' || isolation !== 'auto') return own;
+    return held.some(({ z }) => z !== held[0].z) ? held : own;
   };
 
   /** What is painted inside an element, from the back to the front, and its own lines of text. */
@@ -962,13 +977,14 @@ export function extractPage({ names, whole }: Wanted): Node {
       if (child instanceof globalThis.Text && !hidden) texts.push(...textsOf(child, element, space));
       const node = child instanceof Element ? visit(child, space, inside) : null;
       if (!node || !(child instanceof Element)) continue;
-      layers.push({ z: heightOf(child, node), node });
+      layers.push(...layersOf(child, node));
     }
     const { display, listStyleType } = getComputedStyle(element);
     if (display === 'list-item' && listStyleType === 'decimal' && texts.length > 0)
       texts.push(numberOf(element, box, texts[0]));
     const kids = layers.sort((a, b) => a.z - b.z).map(({ node }) => node);
     heights.set(kids, layers.at(-1)?.z ?? 0);
+    layersIn.set(kids, layers);
     return { ...(texts.length > 0 && { t: texts }), ...(kids.length > 0 && { k: kids }) };
   };
 
