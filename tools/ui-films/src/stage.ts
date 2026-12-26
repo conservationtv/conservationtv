@@ -180,6 +180,19 @@ function holdAnimations([ms, filming]: readonly [number, boolean]) {
   }
 }
 
+/**
+ * Keeps animations begun from now on from being told when they began: Motion says so by the page's clock, which would
+ * set a held one going again by the browser's own, to its end at once.
+ */
+function untimed() {
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (...args) {
+    const animation = animate.apply(this, args);
+    Object.defineProperty(animation, 'startTime', { get: () => null, set: () => undefined, configurable: true });
+    return animation;
+  };
+}
+
 /** The pointer's look over whatever is under it; nothing where the window isn't. */
 function cursorAt([x, y]: Point): string {
   const under = document.elementFromPoint(x, y);
@@ -285,6 +298,7 @@ export class Stage {
     // Ahead by more than a busy machine takes to get from the one call to the other.
     const now = await this.page.evaluate(() => Date.now());
     await this.page.clock.pauseAt(now + 1500);
+    await this.everywhere(frame => frame.evaluate(untimed));
     await this.holdBy(0);
     this.filming = true;
     this.brush = Math.max(...(await this.everywhere(frame => frame.evaluate(brushed))));
