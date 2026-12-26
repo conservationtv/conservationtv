@@ -25,6 +25,20 @@ export const loadFonts = (page: Page | Frame) =>
     await Promise.all([...document.fonts].map(face => face.load().catch(() => undefined)));
   });
 
+/** Which device runs an output. */
+interface Runner {
+  deviceId: string;
+  standbyDeviceId?: string | null;
+}
+
+interface Output {
+  device: Runner | null;
+}
+
+interface Outputs {
+  outputs: Output[];
+}
+
 /** Answers what the mock API doesn't yet. A film's own answers, by `page.route`, go before these. */
 export async function answerStudio(page: Page) {
   // The films are all seen as an administrator, who may do anything, of an organisation that has finished getting
@@ -36,6 +50,15 @@ export async function answerStudio(page: Page) {
     [/\/shows\/[^/]+\/frames$/u, { frames: [2, 3, 4, 5, 6].map(slots => ({ slots, frame: 'default', url: null })) }]
   ];
   for (const [url, json] of answers) await page.context().route(url, route => route.fulfill({ json }));
+  // The outputs in the version before each had a standby.
+  await page.context().route(/\/organisations\/[^/]+\/outputs$/u, async route => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const response = await route.fetch({ headers: { ...route.request().headers(), 'operation-version': '2' } });
+    // SAFETY: the operation's own answer, which the world checks against its contract.
+    const { outputs } = (await response.json()) as Outputs;
+    for (const { device } of outputs) if (device) device.standbyDeviceId = null;
+    return route.fulfill({ response, json: { outputs } });
+  });
   await page.context().addCookies([{ name: 'scenario', value: 'typical', url: originOf('studio') }]);
 }
 

@@ -304,7 +304,9 @@ export function extractPage({ names, whole }: Wanted): Node {
           ['right', '100%'],
           ['bottom', '100%']
         ]);
-        const head = parts.shift()!.match(/^(?:([\d.]+)px ([\d.]+)px|ellipse|) ?at (\S+)(?: (\S+))?$/u);
+        // With nothing said of its shape, it spreads from the middle.
+        const ending = /\bat\b/u.test(parts[0]) ? parts.shift()! : 'at 50% 50%';
+        const head = ending.match(/^(?:([\d.]+)px ([\d.]+)px|ellipse|) ?at (\S+)(?: (\S+))?$/u);
         if (!head) throw new Error(`A gradient this doesn't draw yet: ${layer.slice(0, 80)}`);
         // One keyword alone names its own axis, and the other is centred.
         const [first, second] = head[4]
