@@ -827,6 +827,20 @@ export function extractPage({ names, whole }: Wanted): Node {
     node: Node;
   }
 
+  /** How far to the front the foremost of some elements is. */
+  const heights = new WeakMap<Node[], number>();
+
+  // How far to the front an element is painted, among those beside it: by its own `z-index`, or else a placed element is
+  // painted over those that aren't, wherever it is among them. One that only holds others, as what opens over the page is
+  // held at its end, is as high as they are.
+  const heightOf = (element: Element, node: Node): number => {
+    const { position, zIndex } = getComputedStyle(element);
+    const placed = position === 'static' ? 0 : 0.25;
+    if (zIndex !== 'auto') return Number(zIndex) || placed;
+    const holds = PAINTS.every(part => part === 'k' || node[part] === undefined);
+    return Math.max(placed, holds && node.k ? (heights.get(node.k) ?? 0) : 0);
+  };
+
   /** What is painted inside an element, from the back to the front, and its own lines of text. */
   const childrenOf = (
     element: Element,
@@ -842,18 +856,15 @@ export function extractPage({ names, whole }: Wanted): Node {
       if (extra) layers.push({ z: which === '::before' ? -0.5 : 0.5, node: extra });
     }
     for (const child of element.childNodes) {
+      // Its own words are lines of its own, and each element in it a layer.
       if (child instanceof globalThis.Text && !hidden) texts.push(...textsOf(child, element, space));
       const node = child instanceof Element ? visit(child, space, inside) : null;
       if (!node || !(child instanceof Element)) continue;
-      const { position, zIndex } = getComputedStyle(child);
-      // A placed element is painted over those that aren't, wherever it is among them.
-      const placed = position === 'static' ? 0 : 0.25;
-      layers.push({ z: zIndex === 'auto' ? placed : Number(zIndex) || placed, node });
+      layers.push({ z: heightOf(child, node), node });
     }
-    return {
-      ...(texts.length > 0 && { t: texts }),
-      ...(layers.length > 0 && { k: layers.sort((a, b) => a.z - b.z).map(({ node }) => node) })
-    };
+    const kids = layers.sort((a, b) => a.z - b.z).map(({ node }) => node);
+    heights.set(kids, layers.at(-1)?.z ?? 0);
+    return { ...(texts.length > 0 && { t: texts }), ...(kids.length > 0 && { k: kids }) };
   };
 
   const PAINTS = ['f', 'g', 'e', 'sh', 't', 'v', 'img', 'special', 'k'] as const;
@@ -897,7 +908,8 @@ export function extractPage({ names, whole }: Wanted): Node {
     return PAINTS.some(part => node[part] !== undefined) && !(away && node.clip);
   };
 
-  const root = visit(document.body, page)!;
+  // Nothing, where none of its parts are there yet.
+  const root = visit(document.body, page) ?? { b: [0, 0, 0, 0] };
   root.b = [0, 0, innerWidth, innerHeight];
   probe.remove();
   return root;

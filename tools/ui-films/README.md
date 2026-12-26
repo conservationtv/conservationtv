@@ -52,9 +52,18 @@ Each file of `src/films/` exports an `area`: its films by name, and `leftOut`, t
 Use names of the kind the made-up world has, never real people's, addresses or keys. Films without a pointer (`noPointer`) are those
 where nobody does anything. A picture the app needs a camera for is a stand-in.
 
-Needs Rust 1.98 (rustup), and fframes' system libraries: `sudo apt-get install -y yasm nasm libx264-dev libx265-dev
+Needs Rust 1.98 (rustup), and fframes' system libraries. On Ubuntu: `sudo apt-get install -y yasm nasm libx264-dev libx265-dev
 libopus-dev libclang-dev clang ninja-build libvpx-dev libasound2-dev pkg-config`. The empty `FFMPEG_MTUNE` builds FFmpeg
 from source, as its prebuilt copy doesn't link with Ubuntu 26.04's x264.
+
+On a Mac, with Xcode's command line tools: `brew install nasm yasm x264 x265 opus libvpx ninja pkgconf ffmpeg imagemagick uv`,
+and `pnpm exec playwright install chromium --only-shell`. The same build command takes 3 minutes on an M4. The Python
+scripts want NumPy and Pillow: `uv run --with numpy --with pillow python scripts/compare.py new-menu-dark`. Films drawn in 4K
+ProRes take 100 MB for 5 seconds, so give them and `films/target` (3 GB) a disk with room: `films/target` can be a link to a
+folder on it, and `FILMS` says where the films go.
+
+The studio is recorded from its production build, so build that first, and again when it changes:
+`pnpm --filter @conservationtv/web exec react-router build`.
 
 ## Limits
 
