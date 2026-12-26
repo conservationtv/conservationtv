@@ -958,6 +958,15 @@ export function extractPage({ names, whole }: Wanted): Node {
     };
   };
 
+  /** The triangle before what a `<summary>` says, which points down once what it opens is open, as the browser draws it. */
+  const twistOf = (item: Element, open: boolean, first: Text): Drawing => {
+    const { color, fontSize } = getComputedStyle(item);
+    const size = parseFloat(fontSize);
+    const m: Drawing['m'] = [size * 0.66, 0, 0, size * 0.66, first.xs[0] - size * 1.06, first.y - size * 0.66];
+    const d = open ? 'M0 0.07L0.5 0.93L1 0.07Z' : 'M0 0L0.86 0.5L0 1Z';
+    return { d, m, fill: rgba(color), stroke: null, sw: 0, cap: 'butt', join: 'miter', o: 1 };
+  };
+
   /** What an element holds, in the order it is painted: what goes before and after it, its own words, and its elements. */
   const childrenOf = (
     element: Element,
@@ -965,7 +974,7 @@ export function extractPage({ names, whole }: Wanted): Node {
     space: Space,
     hidden: boolean,
     inside: boolean
-  ): Pick<Node, 't' | 'k'> => {
+  ): Pick<Node, 't' | 'v' | 'k'> => {
     const layers: Layer[] = [];
     const texts: Text[] = [];
     for (const which of ['::before', '::after'] as const) {
@@ -982,10 +991,12 @@ export function extractPage({ names, whole }: Wanted): Node {
     const { display, listStyleType } = getComputedStyle(element);
     if (display === 'list-item' && listStyleType === 'decimal' && texts.length > 0)
       texts.push(numberOf(element, box, texts[0]));
+    const twists = display === 'list-item' && listStyleType.startsWith('disclosure-') && texts.length > 0;
+    const v = twists && [twistOf(element, listStyleType === 'disclosure-open', texts[0])];
     const kids = layers.sort((a, b) => a.z - b.z).map(({ node }) => node);
     heights.set(kids, layers.at(-1)?.z ?? 0);
     layersIn.set(kids, layers);
-    return { ...(texts.length > 0 && { t: texts }), ...(kids.length > 0 && { k: kids }) };
+    return { ...(texts.length > 0 && { t: texts }), ...(v && { v }), ...(kids.length > 0 && { k: kids }) };
   };
 
   const PAINTS = ['f', 'g', 'e', 'sh', 't', 'v', 'img', 'special', 'k'] as const;
