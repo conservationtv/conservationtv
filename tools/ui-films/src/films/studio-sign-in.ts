@@ -131,7 +131,7 @@ const CARD = 'main [data-slot="card"]';
 /** Asking for access, which leads nowhere yet. */
 const ASKING = `${CARD} [data-slot="field-group"]:has([data-slot="field-separator"])`;
 /** Beside the form, clear of what it says. */
-const REST: Point = [440, 380];
+const REST: Point = [432, 348];
 
 /** What the films of the card have in common: the card alone, without the page's logo over it. */
 const card = {
@@ -153,9 +153,10 @@ const form = {
   }
 } satisfies Partial<Film>;
 
-/** And the title of the overview it gives way to. */
+/** And the title of the overview it gives way to, which leaves less room under the form for the pointer. */
 const thenStudio = <Of extends Pick<Film, 'staging'>>(film: Of) => ({
   ...film,
+  start: [432, 328] satisfies Point,
   staging: { ...film.staging, parts: [...film.staging.parts, { at: OVERVIEW }] }
 });
 const nameTitle = (page: Page) => keepName(page, 'overview', 'main h1', 'Simulo');

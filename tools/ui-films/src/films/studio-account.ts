@@ -168,7 +168,7 @@ export const area: Area = {
         await stage.hold(0.9);
         await unlock(stage.page);
         await stage.hold(0.4);
-        await stage.move([400, 440], 0.6);
+        await stage.move([400, 405], 0.6);
         await stage.hold(1);
       }
     },
