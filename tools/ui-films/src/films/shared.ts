@@ -94,7 +94,7 @@ export const area: Area = {
     'select-opens': desk({
       covers: ['ui-select'],
       controls: ['layout'],
-      below: 190,
+      below: 250,
       start: [520, 420],
       play: async stage => {
         const item = (name: string) => `${SELECT} [data-slot="select-item"]:has-text("${name}")`;
@@ -142,7 +142,7 @@ export const area: Area = {
       covers: ['ui-radio'],
       app: 'studio',
       viewport: { width: 860, height: 620 },
-      start: [560, 420],
+      start: [672, 222],
       staging: { parts: [{ at: `${DIALOG} [data-slot="radio-group"]` }], sheet: 18 },
       open: async page => {
         await openCameras(page);
@@ -163,7 +163,7 @@ export const area: Area = {
       covers: ['ui-checkbox'],
       app: 'studio',
       viewport: { width: 860, height: 1100 },
-      start: [560, 420],
+      start: [330, 690],
       staging: { parts: [{ at: marked('ticked') }], sheet: 18 },
       open: async page => {
         await Streams.over(page);
