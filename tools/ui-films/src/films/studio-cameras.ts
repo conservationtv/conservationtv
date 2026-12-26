@@ -331,7 +331,9 @@ export const area: Area = {
         await stage.hold(0.4);
         await stage.click('a:has-text("Add camera")', press);
         await lookOnceOpen(stage);
-        await stage.hold(4.6);
+        // Off the words of what has opened under it.
+        await stage.move(await stage.at(DIALOG, 1.12, 0.6), 0.5);
+        await stage.hold(4.1);
       }
     },
     'camera-pick-found': adding(
@@ -481,7 +483,8 @@ export const area: Area = {
             await stage.look(ALERT, -0.3);
             await stage.hold(1);
             await send(stage, `${ALERT} button:text-is("Delete")`);
-            await stage.hold(2.4);
+            await stage.move([700, 420], 0.5);
+            await stage.hold(1.9);
           }
         }
       ),
@@ -495,6 +498,7 @@ export const area: Area = {
       },
       {
         covers: ['camera-copy-public-id'],
+        start: [400, 300],
         play: async stage => {
           const copy = '[aria-label="Copy public ID"]';
           await stage.hold(0.4);
