@@ -182,11 +182,11 @@ piece('stream', 'output-to-three', [(21.4, 0.2), (23.6, 1.8)], show(stream, 21.6
 piece('path', 'output-to-three', [(21.4, 0.2), (23.6, 1.8)],
       [key(21.72, path, wipe=0), key(22.25, path, ease=[0.4, 0, 0.3, 1]), key(22.96, path), key(23.24, moved(path, 0, 50), 0)], PATH)
 goes_on = [(23, 8.3), (25.35, 9.6), (26.1, 10.1)]
-# The picture goes into the box that stands for it on the map.
+# The picture has gone before the map of what it is sent through comes.
 SIGNAL = (130, 290, 1660, 440)
 signal = middle(SIGNAL, 960, 540, 1770)
-BOX, CAMERA, LIGHT = [shown(crop, fit(SIGNAL, signal)) for crop in [(822, 318, 200), (1565, 522, 0), (1739, 523, 0)]]
-piece('live', 'reel-show', goes_on, [key(23.1, moved(UNDER, 0, 80), 0), key(23.5, UNDER), key(25.35, UNDER), key(25.85, BOX, 0.9), key(26.0, BOX, 0)], SHOW, 22)
+CAMERA, LIGHT = [shown(crop, fit(SIGNAL, signal)) for crop in [(1565, 522, 0), (1739, 523, 0)]]
+piece('live', 'reel-show', goes_on, [key(23.1, moved(UNDER, 0, 80), 0), key(23.5, UNDER), key(25.35, UNDER), key(25.65, about(UNDER, 0.88), 0)], SHOW, 22)
 LIVE = (132, 462, 625, 50)
 live = middle(LIVE, 960, BELOW, 1000)
 piece('viewers', 'channel-live', [(23.2, 0.8), (23.6, 1.22), (23.9, 2.32), (24.2, 3.42), (24.7, 4.1)], show(live, 23.25, 24.7, moved(live, 0, 70), moved(live, 0, -40), 0.36, 0.28), LIVE)
@@ -195,7 +195,7 @@ ready = middle(READY, 960, BELOW + 5, 800)
 piece('ready', 'getstarted-finished', [(23.6, 0.5), (25.9, 1)], show(ready, 24.48, 25.62, moved(ready, 0, 70), moved(ready, 0, -40), 0.36, 0.28), READY)
 # How it is all doing, and then one camera of it: its picture, and what it sends.
 near = about(signal, 2.4, *CAMERA[:2])
-piece('signal', 'signal-health', [(25.5, 0.35), (27.2, 2.3)], [key(25.5, signal, 0), key(25.75, signal), key(26.95, signal), key(27.45, near, 0)], SIGNAL)
+piece('signal', 'signal-health', [(25.47, 0.35), (27.2, 2.3)], [key(25.47, about(signal, 0.94), 0), key(25.8, signal), key(26.95, signal), key(27.45, near, 0)], SIGNAL)
 outage = [(27.2, 0.45), (28.2, 1.35), (28.7, 1.75), (29.4, 2.9), (30.9, 4.6)]
 VIEW, LINES, HEADING = (569, 134, 781, 441), (340, 185, 1250, 520), (336, 74, 350, 60)
 view, lines, heading = (80, 370, 620), (725, 290, 1160), (76, 276, 480)
