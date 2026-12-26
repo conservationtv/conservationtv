@@ -19,6 +19,8 @@ members = [
   "apps/agent/rust/output",
   "apps/agent/rust/chat",
   "apps/agent/rust/agent",
+  "apps/agent/app",
+  "apps/agent/dev",
   "apps/agent/contract",
   "apps/agent/contract/derive",
   "apps/agent/rust/moq",
@@ -50,6 +52,7 @@ ctv-agent-discovery = { path = "apps/agent/rust/discovery" }
 ctv-agent-output = { path = "apps/agent/rust/output" }
 ctv-agent-chat = { path = "apps/agent/rust/chat" }
 ctv-agent = { path = "apps/agent/rust/agent" }
+ctv-agent-app = { path = "apps/agent/app" }
 ctv-agent-contract = { path = "apps/agent/contract" }
 ctv-agent-moq = { path = "apps/agent/rust/moq" }
 axis-simulator = { path = "apps/simulator/engine" }

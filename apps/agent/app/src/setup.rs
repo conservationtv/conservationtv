@@ -5,17 +5,17 @@
 //! 3. make the agent, named after this computer, and fetch its key (administrators only);
 //! 4. keep the key, a new password for OBS's WebSocket server and the settings, sign the session out, and start it.
 //!
-//! The window shows each step (main.rs's `view`); cancelling, or quitting, ends it and signs out a session it has.
+//! The UI shows each step (view.rs); cancelling, or quitting, ends it and signs out a session it has.
+
+use std::sync::Arc;
 
 use anyhow::{Context as _, anyhow, bail};
-use tauri::{AppHandle, Manager as _};
-use tauri_plugin_opener::OpenerExt as _;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
+use crate::App;
 use crate::signin::{self, Choice};
 use crate::store::Settings;
-use crate::{App, changed};
 
 const CANCELLED: &str = "Cancelled";
 
@@ -42,12 +42,11 @@ pub enum Step {
     },
 }
 
-/// Start setting up, unless it is under way or the app is set up already.
-pub fn start(handle: &AppHandle) {
-    let app = handle.state::<App>();
+/// Start setting up, unless it is under way or the app is set up already. Within a Tokio runtime.
+pub fn start(app: &Arc<App>) {
     let cancel = {
         let mut setup = app.setup.lock();
-        if setup.cancel.is_some() || app.store().settings().is_some() {
+        if setup.cancel.is_some() || app.is_set_up() {
             return;
         }
         let cancel = CancellationToken::new();
@@ -56,14 +55,13 @@ pub fn start(handle: &AppHandle) {
         setup.step = Some(Step::Working("Signing in…".to_owned()));
         cancel
     };
-    changed(handle);
-    let handle = handle.clone();
-    tauri::async_runtime::spawn(async move {
+    app.shell.changed();
+    let app = app.clone();
+    tokio::spawn(async move {
         let result = tokio::select! {
-            result = set_up(&handle, &cancel) => result,
+            result = set_up(&app, &cancel) => result,
             () = cancel.cancelled() => Err(anyhow!(CANCELLED)),
         };
-        let app = handle.state::<App>();
         sign_out(&app).await;
         // Abandoned: abandon has put it back as it was.
         if cancel.is_cancelled() {
@@ -82,7 +80,7 @@ pub fn start(handle: &AppHandle) {
                 }
             };
         }
-        changed(&handle);
+        app.shell.changed();
         if result.is_ok() {
             app.runner.start().await;
         }
@@ -114,9 +112,9 @@ pub fn answer(app: &App, id: String) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn show(handle: &AppHandle, step: Step) {
-    handle.state::<App>().setup.lock().step = Some(step);
-    changed(handle);
+fn show(app: &App, step: Step) {
+    app.setup.lock().step = Some(step);
+    app.shell.changed();
 }
 
 async fn sign_out(app: &App) {
@@ -128,8 +126,7 @@ async fn sign_out(app: &App) {
     }
 }
 
-async fn set_up(handle: &AppHandle, cancel: &CancellationToken) -> anyhow::Result<()> {
-    let app = handle.state::<App>();
+async fn set_up(app: &App, cancel: &CancellationToken) -> anyhow::Result<()> {
     let environment = app.store().environment();
     let api = environment.api_url();
     let code = signin::request_code(&app.http, api).await?;
@@ -139,28 +136,28 @@ async fn set_up(handle: &AppHandle, cancel: &CancellationToken) -> anyhow::Resul
         .map(|page| page.origin().ascii_serialization())
         .filter(|origin| origin != "null")
         .unwrap_or_else(|| environment.web_url().to_owned());
-    show(handle, Step::Code(code.user_code.clone()));
+    show(app, Step::Code(code.user_code.clone()));
     let page = code
         .verification_uri_complete
         .clone()
         .unwrap_or_else(|| code.verification_uri.clone());
-    if let Err(error) = handle.opener().open_url(&page, None::<&str>) {
-        tracing::warn!(%error, "The browser can't be opened");
+    if let Err(error) = app.shell.open(&page) {
+        tracing::warn!(error = %format!("{error:#}"), "The browser can't be opened");
     }
 
     let token = signin::wait_for_token(&app.http, api, &code, cancel).await?;
     app.setup.lock().session = Some((api.to_owned(), token.clone()));
     tracing::info!(api, "Signed in to the studio");
-    show(handle, Step::Working("Signing in…".to_owned()));
+    show(app, Step::Working("Signing in…".to_owned()));
     let studio = signin::studio(api, token).await?;
 
     let organisations = signin::organisations(&studio).await?;
     if organisations.is_empty() {
         bail!("This account isn't a member of any organisation.");
     }
-    let organisation = choose(handle, "Choose an organisation", organisations).await?;
+    let organisation = choose(app, "Choose an organisation", organisations).await?;
 
-    show(handle, Step::Working("Finding networks…".to_owned()));
+    show(app, Step::Working("Finding networks…".to_owned()));
     let networks = signin::networks(&studio, &organisation.id).await?;
     if networks.is_empty() {
         bail!(
@@ -168,10 +165,10 @@ async fn set_up(handle: &AppHandle, cancel: &CancellationToken) -> anyhow::Resul
             organisation.name
         );
     }
-    let network = choose(handle, "Choose a network", networks).await?;
+    let network = choose(app, "Choose a network", networks).await?;
 
     let name = signin::computer_name();
-    show(handle, Step::Working(format!("Setting up {name}…")));
+    show(app, Step::Working(format!("Setting up {name}…")));
     let id = signin::create_agent(&studio, &organisation.id, &network.id, &name).await?;
     tracing::info!(%id, %name, network = %network.name, "Made a new agent");
     let key = signin::agent_key(&studio, &organisation.id, &id).await?;
@@ -194,13 +191,13 @@ async fn set_up(handle: &AppHandle, cancel: &CancellationToken) -> anyhow::Resul
 }
 
 /// The only option, or the one the person chooses.
-async fn choose(handle: &AppHandle, prompt: &str, options: Vec<Choice>) -> anyhow::Result<Choice> {
+async fn choose(app: &App, prompt: &str, options: Vec<Choice>) -> anyhow::Result<Choice> {
     if let [only] = options.as_slice() {
         return Ok(only.clone());
     }
     let (answer, answered) = oneshot::channel();
     show(
-        handle,
+        app,
         Step::Choose {
             prompt: prompt.to_owned(),
             options: options.clone(),

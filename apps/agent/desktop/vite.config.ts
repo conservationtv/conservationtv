@@ -13,6 +13,9 @@ export default defineConfig({
   server: {
     port: 6430,
     strictPort: true,
+    // In a browser, `pnpm dev`: what the app would answer over IPC, from the development server (apps/agent/dev), which
+    // answers only to its own name. In `tauri dev` nothing asks for it.
+    proxy: { '/api': { target: 'http://127.0.0.1:6429', changeOrigin: true } },
     // Cargo's side reloads itself; Vite only watches the window.
     watch: { ignored: ['**/src-tauri/**'] }
   },

@@ -1,0 +1,26 @@
+[package]
+name = "ctv-agent-app"
+version = "0.1.0"
+description = "The agent app without its window: setting up by signing in, what it keeps, the agent it runs, and what its UI shows."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ctv-agent.workspace = true
+ctv-agent-core.workspace = true
+conservationtv-studio-sdk.workspace = true
+anyhow.workspace = true
+base64.workspace = true
+parking_lot.workspace = true
+rand.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sysinfo.workspace = true
+tokio = { workspace = true, features = ["full"] }
+tokio-util.workspace = true
+tracing.workspace = true
+url.workspace = true
+uuid.workspace = true

@@ -33,8 +33,6 @@ export interface Definition {
   link?: string;
   /** Not started with the stack: from the page, or named with `--with`. */
   optional?: boolean;
-  /** Why it can't be started, when something it needs is missing. */
-  missing?: () => string | null;
 }
 
 /** A service as the page shows it. */
@@ -151,11 +149,9 @@ export class Service {
     this.set('failed', error.message);
   }
 
-  // What is missing first; then what it needs, with a Rust service building meanwhile; then it runs.
+  // What it needs first, with a Rust service building meanwhile; then it runs.
   private async launch(signal: AbortSignal): Promise<void> {
-    const { after = [], missing, crate } = this.definition;
-    const reason = missing?.() ?? null;
-    if (reason !== null) throw new Error(reason);
+    const { after = [], crate } = this.definition;
     // A run that ended by itself left nothing to stop, but may have left children.
     await this.end();
     const ready = after.map(name => this.hooks.whenReady(name, signal));

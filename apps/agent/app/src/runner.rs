@@ -2,7 +2,7 @@
 //! environment. Starting and stopping are done one at a time, in order, so a stop asked for while the agent starts
 //! waits for the start to settle and then stops what it started.
 //!
-//! The window's app runs one, unless the agent runs as a service (service.rs), where the service runs it instead.
+//! The desktop app runs one, unless the agent runs as a service (its service.rs), where the service runs it instead.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -82,6 +82,8 @@ struct Now {
 pub struct Runner {
     host: Host,
     store: Store,
+    /// The agent to run, given by whoever hosts the app, rather than the one the app is set up as.
+    given: Option<AgentConfig>,
     /// Called on every change, to tell the window.
     changed: Box<dyn Fn() + Send + Sync>,
     /// The latest snapshot, for whoever follows it (the service's control socket).
@@ -91,7 +93,12 @@ pub struct Runner {
 }
 
 impl Runner {
-    pub fn new(host: Host, store: Store, changed: impl Fn() + Send + Sync + 'static) -> Arc<Self> {
+    pub fn new(
+        host: Host,
+        store: Store,
+        given: Option<AgentConfig>,
+        changed: impl Fn() + Send + Sync + 'static,
+    ) -> Arc<Self> {
         let now = Now {
             state: State::Stopped,
             keys: Vec::new(),
@@ -101,6 +108,7 @@ impl Runner {
         Arc::new(Self {
             host,
             store,
+            given,
             changed: Box::new(changed),
             snapshot: watch::Sender::new(snapshot_of(&now)),
             running: tokio::sync::Mutex::new(None),
@@ -110,6 +118,24 @@ impl Runner {
 
     pub fn store(&self) -> &Store {
         &self.store
+    }
+
+    /// The agent given, if one is.
+    pub fn given(&self) -> Option<&AgentConfig> {
+        self.given.as_ref()
+    }
+
+    /// The name of the agent there is to run, if there is one.
+    pub fn name(&self) -> Option<String> {
+        match &self.given {
+            Some(given) => Some(given.name.clone()),
+            None => self.store.settings().map(|settings| settings.name),
+        }
+    }
+
+    /// Whether there is an agent to run.
+    pub fn is_set_up(&self) -> bool {
+        self.name().is_some()
     }
 
     /// The agent at a glance.
@@ -145,14 +171,18 @@ impl Runner {
         if running.is_some() {
             return true;
         }
-        let Some(settings) = self.store.settings() else {
-            return false;
+        let config = match &self.given {
+            Some(given) => Ok(given.clone()),
+            None => match self.store.settings() {
+                Some(settings) => self.config(&settings),
+                None => return false,
+            },
         };
         self.update(|now| {
             now.state = State::Starting;
             now.error = None;
         });
-        let started = match self.config(&settings) {
+        let started = match config {
             Ok(config) => self.host.start(config).await,
             Err(error) => Err(error),
         };
