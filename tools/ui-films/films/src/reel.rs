@@ -16,6 +16,8 @@ use std::path::Path;
 const GLIDE: [f64; 4] = [0.5, 0., 0.1, 1.];
 /// How much the pointer bows out of a straight line between two films, for how far it goes.
 const BOW: f64 = 0.08;
+/// The longest the pointer takes between two films: where there is more time, it rests first.
+const REACH: f64 = 0.8;
 const WHOLE: Rect = Rect {
     x: 0.,
     y: 0.,
@@ -90,17 +92,37 @@ pub struct Reel {
 }
 
 impl Piece {
+    /// Through each of its times, never backwards between two, and changing speed gradually but at a cut.
     fn film_time(&self, t: f64) -> f64 {
-        let after = self.time.partition_point(|(at, _)| *at <= t);
-        match (
-            after.checked_sub(1).map(|i| self.time[i]),
-            self.time.get(after),
-        ) {
-            (Some((a, from)), Some((b, to))) => lerp(from, *to, (t - a) / (b - a)),
-            (Some((_, only)), None) => only,
-            (None, Some((_, only))) => *only,
-            (None, None) => 0.,
-        }
+        let times = &self.time;
+        let after = times.partition_point(|(at, _)| *at <= t);
+        let Some(before) = after.checked_sub(1) else {
+            return times.first().map_or(0., |(_, film)| *film);
+        };
+        let Some((b, to)) = times.get(after) else {
+            return times[before].1;
+        };
+        let (a, from) = times[before];
+        let rate = |i: usize| -> Option<f64> {
+            let ((a, from), (b, to)) = (times.get(i)?, times.get(i + 1)?);
+            (b > a).then(|| (to - from) / (b - a))
+        };
+        // The harmonic mean of the speeds either side, which keeps it from going past a point it is to stop at.
+        let through = |one: Option<f64>, other: Option<f64>| match (one, other) {
+            (Some(one), Some(other)) if one * other > 0. => 2. * one * other / (one + other),
+            (Some(_), Some(_)) => 0.,
+            (one, other) => one.or(other).unwrap_or(0.),
+        };
+        let along = rate(before);
+        let long = b - a;
+        let leaves = through(before.checked_sub(1).and_then(rate), along) * long;
+        let arrives = through(along, rate(after)) * long;
+        let p = (t - a) / long;
+        let (p2, p3) = (p * p, p * p * p);
+        from * (2. * p3 - 3. * p2 + 1.)
+            + leaves * (p3 - 2. * p2 + p)
+            + to * (3. * p2 - 2. * p3)
+            + arrives * (p3 - p2)
     }
 
     /// Where it is, if it is there at all.
@@ -183,7 +205,8 @@ impl Reel {
                 let (Some((shape, a, _)), Some((other, b, _))) = ends else {
                     return Svgr::empty();
                 };
-                let p = (t - from.to) / (to.from - from.to);
+                let long = (to.from - from.to).min(REACH);
+                let p = ((t - (to.from - long)) / long).max(0.);
                 // As a hand moves: slow, quick, slow.
                 let q = p * p * p * (10. - 15. * p + 6. * p * p);
                 let bow = (p * std::f64::consts::PI).sin() * BOW;
@@ -228,6 +251,8 @@ impl Reel {
                 take: &showing.take,
                 dark: showing.dark,
                 ids,
+                edged: (self.background[..3] == [255.; 3])
+                    .then(|| showing.scale() * place.w / piece.cut().w),
             };
             let parts = showing.parts(piece.film_time(t), piece.only.as_deref(), &mut painter);
             ids = painter.ids;

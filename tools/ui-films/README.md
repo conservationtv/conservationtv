@@ -44,7 +44,8 @@ A reel puts pieces of many films on one timeline, under one pointer that goes fr
 `python3 reels/sizzle.py` writes `reels/sizzle.json`, and `target/release/films render --reel reels/sizzle.json -o
 sizzle.mp4` draws it; `--draft` takes seconds. Each piece says which film and what of it, where it is and when, and which
 moment of the film is on at which moment of the reel, so any of it can be moved, retimed or cut without recording again.
-Its films are recorded with plain names, in light.
+Its films are recorded with plain names, in light. On a white background, surfaces as good as white are given an edge.
+Where one interaction should lead to the next, record them as one film (`src/films/reel.ts`), so nothing done is undone.
 
 ## Writing a film
 

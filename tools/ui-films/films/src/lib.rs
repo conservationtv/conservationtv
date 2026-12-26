@@ -49,6 +49,7 @@ impl<const W: usize, const H: usize, const CLEAR: bool> Video for UiFilm<'_, W, 
             take: &self.showing.take,
             dark: self.showing.dark,
             ids: 0,
+            edged: None,
         };
         let shot = self.showing.draw(shown, (W as f64, H as f64), &mut painter);
         svgr!(<svg xmlns="http://www.w3.org/2000/svg" viewBox={format!("0 0 {W} {H}")} width={W} height={H}>{shot}</svg>)

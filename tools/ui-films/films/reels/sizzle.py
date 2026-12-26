@@ -47,144 +47,162 @@ def hand(name, start, end, comes=False, goes=False):
     hands.append({'from': start, 'to': end, 'piece': names[name], 'comes': comes, 'goes': goes})
 
 
-# The checklist, always in one place, and the middle of each of its rows there.
-LIST = fit((498, 176, 924), (406, 103, 1108))
-ROW = [182, 361, 539, 718, 897]
-# The show's picture: with something under it, and alone.
-WITH, ALONE = (280, 60, 1360), (180, 101, 1560)
-PICTURE = (135, 137, 930, 523)
+def shown(crop, place):
+    """Where a crop goes, so that what it is of is where the film whole at `place` has it."""
+    k = place[2] / 1920
+    return (place[0] + crop[0] * k, place[1] + crop[1] * k, crop[2] * k)
 
 
-def checklist(step, start, end, ticks, back=True):
-    """The list pulls back from the step before, ticks it at `ticks`, and is pushed into at the next."""
-    after = 1.6 * (step - 1)
-    piece(f'list{step}', 'getstarted-steps', [(start, after - ticks + start), (end, after - ticks + end)],
-          show(LIST, start, end, about(LIST, 1.25, 960, ROW[step - 2]) if back else None, about(LIST, 1.4, 960, ROW[step - 1]), 0.4, 0.35))
+# The show and the camera are always the same picture in the same place: with a control under it, or beside it.
+UNDER, BESIDE, FULL = (340, 118, 1240), (60, 236, 1080), (60, 34, 1800)
+BELOW = 938
+
+# The checklist's rows: in the list, and, for the step being done, at the top above it.
+LIST, TOP = fit((498, 176, 924), (406, 103, 1108)), (700, 22, 520)
+TICKS = [1.6, 3.2, 4.8, 6.4]
+EDGE = 9
+FLIES = 0.6
+
+
+def row(number):
+    """A row and its shadow, and where it is in the list and at the top."""
+    crop = (498 - EDGE, 176 + 149 * (number - 1) - EDGE, 924 + EDGE * 2, 133 + EDGE * 2)
+    k = TOP[2] / 924
+    return crop, shown(crop, LIST), (TOP[0] - EDGE * k, TOP[1] - EDGE * k, crop[2] * k)
+
+
+# When each step's row starts back to the list. It is ticked there, and then the next one leaves.
+HOME = [5.45, 16.75, 20.35, 27.95]
+FIRST, LAST = 2.8, 33.5
+TICKED, LEAVES = 0.7, 1.4
+leaving = [FIRST + 1.05] + [home + LEAVES for home in HOME]
+
+
+def checklist():
+    clock = [(FIRST, 0.4), (HOME[0], TICKS[0] - 0.5)]
+    for home, tick in zip(HOME, TICKS):
+        clock += [(home + 0.05, tick - 0.45), (home + TICKED, tick), (home + LEAVES + FLIES, tick + 0.95)]
+    for number in range(1, 6):
+        crop, there, top = row(number)
+        away = moved(there, 0, 26)
+        begins, spells = FIRST, []
+        for turn in range(5):
+            # The rows come from the one that is there outwards, and the ones left go together.
+            late = 0.045 * abs(number - (turn or 1)) + (0.05 if turn else 0)
+            goes = leaving[turn]
+            if number == turn:
+                pass
+            else:
+                spells.append([key(begins + late, away, 0), key(begins + late + 0.45, there)])
+            if number == turn + 1:
+                ends = HOME[turn] if turn < 4 else LAST
+                spells[-1] += [key(goes, there), key(goes + FLIES, top), key(ends, top)]
+                if turn < 4:
+                    spells[-1] += [key(ends + FLIES, there), key(leaving[turn + 1], there), key(leaving[turn + 1] + 0.3, there, 0)]
+                else:
+                    spells[-1] += [key(ends + 0.4, moved(top, 0, -110))]
+            elif number != turn:
+                spells[-1] += [key(goes, there), key(goes + 0.3, there, 0)]
+            if turn < 4:
+                begins = HOME[turn]
+        for spell in spells:
+            piece(f'row{number} at {spell[0]["t"]}', 'getstarted-steps', clock, spell, crop)
 
 
 # Open the door
 LOGO = fit((776, 250, 360), (560, 400, 800))
-piece('logo', 'sign-in-entrance', [(0, 0.05), (1.1, 1.05), (1.7, 1.6)],
-      [key(0, LOGO), key(1.3, LOGO), key(1.65, moved(about(LOGO, 0.8, 960, 400), 0, -260), 0)], only='brushed')
+piece('logo', 'sign-in-entrance', [(0, 0.15), (1.1, 1.15), (1.7, 1.6)],
+      [key(0, LOGO), key(1.15, LOGO), key(1.7, moved(about(LOGO, 0.7, 960, 400), 0, -330), 0)], only='brushed')
 ACCOUNTS = fit((613, 434, 1020), (400, 234, 1120))
-piece('accounts', 'sign-in-passkey', [(1.35, 0.35), (2.2, 1.25), (3.3, 2.4)], show(ACCOUNTS, 1.35, 3.3, moved(ACCOUNTS, 0, 220), about(ACCOUNTS, 0.85)))
-hand('accounts', 1.6, 2.95, True, True)
+piece('accounts', 'sign-in-passkey', [(1.15, 0.35), (2.2, 1.25), (3.2, 2.4)], show(ACCOUNTS, 1.27, 3.1, moved(ACCOUNTS, 0, 260), moved(ACCOUNTS, 0, -120), 0.55, 0.35))
+hand('accounts', 1.6, 2.85, True, True)
 
 # Step 1
-piece('list1', 'getstarted-steps', [(3.05, 0.2), (4.7, 1.3)], show(LIST, 3.05, 4.7, about(LIST, 1.15), None, 0.4, 0.35))
-CONNECTOR = (498, 176, 924, 133)
-row, there = (406, 103, 1108), middle(CONNECTOR, 960, 420, 959)
-piece('row1', 'getstarted-steps', [(4.4, 0.5)],
-      [key(4.35, row, 0), key(4.42, row), key(4.85, there), key(5.85, there), key(6.2, row), key(6.4, row), key(6.41, row, 0)], CONNECTOR, 25)
 SAYS = (812, 285, 700, 64)
-says = (480, 600, 1148)
-piece('says', 'getstarted-connector-connects', [(4.6, 0.7), (5.15, 1.25), (5.15, 2.87), (6.2, 3.9)],
-      show(says, 4.6, 6.15, moved(says, 0, 60), moved(says, 0, -60), 0.35, 0.25), SAYS)
+says = (410, 520, 1100)
+piece('says', 'getstarted-connector-connects', [(3.9, 0.7), (4.75, 1.25), (4.75, 2.87), (6.0, 3.9)],
+      show(says, 3.95, 5.85, moved(says, 0, 70), moved(says, 0, 50), 0.45, 0.35), SAYS)
 
 # Step 2
-piece('list2', 'getstarted-steps', [(6.05, 1.1), (7.35, 2.4)], show(LIST, 6.05, 7.35, None, about(LIST, 1.4, 960, ROW[1]), 0.3, 0.35))
-FOUND = fit((420, 60, 1080), (130, 90, 1660))
-piece('found', 'camera-pick-found', [(7.1, 0.7), (8.0, 1.45), (9.0, 2.6)], show(FOUND, 7.1, 9.0, about(FOUND, 0.75, 960, ROW[1]), about(FOUND, 0.8)))
-hand('found', 7.5, 8.6, True, True)
-BIG = (72, 40, 1776)
-SYNC = fit((148, 75, 1624), (150, 80, 1620))
-into = fit((977, 558, 795), BIG)
-piece('sync', 'cameras-in-sync', [(8.75, 3.0), (10.8, 5.05)],
-      [key(8.75, about(SYNC, 1.15), 0), key(9.2, SYNC), key(10.15, SYNC), key(10.65, into), key(10.8, into)])
-SMALL = (415, 58, 1090)
-box = [fit((135, 76, 1650), at) for at in (BIG, SMALL)]
-piece('box', 'camera-box', [(10.6, 0.75), (10.95, 1.2), (11.75, 2.35), (11.9, 2.62), (12.75, 3.6)],
-      [key(10.6, box[0], 0), key(10.75, box[0]), key(12.55, box[0]), key(13.0, box[1])])
-hand('box', 10.8, 12.5, True)
-steer = [fit((433, 76, 1055), at) for at in (BIG, SMALL)]
-piece('steer', 'camera-steer', [(12.55, 0.75), (13.0, 1.05), (14.0, 2.35), (14.25, 2.6)],
-      [key(12.55, steer[0], 0), key(13.0, steer[1]), key(14.25, steer[1])])
-hand('steer', 12.95, 13.85)
-PICTURED, KNOB = (433, 76, 1055, 593), (760, 672, 400, 390)
-knob = (steer[1][0] + KNOB[0] * steer[1][2] / 1920, steer[1][1] + KNOB[1] * steer[1][2] / 1920, KNOB[2] * steer[1][2] / 1920)
-piece('stick', 'camera-joystick', [(14.0, 1.75), (15.4, 3.1)], show(SMALL, 14.0, 15.55, goes=0.05, comes=0.25), PICTURED)
-piece('knob', 'camera-joystick', [(14.0, 1.75), (15.4, 3.1)], show(knob, 14.0, 15.35, leave=moved(knob, 0, 60), goes=0.25, comes=0.25), KNOB)
-hand('stick', 14.3, 15.0)
-preset = fit((432, 76, 1056), SMALL)
-flights = [(15.2, 0.95), (15.6, 1.35), (15.8, 1.6), (15.9, 2.1), (16.6, 3.35), (16.65, 3.7), (16.95, 4.25), (17.05, 4.4), (17.2, 5.0), (18.0, 6.5)]
-piece('preset', 'preset-go', flights, [key(15.2, SMALL, 0), key(15.5, SMALL), key(18.4, SMALL)], (432, 76, 1056, 594))
-SAVED = (560, 670, 800, 350)
-saved = (preset[0] + SAVED[0] * preset[2] / 1920, preset[1] + SAVED[1] * preset[2] / 1920, SAVED[2] * preset[2] / 1920)
-piece('saved', 'preset-go', flights, [key(15.2, saved, 0), key(15.5, saved), key(17.85, saved), key(18.15, moved(saved, 0, 80), 0)], SAVED)
-hand('preset', 15.5, 17.7)
-NIGHT, LAMP = (145, 299, 563, 317), (125, 735, 850, 120)
-lamp = middle(LAMP, 960, 945, 1130)
-night = [(17.85, 1.85), (18.65, 2.63), (19.6, 3.5)]
-piece('night', 'camera-ir-light', night, [key(17.85, SMALL, 0), key(18.3, WITH), key(19.25, WITH), key(19.55, about(WITH, 0.8, 960, ROW[2]), 0)], NIGHT, 11)
-piece('lamp', 'camera-ir-light', night, show(lamp, 18.0, 19.5, moved(lamp, 0, 90), about(lamp, 0.8, 960, ROW[2]), 0.35), LAMP)
-hand('lamp', 18.4, 19.15, False, True)
+FOUND = (520, 60, 890, 320)
+found = middle(FOUND, 960, 540, 1400)
+piece('found', 'camera-pick-found', [(7.05, 0.6), (8.0, 1.45), (9.0, 2.2)], show(found, 6.95, 8.8, moved(found, 0, 80), about(found, 0.85), 0.5, 0.35), FOUND)
+hand('found', 7.5, 8.35, True, True)
+GRID = (148, 75, 1624, 930)
+grid = middle(GRID, 960, 590, 1560)
+piece('sync', 'cameras-in-sync', [(8.45, 2.8), (11, 5.35)],
+      [key(8.45, about(grid, 0.85), 0), key(8.95, grid), key(9.95, grid), key(10.35, about(grid, 0.96), 0)], GRID)
+ONE = (977, 558, 795, 447)
+k = grid[2] / GRID[2]
+one = (grid[0] + (ONE[0] - GRID[0]) * k, grid[1] + (ONE[1] - GRID[1]) * k, ONE[2] * k)
+piece('one', 'cameras-in-sync', [(8.45, 2.8), (11, 5.35)], [key(9.95, one), key(10.55, UNDER), key(10.75, UNDER)], ONE, 12)
+camera = [(10.5, 0.6), (10.95, 1.0), (11.85, 2.18), (12.5, 3.0), (13.15, 4.48), (14.4, 6.07), (15.1, 7.22), (16.7, 8.95), (17.2, 9.3)]
+PICTURE, STICK, SAVED = (434, 76, 1055, 593), (452, 690, 326, 326), (798, 686, 689, 148)
+piece('camera', 'reel-camera', camera, [key(10.5, UNDER, 0), key(10.7, UNDER), key(16.7, UNDER), key(17.1, moved(about(UNDER, 0.9), 0, 40), 0)], PICTURE, 24)
+stick, saved = middle(STICK, 960, BELOW + 4, 236), middle(SAVED, 960, BELOW, 900)
+piece('stick', 'reel-camera', camera, show(stick, 12.3, 14.75, moved(stick, 0, 70), moved(stick, -260, 0), 0.45, 0.35), STICK)
+piece('saved', 'reel-camera', camera, show(saved, 14.4, 17.05, moved(saved, 260, 0), moved(saved, 0, 60), 0.5, 0.35), SAVED, 20)
+hand('camera', 10.8, 12.0, True)
+hand('stick', 13.05, 14.45)
+hand('saved', 15.05, 16.3, False, True)
 
 # Step 3
-checklist(3, 19.3, 20.6, 19.95)
-BUTTON, NAME = (194, 311, 428, 98), (176, 592, 640, 130)
-twitch = [(20.35, 0.75), (20.9, 1.25), (21.05, 1.42), (21.35, 2.3), (21.5, 2.56), (22.2, 3.2)]
-button, name = middle(BUTTON, 960, 370, 700), middle(NAME, 960, 690, 1050)
-piece('button', 'getstarted-connect-twitch', twitch, show(button, 20.35, 22.15, about(button, 0.75, 960, ROW[2]), about(button, 0.8, 960, ROW[3])), BUTTON)
-piece('name', 'getstarted-connect-twitch', twitch, [key(21.45, moved(name, 0, 50), 0), key(21.75, name), key(21.95, name), key(22.2, about(name, 0.8, 960, ROW[3]), 0)], NAME)
-hand('button', 20.55, 21.8, True, True)
+BUTTON, NAME = (194, 311, 428, 98), (165, 580, 660, 155)
+twitch = [(18.15, 0.75), (18.95, 1.25), (19.05, 1.42), (19.3, 2.3), (19.5, 2.56), (20.6, 3.2)]
+button, name = middle(BUTTON, 960, 400, 700), middle(NAME, 960, 690, 1060)
+piece('button', 'getstarted-connect-twitch', twitch, show(button, 18.2, 20.7, moved(button, 0, 80), moved(button, 0, 50), 0.5, 0.35), BUTTON)
+piece('name', 'getstarted-connect-twitch', twitch, show(name, 19.35, 20.75, moved(name, 0, -60), moved(name, 0, 60), 0.45, 0.35), NAME)
+hand('button', 18.6, 19.9, True, True)
 
 # Step 4
-checklist(4, 21.95, 23.25, 22.6)
-LAYOUT, MENU = (135, 277, 925, 520), (1406, 154, 370, 605)
-layout = [(23.0, 1.85), (23.75, 2.53), (23.95, 2.68), (24.13, 2.86), (24.13, 4.7), (25.3, 5.0)]
-piece('layout', 'layout-switch', layout, show(ALONE, 23.0, 25.3, about(ALONE, 0.75, 960, ROW[3]), goes=0.05), LAYOUT, 14)
-menu = middle(MENU, 1590, 540, 500)
-piece('menu', 'layout-switch', layout, [key(23.15, moved(menu, 0, -50), 0), key(23.5, menu), key(23.98, menu), key(24.1, menu, 0)], MENU, 20)
-hand('menu', 23.35, 24.0, True)
-SLOTS = fit((362, 204, 1184), ALONE)
-piece('slots', 'slot-drag', [(24.95, 0.7), (25.35, 1.05), (25.5, 1.17), (26.35, 2.2), (26.6, 2.62), (27.1, 3.2)], show(SLOTS, 24.95, 27.25, comes=0.3))
-hand('slots', 25.3, 26.85, False, True)
-CLOCKED, SWITCH = (135, 278, 930, 524), (1109, 547, 676, 97)
-piece('clocked', 'layer-add-clock', [(26.95, 0.1), (27.65, 0.3), (27.65, 6.9), (29.2, 8.4)],
-      [key(26.95, (974, 553, 766), 0), key(27.1, (974, 553, 766)), key(27.55, WITH), key(28.75, WITH), key(29.1, about(WITH, 0.8, 960, ROW[4]), 0)], CLOCKED, 14)
-switch = middle(SWITCH, 960, 945, 950)
-piece('switch', 'layer-add-clock', [(27.55, 6.9), (29.2, 8.4)], show(switch, 27.6, 29.1, moved(switch, 0, 90), about(switch, 0.8, 960, ROW[4]), 0.35), SWITCH, 12)
+SHOW, MENU, SLOTS, LAYER = (134, 184, 928, 522), (1403, 345, 390, 645), (1078, 349, 723, 429), (1091, 165, 697, 119)
+desk = [(21.75, 0.85), (22.65, 1.18), (22.95, 1.6), (23.55, 2.32), (23.65, 2.42), (23.65, 3.05), (24.45, 4.22), (25.4, 5.32), (25.7, 5.65), (26.6, 7.32), (26.9, 7.75), (28.4, 8.6)]
+piece('show', 'reel-show', desk, [key(21.8, moved(BESIDE, 0, 80), 0), key(22.3, BESIDE), key(25.75, BESIDE), key(26.4, UNDER), key(27.9, UNDER), key(28.3, moved(about(UNDER, 0.9), 0, 40), 0)], SHOW, 22)
+menu, slots, layer = middle(MENU, 1530, 540, 500), middle(SLOTS, 1530, 540, 740), middle(LAYER, 960, BELOW, 1000)
+piece('slots', 'reel-show', desk, show(slots, 23.6, 26.1, None, moved(slots, 120, 0), 0.35, 0.35), SLOTS)
+# It goes as it was when pressed.
+piece('menu', 'reel-show', [at for at in desk if at[0] < 23.65] + [(23.6, 2.36)], show(menu, 22.35, 23.85, moved(menu, 0, -40), menu, 0.4, 0.2), MENU)
+piece('layer', 'reel-show', desk, show(layer, 26.0, 28.25, moved(layer, 0, 80), moved(layer, 0, 60), 0.45, 0.35), LAYER)
+hand('menu', 22.8, 23.62, True)
+hand('slots', 24.4, 25.6)
+hand('layer', 26.55, 27.5, False, True)
 
 # Step 5
-checklist(5, 28.9, 30.3, 29.55)
 STREAM, PATH = (139, 82, 492, 72), (185, 432, 1560, 262)
-stream, path, pill = middle(STREAM, 960, 330, 931), middle(PATH, 960, 660, 1700), (1228, 751)
-piece('stream', 'output-choose-agent', [(30.05, 1.95), (30.6, 2.5), (30.75, 2.75), (32.0, 3.6)], show(stream, 30.05, 31.95, about(stream, 0.8, 960, ROW[4]), about(stream, 1.5, *pill)), STREAM)
-piece('path', 'output-choose-agent', [(30.0, 3.0), (32.0, 3.2)],
-      [key(30.7, path, wipe=0), key(31.4, path, ease=[0.4, 0, 0.3, 1]), key(31.65, path), key(32.0, about(path, 1.5, *pill), 0)], PATH)
-piece('live', 'live-source-goes-on', [(31.6, 0.1), (33.9, 0.5)], show(WITH, 31.62, 33.9, about(WITH, 0.8), about(WITH, 0.85)), PICTURE, 14)
+stream, path = middle(STREAM, 960, 330, 931), middle(PATH, 960, 660, 1700)
+piece('stream', 'output-choose-agent', [(29.5, 1.95), (30.2, 2.5), (30.4, 2.75), (32.0, 3.6)], show(stream, 29.4, 31.75, moved(stream, 0, 80), moved(stream, 0, -50), 0.5, 0.35), STREAM)
+piece('path', 'output-choose-agent', [(29.5, 3.0), (32.0, 3.2)],
+      [key(29.75, path, wipe=0), key(30.75, path, ease=[0.4, 0, 0.3, 1]), key(31.4, path), key(31.75, moved(path, 0, 50), 0)], PATH)
+# With no step at the top, there is room for a larger control.
+RAISED = (340, 40, 1240)
+goes_on = [(31.4, 8.3), (34.95, 9.6), (35.3, 10.2), (36.35, 11.5), (36.6, 11.76), (37.0, 12.2), (38.2, 13.4)]
+SIGNAL = (705, 330, 1075, 375)
+signal, MAIN = middle(SIGNAL, 960, 540, 1740), (440, 312)
+piece('live', 'reel-show', goes_on, [key(31.45, moved(UNDER, 0, 80), 0), key(31.95, UNDER), key(34.95, UNDER), key(35.55, RAISED), key(36.55, RAISED), key(37.15, FULL), key(37.75, FULL), key(38.25, (MAIN[0] - 90, MAIN[1] - 50, 180), 0)], SHOW, 22)
 CHANNEL = (132, 462, 625, 50)
-channel = middle(CHANNEL, 960, 930, 1000)
-piece('channel', 'channel-live', [(31.75, 0.8), (32.3, 1.22), (32.75, 2.32), (33.15, 3.42), (33.9, 4.1)], show(channel, 31.68, 33.85, (1020, 715, 700), about(channel, 0.85)), CHANNEL)
-READY, ON = (800, 405, 320, 70), (785, 578, 348, 86)
-ready, on = middle(READY, 960, 440, 1160), middle(ON, 960, 720, 600)
-piece('ready', 'getstarted-finished', [(33, 0.5), (35.3, 1)], show(ready, 33.65, 35.2, about(ready, 0.8), about(ready, 1.1)), READY)
-piece('on', 'getstarted-finished', [(33, 0.5), (35.3, 1)], show(on, 33.8, 35.2, moved(on, 0, 60), about(on, 1.1)), ON)
+channel = middle(CHANNEL, 960, BELOW, 1000)
+piece('channel', 'channel-live', [(31.6, 0.8), (32.2, 1.22), (32.65, 2.32), (33.05, 3.42), (33.9, 4.1)], show(channel, 31.7, 33.8, moved(channel, 0, 70), moved(channel, 0, -40), 0.45, 0.35), CHANNEL)
+READY = (800, 405, 320, 70)
+ready = middle(READY, 960, BELOW + 5, 800)
+piece('ready', 'getstarted-finished', [(33, 0.5), (35.3, 1)], show(ready, 33.55, 35.35, moved(ready, 0, 70), moved(ready, 0, -40), 0.45, 0.35), READY)
+PROMPT = (1125, 785, 655, 200)
+prompt = middle(PROMPT, 960, 910, 960)
+piece('prompt', 'reel-show', [at for at in goes_on if at[0] <= 36.35] + [(36.45, 11.57)], show(prompt, 35.1, 36.75, moved(prompt, 0, 70), moved(prompt, 0, 60), 0.45, 0.25), PROMPT)
+hand('prompt', 35.6, 36.5, True, True)
 
 # And then it runs
-back, full = (400, 50, 1120), (60, 34, 1800)
-goes_on = [(34.95, 0.2), (35.35, 0.62), (35.75, 1.4), (36.3, 2.0), (36.5, 2.15), (36.7, 2.42), (36.85, 2.9), (37.1, 3.3), (38.3, 4.0)]
-GOING = (1285, 322, 400)
-piece('phone', 'live-source-goes-on', goes_on, [key(34.95, about(back, 0.85), 0), key(35.35, back), key(36.75, back), key(37.3, full), key(38.0, full), key(38.4, GOING, 0)], PICTURE, 14)
-PROMPT = (1125, 350, 640, 190)
-prompt = middle(PROMPT, 960, 860, 980)
-# It goes as it was when pressed: what the app puts in its place isn't in the reel.
-piece('prompt', 'live-source-goes-on', [at for at in goes_on if at[0] <= 36.5], [key(35.36, moved(prompt, 0, 70), 0), key(35.7, prompt), key(36.53, prompt), key(36.68, prompt, 0)], PROMPT)
-hand('prompt', 35.75, 36.6, True, True)
-SIGNAL = (690, 330, 1090, 375)
-signal = middle(SIGNAL, 960, 540, 1740)
-piece('signal', 'signal-status', [(38.1, 0.45), (38.75, 0.92), (39.6, 3.55), (40.4, 4.4)], show(signal, 38.1, 40.4, about(signal, 1.6, 1485, 434), about(signal, 1.6, 1485, 434)), SIGNAL)
-HOLDS = fit((136, 75, 1648), (85, 47, 1750))
-piece('holds', 'player-failover', [(40.15, 2.3), (41.8, 4.2)], show(HOLDS, 40.15, 41.75, fit((136, 75, 1648), GOING), about(HOLDS, 0.7)))
+piece('signal', 'signal-status', [(37.8, 0.45), (38.6, 0.92), (39.6, 3.55), (40.6, 4.4)], show(signal, 37.8, 40.5, about(signal, 1.5, *MAIN), about(signal, 0.85), 0.6, 0.35), SIGNAL)
 RUNS = fit((604, 408, 711), (410, 340, 1100))
-piece('runs', 'agent-run-in-background', [(41.5, 0.65), (42.05, 1.15), (42.2, 1.3), (42.6, 1.9), (42.6, 4.4), (43.6, 4.9)], show(RUNS, 41.5, 43.35, moved(RUNS, 0, 80), comes=0.35, goes=0.25))
-hand('runs', 41.7, 42.75, True, True)
+piece('runs', 'agent-run-in-background', [(40.1, 0.55), (40.85, 1.15), (41.0, 1.3), (41.4, 1.9), (41.4, 4.4), (42.4, 4.9)], show(RUNS, 40.2, 42.3, moved(RUNS, 0, 100), RUNS, 0.5, 0.35))
+hand('runs', 40.55, 41.5, True, True)
 
-# Logo
-MARK = fit((558, 400, 799), (460, 368, 1000))
-piece('mark', 'brand-mark-sways', [(43.0, 2.8), (45.6, 5.4)], [key(43.05, fit((558, 400, 799), (744, 380, 32)), 0), key(43.2, fit((558, 400, 799), (744, 380, 32))), key(43.9, MARK), key(46, MARK)])
+# Logo: the green light becomes it.
+MARK, light = fit((558, 400, 799), (460, 368, 1000)), fit((558, 400, 799), (744, 380, 32))
+piece('mark', 'brand-mark-sways', [(41.8, 2.8), (44.4, 5.4)], [key(41.85, light, 0), key(42.0, light), key(42.75, MARK), key(45, MARK)])
 
-reel = {'seconds': 45.4, 'background': [143, 179, 166, 1], 'theme': 'light', 'pieces': pieces, 'pointer': sorted(hands, key=lambda h: h['from'])}
+checklist()
+
+reel = {'seconds': 44.2, 'background': [255, 255, 255, 1], 'theme': 'light', 'pieces': pieces, 'pointer': sorted(hands, key=lambda h: h['from'])}
 for name, number in names.items():
     times = [k['t'] for k in pieces[number]['keys']]
     assert times == sorted(times), f'{name}: {times}'

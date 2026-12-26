@@ -46,6 +46,7 @@ const NAMES: [string, string][] = [
   ['Live from the sanctuary — Main', 'Vertical social media stream'],
   ['Live from the sanctuary — Backup', 'Vertical social media stream'],
   ['Live from the sanctuary', 'Second show'],
+  ['Feeding time at 5 pm', 'Next feeding: 5 pm'],
   ['Feeding time', 'Schedule']
 ];
 /** Presets, whose names are words that code uses too: only where they are whole strings. */

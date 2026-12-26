@@ -13,6 +13,8 @@ pub struct Painter<'a> {
     pub dark: bool,
     /// Counts up, so clips, filters and gradients each have an ID of their own.
     pub ids: usize,
+    /// On a white ground, how large a page pixel is drawn: what is as good as white is then given an edge.
+    pub edged: Option<f64>,
 }
 
 pub fn css(c: Rgba) -> String {
@@ -43,6 +45,23 @@ pub fn rounded(r: Rect, radii: [f64; 4]) -> String {
     )
 }
 
+/// Whether it is a surface, not a detail of one, that white behind it would hide, pale border and all.
+fn lost_on_white(node: &Node) -> bool {
+    let paler = |color: Rgba, than: f64| color[..3].iter().all(|part| *part > than);
+    let white = |fill: Rgba| fill[3] > 0.9 && paler(fill, 244.);
+    let shaded = |gradient: &Gradient| gradient.stops.iter().all(|stop| white(stop.c));
+    let bordered = |edge: &Edge| edge.w > 0. && edge.c[3] > 0.05 && !paler(edge.c, 225.);
+    (node.f.is_some_and(white) || (!node.g.is_empty() && node.g.iter().all(shaded)))
+        && node.r[0] > 0.
+        && node.b[2] >= 60.
+        && node.b[3] >= 28.
+        && node.sh.is_empty()
+        && !node
+            .e
+            .as_ref()
+            .is_some_and(|edges| edges.iter().any(bordered))
+}
+
 fn radii_by(radii: [f64; 4], by: f64) -> [f64; 4] {
     radii.map(|radius| {
         if radius > 0. {
@@ -68,6 +87,9 @@ impl<'a> Painter<'a> {
         let mut parts: Vec<Svgr<'a>> = Vec::new();
         if node.lifted {
             parts.push(lift(rect, node.r[0], self.dark));
+        }
+        if let Some(scale) = self.edged.filter(|_| lost_on_white(node)) {
+            parts.push(self.edge(rect, node.r, scale));
         }
         for shadow in node.sh.iter().rev() {
             if !shadow.inset {
@@ -197,6 +219,21 @@ impl<'a> Painter<'a> {
             drawn = svgr!(<g transform={place}>{drawn}</g>);
         }
         drawn
+    }
+
+    /// A hairline and a soft shadow, as thick on the screen however large the page is drawn.
+    fn edge(&mut self, rect: Rect, radii: [f64; 4], scale: f64) -> Svgr<'a> {
+        let cast = |y: f64, blur: f64, spread: f64, alpha: f64| Shadow {
+            x: 0.,
+            y: y / scale,
+            blur: blur / scale,
+            spread: spread / scale,
+            c: [70., 45., 30., alpha],
+            inset: false,
+        };
+        let soft = self.shadow(rect, radii, &cast(3., 14., 0., 0.13));
+        let hairline = self.shadow(rect, radii, &cast(0., 0., 1.25, 0.1));
+        svgr!(<g>{soft}{hairline}</g>)
     }
 
     /// A box shadow, which is never drawn under the box itself.

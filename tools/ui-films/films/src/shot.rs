@@ -137,6 +137,11 @@ impl Showing {
         svgr!(<g transform={place}>{parts}</g>)
     }
 
+    /// How large those have a page pixel.
+    pub fn scale(&self) -> f64 {
+        self.look(0., 0., (1920., 1080.)).zoom
+    }
+
     /// The pointer over those: what it looks like, its tip, and how far it is pressed.
     pub fn hand(&self, t: f64) -> Option<(Cursor, (f64, f64), f64)> {
         let t = self.within(t);
