@@ -165,7 +165,7 @@ export const area: Area = {
       covers: ['show-rename'],
       app: 'studio',
       viewport: SMALL,
-      start: [440, 420],
+      start: [440, 372],
       staging: { ...ISOLATED, parts: [{ at: TITLE }, ...ISOLATED.parts] },
       open: async page => {
         await serveShows(page);
@@ -194,7 +194,7 @@ export const area: Area = {
       covers: ['show-delete'],
       app: 'studio',
       viewport: SMALL,
-      start: [440, 420],
+      start: [440, 360],
       staging: { ...ISOLATED, parts: [{ at: TITLE }, { at: ROWS }, ...ISOLATED.parts] },
       open: async page => {
         await serveShows(page);

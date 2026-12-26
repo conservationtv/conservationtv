@@ -27,7 +27,7 @@ function card(covers: string[], play: Film['play'], { at = CONTROLS, below = 0, 
     app: 'studio',
     covers,
     viewport: WIDE,
-    start: [860, 440],
+    start: [888, 330],
     staging: { ...ISOLATED, parts: [...ISOLATED.parts, { at: '.lineup-ghost' }] },
     open: async page => {
       await serveShows(page, options);
@@ -233,7 +233,7 @@ export const area: Area = {
       covers: ['overview-new-twitch'],
       app: 'studio',
       viewport: SMALL,
-      start: [560, 330],
+      start: [560, 125],
       staging: { parts: [{ at: marked('kept') }, { at: MENU, as: 'over' }], sheet: 18, nudge: [6, 6] },
       open: async page => {
         const { world } = await serveShows(page);
@@ -260,7 +260,7 @@ export const area: Area = {
       covers: ['overview-broadcast-loading'],
       app: 'studio',
       viewport: WIDE,
-      start: [860, 440],
+      start: [888, 330],
       staging: { ...ISOLATED, noPointer: true },
       open: async page => {
         const { world } = await serveShows(page);

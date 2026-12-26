@@ -1010,7 +1010,8 @@ export function extractPage({ names, whole }: Wanted): Node {
   const POPUP = ['dropdown-menu', 'dropdown-menu-sub', 'context-menu', 'context-menu-sub', 'select', 'combobox']
     .concat('popover', 'hover-card', 'tooltip', 'toast', 'menubar')
     .map(name => `[data-slot="${name}-content"]`)
-    .concat('.recharts-tooltip-wrapper')
+    // What hangs over a chart, and what is being dragged.
+    .concat('.recharts-tooltip-wrapper', '.lineup-ghost')
     .join();
   const USED = 'button, a, input, textarea, select, [role="button"], [role="tab"], [role="radio"], [role="option"]';
   const SURFACE = /(?:^|\s)bg-(?:card|background|sidebar|muted|secondary|canvas)(?:\/\d+)?(?=\s|$)/u;

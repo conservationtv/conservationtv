@@ -57,7 +57,7 @@ export const area: Area = {
       covers: ['shell-sidebar-nav', 'shell-page-enter'],
       app: 'studio',
       viewport: { width: 1280, height: 480 },
-      start: [330, 330],
+      start: [560, 70],
       staging: { parts: [{ at: ENTRIES }, { at: TITLE }, { at: ROWS }], sheet: 16, nudge: [6, 6] },
       open: async page => {
         await serveShows(page);
