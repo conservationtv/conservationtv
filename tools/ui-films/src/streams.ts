@@ -13,6 +13,20 @@ export const PUSHED = madeId(40);
 export const ONLINE = 'conservationtv';
 export const HILLTOP_GATEWAY = '019e5295-3e7d-7a37-b0b7-05a3ba21cabf';
 
+/** What admits a reader, in a film. */
+const TOKEN = 'made-up.token-for-this-film.signature';
+/** Where MediaMTX serves each protocol. */
+const READ = {
+  webrtc: 'https://HOST:8889/PATH/whep',
+  rtsp: 'rtsp://HOST:8554/PATH',
+  rtsps: 'rtsps://HOST:8322/PATH',
+  rtmp: 'rtmp://HOST:1935/PATH',
+  rtmps: 'rtmps://HOST:1936/PATH',
+  hls: 'https://HOST:8888/PATH/index.m3u8'
+};
+
+const whereRead = (protocol: string) => Object.entries(READ).find(([name]) => name === protocol)![1];
+
 /** Where a delivery goes, what it takes the stream from, and who is pinned to send it. */
 interface Ask {
   id: string;
@@ -111,8 +125,12 @@ export class Streams {
     };
     this.site.add('streams', stream);
     for (const { id } of stream.exposures) this.site.judge(`exposure:${id}`, 'healthy');
+    this.connect(stream);
     return stream;
   }
+
+  /** Why a reader cannot read any stream, by the output's ID, for those that cannot. */
+  unread: Record<string, string> = {};
 
   /** Has the plan say why a delivery cannot run: `asked` for those with a refusal, by what is asked. */
   refuses: ((ask: Ask) => Refusal | undefined) | undefined;
@@ -129,13 +147,16 @@ export class Streams {
     const streams = this.site.list('streams');
     const legs = streams.flatMap(stream => stream.exposures.map((exposure: Ask) => this.leg(stream, exposure)));
     const others = this.plan.legs.filter(({ signal }: Listed) => signal.kind !== 'stream');
-    const readers = [...new Map(this.plan.routes.map(({ reader }: Listed) => [reader.id, reader])).values()];
+    const readers = new Map<string, Listed>(this.plan.routes.map(({ reader }: Listed) => [reader.id, reader]));
     const routes = streams.flatMap(stream => {
       const online = stream.exposures.find(({ gatewayId }: Ask) => gatewayId === ONLINE);
       const read = online
         ? { deliveryId: online.id, protocol: 'moq', reason: null }
         : { deliveryId: null, protocol: null, reason: stream.exposures.length > 0 ? 'unreachable' : 'undelivered' };
-      return readers.map(reader => ({ streamId: stream.id, reader, ...read }));
+      return [...readers.values()].map(reader => {
+        const reason = this.unread[reader.id];
+        return { streamId: stream.id, reader, ...(reason ? { deliveryId: null, protocol: null, reason } : read) };
+      });
     });
     return { ...this.plan, legs: [...legs, ...others], routes };
   }
@@ -161,8 +182,57 @@ export class Streams {
       this.key = this.key === null ? 'made-up-4f2a-9c61' : 'made-up-81de-07b3';
       return { key: this.key, createdAt: MADE };
     });
+    for (const stream of site.list('streams')) this.connect(stream);
     this.keep('exposures', { params: {}, sizes: [] });
     this.keep('recorders', {});
+  }
+
+  /** Where a delivery is published to and read from: made-up addresses and tokens, that say they are. */
+  private connect(stream: Listed) {
+    const { world, site } = this;
+    const expiresAt = '2026-06-01T11:30:00.000Z';
+    for (const { id: exposureId, gatewayId } of stream.exposures) {
+      const at = `/streams/${stream.id}/exposures/${exposureId}`;
+      const { hostname = 'relay.example' } = site.find('gateways', gatewayId).tls ?? {};
+      world.serve(`POST ${at}/connections`, ({ protocol }) => {
+        if (protocol === 'moq')
+          return {
+            protocol,
+            relay: 'https://relay.example',
+            path: '/film',
+            broadcast: 'badger',
+            token: TOKEN,
+            expiresAt
+          };
+        return {
+          protocol,
+          url: whereRead(protocol).replace('HOST', hostname).replace('PATH', exposureId),
+          token: TOKEN,
+          expiresAt
+        };
+      });
+      world.serve(`${at}/publishing`, () => ({
+        exposureId,
+        gatewayId,
+        encoders: true,
+        admission: 'streamKey',
+        key: this.key,
+        keyCreatedAt: this.key && MADE,
+        servers:
+          this.key === null
+            ? []
+            : [
+                {
+                  protocol: 'rtmps',
+                  url: `rtmps://${hostname}/hide`,
+                  fields: [
+                    { name: 'server', label: 'Server', value: `rtmps://${hostname}/hide`, secret: false },
+                    { name: 'key', label: 'Stream key', value: `live?key=${this.key}`, secret: true }
+                  ]
+                }
+              ]
+      }));
+    }
   }
 
   /** Takes what is added to one of a stream's lists, changed in it and removed from it. */
