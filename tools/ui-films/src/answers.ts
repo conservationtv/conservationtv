@@ -89,15 +89,15 @@ export async function letGo(page: Page, name: string) {
 /** What an operation is refused with. */
 export const refusal = (error: string, description: string) => ({ error, error_description: description });
 
-/** Runs in the page: names what a selector finds that says some text, now and whenever the page changes. */
-function keepNamed([film, selector, text]: readonly [string, string, string]) {
+/** Runs in the page: names what a selector finds that says something, now and whenever the page changes. */
+function keepNamed([film, selector, says]: readonly [string, string, RegExp]) {
   // Goes through all there are, each time: the page may have made them anew.
   const mark = () => {
     for (const element of document.querySelectorAll<HTMLElement>(selector)) {
       // Marked as it comes to say it, and no longer once it doesn't.
-      const says = (element.textContent ?? '').includes(text);
-      if (says && element.dataset.film !== film) element.dataset.film = film;
-      if (!says && element.dataset.film === film) delete element.dataset.film;
+      const said = says.test(element.textContent ?? '');
+      if (said && element.dataset.film !== film) element.dataset.film = film;
+      if (!said && element.dataset.film === film) delete element.dataset.film;
     }
   };
   mark();
@@ -106,8 +106,12 @@ function keepNamed([film, selector, text]: readonly [string, string, string]) {
 }
 
 /**
- * Keeps `data-film` set to a name on whatever a selector finds that says `text`, as the page changes: a staging's
+ * Keeps `data-film` set to a name on whatever a selector finds that says some words, as the page changes: a staging's
  * parts are plain CSS, which can't tell elements by their words.
  */
-export const keepName = (page: Page, film: string, selector: string, text = '') =>
-  page.evaluate(keepNamed, [film, selector, text] as const);
+export const keepName = (page: Page, film: string, selector: string, says: string | RegExp = '') =>
+  page.evaluate(keepNamed, [
+    film,
+    selector,
+    says instanceof RegExp ? says : new RegExp(says.replaceAll(/[$()*+.?[\\\]^{|}]/gu, '\\$&'), 'u')
+  ] as const);

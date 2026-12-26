@@ -171,7 +171,8 @@ function holdAnimations([ms, filming]: readonly [number, boolean]) {
   const held = globalThis.filmHeld;
   // One already running as filming begins carries on; one that began since the last frame starts with this one,
   // whatever time this machine took over it.
-  for (const animation of document.getAnimations()) {
+  // One that goes by how far something is scrolled, rather than by time, does so still.
+  for (const animation of document.getAnimations().filter(({ timeline }) => timeline === document.timeline)) {
     // A new one is stopped where it is, or at its start; one held already is moved on, and finished at its end.
     const at = Number(animation.currentTime ?? 0);
     if (!held.has(animation)) {

@@ -44,7 +44,8 @@ export class World {
     World.all.set(page, world);
     // What the films copy stays off the clipboard of whoever records them.
     await page.addInitScript(() => (navigator.clipboard.writeText = async () => undefined));
-    await page.route(`${API()}/**`, route => world.handle(route));
+    // The organisation itself, whose path is '', and all under it.
+    await page.route(new RegExp(`^${API()}(/|$)`, 'u'), route => world.handle(route));
     return world;
   }
 
