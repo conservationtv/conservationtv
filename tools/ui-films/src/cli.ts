@@ -54,7 +54,9 @@ async function record(browser: Browser, id: string, theme: Theme) {
 const stop = await serve(new Set(ids.map(id => FILMS.get(id)!.app)));
 // Text laid out as macOS lays it out: unhinted, at its exact widths.
 // And animated by the page alone: its compositor blinks a layer some of whose animations are held and some finished.
+// On a Mac by the whole browser, as the small one Playwright runs otherwise draws nothing while the display sleeps.
 const browser = await chromium.launch({
+  channel: process.platform === 'darwin' ? 'chromium' : undefined,
   args: [
     '--font-render-hinting=none',
     '--disable-lcd-text',
