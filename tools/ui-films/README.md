@@ -60,7 +60,7 @@ libopus-dev libclang-dev clang ninja-build libvpx-dev libasound2-dev pkg-config`
 from source, as its prebuilt copy doesn't link with Ubuntu 26.04's x264.
 
 On a Mac, with Xcode's command line tools: `brew install nasm yasm x264 x265 opus libvpx ninja pkgconf ffmpeg imagemagick uv`,
-and `pnpm exec playwright install chromium --only-shell`. The same build command takes 3 minutes on an M4. The Python
+and `pnpm exec playwright install chromium`. The same build command takes 3 minutes on an M4. The Python
 scripts want NumPy and Pillow: `uv run --with numpy --with pillow python scripts/compare.py new-menu-dark`. Films drawn in 4K
 ProRes take 100 MB for 5 seconds, so give them and `films/target` (3 GB) a disk with room: `films/target` can be a link to a
 folder on it, and `FILMS` says where the films go.

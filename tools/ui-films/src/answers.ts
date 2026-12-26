@@ -11,6 +11,11 @@ export interface JsonObject {
 /** Says what a request is answered with, given what was sent with it. */
 export type Reply = (sent: Json, url: URL) => Json;
 
+/** The fields of what the page sent, to answer with. */
+export const fields = (sent: Json) =>
+  // SAFETY: every operation the films answer is sent a JSON object, or nothing.
+  (sent ?? {}) as JsonObject;
+
 const sentWith = (route: Route): Json => {
   try {
     // SAFETY: what the page sent, parsed as JSON.

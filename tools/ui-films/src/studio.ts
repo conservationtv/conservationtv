@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import type { Frame, Page } from 'playwright';
+import { keepName } from './answers.ts';
 import { originOf } from './apps.ts';
-import { NOW } from './stage.ts';
+import { NOW, type Point } from './stage.ts';
 
 // The studio, opened on the scenarios' typical world.
 
@@ -89,7 +90,7 @@ export async function openArriving(page: Page, path: string, ready: string) {
       animation.pause();
       animation.currentTime = 0;
       // Motion then says when it began, which would set it going again.
-      Object.defineProperty(animation, 'startTime', { get: () => null, set: () => undefined });
+      Object.defineProperty(animation, 'startTime', { get: () => null, set: () => undefined, configurable: true });
       held.add(animation);
       return animation;
     };
@@ -105,3 +106,17 @@ export async function openArriving(page: Page, path: string, ready: string) {
   await found.waitFor({ state: 'attached' });
   await loadFonts(page);
 }
+
+/** Where a film goes on to the organisation's overview: its heading, and the first of what is on it. */
+export const OVERVIEW = '[data-film="overview"]';
+
+/** Names them, whenever the page comes to them. */
+export const nameOverview = (page: Page) =>
+  keepName(
+    page,
+    'overview',
+    '[data-slot="sidebar-wrapper"] header:has(h1), main div.gap-6 > section:nth-of-type(-n + 2)'
+  );
+
+/** Where the pointer rests on the overview, in a window 800 wide: between its rows. */
+export const OVERVIEW_REST: Point = [560, 498];
