@@ -22,8 +22,11 @@ pub struct Text {
     pub weight: u16,
     pub mono: bool,
     pub c: Rgba,
-    /// Its underline.
+    /// The line under it or through it, its colour, unless the text's, and whether it is dots.
     pub u: Option<[f64; 4]>,
+    pub uc: Option<Rgba>,
+    #[serde(default)]
+    pub dots: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]

@@ -111,6 +111,9 @@ fn main() -> ExitCode {
         // Only for comparing with a recording, so only at the sizes those checked are.
         (_, (330, 520)) => run::<660, 1040, false>(args, show(Shot::Plain)),
         (_, (800, 760)) => run::<1600, 1520, false>(args, show(Shot::Plain)),
+        (_, (480, 420)) => run::<960, 840, false>(args, show(Shot::Plain)),
+        (_, (640, 520)) => run::<1280, 1040, false>(args, show(Shot::Plain)),
+        (_, (700, 520)) => run::<1400, 1040, false>(args, show(Shot::Plain)),
         (_, (390, 844)) => run::<780, 1688, false>(args, show(Shot::Plain)),
         (_, (1000, 660)) => run::<2000, 1320, false>(args, show(Shot::Plain)),
         (_, (1280, 720)) => run::<2560, 1440, false>(args, show(Shot::Plain)),

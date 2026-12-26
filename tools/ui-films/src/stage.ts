@@ -467,10 +467,12 @@ export class Stage {
     const name = String(this.take.frames).padStart(5, '0');
     // Lossless, and quick to encode.
     this.session = this.session ?? (await this.page.context().newCDPSession(this.page));
+    // The window, wherever the page is scrolled to in it.
+    const [x, y] = await this.page.evaluate(() => [scrollX, scrollY]);
     const { data } = await this.session.send('Page.captureScreenshot', {
       format: 'png',
       optimizeForSpeed: true,
-      clip: { x: 0, y: 0, width: this.take.width, height: this.take.height, scale: 2 }
+      clip: { x, y, width: this.take.width, height: this.take.height, scale: 2 }
     });
     writeFileSync(join(this.folder, `${name}.png`), data, 'base64');
   }

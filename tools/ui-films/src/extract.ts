@@ -18,8 +18,10 @@ export interface Text {
   weight: number;
   mono: boolean;
   c: Rgba;
-  /** Its underline: left, top, width, height. */
+  /** The line under it or through it: left, top, width, height; its colour, unless the text's; and whether it is dots. */
   u?: Box;
+  uc?: Rgba;
+  dots?: true;
 }
 
 export interface Drawing {
@@ -359,26 +361,40 @@ export function extractPage({ names, whole }: Wanted): Node {
     right: number;
   }
 
-  /** The line under a text, which may be drawn by an element around it. */
-  const underline = (parent: Element, line: Line, y: number, space: Space): Box | undefined => {
+  /** The line an element draws under its text or through it, along a line of it with its baseline at `y`. */
+  const decoration = (
+    style: CSSStyleDeclaration,
+    line: Line,
+    y: number,
+    space: Space
+  ): Pick<Text, 'u' | 'uc' | 'dots'> => {
+    const size = parseFloat(style.fontSize);
+    const thick = Math.max(1, parseFloat(style.textDecorationThickness) || size / 16);
+    const under = parseFloat(style.textUnderlineOffset) || size * 0.1;
+    // Through it, its middle is a third of the way up its letters' height.
+    const through = -fontOf(style).measureText('x').fontBoundingBoxAscent / 3 - thick / 2;
+    const offset = style.textDecorationLine.includes('underline') ? under : through;
+    const u = rounds(line.xs[0], place(space, y + offset), line.right - line.xs[0], place(space, thick));
+    const dots = style.textDecorationStyle === 'dotted' && { dots: true as const };
+    return { u, uc: rgba(style.textDecorationColor), ...dots };
+  };
+
+  /** The nearest around a text to draw a line under it or through it, or null. */
+  const decorator = (parent: Element): CSSStyleDeclaration | null => {
     for (let at: Element | null = parent; at; at = at.parentElement) {
-      // Up through the inline elements around it, to the first that underlines.
       const style = getComputedStyle(at);
-      if (style.textDecorationLine.includes('underline')) {
-        const thick = Math.max(1, parseFloat(style.textDecorationThickness) || parseFloat(style.fontSize) / 16);
-        const under = parseFloat(style.textUnderlineOffset) || parseFloat(style.fontSize) * 0.1;
-        return rounds(line.xs[0], place(space, y + under), line.right - line.xs[0], place(space, thick));
-      }
-      if (style.display !== 'inline') return undefined;
+      if (style.textDecorationLine !== 'none') return style;
+      // What isn't in the flow, or is a box in a line of words, takes none from what is around it.
+      if (/^inline-|absolute|fixed/u.test(`${style.display} ${style.position}`)) return null;
     }
-    return undefined;
+    return null;
   };
 
   const lineText = (parent: Element, line: Line, space: Space): Text => {
     const style = getComputedStyle(parent);
     const { fontBoundingBoxAscent: up } = fontOf(style).measureText('x');
     const y = round(place(space, line.top + Math.round(up)));
-    const under = underline(parent, line, y, space);
+    const lined = decorator(parent);
     return {
       s: line.s,
       xs: line.xs.map(round),
@@ -387,7 +403,7 @@ export function extractPage({ names, whole }: Wanted): Node {
       weight: Number(style.fontWeight),
       mono: /mono/iu.test(style.fontFamily.split(',')[0]),
       c: rgba(style.color),
-      ...(under && { u: under })
+      ...(lined && decoration(lined, line, y, space))
     };
   };
 
@@ -853,7 +869,30 @@ export function extractPage({ names, whole }: Wanted): Node {
       const id = style.opacity === '0' ? null : pictured(element, box);
       return id ? { img: { id, fit: FITS.get(style.objectFit) ?? 'none' } } : {};
     }
+    if (element instanceof HTMLInputElement && element.type === 'checkbox' && style.appearance === 'auto')
+      return tickBoxOf(element, style, box);
     return isControl(element) ? controlText(element, box, space) : null;
+  };
+
+  /** A tick box as the browser draws it, where the page leaves it to: its box, and the tick once it is on. */
+  const tickBoxOf = (element: HTMLInputElement, style: CSSStyleDeclaration, box: DOMRect): Partial<Node> => {
+    const dark = style.colorScheme.includes('dark');
+    const [inside, edge]: [Rgba, Rgba] = dark
+      ? [
+          [59, 59, 59, 1],
+          [133, 133, 133, 1]
+        ]
+      : [
+          [255, 255, 255, 1],
+          [118, 118, 118, 1]
+        ];
+    const r: Node['r'] = [2, 2, 2, 2];
+    const side = { w: 1, c: edge, dashed: false };
+    if (!element.checked) return { r, f: inside, e: [side, side, side, side] };
+    const m: Drawing['m'] = [box.width / 14, 0, 0, box.height / 14, box.x, box.y];
+    const d = 'M2 7.8L3.6 6.2L5.5 8.1L10.3 2.1L12.1 3.5L5.7 11.4Z';
+    const tick = { d, m, fill: inside, stroke: null, sw: 0, cap: 'butt', join: 'miter', o: 1 };
+    return { r, f: style.accentColor === 'auto' ? [0, 117, 255, 1] : rgba(style.accentColor), v: [tick] };
   };
 
   /** The logos: how far through their own animations they are, as their films draw them themselves. */
@@ -887,6 +926,24 @@ export function extractPage({ names, whole }: Wanted): Node {
   };
 
   /** What is painted inside an element, from the back to the front, and its own lines of text. */
+  /** A numbered list's own number, which ends where its item begins, on the line of the item's first words. */
+  const numberOf = (item: Element, { x }: DOMRect, first: Text): Text => {
+    const style = getComputedStyle(item, '::marker');
+    const list = item.parentElement;
+    const before = [...(list?.children ?? [])].indexOf(item);
+    const s = `${(list instanceof HTMLOListElement ? list.start : 1) + before}.`;
+    const wide = (text: string) => fontOf(style).measureText(text).width;
+    const left = x - wide(`${s} `);
+    const xs = [...s].map((_, at) => round(left + wide(s.slice(0, at))));
+    return {
+      ...lineText(item, { s, xs, top: 0, right: x }, page),
+      y: first.y,
+      weight: Number(style.fontWeight),
+      c: rgba(style.color)
+    };
+  };
+
+  /** What an element holds, in the order it is painted: what goes before and after it, its own words, and its elements. */
   const childrenOf = (
     element: Element,
     box: DOMRect,
@@ -907,6 +964,9 @@ export function extractPage({ names, whole }: Wanted): Node {
       if (!node || !(child instanceof Element)) continue;
       layers.push({ z: heightOf(child, node), node });
     }
+    const { display, listStyleType } = getComputedStyle(element);
+    if (display === 'list-item' && listStyleType === 'decimal' && texts.length > 0)
+      texts.push(numberOf(element, box, texts[0]));
     const kids = layers.sort((a, b) => a.z - b.z).map(({ node }) => node);
     heights.set(kids, layers.at(-1)?.z ?? 0);
     return { ...(texts.length > 0 && { t: texts }), ...(kids.length > 0 && { k: kids }) };

@@ -321,9 +321,15 @@ fn linear<'a>(gradient: &Gradient, id: &str) -> Svgr<'a> {
 
 fn text<'a>(text: &Text) -> Svgr<'a> {
     let xs: Vec<String> = text.xs.iter().map(|x| format!("{x:.3}")).collect();
+    let line = text.uc.unwrap_or(text.c);
     let under: Svgr<'a> = match text.u {
+        Some([x, y, w, h]) if text.dots => {
+            let d = format!("M{} {}H{}", x + h / 2., y + h / 2., x + w);
+            let dash = format!("0 {}", h * 2.);
+            svgr!(<path d={d} fill="none" stroke={css(line)} stroke-opacity={line[3]} stroke-width={h} stroke-linecap="round" stroke-dasharray={dash} />)
+        }
         Some([x, y, w, h]) => {
-            svgr!(<rect x={x} y={y} width={w} height={h} fill={css(text.c)} fill-opacity={text.c[3]} />)
+            svgr!(<rect x={x} y={y} width={w} height={h} fill={css(line)} fill-opacity={line[3]} />)
         }
         None => Svgr::empty(),
     };
