@@ -158,6 +158,33 @@ async function settle() {
     });
 }
 
+/** Waits for what the page is still to load to be drawn from, and says whether there was any. */
+async function awaited(): Promise<boolean> {
+  const waits = globalThis.filmWaits ?? [];
+  globalThis.filmWaits = [];
+  await Promise.all(waits);
+  return waits.length > 0;
+}
+
+/** Has the page's videos keep the film's time, each from where it is when the film first sees it play, 30 times a second. */
+async function screen(now: number) {
+  const videos = [...document.querySelectorAll('video')].filter(({ duration }) => duration > 0 && duration < Infinity);
+  const shown = videos.map(async video => {
+    if (!video.paused) {
+      video.pause();
+      video.dataset.filmFrom = String(video.currentTime - now);
+    }
+    const from = video.dataset.filmFrom;
+    if (from === undefined) return;
+    const at = Math.max(0, Math.round((Number(from) + now) * 30) / 30) % video.duration;
+    if (Math.abs(at - video.currentTime) < 0.01) return;
+    const there = new Promise(done => video.addEventListener('seeked', done, { once: true }));
+    video.currentTime = at;
+    await there;
+  });
+  await Promise.all(shown);
+}
+
 declare global {
   var filmHeld: WeakSet<Animation> | undefined;
   /** Has what a page draws in its own time, as a scan is in WebGL, drawn as it is now: each frame waits for it. */
@@ -459,6 +486,7 @@ export class Stage {
     await this.everywhere(frame => frame.evaluate(settle));
     await this.holdBy(0);
     await this.everywhere(frame => frame.evaluate(() => globalThis.filmDraw?.()));
+    await this.everywhere(frame => frame.evaluate(screen, this.now));
     await this.keep();
     if (this.checked) await this.picture();
   }
@@ -482,7 +510,10 @@ export class Stage {
     await this.everywhere(frame => frame.evaluate(brush => (globalThis.filmBrush = brush), this.brush + this.now));
     // A window the page has closed since is no longer on it.
     this.windows = this.windows.filter(([frame]) => !frame.isDetached());
-    const page = await this.page.evaluate(extractPage, { names: this.names.get('')!, whole: this.checked });
+    const wanted = { names: this.names.get('')!, whole: this.checked };
+    let page = await this.page.evaluate(extractPage, wanted);
+    // Pictures behind boxes are only there to be kept once they have been asked for.
+    if (await this.page.evaluate(awaited)) page = await this.page.evaluate(extractPage, wanted);
     for (const [frame, by] of this.windows) {
       const names = this.names.get(frame.name()) ?? {};
       const window = await frame.evaluate(extractPage, { names, whole: this.checked });

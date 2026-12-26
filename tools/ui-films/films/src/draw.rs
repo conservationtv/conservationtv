@@ -1,6 +1,8 @@
 //! Draws a laid-out page (`take::Node`) as the browser paints it.
 
-use crate::take::{Drawing, Edge, Gradient, Node, Rect, Rgba, Shadow, Stop, Take, Text};
+use crate::take::{
+    Background, Drawing, Edge, Gradient, Node, Rect, Rgba, Shadow, Stop, Take, Text,
+};
 use crate::{FilmsMedia, brand};
 use fframes::{Svgr, svgr};
 
@@ -87,6 +89,9 @@ impl<'a> Painter<'a> {
         for gradient in &node.g {
             parts.push(self.gradient(rect, node.r, gradient));
         }
+        for picture in &node.bg {
+            parts.push(self.background(rect, node.r, picture));
+        }
         for shadow in node.sh.iter().filter(|shadow| shadow.inset) {
             let ring = format!(
                 "{}{}",
@@ -153,7 +158,7 @@ impl<'a> Painter<'a> {
         // Chrome draws a blur this slight as none.
         if pose.blur > 0.5 {
             let id = self.id("blur");
-            let room = rect.grown(48.);
+            let room = rect.grown(48_f64.max(pose.blur * 3.));
             drawn = svgr!(
                 <g>
                     <defs>
@@ -221,6 +226,38 @@ impl<'a> Painter<'a> {
                 <g clip-path={format!("url(#{clip})")}>
                     <path d={cast} fill={color} fill-opacity={alpha} filter={format!("url(#{filter})")} />
                 </g>
+            </g>
+        )
+    }
+
+    /// A picture behind a box, only as far as the box goes.
+    fn background(&mut self, rect: Rect, radii: [f64; 4], own: &Background) -> Svgr<'a> {
+        let Some(picture) = self.take.pictures.get(&own.id) else {
+            return Svgr::empty();
+        };
+        let [x, y, w, h] = own.at;
+        // Where the first that reaches into the box starts, and each after it.
+        let along = |from: f64, side: f64, start: f64, length: f64| -> Vec<f64> {
+            if !own.repeat {
+                return vec![from];
+            }
+            let first = from - ((from - start) / side).ceil() * side;
+            let count = ((start + length - first) / side).ceil().max(0.) as usize;
+            (0..count).map(|i| first + i as f64 * side).collect()
+        };
+        let downs = along(y, h, rect.y, rect.h);
+        let tiles: Vec<Svgr<'a>> = along(x, w, rect.x, rect.w)
+            .into_iter()
+            .flat_map(|left| downs.iter().map(move |top| (left, *top)))
+            .map(|(left, top)| {
+                svgr!(<image href={picture.href()} x={left} y={top} width={w} height={h} preserveAspectRatio="xMidYMid slice" />)
+            })
+            .collect();
+        let id = self.id("behind");
+        svgr!(
+            <g>
+                <defs><clipPath id={id.clone()}><path d={rounded(rect, radii)} /></clipPath></defs>
+                <g clip-path={format!("url(#{id})")}>{tiles}</g>
             </g>
         )
     }

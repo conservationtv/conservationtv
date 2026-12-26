@@ -62,6 +62,13 @@ export interface Gradient {
   stops: Stop[];
 }
 
+/** One of a box's background pictures: where it first goes on the page, and whether it is laid again and again from there. */
+export interface Background {
+  id: string;
+  at: Box;
+  repeat: boolean;
+}
+
 export interface Edge {
   w: number;
   c: Rgba;
@@ -92,6 +99,7 @@ export interface Node {
   /** How far in from each edge the fill is, where it stops at the border (`bg-clip-padding`). */
   fi?: [number, number, number, number];
   g?: Gradient[];
+  bg?: Background[];
   /** What it is seen through: only as much as these are opaque (`mask-image`). */
   m?: Gradient[];
   /** Top, right, bottom, left. */
@@ -125,7 +133,7 @@ export interface Wanted {
 
 /** A window's layout, moved to where the window is on the page. */
 export function shifted(node: Node, [x, y]: readonly [number, number]): Node {
-  const { b, t, v, g, m, k } = node;
+  const { b, t, v, g, bg, m, k } = node;
   const text = (line: Text): Text => ({
     ...line,
     xs: line.xs.map(at => at + x),
@@ -147,6 +155,7 @@ export function shifted(node: Node, [x, y]: readonly [number, number]): Node {
     ...(t && { t: t.map(text) }),
     ...(v && { v: v.map(drawing) }),
     ...(g && { g: g.map(gradient) }),
+    ...(bg && { bg: bg.map(own => ({ ...own, at: [own.at[0] + x, own.at[1] + y, own.at[2], own.at[3]] })) }),
     ...(m && { m: m.map(gradient) }),
     ...(k && { k: k.map(kid => shifted(kid, [x, y])) })
   };
@@ -156,6 +165,9 @@ declare global {
   /** What the stage and the extractor keep between frames, in the page. */
   var filmPictures: Map<string, string> | undefined;
   var filmNew: Map<string, string> | undefined;
+  /** The pictures behind boxes, by address, and those yet to come. */
+  var filmBacks: Map<string, HTMLImageElement> | undefined;
+  var filmWaits: Promise<void>[] | undefined;
   var filmTyped: number | undefined;
   var filmBrush: number | undefined;
 }
@@ -271,13 +283,18 @@ export function extractPage({ names, whole }: Wanted): Node {
     const legacy = raw.every(stop => stop.css.startsWith('rgb'));
     const stops: Stop[] = [];
     raw.forEach((stop, i) => {
-      stops.push({ o: stop.o!, c: rgba(stop.css) });
+      stops.push({ o: stop.o!, c: [...rgba(stop.css)] });
       const next = raw[i + 1];
       if (!next) return;
       for (let k = 1; k < 8; k++) {
         const mix = `color-mix(in ${legacy ? 'srgb' : 'oklab'}, ${stop.css} ${100 - k * 12.5}%, ${next.css})`;
-        stops.push({ o: stop.o! + ((next.o! - stop.o!) * k) / 8, c: rgba(mix) });
+        stops.push({ o: stop.o! + ((next.o! - stop.o!) * k) / 8, c: [...rgba(mix)] });
       }
+    });
+    // One that can't be seen has no colour of its own to fade through, only that of what is beside it.
+    stops.forEach(({ c }, i) => {
+      const beside = [stops[i - 1], stops[i + 1]].find(other => other?.c[3] > 0);
+      if (c[3] === 0 && beside) c.splice(0, 3, ...beside.c.slice(0, 3));
     });
     return stops;
   };
@@ -312,7 +329,9 @@ export function extractPage({ names, whole }: Wanted): Node {
           ['bottom', '100%']
         ]);
         // With nothing said of its shape, it spreads from the middle.
-        const ending = /\bat\b/u.test(parts[0]) ? parts.shift()! : 'at 50% 50%';
+        const circle = parts[0].startsWith('circle');
+        const ending =
+          circle || /\bat\b/u.test(parts[0]) ? parts.shift()!.replace(/^circle$/u, 'at 50% 50%') : 'at 50% 50%';
         const head = ending.match(/^(?:([\d.]+)px ([\d.]+)px|ellipse|) ?at (\S+)(?: (\S+))?$/u);
         if (!head) throw new Error(`A gradient this doesn't draw yet: ${layer.slice(0, 80)}`);
         // One keyword alone names its own axis, and the other is centred.
@@ -327,8 +346,10 @@ export function extractPage({ names, whole }: Wanted): Node {
         };
         const [cx, cy] = [at(first, box.width), at(second, box.height)];
         // Unsized, it reaches the farthest corner, in the proportions of the farthest sides.
-        const rx = head[1] ? Number(head[1]) : Math.max(cx, box.width - cx) * Math.SQRT2;
-        const ry = head[2] ? Number(head[2]) : Math.max(cy, box.height - cy) * Math.SQRT2;
+        const [far, deep] = [Math.max(cx, box.width - cx), Math.max(cy, box.height - cy)];
+        // A circle's corner is as far whichever way.
+        const rx = head[1] ? Number(head[1]) : circle ? Math.hypot(far, deep) : far * Math.SQRT2;
+        const ry = head[2] ? Number(head[2]) : circle ? rx : deep * Math.SQRT2;
         found.push({ kind: 'radial', at: [box.x + cx, box.y + cy, rx, ry], stops: stopsOf(parts, rx) });
       }
     }
@@ -526,7 +547,15 @@ export function extractPage({ names, whole }: Wanted): Node {
     return lit ? { b: [x, y, 1, height], f: rgba(style.color) } : null;
   };
 
-  const number = (element: Element, name: string) => parseFloat(element.getAttribute(name) ?? '0');
+  /** One of a shape's lengths, in its own units, where it may be said as a share of the drawing's width or height. */
+  const number = (element: Element, name: string) => {
+    const said = element.getAttribute(name) ?? '0';
+    const drawing = said.endsWith('%') && element instanceof SVGElement ? element.ownerSVGElement : null;
+    if (!drawing) return parseFloat(said);
+    const { width, height } =
+      drawing.viewBox.baseVal.width > 0 ? drawing.viewBox.baseVal : drawing.getBoundingClientRect();
+    return (parseFloat(said) / 100) * (name.includes('y') || name === 'height' ? height : width);
+  };
   const rounded = ({ x, y, width: w, height: h }: DOMRect, r: number) =>
     r > 0
       ? `M${x + r} ${y}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}h${-(w - 2 * r)}a${r} ${r} 0 0 1 ${-r} ${-r}v${-(h - 2 * r)}a${r} ${r} 0 0 1 ${r} ${-r}Z`
@@ -727,15 +756,74 @@ export function extractPage({ names, whole }: Wanted): Node {
     };
   };
 
+  /** A picture behind a box, once it is here: the stage waits for those that aren't, and looks at the page again. */
+  const loaded = (url: string): HTMLImageElement | null => {
+    const backs = globalThis.filmBacks ?? new Map<string, HTMLImageElement>();
+    globalThis.filmBacks = backs;
+    const known = backs.get(url);
+    if (known) return known.naturalWidth > 0 ? known : null;
+    const image = new Image();
+    image.src = url;
+    backs.set(url, image);
+    globalThis.filmWaits = [...(globalThis.filmWaits ?? []), image.decode().catch(() => undefined)];
+    return null;
+  };
+
+  /**
+   * How large a background picture is laid, by `background-size`: to cover or fit the box, or a length or share for each
+   * side, where one left out follows the other.
+   */
+  const sizeOf = (css: string, { naturalWidth, naturalHeight }: HTMLImageElement, box: DOMRect): [number, number] => {
+    const [across, down] = [box.width / naturalWidth, box.height / naturalHeight];
+    const by = css === 'cover' ? Math.max(across, down) : css === 'contain' ? Math.min(across, down) : null;
+    if (by !== null) return [naturalWidth * by, naturalHeight * by];
+    const [x, y = 'auto'] = css.split(' ');
+    const length = (value: string, whole: number) =>
+      value === 'auto' ? null : value.endsWith('%') ? (parseFloat(value) / 100) * whole : parseFloat(value);
+    const [w, h] = [length(x, box.width), length(y, box.height)];
+    return [
+      w ?? (h === null ? naturalWidth : (h * naturalWidth) / naturalHeight),
+      h ?? (w === null ? naturalHeight : (w * naturalHeight) / naturalWidth)
+    ];
+  };
+
+  /** The pictures behind a box, the first on top, as they are for the gradients. */
+  const backgroundsOf = (style: CSSStyleDeclaration, box: DOMRect): Background[] => {
+    const [sizes, places, repeats] = [style.backgroundSize, style.backgroundPosition, style.backgroundRepeat].map(
+      split
+    );
+    return split(style.backgroundImage)
+      .flatMap((layer, i) => {
+        // Each layer has the size, place and repeat of its turn; a gradient, the grain, or one still to come is none.
+        const url = layer.match(/^url\("(.*)"\)$/su)?.[1];
+        const image = url === undefined || url.includes('feTurbulence') ? null : loaded(url);
+        if (!image) return [];
+        const [w, h] = sizeOf(sizes[i % sizes.length], image, box);
+        const [x, y] = places[i % places.length]
+          .split(' ')
+          .map((value, axis) =>
+            value.endsWith('%')
+              ? (parseFloat(value) / 100) * (axis === 0 ? box.width - w : box.height - h)
+              : parseFloat(value)
+          );
+        const id = pictured(image, new DOMRect(0, 0, w, h), tintOf(style));
+        const repeat = !repeats[i % repeats.length].startsWith('no-repeat');
+        return id ? [{ id, at: rounds(box.x + x, box.y + y, w, h), repeat }] : [];
+      })
+      .reverse();
+  };
+
   // Only what a box has is kept, so the many that are plain stay small.
   const paint = (style: CSSStyleDeclaration, box: DOMRect, space: Space): Node => {
     const [left, top] = [place(space, box.x), place(space, box.y)];
     const [right, bottom] = [place(space, box.right), place(space, box.bottom)];
     const shadows = style.boxShadow === 'none' ? [] : shadowsOf(style.boxShadow);
     const [r, e] = [radiiOf(style, box), edgesOf(style)];
+    const bg = style.backgroundImage.includes('url(') && style.maskImage === 'none' ? backgroundsOf(style, box) : [];
     return {
       b: rounds(left, top, right - left, bottom - top),
       ...fillOf(style, box),
+      ...(bg.length > 0 && { bg }),
       ...(style.maskImage.includes('gradient') && { m: gradientsOf(style.maskImage, box) }),
       ...(r && { r }),
       ...(e && { e }),
@@ -757,7 +845,7 @@ export function extractPage({ names, whole }: Wanted): Node {
     const warp = warpOf(style);
     const node = paint(style, new DOMRect(x, y, w, h), space);
     if (!warp.isIdentity) node.p = { m: [warp.a, warp.b, warp.c, warp.d] };
-    return node.f || node.e || node.g || node.sh ? node : null;
+    return node.f || node.e || node.g || node.bg || node.sh ? node : null;
   };
 
   /** `clip-path: inset()`, in pixels, the only cut the apps make. */
@@ -800,10 +888,18 @@ export function extractPage({ names, whole }: Wanted): Node {
     return { to, from: to.inverse(), still };
   };
 
+  /** What an element's `filter` does to its colours, blurring aside, which is its pose's. */
+  const tintOf = ({ filter }: CSSStyleDeclaration) =>
+    (filter.match(/(?:grayscale|brightness|contrast|saturate|sepia|invert|hue-rotate)\([^)]*\)/gu) ?? []).join(' ');
+
   /** Keeps a picture as it is shown now, sharp enough to be drawn four times its size, and gives its name. */
-  const pictured = (element: HTMLImageElement | HTMLVideoElement | HTMLCanvasElement, box: DOMRect): string | null => {
+  const pictured = (
+    element: HTMLImageElement | HTMLVideoElement | HTMLCanvasElement,
+    box: DOMRect,
+    tint: string
+  ): string | null => {
     const still = element instanceof HTMLImageElement;
-    const key = still ? `${element.currentSrc} ${Math.ceil(box.width / 64)}` : '';
+    const key = still ? `${element.currentSrc} ${Math.ceil(box.width / 64)} ${tint}` : '';
     const pictures = globalThis.filmPictures ?? new Map<string, string>();
     globalThis.filmPictures = pictures;
     const known = pictures.get(key);
@@ -821,6 +917,7 @@ export function extractPage({ names, whole }: Wanted): Node {
     canvas.width = Math.max(1, Math.round(natural[0] * scale));
     canvas.height = Math.max(1, Math.round(natural[1] * scale));
     const context = canvas.getContext('2d')!;
+    if (tint) context.filter = tint;
     context.drawImage(element, 0, 0, canvas.width, canvas.height);
     // A large picture that changes with each frame, as a scan flown through does, is over a megabyte each time: as a
     // JPEG a sixth of that, and no different to look at. One seen through anywhere has to stay as it is.
@@ -866,8 +963,8 @@ export function extractPage({ names, whole }: Wanted): Node {
       element instanceof HTMLVideoElement ||
       element instanceof HTMLCanvasElement
     ) {
-      const id = style.opacity === '0' ? null : pictured(element, box);
-      return id ? { img: { id, fit: FITS.get(style.objectFit) ?? 'none' } } : {};
+      const id = style.opacity === '0' ? null : pictured(element, box, tintOf(style));
+      return id ? { img: { id, fit: FITS.get(style.objectFit) ?? 'xMidYMid slice' } } : {};
     }
     if (element instanceof HTMLInputElement && element.type === 'checkbox' && style.appearance === 'auto')
       return tickBoxOf(element, style, box);
@@ -999,7 +1096,7 @@ export function extractPage({ names, whole }: Wanted): Node {
     return { ...(texts.length > 0 && { t: texts }), ...(v && { v }), ...(kids.length > 0 && { k: kids }) };
   };
 
-  const PAINTS = ['f', 'g', 'e', 'sh', 't', 'v', 'img', 'special', 'k'] as const;
+  const PAINTS = ['f', 'g', 'bg', 'e', 'sh', 't', 'v', 'img', 'special', 'k'] as const;
   const UNSEEN = ['SCRIPT', 'STYLE', 'LINK', 'NOSCRIPT', 'TEMPLATE'];
 
   const MODAL = ['dialog', 'alert-dialog', 'sheet', 'drawer']
@@ -1020,6 +1117,8 @@ export function extractPage({ names, whole }: Wanted): Node {
   const surfaceOf = (element: Element, node: Node, { width, height }: DOMRect): Node['s'] | undefined => {
     if (element.matches(MODAL)) return 'modal';
     if (element === document.body || element.matches('[data-slot$="-overlay"], [data-slot="card"]')) return 'panel';
+    // The about page's sky is its picture, not what that lies on.
+    if (element.matches('.about-hero-sky')) return undefined;
     if (!(node.f || node.g || node.e || node.sh) || element.closest(`${POPUP}, ${USED}`)) return undefined;
     // One of a list's rows, which the list gives the card's colour; one that is picked is tinted, and keeps that.
     if (element.parentElement?.getAttribute('class')?.includes('[&>*]:bg-card') && !element.matches('[data-picked]'))
