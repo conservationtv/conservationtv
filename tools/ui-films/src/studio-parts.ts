@@ -1,8 +1,5 @@
 import type { Page } from 'playwright';
-import type { Film } from './film.ts';
-import type { Stage } from './stage.ts';
-import { openStudio } from './studio.ts';
-import { answer, type World } from './studio-world.ts';
+import type { Stage, Staging } from './stage.ts';
 
 // What the studio's films have in common: its parts by name, and putting a page where a film wants it.
 
@@ -16,6 +13,8 @@ export const TOOLTIP = '[data-slot="tooltip-content"]';
 export const OPENED = [DIALOG, ALERT, MENU, POPOVER, SELECT, TOOLTIP].map(at => ({ at, as: 'over' as const }));
 /** The pane every page is in, with its sidebar. */
 export const PANE = 'main';
+/** The whole window: the rail of pins, the pane and the canvas they are on. */
+export const WINDOW = 'div:has(> main)';
 
 /** A mark a film puts on an element, for its selectors to say. */
 export const marked = (name: string) => `[data-film="${name}"]`;
@@ -37,6 +36,8 @@ export async function bringTo(page: Page, selector: string, top: number) {
       const scroller = element.closest('[data-slot="scroll-area-viewport"]');
       const inside = scroller?.firstElementChild;
       if (!scroller || !(inside instanceof HTMLElement)) throw new Error('Nothing scrolls it');
+      // What comes above it pushes it down, as at the top of a page.
+      scroller.setAttribute('style', `${scroller.getAttribute('style') ?? ''};overflow-anchor:none`);
       inside.style.paddingBottom = '1200px';
       inside.style.paddingTop = '400px';
       scroller.scrollTop += element.getBoundingClientRect().top - top;
@@ -102,46 +103,59 @@ export async function retype(stage: Stage, selector: string, text: string, each?
   await stage.type(text, each);
 }
 
-interface Arrival {
-  /** The link in the sidebar that goes to the page. */
-  link: string;
-  /** What is on the page once it has come. */
-  ready: string;
-  /** What the page reads, which keeps it waiting. */
-  reads: string[];
-  /** The page it is opened from, with something there to know it has come by. */
-  from: [path: string, ready: string];
-  /** What the made-up world is to say of it. */
-  world: (page: Page) => Promise<World>;
-  /** What to do once it is there. */
-  after?: (stage: Stage) => Promise<void>;
+/** Leaves something out of the page, for what is left of it to come together: rows that a film has nothing to do with. */
+export const without = (page: Page, ...selectors: string[]) =>
+  page.addStyleTag({ content: `${selectors.join(', ')} { display: none !important }` });
+
+/** The same for something no selector of CSS's finds, or that has others like it to come. */
+export async function putAway(page: Page, away: string[]) {
+  for (const selector of away)
+    await page.locator(selector).evaluateAll(found => {
+      for (const element of found) element.setAttribute('data-film-away', '');
+    });
+  await without(page, '[data-film-away]');
 }
 
-/** A film of a page opened from the sidebar over a connection slow enough to see it wait. */
-export function arrival(covers: string[], { link, ready, reads, from, world, after }: Arrival): Film {
-  return {
-    app: 'studio',
-    covers,
-    viewport: { width: 1280, height: 720 },
-    start: [660, 420],
-    staging: { parts: [{ at: PANE, as: 'card' }] },
-    open: async page => {
-      const opened = await world(page);
-      opened.wait(...reads);
-      await openStudio(page, ...from);
-    },
-    play: async stage => {
-      await stage.hold(0.4);
-      await stage.click(`${PANE} a:has-text("${link}")`, { across: 0.8, down: 0.75, seconds: 0.8 });
-      await stage.hold(1.1);
-      await answer(stage.page);
-      // Its own clock has to pass for the page to take what came.
-      for (let tries = 0; (await stage.page.locator(ready).count()) === 0; tries++) {
-        if (tries > 40) throw new Error(`${ready} never came`);
-        await stage.hold(0.05);
-      }
-      await stage.hold(after ? 0.7 : 1.4);
-      await after?.(stage);
-    }
-  };
+/** What a page is called, with its status beside it. */
+export const TITLE = 'main header:has(h1) > :first-child';
+/** What a page or a section says of itself under its name: more than a film of one thing in it needs. */
+export const SAID = 'main header:has(h1) p, main section > div p.max-w-2xl';
+
+/** On an output's page, all but its title, for a film that ends by opening one. */
+export const ELSEWHERE = ['item', 'spinner'].map(part => `main:has([data-slot="page-tabs-bar"]) [data-slot="${part}"]`);
+
+interface Isolated {
+  /** What Playwright's selectors find as the page opens. */
+  away?: string[];
+  /** What selectors of CSS's find, whenever it comes. */
+  gone?: string[];
+  /** Room under it for what the film adds. */
+  below?: number;
+}
+
+/** A window narrow enough for a whole row to be read, with what is isolated in it in the middle, where dialogs open. */
+export const SMALL = { width: 860, height: 560 };
+export const ISOLATED: Staging = {
+  parts: [{ at: marked('kept') }, { at: ROOM }, ...OPENED],
+  sheet: 18,
+  nudge: [6, 6]
+};
+
+/** Leaves of the page only the first thing a selector finds, less what is put away in it, in the middle of the window. */
+export async function isolate(page: Page, selector: string, { away = [], gone = [], below = 0 }: Isolated = {}) {
+  await without(page, SAID, ...gone);
+  await putAway(page, away);
+  await mark(page, selector, 'kept');
+  const { height } = (await page.locator(marked('kept')).boundingBox())!;
+  await bringTo(page, marked('kept'), (SMALL.height - height - below) / 2);
+  await room(page, marked('kept'), { below });
+}
+
+/** Chooses from a select. The system draws its list, which isn't in the page, so only the choice shows. */
+export async function choose(stage: Stage, select: string, value: string, seconds?: number) {
+  const found = stage.page.locator(select).first();
+  await found.evaluate(element => element.addEventListener('mousedown', event => event.preventDefault()));
+  await stage.click(select, { across: 0.8, down: 0.75, seconds });
+  await stage.hold(0.35);
+  await found.selectOption(value);
 }

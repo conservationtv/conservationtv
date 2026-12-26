@@ -21,7 +21,7 @@ export const madeId = (n: number) => `019e8000-0000-7000-8000-${String(n).padSta
 export const MADE = '2026-06-01T10:30:00.000Z';
 
 export class World {
-  private readonly served = new Map<string, () => Json>();
+  private readonly served = new Map<string, (body: Json) => Json>();
   private readonly writes: [string, RegExp, Write][] = [];
   private readonly held: (() => Promise<void>)[] = [];
   private readonly slow = new Set<string>();
@@ -42,6 +42,8 @@ export class World {
   static async over(page: Page): Promise<World> {
     const world = new World();
     World.all.set(page, world);
+    // What the films copy stays off the clipboard of whoever records them.
+    await page.addInitScript(() => (navigator.clipboard.writeText = async () => undefined));
     await page.route(`${API()}/**`, route => world.handle(route));
     return world;
   }
@@ -53,8 +55,8 @@ export class World {
     return response.json();
   }
 
-  /** Answers reads of a path with what `say` gives each time. */
-  serve(path: string, say: () => Json) {
+  /** Answers reads of a path with what `say` gives each time, given its body for one that is a `POST /path`. */
+  serve(path: string, say: (body: Json) => Json) {
     this.served.set(path, say);
   }
 
@@ -84,14 +86,14 @@ export class World {
   private async handle(route: Route) {
     const request = route.request();
     const path = decodeURIComponent(new URL(request.url()).pathname.split(ORGANISATION)[1]);
-    const reads = request.method() === 'GET';
-    const say = reads ? this.served.get(path) : undefined;
+    const asked = request.method() === 'GET' ? path : `${request.method()} ${path}`;
+    const say = this.served.get(asked);
     const write = this.writes.find(([method, at]) => method === request.method() && at.test(path));
     // A read the film serves or a write it takes is answered here, and anything else goes on to the made-up API.
     const give = async () => {
       this.busy += 1;
       try {
-        if (say) await route.fulfill({ json: say() });
+        if (say) await route.fulfill({ json: say(request.postDataJSON()) });
         else if (write) {
           const json = write[2](request.postDataJSON(), path.match(write[1])!.slice(1));
           await (json === undefined ? route.fulfill({ status: 204 }) : route.fulfill({ json }));
@@ -103,10 +105,53 @@ export class World {
         this.busy -= 1;
       }
     };
-    if (write || this.slow.has(path)) this.held.push(give);
+    if (write || this.slow.has(asked)) this.held.push(give);
     else await give();
   }
 }
 
 /** Answers all a page is waiting for. */
 export const answer = (page: Page) => World.of(page).answer();
+
+interface Reads {
+  queryKey: string[];
+}
+
+/** What a page of the studio keeps of its reads: its TanStack Query cache. */
+interface Cache {
+  invalidateQueries: (filters?: Reads) => Promise<void>;
+  setQueryData: (key: string[], data: Json) => void;
+}
+
+declare global {
+  var filmCache: Cache | undefined;
+}
+
+/** Runs in the page: finds its cache, which its provider was given, from React's root down. */
+function findCache() {
+  if (globalThis.filmCache) return;
+  const [, root] = Object.entries(document).find(([name]) => name.startsWith('__reactContainer$')) ?? [];
+  const queue: Json[] = [root];
+  for (let fiber = queue.pop(); fiber; fiber = queue.pop()) {
+    const client = fiber.memoizedProps?.client;
+    if (client?.getQueryCache) {
+      globalThis.filmCache = client;
+      return;
+    }
+    queue.push(...[fiber.sibling, fiber.child].filter(Boolean));
+  }
+  throw new Error('The page has no cache');
+}
+
+/** Has the page read again what it shows, as it does by itself every so often, and gives it time to. */
+export async function reread(page: Page, ...queryKey: string[]) {
+  await page.evaluate(findCache);
+  await page.evaluate(queryKey => void globalThis.filmCache!.invalidateQueries({ queryKey }), queryKey);
+  await World.of(page).quiet();
+}
+
+/** Tells the page what a read of its own says: for one that isn't of the API, such as an agent's. */
+export async function tell(page: Page, queryKey: string[], data: Json) {
+  await page.evaluate(findCache);
+  await page.evaluate(([key, data]) => globalThis.filmCache!.setQueryData(key, data), [queryKey, data] as const);
+}
