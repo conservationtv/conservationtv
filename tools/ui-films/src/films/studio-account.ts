@@ -86,7 +86,8 @@ async function answerInvitation(page: Page, memberAlready: boolean) {
 const card = {
   app: 'studio',
   viewport,
-  start: [440, 380],
+  // Beside its buttons, where there is room.
+  start: [400, 270],
   staging: { parts: [{ at: 'main:not(:has(main)) > [data-slot="card"]' }], nudge: [6, 4] }
 } satisfies Partial<Film>;
 
@@ -108,7 +109,7 @@ const refused = (error: string, status: number, onward?: string): Film => ({
     await letGo(stage.page, 'accept');
     await stage.hold(0.6);
     if (onward) await stage.move(await stage.at(`main :is(a, button):has-text("${onward}")`, 0.9, 0.8), 0.6);
-    else await stage.move([440, 380], 0.6);
+    else await stage.move([400, 270], 0.6);
     await stage.hold(1.1);
   }
 });
@@ -300,7 +301,7 @@ export const area: Area = {
         await stage.hold(0.6);
         await letGo(stage.page, 'decline');
         await stage.hold(0.3);
-        await stage.move([440, 380], 0.7);
+        await stage.move(await stage.at('main :is(a, button):has-text("Go to the studio")', 0.9, 0.8), 0.7);
         await stage.hold(1.1);
       }
     },

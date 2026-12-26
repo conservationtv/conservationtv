@@ -126,12 +126,14 @@ const field = (name: string, film: Field) =>
 export const area: Area = {
   films: {
     'settings-tabs': isolated({
-      covers: ['settings-tabs', 'settings-roles'],
+      covers: ['settings-tabs'],
       path: '/settings',
       ready: 'h2:text-is("Name")',
       world: page => answerSettings(page),
-      parts: ['[data-slot="tabs-list"]', '[data-slot="tabs"] ~ section:first-of-type'],
-      start: [420, 60],
+      // Of each page, what it begins with.
+      parts: ['[data-slot="tabs-list"]', '[data-slot="tabs"] ~ section:first-of-type > :first-child'],
+      viewport: { width: 480, height: 420 },
+      start: [330, 110],
       play: async stage => {
         const tab = (words: string) => `[data-slot="tabs-trigger"]:has-text("${words}")`;
         await stage.hold(0.4);
@@ -141,6 +143,29 @@ export const area: Area = {
         await stage.click(tab('Roles'), { ...press, seconds: 0.5 });
         await stage.page.waitForTimeout(300);
         await stage.hold(1.6);
+      }
+    }),
+    'settings-roles': isolated({
+      covers: ['settings-roles'],
+      path: '/settings',
+      ready: 'h2:text-is("Name")',
+      world: page => answerSettings(page),
+      parts: [
+        '[data-slot="tabs-list"]',
+        '[data-slot="tabs"] ~ section [data-slot="item"]:has([data-slot="item-footer"])'
+      ],
+      // A role somebody holds, and one that no one does: everyone's is as the first of them.
+      without: [
+        '[data-slot="tabs"] ~ section:has([data-slot="item-footer"]) > :first-child',
+        '[data-slot="tabs"] ~ section [data-slot="item"]:has([data-slot="item-footer"]):first-child'
+      ],
+      viewport: { width: 480, height: 420 },
+      start: [330, 110],
+      play: async stage => {
+        await stage.hold(0.4);
+        await stage.click('[data-slot="tabs-trigger"]:has-text("Roles")', { ...press, seconds: 0.7 });
+        await stage.page.waitForTimeout(300);
+        await stage.hold(2.2);
       }
     }),
     'settings-rename-organisation': field('name', {

@@ -189,8 +189,9 @@ export const area: Area = {
     'agent-unreachable': section('Right now', {
       covers: ['agent-unreachable'],
       parts: NOW,
-      viewport: { width: 640, height: 560 },
-      start: [430, 420],
+      without: [`${marked('section')} [data-slot="item-group"]`],
+      viewport: { width: 560, height: 420 },
+      start: [380, 235],
       play: async stage => {
         await stage.hold(1);
         await stage.page.evaluate(

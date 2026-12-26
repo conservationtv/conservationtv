@@ -106,7 +106,7 @@ export const area: Area = {
       parts: ['article section[aria-labelledby$="checklist"] ul'],
       top: 60,
       viewport: { width: 480, height: 420 },
-      start: [330, 260],
+      start: [330, 185],
       play: async stage => {
         const line = (n: number) => `article section[aria-labelledby$="checklist"] li:nth-child(${n}) label`;
         await stage.hold(0.4);
@@ -136,10 +136,13 @@ export const area: Area = {
         'article > header',
         'article ol:not(.list-decimal) > li:not(:nth-child(2))',
         'article section',
-        'article details'
+        'article details',
+        // Enough of each column to see one stay and the other go.
+        'article ol.list-decimal > li:nth-child(n + 3)',
+        `${ASIDE} > :last-child`
       ],
       viewport: { width: 1024, height: 520 },
-      start: [540, 330],
+      start: [655, 250],
       // As wide as it needs to be for two columns, and no wider; and as long as the whole of it is.
       arrange: async page =>
         void (await page.addStyleTag({

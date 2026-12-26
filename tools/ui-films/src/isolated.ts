@@ -19,6 +19,8 @@ interface Isolated extends Pick<Film, 'covers' | 'start' | 'play'> {
   names?: Record<string, [selector: string, says?: string | RegExp]>;
   /** The controls used and what they change, and nothing else of the page: the first goes at the top. */
   parts: string[];
+  /** What is taken out of the page, so what is left comes together. */
+  without?: string[];
   /** What to answer the page with, before it is opened. */
   world?: (page: Page) => Promise<void>;
   /** What more to do once the page is there. */
@@ -42,7 +44,7 @@ async function openUnder(page: Page, selectors: string[]) {
 
 /** A film of some controls of a page by themselves, and what opens over them. */
 export function isolated(film: Isolated): Film {
-  const { covers, start, play, path, ready, names = {}, parts, world, arrange, top = 64, tall = false } = film;
+  const { covers, start, play, path, ready, names = {}, parts, without, world, arrange, top = 64, tall = false } = film;
   // Narrow, so what is at either end of a row is close, and short, so what opens over it is too.
   const { viewport = { width: 640, height: 520 } } = film;
   return {
@@ -51,7 +53,7 @@ export function isolated(film: Isolated): Film {
     start,
     play,
     viewport,
-    staging: { parts: [...parts.map(at => ({ at })), ...OPENED] },
+    staging: { parts: [...parts.map(at => ({ at })), ...OPENED], without },
     // Each thing in its turn, those the film has.
     open: async page => {
       await world?.(page);

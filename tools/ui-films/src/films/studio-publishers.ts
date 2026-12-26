@@ -21,6 +21,9 @@ async function publishing(page: Page) {
   }
 }
 
+/** The pages' titles and what they say of themselves, between the tabs and what is on them. */
+const HEADINGS = ['main div:has(> h1)', 'main header:has(h1)'];
+
 /** The names on the page: of the devices, and of the streams each publishes. */
 const names = { device: ['main section header a', 'hilltop-enclosure-pi-1'] } satisfies Record<
   string,
@@ -35,7 +38,8 @@ export const area: Area = {
       ready: 'main [data-slot="item"]',
       world: publishing,
       parts: ['[data-slot="tabs-list"]', `${CARD} > header > div, ${CARD} li`],
-      viewport: { width: 520, height: 560 },
+      without: HEADINGS,
+      viewport: { width: 480, height: 420 },
       start: [440, 130],
       // The page opens with all of them well, and then one fails.
       play: async stage => {
@@ -62,9 +66,8 @@ export const area: Area = {
         page: ['main div:has(> div > h1)', 'hilltop-enclosure']
       },
       parts: [`${marked('card')} > header > div`, `${marked('card')} li`, marked('page')],
-      viewport: { width: 520, height: 560 },
-      top: null,
-      start: [400, 420],
+      viewport: { width: 480, height: 420 },
+      start: [360, 240],
       play: async stage => {
         await stage.hold(0.4);
         await stage.move(await stage.at(`${marked('card')} li a >> nth=0`, 0.7, 0.8), 0.6);
@@ -72,7 +75,7 @@ export const area: Area = {
         await stage.click(marked('device'), { across: 0.7, down: 0.8, seconds: 0.4 });
         await stage.page.waitForTimeout(500);
         await stage.hold(0.6);
-        await stage.move([400, 420], 0.6);
+        await stage.move([360, 240], 0.6);
         await stage.hold(1);
       }
     })
