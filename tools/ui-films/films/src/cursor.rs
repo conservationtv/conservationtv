@@ -77,6 +77,12 @@ pub fn staged<'a>(cursor: Cursor, (x, y): (f64, f64), size: f64, pressed: f64) -
     } else {
         svgr!(<path d={lines} fill="none" stroke="#ffffff" stroke-opacity="0.75" stroke-width="1" stroke-linecap="round" />)
     };
+    // The outline is behind the thin ones, which it would cover.
+    let thin: Svgr<'a> = if matches!(cursor, Cursor::Beam | Cursor::Cross) {
+        svgr!(<path d={outline} fill="#1c1613" />)
+    } else {
+        Svgr::empty()
+    };
     svgr!(
         <g transform={place}>
             <defs>
@@ -86,6 +92,7 @@ pub fn staged<'a>(cursor: Cursor, (x, y): (f64, f64), size: f64, pressed: f64) -
             </defs>
             <path d={outline} transform="translate(0 1.8)" fill="#000000" fill-opacity="0.32" filter="url(#cursor-shadow)" />
             <path d={outline} fill="#1c1613" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round" />
+            {thin}
             {seams}
         </g>
     )

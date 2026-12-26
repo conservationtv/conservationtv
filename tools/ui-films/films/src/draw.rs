@@ -353,14 +353,19 @@ pub fn lift<'a>(rect: Rect, radius: f64, dark: bool) -> Svgr<'a> {
     } else {
         ("#7a3a20", 0.08, 0.16)
     };
+    // One of its own for each card, as each is as large as its card.
+    let id = format!(
+        "lift-{:.0}-{:.0}-{:.0}-{:.0}",
+        rect.x, rect.y, rect.w, rect.h
+    );
     svgr!(
         <g>
             <defs>
-                <filter id="lift" filterUnits="userSpaceOnUse" x={rect.x - 60.} y={rect.y - 60.} width={rect.w + 120.} height={rect.h + 140.}>
+                <filter id={id.clone()} filterUnits="userSpaceOnUse" x={rect.x - 60.} y={rect.y - 60.} width={rect.w + 120.} height={rect.h + 140.}>
                     <feGaussianBlur stdDeviation="13" />
                 </filter>
             </defs>
-            <path d={edge.clone()} transform="translate(0 10)" fill={if dark { "#000000" } else { "#6b2a12" }} fill-opacity={shade} filter="url(#lift)" />
+            <path d={edge.clone()} transform="translate(0 10)" fill={if dark { "#000000" } else { "#6b2a12" }} fill-opacity={shade} filter={format!("url(#{id})")} />
             <path d={edge} fill="none" stroke={rim} stroke-opacity={rim_alpha} stroke-width="1" />
         </g>
     )
