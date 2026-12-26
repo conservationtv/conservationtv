@@ -1,6 +1,7 @@
 import type { Area, Film } from '../film.ts';
 import type { Point, Stage } from '../stage.ts';
 import { CAMERAS, DECK, VIEW } from '../cameras.ts';
+import { keepLogos } from '../services.ts';
 import {
   CANVAS,
   FEW,
@@ -15,6 +16,7 @@ import {
   type Signal
 } from '../signal.ts';
 import { PAGE } from '../studio-parts.ts';
+import { madeId } from '../studio-world.ts';
 
 // The signal map and the stack it becomes: a few channels, broadcasts and cameras, resting on them, opening their
 // networks and pages, and how they change by themselves as something happens.
@@ -183,6 +185,35 @@ export const area: Area = {
         await happen(stage, signal => signal.judgeCamera(CAMERAS.feeding, 'failing'));
         await stage.hold(2.4);
         await happen(stage, signal => signal.judgeCamera(CAMERAS.feeding, 'healthy'));
+        await stage.hold(1.6);
+      }
+    }),
+    // One broadcast out to three channels drawing itself in, and a camera of it that stops and starts, for a reel.
+    'signal-health': overlooking({
+      covers: ['signal-map-intro', 'signal-status-change'],
+      change: signal => {
+        few(signal);
+        signal.onlyOutputs(NIGHT_WATCH);
+        const { topology } = signal;
+        const output = signal.output(NIGHT_WATCH);
+        const [twitch] = output.forwards;
+        for (const [i, name] of ['YouTube', 'Instagram'].entries()) {
+          const id = madeId(90 + i);
+          topology.channels.push({ ...topology.channels[0], id, name, kind: 'rtmp', externalLogin: null });
+          output.forwards.push({ ...twitch, id, channelId: id });
+          signal.site.judge(`forward:${id}`, 'healthy');
+          signal.site.judge(`channel:${id}`, 'healthy');
+        }
+      },
+      arriving: true,
+      css: `${HEADERS} ${MAP} [data-variant] .truncate { overflow: visible !important; text-overflow: clip !important }`,
+      staging: { noPointer: true },
+      play: async stage => {
+        await keepLogos(stage.page);
+        await stage.hold(2.6);
+        await happen(stage, signal => signal.judgeCamera(CAMERAS.badger, 'failing'));
+        await stage.hold(2);
+        await happen(stage, signal => signal.judgeCamera(CAMERAS.badger, 'healthy'));
         await stage.hold(1.6);
       }
     }),

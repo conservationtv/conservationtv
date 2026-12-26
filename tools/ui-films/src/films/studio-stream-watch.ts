@@ -50,6 +50,64 @@ async function judge(stage: Stage, gateway: string, online: string, reasons: str
   await stage.hold(1.4);
 }
 
+const [CAMERA, INTERNET] = ['019e7c38-494c-70d6-9877-b1ae8f5d2598', '019e7c90-a69a-71b4-bea3-179f708fc248'];
+/** The chart's lines: what each is of, what reports it, and about what it carries. */
+const LINES = [
+  [CAMERA, 'path.ingest.bitrate', 6_000_000],
+  [CAMERA, 'path.egress.lan.bitrate', 11_600_000],
+  [INTERNET, 'relay.ingest.bitrate', 6_100_000]
+] as const;
+
+/** When nothing came from the camera, for the chart to say so. */
+interface Outage {
+  from: number;
+  to: number;
+}
+
+/** Serves the stream's traffic: the same at a time whenever it is asked for, and none of it during the outage. */
+function serveTraffic({ world }: Streams, outage: Outage) {
+  world.serve('POST /subjects/metrics/query', ({ subjectIds, names, from, to, step }) => {
+    const every = step * 1000;
+    const series = LINES.filter(([id, name]) => subjectIds.includes(`exposure:${id}`) && names.includes(name));
+    return {
+      step,
+      series: series.map(([id, name, steady], line) => {
+        const points = [];
+        for (let at = Math.ceil(Date.parse(from) / every) * every; at < Date.parse(to); at += every) {
+          const n = at / every + line * 5;
+          const some = steady * (1 + Math.sin(n / 7) * 0.035 + Math.sin(n * 1.7) * 0.025 + Math.sin(n * 0.61) * 0.03);
+          const avg = at >= outage.from && at < outage.to ? 0 : some;
+          points.push({ at: new Date(at).toISOString(), avg, min: avg, max: avg, last: avg, count: 1 });
+        }
+        return { subjectId: `exposure:${id}`, name, reporterId: 'gateway', unit: 'bps', dimensions: {}, points };
+      })
+    };
+  });
+}
+const outages = new WeakMap<Streams, Outage>();
+
+/** Puts an alert, as the app's are drawn, over the page: the app has none yet for a camera that goes. */
+const alert = (page: Page, title: string, says: string, good: boolean) =>
+  page.evaluate(
+    ([title, says, good]) => {
+      document.querySelector('[data-film="alert"]')?.remove();
+      const made = document.createElement('div');
+      made.dataset.film = 'alert';
+      made.dataset.slot = 'alert';
+      made.className = 'rounded-lg border bg-card';
+      made.style.cssText =
+        'position:fixed;left:12px;top:440px;width:330px;display:grid;grid-template-columns:auto 1fr;column-gap:12px;align-items:center;padding:14px 16px;z-index:9';
+      const colour = good ? 'rgb(5 150 105)' : 'var(--destructive)';
+      const path = good
+        ? 'M173.66,98.34a8,8,0,0,1,0,11.32l-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35A8,8,0,0,1,173.66,98.34ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z'
+        : 'M236.8,188.09,149.35,36.22a24.76,24.76,0,0,0-42.7,0L19.2,188.09a23.51,23.51,0,0,0,0,23.72A24.35,24.35,0,0,0,40.55,224h174.9a24.35,24.35,0,0,0,21.33-12.19A23.51,23.51,0,0,0,236.8,188.09ZM222.93,203.8a8.5,8.5,0,0,1-7.48,4.2H40.55a8.5,8.5,0,0,1-7.48-4.2,7.59,7.59,0,0,1,0-7.72L120.52,44.21a8.75,8.75,0,0,1,15,0l87.45,151.87A7.59,7.59,0,0,1,222.93,203.8ZM120,144V104a8,8,0,0,1,16,0v40a8,8,0,0,1-16,0Zm20,36a12,12,0,1,1-12-12A12,12,0,0,1,140,180Z';
+      made.innerHTML = `<svg viewBox="0 0 256 256" fill="currentColor" style="width:30px;height:30px;color:${colour}"><path d="${path}"/></svg>
+        <div><p style="font-size:16px;font-weight:600;color:${colour}">${title}</p><p class="text-muted-foreground" style="font-size:12.5px;margin-top:2px">${says}</p></div>`;
+      document.body.append(made);
+    },
+    [title, says, good] as const
+  );
+
 const pushed = {
   stream: PUSHED,
   query: '?tab=connect',
@@ -317,6 +375,63 @@ export const area: Area = {
           await heard(stage.page);
           await stage.hold(0.9);
         }
+      }
+    }),
+    // A camera's traffic as it stops and starts again, its time going by quickly, for a reel.
+    'camera-outage': onStream({
+      covers: ['traffic-live', 'traffic-hover'],
+      width: 600,
+      viewport: SMALL,
+      start: [560, 400],
+      gone: [
+        `${PAGE} > a`,
+        `${PAGE} > header button`,
+        TABS,
+        FACTS,
+        DELIVERY,
+        DELETE,
+        `${TRAFFIC} h2`,
+        `${TRAFFIC} h2 + p`
+      ],
+      parts: [],
+      staging: { parts: [{ at: TITLE }, { at: TRAFFIC }, { at: marked('alert') }, { at: TOOLTIP }] },
+      change: streams => {
+        const outage = { from: Infinity, to: Infinity };
+        outages.set(streams, outage);
+        serveTraffic(streams, outage);
+      },
+      play: async stage => {
+        const streams = streamsOf(stage);
+        const { site } = streams;
+        const outage = outages.get(streams)!;
+        const now = () => stage.page.evaluate(() => Math.floor(Date.now() / 120_000) * 120_000);
+        /** Goes on by so many of the chart's points, ten to a second. */
+        const pass = async (points: number) => {
+          for (let i = 0; i < points; i++) {
+            await stage.page.clock.runFor(120_000 - 100);
+            await heard(stage.page);
+            await stage.hold(0.1);
+          }
+        };
+        const status = (gateway: string, online: string, reasons: string[] = []) => {
+          site.judge(`exposure:${CAMERA}`, gateway, reasons);
+          site.judge(`exposure:${INTERNET}`, online);
+          site.tell();
+        };
+        await stage.hold(0.3);
+        await stage.move(await stage.at(`${TRAFFIC} [data-slot="chart"]`, 0.5, 0.5), 0.6);
+        await pass(14);
+        await stage.move([620, 560], 0.4);
+        outage.from = await now();
+        await pass(3);
+        status('failing', 'affected', ['Nothing arrives at it']);
+        await alert(stage.page, 'Camera 2 is offline', 'No video is arriving from it.', false);
+        await pass(20);
+        outage.to = await now();
+        await pass(3);
+        status('healthy', 'healthy');
+        await alert(stage.page, 'Camera 2 is back online', 'Video is arriving again.', true);
+        await pass(18);
       }
     }),
     'traffic-load': onStream({

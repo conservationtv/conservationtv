@@ -6,6 +6,8 @@ import json
 import os
 
 pieces, names, hands = [], {}, []
+# How much later than written the pieces, their films and the pointer are: each part is written from its own time.
+later = 0
 
 
 def fit(source, to):
@@ -29,13 +31,13 @@ def middle(crop, x, y, w):
 
 
 def key(t, place, o=1, **more):
-    return {'t': round(t, 4), 'x': round(place[0], 2), 'y': round(place[1], 2), 'w': round(place[2], 2), 'o': o, **more}
+    return {'t': round(t + later, 4), 'x': round(place[0], 2), 'y': round(place[1], 2), 'w': round(place[2], 2), 'o': o, **more}
 
 
 def piece(name, film, time, keys, crop=None, radius=0, only=None):
     names[name] = len(pieces)
     cut = crop and {'x': crop[0], 'y': crop[1], 'w': crop[2], 'h': crop[3], 'radius': radius}
-    pieces.append({'film': film, 'crop': cut, 'only': only, 'keys': keys, 'time': time})
+    pieces.append({'film': film, 'crop': cut, 'only': only, 'keys': keys, 'time': [(at + later, film) for at, film in time]})
 
 
 def show(place, start, end, enter=None, leave=None, comes=0.4, goes=0.3):
@@ -44,7 +46,7 @@ def show(place, start, end, enter=None, leave=None, comes=0.4, goes=0.3):
 
 
 def hand(name, start, end, comes=False, goes=False):
-    hands.append({'from': start, 'to': end, 'piece': names[name], 'comes': comes, 'goes': goes})
+    hands.append({'from': start + later, 'to': end + later, 'piece': names[name], 'comes': comes, 'goes': goes})
 
 
 def shown(crop, place):
@@ -72,8 +74,8 @@ def row(number):
 
 
 # When each step's row starts back to the list. It is ticked there, and then the next one leaves.
-HOME = [3.75, 11.15, 15.2, 20.6]
-FIRST, LAST = 2.0, 24.45
+HOME = [6.3, 13.7, 17.75, 23.15]
+FIRST, LAST = 2.0, 27.0
 TICKED, LEAVES = 0.55, 0.95
 leaving = [FIRST + 0.8] + [home + LEAVES for home in HOME]
 
@@ -117,12 +119,14 @@ ACCOUNTS = fit((613, 434, 1020), (400, 234, 1120))
 piece('accounts', 'sign-in-passkey', [(0.9, 0.35), (1.6, 1.25), (2.3, 2.3)], show(ACCOUNTS, 0.9, 2.25, moved(ACCOUNTS, 0, 260), moved(ACCOUNTS, 0, -120), 0.42, 0.3))
 hand('accounts', 1.2, 2.05, True, True)
 
-# Step 1
-SAYS = (812, 285, 700, 64)
-says = (410, 520, 1100)
-piece('says', 'getstarted-connector-connects', [(2.8, 0.7), (3.25, 1.15), (3.25, 2.87), (4.2, 3.9)],
-      show(says, 2.85, 4.0, moved(says, 0, 70), moved(says, 0, 50), 0.36, 0.28), SAYS)
+# Step 1: every platform at once, from its download to the first of them connected.
+SPLIT = (120, 145, 1660, 790)
+split = middle(SPLIT, 960, 580, 1790)
+piece('split', 'reel-setup', [(2.8, 0.55), (3.3, 1.02), (3.95, 1.85), (5.4, 4.3), (6.0, 5.35), (6.7, 6.1)],
+      show(split, 2.85, 6.6, moved(split, 0, 90), moved(split, 0, 60), 0.4, 0.3), SPLIT)
+hand('split', 3.0, 4.5, True, True)
 
+later = 2.55
 # Step 2
 FOUND = (520, 60, 890, 320)
 found = middle(FOUND, 960, 540, 1400)
@@ -177,36 +181,48 @@ stream, path = middle(STREAM, 960, 290, 860), middle(PATH, 960, 680, 1500)
 piece('stream', 'output-to-three', [(21.4, 0.2), (23.6, 1.8)], show(stream, 21.6, 23.24, moved(stream, 0, 80), moved(stream, 0, -50), 0.38, 0.28), STREAM)
 piece('path', 'output-to-three', [(21.4, 0.2), (23.6, 1.8)],
       [key(21.72, path, wipe=0), key(22.25, path, ease=[0.4, 0, 0.3, 1]), key(22.96, path), key(23.24, moved(path, 0, 50), 0)], PATH)
-# With no step at the top, there is room for a larger control.
-RAISED = (340, 40, 1240)
-goes_on = [(23, 8.3), (25.35, 9.6), (25.6, 10.2), (26.35, 11.5), (26.55, 11.76), (26.9, 12.2), (28.1, 13.4)]
-SIGNAL = (705, 330, 1075, 375)
-signal, MAIN = middle(SIGNAL, 960, 540, 1740), (440, 312)
-piece('live', 'reel-show', goes_on, [key(23.1, moved(UNDER, 0, 80), 0), key(23.5, UNDER), key(25.35, UNDER), key(25.8, RAISED), key(26.52, RAISED), key(27.05, FULL), key(27.4, FULL), key(27.85, (MAIN[0] - 90, MAIN[1] - 50, 180), 0)], SHOW, 22)
+goes_on = [(23, 8.3), (25.35, 9.6), (26.1, 10.1)]
+# The picture goes into the box that stands for it on the map.
+SIGNAL = (130, 290, 1660, 440)
+signal = middle(SIGNAL, 960, 540, 1770)
+BOX, CAMERA, LIGHT = [shown(crop, fit(SIGNAL, signal)) for crop in [(822, 318, 200), (1565, 522, 0), (1739, 523, 0)]]
+piece('live', 'reel-show', goes_on, [key(23.1, moved(UNDER, 0, 80), 0), key(23.5, UNDER), key(25.35, UNDER), key(25.85, BOX, 0.9), key(26.0, BOX, 0)], SHOW, 22)
 LIVE = (132, 462, 625, 50)
 live = middle(LIVE, 960, BELOW, 1000)
 piece('viewers', 'channel-live', [(23.2, 0.8), (23.6, 1.22), (23.9, 2.32), (24.2, 3.42), (24.7, 4.1)], show(live, 23.25, 24.7, moved(live, 0, 70), moved(live, 0, -40), 0.36, 0.28), LIVE)
 READY = (800, 405, 320, 70)
 ready = middle(READY, 960, BELOW + 5, 800)
 piece('ready', 'getstarted-finished', [(23.6, 0.5), (25.9, 1)], show(ready, 24.48, 25.62, moved(ready, 0, 70), moved(ready, 0, -40), 0.36, 0.28), READY)
-PROMPT = (1125, 785, 655, 200)
-prompt = middle(PROMPT, 960, 910, 960)
-piece('prompt', 'reel-show', [at for at in goes_on if at[0] <= 26.35] + [(26.45, 11.57)], show(prompt, 25.42, 26.65, moved(prompt, 0, 70), moved(prompt, 0, 60), 0.38, 0.2), PROMPT)
-hand('prompt', 25.8, 26.48, True, True)
+# How it is all doing, and then one camera of it: its picture, and what it sends.
+near = about(signal, 2.4, *CAMERA[:2])
+piece('signal', 'signal-health', [(25.5, 0.35), (27.2, 2.3)], [key(25.5, signal, 0), key(25.75, signal), key(26.95, signal), key(27.45, near, 0)], SIGNAL)
+outage = [(27.2, 0.45), (28.2, 1.35), (28.7, 1.75), (29.4, 2.9), (30.9, 4.6)]
+VIEW, LINES, HEADING = (569, 134, 781, 441), (340, 185, 1250, 520), (336, 74, 350, 60)
+view, lines, heading = (80, 370, 620), (725, 290, 1160), (76, 276, 480)
+def camera_part(name, film, time, crop, place, radius=0, at=27.02, until=31.0):
+    piece(name, film, time, show(place, at, until, about(place, 0.7, *CAMERA[:2]), about(place, 0.7, *CAMERA[:2]), 0.45, 0.4), crop, radius)
+# Under the picture is what is left when nothing arrives: some of the terminal's plain dark.
+camera_part('nothing', 'reel-setup', [(27, 0), (32, 0)], (1250, 455, 440, 248), view, 14)
+piece('view', 'camera-live-card', [(27, 0.3), (29.4, 2.7), (29.5, 2.7)], [key(27.02, about(view, 0.7, *CAMERA[:2]), 0), key(27.47, view), key(29.42, view), key(29.6, view, 0)], VIEW, 22)
+camera_part('lines', 'camera-outage', outage, LINES, lines)
+camera_part('heading', 'camera-outage', outage, HEADING, heading)
+hand('lines', 27.55, 28.75, True, True)
+# The alert stays as the map comes back, to say that the camera has.
+ALERT = (376, 912, 500, 100)
+alert, below = (70, 760, 660), middle(ALERT, 1000, 900, 780)
+piece('alert', 'camera-outage', [(29.4, 3.05), (32.1, 5.1), (32.3, 5.5), (33.6, 6.8)],
+      [key(29.5, moved(alert, 0, 50), 0), key(29.8, alert), key(30.65, alert), key(31.15, below), key(33.0, below), key(33.3, moved(below, 0, 50), 0)], ALERT)
+piece('again', 'signal-health', [(30.6, 3.4), (31.8, 4.6), (32.3, 5.25), (33.3, 6.25)], [key(30.65, near, 0), key(31.15, signal), key(33.05, signal), key(33.45, signal, 0)], SIGNAL)
 
-# And then it runs
-piece('signal', 'signal-status', [(27.45, 0.45), (28.1, 0.92), (28.85, 3.55), (29.6, 4.4)], show(signal, 27.45, 29.6, about(signal, 1.5, *MAIN), about(signal, 0.85), 0.5, 0.3), SIGNAL)
-RUNS = fit((604, 408, 711), (410, 340, 1100))
-piece('runs', 'agent-run-in-background', [(29.25, 0.6), (29.8, 1.15), (29.92, 1.3), (30.2, 1.9), (30.2, 4.4), (31, 4.9)], show(RUNS, 29.35, 30.95, moved(RUNS, 0, 100), RUNS, 0.4, 0.3))
-hand('runs', 29.58, 30.25, True, True)
+# Logo: the camera's green light becomes it.
+MARK = fit((558, 400, 799), (460, 368, 1000))
+light = fit((558, 400, 799), (LIGHT[0] - 7, LIGHT[1] - 7, 32))
+piece('mark', 'brand-mark-sways', [(32.9, 2.8), (35.3, 5.2)], [key(32.95, light, 0), key(33.05, light), key(33.75, MARK), key(37, MARK)])
 
-# Logo: the green light becomes it.
-MARK, light = fit((558, 400, 799), (460, 368, 1000)), fit((558, 400, 799), (744, 380, 32))
-piece('mark', 'brand-mark-sways', [(30.5, 2.8), (32.9, 5.2)], [key(30.55, light, 0), key(30.68, light), key(31.35, MARK), key(34, MARK)])
-
+later = 0
 checklist()
 
-reel = {'seconds': 32.6, 'background': [255, 255, 255, 1], 'theme': 'light', 'pieces': pieces, 'pointer': sorted(hands, key=lambda h: h['from'])}
+reel = {'seconds': 37.6, 'background': [255, 255, 255, 1], 'theme': 'light', 'pieces': pieces, 'pointer': sorted(hands, key=lambda h: h['from'])}
 for name, number in names.items():
     times = [k['t'] for k in pieces[number]['keys']]
     assert times == sorted(times), f'{name}: {times}'

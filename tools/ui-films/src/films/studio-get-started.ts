@@ -4,6 +4,7 @@ import { originOf } from '../apps.ts';
 import type { Area } from '../film.ts';
 import { INTRO, ONWARDS, starting, STEP, STEPS, type SetupStep } from '../get-started.ts';
 import { answered, until } from '../isolated.ts';
+import { download, downloads, run, split, SPLIT } from '../platforms.ts';
 import { ORGANISATION } from '../studio.ts';
 import { agentOf, HILLTOP, Site } from '../studio-infrastructure.ts';
 import { outputsOf, serveOutputs } from '../studio-outputs.ts';
@@ -192,6 +193,40 @@ export const area: Area = {
           await stage.hold(0.4);
         }
         await stage.hold(0.9);
+      }
+    }),
+    // A connector set up on each kind of computer at once, for a reel.
+    'reel-setup': starting({
+      covers: ['getstarted-connector-connects'],
+      step: 'connector',
+      world: async page => {
+        await onMac(page);
+        await page.context().route(/github\.com/u, route => route.fulfill({ status: 204 }));
+        return site(page);
+      },
+      parts: [SPLIT, SAID],
+      viewport: { width: 860, height: 440 },
+      start: [330, 300],
+      arrange: split,
+      top: null,
+      play: async stage => {
+        const { page } = stage;
+        const own = sites.get(page)!;
+        await page.evaluate(() => void (globalThis.filmAgentGone = 'The agent didn’t answer.'));
+        await stage.hold(0.4);
+        await stage.click(downloads('windows'), { across: 0.8, down: 0.75, seconds: 0.5 });
+        await download(page, 'windows');
+        await stage.hold(0.15);
+        await stage.click(downloads('macos'), { across: 0.8, down: 0.75, seconds: 0.45 });
+        await download(page, 'macos');
+        await stage.hold(0.1);
+        await run(page);
+        await stage.hold(2.6);
+        await page.evaluate(() => void (globalThis.filmAgentGone = undefined));
+        own.addAgent({ ...agentOf(CONNECTOR, 'Hide laptop'), active: true });
+        await reread(page, 'agents');
+        await until(stage, `${SAID}:has-text("is connected")`);
+        await stage.hold(1.2);
       }
     }),
     'getstarted-server-setup': starting({
