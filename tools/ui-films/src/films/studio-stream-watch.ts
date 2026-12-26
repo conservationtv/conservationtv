@@ -3,10 +3,10 @@ import type { Area } from '../film.ts';
 import type { Stage } from '../stage.ts';
 import { heard, setCamera } from '../cameras.ts';
 import { onStream, press, streamsOf, STREAM } from '../stream-films.ts';
-import { PUSHED, Streams } from '../streams.ts';
-import { openStudio } from '../studio.ts';
+import { BADGER, PUSHED, Streams } from '../streams.ts';
+import { openStudio, ORGANISATION } from '../studio.ts';
 import { answer, World } from '../studio-world.ts';
-import { mark, marked, PAGE, TITLE, TOOLTIP } from '../studio-parts.ts';
+import { mark, marked, PAGE, readAhead, TITLE, TOOLTIP } from '../studio-parts.ts';
 
 // A stream's page as it is watched: its live picture, how it is doing, its traffic, and where it is published to and
 // read from.
@@ -14,6 +14,7 @@ import { mark, marked, PAGE, TITLE, TOOLTIP } from '../studio-parts.ts';
 const { TABS, PANEL, FACTS, DELIVERY, TRAFFIC, DELETE, DIAGRAM, GROUPS, ROW, HEAD, BUT } = STREAM;
 const NAME = 'Badger overhead';
 const PLAYER = `${PAGE} div:has(> [data-slot="context-menu-trigger"])`;
+const SPINNER = '[data-slot="spinner"]';
 const PICTURE = '[data-film-picture]';
 const SMALL = { width: 760, height: 640 };
 const MENU = '[data-slot="context-menu-content"]';
@@ -128,18 +129,15 @@ export const area: Area = {
       viewport: SMALL,
       start: [420, 220],
       staging: {
-        parts: [
-          { at: 'article h3, article h2, [data-film="card"]' },
-          { at: TITLE },
-          { at: TABS },
-          { at: '[data-slot="spinner"]' }
-        ]
+        parts: [{ at: 'article h3, article h2, [data-film="card"]' }, { at: TITLE }, { at: TABS }, { at: SPINNER }]
       },
       open: async page => {
         const streams = await Streams.over(page);
         streams.addPushed();
         streams.world.wait('/plan');
         await openStudio(page, '/cameras', 'text=Published streams');
+        // For the page's code, and only as far as its spinner: what it waits for is still to come.
+        await readAhead(page, `/organisations/${ORGANISATION}/streams/${BADGER}`, SPINNER, 'text=Published streams');
         await mark(page, 'article:has(a:text-is("Hide feeder")) > :first-child', 'card');
         await page.addStyleTag({
           content: `${PAGE} { max-width: 480px !important; margin-left: 0 !important; padding: 12px !important }
@@ -339,19 +337,26 @@ export const area: Area = {
     'connect-details': onStream({
       ...pushed,
       covers: ['connect-show-details'],
-      arrange: unruled,
+      // Shown once and put away again, so that they are there as soon as they are asked for.
+      arrange: async page => {
+        await shown(page);
+        const button = `${SERVER} button:text-is("Show connection details")`;
+        await readAhead(
+          page,
+          `/organisations/${ORGANISATION}/streams/${PUSHED}?tab=recording`,
+          'text=No recorders',
+          button
+        );
+      },
       parts: [SERVER],
       change: streams => {
         streams.key = 'made-up-4f2a-9c61';
-        const { exposures } = streams.addPushed();
-        streams.world.wait(`/streams/${PUSHED}/exposures/${exposures[0].id}/publishing`);
+        streams.addPushed();
       },
       play: async stage => {
         await stage.hold(0.5);
         await stage.click(`${SERVER} button`, { ...press, seconds: 0.7 });
-        await stage.hold(1.4);
-        await answer(stage.page);
-        await stage.hold(1.9);
+        await stage.hold(2.2);
       }
     }),
     'connect-key': onStream({

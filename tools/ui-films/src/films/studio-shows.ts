@@ -1,7 +1,7 @@
 import type { Page } from 'playwright';
 import type { Area, Film } from '../film.ts';
 import type { Stage } from '../stage.ts';
-import { openStudio, SHOW } from '../studio.ts';
+import { openStudio, ORGANISATION, SHOW } from '../studio.ts';
 import {
   ALERT,
   bringTo,
@@ -13,6 +13,7 @@ import {
   MENU,
   OPENED,
   putAway,
+  readAhead,
   retype,
   room,
   SAID,
@@ -20,6 +21,7 @@ import {
   TITLE,
   without
 } from '../studio-parts.ts';
+import { OUTPUT } from '../studio-outputs.ts';
 import { control, serveShows, takes } from '../studio-shows.ts';
 import { answer, madeId } from '../studio-world.ts';
 
@@ -283,6 +285,8 @@ export const area: Area = {
       open: async page => {
         await serveShows(page);
         await openStudio(page, `/shows/${SHOW}`, 'h2:text-is("Going out through")');
+        const output = `/organisations/${ORGANISATION}/outputs/${OUTPUT}`;
+        await readAhead(page, output, 'h2:text-is("Going out")', 'h2:text-is("Going out through")');
         await without(
           page,
           SAID,

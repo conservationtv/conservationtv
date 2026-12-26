@@ -2,7 +2,20 @@ import type { Page } from 'playwright';
 import type { Area, Film } from '../film.ts';
 import type { Stage } from '../stage.ts';
 import { openArriving, openStudio, ORGANISATION, SHOW } from '../studio.ts';
-import { choose, isolate, ISOLATED, mark, marked, MENU, SAID, SMALL, TITLE, without } from '../studio-parts.ts';
+import {
+  choose,
+  isolate,
+  ISOLATED,
+  mark,
+  marked,
+  MENU,
+  readAhead,
+  SAID,
+  SMALL,
+  TITLE,
+  without
+} from '../studio-parts.ts';
+import { OUTPUT } from '../studio-outputs.ts';
 import { serveShows, takes, type ShowOptions } from '../studio-shows.ts';
 import { answer, reread, World } from '../studio-world.ts';
 
@@ -45,7 +58,7 @@ interface Card {
 const OTHER_SOURCES = 'button:has-text("Other sources"):visible';
 
 /** A film of a link in a card's header, and the title of the page it opens. */
-const link = (label: string): Film => ({
+const link = (label: string, path: string, there: string): Film => ({
   app: 'studio',
   covers: ['overview-broadcast-links'],
   viewport: { width: 1280, height: 400 },
@@ -58,6 +71,7 @@ const link = (label: string): Film => ({
   open: async page => {
     await serveShows(page);
     await openStudio(page, '', OTHER_SOURCES);
+    await readAhead(page, `/organisations/${ORGANISATION}${path}`, there, OTHER_SOURCES);
     await without(page, SAID);
     await mark(page, `${CARD} > :first-child`, 'kept');
   },
@@ -259,8 +273,8 @@ export const area: Area = {
         await stage.hold(1.6);
       }
     },
-    'overview-broadcast-show': link('Show'),
-    'overview-broadcast-output': link('Output'),
+    'overview-broadcast-show': link('Show', `/shows/${SHOW}`, 'h2:text-is("Going out through")'),
+    'overview-broadcast-output': link('Output', `/outputs/${OUTPUT}`, 'h2:text-is("Going out")'),
     'overview-broadcast-loading': {
       covers: ['overview-broadcast-loading', 'ui-skeleton'],
       app: 'studio',

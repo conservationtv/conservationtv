@@ -11,6 +11,7 @@ import {
   marked,
   OPENED,
   putAway,
+  readAhead,
   SAID,
   SMALL,
   TITLE,
@@ -98,6 +99,8 @@ export const area: Area = {
       open: async page => {
         await serveOutputs(page);
         await openStudio(page, '/outputs', row('Night watch — OBS'));
+        const other = `/organisations/${ORGANISATION}/outputs/${OUTPUT}`;
+        await readAhead(page, other, 'h2:text-is("Going out")', row('Night watch — OBS'));
         await without(page, SAID, ROWS);
         await mark(page, 'a:has-text("New output")', 'new');
       },
