@@ -70,7 +70,7 @@ COPY --from=build /out/ctv-agent /ctv-agent
 
 # Keep the system layer independent of the Rust build. Mesa provides software Vulkan on hosts
 # without a GPU. Chromium paints offscreen and needs no display server.
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS system
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS system
 ARG VARIANT=lite
 RUN set -eu; \
     set -- ca-certificates tini; \
