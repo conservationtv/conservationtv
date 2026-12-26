@@ -93,6 +93,19 @@ struct Subtitle {
     width: f64,
 }
 
+/// Words of the reel's own, as on its title: from their left, on their line.
+#[derive(Debug, Clone, Deserialize)]
+struct Words {
+    from: f64,
+    to: f64,
+    text: String,
+    x: f64,
+    y: f64,
+    size: f64,
+    weight: u16,
+    color: [f64; 4],
+}
+
 #[derive(Debug, Deserialize)]
 pub struct Reel {
     seconds: f64,
@@ -100,6 +113,8 @@ pub struct Reel {
     theme: String,
     pieces: Vec<Piece>,
     pointer: Vec<Hand>,
+    #[serde(default)]
+    words: Vec<Words>,
     #[serde(default)]
     subtitles: Vec<Subtitle>,
     /// How large everything but the subtitles is, from the top: less than whole leaves them room beneath.
@@ -257,6 +272,24 @@ impl Reel {
         svgr!(<g opacity={opacity}>{drawn}</g>)
     }
 
+    /// They rise a little into place, and go where they are.
+    fn written<'a>(&self, t: f64) -> Vec<Svgr<'a>> {
+        let there = self
+            .words
+            .iter()
+            .filter(|words| words.from <= t && t < words.to);
+        there
+            .map(|words| {
+                let comes = EASE_IN_OUT.at((t - words.from) / 0.45);
+                let goes = EASE_IN_OUT.at((words.to - t) / 0.25);
+                let y = words.y + (1. - comes) * 24.;
+                svgr!(
+                    <text x={words.x} y={y} opacity={comes.min(goes)} font-family="Figtree" font-size={words.size} font-weight={words.weight.to_string()} fill={css(words.color)}>{words.text.clone()}</text>
+                )
+            })
+            .collect()
+    }
+
     fn subtitle<'a>(&self, t: f64) -> Svgr<'a> {
         const FADE: f64 = 0.18;
         let Some(said) = self
@@ -347,7 +380,7 @@ impl Reel {
             960. * (1. - self.scale),
             self.scale
         );
-        svgr!(<g><rect width="1920" height="1080" fill={ground} /><g transform={smaller}>{drawn}{self.pointer(t)}</g>{self.subtitle(t)}</g>)
+        svgr!(<g><rect width="1920" height="1080" fill={ground} /><g transform={smaller}>{drawn}{self.pointer(t)}</g>{self.written(t)}{self.subtitle(t)}</g>)
     }
 }
 

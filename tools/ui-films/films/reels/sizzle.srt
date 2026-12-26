@@ -1,52 +1,52 @@
 1
-00:00:00,350 --> 00:00:03,200
+00:00:03,400 --> 00:00:05,700
 Share your sanctuary with the world, live.
 
 2
-00:00:03,550 --> 00:00:07,150
+00:00:05,950 --> 00:00:09,550
 Set up a connector on Windows, macOS or Linux.
 
 3
-00:00:08,500 --> 00:00:10,800
+00:00:10,900 --> 00:00:13,200
 It finds the cameras on your network.
 
 4
-00:00:11,050 --> 00:00:13,750
+00:00:13,450 --> 00:00:16,150
 Steer and zoom them from your browser.
 
 5
-00:00:13,950 --> 00:00:16,100
+00:00:16,350 --> 00:00:18,500
 Save your favourite views.
 
 6
-00:00:17,350 --> 00:00:20,750
+00:00:19,750 --> 00:00:23,150
 Connect Twitch, YouTube and Instagram.
 
 7
-00:00:22,100 --> 00:00:24,750
+00:00:24,500 --> 00:00:27,150
 Pick a layout. Drag your cameras into place.
 
 8
-00:00:25,050 --> 00:00:27,050
+00:00:27,450 --> 00:00:29,450
 Tell viewers what’s coming up.
 
 9
-00:00:28,450 --> 00:00:30,150
+00:00:30,850 --> 00:00:32,550
 Publish everywhere at once.
 
 10
-00:00:30,400 --> 00:00:33,100
+00:00:32,800 --> 00:00:35,500
 And you’re live.
 
 11
-00:00:33,500 --> 00:00:37,200
+00:00:35,900 --> 00:00:39,600
 See how every camera and stream is doing, at a glance.
 
 12
-00:00:37,500 --> 00:00:40,750
+00:00:39,900 --> 00:00:43,150
 If a camera drops out, you’ll know straight away.
 
 13
-00:00:40,950 --> 00:00:44,100
+00:00:43,350 --> 00:00:46,500
 So you can get back to the animals.
 

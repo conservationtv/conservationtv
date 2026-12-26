@@ -7,9 +7,15 @@ import os
 
 from PIL import ImageFont
 
-pieces, names, hands = [], {}, []
+pieces, names, hands, words = [], {}, [], []
+here = os.path.dirname(os.path.abspath(__file__))
 # How much later than written the pieces, their films and the pointer are: each part is written from its own time.
 later = 0
+
+
+def font(weight, size):
+    name = {400: 'Regular', 500: 'Medium', 600: 'SemiBold'}[weight]
+    return ImageFont.truetype(os.path.join(here, f'../media/Figtree-{name}.ttf'), size)
 
 
 def fit(source, to):
@@ -116,9 +122,10 @@ def checklist():
 
 
 # Open the door
-LOGO = fit((776, 250, 360), (560, 400, 800))
-piece('logo', 'sign-in-entrance', [(0, 0.3), (0.8, 1.2), (1.3, 1.6)],
-      [key(0, LOGO), key(0.8, LOGO), key(1.25, moved(about(LOGO, 0.7, 960, 400), 0, -330), 0)], only='brushed')
+# Its title is under the logo for as long as INTRO holds it.
+LOGO, INTRO = fit((776, 250, 360), (710, 270, 500)), 2.4
+piece('logo', 'sign-in-entrance', [(0, 0.3), (0.76, 1.4), (0.82, 1.45), (1.3, 1.6)],
+      [key(0, LOGO), key(0.8, LOGO), key(1.25, moved(about(LOGO, 0.7, 960, 300), 0, -240), 0)], only='brushed')
 ACCOUNTS = fit((613, 434, 1020), (400, 234, 1120))
 piece('accounts', 'sign-in-passkey', [(0.9, 0.35), (1.6, 1.25), (2.3, 2.3)], show(ACCOUNTS, 0.9, 2.25, moved(ACCOUNTS, 0, 260), moved(ACCOUNTS, 0, -120), 0.42, 0.3))
 hand('accounts', 1.2, 2.05, True, True)
@@ -215,8 +222,8 @@ hand('lines', 27.55, 28.75, True, True)
 ALERT = (376, 912, 500, 100)
 alert, below = (70, 760, 660), middle(ALERT, 1000, 900, 780)
 piece('alert', 'camera-outage', [(29.4, 3.05), (32.1, 5.1), (32.3, 5.5), (33.6, 6.8)],
-      [key(29.5, moved(alert, 0, 50), 0), key(29.8, alert), key(30.65, alert), key(31.15, below), key(37, below)], ALERT)
-piece('again', 'signal-health', [(30.6, 3.4), (31.8, 4.6), (32.3, 5.25), (33.3, 6.25)], [key(30.65, near, 0), key(31.15, signal), key(37, signal)], SIGNAL)
+      [key(29.5, moved(alert, 0, 50), 0), key(29.8, alert), key(30.65, alert), key(31.15, below), key(35.6, below), key(35.95, below, 0)], ALERT)
+piece('again', 'signal-health', [(30.6, 3.4), (31.8, 4.6), (32.3, 5.25), (33.3, 6.25)], [key(30.65, near, 0), key(31.15, signal), key(35.6, signal), key(35.95, signal, 0)], SIGNAL)
 
 later = 0
 checklist()
@@ -224,6 +231,7 @@ checklist()
 # A breath before each transition: everything after waits, and the films play on slowly through it.
 LONG, SHORT = 0.4, 0.25
 BREATHS = [
+    (0.79, INTRO),
     (1.94, SHORT), (2.79, SHORT),  # signed in; the whole list
     (6.28, LONG), (7.24, SHORT),  # connected; ticked, and so after each step
     (8.19, SHORT), (9.19, SHORT), (12.03, SHORT), (13.64, LONG), (14.64, SHORT),
@@ -251,11 +259,26 @@ for name, number in names.items():
 for each in hands:
     each['from'], each['to'] = breathed(each['from']), breathed(each['to'])
 
-reel = {'seconds': breathed(36.2), 'background': [255, 255, 255, 1], 'theme': 'light', 'pieces': pieces, 'pointer': sorted(hands, key=lambda h: h['from'])}
+
+def line(start, end, y, size, runs):
+    """A line of the reel's own words across the middle, in runs of a weight and a colour each."""
+    widths = [font(weight, size).getlength(text) for text, weight, _ in runs]
+    x = 960 - sum(widths) / 2
+    for (text, weight, color), width in zip(runs, widths):
+        words.append({'from': start, 'to': end, 'text': text, 'x': round(x, 1), 'y': y, 'size': size, 'weight': weight, 'color': color})
+        x += width
+
+
+INK, SOFT = [60, 49, 40, 1], [110, 93, 77, 1]
+line(0.45, 3.35, 640, 84, [('Getting started with conservation.tv,', 600, INK)])
+line(0.6, 3.35, 750, 84, [('in 60 seconds', 600, INK)])
+line(46.6, 60, 490, 104, [('A little too fast?', 600, INK)])
+line(46.8, 60, 610, 46, [('Read more at ', 400, SOFT), ('conservation.tv/hello', 600, INK), (' or email ', 400, SOFT), ('hello@conservation.tv.', 600, INK)])
+
+reel = {'seconds': 52.2, 'words': words, 'background': [255, 255, 255, 1], 'theme': 'light', 'pieces': pieces, 'pointer': sorted(hands, key=lambda h: h['from'])}
 for name, number in names.items():
     times = [k['t'] for k in pieces[number]['keys']]
     assert times == sorted(times), f'{name}: {times}'
-here = os.path.dirname(os.path.abspath(__file__))
 
 
 def write(name, reel):
@@ -264,9 +287,9 @@ def write(name, reel):
 
 write('sizzle.json', reel)
 
-# And with what is said over it, which is timed to the reel as it plays. The last line is said over a longer end.
+# And with what is said over it, which is timed to the reel as it plays after its title.
 SAID = [
-    (0.35, 3.2, 'Share your sanctuary with the world, live.'),
+    (1.0, 3.3, 'Share your sanctuary with the world, live.'),
     (3.55, 7.15, 'Set up a connector on Windows, macOS or Linux.'),
     (8.5, 10.8, 'It finds the cameras on your network.'),
     (11.05, 13.75, 'Steer and zoom them from your browser.'),
@@ -280,9 +303,9 @@ SAID = [
     (37.5, 40.75, 'If a camera drops out, you’ll know straight away.'),
     (40.95, 44.1, 'So you can get back to the animals.'),
 ]
-font = ImageFont.truetype(os.path.join(here, '../media/Figtree-Medium.ttf'), 40)
-subtitles = [{'from': a, 'to': b, 'text': text, 'width': round(font.getlength(text), 1)} for a, b, text in SAID]
-write('sizzle-subtitled.json', {**reel, 'seconds': 44.4, 'scale': 0.9, 'subtitles': subtitles})
+SAID = [(a + INTRO, b + INTRO, text) for a, b, text in SAID]
+subtitles = [{'from': a, 'to': b, 'text': text, 'width': round(font(500, 40).getlength(text), 1)} for a, b, text in SAID]
+write('sizzle-subtitled.json', {**reel, 'scale': 0.9, 'subtitles': subtitles})
 
 
 def clock(t):
