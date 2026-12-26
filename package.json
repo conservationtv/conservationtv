@@ -29,8 +29,8 @@
     "scenarios:report": "pnpm --filter @conservationtv/studio-scenarios report",
     "release:prepare": "node tools/release/release.ts prepare",
     "simulator:release:prepare": "node tools/release/simulator.ts prepare",
-    "dev:staging": "set -a; [ ! -f .env.staging.local ] || . ./.env.staging.local; set +a; pnpm --filter @conservationtv/studio-api db:up && pnpm --parallel --filter @conservationtv/studio-api --filter @conservationtv/web --filter @conservationtv/agent-runner run dev:staging",
-    "dev:staging:rust": "set -a; [ ! -f .env.staging.local ] || . ./.env.staging.local; set +a; pnpm --filter @conservationtv/studio-api db:up && cargo build -p ctv-agent && (pnpm --parallel --filter @conservationtv/studio-api --filter @conservationtv/web run dev:staging & pnpm --filter @conservationtv/agent-runner run dev:staging:rust & wait)"
+    "dev": "node tools/dev/src/cli.ts",
+    "dev:staging": "node tools/dev/src/cli.ts --staging"
   },
   "devDependencies": {
     "@oxlint/plugins": "^1.78.0",
