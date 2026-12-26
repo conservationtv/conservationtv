@@ -175,7 +175,8 @@ export const area: Area = {
     'signal-status': overlooking({
       covers: ['signal-status-change'],
       change: few,
-      css: HEADERS,
+      // A name a little long for its box has the room beside it, rather than an ellipsis.
+      css: `${HEADERS} ${MAP} [data-variant] .truncate { overflow: visible !important; text-overflow: clip !important }`,
       staging: { noPointer: true },
       play: async stage => {
         await stage.hold(0.6);

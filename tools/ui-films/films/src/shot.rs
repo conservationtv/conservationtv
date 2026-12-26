@@ -87,7 +87,7 @@ impl Showing {
         painter: &mut Painter<'a>,
     ) -> Svgr<'a> {
         let take = &self.take;
-        let t = (shown * self.speed).min(take.seconds() - 1. / take.fps + 1e-9);
+        let t = self.within(shown * self.speed);
         let mut page = take.page(t);
         if self.shot == Shot::Plain {
             let drawn = painter.node(&page);
@@ -113,6 +113,41 @@ impl Showing {
         }
         let parts = painter.node(&page);
         svgr!(<g>{behind}<g transform={place}>{parts}</g>{self.pointer(t, look, (w, h))}</g>)
+    }
+
+    /// Its parts at `t` as a clear film has them, 1920 by 1080, without the pointer: for a reel. `only` keeps nothing but
+    /// what is drawn specially by that name.
+    pub fn parts<'a>(&'a self, t: f64, only: Option<&str>, painter: &mut Painter<'a>) -> Svgr<'a> {
+        let t = self.within(t);
+        let mut page = self.take.page(t);
+        self.stage(&mut page);
+        if let Some(only) = only {
+            page.each(&mut |node| {
+                if node.special.as_deref() != Some(only) {
+                    node.strip();
+                }
+            });
+        }
+        let look = self.look(t, t, (1920., 1080.));
+        let place = format!(
+            "translate(960 540) scale({}) translate({} {})",
+            look.zoom, -look.on.0, -look.on.1
+        );
+        let parts = painter.node(&page);
+        svgr!(<g transform={place}>{parts}</g>)
+    }
+
+    /// The pointer over those: what it looks like, its tip, and how far it is pressed.
+    pub fn hand(&self, t: f64) -> Option<(Cursor, (f64, f64), f64)> {
+        let t = self.within(t);
+        let cursor =
+            Cursor::named(self.take.cursor_at(t)).filter(|_| !self.take.staging.no_pointer)?;
+        let tip = self.tip(t, self.look(t, t, (1920., 1080.)), (1920., 1080.));
+        Some((cursor, tip, cursor::pressed(&self.take.presses, t)))
+    }
+
+    fn within(&self, t: f64) -> f64 {
+        t.min(self.take.seconds() - 1. / self.take.fps + 1e-9)
     }
 
     /// Leaves only the film's parts on the page: on a stage with their backgrounds, and in a clear film without any that
@@ -206,17 +241,20 @@ impl Showing {
         else {
             return Svgr::empty();
         };
-        let (x, y) = self.take.pointer_at(t);
-        let (dx, dy) = staging.nudge;
-        let tip = (
-            w / 2. + (x + dx - look.on.0) * look.zoom,
-            h / 2. + (y + dy - look.on.1) * look.zoom,
-        );
         cursor::staged(
             cursor,
-            tip,
+            self.tip(t, look, (w, h)),
             2.5 * h / 1080.,
             cursor::pressed(&self.take.presses, t),
+        )
+    }
+
+    fn tip(&self, t: f64, look: Look, (w, h): (f64, f64)) -> (f64, f64) {
+        let (x, y) = self.take.pointer_at(t);
+        let (dx, dy) = self.take.staging.nudge;
+        (
+            w / 2. + (x + dx - look.on.0) * look.zoom,
+            h / 2. + (y + dy - look.on.1) * look.zoom,
         )
     }
 }

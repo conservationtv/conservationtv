@@ -5,6 +5,7 @@ pub mod brand;
 pub mod cursor;
 pub mod draw;
 pub mod ease;
+pub mod reel;
 pub mod shot;
 pub mod take;
 

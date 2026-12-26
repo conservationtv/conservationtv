@@ -6,21 +6,21 @@ import { registerHooks } from 'node:module';
 
 /** Each name, and what it is called instead: a longer one before what begins it. */
 const NAMES: [string, string][] = [
-  ['Simulo Sanctuary', 'Demo organisation'],
-  ['Simulo', 'Demo'],
-  ['simulosanctuary', 'mychannel'],
+  ['Simulo Sanctuary', 'Example Sanctuary'],
+  ['Simulo', 'Example'],
+  ['simulosanctuary', 'examplesanctuary'],
   ['alex.morgan@example.org', 'you@example.org'],
   ['night.team@example.org', 'team@example.org'],
   ['night.team', 'team'],
   // Where things are, and what runs there.
-  ['Hilltop Enclosure', 'Main site'],
-  ['Hilltop', 'Main site'],
-  ['Riverside', 'Second site'],
+  ['Hilltop Enclosure', 'Office'],
+  ['Hilltop', 'Office'],
+  ['Riverside', 'Vet Centre'],
   ['hilltop-enclosure-pi-1', 'Site computer'],
   ['hilltop-enclosure-pi-2', 'Spare computer'],
   ['riverside-pi-1', 'Streaming computer'],
   ['gatehouse-mini', 'Backup computer'],
-  ['Hide laptop', 'Office laptop'],
+  ['Hide laptop', 'Office PC'],
   // Cameras, in the order the show has them.
   ['Hedgehog wide', 'Camera 1'],
   ['Badger overhead', 'Camera 2'],
@@ -40,13 +40,13 @@ const NAMES: [string, string][] = [
   ['Barn owl box', 'Garden camera'],
   ['Field phone', 'Phone'],
   // What goes out.
-  ['Night watch — OBS', 'Main output'],
+  ['Night watch — OBS', 'Main stream'],
   ['Night watch', 'Main show'],
-  ['Live from the sanctuary — OBS', 'Second output'],
-  ['Live from the sanctuary — Main', 'Second output'],
-  ['Live from the sanctuary — Backup', 'Second output'],
+  ['Live from the sanctuary — OBS', 'Vertical social media stream'],
+  ['Live from the sanctuary — Main', 'Vertical social media stream'],
+  ['Live from the sanctuary — Backup', 'Vertical social media stream'],
   ['Live from the sanctuary', 'Second show'],
-  ['Feeding time', 'Banner']
+  ['Feeding time', 'Schedule']
 ];
 /** Presets, whose names are words that code uses too: only where they are whole strings. */
 const PRESETS: [string, string][] = [

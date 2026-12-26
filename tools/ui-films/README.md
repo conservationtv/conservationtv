@@ -35,8 +35,16 @@ python3 scripts/clear.py new-menu-dark    # how far a clear film is from lossles
 `films/target/release/films render` also takes `--speed 0.5` for half speed, and `--scale 2` for 4K.
 
 For a video where the names should explain themselves, `pnpm record:plain <film…>` records with plain ones: "Camera 1" for
-"Hedgehog wide", "Main output" for "Night watch — OBS". [src/plain-names.ts](src/plain-names.ts) lists them all. The take
+"Hedgehog wide", "Main stream" for "Night watch — OBS". [src/plain-names.ts](src/plain-names.ts) lists them all. The take
 replaces the one with the usual names, and a server already up on the port keeps the names it was started with.
+
+## Many films in one
+
+A reel puts pieces of many films on one timeline, under one pointer that goes from each to the next. In `films/`,
+`python3 reels/sizzle.py` writes `reels/sizzle.json`, and `target/release/films render --reel reels/sizzle.json -o
+sizzle.mp4` draws it; `--draft` takes seconds. Each piece says which film and what of it, where it is and when, and which
+moment of the film is on at which moment of the reel, so any of it can be moved, retimed or cut without recording again.
+Its films are recorded with plain names, in light.
 
 ## Writing a film
 

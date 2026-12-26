@@ -8,3 +8,4 @@ onion.png
 *.wav
 !media/*.wav
 test_render/
+reels/*.json

@@ -1,5 +1,7 @@
 use fframes::cli::{self, Renderer, clap};
-use fframes::{AVPixelFormat, EncoderOptions, RenderOptions, StaticMediaProvider, YuvMatrix};
+use fframes::{
+    AVPixelFormat, EncoderOptions, RenderOptions, StaticMediaProvider, Video, YuvMatrix,
+};
 #[cfg(all(
     not(test),
     feature = "dynamic-linking",
@@ -10,6 +12,7 @@ use fframes_dylib as _;
 use fframes_skia_renderer::{SkiaPipelineConfig, cli::SkiaRenderers};
 use films::{
     FilmsMedia, UiFilm,
+    reel::{Reel, ReelVideo},
     shot::{Shot, Showing},
     take::Take,
 };
@@ -32,6 +35,9 @@ struct FilmArgs {
     /// How fast it plays: 0.5 is half as fast as it was.
     #[arg(long, default_value_t = 1., global = true)]
     speed: f64,
+    /// Many films on one timeline instead of one, as this file says (src/reel.rs).
+    #[arg(long, global = true)]
+    reel: Option<String>,
     /// Where the takes are.
     #[arg(long, default_value = concat!(env!("CARGO_MANIFEST_DIR"), "/../out"), global = true)]
     takes: String,
@@ -46,7 +52,16 @@ fn run<const W: usize, const H: usize, const CLEAR: bool>(
         media: &media,
         showing,
     };
-    let encoder = if CLEAR {
+    play(args, &video, &media, CLEAR)
+}
+
+fn play(
+    args: cli::Cli<FilmArgs>,
+    video: &(impl Video + Send),
+    media: &FilmsMedia,
+    clear: bool,
+) -> ExitCode {
+    let encoder = if clear {
         EncoderOptions {
             preferred_encoder: Some("prores_ks"),
             pixel_format: AVPixelFormat::AV_PIX_FMT_YUVA444P10LE,
@@ -71,9 +86,9 @@ fn run<const W: usize, const H: usize, const CLEAR: bool>(
         }
     };
     cli::new(
-        &video,
+        video,
         RenderOptions {
-            media: Some(&media),
+            media: Some(media),
             video_encoder_options: encoder,
             ..Default::default()
         },
@@ -94,8 +109,19 @@ fn main() -> ExitCode {
         theme,
         shot,
         speed,
+        reel,
         takes,
     } = args.app.clone();
+    if let Some(file) = reel {
+        let reel = Reel::read(Path::new(&file), Path::new(&takes))
+            .unwrap_or_else(|error| panic!("{file}: {error}"));
+        let media = FilmsMedia::prepare().expect("media");
+        let video = ReelVideo {
+            media: &media,
+            reel,
+        };
+        return play(args, &video, &media, false);
+    }
     let folder = Path::new(&takes).join(format!("{film}-{theme}"));
     let take = Take::read(&folder).unwrap_or_else(|error| {
         panic!(

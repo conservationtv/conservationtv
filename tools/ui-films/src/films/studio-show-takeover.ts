@@ -92,6 +92,27 @@ export const area: Area = {
         await stage.hold(1.4);
       }
     }),
+    'live-source-goes-on': desk({
+      covers: ['live-source-prompt'],
+      controls: ['prompt', 'takeover'],
+      width: 440,
+      gone: [SOUND],
+      below: 220,
+      start: [730, 400],
+      before: ({ show, live }) => {
+        show.layers = [];
+        live.delete(STREAMS.phone);
+      },
+      play: async stage => {
+        await stage.hold(0.6);
+        showsOf(stage.page).live.add(STREAMS.phone);
+        await reread(stage.page, 'streams');
+        await stage.hold(0.8);
+        await stage.click('aside [data-slot="item"] button:text-is("Take over")', { ...press, seconds: 0.6 });
+        await takes(stage, 0.3);
+        await stage.hold(1.6);
+      }
+    }),
     'stage-first-picture': desk({
       covers: ['stage-first-picture'],
       controls: [],
