@@ -124,7 +124,8 @@ impl Showing {
             // The card's own, and the tint of any part of it as wide.
             node.each(&mut |inner| {
                 if inner.b[2] > whole.w * 0.95 {
-                    inner.f = None;
+                    (inner.f, inner.special) = (None, None);
+                    inner.g.clear();
                 }
             });
         }

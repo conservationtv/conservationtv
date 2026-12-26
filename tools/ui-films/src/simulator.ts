@@ -440,7 +440,7 @@ export async function openSimulator(page: Page, world: World) {
       } as typeof getContext;
     });
   }
-  await startOn(page, JSON.parse(JSON.stringify(view)));
+  await startOn(page, 'simulator', JSON.parse(JSON.stringify(view)));
   await page.goto(`${originOf('simulator')}/`);
   await page.locator('header').waitFor();
   await loadFonts(page);

@@ -51,7 +51,9 @@ async function record(browser: Browser, id: string, theme: Theme) {
   console.log(`${id} ${theme}: ${stage.take.frames} frames in ${((Date.now() - started) / 1000).toFixed(0)} s`);
 }
 
-const stop = await serve(new Set(ids.map(id => FILMS.get(id)!.app)));
+const stop = await serve(
+  new Set(ids.map(id => FILMS.get(id)!).flatMap(({ app, beside }) => (beside ? [app, beside] : [app])))
+);
 // Text laid out as macOS lays it out: unhinted, at its exact widths.
 // And animated by the page alone: its compositor blinks a layer some of whose animations are held and some finished.
 // On a Mac by the whole browser, as the small one Playwright runs otherwise draws nothing while the display sleeps.

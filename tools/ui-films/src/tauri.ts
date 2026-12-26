@@ -1,4 +1,5 @@
-import type { Page } from 'playwright';
+import type { Frame, Page } from 'playwright';
+import { originOf, type App } from './apps.ts';
 
 // Stands in for Tauri in the desktop agent's and simulator's windows, so each runs in a plain browser with the film
 // deciding what its app says. Runs in the page before its scripts; the film sets the view with `filmSetView`.
@@ -81,11 +82,13 @@ export function installTauri(initial: Json) {
 }
 
 /** Has a window open on a view. As text, as Playwright's types can't follow JSON as deep as it may go. */
-export const startOn = (page: Page, view: Json) =>
-  page.addInitScript({ content: `(${installTauri.toString()})(${JSON.stringify(view)})` });
+export const startOn = (page: Page, app: App, view: Json) =>
+  page.addInitScript({
+    content: `if (location.origin === '${originOf(app)}') (${installTauri.toString()})(${JSON.stringify(view)})`
+  });
 
 /** Shows the window another view, and gives it a moment to draw it. */
-export async function setView(page: Page, view: Json) {
+export async function setView(page: Page | Frame, view: Json) {
   await page.evaluate(next => globalThis.filmSetView(JSON.parse(next)), JSON.stringify(view));
   await page.waitForTimeout(60);
 }

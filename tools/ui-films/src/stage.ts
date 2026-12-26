@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import type { Browser, CDPSession, Page } from 'playwright';
-import { extractPage, type Box, type Node } from './extract.ts';
+import type { Browser, CDPSession, Frame, Page } from 'playwright';
+import { extractPage, shifted, type Box, type Node } from './extract.ts';
 import { CURSOR } from './cursor.ts';
 
 // One film being recorded: the real app, moved on by hand a sixtieth of a second at a time, so every frame is the
@@ -29,6 +29,8 @@ export interface Part {
    * `page`: the whole page, without its backgrounds. Otherwise it is shown just as it is.
    */
   as?: 'card' | 'over' | 'page';
+  /** The window it is in, by its frame's name, where a film shows two apps side by side (beside.ts). */
+  in?: string;
 }
 
 /** How a film is framed. What isn't said is worked out from where its parts go. */
@@ -178,10 +180,10 @@ function holdAnimations([ms, filming]: readonly [number, boolean]) {
   }
 }
 
-/** The pointer's look over whatever is under it. */
+/** The pointer's look over whatever is under it; nothing where the window isn't. */
 function cursorAt([x, y]: Point): string {
   const under = document.elementFromPoint(x, y);
-  return under ? getComputedStyle(under).cursor : 'default';
+  return under ? getComputedStyle(under).cursor : '';
 }
 
 /** The films' monospaced font, which the page is laid out in too: each system's own is another width. */
@@ -209,7 +211,10 @@ export class Stage {
   readonly take: Take;
   private readonly options: StageOptions;
   private readonly folder: string;
-  private readonly names: Record<string, string>;
+  /** What the film calls its parts, by the window each is in. */
+  private readonly names: Map<string, Record<string, string>>;
+  /** The windows within the page, and where each is. */
+  private windows: [Frame, Point][] = [];
   private readonly kept = new Map<string, number>();
   private where: Point;
   private session: CDPSession | undefined;
@@ -222,7 +227,9 @@ export class Stage {
     this.options = options;
     this.where = options.start;
     const { id, theme, viewport, start, staging, out } = options;
-    this.names = Object.fromEntries(staging.parts.map(({ at }, i) => [`part.${i}`, at]));
+    this.names = new Map([['', {}]]);
+    for (const [i, { at, in: window = '' }] of staging.parts.entries())
+      this.names.set(window, { ...this.names.get(window), [`part.${i}`]: at });
     this.take = {
       id,
       theme,
@@ -270,13 +277,18 @@ export class Stage {
 
   /** Stops the clock where it is and puts the pointer on the page: the film starts with the next frame. */
   async begin() {
+    for (const frame of this.page.frames()) {
+      if (!frame.parentFrame()) continue;
+      const box = await (await frame.frameElement()).boundingBox();
+      if (box) this.windows.push([frame, [box.x, box.y]]);
+    }
     // Ahead by more than a busy machine takes to get from the one call to the other.
     const now = await this.page.evaluate(() => Date.now());
     await this.page.clock.pauseAt(now + 1500);
     await this.holdBy(0);
     this.filming = true;
-    this.brush = await this.page.evaluate(brushed);
-    await this.page.evaluate(dress, CURSOR);
+    this.brush = Math.max(...(await this.everywhere(frame => frame.evaluate(brushed))));
+    await this.everywhere(frame => frame.evaluate(dress, frame.parentFrame() ? '' : CURSOR));
     await this.point();
   }
 
@@ -402,7 +414,7 @@ export class Stage {
   }
 
   private async shoot() {
-    await this.page.evaluate(settle);
+    await this.everywhere(frame => frame.evaluate(settle));
     await this.holdBy(0);
     await this.keep();
     if (this.checked) await this.picture();
@@ -422,18 +434,40 @@ export class Stage {
 
   /** Keeps this frame's layout, its pictures and the pointer's look. */
   private async keep() {
-    await this.page.evaluate(brush => (globalThis.filmBrush = brush), this.brush + this.now);
-    const page = await this.page.evaluate(extractPage, { names: this.names, whole: this.checked });
+    await this.everywhere(frame => frame.evaluate(brush => (globalThis.filmBrush = brush), this.brush + this.now));
+    const page = await this.page.evaluate(extractPage, { names: this.names.get('')!, whole: this.checked });
+    for (const [frame, by] of this.windows) {
+      const names = this.names.get(frame.name()) ?? {};
+      const window = await frame.evaluate(extractPage, { names, whole: this.checked });
+      page.k = [...(page.k ?? []), shifted({ ...window, clip: true }, by)];
+    }
     this.take.track.push(this.intern(page));
-    const pictures = await this.page.evaluate(() => {
-      const found = [...(globalThis.filmNew ?? [])];
-      globalThis.filmNew?.clear();
-      return found;
-    });
-    for (const [id, url] of pictures)
+    const pictures = await this.everywhere(frame =>
+      frame.evaluate(() => {
+        const found = [...(globalThis.filmNew ?? [])];
+        globalThis.filmNew?.clear();
+        return found;
+      })
+    );
+    for (const [id, url] of pictures.flat())
       writeFileSync(join(this.folder, 'pictures', `${id}.png`), url.slice(url.indexOf(',') + 1), 'base64');
-    const cursor = this.gripping ? 'grabbing' : await this.page.evaluate(cursorAt, this.where);
+    const cursor = this.gripping ? 'grabbing' : await this.cursor();
     if (cursor !== this.take.cursors.at(-1)?.[1]) this.take.cursors.push([this.take.frames, cursor]);
+  }
+
+  /** Does something in the page and in each window within it. */
+  private everywhere<T>(what: (frame: Frame) => Promise<T>): Promise<T[]> {
+    return Promise.all([this.page.mainFrame(), ...this.windows.map(([frame]) => frame)].map(what));
+  }
+
+  /** The pointer's look where it is, in the page or the window it is over. */
+  private async cursor(): Promise<string> {
+    const [x, y] = this.where;
+    for (const [frame, [left, top]] of this.windows) {
+      const look = await frame.evaluate(cursorAt, [x - left, y - top] satisfies Point);
+      if (look) return look;
+    }
+    return (await this.page.evaluate(cursorAt, this.where)) || 'default';
   }
 
   private intern({ k, ...own }: Node): number {
@@ -454,6 +488,6 @@ export class Stage {
   }
 
   private async holdBy(ms: number) {
-    await this.page.evaluate(holdAnimations, [ms, this.filming] as const);
+    await this.everywhere(frame => frame.evaluate(holdAnimations, [ms, this.filming] as const));
   }
 }

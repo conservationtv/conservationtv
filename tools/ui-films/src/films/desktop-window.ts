@@ -23,7 +23,7 @@ const BACKGROUND = 'button:has-text("in the background")';
 
 /** The window opened on a view, its logo painted and its commands waiting for the film to answer them. */
 const open = (view: JsonFields) => async (page: Page) => {
-  await startOn(page, view);
+  await startOn(page, 'agent', view);
   await page.goto(`${originOf('agent')}/`);
   await page.locator('main svg').first().waitFor({ state: 'attached' });
   await loadFonts(page);

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import type { Page } from 'playwright';
+import type { Frame, Page } from 'playwright';
 import { originOf } from './apps.ts';
 import { NOW } from './stage.ts';
 
@@ -20,13 +20,13 @@ const PERMISSIONS = [
 ].map(match => match[1]);
 
 /** Loads every font the page may come to use, so none arrives in the middle of a film. */
-export const loadFonts = (page: Page) =>
+export const loadFonts = (page: Page | Frame) =>
   page.evaluate(async () => {
     await Promise.all([...document.fonts].map(face => face.load().catch(() => undefined)));
   });
 
 /** Answers what the mock API doesn't yet. A film's own answers, by `page.route`, go before these. */
-async function answerStudio(page: Page) {
+export async function answerStudio(page: Page) {
   // The films are all seen as an administrator, who may do anything, of an organisation that has finished getting
   // started and has its shows' default frames.
   const answers: [RegExp, unknown][] = [

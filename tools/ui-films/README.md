@@ -49,6 +49,9 @@ Each file of `src/films/` exports an `area`: its films by name, and `leftOut`, t
   Press buttons clear of their words (`{ across: 0.8, down: 0.75 }`). The camera shows everywhere the parts go; for a
   closer look at something small, `stage.look(selector)`, once or twice at most.
 
+Two apps side by side are two windows of one page: `openBeside` and `openWindow` (`src/beside.ts`) open them, a part says
+which it is `in`, and `inside('app', …)` finds something in one. `src/films/cross-sign-in.ts` is an example.
+
 Use names of the kind the made-up world has, never real people's, addresses or keys. Films without a pointer (`noPointer`) are those
 where nobody does anything. A picture the app needs a camera for is a stand-in.
 

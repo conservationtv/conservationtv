@@ -116,6 +116,35 @@ export interface Wanted {
   whole: boolean;
 }
 
+/** A window's layout, moved to where the window is on the page. */
+export function shifted(node: Node, [x, y]: readonly [number, number]): Node {
+  const { b, t, v, g, m, k } = node;
+  const text = (line: Text): Text => ({
+    ...line,
+    xs: line.xs.map(at => at + x),
+    y: line.y + y,
+    ...(line.u && { u: [line.u[0] + x, line.u[1] + y, line.u[2], line.u[3]] })
+  });
+  const drawing = (own: Drawing): Drawing => {
+    const [p, q, r, s, left, top] = own.m;
+    return { ...own, m: [p, q, r, s, left + x, top + y] };
+  };
+  // A line's two ends are both places on the page; a radial's second pair is how far it reaches.
+  const gradient = (own: Gradient): Gradient => {
+    const [x1, y1, x2, y2] = own.at;
+    return { ...own, at: own.kind === 'linear' ? [x1 + x, y1 + y, x2 + x, y2 + y] : [x1 + x, y1 + y, x2, y2] };
+  };
+  return {
+    ...node,
+    b: [b[0] + x, b[1] + y, b[2], b[3]],
+    ...(t && { t: t.map(text) }),
+    ...(v && { v: v.map(drawing) }),
+    ...(g && { g: g.map(gradient) }),
+    ...(m && { m: m.map(gradient) }),
+    ...(k && { k: k.map(kid => shifted(kid, [x, y])) })
+  };
+}
+
 declare global {
   /** What the stage and the extractor keep between frames, in the page. */
   var filmPictures: Map<string, string> | undefined;

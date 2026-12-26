@@ -5,6 +5,8 @@ import type { Point, Size, Stage, Staging } from './stage.ts';
 /** An interaction filmed: its app opened in the state it starts from, then played out. */
 export interface Film {
   app: App;
+  /** The app beside it, where a film shows two at once (beside.ts). */
+  beside?: App;
   /** The entries of interactions/interactions.json it shows. */
   covers: string[];
   viewport: Size;
