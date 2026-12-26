@@ -56,7 +56,8 @@ export async function visited(page: Page, link: string, there: string, back: str
   await page.locator(there).first().waitFor();
   await page.goBack();
   await page.locator(back).first().waitFor();
-  // It rises in on the way back too.
+  // Off what was pressed, which would begin the film lit; and it rises in on the way back too.
+  await page.mouse.move(0, 0);
   await page.waitForTimeout(600);
 }
 
