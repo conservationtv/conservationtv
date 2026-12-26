@@ -45,6 +45,9 @@ A reel puts pieces of many films on one timeline, under one pointer that goes fr
 sizzle.mp4` draws it; `--draft` takes seconds. Each piece says which film and what of it, where it is and when, and which
 moment of the film is on at which moment of the reel, so any of it can be moved, retimed or cut without recording again.
 Its films are recorded with plain names, in light. On a white background, surfaces as good as white are given an edge.
+The same script writes `reels/sizzle-subtitled.json`, which has the narration written along the bottom, and the narration's
+times as `reels/sizzle.srt`. It needs Pillow, to measure the words.
+
 Where one interaction should lead to the next, record them as one film (`src/films/reel.ts`), so nothing done is undone.
 
 ## Writing a film

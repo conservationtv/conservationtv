@@ -83,6 +83,16 @@ struct Hand {
     goes: bool,
 }
 
+/// What is said, written along the bottom for as long as it is.
+#[derive(Debug, Clone, Deserialize)]
+struct Subtitle {
+    from: f64,
+    to: f64,
+    text: String,
+    /// How wide its words are, which is for whoever has the font to measure.
+    width: f64,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct Reel {
     seconds: f64,
@@ -90,6 +100,11 @@ pub struct Reel {
     theme: String,
     pieces: Vec<Piece>,
     pointer: Vec<Hand>,
+    #[serde(default)]
+    subtitles: Vec<Subtitle>,
+    /// How large everything but the subtitles is, from the top: less than whole leaves them room beneath.
+    #[serde(default = "one")]
+    scale: f64,
     #[serde(skip)]
     films: HashMap<String, Showing>,
 }
@@ -242,6 +257,31 @@ impl Reel {
         svgr!(<g opacity={opacity}>{drawn}</g>)
     }
 
+    fn subtitle<'a>(&self, t: f64) -> Svgr<'a> {
+        const FADE: f64 = 0.18;
+        let Some(said) = self
+            .subtitles
+            .iter()
+            .find(|said| said.from <= t && t < said.to)
+        else {
+            return Svgr::empty();
+        };
+        let opacity = ((t - said.from) / FADE).min((said.to - t) / FADE).min(1.);
+        let (w, h) = (said.width + 64., 74.);
+        let behind = Rect {
+            x: 960. - w / 2.,
+            y: 970.,
+            w,
+            h,
+        };
+        svgr!(
+            <g opacity={opacity}>
+                <path d={rounded(behind, [16.; 4])} fill="rgb(46,38,33)" />
+                <text x="960" y="1021" text-anchor="middle" font-family="Figtree" font-size="40" font-weight="500" fill="#ffffff">{said.text.clone()}</text>
+            </g>
+        )
+    }
+
     fn draw<'a>(&'a self, t: f64, media: &'a FilmsMedia) -> Svgr<'a> {
         let mut ids = 0;
         let mut drawn: Vec<Svgr<'a>> = Vec::new();
@@ -302,7 +342,12 @@ impl Reel {
             drawn.push(svgr!(<g opacity={place.o} transform={put}>{within}</g>));
         }
         let ground = css(self.background);
-        svgr!(<g><rect width="1920" height="1080" fill={ground} />{drawn}{self.pointer(t)}</g>)
+        let smaller = format!(
+            "translate({} 0) scale({})",
+            960. * (1. - self.scale),
+            self.scale
+        );
+        svgr!(<g><rect width="1920" height="1080" fill={ground} /><g transform={smaller}>{drawn}{self.pointer(t)}</g>{self.subtitle(t)}</g>)
     }
 }
 

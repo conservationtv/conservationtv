@@ -5,6 +5,8 @@ Places are x, y and width in the 1920 × 1080 picture, and a crop is x, y, width
 import json
 import os
 
+from PIL import ImageFont
+
 pieces, names, hands = [], {}, []
 # How much later than written the pieces, their films and the pointer are: each part is written from its own time.
 later = 0
@@ -213,8 +215,8 @@ hand('lines', 27.55, 28.75, True, True)
 ALERT = (376, 912, 500, 100)
 alert, below = (70, 760, 660), middle(ALERT, 1000, 900, 780)
 piece('alert', 'camera-outage', [(29.4, 3.05), (32.1, 5.1), (32.3, 5.5), (33.6, 6.8)],
-      [key(29.5, moved(alert, 0, 50), 0), key(29.8, alert), key(30.65, alert), key(31.15, below), key(34, below)], ALERT)
-piece('again', 'signal-health', [(30.6, 3.4), (31.8, 4.6), (32.3, 5.25), (33.3, 6.25)], [key(30.65, near, 0), key(31.15, signal), key(34, signal)], SIGNAL)
+      [key(29.5, moved(alert, 0, 50), 0), key(29.8, alert), key(30.65, alert), key(31.15, below), key(37, below)], ALERT)
+piece('again', 'signal-health', [(30.6, 3.4), (31.8, 4.6), (32.3, 5.25), (33.3, 6.25)], [key(30.65, near, 0), key(31.15, signal), key(37, signal)], SIGNAL)
 
 later = 0
 checklist()
@@ -253,5 +255,40 @@ reel = {'seconds': breathed(36.2), 'background': [255, 255, 255, 1], 'theme': 'l
 for name, number in names.items():
     times = [k['t'] for k in pieces[number]['keys']]
     assert times == sorted(times), f'{name}: {times}'
-out = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sizzle.json')
-json.dump(reel, open(out, 'w'), ensure_ascii=False, indent=1)
+here = os.path.dirname(os.path.abspath(__file__))
+
+
+def write(name, reel):
+    json.dump(reel, open(os.path.join(here, name), 'w'), ensure_ascii=False, indent=1)
+
+
+write('sizzle.json', reel)
+
+# And with what is said over it, which is timed to the reel as it plays. The last line is said over a longer end.
+SAID = [
+    (0.35, 3.2, 'Share your sanctuary with the world, live.'),
+    (3.55, 7.15, 'Set up a connector on Windows, macOS or Linux.'),
+    (8.5, 10.8, 'It finds the cameras on your network.'),
+    (11.05, 13.75, 'Steer and zoom them from your browser.'),
+    (13.95, 16.1, 'Save your favourite views.'),
+    (17.35, 20.75, 'Connect Twitch, YouTube and Instagram.'),
+    (22.1, 24.75, 'Pick a layout. Drag your cameras into place.'),
+    (25.05, 27.05, 'Tell viewers what’s coming up.'),
+    (28.45, 30.15, 'Publish everywhere at once.'),
+    (30.4, 33.1, 'And you’re live.'),
+    (33.5, 37.2, 'See how every camera and stream is doing, at a glance.'),
+    (37.5, 40.75, 'If a camera drops out, you’ll know straight away.'),
+    (40.95, 44.1, 'So you can get back to the animals.'),
+]
+font = ImageFont.truetype(os.path.join(here, '../media/Figtree-Medium.ttf'), 40)
+subtitles = [{'from': a, 'to': b, 'text': text, 'width': round(font.getlength(text), 1)} for a, b, text in SAID]
+write('sizzle-subtitled.json', {**reel, 'seconds': 44.4, 'scale': 0.9, 'subtitles': subtitles})
+
+
+def clock(t):
+    return f'00:{int(t // 60):02}:{int(t % 60):02},{round(t % 1 * 1000):03}'
+
+
+with open(os.path.join(here, 'sizzle.srt'), 'w') as srt:
+    for number, (a, b, text) in enumerate(SAID, 1):
+        srt.write(f'{number}\n{clock(a)} --> {clock(b)}\n{text}\n\n')
