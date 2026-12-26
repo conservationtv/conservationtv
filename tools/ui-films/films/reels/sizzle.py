@@ -222,7 +222,37 @@ piece('mark', 'brand-mark-sways', [(32.9, 2.8), (35.3, 5.2)], [key(32.95, light,
 later = 0
 checklist()
 
-reel = {'seconds': 37.6, 'background': [255, 255, 255, 1], 'theme': 'light', 'pieces': pieces, 'pointer': sorted(hands, key=lambda h: h['from'])}
+# A breath before each transition: everything after waits, and the films play on slowly through it.
+LONG, SHORT = 0.4, 0.25
+BREATHS = [
+    (1.94, SHORT), (2.79, SHORT),  # signed in; the whole list
+    (6.28, LONG), (7.24, SHORT),  # connected; ticked, and so after each step
+    (8.19, SHORT), (9.19, SHORT), (12.03, SHORT), (13.64, LONG), (14.64, SHORT),
+    (17.68, LONG), (18.69, SHORT),
+    (21.33, SHORT), (23.06, LONG), (24.09, SHORT),
+    (25.5, LONG), (26.94, SHORT), (27.86, LONG),
+    (29.49, LONG), (33.14, LONG), (35.49, LONG),
+]
+
+
+def breathed(t):
+    return round(t + sum(wait for at, wait in BREATHS if t > at), 4)
+
+
+for name, number in names.items():
+    keys = pieces[number]['keys']
+    for before, after in zip(keys, keys[1:]):
+        for at, _ in BREATHS:
+            still = all(before.get(part) == after.get(part) for part in 'xywo')
+            if before['t'] <= at < after['t'] and not still:
+                print(f'{name} is moving at the breath at {at}: {before["t"]} to {after["t"]}')
+    for each in keys:
+        each['t'] = breathed(each['t'])
+    pieces[number]['time'] = [(breathed(at), film) for at, film in pieces[number]['time']]
+for each in hands:
+    each['from'], each['to'] = breathed(each['from']), breathed(each['to'])
+
+reel = {'seconds': breathed(37.6), 'background': [255, 255, 255, 1], 'theme': 'light', 'pieces': pieces, 'pointer': sorted(hands, key=lambda h: h['from'])}
 for name, number in names.items():
     times = [k['t'] for k in pieces[number]['keys']]
     assert times == sorted(times), f'{name}: {times}'
