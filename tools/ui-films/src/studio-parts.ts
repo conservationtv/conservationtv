@@ -1,5 +1,8 @@
 import type { Page } from 'playwright';
+import type { Film } from './film.ts';
 import type { Stage, Staging } from './stage.ts';
+import { openStudio } from './studio.ts';
+import { answer, type World } from './studio-world.ts';
 
 // What the studio's films have in common: its parts by name, and putting a page where a film wants it.
 
@@ -103,10 +106,6 @@ export async function retype(stage: Stage, selector: string, text: string, each?
   await stage.type(text, each);
 }
 
-/** Leaves something out of the page, for what is left of it to come together: rows that a film has nothing to do with. */
-export const without = (page: Page, ...selectors: string[]) =>
-  page.addStyleTag({ content: `${selectors.join(', ')} { display: none !important }` });
-
 /** The same for something no selector of CSS's finds, or that has others like it to come. */
 export async function putAway(page: Page, away: string[]) {
   for (const selector of away)
@@ -114,6 +113,50 @@ export async function putAway(page: Page, away: string[]) {
       for (const element of found) element.setAttribute('data-film-away', '');
     });
   await without(page, '[data-film-away]');
+}
+
+interface Arrival {
+  /** The link in the sidebar that goes to the page. */
+  link: string;
+  /** What is on the page once it has come. */
+  ready: string;
+  /** What the page reads, which keeps it waiting. */
+  reads: string[];
+  /** The page it is opened from, with something there to know it has come by. */
+  from: [path: string, ready: string];
+  /** What the made-up world is to say of it. */
+  world: (page: Page) => Promise<World>;
+  /** What to do once it is there. */
+  after?: (stage: Stage) => Promise<void>;
+}
+
+/** A film of a page opened from the sidebar over a connection slow enough to see it wait. */
+export function arrival(covers: string[], { link, ready, reads, from, world, after }: Arrival): Film {
+  return {
+    app: 'studio',
+    covers,
+    viewport: { width: 1280, height: 720 },
+    start: [660, 420],
+    staging: { parts: [{ at: PANE, as: 'card' }] },
+    open: async page => {
+      const opened = await world(page);
+      opened.wait(...reads);
+      await openStudio(page, ...from);
+    },
+    play: async stage => {
+      await stage.hold(0.4);
+      await stage.click(`${PANE} a:has-text("${link}")`, { across: 0.8, down: 0.75, seconds: 0.8 });
+      await stage.hold(1.1);
+      await answer(stage.page);
+      // Its own clock has to pass for the page to take what came.
+      for (let tries = 0; (await stage.page.locator(ready).count()) === 0; tries++) {
+        if (tries > 40) throw new Error(`${ready} never came`);
+        await stage.hold(0.05);
+      }
+      await stage.hold(after ? 0.7 : 1.4);
+      await after?.(stage);
+    }
+  };
 }
 
 /** What a page is called, with its status beside it. */
