@@ -34,10 +34,9 @@ export class Site {
     for (const name of ['networks', 'agents', 'gateways', 'devices', 'streams'])
       world.serve(`/${name}`, () => ({ [name]: lists[name] }));
     world.serve('/status', () => ({ ...status, subjects: lists.subjects }));
+    // What is particular to agents goes first: the first to match a write takes it.
+    site.keepAgents();
     for (const name of ['networks', 'agents', 'gateways', 'devices']) site.keep(name);
-    world.on('PUT', /^\/networks\/([^/]+)\/active-agent$/u, ({ agentId }, [id]) =>
-      Object.assign(site.find('networks', id), { activeAgent: agentId ? { id: agentId } : null })
-    );
     await page.routeWebSocket(/\/controller\/follow/u, socket => {
       site.says = () => socket.send('changed');
     });
@@ -64,6 +63,12 @@ export class Site {
     this.lists[name].push(listed);
   }
 
+  /** Adds an agent, which hasn't said yet where it can be reached. */
+  addAgent(agent: ReturnType<typeof agentOf>) {
+    this.add('agents', agent);
+    this.world.serve(`/devices/${agent.id}/addresses`, () => ({ addresses: [] }));
+  }
+
   /** How something reports it is doing from now on, and why; `tell` says so to the page. */
   judge(subjectId: string, status: string, reasons: string[] = []) {
     const subject = this.lists.subjects.find(each => each.subjectId === subjectId);
@@ -75,6 +80,24 @@ export class Site {
   tell() {
     if (!this.says) throw new Error('The page does not follow its controller');
     this.says();
+  }
+
+  /** An agent is a device too, which has its name, and one of each network's is its active one. */
+  private keepAgents() {
+    this.world.on('PUT', /^\/networks\/([^/]+)\/active-agent$/u, ({ agentId }, [id]) => {
+      for (const agent of this.lists.agents) if (agent.networkId === id) agent.active = agent.id === agentId;
+      return Object.assign(this.find('networks', id), { activeAgent: agentId ? { id: agentId } : null });
+    });
+    this.world.on('PATCH', /^\/devices\/([^/]+)$/u, (body, [id]) => {
+      const agent = this.lists.agents.find(each => each.id === id);
+      if (agent) Object.assign(agent.device, body);
+      return Object.assign(this.find('devices', id), body);
+    });
+    this.world.on('POST', /^\/agents$/u, ({ name, networkId, priority }) => {
+      const made = agentOf(madeId(7), name, { networkId, priority });
+      this.addAgent(made);
+      return made;
+    });
   }
 
   /** Takes what is added to a list, changed in it and removed from it. */
@@ -93,6 +116,17 @@ export class Site {
     });
   }
 }
+
+/** An agent as the API lists it, standing by unless told otherwise. */
+export const agentOf = (
+  id: string,
+  name: string,
+  more: Partial<Record<'networkId', string> & Record<'priority', number>> = {}
+) => {
+  const { networkId = HILLTOP, priority = 0 } = more;
+  const device = { name, createdAt: MADE, publicKey: 'made-up', kind: 'agent', networkId };
+  return { id, active: false, networkId, priority, device: { ...device, publicId: id.slice(-4).repeat(16) } };
+};
 
 /* oxlint-disable typescript/no-explicit-any -- the API's own shapes, which the app holds them to as it reads them. */
 /** One of the things a list has. */

@@ -75,6 +75,7 @@ export async function answered(stage: Stage, selector: string, { seconds = 0.6, 
 /** Goes on until something is there: the page takes what it is told in its own time, and in the film's. */
 export async function until(stage: Stage, selector: string) {
   for (let tries = 0; !(await stage.page.locator(selector).count()); tries++) {
+    if (tries === 60) await stage.page.screenshot({ path: '/tmp/until.png' });
     if (tries > 60) throw new Error(`${selector} never came`);
     await stage.hold(0.05);
     await stage.page.waitForTimeout(30);
