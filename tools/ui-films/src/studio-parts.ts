@@ -1,6 +1,6 @@
 import type { Page } from 'playwright';
 import type { Film } from './film.ts';
-import type { Stage, Staging } from './stage.ts';
+import type { Part, Stage, Staging } from './stage.ts';
 import { openStudio } from './studio.ts';
 import { answer, type World } from './studio-world.ts';
 
@@ -61,6 +61,16 @@ export async function dialogsUnder(page: Page, selector: string, gap = 14) {
   });
 }
 
+/** The same, from a point of the window on: beside the page, where that leaves more room. */
+export async function dialogsAt(page: Page, left: number, top: number) {
+  await page.addStyleTag({
+    content: `${DIALOG}, ${ALERT} { left: ${left}px !important; top: ${top}px !important; --tw-translate-x: 0px !important; --tw-translate-y: 0px !important }`
+  });
+}
+
+/** What a page has in it, in the middle of its pane: its header and all under that. */
+export const PAGE = 'div[class="@container/page"] > div';
+
 /** Takes out of a page what a film doesn't use, so what it does is close together. */
 export async function without(page: Page, ...selectors: string[]) {
   await page.addStyleTag({ content: `${selectors.join(', ')} { display: none !important }` });
@@ -115,6 +125,12 @@ export async function putAway(page: Page, away: string[]) {
   await without(page, '[data-film-away]');
 }
 
+interface Only {
+  parts: Part[];
+  /** CSS for the page. */
+  hide: string;
+}
+
 interface Arrival {
   /** The link in the sidebar that goes to the page. */
   link: string;
@@ -128,20 +144,23 @@ interface Arrival {
   world: (page: Page) => Promise<World>;
   /** What to do once it is there. */
   after?: (stage: Stage) => Promise<void>;
+  /** What of it to show, and what else to leave out: the whole pane, unless it says. */
+  only?: Only;
 }
 
 /** A film of a page opened from the sidebar over a connection slow enough to see it wait. */
-export function arrival(covers: string[], { link, ready, reads, from, world, after }: Arrival): Film {
+export function arrival(covers: string[], { link, ready, reads, from, world, after, only }: Arrival): Film {
   return {
     app: 'studio',
     covers,
     viewport: { width: 1280, height: 720 },
     start: [660, 420],
-    staging: { parts: [{ at: PANE, as: 'card' }] },
+    staging: { parts: only?.parts ?? [{ at: PANE, as: 'card' }] },
     open: async page => {
       const opened = await world(page);
       opened.wait(...reads);
       await openStudio(page, ...from);
+      if (only) await page.addStyleTag({ content: only.hide });
     },
     play: async stage => {
       await stage.hold(0.4);

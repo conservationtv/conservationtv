@@ -5,14 +5,52 @@ import { holdBack, letGo } from '../answers.ts';
 import { allowed, CAMERAS, keepCameras, openKept, PRESETS, type Neighbour } from '../cameras.ts';
 import { openStudio } from '../studio.ts';
 import { answer } from '../studio-world.ts';
-import { ALERT, arrival, bringTo, DIALOG, mark, marked, OPENED, PANE, retype, room, ROOM } from '../studio-parts.ts';
+import {
+  ALERT,
+  arrival,
+  bringTo,
+  DIALOG,
+  dialogsAt,
+  dialogsUnder,
+  mark,
+  marked,
+  OPENED,
+  PAGE,
+  PANE,
+  retype,
+  without
+} from '../studio-parts.ts';
 
 // The cameras an organisation has: their list, adding one by hand or as an agent finds it, and a camera's own page.
 
 const press = { across: 0.75, down: 0.7 };
 const NAME = 'Badger overhead';
-const pane: Staging = { parts: [{ at: PANE, as: 'card' }, ...OPENED], nudge: [2, 4], closest: 2.4 };
-const wide = { width: 1280, height: 720 };
+/** The page's own things alone, and what opens beside them. */
+const alone: Staging = { parts: [{ at: PAGE }, ...OPENED], nudge: [2, 4] };
+
+/** What is left out of the cameras' page and a camera's: all but its cards, or its picture with what moves it. */
+const ELSE = `${PAGE} > section:not(:has(canvas, [data-slot="skeleton"]))`;
+const ACTIONS = `${PAGE} > header > :nth-child(2)`;
+const NOT_USED = `${ELSE}, ${PAGE} > a { display: none !important }`;
+
+/** The page only as wide as a film needs, its cards `across` to a row and each no more than its name and picture. */
+const narrow = (width: number, across = 1) => `
+  ${PAGE} { max-width: ${width}px !important; margin-left: 0 !important; padding: 12px !important; gap: 20px !important }
+  :has(> article) { grid-template-columns: repeat(${across}, minmax(0, 1fr)) !important; gap: 20px !important }
+  article { gap: 10px !important }`;
+const NO_DIAGRAM = 'article > :nth-child(n + 4) { display: none !important }';
+const NO_CHART = 'article > :nth-child(n + 3) { display: none !important }';
+
+const FORM = `${DIALOG} [data-slot="field-group"]`;
+/** What a film of adding a camera needn't show of the dialog, by where it is in the form. */
+const FORM_ROWS = {
+  words: `${DIALOG} [data-slot="field-description"], ${DIALOG} [data-slot="dialog-description"]`,
+  found: `${FORM} > :not([data-slot]):has(button > svg)`,
+  network: `${FORM} > .grid-cols-2:has(select)`,
+  credentials: `${FORM} > .grid-cols-2:not(:has(select)), ${DIALOG} [data-slot="field-separator"]`,
+  edges: `${DIALOG} [data-slot="dialog-header"], ${DIALOG} [data-slot="dialog-footer"], ${DIALOG} [data-slot="dialog-close"]`
+};
+
 const card = (name: string) => `article:has(a:text-is("${name}"))`;
 const inDialog = (label: string) => `${DIALOG} [data-slot="field"]:has(> label:text-is("${label}")) input`;
 
@@ -67,42 +105,50 @@ async function lookOnceOpen(stage: Stage) {
   await stage.look(DIALOG, -0.2);
 }
 
-/** The dialog a camera is added in, alone, with what the agents have found in it. */
-const adding = (film: Pick<Film, 'covers' | 'play'>): Film => ({
+/** What a film uses of the dialog a camera is added in, with what the agents have found. */
+const adding = (film: Pick<Film, 'covers' | 'play'>, ...hidden: string[]): Film => ({
   app: 'studio',
   viewport: { width: 900, height: 960 },
-  start: [780, 760],
+  start: [600, 560],
   staging: { parts: [{ at: DIALOG, as: 'card' }], nudge: [4, 6] },
   open: async page => {
     await keepCameras(page);
     // Set as the page begins, after what readies its agents.
     await page.addInitScript(heard => (globalThis.filmNeighbours = heard), [OTTERS, OWLS]);
     await openStudio(page, '/cameras/new', 'text=Found on your networks');
+    // What has the focus as it opens may be left out, and would hand it on.
+    await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+    await without(page, FORM_ROWS.edges, ...hidden);
   },
   ...film
 });
 
-/** A section of the badgers' camera's page by its heading, with what opens over it. */
-const section = (
-  heading: string,
-  film: Pick<Film, 'covers' | 'play'> & Partial<Film>,
-  { height = 640 } = {}
+/** A film of things on the badgers' camera's page, by the names `ready` marks them with, and what opens under them. */
+const onPage = (
+  parts: string[],
+  ready: (page: Page) => Promise<void>,
+  film: Pick<Film, 'covers' | 'play'> & Partial<Film>
 ): Film => ({
   app: 'studio',
-  viewport: { width: 940, height },
-  start: [560, height - 40],
-  staging: { parts: [{ at: marked('section') }, { at: ROOM }, ...OPENED], sheet: 22, nudge: [4, 6], closest: 2.6 },
+  viewport: { width: 760, height: 760 },
+  start: [560, 200],
+  staging: { parts: [...parts.map(name => ({ at: marked(name) })), ...OPENED], nudge: [4, 6] },
   open: async page => {
     await openKept(page, `/cameras/${CAMERAS.badger}`, '[aria-label="Zoom"]', { presets });
-    await mark(page, `section:has(h2:text-is("${heading}"))`, 'section');
-    await bringTo(page, marked('section'), 40);
-    await room(page, marked('section'));
+    await ready(page);
   },
   ...film
 });
 
-const row = (title: string) => `${marked('section')} [data-slot="item"]:has(:text-is("${title}"))`;
-const rowButton = (title: string, label: string) => `${row(title)} button:text-is("${label}")`;
+const ROW = marked('row');
+
+/** Leaves one of the rows there are to manage the camera by, and has its dialogs open under it. */
+const rowAlone = (title: string) => async (page: Page) => {
+  await mark(page, `[data-slot="item"]:has(:text-is("${title}"))`, 'row');
+  await page.addStyleTag({ content: `${ROW} { width: 460px !important }` });
+  await bringTo(page, ROW, 60);
+  await dialogsUnder(page, ROW);
+};
 
 /** A film of one of the things there are to manage about the camera, and the dialog it is done in. */
 const managing = (
@@ -112,18 +158,25 @@ const managing = (
   play: (stage: Stage) => Promise<void>,
   opened = DIALOG
 ): Film =>
-  section('Manage', {
+  onPage(['row'], rowAlone(title), {
     covers: [covers],
     play: async stage => {
       await stage.hold(0.4);
-      await stage.click(rowButton(title, button), { ...press, seconds: 0.7 });
+      await stage.click(`${ROW} button:text-is("${button}")`, { ...press, seconds: 0.7 });
       await stage.look(opened, -0.3);
       await stage.hold(0.8);
       await play(stage);
-      await stage.look(marked('section'));
+      await stage.look(ROW);
       await stage.hold(1.7);
     }
   });
+
+/** One of the camera's facts, by what it is called. */
+const fact = (name: string) => `dl > div:has(dt:text-is("${name}"))`;
+
+/** The way to the cameras in the sidebar, and their page once it is there. */
+const NAV = { at: `${PANE} nav a[href$="/cameras"], ${PANE} [data-slot^="sidebar"] a[href$="/cameras"]` };
+const LIST = { at: `${PAGE}:has(> header a[href$="/cameras/new"])` };
 
 export const area: Area = {
   films: {
@@ -132,23 +185,26 @@ export const area: Area = {
       ready: card('Capybara east'),
       reads: ['/cameras', '/streams'],
       from: ['/shows', '[data-slot="item"]'],
-      world: page => keepCameras(page)
+      world: page => keepCameras(page, { only: [CAMERAS.capybara, CAMERAS.kestrel] }),
+      only: { parts: [NAV, LIST], hide: `${narrow(640, 2)} ${NO_DIAGRAM} ${ELSE} { display: none !important }` }
     }),
     'cameras-none': arrival(['cameras-empty'], {
       link: 'Cameras',
       ready: 'text=No cameras yet',
       reads: ['/cameras', '/streams'],
       from: ['/shows', '[data-slot="item"]'],
-      world: page => keepCameras(page, { only: [] })
+      world: page => keepCameras(page, { only: [] }),
+      only: { parts: [NAV, LIST], hide: `${narrow(560)} ${NOT_USED}` }
     }),
     'camera-live-card': {
       app: 'studio',
       covers: ['camera-card-live'],
       viewport: { width: 860, height: 900 },
       start: [800, 860],
-      staging: { parts: [{ at: marked('card') }], sheet: 24, noPointer: true },
+      staging: { parts: [{ at: marked('card') }], noPointer: true },
       open: async page => {
         await openKept(page, '/cameras', card(NAME));
+        await page.addStyleTag({ content: narrow(480) });
         await mark(page, card(NAME), 'card');
         await bringTo(page, marked('card'), 40);
         await page.evaluate(() => {
@@ -170,7 +226,7 @@ export const area: Area = {
       covers: ['cameras-in-sync'],
       viewport: { width: 1500, height: 900 },
       start: [1400, 860],
-      staging: { parts: [{ at: '[data-film-picture]' }], sheet: 20, noPointer: true },
+      staging: { parts: [{ at: '[data-film-picture]' }], noPointer: true },
       open: async page => {
         await page.addInitScript(() => {
           globalThis.filmBehind = [120, 1300, 480, 900];
@@ -194,12 +250,17 @@ export const area: Area = {
     'camera-open': {
       app: 'studio',
       covers: ['camera-card-open', 'camera-page-load'],
-      viewport: wide,
-      start: [900, 560],
-      staging: pane,
+      viewport: { width: 1280, height: 720 },
+      start: [620, 260],
+      staging: alone,
       open: async page => {
         await openKept(page, '/cameras', card(NAME), { only: [CAMERAS.badger], presets });
         await holdBack(page, 'control', 'POST', /\/cameras\/[^/]+\/control$/u, allowed);
+        await page.addStyleTag({
+          content: `${narrow(504)} ${NO_CHART} ${NOT_USED} ${ACTIONS}, ${PAGE}:has(article) > header { display: none !important }
+            ${PAGE} > header { margin: 0 !important } ${PAGE} > section > p { display: none !important }`
+        });
+        await page.waitForTimeout(300);
       },
       play: async stage => {
         await stage.hold(0.5);
@@ -212,11 +273,16 @@ export const area: Area = {
     'camera-add': {
       app: 'studio',
       covers: ['add-camera-flow'],
-      viewport: { width: 1440, height: 900 },
-      start: [900, 500],
-      staging: pane,
+      viewport: { width: 1280, height: 760 },
+      start: [520, 260],
+      staging: alone,
       open: async page => {
         await openCameras(page, [CAMERAS.capybara]);
+        await page.addStyleTag({
+          content: `${narrow(330)} ${NO_CHART} ${NOT_USED} ${PAGE} > header > :first-child { display: none !important }`
+        });
+        await without(page, FORM_ROWS.words, FORM_ROWS.found, FORM_ROWS.network);
+        await dialogsAt(page, 640, 30);
       },
       play: async stage => {
         const fill = async (label: string, text: string) => {
@@ -236,7 +302,7 @@ export const area: Area = {
         await fill('Username', 'studio');
         await fill('Password', 'made-up-word');
         await send(stage, `${DIALOG} button:has-text("Add camera")`);
-        await stage.look(PANE);
+        await stage.look(PAGE);
         await stage.hold(2.4);
       }
     },
@@ -244,10 +310,20 @@ export const area: Area = {
       app: 'studio',
       covers: ['found-cameras-search'],
       viewport: { width: 1280, height: 900 },
-      start: [800, 460],
-      staging: pane,
+      start: [520, 160],
+      staging: alone,
       open: async page => {
         await openCameras(page);
+        await page.addStyleTag({
+          content: `${narrow(330)} ${NOT_USED} ${PAGE} > :has(> article), ${PAGE} > header > :first-child { display: none !important }`
+        });
+        await without(
+          page,
+          FORM_ROWS.credentials,
+          `${DIALOG} [data-slot="field-description"]`,
+          `${FORM} > :nth-child(n + 5)`
+        );
+        await dialogsUnder(page, 'a:has-text("Add camera")');
         await hears(page, [OTTERS, OWLS], 2400);
       },
       play: async stage => {
@@ -257,77 +333,80 @@ export const area: Area = {
         await stage.hold(4.6);
       }
     },
-    'camera-pick-found': adding({
-      covers: ['found-camera-pick'],
-      play: async stage => {
-        await stage.hold(0.5);
-        await stage.click(`${DIALOG} button:has-text("Otter holt")`, { across: 0.6, seconds: 0.8 });
-        await stage.hold(1.5);
-        await stage.click(`${DIALOG} button:has-text("Barn owl box")`, { across: 0.6 });
-        await stage.hold(1.7);
-      }
-    }),
-    'cameras-look-again': adding({
-      covers: ['found-cameras-look-again'],
-      play: async stage => {
-        const another = heardAt(63, 'Heron pool', 'AXIS M5526-E');
-        await hears(stage.page, [OTTERS, OWLS, another], 1500);
-        await stage.hold(0.5);
-        await stage.click(`${DIALOG} button:has-text("Look again")`, { ...press, seconds: 0.8 });
-        await stage.hold(3.2);
-      }
-    }),
-    'camera-driver': adding({
-      covers: ['camera-driver-switch'],
-      play: async stage => {
-        await stage.hold(0.5);
-        await stage.click('label[for="driver-rtsp"]', { across: 0.6, down: 0.6, seconds: 0.8 });
-        await stage.hold(1.5);
-        await stage.click('label[for="driver-axis"]', { across: 0.6, down: 0.6 });
-        await stage.hold(1.3);
-      }
-    }),
+    'camera-pick-found': adding(
+      {
+        covers: ['found-camera-pick'],
+        play: async stage => {
+          await stage.hold(0.5);
+          await stage.click(`${DIALOG} button:has-text("Otter holt")`, { across: 0.6, seconds: 0.8 });
+          await stage.hold(1.5);
+          await stage.click(`${DIALOG} button:has-text("Barn owl box")`, { across: 0.6 });
+          await stage.hold(1.7);
+        }
+      },
+      FORM_ROWS.words,
+      FORM_ROWS.credentials
+    ),
+    'cameras-look-again': adding(
+      {
+        covers: ['found-cameras-look-again'],
+        play: async stage => {
+          const another = heardAt(63, 'Heron pool', 'AXIS M5526-E');
+          await hears(stage.page, [OTTERS, OWLS, another], 1500);
+          await stage.hold(0.5);
+          await stage.click(`${DIALOG} button:has-text("Look again")`, { ...press, seconds: 0.8 });
+          await stage.hold(3.2);
+        }
+      },
+      `${FORM} > :not(:has(button > svg))`,
+      `${FORM} > [data-slot]`
+    ),
+    'camera-driver': adding(
+      {
+        covers: ['camera-driver-switch'],
+        play: async stage => {
+          await stage.hold(0.5);
+          await stage.click('label[for="driver-rtsp"]', { across: 0.6, down: 0.6, seconds: 0.8 });
+          await stage.hold(1.5);
+          await stage.click('label[for="driver-axis"]', { across: 0.6, down: 0.6 });
+          await stage.hold(1.3);
+        }
+      },
+      FORM_ROWS.found,
+      FORM_ROWS.network,
+      FORM_ROWS.credentials,
+      `${FORM} > :nth-child(2)`
+    ),
     'camera-rename': managing('camera-rename-move', 'Name and network', 'Edit', async stage => {
       await retype(stage, inDialog('Name'), 'Badger sett');
       await stage.hold(0.4);
       await send(stage, `${DIALOG} button:has-text("Save")`);
     }),
-    'camera-reach': section(
-      'About',
+    'camera-reach': onPage(
+      ['facts', 'row'],
+      async page => {
+        await mark(page, fact('Web address'), 'facts');
+        await rowAlone('How it’s reached')(page);
+        await without(page, FORM_ROWS.words, `${DIALOG} .grid:has(> [data-slot="field"])`);
+        // The fact it changes, over the row it is changed from.
+        await page.locator(marked('facts')).evaluate(element => {
+          Object.assign(element.style, { position: 'fixed', zIndex: '1', left: '137px', top: '8px', width: '300px' });
+        });
+      },
       {
         covers: ['camera-edit-reach'],
         play: async stage => {
           await stage.hold(0.4);
-          await stage.click('[data-slot="item"]:has(:text-is("How it’s reached")) button:text-is("Edit")', {
-            ...press,
-            seconds: 0.7
-          });
+          await stage.click(`${ROW} button:text-is("Edit")`, { ...press, seconds: 0.7 });
           await stage.look(DIALOG, -0.3);
           await stage.hold(0.8);
           await retype(stage, inDialog('Web address'), 'http://192.168.20.88', 0.05);
           await stage.hold(0.3);
           await send(stage, `${DIALOG} button:has-text("Save")`);
-          await stage.look(marked('section'));
+          await stage.look(ROW);
           await stage.hold(1.8);
-        },
-        staging: {
-          parts: [{ at: marked('section') }, { at: marked('reach') }, ...OPENED],
-          sheet: 22,
-          nudge: [4, 6],
-          closest: 2.6
-        },
-        open: async page => {
-          await openKept(page, `/cameras/${CAMERAS.badger}`, '[aria-label="Zoom"]', { presets });
-          await mark(page, 'section:has(h2:text-is("About"))', 'section');
-          await mark(page, '[data-slot="item"]:has(:text-is("How it’s reached"))', 'reach');
-          // What is between the camera's facts and the row they are changed from is left out.
-          await page.addStyleTag({
-            content: `${marked('section')} + section, section:has(${marked('reach')}) > :first-child, section:has(${marked('reach')}) [data-slot="item"]:not(${marked('reach')}) { display: none !important }`
-          });
-          await bringTo(page, marked('section'), 60);
         }
-      },
-      { height: 760 }
+      }
     ),
     'camera-chat-names': managing('camera-chat-names', 'Names in chat', 'Edit', async stage => {
       await stage.click(inDialog('Also called'), { across: 0.4, down: 0.6 });
@@ -355,55 +434,76 @@ export const area: Area = {
       ALERT
     ),
     'camera-delete': {
-      app: 'studio',
-      covers: ['camera-delete'],
-      viewport: wide,
-      start: [800, 300],
-      staging: pane,
-      open: async page => {
-        await openKept(page, `/cameras/${CAMERAS.badger}`, '[aria-label="Zoom"]', { presets });
-        await page.locator('text=Delete camera').scrollIntoViewIfNeeded();
-      },
-      play: async stage => {
-        await stage.hold(0.5);
-        await stage.click('[data-slot="item"]:has-text("Delete camera") button', press);
-        await stage.look(ALERT, -0.3);
-        await stage.hold(1);
-        await send(stage, `${ALERT} button:text-is("Delete")`);
-        await stage.look(PANE);
-        await stage.hold(2);
-      }
+      ...onPage(
+        ['row'],
+        async page => {
+          await page.addStyleTag({
+            content: `${narrow(560, 2)} ${NO_CHART} article:nth-child(n + 3) { display: none !important }`
+          });
+          await rowAlone('Delete camera')(page);
+        },
+        {
+          covers: ['camera-delete'],
+          play: async stage => {
+            await stage.hold(0.5);
+            await stage.click(`${ROW} button`, press);
+            await stage.look(ALERT, -0.3);
+            await stage.hold(1);
+            await send(stage, `${ALERT} button:text-is("Delete")`);
+            await stage.hold(2.4);
+          }
+        }
+      ),
+      staging: { parts: [{ at: ROW }, { at: `${PAGE}:has(article) > header h1` }, { at: 'article' }, ...OPENED] }
     },
-    'camera-copy-id': section('About', {
-      covers: ['camera-copy-public-id'],
-      play: async stage => {
-        const copy = '[aria-label="Copy public ID"]';
-        await stage.hold(0.4);
-        await stage.look(`${marked('section')} :has(> ${copy})`);
-        await stage.click(copy, { across: 0.6, down: 0.65, seconds: 0.8 });
-        await stage.hold(2.2);
+    'camera-copy-id': onPage(
+      ['fact'],
+      async page => {
+        await mark(page, fact('Public ID'), 'fact');
+        await bringTo(page, marked('fact'), 200);
+      },
+      {
+        covers: ['camera-copy-public-id'],
+        play: async stage => {
+          const copy = '[aria-label="Copy public ID"]';
+          await stage.hold(0.4);
+          await stage.click(copy, { across: 0.6, down: 0.65, seconds: 0.8 });
+          await stage.hold(2.2);
+        }
       }
-    }),
+    ),
     'camera-delivery': {
       app: 'studio',
       covers: ['camera-delivery-list'],
-      viewport: wide,
-      start: [760, 430],
-      staging: pane,
+      viewport: { width: 1280, height: 720 },
+      start: [620, 230],
+      staging: {
+        parts: [
+          { at: marked('section') },
+          { at: `${PAGE}:has([role="tab"]) > header` },
+          { at: `${PAGE} > * [data-slot="page-tabs-bar"]` }
+        ]
+      },
       open: async page => {
         await openKept(page, `/cameras/${CAMERAS.badger}`, '[aria-label="Zoom"]', { presets });
+        await mark(page, 'section:has(h2:text-is("Delivery"))', 'section');
+        await page.addStyleTag({
+          content: `${narrow(600)} ${PAGE} > a, ${PAGE}:has(${marked('section')}) > :not(${marked('section')}) { display: none !important }`
+        });
+        await page.waitForTimeout(300);
       },
       play: async stage => {
-        await stage.hold(0.4);
-        await stage.scroll(640, 1.2);
-        await stage.hold(1);
+        await stage.hold(1.4);
         await stage.click('a:text-is("Stream settings")', { ...press, seconds: 0.8 });
         await stage.hold(2);
       }
     },
-    'camera-addresses': section('Reported addresses', {
+    'camera-addresses': {
+      app: 'studio',
       covers: ['camera-reported-addresses'],
-      staging: { parts: [{ at: marked('section') }, { at: ROOM }], sheet: 22, noPointer: true },
+      viewport: { width: 760, height: 640 },
+      start: [560, 600],
+      staging: { parts: [{ at: marked('section') }], noPointer: true },
       open: async page => {
         const path = `/devices/${CAMERAS.badger}/addresses`;
         const world = await keepCameras(page, { presets });
@@ -421,24 +521,19 @@ export const area: Area = {
           ]
         }));
         world.wait(path);
-        await openKeptAt(page);
+        await openStudio(page, `/cameras/${CAMERAS.badger}`, '[aria-label="Zoom"]');
+        await mark(page, 'section:has(h2:text-is("Reported addresses"))', 'section');
+        await page.addStyleTag({ content: `${narrow(480)} ${marked('section')} h2 + p { display: none !important }` });
+        await bringTo(page, marked('section'), 60);
       },
       play: async stage => {
         await stage.hold(1.4);
         await answer(stage.page);
         await stage.hold(1.8);
       }
-    })
+    }
   },
   leftOut: {
     'camera-state-change': 'It is a native select, whose list the system draws.'
   }
 };
-
-/** Brings the addresses of the camera's page into view as they are waited for. */
-async function openKeptAt(page: Page) {
-  await openStudio(page, `/cameras/${CAMERAS.badger}`, '[aria-label="Zoom"]');
-  await mark(page, 'section:has(h2:text-is("Reported addresses"))', 'section');
-  await bringTo(page, marked('section'), 40);
-  await room(page, marked('section'), { below: 110 });
-}
