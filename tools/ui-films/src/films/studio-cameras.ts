@@ -282,6 +282,11 @@ export const area: Area = {
         await page.addStyleTag({
           content: `${narrow(330)} ${NO_CHART} ${NOT_USED} ${PAGE} > header > :first-child { display: none !important }`
         });
+        // The words over the credentials break a line with the dialog's colour, which would be a patch with no dialog.
+        await page.addStyleTag({
+          content: `${DIALOG} [data-slot="field-separator"] > :first-child { visibility: hidden }
+            ${DIALOG} [data-slot="field-separator-content"] { background: none !important }`
+        });
         await without(page, FORM_ROWS.words, FORM_ROWS.found, FORM_ROWS.network);
         await dialogsOver(page, PAGE);
       },
