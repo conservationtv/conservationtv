@@ -2,13 +2,13 @@ import type { Page } from 'playwright';
 import { keepAddress, KEY, withAgent } from '../agents.ts';
 import { originOf } from '../apps.ts';
 import type { Area } from '../film.ts';
-import { INTRO, ONWARDS, starting, STEP, STEPS } from '../get-started.ts';
+import { INTRO, ONWARDS, starting, STEP, STEPS, type SetupStep } from '../get-started.ts';
 import { answered, until } from '../isolated.ts';
 import { ORGANISATION } from '../studio.ts';
 import { agentOf, HILLTOP, Site } from '../studio-infrastructure.ts';
 import { outputsOf, serveOutputs } from '../studio-outputs.ts';
 import { marked } from '../studio-parts.ts';
-import { answer, MADE, madeId, reread, World } from '../studio-world.ts';
+import { answer, MADE, madeId, reread, tell, World } from '../studio-world.ts';
 
 const HERE = `${originOf('studio')}/organisations/${ORGANISATION}/get-started`;
 /** All a step has between what it is for and going on. */
@@ -59,6 +59,31 @@ export const area: Area = {
         await stage.hold(0.25);
         await answer(stage.page);
         await stage.hold(1.6);
+      }
+    }),
+    // The list by itself, for a video to come back to as each step is done.
+    'getstarted-steps': starting({
+      covers: ['getstarted-step-change'],
+      step: 'connector',
+      world: site,
+      parts: [STEPS],
+      viewport: { width: 400, height: 260 },
+      start: [380, 240],
+      noPointer: true,
+      // As narrow as beside a step, and in one place: what is above it on the page changes height with the step.
+      arrange: async page => {
+        const placed = 'position: fixed !important; left: 90px; top: 40px; width: 220px; z-index: 1';
+        await page.addStyleTag({ content: `main nav[aria-label="Steps"] { ${placed} }` });
+      },
+      top: null,
+      play: async stage => {
+        await stage.hold(1.6);
+        const steps: SetupStep[] = ['cameras', 'channels', 'layout', 'publishing'];
+        for (const [done, step] of steps.entries()) {
+          await tell(stage.page, ['organisations', ORGANISATION, 'setup'], { step });
+          await until(stage, `${STEPS} li:nth-child(${done + 2}) .bg-muted`);
+          await stage.hold(1.6);
+        }
       }
     }),
     'getstarted-skip': starting({

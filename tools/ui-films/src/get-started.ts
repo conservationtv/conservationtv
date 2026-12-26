@@ -42,11 +42,13 @@ interface Starting extends Pick<Film, 'covers' | 'start' | 'play'> {
   /** Where the first part goes, from the window's top; none to leave the page where it opens. */
   top?: number | null;
   viewport?: Film['viewport'];
+  /** For what happens by itself. */
+  noPointer?: boolean;
 }
 
 /** A film of a few parts of getting started by themselves. */
 export const starting = (film: Starting): Film => {
-  const { covers, start, play, step, world, parts, without, names = {}, arrange, top = 64 } = film;
+  const { covers, start, play, step, world, parts, without, names = {}, arrange, top = 64, noPointer } = film;
   const { path = '/get-started', ready = 'main h1', viewport = { width: 640, height: 560 } } = film;
   return {
     app: 'studio',
@@ -54,7 +56,7 @@ export const starting = (film: Starting): Film => {
     start,
     play,
     viewport,
-    staging: { parts: parts.map(at => ({ at })), without },
+    staging: { parts: parts.map(at => ({ at })), without, ...(noPointer && { noPointer }) },
     // Its world first, then the page, and what of it is named, left out and put in place.
     open: async page => {
       keepSetup(await world(page), step);
