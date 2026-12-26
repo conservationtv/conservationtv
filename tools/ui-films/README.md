@@ -34,6 +34,10 @@ python3 scripts/clear.py new-menu-dark    # how far a clear film is from lossles
 
 `films/target/release/films render` also takes `--speed 0.5` for half speed, and `--scale 2` for 4K.
 
+For a video where the names should explain themselves, `pnpm record:plain <film…>` records with plain ones: "Camera 1" for
+"Hedgehog wide", "Main output" for "Night watch — OBS". [src/plain-names.ts](src/plain-names.ts) lists them all. The take
+replaces the one with the usual names, and a server already up on the port keeps the names it was started with.
+
 ## Writing a film
 
 Each file of `src/films/` exports an `area`: its films by name, and `leftOut`, the entries of

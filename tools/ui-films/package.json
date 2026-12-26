@@ -6,6 +6,7 @@
   "description": "Records the real apps' interactions frame by frame, and takes the layouts the fframes recreations in films/ are drawn from.",
   "scripts": {
     "record": "node src/cli.ts",
+    "record:plain": "NODE_OPTIONS=\"--import=$PWD/src/plain-names.ts\" node src/cli.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
