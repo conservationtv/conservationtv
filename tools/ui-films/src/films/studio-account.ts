@@ -3,9 +3,11 @@ import { answer, change, fields, holdBack, keepName, letGo, refusal, type Json, 
 import type { Area, Film } from '../film.ts';
 import { answerOther, OTHER } from '../other-organisation.ts';
 import { answerPasskeys, unlock } from '../passkeys.ts';
-import { nameOverview, openSite, ORGANISATION, OVERVIEW, OVERVIEW_REST } from '../studio.ts';
+import { openSite, ORGANISATION, OVERVIEW } from '../studio.ts';
 
-const viewport = { width: 800, height: 760 };
+// Narrow, so what is at either end of a row is close.
+const viewport = { width: 520, height: 620 };
+const nameTitle = (page: Page) => keepName(page, 'overview', 'main h1', 'Simulo');
 const clear = { across: 0.85, down: 0.75 };
 const named = (film: string) => `[data-film="${film}"]`;
 const button = (words: string) => `button:has-text("${words}")`;
@@ -24,20 +26,21 @@ async function scrollTo(page: Page, selector: string, above = 40) {
   await page.waitForTimeout(300);
 }
 
-/** Your account, at one of its sections: the only part of it shown. */
+/** Your account, at one of its sections. */
 async function openAccount(page: Page, says: string) {
   await openSite(page, '/account', 'h1');
   await keepName(page, 'section', 'main section', says);
   await scrollTo(page, named('section'));
 }
 
-/** What the films of a section of your account have in common. */
-const section = {
-  app: 'studio',
-  viewport,
-  start: [700, 420],
-  staging: { parts: [{ at: named('section') }] }
-} satisfies Partial<Film>;
+/** What the films of a section of your account have in common, with what of it each is of. */
+const section = (...parts: string[]) =>
+  ({
+    app: 'studio',
+    viewport,
+    start: [470, 330],
+    staging: { parts: parts.map(at => ({ at: `${named('section')} ${at}` })) }
+  }) satisfies Partial<Film>;
 
 const passkey = (id: string, name: string, deviceType: string): JsonObject => ({
   id,
@@ -83,7 +86,7 @@ async function answerInvitation(page: Page, memberAlready: boolean) {
 const card = {
   app: 'studio',
   viewport,
-  start: [640, 600],
+  start: [440, 380],
   staging: { parts: [{ at: 'main:not(:has(main)) > [data-slot="card"]' }], nudge: [6, 4] }
 } satisfies Partial<Film>;
 
@@ -105,7 +108,7 @@ const refused = (error: string, status: number, onward?: string): Film => ({
     await letGo(stage.page, 'accept');
     await stage.hold(0.6);
     if (onward) await stage.move(await stage.at(`main :is(a, button):has-text("${onward}")`, 0.9, 0.8), 0.6);
-    else await stage.move([640, 560], 0.6);
+    else await stage.move([440, 380], 0.6);
     await stage.hold(1.1);
   }
 });
@@ -115,7 +118,7 @@ const picked = (id: string) => `[data-slot="dropdown-menu-content"] a[href$="${i
 export const area: Area = {
   films: {
     'account-save-name': {
-      ...section,
+      ...section('form'),
       covers: ['account-save-name'],
       open: async page => {
         let name: Json = 'Alex Morgan';
@@ -135,12 +138,12 @@ export const area: Area = {
         await stage.click(`${named('section')} ${button('Save')}`, { ...clear, seconds: 0.7 });
         await stage.hold(0.6);
         await letGo(stage.page, 'save');
-        await stage.move([420, 330], 0.6);
+        await stage.move([330, 200], 0.6);
         await stage.hold(1);
       }
     },
     'account-add-passkey': {
-      ...section,
+      ...section('> :last-child'),
       covers: ['account-add-passkey'],
       open: async page => {
         const passkeys = [passkey('office', 'Office desktop', 'singleDevice')];
@@ -161,12 +164,14 @@ export const area: Area = {
         await stage.hold(0.9);
         await unlock(stage.page);
         await stage.hold(0.4);
-        await stage.move([420, 390], 0.6);
+        await stage.move([400, 440], 0.6);
         await stage.hold(1);
       }
     },
     'account-remove-passkey': {
-      ...section,
+      ...section('> :last-child > :first-child'),
+      staging: { ...section('> :last-child > :first-child').staging, without: [`${named('section')} form`] },
+      viewport: { width: 520, height: 420 },
       covers: ['account-remove-passkey'],
       open: async page => {
         const passkeys = [
@@ -189,19 +194,19 @@ export const area: Area = {
           await letGo(stage.page, 'remove');
         }
         await stage.hold(0.3);
-        await stage.move([700, 420], 0.6);
+        await stage.move([430, 330], 0.6);
         await stage.hold(1);
       }
     },
     'account-open-organisation': {
-      ...section,
+      ...section('[data-slot="item"]'),
+      staging: { parts: [{ at: `${named('section')} [data-slot="item"]` }, { at: OVERVIEW }] },
       covers: ['account-open-organisation'],
-      start: [420, 640],
-      staging: { parts: [{ at: named('section') }, { at: OVERVIEW }] },
+      start: [440, 260],
       open: async page => {
         await openAccount(page, 'The organisations you’re in');
-        await scrollTo(page, named('section'), 200);
-        await nameOverview(page);
+        await scrollTo(page, named('section'), 80);
+        await nameTitle(page);
       },
       play: async stage => {
         await stage.hold(0.3);
@@ -210,20 +215,27 @@ export const area: Area = {
         await stage.press();
         await stage.page.waitForTimeout(400);
         await stage.hold(0.8);
-        await stage.move(OVERVIEW_REST, 0.6);
-        await stage.hold(1);
+        await stage.hold(1.3);
       }
     },
     'invitation-accept-from-list': {
-      ...section,
+      ...section('[data-slot="item"]'),
+      staging: {
+        parts: [
+          { at: `${named('section')} [data-slot="item"]` },
+          { at: '[data-slot="dialog-content"]' },
+          { at: OVERVIEW }
+        ]
+      },
       covers: ['invitation-accept-from-list'],
-      start: [480, 690],
-      staging: { parts: [{ at: named('section') }, { at: '[data-slot="dialog-content"]' }, { at: OVERVIEW }] },
+      viewport: { width: 520, height: 420 },
+      start: [470, 260],
       open: async page => {
         await answerInvitation(page, false);
         await openSite(page, '/organisations', button('Accept'));
         await keepName(page, 'section', 'main section', 'Organisations that have invited');
-        await nameOverview(page);
+        await scrollTo(page, named('section'), 20);
+        await nameTitle(page);
       },
       play: async stage => {
         await stage.hold(0.3);
@@ -234,14 +246,12 @@ export const area: Area = {
         await letGo(stage.page, 'accept');
         await stage.page.waitForTimeout(500);
         await stage.hold(0.6);
-        await stage.move(OVERVIEW_REST, 0.6);
-        await stage.hold(1);
+        await stage.hold(1.3);
       }
     },
     'invitation-decline-from-list': {
-      ...section,
+      ...section('> :last-child'),
       covers: ['invitation-decline-from-list'],
-      start: [420, 700],
       open: async page => {
         await answerInvitation(page, true);
         await openAccount(page, 'Invitations to your account');
@@ -252,7 +262,7 @@ export const area: Area = {
         await stage.hold(0.7);
         await letGo(stage.page, 'decline');
         await stage.hold(0.4);
-        await stage.move([420, 700], 0.7);
+        await stage.move([430, 330], 0.7);
         await stage.hold(1);
       }
     },
@@ -264,7 +274,7 @@ export const area: Area = {
         await answerInvitation(page, true);
         await answer(page, 'GET', INVITED, () => ({ ...invitation, needsCode: true }));
         await openLink(page);
-        await nameOverview(page);
+        await nameTitle(page);
       },
       play: async stage => {
         await stage.hold(0.8);
@@ -273,8 +283,7 @@ export const area: Area = {
         await letGo(stage.page, 'accept');
         await stage.page.waitForTimeout(500);
         await stage.hold(0.6);
-        await stage.move(OVERVIEW_REST, 0.6);
-        await stage.hold(1);
+        await stage.hold(1.3);
       }
     },
     'invitation-link-decline': {
@@ -291,7 +300,7 @@ export const area: Area = {
         await stage.hold(0.6);
         await letGo(stage.page, 'decline');
         await stage.hold(0.3);
-        await stage.move([640, 560], 0.7);
+        await stage.move([440, 380], 0.7);
         await stage.hold(1.1);
       }
     },
@@ -302,11 +311,11 @@ export const area: Area = {
     'organisation-switch': {
       app: 'studio',
       covers: ['organisation-switch'],
-      viewport: { width: 1280, height: 480 },
+      viewport: { width: 1280, height: 330 },
       start: [420, 145],
       staging: {
         parts: [
-          { at: '[data-slot="sidebar"]' },
+          { at: '[data-slot="sidebar-footer"] [data-slot="dropdown-menu-trigger"]' },
           { at: '[data-slot="dropdown-menu-content"]' },
           { at: 'main header h1' }
         ]
@@ -317,7 +326,7 @@ export const area: Area = {
       },
       play: async stage => {
         // The heading runs on across the page, past its words.
-        stage.aim([290, 240], 2);
+        stage.aim([290, 180], 2.6);
         await stage.hold(0.3);
         await stage.click('[data-slot="sidebar-footer"] [data-slot="dropdown-menu-trigger"]', { across: 0.8 });
         await stage.hold(0.7);
@@ -332,7 +341,7 @@ export const area: Area = {
       app: 'studio',
       covers: ['organisation-create'],
       viewport,
-      start: [660, 420],
+      start: [450, 330],
       staging: { parts: [{ at: named('page') }] },
       open: async page => {
         let step: Json = null;
@@ -344,10 +353,13 @@ export const area: Area = {
         });
         await openSite(page, '/organisations/new', 'form');
         // The form, and then getting started in its place.
-        await keepName(page, 'page', 'main header:has(h1), main form, main nav[aria-label="Steps"], main nav + div');
+        await keepName(
+          page,
+          'page',
+          'main form, main nav[aria-label="Steps"], main nav[aria-label="Steps"] + div > div > :first-child'
+        );
       },
       play: async stage => {
-        await stage.look(named('page'));
         await stage.hold(0.3);
         await stage.click('input[placeholder="Hillside Sanctuary"]', { across: 0.6 });
         await stage.hold(0.2);
@@ -357,8 +369,7 @@ export const area: Area = {
         await letGo(stage.page, 'create');
         await stage.page.waitForTimeout(500);
         await stage.hold(0.4);
-        await stage.look(named('page'));
-        await stage.move([240, 560], 0.7);
+        await stage.move([450, 330], 0.7);
         await stage.hold(1.2);
       }
     },
@@ -366,19 +377,19 @@ export const area: Area = {
       app: 'studio',
       covers: ['organisation-none-yet'],
       viewport,
-      start: [690, 330],
+      start: [450, 330],
       staging: { parts: [{ at: named('page') }] },
       open: async page => {
         await answerInvitation(page, false);
         await openSite(page, '/organisations', button('Accept'));
-        await keepName(page, 'page', 'main [data-slot="empty"], main section, main header:has(h1), main form');
+        await keepName(page, 'page', 'main [data-slot="empty"], main form');
       },
       play: async stage => {
         await stage.hold(0.9);
         await stage.click('main a:has-text("Start an organisation")', { across: 0.88, down: 0.8, seconds: 0.8 });
         await stage.page.waitForTimeout(400);
         await stage.hold(0.6);
-        await stage.move([690, 330], 0.7);
+        await stage.move([450, 330], 0.7);
         await stage.hold(1);
       }
     }

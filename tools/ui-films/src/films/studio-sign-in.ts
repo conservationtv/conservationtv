@@ -1,9 +1,9 @@
 import type { Page } from 'playwright';
-import { answer, holdBack, letGo, type Json } from '../answers.ts';
+import { answer, holdBack, keepName, letGo, type Json } from '../answers.ts';
 import type { Area, Film } from '../film.ts';
 import { answerPasskeys, unlock } from '../passkeys.ts';
-import type { Stage, Staging } from '../stage.ts';
-import { nameOverview, openArriving, openSite, OVERVIEW, OVERVIEW_REST } from '../studio.ts';
+import type { Point, Stage } from '../stage.ts';
+import { openArriving, openSite, OVERVIEW } from '../studio.ts';
 
 const EMAIL = 'alex.morgan@example.org';
 const CODE = '482617';
@@ -75,19 +75,38 @@ const submit = 'main button[type="submit"]';
 const button = (words: string) => `main button:has-text("${words}")`;
 const clear = { across: 0.82, down: 0.75 };
 
-/** What the films of the card have in common. */
+const CARD = 'main [data-slot="card"]';
+/** Asking for access, which leads nowhere yet. */
+const ASKING = `${CARD} [data-slot="field-group"]:has([data-slot="field-separator"])`;
+/** Beside the form, clear of what it says. */
+const REST: Point = [440, 380];
+
+/** What the films of the card have in common: the card alone, without the page's logo over it. */
 const card = {
   app: 'studio',
-  viewport: { width: 800, height: 760 },
-  start: [640, 640],
-  staging: { parts: [{ at: 'main > div' }], nudge: [6, 4] }
+  viewport: { width: 520, height: 620 },
+  start: REST,
+  staging: { parts: [{ at: CARD }], nudge: [6, 4] }
 } satisfies Partial<Film>;
 
-/** The card, and the overview it gives way to. */
-const cardThenStudio: Staging = {
-  parts: [{ at: 'main > div:not(.contents, [aria-hidden])' }, { at: OVERVIEW }],
-  nudge: [6, 4]
-};
+/** The same, only what is filled in and pressed: the title stays as it is, and asking for access is no part of it. */
+const form = {
+  ...card,
+  staging: {
+    ...card.staging,
+    without: [
+      `${CARD} [data-slot="card-header"]`,
+      `${CARD} [data-slot="field-group"]:has([data-slot="field-separator"])`
+    ]
+  }
+} satisfies Partial<Film>;
+
+/** And the title of the overview it gives way to. */
+const thenStudio = <Of extends Pick<Film, 'staging'>>(film: Of) => ({
+  ...film,
+  staging: { ...film.staging, parts: [...film.staging.parts, { at: OVERVIEW }] }
+});
+const nameTitle = (page: Page) => keepName(page, 'overview', 'main h1', 'Simulo');
 
 /** Goes through the email step, to the code. */
 async function toCode(page: Page) {
@@ -102,8 +121,7 @@ async function toCode(page: Page) {
 async function studioOpens(stage: Stage) {
   await stage.page.waitForTimeout(500);
   await stage.hold(0.6);
-  await stage.move(OVERVIEW_REST, 0.6);
-  await stage.hold(1);
+  await stage.hold(1.3);
 }
 
 export const area: Area = {
@@ -111,7 +129,7 @@ export const area: Area = {
     'sign-in-entrance': {
       ...card,
       covers: ['signin-entrance'],
-      staging: { parts: [{ at: 'main > div' }], noPointer: true },
+      staging: { parts: [{ at: 'main > div' }], noPointer: true, without: [ASKING] },
       open: async page => {
         await signedOut(page);
         await openArriving(page, '/sign-in', 'main svg');
@@ -121,7 +139,7 @@ export const area: Area = {
       }
     },
     'sign-in-email': {
-      ...card,
+      ...form,
       covers: ['signin-email'],
       open: async page => {
         await openSignedOut(page);
@@ -135,36 +153,36 @@ export const area: Area = {
         await stage.click(submit, clear);
         await stage.hold(0.6);
         await letGo(stage.page, 'send');
-        await stage.move([640, 640], 0.7);
+        await stage.move(REST, 0.7);
         await stage.hold(1);
       }
     },
     'sign-in-code': {
-      ...card,
+      ...thenStudio(form),
       covers: ['signin-code'],
       open: async page => {
-        await openSignedOut(page, { offers: true });
+        await openSignedOut(page);
         await openSite(page, '/sign-in', submit);
         await toCode(page);
+        await nameTitle(page);
       },
       play: async stage => {
         await stage.hold(1.1);
         await stage.type(CODE, 0.2);
         await stage.hold(0.6);
         await letGo(stage.page, 'code');
-        await stage.hold(1.8);
+        await studioOpens(stage);
       }
     },
     'sign-in-remember-device': {
-      ...card,
+      ...thenStudio(card),
       covers: ['signin-remember-device'],
-      staging: cardThenStudio,
       open: async page => {
         await openSignedOut(page, { offers: true });
         await openSite(page, '/sign-in', submit);
         await toCode(page);
         await page.keyboard.type(CODE.slice(0, 5));
-        await nameOverview(page);
+        await nameTitle(page);
       },
       play: async stage => {
         await stage.hold(0.3);
@@ -179,7 +197,7 @@ export const area: Area = {
       }
     },
     'sign-in-account-chooser': {
-      ...card,
+      ...form,
       covers: ['signin-account-chooser'],
       open: async page => {
         await openSignedOut(page, { remembers: true });
@@ -194,13 +212,12 @@ export const area: Area = {
       }
     },
     'sign-in-passkey': {
-      ...card,
+      ...thenStudio(form),
       covers: ['signin-passkey'],
-      staging: cardThenStudio,
       open: async page => {
         await openSignedOut(page, { remembers: true });
         await openSite(page, '/sign-in', button(EMAIL));
-        await nameOverview(page);
+        await nameTitle(page);
       },
       play: async stage => {
         await stage.hold(0.3);
@@ -211,7 +228,7 @@ export const area: Area = {
       }
     },
     'sign-in-remembered-code': {
-      ...card,
+      ...form,
       covers: ['signin-remembered-code'],
       open: async page => {
         await openSignedOut(page, { remembers: true });
@@ -222,12 +239,12 @@ export const area: Area = {
         await stage.click(button('night.team'), { across: 0.7, down: 0.7, seconds: 0.8 });
         await stage.hold(0.2);
         await letGo(stage.page, 'send');
-        await stage.move([640, 640], 0.7);
+        await stage.move(REST, 0.7);
         await stage.hold(1.2);
       }
     },
     'sign-in-different-account': {
-      ...card,
+      ...form,
       covers: ['signin-different-account'],
       open: async page => {
         await openSignedOut(page, { remembers: true });
@@ -237,7 +254,7 @@ export const area: Area = {
         await stage.hold(0.3);
         await stage.click(button('Use a different account'), { ...clear, seconds: 0.8 });
         await stage.hold(0.3);
-        await stage.move([640, 640], 0.6);
+        await stage.move(REST, 0.6);
         await stage.hold(1);
       }
     },
@@ -258,7 +275,7 @@ export const area: Area = {
         await stage.click(button('Approve'), { ...clear, seconds: 0.7 });
         await stage.hold(0.8);
         await letGo(stage.page, 'approve');
-        await stage.move([640, 640], 0.7);
+        await stage.move(REST, 0.7);
         await stage.hold(1);
       }
     },
