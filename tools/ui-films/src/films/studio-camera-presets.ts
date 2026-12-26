@@ -1,15 +1,25 @@
 import type { Page } from 'playwright';
 import type { Area, Film } from '../film.ts';
-import type { Stage, Staging } from '../stage.ts';
+import type { Point, Stage } from '../stage.ts';
 import { holdBack, letGo } from '../answers.ts';
-import { allowed, CAMERAS, DECK, openKept, presetOf, PRESETS, type Preset } from '../cameras.ts';
+import {
+  allowed,
+  CAMERAS,
+  DECK,
+  deckPart,
+  onlyOnDeck,
+  openKept,
+  presetOf,
+  PRESETS,
+  type DeckPart,
+  type Preset
+} from '../cameras.ts';
 import { answer } from '../studio-world.ts';
-import { ALERT, DIALOG, MENU, OPENED, PANE, room, ROOM } from '../studio-parts.ts';
+import { ALERT, DIALOG, dialogsUnder, mark, marked, MENU, OPENED, PANE } from '../studio-parts.ts';
 
 // A camera's saved positions, on its page, and the full-screen view it is operated from, with every other beside it.
 
-const viewport = { width: 980, height: 960 };
-const TILES = '[data-slot="tabs"] [data-slot="scroll-area"]:has([aria-label^="Go to "])';
+const TILES = deckPart('presets');
 const press = { across: 0.75, down: 0.7 };
 const go = (name: string) => `[aria-label="Go to ${name}"]`;
 const manage = (name: string) => `[aria-label="Manage ${name}"]`;
@@ -19,32 +29,41 @@ const openPresets = (presets: Preset[]) => async (page: Page) => {
   await openKept(page, `/cameras/${CAMERAS.badger}`, go(presets[0].name), { presets: { [CAMERAS.badger]: presets } });
 };
 
-/** The camera's picture with its presets under it. */
-const onDeck: Staging = { parts: [{ at: DECK, as: 'card' }, ...OPENED], nudge: [3, 5], closest: 2.6 };
-/** The presets alone, on a sheet of their own. */
-const onTiles: Staging = { parts: [{ at: TILES }, { at: ROOM }, ...OPENED], sheet: 12, nudge: [3, 5] };
+type Playing = Pick<Film, 'covers' | 'play'>;
 
-/** A film of the presets alone, with room for what opens around them. */
-const tiles = (film: Pick<Film, 'covers' | 'play'>, presets = PRESETS): Film => ({
+/** A film of a few parts of the deck, and what opens over them. */
+const partsOf = (uses: DeckPart[], width: number, film: Playing & Partial<Film>, presets: Preset[]): Film => ({
   app: 'studio',
-  viewport,
-  start: [700, 900],
-  staging: onTiles,
+  viewport: { width: 980, height: 960 },
+  start: [470, 330],
+  staging: { parts: [...uses.map(name => ({ at: deckPart(name) })), ...OPENED], nudge: [3, 5] },
   open: async page => {
     await openPresets(presets)(page);
-    await room(page, TILES);
+    await onlyOnDeck(page, uses, width);
   },
   ...film
 });
 
-const deck = (film: Pick<Film, 'covers' | 'play'>, presets = PRESETS): Film => ({
-  app: 'studio',
-  viewport,
-  start: [690, 470],
-  staging: onDeck,
-  open: openPresets(presets),
-  ...film
-});
+/** A film of the presets alone. */
+const tiles = (film: Playing, presets = PRESETS, width = 360, uses: DeckPart[] = ['presets']) =>
+  partsOf(uses, width, { start: [440, 345], ...film }, presets);
+
+/** A film of the presets with the camera's picture over them. */
+const withPicture = (film: Playing) => partsOf(['picture', 'presets'], 480, film, PRESETS);
+
+/** The same, where a dialog opens. */
+const asked = (film: Playing, presets = PRESETS, uses: DeckPart[] = ['presets'], start: Point = [640, 400]): Film => {
+  const made = partsOf(uses, 360, { viewport: { width: 980, height: 700 }, start, ...film }, presets);
+  return {
+    ...made,
+    open: async page => {
+      await made.open(page);
+      await page.addStyleTag({ content: `${DECK} { margin-inline: auto }` });
+      await page.waitForTimeout(200);
+      await dialogsUnder(page, TILES);
+    }
+  };
+};
 
 /** Goes to a preset, whose button shows as the pointer comes, and opens its menu. */
 async function openMenu(stage: Stage, name: string) {
@@ -60,6 +79,9 @@ async function send(stage: Stage, button: string) {
   await stage.hold(0.8);
   await answer(stage.page);
 }
+
+/** What of the controls is another camera's once it is swapped to. */
+const SWAPPED: DeckPart[] = ['zoom', 'stick', 'presets'];
 
 const CONTROLS = 'body > .fixed.inset-0:has(aside)';
 
@@ -85,7 +107,7 @@ const openControls = (page: Page) =>
 
 export const area: Area = {
   films: {
-    'preset-go': deck({
+    'preset-go': withPicture({
       covers: ['preset-go'],
       play: async stage => {
         await stage.hold(0.4);
@@ -103,29 +125,31 @@ export const area: Area = {
         await stage.hold(1.3);
         await stage.move(await stage.at(go('far trees'), 0.5, 0.6), 0.5);
         await stage.hold(1.3);
-        await stage.move([700, 900], 0.6);
+        await stage.move([480, 350], 0.6);
         await stage.hold(0.6);
       }
     }),
-    'preset-save': deck(
+    'preset-save': asked(
       {
         covers: ['preset-save'],
         play: async stage => {
           await stage.hold(0.4);
-          await stage.click(`${DECK} button:has-text("Save position")`, press);
+          await stage.click(`${deckPart('save')} button:has-text("Save position")`, press);
           await stage.look(DIALOG, -0.3);
           await stage.hold(0.9);
           await stage.type('home');
           await stage.hold(0.4);
           await send(stage, `${DIALOG} button:has-text("Save preset")`);
-          await stage.look(DECK);
+          await stage.look(TILES);
           // The preset first, and then what the camera sees from it.
           await stage.hold(1.1);
           await answer(stage.page);
           await stage.hold(1.5);
         }
       },
-      PRESETS.slice(1)
+      PRESETS.slice(1),
+      ['save', 'presets'],
+      [680, 182]
     ),
     'preset-menu': tiles({
       covers: ['preset-menu'],
@@ -140,7 +164,7 @@ export const area: Area = {
         await stage.hold(1);
       }
     }),
-    'preset-overwrite': deck({
+    'preset-overwrite': asked({
       covers: ['preset-overwrite'],
       play: async stage => {
         await stage.hold(0.4);
@@ -149,13 +173,13 @@ export const area: Area = {
         await stage.look(ALERT, -0.3);
         await stage.hold(1.2);
         await send(stage, `${ALERT} button:has-text("Replace")`);
-        await stage.look(DECK);
+        await stage.look(TILES);
         await stage.hold(0.9);
         await answer(stage.page);
         await stage.hold(1.5);
       }
     }),
-    'preset-rename': deck({
+    'preset-rename': asked({
       covers: ['preset-rename'],
       play: async stage => {
         await stage.hold(0.4);
@@ -169,7 +193,7 @@ export const area: Area = {
         await stage.type('badger sett');
         await stage.hold(0.3);
         await send(stage, `${DIALOG} button:has-text("Save")`);
-        await stage.look(DECK);
+        await stage.look(TILES);
         await stage.hold(0.5);
         await stage.move(await stage.at(go('badger sett'), 0.5, 0.6), 0.7);
         await stage.hold(1.4);
@@ -184,11 +208,11 @@ export const area: Area = {
         await stage.hold(0.35);
         await answer(stage.page);
         await stage.hold(0.6);
-        await stage.move([700, 900], 0.7);
+        await stage.move([480, 350], 0.7);
         await stage.hold(1);
       }
     }),
-    'preset-delete': deck({
+    'preset-delete': asked({
       covers: ['preset-delete'],
       play: async stage => {
         await stage.hold(0.4);
@@ -197,7 +221,7 @@ export const area: Area = {
         await stage.look(ALERT, -0.3);
         await stage.hold(1.1);
         await send(stage, `${ALERT} button:has-text("Delete")`);
-        await stage.look(DECK);
+        await stage.look(TILES);
         await stage.hold(1.8);
       }
     }),
@@ -226,35 +250,52 @@ export const area: Area = {
         presetOf(14, 'fence', 110, -1, 0.55),
         presetOf(15, 'lone pine', 128, 2, 0.75),
         presetOf(16, 'clearing', 140, -4, 0.3)
-      ]
+      ],
+      500,
+      ['presets', 'scrollbar']
     ),
     'controls-open': {
       app: 'studio',
       covers: ['camera-open-controls', 'controls-open'],
-      viewport: { width: 1280, height: 720 },
-      start: [760, 420],
+      viewport: { width: 1024, height: 560 },
+      start: [820, 150],
       staging: {
-        parts: [
-          { at: PANE, as: 'card' },
-          { at: CONTROLS, as: 'over' }
-        ],
+        parts: [{ at: marked('button') }, { at: CONTROLS, as: 'card' }],
         nudge: [2, 4]
       },
-      open: openPresets(PRESETS),
+      open: async page => {
+        await openPresets(PRESETS)(page);
+        await mark(page, `${PANE} a:has-text("Controls") >> nth=-1`, 'button');
+      },
       play: async stage => {
+        await stage.look(marked('button'));
         await stage.hold(0.6);
-        await stage.click(`${PANE} a:has-text("Controls") >> nth=-1`, press);
-        await stage.hold(2.6);
+        await stage.click(marked('button'), press);
+        await stage.hold(0.35);
+        await stage.look(CONTROLS, -0.3);
+        await stage.hold(2.3);
       }
     },
     'controls-swap': {
       app: 'studio',
       covers: ['controls-swap'],
-      viewport: { width: 1280, height: 720 },
-      start: [700, 420],
-      staging: { parts: [{ at: CONTROLS, as: 'card' }], nudge: [2, 4] },
+      viewport: { width: 1024, height: 520 },
+      start: [640, 200],
+      staging: {
+        parts: [
+          { at: `${CONTROLS} .relative:has(> p):has(> [role="application"], > div canvas)` },
+          ...SWAPPED.map(name => ({ at: deckPart(name) })),
+          { at: `${CONTROLS} li:nth-child(-n + 3)` }
+        ],
+        nudge: [2, 4]
+      },
       open: async page => {
         await openControls(page);
+        await page.addStyleTag({
+          content: `${CONTROLS} > header, ${CONTROLS} aside h2, ${CONTROLS} li:nth-child(n + 4), ${deckPart('bar')},
+            ${deckPart('modes')}, ${deckPart('hint')} { display: none !important } ${CONTROLS} { padding-top: 16px }`
+        });
+        await page.waitForTimeout(400);
         await holdBack(page, 'control', 'POST', /\/cameras\/[^/]+\/control$/u, allowed);
       },
       play: async stage => {

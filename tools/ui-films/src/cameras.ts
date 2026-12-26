@@ -677,12 +677,13 @@ const DECK_PARTS = {
   modes: '[aria-label="What a press on the picture does"]',
   hint: `${VIEW} > .pointer-events-none.bottom-3`,
   bar: `${DECK} [data-slot="page-tabs-bar"]`,
-  save: `${DECK} [data-slot="page-tabs-bar"] > div:last-child`,
+  save: `${DECK} [data-slot="page-tabs-bar"] > :last-child`,
   notice: `${DECK} :is([data-slot="alert"], [data-slot="empty"])`,
   stick: `${DECK} div:has(> [aria-label^="Joystick"])`,
   zoom: `${DECK} div:has(> [aria-label="Zoom"])`,
   gamepad: `${DECK} button[aria-label^="Switch the gamepad"]`,
   presets: `${DECK} [data-slot="tabs-content"] [data-slot="scroll-area"]`,
+  scrollbar: `${DECK} [data-slot="scroll-area-scrollbar"]`,
   about: `${DECK} [data-slot="tabs-content"] > p`,
   options: `${DECK} [data-slot="tabs-content"] div:has(> label)`,
   actions: `${DECK} div:has(> div > [aria-label^="Focus nearer"]) > :not(:has(> [aria-label^="Focus nearer"]))`,
@@ -700,14 +701,24 @@ export const deckPart = (name: DeckPart) => DECK_PARTS[name];
 export async function onlyOnDeck(page: Page, kept: DeckPart[], width = 480) {
   const names = Object.keys(DECK_PARTS).filter((name): name is DeckPart => name in DECK_PARTS);
   const left = names.filter(name => !kept.includes(name)).map(name => DECK_PARTS[name]);
+  // What saves a position is on the tabs' bar.
+  if (kept.includes('save'))
+    left.splice(left.indexOf(DECK_PARTS.bar), 1, `${DECK} [data-slot="page-tabs-bar"] > :first-child`);
+  const presets = `${DECK} [data-slot="tabs-content"] > div:has(> [data-slot="scroll-area"])`;
+  // The presets are beside the joystick, or in the middle without it.
+  const alone = kept.includes('stick')
+    ? ''
+    : `${presets} > :not([data-slot="scroll-area"]) { display: none !important }
+       ${presets} > [data-slot="scroll-area"] { flex: 0 1 auto !important; margin: 0 auto }`;
   await page.addStyleTag({
     content: `${left.join(', ')} { display: none !important }
+      ${alone}
       ${DECK} { width: ${width}px !important; border-color: transparent !important; overflow: visible !important }
       ${VIEW} { border-radius: 12px; overflow: hidden }
+      ${DECK} [data-slot="page-tabs-bar"] { ${kept.includes('bar') ? '' : 'border: 0 !important; justify-content: center'} }
       ${DECK} dl { grid-template-columns: repeat(3, 1fr) !important }
       ${DECK} [data-slot="tabs-content"]:is([data-ending-style], [data-hidden]) { display: none !important }
-      ${DECK} [data-slot="scroll-area-scrollbar"] { display: none !important }
-      ${DECK} [data-slot="tabs-content"] > div:has([aria-label^="Joystick"]) > :first-child { border: 0 !important; padding-top: 14px; width: ${kept.includes('presets') ? 'auto' : '100%'} }`
+      ${DECK} [data-slot="tabs-content"] > div:has([aria-label^="Joystick"]) > :first-child { border: 0 !important; padding-top: 14px; width: ${kept.includes('presets') && kept.includes('stick') ? 'auto' : '100%'} }`
   });
   await page.waitForTimeout(300);
 }

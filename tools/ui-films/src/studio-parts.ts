@@ -45,6 +45,24 @@ export async function bringTo(page: Page, selector: string, top: number) {
 
 export const ROOM = marked('room');
 
+/**
+ * Has dialogs open just under what a selector finds rather than over it, in the middle of the window: a clear film
+ * has nothing behind them, so what they covered would show through.
+ */
+export async function dialogsUnder(page: Page, selector: string, gap = 14) {
+  const box = await page.locator(selector).first().boundingBox();
+  if (!box) throw new Error(`Nothing at ${selector}`);
+  await page.addStyleTag({
+    content: `${DIALOG}, ${ALERT} { left: ${box.x + box.width / 2}px !important; top: ${box.y + box.height + gap}px !important; --tw-translate-y: 0px !important }`
+  });
+}
+
+/** Takes out of a page what a film doesn't use, so what it does is close together. */
+export async function without(page: Page, ...selectors: string[]) {
+  await page.addStyleTag({ content: `${selectors.join(', ')} { display: none !important }` });
+  await page.waitForTimeout(200);
+}
+
 interface Room {
   /** How much further it goes than what is there. */
   below?: number;
