@@ -50,21 +50,14 @@ export async function bringTo(page: Page, selector: string, top: number) {
 export const ROOM = marked('room');
 
 /**
- * Has dialogs open just under what a selector finds rather than over it, in the middle of the window: a clear film
- * has nothing behind them, so what they covered would show through.
+ * Has dialogs open right over what a selector finds, level with its top, rather than in the middle of the window: a
+ * clear film fades out what they cover, so all of it is looked at from as near as can be.
  */
-export async function dialogsUnder(page: Page, selector: string, gap = 14) {
+export async function dialogsOver(page: Page, selector: string) {
   const box = await page.locator(selector).first().boundingBox();
   if (!box) throw new Error(`Nothing at ${selector}`);
   await page.addStyleTag({
-    content: `${DIALOG}, ${ALERT} { left: ${box.x + box.width / 2}px !important; top: ${box.y + box.height + gap}px !important; --tw-translate-y: 0px !important }`
-  });
-}
-
-/** The same, from a point of the window on: beside the page, where that leaves more room. */
-export async function dialogsAt(page: Page, left: number, top: number) {
-  await page.addStyleTag({
-    content: `${DIALOG}, ${ALERT} { left: ${left}px !important; top: ${top}px !important; --tw-translate-x: 0px !important; --tw-translate-y: 0px !important }`
+    content: `${DIALOG}, ${ALERT} { left: ${box.x + box.width / 2}px !important; top: ${Math.max(12, box.y)}px !important; --tw-translate-y: 0px !important }`
   });
 }
 

@@ -15,7 +15,7 @@ import {
   type Preset
 } from '../cameras.ts';
 import { answer } from '../studio-world.ts';
-import { ALERT, DIALOG, dialogsUnder, mark, marked, MENU, OPENED, PANE } from '../studio-parts.ts';
+import { ALERT, DIALOG, dialogsOver, mark, marked, MENU, OPENED, PANE } from '../studio-parts.ts';
 
 // A camera's saved positions, on its page, and the full-screen view it is operated from, with every other beside it.
 
@@ -60,7 +60,7 @@ const asked = (film: Playing, presets = PRESETS, uses: DeckPart[] = ['presets'],
       await made.open(page);
       await page.addStyleTag({ content: `${DECK} { margin-inline: auto }` });
       await page.waitForTimeout(200);
-      await dialogsUnder(page, TILES);
+      await dialogsOver(page, TILES);
     }
   };
 };

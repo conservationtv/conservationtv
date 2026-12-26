@@ -426,7 +426,6 @@ export const area: Area = {
     'outputs-whep': onStream({
       ...outputs('WebRTC', `${TOOLTIP}`),
       covers: ['outputs-whep-dialog'],
-      dialog: 'under',
       play: async stage => {
         await stage.hold(0.4);
         await stage.click(`${marked('row')} button:has-text("Hostname")`, { across: 0.7, down: 0.7, seconds: 0.7 });

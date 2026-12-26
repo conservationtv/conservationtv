@@ -2,9 +2,9 @@ import type { Page } from 'playwright';
 import type { Film } from './film.ts';
 import type { Stage } from './stage.ts';
 import { BADGER, openStream, Streams } from './streams.ts';
-import { ALERT, DIALOG, dialogsAt, dialogsUnder, OPENED, PAGE, without } from './studio-parts.ts';
+import { ALERT, DIALOG, dialogsOver, OPENED, PAGE, without } from './studio-parts.ts';
 
-// Films of a stream's own page: each has only the few things it uses, close together, with its dialogs beside them.
+// Films of a stream's own page: each has only the few things it uses, close together, with its dialogs over them.
 
 /** Pressing a button clear of its words. */
 export const press = { across: 0.8, down: 0.75 };
@@ -41,11 +41,9 @@ export interface Opened extends Pick<Film, 'covers' | 'play'>, Partial<Pick<Film
   change?: (streams: Streams) => void;
   /** What isn't shown, as CSS finds it. */
   gone: string[];
-  /** The page's width, which dialogs open just past. */
+  /** The page's width, which dialogs open in the middle of. */
   width: number;
   parts: string[];
-  /** Has dialogs open under the first of the parts, rather than beside them all. */
-  dialog?: 'under';
   arrange?: (page: Page) => Promise<void>;
 }
 
@@ -58,7 +56,7 @@ export const streamsOf = (stage: Stage) => kept.get(stage.page)!;
 
 /** A film of a few things on a stream's page. */
 export function onStream(film: Opened): Film {
-  const { stream = BADGER, query = '', ready = DELIVERY, change, gone, width, parts, dialog, arrange, ...rest } = film;
+  const { stream = BADGER, query = '', ready = DELIVERY, change, gone, width, parts, arrange, ...rest } = film;
   return {
     app: 'studio',
     viewport: { width: 1000, height: 640 },
@@ -72,10 +70,7 @@ export function onStream(film: Opened): Film {
       await page.addStyleTag({ content: narrow(width) });
       await without(page, DIALOG_WORDS, ...gone);
       await arrange?.(page);
-      if (dialog === 'under') return dialogsUnder(page, parts[0]);
-      const box = (await page.locator(PAGE).boundingBox())!;
-      await dialogsAt(page, Math.round(box.x + width + 12), Math.round(box.y + 12));
-      return undefined;
+      await dialogsOver(page, PAGE);
     },
     ...rest
   };

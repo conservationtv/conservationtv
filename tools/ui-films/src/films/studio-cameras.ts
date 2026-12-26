@@ -10,8 +10,7 @@ import {
   arrival,
   bringTo,
   DIALOG,
-  dialogsAt,
-  dialogsUnder,
+  dialogsOver,
   mark,
   marked,
   OPENED,
@@ -142,12 +141,12 @@ const onPage = (
 
 const ROW = marked('row');
 
-/** Leaves one of the rows there are to manage the camera by, and has its dialogs open under it. */
+/** Leaves one of the rows there are to manage the camera by, and has its dialogs open over it. */
 const rowAlone = (title: string) => async (page: Page) => {
   await mark(page, `[data-slot="item"]:has(:text-is("${title}"))`, 'row');
   await page.addStyleTag({ content: `${ROW} { width: 460px !important }` });
   await bringTo(page, ROW, 60);
-  await dialogsUnder(page, ROW);
+  await dialogsOver(page, ROW);
 };
 
 /** A film of one of the things there are to manage about the camera, and the dialog it is done in. */
@@ -282,7 +281,7 @@ export const area: Area = {
           content: `${narrow(330)} ${NO_CHART} ${NOT_USED} ${PAGE} > header > :first-child { display: none !important }`
         });
         await without(page, FORM_ROWS.words, FORM_ROWS.found, FORM_ROWS.network);
-        await dialogsAt(page, 640, 30);
+        await dialogsOver(page, PAGE);
       },
       play: async stage => {
         const fill = async (label: string, text: string) => {
@@ -323,7 +322,7 @@ export const area: Area = {
           `${DIALOG} [data-slot="field-description"]`,
           `${FORM} > :nth-child(n + 5)`
         );
-        await dialogsUnder(page, 'a:has-text("Add camera")');
+        await dialogsOver(page, 'a:has-text("Add camera")');
         await hears(page, [OTTERS, OWLS], 2400);
       },
       play: async stage => {

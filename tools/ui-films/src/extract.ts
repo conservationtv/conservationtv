@@ -979,6 +979,7 @@ export function extractPage({ names, whole }: Wanted): Node {
   const POPUP = ['dropdown-menu', 'dropdown-menu-sub', 'context-menu', 'context-menu-sub', 'select', 'combobox']
     .concat('popover', 'hover-card', 'tooltip', 'toast', 'menubar')
     .map(name => `[data-slot="${name}-content"]`)
+    .concat('.recharts-tooltip-wrapper')
     .join();
   const USED = 'button, a, input, textarea, select, [role="button"], [role="tab"], [role="radio"], [role="option"]';
   const SURFACE = /(?:^|\s)bg-(?:card|background|sidebar|muted|secondary|canvas)(?:\/\d+)?(?=\s|$)/u;
@@ -988,6 +989,9 @@ export function extractPage({ names, whole }: Wanted): Node {
     if (element.matches(MODAL)) return 'modal';
     if (element === document.body || element.matches('[data-slot$="-overlay"], [data-slot="card"]')) return 'panel';
     if (!(node.f || node.g || node.e || node.sh) || element.closest(`${POPUP}, ${USED}`)) return undefined;
+    // One of a list's rows, which the list gives the card's colour; one that is picked is tinted, and keeps that.
+    if (element.parentElement?.getAttribute('class')?.includes('[&>*]:bg-card') && !element.matches('[data-picked]'))
+      return 'panel';
     // What holds a picture's place is the picture, until it comes.
     if (/(?:^|\s)(?:aspect-|h-\d+ w-\d)/u.test(element.className)) return undefined;
     if (width > innerWidth * 0.95 && height > innerHeight * 0.95) return 'panel';

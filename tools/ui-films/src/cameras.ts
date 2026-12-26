@@ -117,6 +117,12 @@ const stillOf = (view: View, night = false) => {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270" viewBox="${viewBox}">${body}</svg>`;
 };
 
+/** Pictures for cameras that are a person's own, by what they look at. */
+export const STILLS = {
+  pond: stillOf({ pan: -19, tilt: -2, zoom: 0.12 }),
+  trees: stillOf({ pan: 24, tilt: 1, zoom: 0.4 })
+};
+
 const AXIS_CAPABILITIES = {
   moves: ['absolute', 'relative', 'point', 'region', 'continuous'],
   pan: { min: -170, max: 170 },
@@ -728,9 +734,10 @@ export async function onlyOnDeck(page: Page, kept: DeckPart[], width = 480) {
     left.splice(left.indexOf(DECK_PARTS.bar), 1, `${DECK} [data-slot="page-tabs-bar"] > :first-child`);
   const presets = `${DECK} [data-slot="tabs-content"] > div:has(> [data-slot="scroll-area"])`;
   // The presets are beside the joystick, or in the middle without it.
-  const alone = kept.includes('stick')
-    ? ''
-    : `${presets} > :not([data-slot="scroll-area"]) { display: none !important }
+  const alone =
+    kept.includes('stick') || kept.includes('zoom')
+      ? ''
+      : `${presets} > :not([data-slot="scroll-area"]) { display: none !important }
        ${presets} > [data-slot="scroll-area"] { flex: 0 1 auto !important; margin: 0 auto }`;
   await page.addStyleTag({
     content: `${left.join(', ')} { display: none !important }
