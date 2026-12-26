@@ -478,6 +478,8 @@ export class Stage {
   /** Keeps this frame's layout, its pictures and the pointer's look. */
   private async keep() {
     await this.everywhere(frame => frame.evaluate(brush => (globalThis.filmBrush = brush), this.brush + this.now));
+    // A window the page has closed since is no longer on it.
+    this.windows = this.windows.filter(([frame]) => !frame.isDetached());
     const page = await this.page.evaluate(extractPage, { names: this.names.get('')!, whole: this.checked });
     for (const [frame, by] of this.windows) {
       const names = this.names.get(frame.name()) ?? {};
@@ -501,8 +503,21 @@ export class Stage {
   }
 
   /** Does something in the page and in each window within it. */
-  private everywhere<T>(what: (frame: Frame) => Promise<T>): Promise<T[]> {
-    return Promise.all([this.page.mainFrame(), ...this.windows.map(([frame]) => frame)].map(what));
+  private async everywhere<T>(what: (frame: Frame) => Promise<T>): Promise<T[]> {
+    // One the page closes meanwhile, as when a show's layer goes, has nothing more to say.
+    const windows = this.windows.map(
+      // complexity: a frame that fails has either gone, which is nothing, or failed.
+      async ([frame]) => {
+        try {
+          return frame.isDetached() ? [] : [await what(frame)];
+        } catch (error) {
+          if (frame.isDetached() && !this.page.isClosed()) return [];
+          throw error;
+        }
+      }
+    );
+    const [page, ...others] = await Promise.all([what(this.page.mainFrame()).then(own => [own]), ...windows]);
+    return [...page, ...others.flatMap(own => own)];
   }
 
   /** The pointer's look where it is, in the page or the window it is over. */

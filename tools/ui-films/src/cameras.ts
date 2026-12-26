@@ -189,9 +189,18 @@ interface Command extends Partial<Position> {
   value: string;
 }
 
+/** Something the player says, as it is now. */
+interface Playing {
+  peek: () => string | undefined;
+}
+
 /** A player as the film stands for it, as far as films look into it. */
 export interface FilmPlayer {
   canvas?: HTMLCanvasElement;
+  /** The name of what it plays. */
+  plays?: Playing;
+  /** Says it has a picture now, for one that began without. */
+  came: () => void;
   behind?: number;
   /** The delay it plays at, in milliseconds. */
   delay: () => number;
@@ -218,6 +227,8 @@ declare global {
   var filmAgentGone: string | undefined;
   /** How long after a player appears its picture does, in milliseconds. */
   var filmPictureIn: number;
+  /** How much later than the one before it each picture comes, in milliseconds. */
+  var filmPictureStep: number;
   /**
    * How far behind each camera its picture arrives, in milliseconds, in the players' order: with it, each picture has
    * the time it was taken at written in its corner, as many cameras write it.
@@ -237,6 +248,7 @@ function install({ cameras, operations, day, night, self }: Installed) {
   globalThis.filmNeighbours = [];
   globalThis.filmNeighboursIn = 0;
   globalThis.filmPictureIn = 0;
+  globalThis.filmPictureStep = 0;
   globalThis.filmCameras = new Map();
   const later = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
   const followers = new Map<string, Set<ReadableStreamDefaultController<Uint8Array>>>();
@@ -387,8 +399,10 @@ function install({ cameras, operations, day, night, self }: Installed) {
     lag?: number;
   }
 
-  /** The camera a player plays: the one named nearest around it. */
+  /** The camera a player plays: its stream's, where a film says whose that is, or the one named nearest around it. */
   const cameraOf = (canvas: HTMLCanvasElement) => {
+    const plays = globalThis.filmPlayers?.find(own => own.canvas === canvas)?.plays;
+    if (globalThis.filmStreams) return globalThis.filmCameras.get(globalThis.filmStreams[String(plays?.peek())] ?? '');
     for (let at = canvas.parentElement; at; at = at.parentElement) {
       const named = [...globalThis.filmCameras.values()].filter(({ name }) => at.textContent.includes(name));
       if (named.length > 0) return named[0];
@@ -412,7 +426,8 @@ function install({ cameras, operations, day, night, self }: Installed) {
     canvas.height = 720;
     canvas.after(div);
     // The picture is placed within what holds its player, and goes wherever that does.
-    canvas.parentElement!.style.position = 'relative';
+    const held = canvas.parentElement!;
+    if (getComputedStyle(held).position === 'static') held.style.position = 'relative';
     return { camera, frame: div, svg, since: performance.now(), tiles: '', clock };
   };
 
@@ -431,7 +446,9 @@ function install({ cameras, operations, day, night, self }: Installed) {
   const draw = (canvas: HTMLCanvasElement, shown: Shown) => {
     const { camera, frame: div, svg, since } = shown;
     const { borderRadius } = getComputedStyle(canvas);
-    const ready = performance.now() - since >= globalThis.filmPictureIn;
+    const nth = [...pictures.keys()].indexOf(canvas);
+    const ready = performance.now() - since >= globalThis.filmPictureIn + nth * globalThis.filmPictureStep;
+    if (ready) globalThis.filmPlayers?.find(own => own.canvas === canvas)?.came();
     div.style.cssText = `position:absolute;pointer-events:none;overflow:hidden;left:${canvas.offsetLeft}px;top:${canvas.offsetTop}px;width:${canvas.offsetWidth}px;height:${canvas.offsetHeight}px;border-radius:${borderRadius};${ready ? '' : 'display:none'}`;
     // The player's own canvas is empty, and not kept with every frame.
     canvas.style.opacity = ready ? '0' : '';
@@ -453,7 +470,9 @@ function install({ cameras, operations, day, night, self }: Installed) {
       div.remove();
       pictures.delete(canvas);
     }
-    for (const canvas of document.querySelectorAll<HTMLCanvasElement>('canvas.aspect-video')) {
+    for (const canvas of document.querySelectorAll<HTMLCanvasElement>(
+      'canvas.aspect-video, .aspect-video > canvas, [data-vignette-layer] canvas'
+    )) {
       const shown = pictures.get(canvas) ?? frame(canvas);
       if (!shown) continue;
       pictures.set(canvas, shown);
@@ -515,11 +534,14 @@ const SIZES = {
   'video/360p': size(640, 360, 800_000)
 };
 export class Player {
-  constructor({ video, delay }) {
+  constructor({ name, video, delay }) {
     const track = new Signal('video/720p');
     this.broadcast = { out: { status: new Signal('live') } };
-    this.renderer = { out: { timestamp: new Signal(1) } };
+    const drawn = new Signal(globalThis.filmPictureIn > 0 ? undefined : 1);
+    this.renderer = { out: { timestamp: drawn } };
+    this.came = () => void (drawn.peek() ?? drawn.set(1));
     this.canvas = video.canvas;
+    this.plays = name;
     // Where a sync group finds it: showing its camera so far behind, over its own way here and the delay it is given.
     const players = (globalThis.filmPlayers = globalThis.filmPlayers ?? []);
     this.behind = globalThis.filmBehind?.[players.length % globalThis.filmBehind.length];
