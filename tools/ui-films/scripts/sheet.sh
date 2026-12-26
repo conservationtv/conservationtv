@@ -4,4 +4,4 @@
 cd "$(dirname "$0")/.." || exit 1
 d=out/f/sheet-$1-$2; rm -rf "$d"
 films/target/release/films frame "$3" --takes out --film "$1" --theme "$2" --shot "${4:-clear}" -o "$d" >/dev/null 2>&1
-magick montage $(ls "$d"/*.png | sort -V) -background '#8fb3a6' -resize 820x -tile 3x -geometry +6+6 "$d.png"
+magick montage $(ls "$d"/*.png | sort -V) -background "$([ "$2" = dark ] && echo '#24443a' || echo '#8fb3a6')" -resize 820x -tile 3x -geometry +6+6 "$d.png"
