@@ -400,12 +400,12 @@ export class Stage {
     }
   }
 
-  /** Turns the wheel under the pointer, easing in and out. */
-  async scroll(by: number, seconds: number) {
+  /** Turns the wheel under the pointer, easing in and out: down, or to the right. */
+  async scroll(by: number, seconds: number, way: 'down' | 'right' = 'down') {
     const count = Math.round(seconds * FPS);
     for (let i = 1; i <= count; i++) {
       await this.shoot();
-      await this.wheel(by * (reach(i / count) - reach((i - 1) / count)));
+      await this.wheel(by * (reach(i / count) - reach((i - 1) / count)), way);
       await this.advance();
     }
   }
@@ -416,13 +416,13 @@ export class Stage {
   }
 
   /** Turns the wheel, and waits for the page to have it: the browser hands it over in its own time, before a frame. */
-  private async wheel(by: number) {
+  private async wheel(by: number, way: 'down' | 'right') {
     const had = async () => {
       const counts = await this.everywhere(frame => frame.evaluate(() => globalThis.filmWheeled ?? 0));
       return counts.reduce((sum, count) => sum + count, 0);
     };
     const before = await had();
-    await this.page.mouse.wheel(0, by);
+    await (way === 'right' ? this.page.mouse.wheel(by, 0) : this.page.mouse.wheel(0, by));
     // Some too slight to count never come.
     for (const until = Date.now() + 100; Date.now() < until && (await had()) === before;);
   }

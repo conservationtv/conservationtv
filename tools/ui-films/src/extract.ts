@@ -910,9 +910,14 @@ export function extractPage({ names, whole }: Wanted): Node {
   const PAINTS = ['f', 'g', 'e', 'sh', 't', 'v', 'img', 'special', 'k'] as const;
   const UNSEEN = ['SCRIPT', 'STYLE', 'LINK', 'NOSCRIPT', 'TEMPLATE'];
 
-  /** Whether an element isn't there to be seen: switched off, or kept for assistive technology only. */
+  /** Whether an element is folded away, in a `<details>` that isn't open: laid out all the same, and not painted. */
+  const folded = ({ parentElement: fold, tagName }: Element) =>
+    fold instanceof HTMLDetailsElement && !fold.open && tagName !== 'SUMMARY';
+
+  /** Whether an element isn't there to be seen: switched off, folded, or kept for assistive technology only. */
   const unseen = (element: Element, style: CSSStyleDeclaration, box: DOMRect) =>
     style.display === 'none' ||
+    folded(element) ||
     (box.width <= 1 && box.height <= 1 && style.position === 'absolute' && !named.has(element));
 
   /** An element and all it holds, or null where nothing of it shows. */

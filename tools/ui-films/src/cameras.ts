@@ -3,6 +3,7 @@ import type { Page, Route } from 'playwright';
 import { answer, change, type JsonObject } from './answers.ts';
 import { NOW } from './stage.ts';
 import { openStudio } from './studio.ts';
+import { MADE, madeId, World } from './studio-world.ts';
 
 // Cameras to film the studio with: pictures in the players' places, and an agent that answers for each camera, which
 // turns, tilts and zooms on the film's clock as it is told. The picture is the simulator's own stand-in, looked at from
@@ -54,7 +55,9 @@ const SEEN: Seen[] = [
   seen(CAMERAS.kestrel, 'Kestrel close-up', 107, 3, 0.35),
   seen(CAMERAS.flamingo, 'Flamingo cam', -22, -5, 0.05),
   seen(CAMERAS.feeding, 'Feeding station close-up', 77, -8, 0.4),
-  seen(CAMERAS.hedgehog, 'Hedgehog wide', -58, -2, 0.1, true)
+  seen(CAMERAS.hedgehog, 'Hedgehog wide', -58, -2, 0.1, true),
+  // One that a film adds.
+  seen(madeId(3), 'Otter holt', 134, -4, 0.3)
 ];
 
 const PICTURE = readFileSync(
@@ -186,6 +189,16 @@ interface Command extends Partial<Position> {
   value: string;
 }
 
+/** A player as the film stands for it, as far as films look into it. */
+export interface FilmPlayer {
+  canvas?: HTMLCanvasElement;
+  behind?: number;
+  /** The delay it plays at, in milliseconds. */
+  delay: () => number;
+  /** Says what its broadcast's clock is, for a sync group to place it by. */
+  advertise: () => void;
+}
+
 interface Installed {
   cameras: (Seen & Pick<FilmCamera, 'capabilities'>)[];
   operations: string;
@@ -198,13 +211,19 @@ declare global {
   var filmScene: typeof sceneOf;
   /** The agent's cameras by name, for a film to change. */
   var filmCameras: Map<string, FilmCamera>;
-  /** What the agents hear on their networks, and how long they take to say so, in milliseconds. */
+  /** What the first of the agents hears on its network, and how long they all take to say so, in milliseconds. */
   var filmNeighbours: Neighbour[];
   var filmNeighboursIn: number;
   /** Set to an agent's failure to have none of them answer. */
   var filmAgentGone: string | undefined;
   /** How long after a player appears its picture does, in milliseconds. */
   var filmPictureIn: number;
+  /**
+   * How far behind each camera its picture arrives, in milliseconds, in the players' order: with it, each picture has
+   * the time it was taken at written in its corner, as many cameras write it.
+   */
+  var filmBehind: number[] | undefined;
+  var filmPlayers: FilmPlayer[] | undefined;
   var filmAgent: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 }
 
@@ -314,13 +333,13 @@ function install({ cameras, operations, day, night, self }: Installed) {
   // Answers as an agent does, by the path asked for.
   const agent: typeof globalThis.filmAgent = async (input, init) => {
     const request = new Request(input, init);
-    const { pathname } = new URL(request.url);
+    const { pathname, hostname } = new URL(request.url);
     if (pathname.endsWith('/operations.json'))
       return new Response(operations, { headers: { 'Content-Type': 'application/json' } });
     const [, area, id, what] = pathname.split('/');
     if (area === 'neighbours') {
       await later(globalThis.filmNeighboursIn);
-      return json({ neighbours: globalThis.filmNeighbours });
+      return json({ neighbours: hostname.startsWith('agent0') ? globalThis.filmNeighbours : [] });
     }
     if (area === 'cameras' && !id)
       return json({
@@ -363,6 +382,9 @@ function install({ cameras, operations, day, night, self }: Installed) {
     svg: SVGSVGElement;
     since: number;
     tiles: string;
+    /** The time its picture was taken, and how far behind now that is. */
+    clock: HTMLDivElement;
+    lag?: number;
   }
 
   /** The camera a player plays: the one named nearest around it. */
@@ -382,11 +404,28 @@ function install({ cameras, operations, day, night, self }: Installed) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('preserveAspectRatio', 'xMidYMid slice');
     svg.style.cssText = 'display:block;width:100%;height:100%';
+    const clock = document.createElement('div');
+    clock.style.cssText =
+      'position:absolute;left:3%;top:4%;padding:1px 6px;border-radius:3px;background:#0009;color:#fff;font:600 13px/1.5 var(--font-mono)';
     div.append(svg);
     canvas.width = 1280;
     canvas.height = 720;
     canvas.after(div);
-    return { camera, frame: div, svg, since: performance.now(), tiles: '' };
+    // The picture is placed within what holds its player, and goes wherever that does.
+    canvas.parentElement!.style.position = 'relative';
+    return { camera, frame: div, svg, since: performance.now(), tiles: '', clock };
+  };
+
+  // The time in the corner of a player's picture, which catches up or falls back to where the player is to be.
+  const tellTime = (canvas: HTMLCanvasElement, shown: Shown) => {
+    const player = globalThis.filmPlayers?.find(own => own.canvas === canvas);
+    if (player?.behind === undefined) return;
+    const lag = player.behind + player.delay();
+    shown.lag = shown.lag === undefined ? lag : shown.lag + (lag - shown.lag) * 0.07;
+    // The local time of the films' day, in tenths of a second.
+    const taken = new Date(Date.now() - shown.lag + 3_600_000).toISOString();
+    shown.clock.textContent = taken.slice(11, 21);
+    shown.frame.append(shown.clock);
   };
 
   const draw = (canvas: HTMLCanvasElement, shown: Shown) => {
@@ -401,6 +440,7 @@ function install({ cameras, operations, day, night, self }: Installed) {
     // Sharp where it was focused to begin with, and softer the further from there.
     const soft = Math.abs(camera.focus - 0.62) * 14;
     svg.style.filter = soft > 0.05 ? `blur(${soft.toFixed(2)}px)` : '';
+    tellTime(canvas, shown);
     if (body === shown.tiles) return;
     shown.tiles = body;
     svg.innerHTML = body;
@@ -444,9 +484,11 @@ function install({ cameras, operations, day, night, self }: Installed) {
 const DIALLER = `
 export const isSharedEndpointSupported = () => true;
 export const createSharedEndpoint = async () => ({ close: async () => undefined });
-export const connect = async () => {
+const dialled = [];
+export const connect = async (_endpoint, ticket) => {
   if (globalThis.filmAgentGone) throw new Error(globalThis.filmAgentGone);
-  return { peer: { endpointId: 'agent' }, close: () => undefined, fetch: (input, init) => globalThis.filmAgent(input, init) };
+  if (!dialled.includes(ticket)) dialled.push(ticket);
+  return { peer: { endpointId: 'agent' + dialled.indexOf(ticket) }, close: () => undefined, fetch: (input, init) => globalThis.filmAgent(input, init) };
 };
 `;
 
@@ -473,16 +515,29 @@ const SIZES = {
   'video/360p': size(640, 360, 800_000)
 };
 export class Player {
-  constructor({ video }) {
+  constructor({ video, delay }) {
     const track = new Signal('video/720p');
     this.broadcast = { out: { status: new Signal('live') } };
     this.renderer = { out: { timestamp: new Signal(1) } };
-    this.sync = { out: { delay: new Signal(undefined), instant: new Signal(false) }, in: {} };
+    this.canvas = video.canvas;
+    // Where a sync group finds it: showing its camera so far behind, over its own way here and the delay it is given.
+    const players = (globalThis.filmPlayers = globalThis.filmPlayers ?? []);
+    this.behind = globalThis.filmBehind?.[players.length % globalThis.filmBehind.length];
+    const millis = ms => ({ asMillis: () => ms });
+    this.delay = () => (delay.peek() === 'auto' ? 300 : delay.peek().asMillis());
+    this.sync = {
+      out: { delay: { peek: () => millis(this.delay()) }, instant: new Signal(false) },
+      now: () => (this.behind === undefined ? undefined : millis(Date.now() - ${NOW.getTime()} - this.behind - this.delay()))
+    };
+    // Its broadcast says what its clock is only once the film has it: until then no group can place it.
+    const catalog = new Signal(undefined);
+    this.broadcast.out.catalog = catalog;
+    this.advertise = () => catalog.set({ sync: { clock: { wall: ${NOW.getTime() - 1_577_836_800_000}, timescale: 1000 } } });
     this.video = { out: { stalled: new Signal(false) }, source: { out: { available: new Signal(SIZES), track } } };
     this.audio = { out: { context: new Signal(undefined), root: new Signal(undefined) } };
     this.watching = new Signals.Effect();
     this.watching.run(effect => track.set(effect.get(video.target)?.name ?? 'video/720p'));
-    (globalThis.filmPlayers = globalThis.filmPlayers ?? []).push(this);
+    players.push(this);
   }
   close() {
     this.watching.close();
@@ -490,13 +545,16 @@ export class Player {
 }
 `;
 
+/** Where a preset's picture is of, as its thumbnail's version says it, for the picture to be drawn from. */
+const picturedFrom = ({ pan, tilt, zoom }: View) => `svg-${pan}_${tilt}_${zoom}`;
+
 /** Presets with a picture each, in the units cameras are controlled in now. */
 export const presetOf = (n: number, name: string, pan: number, tilt: number, zoom: number, pictured = true) => ({
   id: `019f0000-0000-7000-8000-${String(n).padStart(12, '0')}`,
   name,
   createdAt: '2026-05-12T09:00:00.000Z',
   position: { pan, tilt, zoom },
-  thumbnail: pictured ? `svg-${pan}_${tilt}_${zoom}` : null
+  thumbnail: pictured ? picturedFrom({ pan, tilt, zoom }) : null
 });
 export type Preset = ReturnType<typeof presetOf>;
 
@@ -529,13 +587,15 @@ const expiresIn = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000
 
 const text = (route: Route) => route.fetch().then(response => response.text());
 
+/** What the API grants a browser that asks to control a camera. */
+export const allowed = () => ({
+  grant: 'grant',
+  expiresAt: expiresIn(30),
+  agent: { id: '019ccc6f-daad-7601-953f-32b356f4e85a', publicId: 'a9'.repeat(32) }
+});
+
 /** Has the API grant this browser control of any camera. */
-export const allowControl = (page: Page) =>
-  answer(page, 'POST', /\/cameras\/[^/]+\/control$/u, () => ({
-    grant: 'grant',
-    expiresAt: expiresIn(30),
-    agent: { id: '019ccc6f-daad-7601-953f-32b356f4e85a', publicId: 'a9'.repeat(32) }
-  }));
+export const allowControl = (page: Page) => answer(page, 'POST', /\/cameras\/[^/]+\/control$/u, allowed);
 
 /** Readies a page for cameras: their pictures in the players, and an agent to control them through. */
 export async function withCameras(page: Page, { presets = {}, capabilities = {} }: CameraOptions = {}) {
@@ -592,7 +652,8 @@ export async function withCameras(page: Page, { presets = {}, capabilities = {} 
       expiresAt: expiresIn(60)
     }
   }));
-  await change<CameraList>(page, /\/cameras$/u, ({ cameras }) => ({
+  // Of the API's, not the page of the same path.
+  await change<CameraList>(page, /\/w\/.*\/cameras$/u, ({ cameras }) => ({
     cameras: cameras.map(camera => ({ ...camera, presets: presets[camera.id] ?? [] }))
   }));
   await page.route(/\/presets\/[^/]+\/thumbnail/u, route => {
@@ -625,4 +686,104 @@ export const heard = (page: Page) => page.waitForTimeout(80);
 export async function openCamera(page: Page, id: string, options?: CameraOptions, ready = '[aria-label="Zoom"]') {
   await withCameras(page, options);
   await openStudio(page, `/cameras/${id}`, ready);
+}
+
+interface KeptCamera {
+  id: string;
+  settings: JsonObject;
+  state: string;
+  aliases: string[];
+  presets: Preset[];
+  device: KeptDevice;
+}
+
+interface KeptDevice {
+  name: string;
+  networkId: string;
+}
+
+interface KeptStream {
+  sourceDeviceId: string | null;
+}
+
+export interface KeptOptions extends CameraOptions {
+  /** The only cameras there are, with their streams. */
+  only?: string[];
+}
+
+/** What the world's cameras are written to do: what is kept of each write, and what it answers. */
+function keepPresets(world: World, find: (id: string) => KeptCamera) {
+  const presetIn = (id: string, preset: string) => find(id).presets.find(own => own.id === preset)!;
+  const one = /^\/cameras\/([^/]+)\/presets\/([^/]+)$/u;
+  const thumbnail = /^\/cameras\/([^/]+)\/presets\/([^/]+)\/thumbnail$/u;
+  world.on('POST', /^\/cameras\/([^/]+)\/presets$/u, (body, [id]) => {
+    const preset = { ...body, id: madeId(1), thumbnail: null, createdAt: MADE };
+    find(id).presets.push(preset);
+    return { ...preset, cameraId: id };
+  });
+  world.on('PATCH', one, (body, [id, preset]) => ({ ...Object.assign(presetIn(id, preset), body), cameraId: id }));
+  world.on('DELETE', one, (_, [id, preset]) => {
+    find(id).presets = find(id).presets.filter(own => own.id !== preset);
+  });
+  world.on('PUT', thumbnail, (_, [id, preset]) => {
+    const own = presetIn(id, preset);
+    own.thumbnail = picturedFrom(own.position);
+    return { ...own, cameraId: id };
+  });
+  world.on('DELETE', thumbnail, (_, [id, preset]) => ({
+    ...Object.assign(presetIn(id, preset), { thumbnail: null }),
+    cameraId: id
+  }));
+}
+
+/** Readies a page for cameras of a world that keeps what is written to them, once the film answers. */
+export async function keepCameras(page: Page, { only, ...options }: KeptOptions = {}): Promise<World> {
+  await withCameras(page, options);
+  // After the cameras' own answers, so it goes before them.
+  const world = await World.over(page);
+  const [listed, sent] = await Promise.all([World.read('/cameras', 2), World.read('/streams', 2)]);
+  const all: KeptCamera[] = listed.cameras;
+  let cameras = all.filter(({ id }) => only?.includes(id) ?? true);
+  for (const camera of cameras) camera.presets = structuredClone(options.presets?.[camera.id] ?? []);
+  const every: KeptStream[] = sent.streams;
+  const streams = every.filter(({ sourceDeviceId: from }) => from === null || cameras.some(({ id }) => id === from));
+  const find = (id: string) => cameras.find(camera => camera.id === id)!;
+  world.serve('/cameras', () => ({ cameras }));
+  world.serve('/streams', () => ({ streams }));
+  keepPresets(world, find);
+  // A camera comes with its stream, sent on its network and to conservation.tv as the others are.
+  world.on('POST', /^\/cameras$/u, ({ name, networkId, settings, state = 'enabled', aliases = [] }) => {
+    const device = { ...all[0].device, name, networkId, createdAt: MADE };
+    const camera = { id: madeId(3), settings, state, aliases, device, presets: [] };
+    cameras.push(camera);
+    const [first, second] = [madeId(5), madeId(6)];
+    const like = structuredClone(sent.streams[0]);
+    const exposures = [
+      { ...like.exposures[0], id: first, upstreamExposureId: second },
+      { ...like.exposures[1], id: second }
+    ];
+    streams.push({ ...like, id: madeId(4), name, sourceDeviceId: camera.id, createdAt: MADE, exposures });
+    return camera;
+  });
+  world.on('PATCH', /^\/cameras\/([^/]+)$/u, ({ settings, state, aliases }, [id]) => {
+    // Its credentials are never said again, so nothing is kept of them.
+    const camera = find(id);
+    return Object.assign(camera, {
+      settings: settings ?? camera.settings,
+      state: state ?? camera.state,
+      aliases: aliases ?? camera.aliases
+    });
+  });
+  world.on('DELETE', /^\/cameras\/([^/]+)$/u, (_body, [id]) => {
+    cameras = cameras.filter(camera => camera.id !== id);
+  });
+  world.on('PATCH', /^\/devices\/([^/]+)$/u, (body, [id]) => ({ id, ...Object.assign(find(id).device, body) }));
+  return world;
+}
+
+/** A page of the studio, of such a world. */
+export async function openKept(page: Page, path: string, ready: string, options?: KeptOptions): Promise<World> {
+  const world = await keepCameras(page, options);
+  await openStudio(page, path, ready);
+  return world;
 }

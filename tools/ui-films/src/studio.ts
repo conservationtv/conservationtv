@@ -52,7 +52,7 @@ export async function answerStudio(page: Page) {
   ];
   for (const [url, json] of answers) await page.context().route(url, route => route.fulfill({ json }));
   // The outputs in the version before each had a standby.
-  await page.context().route(/\/organisations\/[^/]+\/outputs$/u, async route => {
+  await page.context().route(/\/w\/.*\/outputs$/u, async route => {
     if (route.request().method() !== 'GET') return route.fallback();
     const response = await route.fetch({ headers: { ...route.request().headers(), 'operation-version': '2' } });
     // SAFETY: the operation's own answer, which the world checks against its contract.
