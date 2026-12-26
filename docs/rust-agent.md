@@ -159,8 +159,10 @@ without NAT traversal.
 ## Running it
 
 Run `pnpm dev`, or `pnpm dev:staging`, to start it with the rest of the stack ([tools/dev](../tools/dev/README.md)),
-rebuilt and restarted as its crates change. It runs from `apps/agent/runner`, which keeps its `.env` and `data`, once
-the API answers. The agent reads `AGENT_NAME`, `AGENT_SECRET_KEY`, `STUDIO_API_URL` and `MEDIAMTX_PATHS`.
+rebuilt and restarted as its crates change, with the desktop app's UI in the browser at <http://localhost:6430>
+([below](#in-a-browser)). It runs from `apps/agent/runner`, which keeps its `.env` and `data`. Without an
+`AGENT_SECRET_KEY` there, "Log in" on that page makes an agent in the local studio; to make another, delete
+`data/app`. The agent reads `AGENT_NAME`, `AGENT_SECRET_KEY`, `STUDIO_API_URL` and `MEDIAMTX_PATHS`.
 Output hosts can also set the following variables.
 
 - `AGENT_OBS_URL`: obs-websocket, `ws://127.0.0.1:4455` by default;
@@ -179,7 +181,9 @@ obs-websocket off until someone answers it.
 
 ## The desktop app
 
-`apps/agent/desktop` is a Tauri v2 app that runs the agent in process, while it is open, or as a service (see
+`apps/agent/desktop` is a Tauri v2 app over `ctv-agent-app` (`apps/agent/app`), which has all of it that needs no
+window: signing in (`setup.rs`, `signin.rs`), what is kept (`store.rs`), the agent (`runner.rs`) and what the UI shows
+(`view.rs`). It runs the agent in process, while it is open, or as a service (see
 [Running as a service](#running-as-a-service)). `ctv-agent` is a library with a
 thin binary over it (`main.rs`), and the app is a second host of the library (`host.rs`):
 
@@ -233,6 +237,17 @@ each platform asks differently. Logs go to `agent.log` in the OS's log folder fo
 The app's menu has the rest: Agent → Open Log Folder, Open Data Folder, and Forget This Agent…, which stops it (and
 uninstalls its service) and deletes its secrets, settings and directory but leaves the agent in the studio; and
 Environment, while signed out.
+
+### In a browser
+
+`pnpm dev` runs the UI in a browser, on the real agent, without Tauri. `ctv-agent-dev` (`apps/agent/dev`) serves
+`ctv-agent-app` over HTTP on `127.0.0.1:6429`: the view, the window's commands, and server-sent events for its changes
+and the pages to open. Outside Tauri, a development build of the UI has its IPC calls answered from there, through Vite
+(`src/browser.ts`), so the UI is the same code in both, and none of this is in the app that ships. An edit to the UI is
+hot reloaded; one to the Rust restarts the server, which the page waits for.
+
+What is only the desktop app's (its menu, its window and running as a service) is run with
+`pnpm --filter @conservationtv/agent-desktop dev`, with the stack's Agent UI stopped, as both serve port 6430.
 
 ### Running as a service
 

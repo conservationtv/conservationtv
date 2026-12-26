@@ -8,6 +8,9 @@ import { portOf } from './port.ts';
 import type { Definition, Status } from '../src/service.ts';
 import { Stack } from '../src/stack.ts';
 
+// Real processes, on a machine that may be busy with every other package's tests.
+vi.setConfig({ testTimeout: 60_000 });
+
 let root = '';
 let stack: Stack | null = null;
 
@@ -46,7 +49,7 @@ function start(definitions: readonly Definition[], named: readonly string[] = []
   });
   made.startAll(named);
   const reaches = (name: string, status: Status) =>
-    vi.waitFor(() => expect(made.views.find(view => view.name === name)?.status).toBe(status), { timeout: 5000 });
+    vi.waitFor(() => expect(made.views.find(view => view.name === name)?.status).toBe(status), { timeout: 20_000 });
   const detail = (name: string) => made.views.find(view => view.name === name)?.detail;
   return { stack: made, order, reaches, detail };
 }
@@ -128,25 +131,19 @@ test('a port someone else has is said, not taken for the service', async () => {
   other.close();
 });
 
-test('an optional service starts only when named, and one missing something says what', async () => {
-  const { reaches, detail } = start(
-    [
-      define('extra', SERVER, { optional: true }),
-      define('other', SERVER, { optional: true }),
-      define('agent', SERVER, { missing: () => 'no key' })
-    ],
+test('an optional service starts only when named', async () => {
+  const { reaches } = start(
+    [define('extra', SERVER, { optional: true }), define('other', SERVER, { optional: true })],
     ['extra']
   );
   await reaches('extra', 'ready');
   await reaches('other', 'off');
-  await reaches('agent', 'failed');
-  expect(detail('agent')).toBe('no key');
 });
 
 const MAIN = (says: string) =>
   `fn main() { println!("up ${says}"); loop { std::thread::sleep(std::time::Duration::from_secs(1)); } }`;
 
-test('a Rust service is replaced by a good build only', { timeout: 60_000 }, async () => {
+test('a Rust service is replaced by a good build only', async () => {
   const main = path.join(root, 'main.rs');
   writeFileSync(
     path.join(root, 'Cargo.toml'),

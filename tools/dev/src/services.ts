@@ -102,7 +102,7 @@ const optional: readonly Definition[] = [
   }
 ];
 
-const studio = (mode: Mode, agentMissing: () => string | null): readonly Definition[] => [
+const studio = (mode: Mode): readonly Definition[] => [
   {
     name: 'studio-postgres',
     title: 'Studio Postgres',
@@ -148,13 +148,22 @@ const studio = (mode: Mode, agentMissing: () => string | null): readonly Definit
     title: 'Agent',
     about: 'The Rust agent, rebuilt and restarted as its crates change',
     kind: 'server',
-    crate: 'ctv-agent',
+    crate: 'ctv-agent-dev',
     command: ['--env-file', '.env'],
     cwd: 'apps/agent/runner',
     env: { AGENT_MODE: 'conservationtv', STUDIO_API_URL: 'http://localhost:6421' },
     after: ['studio-api'],
-    readyLine: 'Started the agent',
-    missing: agentMissing
+    ready: 'http://127.0.0.1:6429/api/view'
+  },
+  {
+    name: 'agent-ui',
+    title: 'Agent UI',
+    about: "The desktop app's window, in the browser",
+    kind: 'server',
+    command: pnpm('exec', 'vite'),
+    cwd: 'apps/agent/desktop',
+    ready: 'http://localhost:6430/',
+    link: 'http://localhost:6430/'
   }
 ];
 
@@ -163,8 +172,8 @@ const place = ({ kind, link, optional: extra }: Definition) =>
   extra === true ? 3 : kind === 'task' ? 2 : link === undefined ? 1 : 0;
 
 /** What `mode` runs, in the order the page lists it. */
-export function servicesOf(mode: Mode, agentMissing: () => string | null): readonly Definition[] {
+export function servicesOf(mode: Mode): readonly Definition[] {
   const local = mode === 'local' ? controlplane : [];
   const callbacks = mode === 'local' && process.platform === 'linux' ? bridge : [];
-  return [...studio(mode, agentMissing), ...local, ...callbacks, ...optional].toSorted((a, b) => place(a) - place(b));
+  return [...studio(mode), ...local, ...callbacks, ...optional].toSorted((a, b) => place(a) - place(b));
 }
