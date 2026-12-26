@@ -2,7 +2,7 @@ import type { Page } from 'playwright';
 import type { Area } from '../film.ts';
 import { HILLTOP_PI, Site } from '../studio-infrastructure.ts';
 import { isolated, press, until } from '../isolated.ts';
-import { marked } from '../studio-parts.ts';
+import { marked, visited } from '../studio-parts.ts';
 
 const CARD = 'main section:has(> header):has(> ul)';
 const BROWSER = '019c843b-c153-7cfa-acdb-2141c785a047';
@@ -22,7 +22,7 @@ async function publishing(page: Page) {
 }
 
 /** The pages' titles and what they say of themselves, between the tabs and what is on them. */
-const HEADINGS = ['main div:has(> h1)', 'main header:has(h1)'];
+const HEADINGS = ['main header:has(h1):not(:has([aria-pressed]))'];
 
 /** The names on the page: of the devices, and of the streams each publishes. */
 const names = { device: ['main section header a', 'hilltop-enclosure-pi-1'] } satisfies Record<
@@ -66,6 +66,10 @@ export const area: Area = {
         page: ['main div:has(> div > h1)', 'hilltop-enclosure']
       },
       parts: [`${marked('card')} > header > div`, `${marked('card')} li`, marked('page')],
+      without: [...HEADINGS, '[data-slot="tabs-list"]'],
+      // The page it opens comes at its top.
+      top: null,
+      arrange: page => visited(page, marked('device'), marked('page'), CARD),
       viewport: { width: 480, height: 420 },
       start: [360, 240],
       play: async stage => {

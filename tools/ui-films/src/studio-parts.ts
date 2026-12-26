@@ -47,6 +47,19 @@ export async function bringTo(page: Page, selector: string, top: number) {
     }, top);
 }
 
+/**
+ * Goes to a page and back before the film, so that it rises in whole when it is opened: the first time, what it needs
+ * is read as it is opened, and only its frame rises.
+ */
+export async function visited(page: Page, link: string, there: string, back: string) {
+  await page.locator(link).first().click();
+  await page.locator(there).first().waitFor();
+  await page.goBack();
+  await page.locator(back).first().waitFor();
+  // It rises in on the way back too.
+  await page.waitForTimeout(600);
+}
+
 export const ROOM = marked('room');
 
 /**

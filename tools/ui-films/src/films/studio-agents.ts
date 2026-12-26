@@ -5,7 +5,7 @@ import { answered, isolated, press, under, until } from '../isolated.ts';
 import type { Stage } from '../stage.ts';
 import { ORGANISATION } from '../studio.ts';
 import { agentOf, HILLTOP, HILLTOP_PI, Site } from '../studio-infrastructure.ts';
-import { ALERT, choose, DIALOG, marked, retype } from '../studio-parts.ts';
+import { ALERT, choose, DIALOG, marked, retype, visited } from '../studio-parts.ts';
 import { answer, madeId, reread } from '../studio-world.ts';
 
 const RIVERSIDE = '019deaf3-6b01-7bf6-be40-45b806643c29';
@@ -157,6 +157,10 @@ export const area: Area = {
         site: ['main section h2', /^(Hilltop Enclosure|Riverside)$/u]
       },
       parts: [marked('site'), marked('listed'), HEAD, LINE],
+      without: ['main header:has(h1):not(:has([aria-pressed]))', 'main [data-slot="tabs-list"]'],
+      // The page it opens comes at its top.
+      top: null,
+      arrange: page => visited(page, `main section:last-of-type ${marked('listed')}`, AGENT, ROW),
       viewport: { width: 520, height: 520 },
       start: [300, 60],
       play: async stage => {

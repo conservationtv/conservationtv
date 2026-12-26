@@ -3,6 +3,7 @@ import { answer, change, fields, holdBack, keepName, letGo, refusal, type Json, 
 import type { Area, Film } from '../film.ts';
 import { answerOther, OTHER } from '../other-organisation.ts';
 import { answerPasskeys, unlock } from '../passkeys.ts';
+import { visited } from '../studio-parts.ts';
 import { openSite, ORGANISATION, OVERVIEW } from '../studio.ts';
 
 // Narrow, so what is at either end of a row is close.
@@ -206,8 +207,10 @@ export const area: Area = {
       start: [440, 260],
       open: async page => {
         await openAccount(page, 'The organisations you’re in');
-        await scrollTo(page, named('section'), 80);
         await nameTitle(page);
+        const listed = `${named('section')} [data-slot="item"]`;
+        await visited(page, listed, OVERVIEW, listed);
+        await scrollTo(page, named('section'), 80);
       },
       play: async stage => {
         await stage.hold(0.3);
