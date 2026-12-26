@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type { Browser, CDPSession, Page } from 'playwright';
@@ -183,6 +183,26 @@ function cursorAt([x, y]: Point): string {
   return under ? getComputedStyle(under).cursor : 'default';
 }
 
+/** The films' monospaced font, which the page is laid out in too: each system's own is another width. */
+const MONOSPACE = ['Regular', 'Bold'].map(name =>
+  readFileSync(new URL(`../films/media/LiberationMono-${name}.ttf`, import.meta.url), 'base64')
+);
+
+/** Runs in the page: has the font the film is drawn in stand for the system's. */
+function monospace([regular, bold]: string[]) {
+  const load = (font: string, weight: string) => {
+    const bytes = Uint8Array.from(atob(font), character => character.charCodeAt(0));
+    document.fonts.add(new FontFace('Film Mono', bytes, { weight }));
+  };
+  load(regular, '100 500');
+  load(bold, '600 900');
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(
+    `:root { --font-mono: 'Film Mono', monospace !important; --default-mono-font-family: 'Film Mono', monospace !important }`
+  );
+  document.adoptedStyleSheets.push(sheet);
+}
+
 export class Stage {
   readonly page: Page;
   readonly take: Take;
@@ -230,6 +250,7 @@ export class Stage {
       locale: 'en-GB',
       timezoneId: 'Europe/London'
     });
+    await context.addInitScript(monospace, MONOSPACE);
     const page = await context.newPage();
     page.setDefaultTimeout(12_000);
     page.on('pageerror', error => console.error(`  ${options.id}: ${error.message}`));

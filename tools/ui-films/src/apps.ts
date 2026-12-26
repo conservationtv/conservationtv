@@ -2,22 +2,43 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 // The real apps, served: the studio's production build against a generated world (apps/studio/scenarios), and the two
-// desktop windows from their dev servers. Each on a port of its own, away from the ones they develop on.
+// desktop windows from their dev servers. Each on a port of its own, away from the ones they develop on: from
+// UI_FILMS_PORT up, so checkouts that record side by side each serve their own.
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 
+const PORT = Number(process.env.UI_FILMS_PORT ?? 6441);
+
 export const APPS = {
   studio: {
-    port: 6441,
-    args: ['--filter', '@conservationtv/studio-scenarios', 'scenarios', 'serve', '--port', '6441']
+    port: PORT,
+    args: ['--filter', '@conservationtv/studio-scenarios', 'scenarios', 'serve', '--port', String(PORT)]
   },
   agent: {
-    port: 6442,
-    args: ['--filter', '@conservationtv/agent-desktop', 'exec', 'vite', '--port', '6442', '--host', '127.0.0.1']
+    port: PORT + 1,
+    args: [
+      '--filter',
+      '@conservationtv/agent-desktop',
+      'exec',
+      'vite',
+      '--port',
+      String(PORT + 1),
+      '--host',
+      '127.0.0.1'
+    ]
   },
   simulator: {
-    port: 6443,
-    args: ['--filter', '@conservationtv/simulator-desktop', 'exec', 'vite', '--port', '6443', '--host', '127.0.0.1']
+    port: PORT + 2,
+    args: [
+      '--filter',
+      '@conservationtv/simulator-desktop',
+      'exec',
+      'vite',
+      '--port',
+      String(PORT + 2),
+      '--host',
+      '127.0.0.1'
+    ]
   }
 };
 export type App = keyof typeof APPS;
