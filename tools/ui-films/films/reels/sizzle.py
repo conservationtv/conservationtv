@@ -63,14 +63,16 @@ BELOW = 938
 LIST, TOP = fit((498, 176, 924), (406, 103, 1108)), (700, 22, 520)
 TICKS = [1.6, 3.2, 4.8, 6.4]
 EDGE = 9
+# How far each one's words are left of the middle of its row: at the top there are only the words.
+OFF = [59, 83, 66, 50, 120]
 FLIES = 0.5
 
 
 def row(number):
-    """A row and its shadow, and where it is in the list and at the top."""
+    """A row and its shadow, and where it is in the list and at the top, where it has nothing behind it."""
     crop = (498 - EDGE, 176 + 149 * (number - 1) - EDGE, 924 + EDGE * 2, 133 + EDGE * 2)
     k = TOP[2] / 924
-    return crop, shown(crop, LIST), (TOP[0] - EDGE * k, TOP[1] - EDGE * k, crop[2] * k)
+    return crop, shown(crop, LIST), (TOP[0] + OFF[number - 1] - EDGE * k, TOP[1] - EDGE * k, crop[2] * k)
 
 
 # When each step's row starts back to the list. It is ticked there, and then the next one leaves.
@@ -98,11 +100,11 @@ def checklist():
                 spells.append([key(begins + late, away, 0), key(begins + late + 0.36, there)])
             if number == turn + 1:
                 ends = HOME[turn] if turn < 4 else LAST
-                spells[-1] += [key(goes, there), key(goes + FLIES, top), key(ends, top)]
+                spells[-1] += [key(goes, there), key(goes + FLIES, top, surfaces=0), key(ends, top, surfaces=0)]
                 if turn < 4:
                     spells[-1] += [key(ends + FLIES, there), key(leaving[turn + 1], there), key(leaving[turn + 1] + 0.26, there, 0)]
                 else:
-                    spells[-1] += [key(ends + 0.4, moved(top, 0, -110))]
+                    spells[-1] += [key(ends + 0.4, moved(top, 0, -110), surfaces=0)]
             elif number != turn:
                 spells[-1] += [key(goes, there), key(goes + 0.26, there, 0)]
             if turn < 4:
@@ -185,7 +187,7 @@ goes_on = [(23, 8.3), (25.35, 9.6), (26.1, 10.1)]
 # The picture has gone before the map of what it is sent through comes.
 SIGNAL = (130, 290, 1660, 440)
 signal = middle(SIGNAL, 960, 540, 1770)
-CAMERA, LIGHT = [shown(crop, fit(SIGNAL, signal)) for crop in [(1565, 522, 0), (1739, 523, 0)]]
+CAMERA = shown((1565, 522, 0), fit(SIGNAL, signal))
 piece('live', 'reel-show', goes_on, [key(23.1, moved(UNDER, 0, 80), 0), key(23.5, UNDER), key(25.35, UNDER), key(25.65, about(UNDER, 0.88), 0)], SHOW, 22)
 LIVE = (132, 462, 625, 50)
 live = middle(LIVE, 960, BELOW, 1000)
@@ -207,17 +209,12 @@ piece('view', 'camera-live-card', [(27, 0.3), (29.4, 2.7), (29.5, 2.7)], [key(27
 camera_part('lines', 'camera-outage', outage, LINES, lines)
 camera_part('heading', 'camera-outage', outage, HEADING, heading)
 hand('lines', 27.55, 28.75, True, True)
-# The alert stays as the map comes back, to say that the camera has.
+# The alert stays as the map comes back, to say that the camera has, and the reel ends on all of it well.
 ALERT = (376, 912, 500, 100)
 alert, below = (70, 760, 660), middle(ALERT, 1000, 900, 780)
 piece('alert', 'camera-outage', [(29.4, 3.05), (32.1, 5.1), (32.3, 5.5), (33.6, 6.8)],
-      [key(29.5, moved(alert, 0, 50), 0), key(29.8, alert), key(30.65, alert), key(31.15, below), key(33.0, below), key(33.3, moved(below, 0, 50), 0)], ALERT)
-piece('again', 'signal-health', [(30.6, 3.4), (31.8, 4.6), (32.3, 5.25), (33.3, 6.25)], [key(30.65, near, 0), key(31.15, signal), key(33.05, signal), key(33.45, signal, 0)], SIGNAL)
-
-# Logo: the camera's green light becomes it.
-MARK = fit((558, 400, 799), (460, 368, 1000))
-light = fit((558, 400, 799), (LIGHT[0] - 7, LIGHT[1] - 7, 32))
-piece('mark', 'brand-mark-sways', [(32.9, 2.8), (35.3, 5.2)], [key(32.95, light, 0), key(33.05, light), key(33.75, MARK), key(37, MARK)])
+      [key(29.5, moved(alert, 0, 50), 0), key(29.8, alert), key(30.65, alert), key(31.15, below), key(34, below)], ALERT)
+piece('again', 'signal-health', [(30.6, 3.4), (31.8, 4.6), (32.3, 5.25), (33.3, 6.25)], [key(30.65, near, 0), key(31.15, signal), key(34, signal)], SIGNAL)
 
 later = 0
 checklist()
@@ -231,7 +228,7 @@ BREATHS = [
     (17.68, LONG), (18.69, SHORT),
     (21.33, SHORT), (23.06, LONG), (24.09, SHORT),
     (25.5, LONG), (26.94, SHORT), (27.86, LONG),
-    (29.49, LONG), (33.14, LONG), (35.49, LONG),
+    (29.49, LONG), (33.14, LONG),
 ]
 
 
@@ -252,7 +249,7 @@ for name, number in names.items():
 for each in hands:
     each['from'], each['to'] = breathed(each['from']), breathed(each['to'])
 
-reel = {'seconds': breathed(37.6), 'background': [255, 255, 255, 1], 'theme': 'light', 'pieces': pieces, 'pointer': sorted(hands, key=lambda h: h['from'])}
+reel = {'seconds': breathed(36.2), 'background': [255, 255, 255, 1], 'theme': 'light', 'pieces': pieces, 'pointer': sorted(hands, key=lambda h: h['from'])}
 for name, number in names.items():
     times = [k['t'] for k in pieces[number]['keys']]
     assert times == sorted(times), f'{name}: {times}'

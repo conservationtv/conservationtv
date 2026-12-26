@@ -37,6 +37,9 @@ struct Key {
     /// How much of its width is there, from the left.
     #[serde(default = "one")]
     wipe: f64,
+    /// How much of what is behind its words is there: its fills, borders and shadows.
+    #[serde(default = "one")]
+    surfaces: f64,
     /// How it gets here from the one before.
     ease: Option<[f64; 4]>,
 }
@@ -145,6 +148,7 @@ impl Piece {
             w: lerp(from.w, to.w, p),
             o: lerp(from.o, to.o, faded),
             wipe: lerp(from.wipe, to.wipe, p),
+            surfaces: lerp(from.surfaces, to.surfaces, p),
             ease: None,
         })
     }
@@ -251,6 +255,7 @@ impl Reel {
                 take: &showing.take,
                 dark: showing.dark,
                 ids,
+                surfaces: place.surfaces,
                 edged: (self.background[..3] == [255.; 3])
                     .then(|| showing.scale() * place.w / piece.cut().w),
             };

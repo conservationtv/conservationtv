@@ -15,6 +15,8 @@ pub struct Painter<'a> {
     pub ids: usize,
     /// On a white ground, how large a page pixel is drawn: what is as good as white is then given an edge.
     pub edged: Option<f64>,
+    /// How much of what is behind things is there: their fills, borders and shadows.
+    pub surfaces: f64,
 }
 
 pub fn css(c: Rgba) -> String {
@@ -128,6 +130,9 @@ impl<'a> Painter<'a> {
                 ..edge
             });
             parts.extend(borders(rect, node.r, &inked));
+        }
+        if self.surfaces < 1. && !parts.is_empty() {
+            parts = vec![svgr!(<g opacity={self.surfaces}>{parts}</g>)];
         }
         match node.special.as_deref() {
             Some("brand-mark") => parts.push(brand::swaying(rect, node.at, &self.id("mark"))),
