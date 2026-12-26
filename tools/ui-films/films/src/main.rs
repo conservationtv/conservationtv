@@ -1,0 +1,117 @@
+use fframes::cli::{self, Renderer, clap};
+use fframes::{AVPixelFormat, EncoderOptions, RenderOptions, StaticMediaProvider, YuvMatrix};
+#[cfg(all(
+    not(test),
+    feature = "dynamic-linking",
+    any(target_os = "macos", target_os = "linux"),
+    not(target_feature = "crt-static"),
+))]
+use fframes_dylib as _;
+use fframes_skia_renderer::{SkiaPipelineConfig, cli::SkiaRenderers};
+use films::{
+    FilmsMedia, UiFilm,
+    shot::{Shot, Showing},
+    take::Take,
+};
+use std::path::Path;
+use std::process::ExitCode;
+
+/// Which film, and how it is shown, next to fframes' own flags.
+#[derive(Debug, Clone, clap::Args)]
+struct FilmArgs {
+    /// Which film: src/films/ has them all.
+    #[arg(long, default_value = "new-menu", global = true)]
+    film: String,
+    /// light or dark.
+    #[arg(long, default_value = "light", global = true)]
+    theme: String,
+    /// stage (1920×1080, the interaction by itself), clear (the same with a transparent background, as ProRes 4444 for a
+    /// .mov) or plain (the whole page, as recorded).
+    #[arg(long, default_value = "stage", global = true)]
+    shot: String,
+    /// How fast it plays: 0.5 is half as fast as it was.
+    #[arg(long, default_value_t = 1., global = true)]
+    speed: f64,
+    /// Where the takes are.
+    #[arg(long, default_value = concat!(env!("CARGO_MANIFEST_DIR"), "/../out"), global = true)]
+    takes: String,
+}
+
+fn run<const W: usize, const H: usize, const CLEAR: bool>(
+    args: cli::Cli<FilmArgs>,
+    showing: Showing,
+) -> ExitCode {
+    let media = FilmsMedia::prepare().expect("media");
+    let video = UiFilm::<W, H, CLEAR> {
+        media: &media,
+        showing,
+    };
+    let encoder = if CLEAR {
+        EncoderOptions {
+            preferred_encoder: Some("prores_ks"),
+            pixel_format: AVPixelFormat::AV_PIX_FMT_YUVA444P10LE,
+            color_matrix: YuvMatrix::Bt709,
+            // The same quality throughout (4, in FFmpeg's units of 118): a cap on size smears small words instead.
+            codec_params: Some(&[
+                ("profile", "4444"),
+                ("alpha_bits", "8"),
+                ("vendor", "apl0"),
+                ("flags", "+qscale"),
+                ("global_quality", "472"),
+            ]),
+            ..Default::default()
+        }
+    } else {
+        EncoderOptions {
+            preferred_encoder: Some("libx264"),
+            // What players take HD video to be in.
+            color_matrix: YuvMatrix::Bt709,
+            codec_params: Some(&[("crf", "14"), ("preset", "fast"), ("tune", "animation")]),
+            ..Default::default()
+        }
+    };
+    cli::new(
+        &video,
+        RenderOptions {
+            media: Some(&media),
+            video_encoder_options: encoder,
+            ..Default::default()
+        },
+    )
+    .args(args)
+    .renderers(SkiaRenderers {
+        default: Some(Renderer::SkiaCpu),
+        pipeline: SkiaPipelineConfig::default(),
+    })
+    .preview(fframes_native_player::cli_preview)
+    .run()
+}
+
+fn main() -> ExitCode {
+    let args = cli::parse::<FilmArgs>();
+    let FilmArgs {
+        film,
+        theme,
+        shot,
+        speed,
+        takes,
+    } = args.app.clone();
+    let folder = Path::new(&takes).join(format!("{film}-{theme}"));
+    let take = Take::read(&folder).unwrap_or_else(|error| {
+        panic!(
+            "{}: {error} (record it with `pnpm record {film}`)",
+            folder.display()
+        )
+    });
+    let size = (take.width as usize, take.height as usize);
+    let show = |shot| Showing::new(take, shot, theme == "dark", speed);
+    match (shot.as_str(), size) {
+        ("stage", _) => run::<1920, 1080, false>(args, show(Shot::Stage)),
+        ("clear", _) => run::<1920, 1080, true>(args, show(Shot::Clear)),
+        // Only for comparing with a recording, so only at the sizes those checked are.
+        (_, (330, 520)) => run::<660, 1040, false>(args, show(Shot::Plain)),
+        (_, (800, 760)) => run::<1600, 1520, false>(args, show(Shot::Plain)),
+        (_, (390, 844)) => run::<780, 1688, false>(args, show(Shot::Plain)),
+        _ => run::<2880, 1800, false>(args, show(Shot::Plain)),
+    }
+}

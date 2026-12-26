@@ -1,0 +1,63 @@
+# UI films
+
+The studio's, the desktop agent's and the simulator's interactions, redrawn as vector films for guides and marketing: as
+accurate as a screen recording, but sharp at any size, and free to reframe, slow down and restyle.
+
+[interactions/README.md](interactions/README.md) lists every interaction that could be filmed, and which are.
+
+## How it works
+
+1. **Record** (`src/`). Playwright runs the real app on made-up data and moves it on by hand, a sixtieth of a second at a
+   time, so each frame is exact however slow the machine is. For each it keeps the app's layout: every box, word and
+   drawing, with its colours, and how it is moved, blurred or cut just then. That goes to `out/<film>-<theme>/`.
+2. **Draw** (`films/`). fframes draws those layouts as shapes and text, on a stage or on nothing, at any size and speed.
+3. **Compare** (`scripts/compare.py`). Measures drawn frames against pictures of the real app.
+
+A film is a script in `src/films/`, and nothing else: when the app changes, record it again.
+
+## Commands
+
+```sh
+pnpm record new-menu --theme dark         # or none, for every film in both themes
+pnpm record --list                        # the films, and the interactions still to be filmed
+cd films && FFMPEG_MTUNE= cargo build --release && cd ..
+scripts/sheet.sh new-menu dark 40f,90f    # a few frames of a stage on one sheet, to check it
+scripts/render.sh new-menu dark           # isolated on a 16:9 stage, with a pointer
+scripts/render.sh new-menu dark clear     # the same on a transparent background: a 4K ProRes 4444 .mov
+JOBS=4 FILMS=/somewhere scripts/all.sh clear   # every film recorded, both themes
+scripts/checker.sh new-menu               # both themes of a clear film on a checkerboard, to look at
+pnpm record new-menu --check && python3 scripts/compare.py new-menu-dark   # how far it is from the real app
+python3 scripts/clear.py new-menu-dark    # how far a clear film is from lossless, laid over colours
+```
+
+`films/target/release/films render` also takes `--speed 0.5` for half speed, and `--scale 2` for 4K.
+
+## Writing a film
+
+Each file of `src/films/` exports an `area`: its films by name, and `leftOut`, the entries of
+[interactions.json](interactions/interactions.json) no film can show, each with why. A film says:
+
+- `covers`: the entries it shows. One film may show several that belong together, and an entry that is the same
+  interaction as another's is covered by that one's film.
+- `staging.parts`: selectors for what is shown; everything else is left out. Keep to the interaction itself and what it
+  changes. `as: 'card'` is for a part with a background of its own, which is lifted off the ground and left out of the
+  clear film; `as: 'page'` for a whole small window, without its backgrounds. `sheet: 18` puts a panel that far around
+  parts that have none.
+- `open`: brings its app to the state it starts from (`openStudio` and the like), answering what the made-up API doesn't.
+- `play`: what happens. `stage.click`, `move`, `press`, `grab`, `type`, `scroll` and `hold` take film time; nothing on
+  the page moves between them. Start with a short hold, end on the result held for a second, and aim for 3 to 8 seconds.
+  Press buttons clear of their words (`{ across: 0.8, down: 0.75 }`). The camera shows everywhere the parts go; for a
+  closer look at something small, `stage.look(selector)`, once or twice at most.
+
+Use names of the kind the made-up world has, never real people's, addresses or keys. Films without a pointer (`noPointer`) are those
+where nobody does anything. A picture the app needs a camera for is a stand-in.
+
+Needs Rust 1.98 (rustup), and fframes' system libraries: `sudo apt-get install -y yasm nasm libx264-dev libx265-dev
+libopus-dev libclang-dev clang ninja-build libvpx-dev libasound2-dev pkg-config`. The empty `FFMPEG_MTUNE` builds FFmpeg
+from source, as its prebuilt copy doesn't link with Ubuntu 26.04's x264.
+
+## Limits
+
+- Pictures from cameras are stand-ins: they need real footage.
+- Monospaced text is Liberation Mono. On a Mac the apps use the system's own.
+- Menus and lists the system draws (native selects, app menus) aren't in the page, so each needs drawing by hand.

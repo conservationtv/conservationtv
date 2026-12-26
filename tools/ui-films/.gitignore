@@ -1,0 +1,3 @@
+node_modules/
+# Recordings of the real apps, and comparisons with them: made again by `pnpm record`.
+out/
