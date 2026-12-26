@@ -975,7 +975,11 @@ export function extractPage({ names, whole }: Wanted): Node {
   const PAINTS = ['f', 'g', 'e', 'sh', 't', 'v', 'img', 'special', 'k'] as const;
   const UNSEEN = ['SCRIPT', 'STYLE', 'LINK', 'NOSCRIPT', 'TEMPLATE'];
 
-  const MODAL = ['dialog', 'alert-dialog', 'sheet', 'drawer'].map(name => `[data-slot="${name}-content"]`).join();
+  const MODAL = ['dialog', 'alert-dialog', 'sheet', 'drawer']
+    .map(name => `[data-slot="${name}-content"]`)
+    // The sidebar on a phone, in a sheet of its own.
+    .concat('[data-slot="sidebar"][data-mobile="true"]')
+    .join();
   const POPUP = ['dropdown-menu', 'dropdown-menu-sub', 'context-menu', 'context-menu-sub', 'select', 'combobox']
     .concat('popover', 'hover-card', 'tooltip', 'toast', 'menubar')
     .map(name => `[data-slot="${name}-content"]`)
@@ -999,7 +1003,9 @@ export function extractPage({ names, whole }: Wanted): Node {
     const tinted = SURFACE.test(element.getAttribute('class') ?? '');
     const on = element.parentElement?.closest(`${MODAL}, [data-slot="card"], .bg-card`)?.getBoundingClientRect();
     const across = on !== undefined && width > on.width * 0.9;
-    return (width >= 120 && height >= 64 && (framed || tinted)) || (tinted && across) ? 'panel' : undefined;
+    // A bar or strip along a whole side of the window.
+    const along = width > innerWidth * 0.95 || height > innerHeight * 0.9;
+    return (width >= 120 && height >= 64 && (framed || tinted)) || (tinted && (across || along)) ? 'panel' : undefined;
   };
 
   /** Whether an element is folded away, in a `<details>` that isn't open: laid out all the same, and not painted. */

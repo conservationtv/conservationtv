@@ -1,20 +1,12 @@
 import type { Area } from '../film.ts';
 import { choose } from '../studio-parts.ts';
-import { changes, desk, showsOf, STREAMS, takes, type Shows } from '../studio-shows.ts';
+import { armed, changes, desk, showsOf, STREAMS, takes, type Shows } from '../studio-shows.ts';
 import { reread } from '../studio-world.ts';
 
 const SOUND = 'div:has(> [data-vignette-stack]) > button';
 const button = (label: string) => `aside button:text-is("${label}")`;
 const press = { across: 0.8, down: 0.75 };
 
-/** Armed with the phone's stream, and with no layers over the grid. */
-const armed =
-  (live: boolean) =>
-  ({ show }: Shows) => {
-    const mix = { volumeDb: 0, muted: false, syncOffsetMs: 0, audioStreamId: null };
-    const takeoverMix = { streamId: STREAMS.phone, name: 'Field phone', code: null, ...mix };
-    Object.assign(show, { layers: [], takeoverStreamId: STREAMS.phone, takeoverLive: live, takeoverMix });
-  };
 const bare = ({ show }: Shows) => (show.layers = []);
 
 export const area: Area = {

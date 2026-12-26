@@ -306,7 +306,9 @@ impl Node {
             .chain(self.kids.iter().filter_map(Node::painted))
             .reduce(|a, b| a.with(&b))?;
         if self.clip {
+            // Cut down to a point is how words only for screen readers are put away.
             all.within(&self.rect())
+                .filter(|left| left.w > 1. && left.h > 1.)
         } else {
             Some(all)
         }

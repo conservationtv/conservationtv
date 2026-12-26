@@ -529,6 +529,14 @@ export async function changes(stage: Stage, change: (shows: Shows) => void) {
   await showsOf(stage.page).compose();
 }
 
+/** Armed with the phone's stream, and with no layers over the grid. */
+export const armed =
+  (live: boolean) =>
+  ({ show }: Shows) => {
+    const mix = { volumeDb: 0, muted: false, syncOffsetMs: 0, audioStreamId: null };
+    const takeoverMix = { streamId: STREAMS.phone, name: 'Field phone', code: null, ...mix };
+    Object.assign(show, { layers: [], takeoverStreamId: STREAMS.phone, takeoverLive: live, takeoverMix });
+  };
 /** A layer more, over the clock. */
 export const banner = ({ show }: Shows): void =>
   void show.layers.push({

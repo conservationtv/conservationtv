@@ -115,7 +115,7 @@ export const area: Area = {
       }
     },
     'shows-arrive': {
-      covers: ['shows-list'],
+      covers: ['shows-list', 'shell-page-loading'],
       app: 'studio',
       viewport: SMALL,
       start: [560, 360],
@@ -240,7 +240,7 @@ export const area: Area = {
       }
     },
     'show-pin': {
-      covers: ['show-pin'],
+      covers: ['show-pin', 'pins-pin-page'],
       app: 'studio',
       viewport: SMALL,
       start: [420, 200],
@@ -259,7 +259,11 @@ export const area: Area = {
         await stage.move(await stage.at(PIN, 0.6, 0.65), 0.7);
         await stage.hold(0.7);
         await stage.press();
-        await stage.hold(1.5);
+        await stage.hold(1);
+        const [x, y] = await stage.at(PIN, 0.6, 0.65);
+        await stage.move([x + 40, y + 50], 0.4);
+        await stage.move([x, y], 0.5);
+        await stage.hold(0.8);
         await stage.press();
         await stage.hold(1.2);
       }
@@ -340,7 +344,7 @@ export const area: Area = {
     }),
     'frame-upload': frames(['frame-upload'], async stage => {
       // The system's own file picker isn't on the page: what is picked arrives as if from it.
-      const picked = stage.page.waitForEvent('filechooser');
+      const picked = stage.page.waitForEvent('filechooser', { timeout: 60_000 });
       await stage.hold(0.4);
       await stage.click(MENU_BUTTON, { across: 0.6, down: 0.7, seconds: 0.7 });
       await stage.hold(0.6);
