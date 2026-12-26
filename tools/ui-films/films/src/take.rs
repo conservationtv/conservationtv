@@ -292,7 +292,8 @@ pub struct Waypoint {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Part {
-    /// `card`: its background is lifted off the ground, and left out of a clear film. `page`: it has none.
+    /// `card`: its background is lifted off the ground, and left out of a clear film. `over`: only lifted.
+    /// `page`: it has none.
     #[serde(rename = "as")]
     pub kind: Option<String>,
 }

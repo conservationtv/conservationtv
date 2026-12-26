@@ -110,7 +110,7 @@ impl Showing {
         };
         let (kind, whole) = (self.take.staging.parts[part].kind.as_deref(), node.rect());
         let clear = self.shot == Shot::Clear;
-        node.lifted = kind == Some("card") && !clear;
+        node.lifted = matches!(kind, Some("card" | "over")) && !clear;
         if kind == Some("page") {
             node.each(&mut |inner| {
                 if inner.rect() == whole {

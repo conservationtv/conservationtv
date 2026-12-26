@@ -41,7 +41,7 @@ Each file of `src/films/` exports an `area`: its films by name, and `leftOut`, t
   interaction as another's is covered by that one's film.
 - `staging.parts`: selectors for what is shown; everything else is left out. Keep to the interaction itself and what it
   changes. `as: 'card'` is for a part with a background of its own, which is lifted off the ground and left out of the
-  clear film; `as: 'page'` for a whole small window, without its backgrounds. `sheet: 18` puts a panel that far around
+  clear film; `as: 'over'` for one that opens over other parts, such as a dialog, which keeps its background; `as: 'page'` for a whole small window, without its backgrounds. `sheet: 18` puts a panel that far around
   parts that have none.
 - `open`: brings its app to the state it starts from (`openStudio` and the like), answering what the made-up API doesn't.
 - `play`: what happens. `stage.click`, `move`, `press`, `grab`, `type`, `scroll` and `hold` take film time; nothing on

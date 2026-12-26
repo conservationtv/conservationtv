@@ -25,9 +25,10 @@ export interface Part {
   at: string;
   /**
    * `card`: it has a background of its own, which is lifted off the ground, and left out of a clear film.
+   * `over`: likewise, but it keeps its background, as it opens over other parts: a dialog, say.
    * `page`: the whole page, without its backgrounds. Otherwise it is shown just as it is.
    */
-  as?: 'card' | 'page';
+  as?: 'card' | 'over' | 'page';
 }
 
 /** How a film is framed. What isn't said is worked out from where its parts go. */
