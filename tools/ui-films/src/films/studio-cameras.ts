@@ -333,7 +333,10 @@ export const area: Area = {
         await lookOnceOpen(stage);
         // Off the words of what has opened under it.
         await stage.move(await stage.at(DIALOG, 1.12, 0.6), 0.5);
-        await stage.hold(4.1);
+        // What is found has it grow.
+        await stage.hold(2.2);
+        await stage.look(DIALOG);
+        await stage.hold(1.9);
       }
     },
     'camera-pick-found': adding(

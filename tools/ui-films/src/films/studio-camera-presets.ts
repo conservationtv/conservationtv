@@ -51,8 +51,11 @@ const tiles = (film: Playing, presets = PRESETS, width = 360, uses: DeckPart[] =
 /** A film of the presets with the camera's picture over them. */
 const withPicture = (film: Playing) => partsOf(['picture', 'presets'], 480, film, PRESETS);
 
+/** Where the pointer rests, clear of the presets. */
+const ASIDE: Point = [640, 400];
+
 /** The same, where a dialog opens. */
-const asked = (film: Playing, presets = PRESETS, uses: DeckPart[] = ['presets'], start: Point = [640, 400]): Film => {
+const asked = (film: Playing, presets = PRESETS, uses: DeckPart[] = ['presets'], start: Point = ASIDE): Film => {
   const made = partsOf(uses, 360, { viewport: { width: 980, height: 700 }, start, ...film }, presets);
   return {
     ...made,
@@ -174,7 +177,9 @@ export const area: Area = {
         await stage.hold(1.2);
         await send(stage, `${ALERT} button:has-text("Replace")`);
         await stage.look(TILES);
-        await stage.hold(0.9);
+        // Off the presets, for none to say its name.
+        await stage.move(ASIDE, 0.5);
+        await stage.hold(0.4);
         await answer(stage.page);
         await stage.hold(1.5);
       }
@@ -222,7 +227,8 @@ export const area: Area = {
         await stage.hold(1.1);
         await send(stage, `${ALERT} button:has-text("Delete")`);
         await stage.look(TILES);
-        await stage.hold(1.8);
+        await stage.move(ASIDE, 0.5);
+        await stage.hold(1.3);
       }
     }),
     'preset-scroll': tiles(
