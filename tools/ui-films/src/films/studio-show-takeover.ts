@@ -115,7 +115,7 @@ export const area: Area = {
       covers: ['stage-sound'],
       controls: [],
       width: 440,
-      start: [430, 420],
+      start: [430, 340],
       before: bare,
       play: async stage => {
         const sound = 'div:has(> [data-vignette-stack]) > button';

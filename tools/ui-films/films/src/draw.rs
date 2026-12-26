@@ -370,9 +370,30 @@ fn text<'a>(text: &Text) -> Svgr<'a> {
         }
         None => Svgr::empty(),
     };
+    // Behind the letters, where half of its stroke is seen.
+    let outline: Svgr<'a> = match (text.o, text.oc) {
+        (Some(width), Some(color)) => svgr!(
+            <text
+                x={xs.join(" ")}
+                y={text.y}
+                font-family={if text.mono { "Liberation Mono" } else { "Figtree" }}
+                font-size={text.size}
+                font-weight={text.weight.to_string()}
+                fill={css(color)}
+                stroke={css(color)}
+                stroke-width={width * 2.}
+                stroke-linejoin="round"
+                stroke-opacity={color[3]}
+            >
+                {text.s.clone()}
+            </text>
+        ),
+        _ => Svgr::empty(),
+    };
     svgr!(
         <g>
         {under}
+        {outline}
         <text
             x={xs.join(" ")}
             y={text.y}

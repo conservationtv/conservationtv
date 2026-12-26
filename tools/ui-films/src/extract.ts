@@ -18,6 +18,9 @@ export interface Text {
   weight: number;
   mono: boolean;
   c: Rgba;
+  /** How thick an outline is around its letters, and its colour. */
+  o?: number;
+  oc?: Rgba;
   /** The line under it or through it: left, top, width, height; its colour, unless the text's; and whether it is dots. */
   u?: Box;
   uc?: Rgba;
@@ -411,6 +414,13 @@ export function extractPage({ names, whole }: Wanted): Node {
     return null;
   };
 
+  /** The outline that hard shadows in every direction draw around letters. */
+  const letterEdge = ({ textShadow }: CSSStyleDeclaration): Pick<Text, 'o' | 'oc'> | undefined => {
+    const shadows = [...textShadow.matchAll(/(rgba?\([^)]*\)) (-?[\d.]+)px (-?[\d.]+)px 0px/gu)];
+    if (shadows.length < 8) return undefined;
+    return { o: round(Math.max(...shadows.map(([, , x]) => Math.abs(Number(x))))), oc: rgba(shadows[0][1]) };
+  };
+
   const lineText = (parent: Element, line: Line, space: Space): Text => {
     const style = getComputedStyle(parent);
     const { fontBoundingBoxAscent: up } = fontOf(style).measureText('x');
@@ -424,6 +434,7 @@ export function extractPage({ names, whole }: Wanted): Node {
       weight: Number(style.fontWeight),
       mono: /mono/iu.test(style.fontFamily.split(',')[0]),
       c: rgba(style.color),
+      ...letterEdge(style),
       ...(lined && decoration(lined, line, y, space))
     };
   };
