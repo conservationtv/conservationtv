@@ -1,5 +1,6 @@
 import type { Page } from 'playwright';
 import type { Area, Film } from '../film.ts';
+import { keepLogos } from '../services.ts';
 import { openStudio, SHOW } from '../studio.ts';
 import {
   AGENT_SYSTEM,
@@ -67,6 +68,8 @@ interface Kept {
   named?: boolean;
   /** Says what the agent does, or leaves it asking. */
   told?: boolean;
+  /** What more to do once the page is there. */
+  arrange?: (page: Page) => Promise<void>;
 }
 
 // complexity: each way it can be framed or opened has what it is without being asked.
@@ -81,7 +84,8 @@ const kept = (
     told = true,
     named = false,
     titled = false,
-    gone = []
+    gone = [],
+    arrange
   }: Kept
 ): Film => ({
   ...film,
@@ -93,6 +97,7 @@ const kept = (
     before?.(own);
     await openStudio(page, `/outputs/${OUTPUT}${query}`, ready);
     if (told) await tell(page, AGENT_SYSTEM, agentSays());
+    await arrange?.(page);
     const back = 'a:text-is("Outputs")';
     // What the rest of the page is in, with its name or without.
     await isolate(page, `*:has(> ${named ? NAME : TABS})`, {
@@ -198,6 +203,29 @@ export const area: Area = {
         before: own => {
           own.output.device = null;
           own.health.set(`program:${OUTPUT}`, 'unknown');
+        }
+      }
+    ),
+    // Where it goes, by itself, for a reel.
+    'output-to-three': kept(
+      { covers: ['output-go-on-air-agent'], start: [500, 350], play: stage => stage.hold(2) },
+      {
+        away: [FACTS, ...rowsBut('riverside-pi-1'), ...partsBut()],
+        named: true,
+        arrange: keepLogos,
+        before: own => {
+          own.channels = [
+            channel(11, 'twitch', 'simulosanctuary'),
+            channel(12, 'rtmp', 'YouTube'),
+            channel(13, 'rtmp', 'Instagram')
+          ];
+          own.output.recorders = [];
+          own.output.forwards = [11, 12, 13].map(n => ({
+            ...own.output.forwards[0],
+            id: madeId(n),
+            channelId: madeId(n),
+            enabled: true
+          }));
         }
       }
     ),

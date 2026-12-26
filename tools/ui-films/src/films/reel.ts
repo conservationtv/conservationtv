@@ -1,8 +1,11 @@
 import type { Area } from '../film.ts';
 import { CAMERAS, deckPart, onlyOnDeck, openCamera, PICTURE_LAYER, PRESETS } from '../cameras.ts';
-import { SELECT } from '../studio-parts.ts';
+import { starting, STEP } from '../get-started.ts';
+import { connects, keepLogos, keepSpinner, offerServices, waits } from '../services.ts';
+import { outputsOf, serveOutputs } from '../studio-outputs.ts';
+import { marked, SELECT } from '../studio-parts.ts';
 import { banner, desk, showsOf, STREAMS, takes } from '../studio-shows.ts';
-import { reread } from '../studio-world.ts';
+import { answer, MADE, madeId, reread } from '../studio-world.ts';
 
 // Several interactions in one go, for a reel (films/reels/): what one does is still so in the next, as it would be for
 // whoever was doing them.
@@ -11,6 +14,12 @@ const PAD = '[aria-label^="Joystick"]';
 const slot = (n: number) => `[aria-label^="Slot ${n}:"]`;
 const press = { across: 0.8, down: 0.72 };
 const go = (name: string) => `[aria-label="Go to ${name}"]`;
+
+interface Connected {
+  kind: string;
+  name: string;
+  externalLogin: string | null;
+}
 
 export const area: Area = {
   films: {
@@ -50,6 +59,56 @@ export const area: Area = {
         await stage.hold(2.6);
       }
     },
+    /** Twitch, YouTube and Instagram connected, a button each: the app has no button yet for the last two. */
+    'reel-channels': starting({
+      covers: ['getstarted-connect-twitch'],
+      step: 'channels',
+      world: async page => {
+        const own = await serveOutputs(page);
+        own.channels = [];
+        // Twitch is somewhere else: the page stays where it is while the film leaves for it.
+        own.world.on('POST', /^\/channels\/twitch\/authorize$/u, () => ({ url: `${page.url()}#twitch` }));
+        return own.world;
+      },
+      names: { twitch: [`${STEP} button`, 'Connect Twitch'] },
+      parts: [marked('twitch'), '[data-service]', `${STEP} [data-slot="item"]`],
+      without: [`${STEP} > div:nth-child(2) > :last-child`],
+      viewport: { width: 520, height: 640 },
+      start: [330, 200],
+      arrange: async page => {
+        await keepLogos(page);
+        await offerServices(page);
+      },
+      play: async stage => {
+        const { page } = stage;
+        const own = outputsOf(page);
+        const connected = async (channel: Connected) => {
+          own.channels = [
+            ...own.channels,
+            { id: madeId(9 + own.channels.length), externalId: null, createdAt: MADE, ...channel }
+          ];
+          await reread(page, 'channels');
+        };
+        await stage.hold(0.4);
+        await stage.click(marked('twitch'), { across: 0.8, down: 0.75, seconds: 0.6 });
+        await stage.hold(0.3);
+        await keepSpinner(page);
+        await stage.hold(0.3);
+        await answer(page);
+        await stage.hold(0.1);
+        await connected({ kind: 'twitch', name: 'simulosanctuary', externalLogin: 'simulosanctuary' });
+        await stage.hold(0.6);
+        for (const service of ['YouTube', 'Instagram'] as const) {
+          await stage.click(connects(service), { across: 0.8, down: 0.75, seconds: 0.5 });
+          await waits(page, service, true);
+          await stage.hold(0.6);
+          await waits(page, service, false);
+          await connected({ kind: 'rtmp', name: service, externalLogin: null });
+          await stage.hold(0.6);
+        }
+        await stage.hold(0.8);
+      }
+    }),
     /** A show given two more cameras, two of them swapped, a caption put on, and then a phone taking it over. */
     'reel-show': desk({
       covers: ['layout-switch', 'layout-slot-drag', 'layer-toggle', 'live-source-prompt'],

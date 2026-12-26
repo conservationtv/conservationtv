@@ -123,7 +123,11 @@ impl<'a> Painter<'a> {
             parts.push(svgr!(<path d={ring} fill-rule="evenodd" fill={css(shadow.c)} fill-opacity={shadow.c[3]} />));
         }
         if let Some(edges) = &node.e {
-            parts.extend(borders(rect, node.r, edges));
+            let inked = edges.clone().map(|edge| Edge {
+                c: self.inked(edge.c),
+                ..edge
+            });
+            parts.extend(borders(rect, node.r, &inked));
         }
         match node.special.as_deref() {
             Some("brand-mark") => parts.push(brand::swaying(rect, node.at, &self.id("mark"))),
@@ -219,6 +223,17 @@ impl<'a> Painter<'a> {
             drawn = svgr!(<g transform={place}>{drawn}</g>);
         }
         drawn
+    }
+
+    /// A line pale enough to be lost on white, darker. White ones are for what they are over.
+    fn inked(&self, color: Rgba) -> Rgba {
+        let (least, most) = color[..3].iter().fold((255_f64, 0_f64), |(a, b), part| {
+            (a.min(*part), b.max(*part))
+        });
+        if self.edged.is_none() || least < 215. || most > 248. {
+            return color;
+        }
+        [color[0] - 45., color[1] - 45., color[2] - 45., color[3]]
     }
 
     /// A hairline and a soft shadow, as thick on the screen however large the page is drawn.
@@ -345,7 +360,7 @@ impl<'a> Painter<'a> {
                     d={drawing.d.clone()}
                     fill={fill}
                     fill-opacity={alpha(drawing.fill)}
-                    stroke={paint(drawing.stroke)}
+                    stroke={paint(drawing.stroke.map(|color| self.inked(color)))}
                     stroke-opacity={alpha(drawing.stroke)}
                     stroke-width={drawing.sw}
                     stroke-linecap={drawing.cap.clone()}

@@ -17,7 +17,7 @@ const GLIDE: [f64; 4] = [0.5, 0., 0.1, 1.];
 /// How much the pointer bows out of a straight line between two films, for how far it goes.
 const BOW: f64 = 0.08;
 /// The longest the pointer takes between two films: where there is more time, it rests first.
-const REACH: f64 = 0.8;
+const REACH: f64 = 0.6;
 const WHOLE: Rect = Rect {
     x: 0.,
     y: 0.,
