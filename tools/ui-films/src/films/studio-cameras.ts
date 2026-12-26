@@ -9,6 +9,7 @@ import {
   ALERT,
   arrival,
   bringTo,
+  choose,
   DIALOG,
   dialogsOver,
   mark,
@@ -140,6 +141,7 @@ const onPage = (
 });
 
 const ROW = marked('row');
+const STATE = 'select[aria-label^="State of"]';
 
 /** Leaves one of the rows there are to manage the camera by, and has its dialogs open over it. */
 const rowAlone = (title: string) => async (page: Page) => {
@@ -407,6 +409,36 @@ export const area: Area = {
         }
       }
     ),
+    'camera-state': onPage(
+      ['said', 'row'],
+      async page => {
+        await mark(page, `${PAGE} > header [data-slot="badge"]`, 'badge');
+        await page.locator(marked('badge')).evaluate(badge => (badge.parentElement!.dataset.film = 'said'));
+        await mark(page, `[data-slot="item"]:has(${STATE})`, 'row');
+        await page.addStyleTag({ content: `${ROW} { width: 460px !important }` });
+        await bringTo(page, ROW, 100);
+        // What the page says of its state at its top, under the row it is chosen in.
+        const row = (await page.locator(ROW).boundingBox())!;
+        await page.locator(marked('said')).evaluate((element, { x, y, height }) => {
+          const place = { left: `${x + 4}px`, top: `${y + height + 16}px`, width: '460px' };
+          Object.assign(element.style, { position: 'fixed', zIndex: '1', ...place });
+        }, row);
+      },
+      {
+        covers: ['camera-state-change'],
+        play: async stage => {
+          await stage.hold(0.4);
+          await choose(stage, STATE, 'locked', 0.7);
+          await stage.hold(0.3);
+          await answer(stage.page);
+          await stage.hold(1.5);
+          await choose(stage, STATE, 'enabled', 0.3);
+          await stage.hold(0.3);
+          await answer(stage.page);
+          await stage.hold(1.3);
+        }
+      }
+    ),
     'camera-chat-names': managing('camera-chat-names', 'Names in chat', 'Edit', async stage => {
       await stage.click(inDialog('Also called'), { across: 0.4, down: 0.6 });
       await stage.hold(0.2);
@@ -531,8 +563,5 @@ export const area: Area = {
         await stage.hold(1.8);
       }
     }
-  },
-  leftOut: {
-    'camera-state-change': 'It is a native select, whose list the system draws.'
   }
 };

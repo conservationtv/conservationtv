@@ -18,6 +18,7 @@ import {
   withCameras,
   type DeckPart
 } from '../cameras.ts';
+import { choose } from '../studio-parts.ts';
 
 // Moving a camera from its page: on its picture, with the joystick and the slider, by the keys and with a gamepad.
 // The camera is the film's own (../cameras.ts), and turns as it is told.
@@ -477,6 +478,19 @@ export const area: Area = {
         await stage.hold(1.2);
       }
     }),
+    'camera-options': onDeck({
+      covers: ['camera-options'],
+      uses: ['picture', 'options'],
+      open: openSettings,
+      play: async stage => {
+        await stage.hold(0.4);
+        await choose(stage, `:nth-match(${DECK} select, 2)`, 'off', 0.7);
+        await stage.hold(0.12);
+        // Without the filter it sees as at night, in grey.
+        await setCamera(stage.page, NAME, { night: true });
+        await stage.hold(1.8);
+      }
+    }),
     'camera-focus': onDeck({
       covers: ['camera-focus-hold'],
       uses: ['picture', 'focus', 'focused'],
@@ -526,8 +540,5 @@ export const area: Area = {
         await stage.hold(1.8);
       }
     })
-  },
-  leftOut: {
-    'camera-options': 'The values are in a native select, whose list the system draws.'
   }
 };
