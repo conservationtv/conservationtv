@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium, type Browser } from 'playwright';
-import { serve } from './apps.ts';
+import { originOf, serve } from './apps.ts';
 import { coverage, FILMS } from './films.ts';
 import { Stage, type Theme } from './stage.ts';
 
@@ -51,9 +51,8 @@ async function record(browser: Browser, id: string, theme: Theme) {
   console.log(`${id} ${theme}: ${stage.take.frames} frames in ${((Date.now() - started) / 1000).toFixed(0)} s`);
 }
 
-const stop = await serve(
-  new Set(ids.map(id => FILMS.get(id)!).flatMap(({ app, beside }) => (beside ? [app, beside] : [app])))
-);
+const apps = new Set(ids.map(id => FILMS.get(id)!).flatMap(({ app, beside }) => (beside ? [app, beside] : [app])));
+const stop = await serve(apps);
 // Text laid out as macOS lays it out: unhinted, at its exact widths.
 // And animated by the page alone: its compositor blinks a layer some of whose animations are held and some finished.
 // On a Mac by the whole browser, as the small one Playwright runs otherwise draws nothing while the display sleeps.
@@ -67,6 +66,12 @@ const browser = await chromium.launch({
   ]
 });
 try {
+  // Each app opened once first, as a dev server is slow to answer the first time, and several films at once would give up.
+  for (const app of apps) {
+    const page = await browser.newPage();
+    await page.goto(originOf(app), { timeout: 90_000 });
+    await page.close();
+  }
   const queue = ids.flatMap(id => themes.map(theme => ({ id, theme })));
   let failed = false;
   await Promise.all(
