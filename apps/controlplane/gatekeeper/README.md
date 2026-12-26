@@ -386,7 +386,8 @@ waits on it to write a conclusion. Grant audit records, sessions and usage are k
 ## Develop
 
 The local environment runs everything on this machine: Postgres and both relays in docker compose, gatekeeper's dev
-server on the host, which the relays call back to through `host.docker.internal:6422`.
+server on the host, which the relays call back to through `host.docker.internal:6422`. `pnpm dev` at the root starts it
+all ([tools/dev](../../../tools/dev/README.md)). By hand:
 
 ```sh
 pnpm install
