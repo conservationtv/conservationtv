@@ -12,7 +12,7 @@ export interface JsonFields {
 interface TauriEvent {
   event: string;
   id: number;
-  payload: null;
+  payload: Json;
 }
 
 interface Listener {
@@ -29,6 +29,8 @@ interface InvokeArgs extends JsonFields {
 declare global {
   /** Shows the window another view, as its app saying it had changed would. */
   var filmSetView: (view: Json) => void;
+  /** Tells the window of something else that happened, as Tauri does files dragged over it. */
+  var filmEmit: (event: string, payload: Json) => void;
   /** Answers the window's commands; null for those it doesn't know. */
   var filmInvoke: ((command: string, args: JsonFields) => Promise<Json>) | undefined;
   /** Answers the command a film is keeping waiting. */
@@ -40,10 +42,13 @@ export function installTauri(initial: Json) {
   let next = 1;
   const callbacks = new Map<number, (event: TauriEvent) => void>();
   const listeners = new Map<number, Listener>();
+  globalThis.filmEmit = (event, payload) => {
+    for (const [id, listener] of listeners)
+      if (listener.event === event) callbacks.get(listener.handler)?.({ event, id, payload });
+  };
   globalThis.filmSetView = changed => {
     view = changed;
-    for (const [id, listener] of listeners)
-      if (listener.event === 'changed') callbacks.get(listener.handler)?.({ event: 'changed', id, payload: null });
+    globalThis.filmEmit('changed', null);
   };
   /** The commands Tauri itself answers, and `view`, which both apps draw their windows from; the rest are the film's. */
   const invoke = async (command: string, args: InvokeArgs): Promise<Json> => {
@@ -75,9 +80,12 @@ export function installTauri(initial: Json) {
   });
 }
 
+/** Has a window open on a view. As text, as Playwright's types can't follow JSON as deep as it may go. */
+export const startOn = (page: Page, view: Json) =>
+  page.addInitScript({ content: `(${installTauri.toString()})(${JSON.stringify(view)})` });
+
 /** Shows the window another view, and gives it a moment to draw it. */
 export async function setView(page: Page, view: Json) {
-  // As text, as Playwright's types can't follow JSON as deep as it may go.
   await page.evaluate(next => globalThis.filmSetView(JSON.parse(next)), JSON.stringify(view));
   await page.waitForTimeout(60);
 }

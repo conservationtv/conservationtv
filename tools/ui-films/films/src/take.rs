@@ -216,7 +216,9 @@ impl Node {
         let leaf = !self.t.is_empty()
             || !self.v.is_empty()
             || self.img.is_some()
-            || self.special.as_deref() == Some("brushed");
+            || matches!(self.special.as_deref(), Some("brushed" | "brand-mark"))
+            // A frame all the way round, as a button or a panel has.
+            || self.e.as_ref().is_some_and(|edges| edges.iter().all(|edge| edge.w > 0. && edge.c[3] > 0.));
         if !contents || leaf {
             return Some(self.rect());
         }

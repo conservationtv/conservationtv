@@ -1,116 +1,55 @@
-import { readFileSync } from 'node:fs';
-import type { Area } from '../film.ts';
-import { originOf } from '../apps.ts';
-import { installTauri } from '../tauri.ts';
-import { loadFonts } from '../studio.ts';
+import type { Area, Film } from '../film.ts';
+import { FOX, openSimulator, picture, SERVAL, type World } from '../simulator.ts';
+import type { CameraView } from '../../../../apps/simulator/desktop/src/view.ts';
+import type { Stage, Staging } from '../stage.ts';
 
-const PICTURE = readFileSync(
-  new URL('../../../../apps/simulator/desktop/src/browser-picture.svg', import.meta.url),
-  'utf8'
-);
+// The simulator's camera cards: what a camera does, and the switches on it.
 
-/** The stand-in picture the simulator's own browser preview uses, in colour or, as a night-mode camera sees, in grey. */
-const picture = (day: boolean) =>
-  day
-    ? PICTURE
-    : PICTURE.replaceAll(/#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/gu, (_, r: string, g: string, b: string) => {
-        const grey = Math.round((0.35 * parseInt(r, 16) + 0.5 * parseInt(g, 16) + 0.15 * parseInt(b, 16)) * 0.62)
-          .toString(16)
-          .padStart(2, '0');
-        return `#${grey}${grey}${grey}`;
-      });
+const CARD = 'section.bg-card:not(section ~ section)';
+const ADVANCED = `${CARD} >> [data-slot="collapsible-trigger"]`;
+const NIGHT: Partial<CameraView> = {
+  daynight: { light: 0.1, irCutFilter: 'auto', irLight: true, day: false, mode: 'Night mode · IR lit' },
+  snapshot: '/film/night-0.svg'
+};
 
-const simulatorCamera = (id: number, title: string, folder: string) => ({
-  id,
-  title,
-  folder,
-  status: 'running',
-  error: null,
-  snapshot: '/film/picture.svg',
-  urls: {
-    rtsp: `rtsp://127.0.0.1:${18554 + id}/axis-media/media.amp`,
-    mjpeg: `http://127.0.0.1:${8080 + id}/axis-cgi/mjpg/video.cgi`,
-    snapshot: `http://127.0.0.1:${8080 + id}/axis-cgi/jpg/image.cgi`,
-    ptz: `http://127.0.0.1:${8080 + id}/axis-cgi/com/ptz.cgi`
+/** What the app answers with gets there, and any picture it names. */
+const settle = ({ page }: Stage) => page.waitForTimeout(120);
+
+interface Card extends Pick<Film, 'covers' | 'play'> {
+  world?: World;
+  advanced?: boolean;
+  height?: number;
+  start?: Film['start'];
+  staging?: Partial<Staging>;
+}
+
+const film = ({ covers, play, world = {}, advanced, height = 760, start = [560, 470], staging }: Card): Film => ({
+  covers,
+  app: 'simulator',
+  viewport: { width: 800, height },
+  start,
+  staging: { parts: [{ at: CARD, as: 'card' }], nudge: [3, 8], ...staging },
+  open: async page => {
+    await openSimulator(page, world);
+    if (advanced) await page.locator(ADVANCED).click();
+    await page.waitForTimeout(300);
   },
-  model: { name: 'Default PTZ', about: '70–3.2° · 360° pan at 120°/s · tilt -90…20°' },
-  video: {
-    width: 1280,
-    height: 720,
-    fps: 30,
-    threads: 2,
-    quality: null,
-    profiles: [],
-    output: '1280×720 · 30 fps',
-    about: 'Auto quality · profiles stream, hq, lq'
-  },
-  audio: null,
-  daynight: { light: 1, irCutFilter: 'auto', irLight: true, day: true, mode: 'Day mode · colour' },
-  highlights: true,
-  discovery: null,
-  scan: null
+  play
 });
 
 export const area: Area = {
   films: {
-    'camera-card': {
+    'camera-card': film({
       covers: ['sim-camera-switch', 'sim-scene-light', 'sim-advanced-open'],
-      app: 'simulator',
-      viewport: { width: 800, height: 760 },
       start: [520, 470],
-      staging: { parts: [{ at: 'section.bg-card:not(section ~ section)', as: 'card' }], nudge: [3, 8] },
-      open: async page => {
-        const view = {
-          share: false,
-          quality: 'auto',
-          address: '127.0.0.1',
-          notice: null,
-          cameras: [
-            simulatorCamera(0, 'Fox woodland habitat · 16 × 24 m', '~/scenes/fox'),
-            simulatorCamera(1, 'Serval woodland habitat', '~/scenes/serval')
-          ],
-          scans: [],
-          scan: null
-        };
-        await page.route(/\/film\/(day|night|picture)\.svg/u, route =>
-          route.fulfill({ contentType: 'image/svg+xml', body: picture(!route.request().url().includes('night')) })
-        );
-        await page.addInitScript(installTauri, view);
-        await page.goto(`${originOf('simulator')}/`);
-        await page.locator('[aria-label="Camera on"]').first().waitFor();
-        await loadFonts(page);
-        await page.waitForTimeout(500);
-        // As the app does: the light sets the mode (src-tauri/src/view.rs), and the switch passes through Loading.
-        await page.evaluate(view => {
-          const camera = view.cameras[0];
-          const change = (changes: Partial<typeof camera>) => {
-            Object.assign(camera, changes);
-            globalThis.filmSetView(structuredClone(view));
-          };
-          globalThis.filmInvoke = async (command, { light, enabled }) => {
-            // Two commands change the camera; any other is only taken.
-            if (command === 'set_light') {
-              const day = Number(light) >= 0.3;
-              const mode = day ? 'Day mode · colour' : 'Night mode · IR lit';
-              const daynight = { ...camera.daynight, light: Number(light), day, mode };
-              change({ daynight, snapshot: day ? '/film/day.svg' : '/film/night.svg' });
-            }
-            if (command === 'set_camera_enabled') change({ status: enabled ? 'loading' : 'disabled' });
-            if (enabled) setTimeout(() => change({ status: 'running' }), 500);
-            return null;
-          };
-        }, view);
-      },
       play: async stage => {
-        const { page } = stage;
         const light = (name: string) => `[aria-label="Scene light"] >> nth=0 >> text="${name}"`;
-        const settle = () => page.waitForTimeout(120);
         stage.aim([400, 197.5], 2.2);
         await stage.hold(0.3);
         await stage.move(await stage.at(light('Night')), 0.6);
         await stage.hold(0.2);
         await stage.press();
-        await settle();
+        await settle(stage);
         await stage.hold(0.5);
         await stage.move(await stage.at('[data-slot="collapsible-trigger"]', 0.07), 0.5);
         await stage.hold(0.2);
@@ -121,13 +60,124 @@ export const area: Area = {
         await stage.move(await stage.at('[aria-label="Camera on"]'), 0.7);
         await stage.hold(0.15);
         await stage.press();
-        await settle();
+        await settle(stage);
         await stage.hold(0.7);
         await stage.press();
-        await settle();
-        await stage.hold(0.3);
+        await settle(stage);
+        await stage.hold(0.6);
+        await settle(stage);
         await stage.hold(0.8);
       }
-    }
+    }),
+    'camera-starting': film({
+      covers: ['sim-camera-starting'],
+      world: { cameras: [{ ...FOX, status: 'loading' }, SERVAL] },
+      staging: { noPointer: true },
+      play: async stage => {
+        await stage.hold(1.4);
+        await stage.page.evaluate(() => globalThis.filmChange(view => (view.cameras[0].status = 'running')));
+        await stage.hold(0.15);
+        await settle(stage);
+        await stage.hold(1.8);
+      }
+    }),
+    'camera-live-picture': film({
+      covers: ['sim-live-picture'],
+      staging: { noPointer: true },
+      play: async stage => {
+        // The camera has panned a little further each time it is asked, from where it is as the film begins.
+        let asked = 1;
+        await stage.page.route(/\/film\/day-0\.svg/u, route => {
+          asked += 1;
+          return route.fulfill({ contentType: 'image/svg+xml', body: picture({ pan: asked * 36 - 66, wide: 320 }) });
+        });
+        for (let i = 0; i < 25; i++) {
+          await stage.hold(0.25);
+          if (i % 2 === 0) await settle(stage);
+        }
+      }
+    }),
+    'camera-failed': film({
+      covers: ['sim-camera-failed'],
+      world: { cameras: [{ ...FOX, status: 'loading' }, SERVAL] },
+      advanced: true,
+      staging: { noPointer: true },
+      play: async stage => {
+        await stage.hold(1.2);
+        await stage.page.evaluate(() =>
+          globalThis.filmChange(view => {
+            view.cameras[0].status = 'failed';
+            view.cameras[0].error = 'Port 8080: Address already in use (os error 48)';
+          })
+        );
+        await stage.hold(2.2);
+      }
+    }),
+    'camera-copy-address': film({
+      covers: ['sim-copy-address'],
+      play: async stage => {
+        await stage.hold(0.4);
+        await stage.click('[aria-label="Copy the address"]', { across: 0.6, down: 0.7 });
+        await stage.hold(0.7);
+        await stage.click('[aria-label="Copy the RTSP URL"]', { across: 0.6, down: 0.7, seconds: 0.4 });
+        await stage.hold(2.2);
+      }
+    }),
+    'camera-ir-cut': film({
+      covers: ['sim-ir-cut'],
+      advanced: true,
+      play: async stage => {
+        const filter = (name: string) => `[aria-label="IR cut filter"] >> nth=0 >> text="${name}"`;
+        await stage.hold(0.4);
+        await stage.click(filter('Off'), { across: 0.8, down: 0.8 });
+        await settle(stage);
+        await stage.hold(1.3);
+        await stage.click(filter('On'), { across: 0.8, down: 0.8, seconds: 0.4 });
+        await settle(stage);
+        await stage.hold(1.3);
+      }
+    }),
+    'camera-ir-light': film({
+      covers: ['sim-ir-light'],
+      world: { cameras: [{ ...FOX, ...NIGHT }, SERVAL] },
+      advanced: true,
+      play: async stage => {
+        await stage.hold(0.4);
+        await stage.click('[aria-label="IR light"]', { across: 0.7, down: 0.7 });
+        await settle(stage);
+        await stage.hold(1.4);
+        await stage.press();
+        await settle(stage);
+        await stage.hold(1.2);
+      }
+    }),
+    'camera-highlights': film({
+      covers: ['sim-highlights'],
+      advanced: true,
+      play: async stage => {
+        await stage.hold(0.4);
+        await stage.click('[aria-label="Highlight boost"]', { across: 0.7, down: 0.7 });
+        await stage.hold(1.4);
+        await stage.press();
+        await stage.hold(1.2);
+      }
+    }),
+    'camera-audio': film({
+      covers: ['sim-audio'],
+      world: { picks: ['/sounds/dawn-chorus.aac'] },
+      advanced: true,
+      play: async stage => {
+        await stage.hold(0.4);
+        await stage.click('button:has-text("Choose…")', { across: 0.85, down: 0.75 });
+        // The system's own picker opens over the window here.
+        await stage.hold(0.5);
+        await settle(stage);
+        await stage.hold(1.6);
+        await stage.click(`${CARD} >> button:has-text("Remove")`, { across: 0.85, down: 0.75, seconds: 0.4 });
+        await stage.hold(0.5);
+        await settle(stage);
+        await stage.hold(1.4);
+      }
+    })
   }
 };

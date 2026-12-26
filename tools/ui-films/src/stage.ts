@@ -248,7 +248,8 @@ export class Stage {
       deviceScaleFactor: 2,
       colorScheme: options.theme,
       locale: 'en-GB',
-      timezoneId: 'Europe/London'
+      timezoneId: 'Europe/London',
+      permissions: ['clipboard-read', 'clipboard-write']
     });
     await context.addInitScript(monospace, MONOSPACE);
     const page = await context.newPage();
