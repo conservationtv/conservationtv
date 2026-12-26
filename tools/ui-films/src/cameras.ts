@@ -667,6 +667,50 @@ export async function withCameras(page: Page, { presets = {}, capabilities = {} 
 /** The camera's picture with what is done with it, as one card, on its page and among the controls. */
 export const DECK = '.bg-card:has(> div canvas.aspect-video):has([data-slot="tabs"])';
 export const PICTURE_LAYER = '[role="application"][aria-label*="picture focused"]';
+/** The picture, with whatever is over it. */
+export const VIEW = `${DECK} > .relative`;
+
+/** What a deck is made of, for a film to show only what it uses. */
+const DECK_PARTS = {
+  picture: VIEW,
+  name: `${VIEW} > p`,
+  modes: '[aria-label="What a press on the picture does"]',
+  hint: `${VIEW} > .pointer-events-none.bottom-3`,
+  bar: `${DECK} [data-slot="page-tabs-bar"]`,
+  save: `${DECK} [data-slot="page-tabs-bar"] > div:last-child`,
+  notice: `${DECK} :is([data-slot="alert"], [data-slot="empty"])`,
+  stick: `${DECK} div:has(> [aria-label^="Joystick"])`,
+  zoom: `${DECK} div:has(> [aria-label="Zoom"])`,
+  gamepad: `${DECK} button[aria-label^="Switch the gamepad"]`,
+  presets: `${DECK} [data-slot="tabs-content"] [data-slot="scroll-area"]`,
+  about: `${DECK} [data-slot="tabs-content"] > p`,
+  options: `${DECK} [data-slot="tabs-content"] div:has(> label)`,
+  actions: `${DECK} div:has(> div > [aria-label^="Focus nearer"]) > :not(:has(> [aria-label^="Focus nearer"]))`,
+  focus: `${DECK} div:has(> [aria-label^="Focus nearer"])`,
+  position: `${DECK} dl > :not(:nth-child(4))`,
+  focused: `${DECK} dl > :nth-child(4)`
+};
+export type DeckPart = keyof typeof DECK_PARTS;
+export const deckPart = (name: DeckPart) => DECK_PARTS[name];
+
+/**
+ * Leaves only what a film uses of the deck, close together and `width` wide, so they are looked at
+ * from as near as they can be. Nothing about how they work is changed.
+ */
+export async function onlyOnDeck(page: Page, kept: DeckPart[], width = 480) {
+  const names = Object.keys(DECK_PARTS).filter((name): name is DeckPart => name in DECK_PARTS);
+  const left = names.filter(name => !kept.includes(name)).map(name => DECK_PARTS[name]);
+  await page.addStyleTag({
+    content: `${left.join(', ')} { display: none !important }
+      ${DECK} { width: ${width}px !important; border-color: transparent !important; overflow: visible !important }
+      ${VIEW} { border-radius: 12px; overflow: hidden }
+      ${DECK} dl { grid-template-columns: repeat(3, 1fr) !important }
+      ${DECK} [data-slot="tabs-content"]:is([data-ending-style], [data-hidden]) { display: none !important }
+      ${DECK} [data-slot="scroll-area-scrollbar"] { display: none !important }
+      ${DECK} [data-slot="tabs-content"] > div:has([aria-label^="Joystick"]) > :first-child { border: 0 !important; padding-top: 14px; width: ${kept.includes('presets') ? 'auto' : '100%'} }`
+  });
+  await page.waitForTimeout(300);
+}
 
 /** Changes a camera, by what the world calls it, as if someone else had. */
 export const setCamera = (page: Page, name: string, changes: Partial<FilmCamera>) =>

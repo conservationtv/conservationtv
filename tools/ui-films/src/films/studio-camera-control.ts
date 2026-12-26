@@ -1,19 +1,22 @@
 import type { Page } from 'playwright';
 import type { Area, Film } from '../film.ts';
-import type { Stage, Staging } from '../stage.ts';
+import type { Point, Stage, Staging } from '../stage.ts';
 import { answer } from '../answers.ts';
 import { openStudio } from '../studio.ts';
 import {
   allowControl,
   CAMERAS,
   DECK,
+  deckPart,
   FIXED,
   heard,
+  onlyOnDeck,
   openCamera,
   PICTURE_LAYER,
   PRESETS,
   setCamera,
-  withCameras
+  withCameras,
+  type DeckPart
 } from '../cameras.ts';
 
 // Moving a camera from its page: on its picture, with the joystick and the slider, by the keys and with a gamepad.
@@ -27,7 +30,6 @@ const PAD = '[aria-label^="Joystick"]';
 const mode = (name: string) => `[aria-label="What a press on the picture does"] [aria-label="${name}"]`;
 
 const viewport = { width: 980, height: 960 };
-const deck: Staging = { parts: [{ at: DECK, as: 'card' }, { at: TOOLTIP }], nudge: [2, 4] };
 
 const openBadger = (page: Page) => openCamera(page, CAMERAS.badger, { presets: { [CAMERAS.badger]: PRESETS } });
 
@@ -48,12 +50,24 @@ const openSettings = async (page: Page) => {
 
 const tab = (name: string) => `${DECK} [role="tab"]:has-text("${name}")`;
 
-/** Most of the films here: the deck, seen whole. */
-const onDeck = (film: Pick<Film, 'covers' | 'open' | 'play'> & Partial<Film>): Film => ({
+interface Moving extends Pick<Film, 'covers' | 'open' | 'play'> {
+  start?: Point;
+  /** What of the deck it shows: the picture, unless it says otherwise. */
+  uses?: DeckPart[];
+  width?: number;
+  staging?: Partial<Staging>;
+}
+
+/** Most of the films here: the picture and what it is moved by, or whatever else is used, and nothing around them. */
+const onDeck = ({ uses = [], width, staging, open, ...film }: Moving): Film => ({
   app: 'studio',
   viewport,
-  start: [690, 470],
-  staging: deck,
+  start: [500, 330],
+  staging: { parts: [...uses.map(name => ({ at: deckPart(name) })), { at: TOOLTIP }], ...staging },
+  open: async page => {
+    await open(page);
+    await onlyOnDeck(page, uses, width);
+  },
   ...film
 });
 
@@ -149,6 +163,7 @@ export const area: Area = {
   films: {
     'camera-steer': onDeck({
       covers: ['camera-steer-drag'],
+      uses: ['picture', 'hint', 'stick'],
       open: openBadger,
       play: async stage => {
         await stage.hold(0.3);
@@ -166,6 +181,7 @@ export const area: Area = {
     }),
     'camera-point': onDeck({
       covers: ['camera-point-click'],
+      uses: ['picture', 'hint'],
       open: openIn('Point'),
       play: async stage => {
         await stage.hold(0.3);
@@ -181,6 +197,7 @@ export const area: Area = {
     }),
     'camera-box': onDeck({
       covers: ['camera-box-zoom'],
+      uses: ['picture', 'hint'],
       open: openIn('Box'),
       play: async stage => {
         await stage.hold(0.3);
@@ -196,26 +213,24 @@ export const area: Area = {
     }),
     'camera-surface-modes': onDeck({
       covers: ['camera-surface-mode'],
-      start: [800, 330],
+      uses: ['picture', 'modes', 'hint'],
       open: openBadger,
       play: async stage => {
         await stage.hold(0.3);
-        stage.aim([760, 290], 2.2);
         await stage.move(await stage.at(mode('Point')), 0.7);
         await stage.hold(0.6);
         await stage.move(await stage.at(mode('Box')), 0.35);
         await stage.hold(0.7);
         await stage.press();
         await stage.hold(0.5);
-        stage.aim([535, 483], 1.3);
         await stage.move(await stage.at(PICTURE_LAYER, 0.5, 0.75), 0.9);
         await stage.hold(1.2);
       }
     }),
     'camera-keys': onDeck({
       covers: ['camera-keys'],
-      start: [900, 930],
-      staging: { ...deck, noPointer: true },
+      uses: ['picture', 'hint', 'stick'],
+      staging: { noPointer: true },
       open: async page => {
         await openBadger(page);
         // What is before the picture has the focus, for Tab to go on from.
@@ -249,6 +264,7 @@ export const area: Area = {
     }),
     'camera-joystick': onDeck({
       covers: ['camera-joystick'],
+      uses: ['picture', 'stick'],
       open: openBadger,
       play: async stage => {
         await stage.hold(0.3);
@@ -266,6 +282,7 @@ export const area: Area = {
     }),
     'camera-nudge': onDeck({
       covers: ['camera-nudge'],
+      uses: ['picture', 'stick'],
       open: openBadger,
       play: async stage => {
         const nudge = (way: string) => `[aria-label="Move ${way} while held"]`;
@@ -287,6 +304,7 @@ export const area: Area = {
     }),
     'camera-zoom': onDeck({
       covers: ['camera-zoom-slider'],
+      uses: ['picture', 'zoom'],
       open: openBadger,
       play: async stage => {
         const slider = '[aria-label="Zoom"]';
@@ -309,8 +327,8 @@ export const area: Area = {
     }),
     'camera-gamepad': onDeck({
       covers: ['camera-gamepad'],
-      staging: { ...deck, noPointer: true },
-      start: [900, 930],
+      uses: ['picture', 'zoom', 'stick', 'gamepad'],
+      staging: { noPointer: true },
       open: openWithPad,
       play: async stage => {
         await stage.hold(0.6);
@@ -334,7 +352,7 @@ export const area: Area = {
       app: 'studio',
       viewport,
       start: [560, 990],
-      staging: { parts: [{ at: `div:has(> div > ${PAD})` }, { at: TOOLTIP }], sheet: 14, nudge: [3, 6] },
+      staging: { parts: [{ at: deckPart('stick') }, { at: TOOLTIP }], nudge: [3, 6] },
       open: async page => {
         await openWithPad(page);
         await pressPad(page);
@@ -352,8 +370,9 @@ export const area: Area = {
     },
     'camera-locked': onDeck({
       covers: ['camera-locked'],
-      staging: { ...deck, noPointer: true },
-      start: [900, 930],
+      uses: ['picture', 'zoom', 'stick', 'notice'],
+      width: 400,
+      staging: { noPointer: true },
       open: openBadger,
       play: async stage => {
         await stage.hold(0.8);
@@ -368,6 +387,8 @@ export const area: Area = {
     }),
     'camera-take-control': onDeck({
       covers: ['camera-take-control'],
+      uses: ['picture', 'zoom', 'stick', 'notice'],
+      width: 400,
       open: async page => {
         await openBadger(page);
         const holder = { peer: OTHER, expiresAt: '2026-06-01T10:31:00.000Z' };
@@ -390,8 +411,8 @@ export const area: Area = {
     }),
     'camera-refused': onDeck({
       covers: ['camera-refusals'],
-      staging: { ...deck, noPointer: true },
-      start: [900, 930],
+      uses: ['picture', 'notice', 'stick', 'zoom'],
+      staging: { noPointer: true },
       open: async page => {
         await withCameras(page, { presets: { [CAMERAS.badger]: PRESETS } });
         const refused = { error: 'unavailable', error_description: 'No active agent' };
@@ -409,6 +430,7 @@ export const area: Area = {
     }),
     'camera-command-failed': onDeck({
       covers: ['camera-command-failed'],
+      uses: ['picture', 'hint'],
       open: async page => {
         await openBadger(page);
         await setCamera(page, NAME, { refuses: 'camera_failed' });
@@ -431,6 +453,8 @@ export const area: Area = {
     }),
     'camera-deck-tabs': onDeck({
       covers: ['camera-deck-tabs'],
+      uses: ['bar', 'stick', 'zoom', 'gamepad', 'presets', 'options', 'actions', 'focus', 'position', 'focused'],
+      start: [420, 185],
       open: openBadger,
       play: async stage => {
         await stage.hold(0.4);
@@ -442,6 +466,8 @@ export const area: Area = {
     }),
     'camera-actions': onDeck({
       covers: ['camera-actions'],
+      uses: ['actions'],
+      start: [420, 260],
       open: openSettings,
       play: async stage => {
         await stage.hold(0.4);
@@ -453,6 +479,7 @@ export const area: Area = {
     }),
     'camera-focus': onDeck({
       covers: ['camera-focus-hold'],
+      uses: ['picture', 'focus', 'focused'],
       open: openSettings,
       play: async stage => {
         const button = (way: string) => `[aria-label="Focus ${way} while held"]`;
@@ -474,6 +501,7 @@ export const area: Area = {
     }),
     'camera-position': onDeck({
       covers: ['camera-position-live'],
+      uses: ['picture', 'position', 'focused'],
       open: openSettings,
       play: async stage => {
         await stage.hold(0.4);
@@ -487,6 +515,8 @@ export const area: Area = {
     }),
     'camera-uncontrollable': onDeck({
       covers: ['camera-uncontrollable'],
+      uses: ['bar', 'notice'],
+      start: [420, 185],
       open: async page => {
         await openCamera(page, CAMERAS.feeding, { capabilities: { 'Feeding station close-up': FIXED } }, tab('Camera'));
       },
