@@ -59,6 +59,8 @@ Each file of `src/films/` exports an `area`: its films by name, and `leftOut`, t
 
 Two apps side by side are two windows of one page: `openBeside` and `openWindow` (`src/beside.ts`) open them, a part says
 which it is `in`, and `inside('app', …)` finds something in one. `src/films/cross-sign-in.ts` is an example.
+Where the studio opens as in any other film, `windowBeside` puts the other app's window over its page, so far from what the
+film shows there: `src/films/cross-connector.ts`, `src/films/cross-simulator.ts`.
 
 Use names of the kind the made-up world has, never real people's, addresses or keys. Films without a pointer (`noPointer`) are those
 where nobody does anything. A picture the app needs a camera for is a stand-in.

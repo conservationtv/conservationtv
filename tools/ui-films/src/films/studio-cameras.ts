@@ -31,19 +31,19 @@ const alone: Staging = { parts: [{ at: PAGE }, ...OPENED], nudge: [2, 4] };
 /** What is left out of the cameras' page and a camera's: all but its cards, or its picture with what moves it. */
 const ELSE = `${PAGE} > section:not(:has(canvas, [data-slot="skeleton"]))`;
 const ACTIONS = `${PAGE} > header > :nth-child(2)`;
-const NOT_USED = `${ELSE}, ${PAGE} > a { display: none !important }`;
+export const NOT_USED = `${ELSE}, ${PAGE} > a { display: none !important }`;
 
 /** The page only as wide as a film needs, its cards `across` to a row and each no more than its name and picture. */
-const narrow = (width: number, across = 1) => `
+export const narrow = (width: number, across = 1) => `
   ${PAGE} { max-width: ${width}px !important; margin-left: 0 !important; padding: 12px !important; gap: 20px !important }
   :has(> article) { grid-template-columns: repeat(${across}, minmax(0, 1fr)) !important; gap: 20px !important }
   article { gap: 10px !important }`;
 const NO_DIAGRAM = 'article > :nth-child(n + 4) { display: none !important }';
-const NO_CHART = 'article > :nth-child(n + 3) { display: none !important }';
+export const NO_CHART = 'article > :nth-child(n + 3) { display: none !important }';
 
 const FORM = `${DIALOG} [data-slot="field-group"]`;
 /** What a film of adding a camera needn't show of the dialog, by where it is in the form. */
-const FORM_ROWS = {
+export const FORM_ROWS = {
   words: `${DIALOG} [data-slot="field-description"], ${DIALOG} [data-slot="dialog-description"]`,
   found: `${FORM} > :not([data-slot]):has(button > svg)`,
   network: `${FORM} > .grid-cols-2:has(select)`,
@@ -52,12 +52,12 @@ const FORM_ROWS = {
 };
 
 const card = (name: string) => `article:has(a:text-is("${name}"))`;
-const inDialog = (label: string) => `${DIALOG} [data-slot="field"]:has(> label:text-is("${label}")) input`;
+export const inDialog = (label: string) => `${DIALOG} [data-slot="field"]:has(> label:text-is("${label}")) input`;
 
 const presets = { [CAMERAS.badger]: PRESETS };
 
 /** What the agent at the hilltop hears, none of it added yet. */
-const heardAt = (n: number, name: string, model: string): Neighbour => ({
+export const heardAt = (n: number, name: string, model: string): Neighbour => ({
   kind: 'axis',
   address: `192.168.10.${n}`,
   webUrl: `http://192.168.10.${n}/`,
@@ -71,7 +71,7 @@ const heardAt = (n: number, name: string, model: string): Neighbour => ({
 const OTTERS = heardAt(41, 'Otter holt', 'AXIS Q6135-LE');
 const OWLS = heardAt(52, 'Barn owl box', 'AXIS P3265-LVE');
 
-const hears = (page: Page, neighbours: Neighbour[], after = 0) =>
+export const hears = (page: Page, neighbours: Neighbour[], after = 0) =>
   page.evaluate(
     ([heard, ms]) => {
       globalThis.filmNeighbours = heard;
@@ -81,7 +81,7 @@ const hears = (page: Page, neighbours: Neighbour[], after = 0) =>
   );
 
 /** Presses what sends a dialog, waits on it a moment, and lets it through. */
-async function send(stage: Stage, button: string) {
+export async function send(stage: Stage, button: string) {
   await stage.click(button, press);
   await stage.hold(0.8);
   await answer(stage.page);
@@ -91,7 +91,7 @@ async function send(stage: Stage, button: string) {
  * Opens the cameras' page by way of the agents', whose list the dialog that adds a camera needs: read only as it
  * opens, the page beneath would go blank for as long as that took.
  */
-async function openCameras(page: Page, only?: string[]) {
+export async function openCameras(page: Page, only?: string[]) {
   await openKept(page, '/agents', 'text=riverside-pi-1', { only });
   await page.locator(`${PANE} a:has-text("Cameras")`).click();
   await page.mouse.move(5, 5);
@@ -100,7 +100,7 @@ async function openCameras(page: Page, only?: string[]) {
 }
 
 /** Goes on until the dialog the page has gone to is there, and looks at it. */
-async function lookOnceOpen(stage: Stage) {
+export async function lookOnceOpen(stage: Stage) {
   for (let tries = 0; tries < 40 && (await stage.page.locator(DIALOG).count()) === 0; tries++) await stage.hold(0.05);
   await stage.look(DIALOG, -0.2);
 }

@@ -54,7 +54,7 @@ export const area: Area = {
       }
     }),
     'devices-row-hover': isolated({
-      covers: ['devices-row-hover'],
+      covers: ['devices-row-hover', 'ui-list-item-hover'],
       path: '/devices',
       ready: ROW,
       world: async page => void (await fewDevices(page)),

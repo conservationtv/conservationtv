@@ -111,8 +111,8 @@ function sceneOf(picture: string, { pan, tilt, zoom }: View): Scene {
   return { viewBox: `${left} ${top} ${width} ${(width * 9) / 16}`, body: defs + ends + drawn.join('') };
 }
 
-/** A still from where a preset points. */
-const stillOf = (view: View, night = false) => {
+/** A still from where a camera or a preset points. */
+export const stillOf = (view: View, night = false) => {
   const { viewBox, body } = sceneOf(night ? NIGHT : PICTURE, view);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270" viewBox="${viewBox}">${body}</svg>`;
 };

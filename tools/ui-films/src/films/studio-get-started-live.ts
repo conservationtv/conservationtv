@@ -316,7 +316,7 @@ export const area: Area = {
       }
     }),
     'agent-activity-list': starting({
-      covers: ['agent-activity-list'],
+      covers: ['agent-activity-list', 'ui-progress'],
       step: 'publishing',
       world: sending,
       parts: [`${STEP} ul[aria-live]`],

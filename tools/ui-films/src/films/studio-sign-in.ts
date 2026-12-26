@@ -128,7 +128,7 @@ export const area: Area = {
   films: {
     'sign-in-entrance': {
       ...card,
-      covers: ['signin-entrance'],
+      covers: ['signin-entrance', 'ui-brushed-brand-mark'],
       staging: { parts: [{ at: 'main > div' }], noPointer: true, without: [ASKING] },
       open: async page => {
         await signedOut(page);
@@ -159,7 +159,7 @@ export const area: Area = {
     },
     'sign-in-code': {
       ...thenStudio(form),
-      covers: ['signin-code'],
+      covers: ['signin-code', 'ui-otp'],
       open: async page => {
         await openSignedOut(page);
         await openSite(page, '/sign-in', submit);

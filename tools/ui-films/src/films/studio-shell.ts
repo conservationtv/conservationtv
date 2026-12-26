@@ -102,7 +102,7 @@ export const area: Area = {
       }
     },
     'sidebar-peek': {
-      covers: ['shell-sidebar-peek'],
+      covers: ['shell-sidebar-peek', 'ui-sidebar-peek'],
       app: 'studio',
       viewport: { width: 860, height: 470 },
       start: [330, 330],
@@ -122,7 +122,7 @@ export const area: Area = {
       }
     },
     'sidebar-resize': {
-      covers: ['shell-sidebar-resize-collapse'],
+      covers: ['shell-sidebar-resize-collapse', 'ui-sidebar-resize'],
       app: 'studio',
       viewport: { width: 1330, height: 480 },
       start: [700, 420],
@@ -150,12 +150,14 @@ export const area: Area = {
         await stage.hold(0.5);
         await widen(1330, 1180, 0.7);
         await stage.hold(0.7);
-        await widen(1180, 720, 1.1);
+        await widen(1180, 1330, 0.7);
+        await stage.hold(0.7);
+        await widen(1330, 720, 1.3);
         await stage.hold(1.3);
       }
     },
     'mobile-sidebar': {
-      covers: ['shell-mobile-sidebar-sheet'],
+      covers: ['shell-mobile-sidebar-sheet', 'ui-sheet'],
       app: 'studio',
       viewport: PHONE,
       start: [200, 420],
@@ -215,7 +217,7 @@ export const area: Area = {
       }
     },
     'rail-tooltips': {
-      covers: ['shell-rail-tooltips'],
+      covers: ['shell-rail-tooltips', 'ui-tooltip'],
       app: 'studio',
       viewport: { width: 800, height: 290 },
       start: [130, 90],
@@ -314,7 +316,7 @@ export const area: Area = {
       }
     },
     'focus-and-press': desk({
-      covers: ['shell-focus-and-press'],
+      covers: ['shell-focus-and-press', 'ui-button'],
       controls: ['takeover'],
       gone: [
         'aside section > div > :not(:has(> button)):not(:has(> span))',
@@ -344,7 +346,7 @@ export const area: Area = {
       }
     }),
     'copy-button': {
-      covers: ['shell-copy-button'],
+      covers: ['shell-copy-button', 'ui-copy-button'],
       app: 'studio',
       viewport: SMALL,
       start: [470, 370],
@@ -365,7 +367,7 @@ export const area: Area = {
       }
     },
     'field-validation': {
-      covers: ['shell-field-validation'],
+      covers: ['shell-field-validation', 'ui-input-focus'],
       app: 'studio',
       viewport: SMALL,
       start: [470, 385],

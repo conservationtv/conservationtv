@@ -157,7 +157,7 @@ export const area: Area = {
       }
     },
     'stream-tabs': onStream({
-      covers: ['stream-tabs'],
+      covers: ['stream-tabs', 'ui-tabs'],
       width: 480,
       viewport: SMALL,
       gone: [
@@ -207,7 +207,7 @@ export const area: Area = {
     }),
     'player-picture': onStream({
       ...WATCHING,
-      covers: ['player-picture-menu'],
+      covers: ['player-picture-menu', 'ui-context-menu'],
       parts: [PLAYER],
       staging: { parts: [{ at: PLAYER }, over(MENU)], nudge: [4, 6] },
       start: [420, 300],
@@ -286,7 +286,7 @@ export const area: Area = {
       }
     }),
     'traffic-hover': onStream({
-      covers: ['traffic-hover'],
+      covers: ['traffic-hover', 'ui-chart-hover'],
       width: 600,
       viewport: SMALL,
       gone: BUT.traffic,

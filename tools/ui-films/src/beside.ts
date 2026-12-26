@@ -34,6 +34,33 @@ export async function openBeside(page: Page, windows: Record<Name, Placed>): Pro
   return { app: page.frame('app')!, studio: page.frame('studio')! };
 }
 
+/** Where a window goes over the studio's page: so far across and down from the corner of what a selector finds there. */
+export interface Beside extends Size {
+  of: string;
+  by: Point;
+}
+
+/**
+ * A window over a page that is the studio already, still empty: for a film that opens the studio as any other does, with
+ * what it shows of the other app beside what it shows of that.
+ */
+export async function windowBeside(page: Page, { of, by, width, height }: Beside): Promise<Frame> {
+  const box = await page.locator(of).first().boundingBox();
+  if (!box) throw new Error(`Nothing at ${of}`);
+  const at = [Math.round(box.x + by[0]), Math.round(box.y + by[1])];
+  await page.evaluate(
+    ([left, top, width, height]) => {
+      const frame = document.createElement('iframe');
+      frame.name = 'app';
+      frame.style.cssText = `position:fixed;border:0;z-index:2147483646;left:${left}px;top:${top}px;width:${width}px;height:${height}px`;
+      // Beside the page's own body, which the app may hide or make inert.
+      document.documentElement.append(frame);
+    },
+    [...at, width, height]
+  );
+  return page.frame('app')!;
+}
+
 /** Opens a window on a page, once it has stopped arriving. A desktop app's has its corners rounded, as the system does. */
 export async function openWindow(frame: Frame, url: string, ready: string) {
   await frame.goto(url);

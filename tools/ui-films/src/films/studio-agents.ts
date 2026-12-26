@@ -232,7 +232,7 @@ export const area: Area = {
       }
     }),
     'agent-logs-scroll-back': log({
-      covers: ['agent-logs-scroll-back'],
+      covers: ['agent-logs-scroll-back', 'ui-scroll-to-end'],
       start: [430, 300],
       play: async stage => {
         await stage.hold(0.4);

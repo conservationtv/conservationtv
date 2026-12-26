@@ -133,7 +133,7 @@ export const area: Area = {
       }
     }),
     'stream-new-camera': making({
-      covers: ['stream-new-camera-search'],
+      covers: ['stream-new-camera-search', 'ui-combobox'],
       width: 420,
       columns: '1fr',
       rows: 'auto',

@@ -209,7 +209,7 @@ export const area: Area = {
       }
     }),
     'show-sound-level': desk({
-      covers: ['show-sound-level'],
+      covers: ['show-sound-level', 'ui-slider'],
       controls: ['sound'],
       below: 130,
       start: [520, 370],

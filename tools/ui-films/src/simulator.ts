@@ -2,7 +2,7 @@
    `pretend` stands in for the whole of the app behind the window: a table of its commands, each with its own arguments
    and answer, which commands.ts and the app's own tests hold to their types. */
 import { readFileSync } from 'node:fs';
-import type { Page } from 'playwright';
+import type { Frame, Page } from 'playwright';
 import { originOf } from './apps.ts';
 import { SCAN_INFO, scanFile } from './scan.ts';
 import { loadFonts } from './studio.ts';
@@ -538,8 +538,8 @@ export async function scanLoaded(page: Page) {
   }
 }
 
-/** The simulator's window on a made-up world, once it has stopped arriving. */
-export async function openSimulator(page: Page, world: World) {
+/** The simulator's window on a made-up world, once it has stopped arriving: the page, or one of its windows (beside.ts). */
+export async function openSimulator(page: Page, world: World, window: Page | Frame = page) {
   const view: View = {
     share: false,
     quality: 'auto',
@@ -578,15 +578,15 @@ export async function openSimulator(page: Page, world: World) {
     });
   }
   await startOn(page, 'simulator', JSON.parse(JSON.stringify(view)));
-  await page.goto(`${originOf('simulator')}/`);
-  await page.locator('header').waitFor();
-  await loadFonts(page);
-  await page.evaluate(pretend, { view, world, models } satisfies Standing);
+  await window.goto(`${originOf('simulator')}/`);
+  await window.locator('header').waitFor();
+  await loadFonts(window);
+  await window.evaluate(pretend, { view, world, models } satisfies Standing);
   if (world.session) {
     const path = '/src/splat-view.ts';
-    await page.evaluate(watchScans, path);
+    await window.evaluate(watchScans, path);
     if (view.cameras.some(({ scan }) => scan)) {
-      const url = await page.evaluate(photograph, [path, PLACED.pose] satisfies [string, Pose]);
+      const url = await window.evaluate(photograph, [path, PLACED.pose] satisfies [string, Pose]);
       taken.resolve(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
     }
   }

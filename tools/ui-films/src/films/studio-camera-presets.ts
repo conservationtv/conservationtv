@@ -168,7 +168,7 @@ export const area: Area = {
       }
     }),
     'preset-overwrite': asked({
-      covers: ['preset-overwrite'],
+      covers: ['preset-overwrite', 'ui-alert-dialog'],
       play: async stage => {
         await stage.hold(0.4);
         await openMenu(stage, 'pond');
@@ -233,7 +233,7 @@ export const area: Area = {
     }),
     'preset-scroll': tiles(
       {
-        covers: ['preset-scroll'],
+        covers: ['preset-scroll', 'ui-scroll-area'],
         play: async stage => {
           await stage.hold(0.4);
           await stage.move(await stage.at(TILES, 0.55, 0.55), 0.6);

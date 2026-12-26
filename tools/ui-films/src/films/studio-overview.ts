@@ -153,7 +153,7 @@ async function openOthers(stage: Stage) {
 export const area: Area = {
   films: {
     'new-menu': {
-      covers: ['overview-new-menu'],
+      covers: ['overview-new-menu', 'ui-dropdown-menu', 'ui-menu-item-highlight'],
       app: 'studio',
       viewport: { width: 1440, height: 900 },
       start: [1010, 420],
@@ -262,7 +262,7 @@ export const area: Area = {
     'overview-broadcast-show': link('Show'),
     'overview-broadcast-output': link('Output'),
     'overview-broadcast-loading': {
-      covers: ['overview-broadcast-loading'],
+      covers: ['overview-broadcast-loading', 'ui-skeleton'],
       app: 'studio',
       viewport: WIDE,
       start: [888, 330],

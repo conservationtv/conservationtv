@@ -181,7 +181,7 @@ export const area: Area = {
       }
     }),
     'settings-display-name': field('displayName', {
-      covers: ['settings-display-name'],
+      covers: ['settings-display-name', 'ui-button-loading'],
       start: [420, 160],
       play: async stage => {
         await stage.hold(0.4);

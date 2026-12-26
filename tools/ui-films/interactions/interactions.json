@@ -25,7 +25,8 @@
     ],
     "kind": "navigation",
     "needs": "mock world, reads only",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "sidebar-nav"
   },
   {
     "id": "shell-app-first-load",
@@ -44,7 +45,8 @@
     "source": ["apps/studio/web/src/root.tsx:102", "apps/studio/web/src/components/app/app-layout.tsx:95"],
     "kind": "feedback",
     "needs": "any session",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "app-first-load"
   },
   {
     "id": "shell-page-loading",
@@ -62,7 +64,8 @@
     ],
     "kind": "feedback",
     "needs": "mock world with a slowed response",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "shows-arrive"
   },
   {
     "id": "shell-sidebar-nav",
@@ -89,7 +92,8 @@
     ],
     "kind": "navigation",
     "needs": "mock world, reads only",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "sidebar-nav"
   },
   {
     "id": "shell-sidebar-peek",
@@ -114,7 +118,8 @@
     ],
     "kind": "navigation",
     "needs": "mock world, reads only; viewport 768 to 1279px",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "sidebar-peek"
   },
   {
     "id": "shell-sidebar-resize-collapse",
@@ -133,7 +138,8 @@
     "source": ["apps/studio/web/src/routes/organisation-layout.tsx:40", "packages/ui/src/components/sidebar.tsx:265"],
     "kind": "navigation",
     "needs": "mock world, reads only",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "sidebar-resize"
   },
   {
     "id": "shell-mobile-sidebar-sheet",
@@ -158,7 +164,8 @@
     ],
     "kind": "navigation",
     "needs": "mock world, reads only; phone viewport",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "mobile-sidebar"
   },
   {
     "id": "shell-mobile-bar",
@@ -182,7 +189,8 @@
     ],
     "kind": "navigation",
     "needs": "mock world, reads only; phone viewport",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "mobile-bar"
   },
   {
     "id": "shell-mobile-account-menu",
@@ -206,7 +214,8 @@
     ],
     "kind": "navigation",
     "needs": "mock world, reads only; pins in this browser; phone viewport",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "mobile-account-menu"
   },
   {
     "id": "shell-rail-tooltips",
@@ -228,7 +237,8 @@
     ],
     "kind": "feedback",
     "needs": "mock world, reads only; pins in this browser",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "rail-tooltips"
   },
   {
     "id": "shell-sign-out",
@@ -251,7 +261,8 @@
     ],
     "kind": "flow",
     "needs": "session with writes",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "sign-out"
   },
   {
     "id": "shell-live-refresh",
@@ -274,7 +285,8 @@
     ],
     "kind": "live",
     "needs": "live controller WebSocket",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "live-refresh"
   },
   {
     "id": "shell-access-refresh",
@@ -297,7 +309,8 @@
     ],
     "kind": "feedback",
     "needs": "two accounts with different roles",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "access-refresh"
   },
   {
     "id": "shell-focus-and-press",
@@ -312,7 +325,8 @@
     "source": ["packages/ui/src/lib/button-variants.ts:7"],
     "kind": "control",
     "needs": "none",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "focus-and-press"
   },
   {
     "id": "shell-copy-button",
@@ -327,7 +341,8 @@
     "source": ["packages/ui/src/common/copy-button.tsx:6", "packages/ui/src/common/copy-button.tsx:16"],
     "kind": "feedback",
     "needs": "clipboard",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "copy-button"
   },
   {
     "id": "shell-field-validation",
@@ -357,7 +372,8 @@
     ],
     "kind": "feedback",
     "needs": "none",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "field-validation"
   },
   {
     "id": "pins-pin-page",
@@ -384,7 +400,8 @@
     ],
     "kind": "control",
     "needs": "mock world, reads only (kept in this browser)",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "show-pin"
   },
   {
     "id": "pins-open-editor",
@@ -410,7 +427,8 @@
     ],
     "kind": "control",
     "needs": "mock world, reads only; pins in this browser",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "pins-open-editor"
   },
   {
     "id": "pins-close-editor",
@@ -429,7 +447,8 @@
     ],
     "kind": "control",
     "needs": "mock world, reads only; pins in this browser",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "pins-close-editor"
   },
   {
     "id": "pins-reorder",
@@ -453,7 +472,8 @@
     ],
     "kind": "drag",
     "needs": "mock world, reads only; two or more pins",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "pins-reorder"
   },
   {
     "id": "pins-remove-in-editor",
@@ -471,7 +491,8 @@
     ],
     "kind": "control",
     "needs": "mock world, reads only; pins in this browser",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "pins-remove"
   },
   {
     "id": "theme-toggle-key",
@@ -490,7 +511,8 @@
     ],
     "kind": "control",
     "needs": "none",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "theme-toggle-key"
   },
   {
     "id": "theme-system-and-tabs",
@@ -509,7 +531,8 @@
     ],
     "kind": "ambient",
     "needs": "none",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "theme-system"
   },
   {
     "id": "about-hero-entrance",
@@ -528,7 +551,8 @@
     "source": ["apps/studio/web/src/routes/about.tsx:26", "apps/studio/web/src/routes/about.tsx:76"],
     "kind": "ambient",
     "needs": "none",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "about-entrance"
   },
   {
     "id": "about-hero-clouds",
@@ -546,7 +570,8 @@
     ],
     "kind": "ambient",
     "needs": "none",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "about-clouds"
   },
   {
     "id": "about-hero-butterflies",
@@ -565,7 +590,8 @@
     ],
     "kind": "ambient",
     "needs": "none",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "about-butterflies"
   },
   {
     "id": "about-hero-fireflies",
@@ -584,7 +610,8 @@
     ],
     "kind": "ambient",
     "needs": "dark theme",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "about-fireflies"
   },
   {
     "id": "about-hero-reflection",
@@ -602,7 +629,8 @@
     ],
     "kind": "ambient",
     "needs": "the reflection video files",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "about-reflection"
   },
   {
     "id": "about-frame-hover",
@@ -617,7 +645,8 @@
     "source": ["apps/studio/web/src/components/about/frame.tsx:93", "apps/studio/web/src/routes/about.tsx:109"],
     "kind": "feedback",
     "needs": "none",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "about-frame-hover"
   },
   {
     "id": "site-account-menu-entrance",
@@ -645,7 +674,8 @@
     ],
     "kind": "feedback",
     "needs": "session or none",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "site-account-menu-signed-out"
   },
   {
     "id": "site-header-nav",
@@ -666,7 +696,8 @@
     ],
     "kind": "navigation",
     "needs": "none",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "site-header-nav"
   },
   {
     "id": "site-sections-menu",
@@ -685,7 +716,8 @@
     ],
     "kind": "navigation",
     "needs": "phone viewport",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "site-sections-menu"
   },
   {
     "id": "signin-entrance",
@@ -710,7 +742,8 @@
     ],
     "kind": "ambient",
     "needs": "none",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "sign-in-entrance"
   },
   {
     "id": "signin-email",
@@ -738,7 +771,8 @@
     ],
     "kind": "flow",
     "needs": "auth server that sends codes",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "sign-in-email"
   },
   {
     "id": "signin-code",
@@ -766,7 +800,8 @@
     ],
     "kind": "flow",
     "needs": "auth server with a known code",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "sign-in-code"
   },
   {
     "id": "signin-remember-device",
@@ -788,7 +823,8 @@
     ],
     "kind": "flow",
     "needs": "virtual authenticator",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "sign-in-remember-device"
   },
   {
     "id": "signin-account-chooser",
@@ -810,7 +846,8 @@
     ],
     "kind": "feedback",
     "needs": "remembered accounts in this browser",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "sign-in-account-chooser"
   },
   {
     "id": "signin-passkey",
@@ -828,7 +865,8 @@
     ],
     "kind": "flow",
     "needs": "virtual authenticator",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "sign-in-passkey"
   },
   {
     "id": "signin-remembered-code",
@@ -846,7 +884,8 @@
     ],
     "kind": "flow",
     "needs": "auth server that sends codes",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "sign-in-remembered-code"
   },
   {
     "id": "signin-different-account",
@@ -864,7 +903,8 @@
     ],
     "kind": "navigation",
     "needs": "remembered accounts in this browser",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "sign-in-different-account"
   },
   {
     "id": "device-approve",
@@ -893,7 +933,8 @@
     ],
     "kind": "flow",
     "needs": "a pending device code and session",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "device-approve"
   },
   {
     "id": "device-sign-in-first",
@@ -908,7 +949,8 @@
     "source": ["apps/studio/web/src/routes/device.tsx:34", "apps/studio/web/src/components/auth/sign-in.tsx:26"],
     "kind": "flow",
     "needs": "auth server and a pending device code",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "device-sign-in-first"
   },
   {
     "id": "account-save-name",
@@ -928,7 +970,8 @@
     "source": ["apps/studio/web/src/routes/account.tsx:110", "apps/studio/web/src/queries/account.ts:19"],
     "kind": "flow",
     "needs": "mock world with writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "account-save-name"
   },
   {
     "id": "account-add-passkey",
@@ -955,7 +998,8 @@
     ],
     "kind": "flow",
     "needs": "virtual authenticator and writes",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "account-add-passkey"
   },
   {
     "id": "account-remove-passkey",
@@ -970,7 +1014,8 @@
     "source": ["apps/studio/web/src/routes/account.tsx:236", "apps/studio/web/src/routes/account.tsx:154"],
     "kind": "control",
     "needs": "mock world with writes; a passkey",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "account-remove-passkey"
   },
   {
     "id": "account-open-organisation",
@@ -985,7 +1030,8 @@
     "source": ["apps/studio/web/src/routes/account.tsx:265", "packages/ui/src/components/item.tsx:38"],
     "kind": "navigation",
     "needs": "mock world, reads only",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "account-open-organisation"
   },
   {
     "id": "invitation-accept-from-list",
@@ -1011,7 +1057,8 @@
     ],
     "kind": "flow",
     "needs": "mock world with writes; an invitation to the account",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "invitation-accept-from-list"
   },
   {
     "id": "invitation-decline-from-list",
@@ -1029,7 +1076,8 @@
     ],
     "kind": "control",
     "needs": "mock world with writes; an invitation to the account",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "invitation-decline-from-list"
   },
   {
     "id": "invitation-link-accept",
@@ -1049,7 +1097,8 @@
     "source": ["apps/studio/web/src/routes/invitation.tsx:94", "apps/studio/web/src/routes/invitation.tsx:159"],
     "kind": "flow",
     "needs": "mock world with writes; an open invitation and code",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "invitation-link-accept"
   },
   {
     "id": "invitation-link-decline",
@@ -1064,7 +1113,8 @@
     "source": ["apps/studio/web/src/routes/invitation.tsx:110", "apps/studio/web/src/components/common/panel.tsx:44"],
     "kind": "flow",
     "needs": "mock world with writes; an open invitation",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "invitation-link-decline"
   },
   {
     "id": "invitation-link-outcomes",
@@ -1089,7 +1139,8 @@
     "source": ["apps/studio/web/src/routes/invitation.tsx:73", "apps/studio/web/src/routes/invitation.tsx:115"],
     "kind": "feedback",
     "needs": "invitations in each state",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "invitation-already-in"
   },
   {
     "id": "organisation-switch",
@@ -1112,7 +1163,8 @@
     ],
     "kind": "navigation",
     "needs": "mock world, reads only; two or more organisations",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "organisation-switch"
   },
   {
     "id": "organisation-create",
@@ -1131,7 +1183,8 @@
     "source": ["apps/studio/web/src/routes/organisation-new.tsx:22", "apps/studio/web/src/queries/organisations.ts:30"],
     "kind": "flow",
     "needs": "mock world with writes",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "organisation-create"
   },
   {
     "id": "organisation-none-yet",
@@ -1150,7 +1203,8 @@
     "source": ["apps/studio/web/src/routes/home.tsx:43"],
     "kind": "navigation",
     "needs": "account with no organisations",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "organisation-none-yet"
   },
   {
     "id": "getstarted-step-change",
@@ -1179,7 +1233,8 @@
     ],
     "kind": "navigation",
     "needs": "mock world with writes",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "getstarted-step-change"
   },
   {
     "id": "getstarted-skip",
@@ -1198,7 +1253,8 @@
     "source": ["apps/studio/web/src/routes/get-started.tsx:89"],
     "kind": "navigation",
     "needs": "mock world with writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "getstarted-skip"
   },
   {
     "id": "getstarted-resume",
@@ -1217,7 +1273,8 @@
     "source": ["apps/studio/web/src/routes/organisation-home.tsx:102"],
     "kind": "navigation",
     "needs": "organisation part way through set-up",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "getstarted-resume"
   },
   {
     "id": "getstarted-finished-or-not-admin",
@@ -1232,7 +1289,8 @@
     "source": ["apps/studio/web/src/routes/get-started.tsx:132", "apps/studio/web/src/routes/get-started.tsx:148"],
     "kind": "feedback",
     "needs": "mock world, reads only",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "getstarted-finished"
   },
   {
     "id": "getstarted-connector-connects",
@@ -1260,7 +1318,8 @@
     ],
     "kind": "live",
     "needs": "live agent registering and answering",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "getstarted-connector-connects"
   },
   {
     "id": "getstarted-downloads",
@@ -1287,7 +1346,8 @@
     ],
     "kind": "control",
     "needs": "none",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "getstarted-downloads"
   },
   {
     "id": "getstarted-server-setup",
@@ -1311,7 +1371,8 @@
     ],
     "kind": "flow",
     "needs": "mock world with writes; use a throwaway key",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "getstarted-server-setup"
   },
   {
     "id": "getstarted-found-cameras",
@@ -1339,7 +1400,8 @@
     ],
     "kind": "flow",
     "needs": "live agent with neighbours, or the simulator",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "getstarted-found-cameras"
   },
   {
     "id": "getstarted-add-camera",
@@ -1367,7 +1429,8 @@
     ],
     "kind": "flow",
     "needs": "mock world with writes",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "getstarted-add-camera"
   },
   {
     "id": "getstarted-camera-arrives",
@@ -1393,7 +1456,8 @@
     ],
     "kind": "live",
     "needs": "live agent, camera or simulator, video",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "getstarted-camera-arrives"
   },
   {
     "id": "getstarted-activity-icon-tooltip",
@@ -1414,7 +1478,8 @@
     ],
     "kind": "feedback",
     "needs": "live agent activity",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "getstarted-activity-icon-tooltip"
   },
   {
     "id": "getstarted-connect-twitch",
@@ -1432,7 +1497,8 @@
     ],
     "kind": "flow",
     "needs": "Twitch app credentials and account",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "getstarted-connect-twitch"
   },
   {
     "id": "getstarted-add-destination",
@@ -1455,7 +1521,8 @@
     ],
     "kind": "flow",
     "needs": "mock world with writes",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "getstarted-add-destination"
   },
   {
     "id": "getstarted-layout-pick",
@@ -1478,7 +1545,8 @@
     ],
     "kind": "control",
     "needs": "mock world with writes; a show and video",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "layout-switch"
   },
   {
     "id": "getstarted-layout-swap",
@@ -1504,7 +1572,8 @@
     ],
     "kind": "drag",
     "needs": "mock world with writes; a show with two or more streams",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "slot-drag"
   },
   {
     "id": "getstarted-frame-menu",
@@ -1527,7 +1596,8 @@
     ],
     "kind": "control",
     "needs": "mock world with writes; administrator",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "frame-choose"
   },
   {
     "id": "getstarted-choose-publisher",
@@ -1548,7 +1618,8 @@
     ],
     "kind": "control",
     "needs": "mock world, reads only",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "getstarted-choose-publisher"
   },
   {
     "id": "getstarted-start-publishing",
@@ -1573,7 +1644,8 @@
     ],
     "kind": "flow",
     "needs": "live agent with the renderer, video, writes",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "getstarted-start-publishing"
   },
   {
     "id": "settings-tabs",
@@ -1592,7 +1664,8 @@
     ],
     "kind": "navigation",
     "needs": "mock world, reads only",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "settings-tabs"
   },
   {
     "id": "settings-rename-organisation",
@@ -1610,7 +1683,8 @@
     ],
     "kind": "flow",
     "needs": "mock world with writes; administrator",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "settings-rename-organisation"
   },
   {
     "id": "settings-display-name",
@@ -1625,7 +1699,8 @@
     "source": ["apps/studio/web/src/routes/settings-general.tsx:188"],
     "kind": "flow",
     "needs": "mock world with writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "settings-display-name"
   },
   {
     "id": "settings-leave-organisation",
@@ -1650,7 +1725,8 @@
     ],
     "kind": "flow",
     "needs": "mock world with writes",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "settings-leave-organisation"
   },
   {
     "id": "settings-delete-organisation",
@@ -1671,7 +1747,8 @@
     ],
     "kind": "flow",
     "needs": "mock world with writes; global administrator",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "settings-delete-organisation"
   },
   {
     "id": "settings-member-publisher",
@@ -1686,7 +1763,8 @@
     "source": ["apps/studio/web/src/routes/settings-members.tsx:153"],
     "kind": "control",
     "needs": "mock world with writes; administrator",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "settings-member-publisher"
   },
   {
     "id": "settings-member-administrator",
@@ -1705,7 +1783,8 @@
     "source": ["apps/studio/web/src/routes/settings-members.tsx:192"],
     "kind": "control",
     "needs": "mock world with writes; administrator",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "settings-member-administrator"
   },
   {
     "id": "settings-remove-member",
@@ -1726,7 +1805,8 @@
     ],
     "kind": "flow",
     "needs": "mock world with writes; administrator",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "settings-remove-member"
   },
   {
     "id": "settings-invite",
@@ -1757,7 +1837,8 @@
     ],
     "kind": "flow",
     "needs": "mock world with writes; administrator",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "settings-invite"
   },
   {
     "id": "settings-cancel-invitation",
@@ -1772,7 +1853,8 @@
     "source": ["apps/studio/web/src/routes/settings-members.tsx:327"],
     "kind": "control",
     "needs": "mock world with writes; an open invitation",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "settings-cancel-invitation"
   },
   {
     "id": "settings-roles",
@@ -1790,7 +1872,8 @@
     ],
     "kind": "navigation",
     "needs": "mock world, reads only",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "settings-roles"
   },
   {
     "id": "infrastructure-tabs",
@@ -1809,7 +1892,8 @@
     ],
     "kind": "navigation",
     "needs": "mock world, reads only",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "infrastructure-tabs"
   },
   {
     "id": "infrastructure-health-label",
@@ -1833,7 +1917,8 @@
     ],
     "kind": "live",
     "needs": "live controller and reports",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "infrastructure-health-label"
   },
   {
     "id": "networks-add",
@@ -1864,7 +1949,8 @@
     ],
     "kind": "flow",
     "needs": "mock world with writes; administrator",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "networks-add"
   },
   {
     "id": "networks-active-agent",
@@ -1887,7 +1973,8 @@
     "source": ["apps/studio/web/src/routes/networks.tsx:210", "packages/ui/src/components/native-select.tsx:26"],
     "kind": "control",
     "needs": "mock world with writes; two agents on a network",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "networks-active-agent"
   },
   {
     "id": "networks-rename",
@@ -1912,7 +1999,8 @@
     ],
     "kind": "flow",
     "needs": "mock world with writes; administrator",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "networks-rename"
   },
   {
     "id": "networks-delete",
@@ -1933,7 +2021,8 @@
     ],
     "kind": "flow",
     "needs": "mock world with writes; an empty network",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "networks-delete"
   },
   {
     "id": "networks-count-links",
@@ -1948,7 +2037,8 @@
     "source": ["apps/studio/web/src/routes/networks.tsx:173", "apps/studio/web/src/routes/networks.tsx:200"],
     "kind": "navigation",
     "needs": "mock world, reads only",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "networks-count-links"
   },
   {
     "id": "agents-add",
@@ -1979,7 +2069,8 @@
     ],
     "kind": "flow",
     "needs": "mock world with writes; a network",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "agents-add"
   },
   {
     "id": "agents-open",
@@ -1994,7 +2085,8 @@
     "source": ["apps/studio/web/src/routes/agents.tsx:160", "packages/ui/src/components/item.tsx:38"],
     "kind": "navigation",
     "needs": "mock world, reads only",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "agents-open"
   },
   {
     "id": "agent-live-facts",
@@ -2022,7 +2114,8 @@
     ],
     "kind": "live",
     "needs": "live agent over iroh",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "agent-live-facts"
   },
   {
     "id": "agent-unreachable",
@@ -2040,7 +2133,8 @@
     ],
     "kind": "live",
     "needs": "agent that can be stopped",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "agent-unreachable"
   },
   {
     "id": "agent-logs-follow",
@@ -2067,7 +2161,8 @@
     ],
     "kind": "live",
     "needs": "live agent over iroh",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "agent-logs-follow"
   },
   {
     "id": "agent-logs-scroll-back",
@@ -2089,7 +2184,8 @@
     ],
     "kind": "control",
     "needs": "agent with a long log",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "agent-logs-scroll-back"
   },
   {
     "id": "agent-logs-filter",
@@ -2108,7 +2204,8 @@
     ],
     "kind": "control",
     "needs": "agent log with mixed levels",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "agent-logs-filter"
   },
   {
     "id": "agent-activity-list",
@@ -2136,7 +2233,8 @@
     ],
     "kind": "live",
     "needs": "live agent activity",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "agent-activity-list"
   },
   {
     "id": "agent-reveal-environment",
@@ -2151,7 +2249,8 @@
     "source": ["apps/studio/web/src/components/agents/agent-setup.tsx:24"],
     "kind": "flow",
     "needs": "mock world with writes; use a throwaway key",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "agent-reveal-environment"
   },
   {
     "id": "agent-edit",
@@ -2176,7 +2275,8 @@
     ],
     "kind": "flow",
     "needs": "mock world with writes; administrator",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "agent-edit"
   },
   {
     "id": "agent-make-active",
@@ -2195,7 +2295,8 @@
     "source": ["apps/studio/web/src/routes/agent.tsx:332", "apps/studio/web/src/routes/agent.tsx:281"],
     "kind": "control",
     "needs": "mock world with writes; a standby agent",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "agent-make-active"
   },
   {
     "id": "agent-remove",
@@ -2217,7 +2318,8 @@
     ],
     "kind": "flow",
     "needs": "mock world with writes; administrator",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "agent-remove"
   },
   {
     "id": "agent-not-found",
@@ -2232,7 +2334,8 @@
     "source": ["apps/studio/web/src/routes/agent.tsx:111"],
     "kind": "feedback",
     "needs": "mock world, reads only",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "agent-not-found"
   },
   {
     "id": "devices-filter-tabs",
@@ -2251,7 +2354,8 @@
     ],
     "kind": "control",
     "needs": "mock world, reads only",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "devices-filter-tabs"
   },
   {
     "id": "devices-row-hover",
@@ -2274,7 +2378,8 @@
     ],
     "kind": "feedback",
     "needs": "mock world, reads only",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "devices-row-hover"
   },
   {
     "id": "devices-details",
@@ -2300,7 +2405,8 @@
     ],
     "kind": "flow",
     "needs": "mock world, reads only",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "devices-details"
   },
   {
     "id": "devices-edit",
@@ -2321,7 +2427,8 @@
     ],
     "kind": "flow",
     "needs": "mock world with writes; administrator",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "devices-edit"
   },
   {
     "id": "gateways-add-mediamtx",
@@ -2352,7 +2459,8 @@
     ],
     "kind": "flow",
     "needs": "mock world with writes; a network",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "gateways-add-mediamtx"
   },
   {
     "id": "gateways-add-irlrelays",
@@ -2381,7 +2489,8 @@
     ],
     "kind": "flow",
     "needs": "mock world with writes; made-up relay addresses",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "gateways-add-irlrelays"
   },
   {
     "id": "gateways-add-cloudflare",
@@ -2407,7 +2516,8 @@
     ],
     "kind": "flow",
     "needs": "mock world with writes; made-up tokens",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "gateways-add-cloudflare"
   },
   {
     "id": "gateways-expand-reachable",
@@ -2436,7 +2546,8 @@
     ],
     "kind": "control",
     "needs": "mock world, reads only; registered endpoints",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "gateways-expand-reachable"
   },
   {
     "id": "gateways-edit",
@@ -2463,7 +2574,8 @@
     ],
     "kind": "flow",
     "needs": "mock world with writes; administrator",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "gateways-edit"
   },
   {
     "id": "gateways-delete",
@@ -2486,7 +2598,8 @@
     ],
     "kind": "flow",
     "needs": "mock world with writes; an unused gateway",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "gateways-delete"
   },
   {
     "id": "gateways-certificate",
@@ -2508,7 +2621,8 @@
     ],
     "kind": "live",
     "needs": "live agent issuing a certificate, or fixtures per state",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "gateways-certificate"
   },
   {
     "id": "publishers-view",
@@ -2531,7 +2645,8 @@
     ],
     "kind": "live",
     "needs": "streams with publishers, live reports",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "publishers-view"
   },
   {
     "id": "publishers-follow-link",
@@ -2546,7 +2661,8 @@
     "source": ["apps/studio/web/src/routes/publishers.tsx:127", "apps/studio/web/src/routes/publishers.tsx:168"],
     "kind": "navigation",
     "needs": "mock world, reads only",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "publishers-follow-link"
   },
   {
     "id": "docs-open-document",
@@ -2565,7 +2681,8 @@
     ],
     "kind": "navigation",
     "needs": "none",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "docs-open-document"
   },
   {
     "id": "docs-anchor-jump",
@@ -2584,7 +2701,8 @@
     ],
     "kind": "navigation",
     "needs": "none",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "docs-anchor-jump"
   },
   {
     "id": "docs-fold",
@@ -2599,7 +2717,8 @@
     "source": ["apps/studio/web/src/components/docs/parts.tsx:85", "apps/studio/web/src/components/docs/parts.tsx:95"],
     "kind": "control",
     "needs": "none",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "docs-fold"
   },
   {
     "id": "docs-checklist",
@@ -2617,7 +2736,8 @@
     ],
     "kind": "control",
     "needs": "none",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "docs-checklist"
   },
   {
     "id": "docs-copy-link",
@@ -2632,7 +2752,8 @@
     "source": ["apps/studio/web/src/components/docs/doc-page.tsx:161"],
     "kind": "feedback",
     "needs": "clipboard",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "docs-copy-link"
   },
   {
     "id": "docs-side-sticky",
@@ -2650,7 +2771,8 @@
     ],
     "kind": "ambient",
     "needs": "a long document",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "docs-side-sticky"
   },
   {
     "id": "docs-links",
@@ -2673,7 +2795,8 @@
     ],
     "kind": "navigation",
     "needs": "none",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "docs-links"
   },
   {
     "id": "signal-map-intro",
@@ -2699,7 +2822,8 @@
     ],
     "kind": "ambient",
     "needs": "mock world with networks, cameras, broadcasts and channels",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "signal-arrive"
   },
   {
     "id": "signal-hover-preview",
@@ -2724,7 +2848,8 @@
     ],
     "kind": "control",
     "needs": "mock world with networks, cameras, broadcasts and channels",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "signal-hover"
   },
   {
     "id": "signal-open-page",
@@ -2747,7 +2872,8 @@
     ],
     "kind": "navigation",
     "needs": "mock world with networks, cameras, broadcasts and channels",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "signal-open"
   },
   {
     "id": "signal-network-accordion",
@@ -2776,7 +2902,8 @@
     ],
     "kind": "control",
     "needs": "mock world with networks, cameras, broadcasts and channels, at least two networks",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "signal-networks"
   },
   {
     "id": "signal-shut-network-rail",
@@ -2799,7 +2926,8 @@
     ],
     "kind": "live",
     "needs": "mock world with networks, cameras, broadcasts and channels with a LAN gateway",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "signal-rail"
   },
   {
     "id": "signal-rail-tooltip",
@@ -2814,7 +2942,8 @@
     "source": ["apps/studio/web/src/components/signal/signal-map.tsx:307"],
     "kind": "feedback",
     "needs": "mock world with networks, cameras, broadcasts and channels",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "signal-rail-name"
   },
   {
     "id": "signal-channel-note-swap",
@@ -2836,7 +2965,8 @@
     ],
     "kind": "live",
     "needs": "mock world with status updates",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "signal-channel"
   },
   {
     "id": "signal-status-change",
@@ -2866,7 +2996,8 @@
     ],
     "kind": "live",
     "needs": "mock world with status updates",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "signal-status"
   },
   {
     "id": "signal-needs-attention",
@@ -2889,7 +3020,8 @@
     ],
     "kind": "live",
     "needs": "mock world with status updates",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "signal-attention"
   },
   {
     "id": "signal-recording-flag",
@@ -2907,7 +3039,8 @@
     ],
     "kind": "live",
     "needs": "mock world with status updates",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "signal-recording"
   },
   {
     "id": "signal-bars",
@@ -2926,7 +3059,8 @@
     ],
     "kind": "live",
     "needs": "mock world with status updates",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "signal-channel"
   },
   {
     "id": "signal-new-item",
@@ -2945,7 +3079,8 @@
     ],
     "kind": "live",
     "needs": "mock world whose topology changes",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "signal-joins"
   },
   {
     "id": "signal-sideways-scroll",
@@ -2960,7 +3095,8 @@
     "source": ["apps/studio/web/src/components/signal/signal-map.tsx:76"],
     "kind": "drag",
     "needs": "mock world with networks, cameras, broadcasts and channels",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "signal-pan"
   },
   {
     "id": "signal-map-to-stack",
@@ -2978,7 +3114,8 @@
     ],
     "kind": "feedback",
     "needs": "mock world with networks, cameras, broadcasts and channels",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "signal-narrows"
   },
   {
     "id": "signal-stack-intro",
@@ -2996,7 +3133,8 @@
     ],
     "kind": "ambient",
     "needs": "mock world with networks, cameras, broadcasts and channels",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "signal-stack-arrive"
   },
   {
     "id": "signal-stack-trace",
@@ -3018,7 +3156,8 @@
     ],
     "kind": "control",
     "needs": "mock world with networks, cameras, broadcasts and channels",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "signal-stack-hover"
   },
   {
     "id": "signal-stack-network",
@@ -3036,7 +3175,8 @@
     ],
     "kind": "control",
     "needs": "mock world with networks, cameras, broadcasts and channels",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "signal-stack-networks"
   },
   {
     "id": "signal-edit-toggle",
@@ -3201,7 +3341,8 @@
     ],
     "kind": "navigation",
     "needs": "mock world with cameras, video (MoQ)",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "cameras-arrive"
   },
   {
     "id": "camera-card-live",
@@ -3230,7 +3371,8 @@
     ],
     "kind": "ambient",
     "needs": "mock world with cameras, video (MoQ), traffic history",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "camera-live-card"
   },
   {
     "id": "cameras-in-sync",
@@ -3248,7 +3390,8 @@
     ],
     "kind": "ambient",
     "needs": "several live cameras",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "cameras-in-sync"
   },
   {
     "id": "camera-card-open",
@@ -3263,7 +3406,8 @@
     "source": ["apps/studio/web/src/routes/cameras.tsx:237"],
     "kind": "navigation",
     "needs": "mock world",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-open"
   },
   {
     "id": "cameras-empty",
@@ -3281,7 +3425,8 @@
     "source": ["apps/studio/web/src/routes/cameras.tsx:151"],
     "kind": "feedback",
     "needs": "empty mock world",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "cameras-none"
   },
   {
     "id": "add-camera-flow",
@@ -3314,7 +3459,8 @@
     ],
     "kind": "flow",
     "needs": "writes (mock API that accepts the mutation)",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "camera-add"
   },
   {
     "id": "found-cameras-search",
@@ -3340,7 +3486,8 @@
     ],
     "kind": "live",
     "needs": "live agents with cameras on their networks",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "cameras-found"
   },
   {
     "id": "found-camera-pick",
@@ -3362,7 +3509,8 @@
     ],
     "kind": "control",
     "needs": "live agents, or mocked neighbours",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "camera-pick-found"
   },
   {
     "id": "found-cameras-look-again",
@@ -3377,7 +3525,8 @@
     "source": ["apps/studio/web/src/components/cameras/found-cameras.tsx:115"],
     "kind": "control",
     "needs": "live agents",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "cameras-look-again"
   },
   {
     "id": "camera-driver-switch",
@@ -3399,7 +3548,8 @@
     ],
     "kind": "control",
     "needs": "none",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-driver"
   },
   {
     "id": "camera-page-load",
@@ -3422,7 +3572,8 @@
     ],
     "kind": "navigation",
     "needs": "live agent and an enabled Axis PTZ camera (mock control session: capabilities, position stream), administrator, video",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "camera-open"
   },
   {
     "id": "camera-open-controls",
@@ -3437,7 +3588,8 @@
     "source": ["apps/studio/web/src/routes/camera.tsx:124", "apps/studio/web/src/routes/controls.tsx:79"],
     "kind": "navigation",
     "needs": "mock world",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "controls-open"
   },
   {
     "id": "camera-rename-move",
@@ -3461,7 +3613,8 @@
     ],
     "kind": "flow",
     "needs": "writes (mock API that accepts the mutation)",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "camera-rename"
   },
   {
     "id": "camera-edit-reach",
@@ -3484,7 +3637,8 @@
     ],
     "kind": "flow",
     "needs": "writes (mock API that accepts the mutation)",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "camera-reach"
   },
   {
     "id": "camera-chat-names",
@@ -3507,7 +3661,8 @@
     ],
     "kind": "flow",
     "needs": "writes (mock API that accepts the mutation)",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "camera-chat-names"
   },
   {
     "id": "camera-credentials-replace",
@@ -3522,7 +3677,8 @@
     "source": ["apps/studio/web/src/components/cameras/camera-credentials-dialogs.tsx:43"],
     "kind": "flow",
     "needs": "writes (mock API that accepts the mutation)",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-credentials-replace"
   },
   {
     "id": "camera-credentials-clear",
@@ -3540,7 +3696,8 @@
     ],
     "kind": "flow",
     "needs": "writes (mock API that accepts the mutation)",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-credentials-clear"
   },
   {
     "id": "camera-state-change",
@@ -3562,7 +3719,8 @@
     ],
     "kind": "control",
     "needs": "writes (mock API that accepts the mutation)",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-state"
   },
   {
     "id": "camera-delete",
@@ -3580,7 +3738,8 @@
     ],
     "kind": "flow",
     "needs": "writes (mock API that accepts the mutation)",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "camera-delete"
   },
   {
     "id": "camera-copy-public-id",
@@ -3595,7 +3754,8 @@
     "source": ["apps/studio/web/src/routes/camera.tsx:249", "packages/ui/src/common/copy-button.tsx:16"],
     "kind": "control",
     "needs": "mock world",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-copy-id"
   },
   {
     "id": "camera-delivery-list",
@@ -3617,7 +3777,8 @@
     ],
     "kind": "navigation",
     "needs": "mock world",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-delivery"
   },
   {
     "id": "camera-reported-addresses",
@@ -3639,7 +3800,8 @@
     ],
     "kind": "feedback",
     "needs": "mock world",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-addresses"
   },
   {
     "id": "camera-steer-drag",
@@ -3664,7 +3826,8 @@
     ],
     "kind": "drag",
     "needs": "live agent and an enabled Axis PTZ camera (mock control session: capabilities, position stream), administrator, video",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "camera-steer"
   },
   {
     "id": "camera-point-click",
@@ -3687,7 +3850,8 @@
     ],
     "kind": "control",
     "needs": "live agent and an enabled Axis PTZ camera (mock control session: capabilities, position stream), administrator, video",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "camera-point"
   },
   {
     "id": "camera-box-zoom",
@@ -3709,7 +3873,8 @@
     ],
     "kind": "drag",
     "needs": "live agent and an enabled Axis PTZ camera (mock control session: capabilities, position stream), administrator, video",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "camera-box"
   },
   {
     "id": "camera-surface-mode",
@@ -3732,7 +3897,8 @@
     ],
     "kind": "control",
     "needs": "live agent and an enabled Axis PTZ camera (mock control session: capabilities, position stream), administrator",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-surface-modes"
   },
   {
     "id": "camera-keys",
@@ -3755,7 +3921,8 @@
     ],
     "kind": "control",
     "needs": "live agent and an enabled Axis PTZ camera (mock control session: capabilities, position stream), administrator, video",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "camera-keys"
   },
   {
     "id": "camera-joystick",
@@ -3778,7 +3945,8 @@
     ],
     "kind": "drag",
     "needs": "live agent and an enabled Axis PTZ camera (mock control session: capabilities, position stream), administrator, video",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "camera-joystick"
   },
   {
     "id": "camera-nudge",
@@ -3796,7 +3964,8 @@
     ],
     "kind": "control",
     "needs": "live agent and an enabled Axis PTZ camera (mock control session: capabilities, position stream), administrator",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-nudge"
   },
   {
     "id": "camera-zoom-slider",
@@ -3814,7 +3983,8 @@
     "source": ["apps/studio/web/src/components/cameras/control/parts/camera-joystick.tsx:149"],
     "kind": "drag",
     "needs": "live agent and an enabled Axis PTZ camera (mock control session: capabilities, position stream), administrator, video",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "camera-zoom"
   },
   {
     "id": "camera-gamepad",
@@ -3836,7 +4006,8 @@
     ],
     "kind": "control",
     "needs": "live agent and an enabled Axis PTZ camera (mock control session: capabilities, position stream), administrator, controller, video",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "camera-gamepad"
   },
   {
     "id": "camera-gamepad-switch",
@@ -3860,7 +4031,8 @@
     ],
     "kind": "control",
     "needs": "live agent and an enabled Axis PTZ camera (mock control session: capabilities, position stream), administrator, controller for the dot",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-gamepad-switch"
   },
   {
     "id": "camera-locked",
@@ -3884,7 +4056,8 @@
     ],
     "kind": "live",
     "needs": "live agent and an enabled Axis PTZ camera (mock control session: capabilities, position stream), administrator, a second person",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "camera-locked"
   },
   {
     "id": "camera-take-control",
@@ -3902,7 +4075,8 @@
     ],
     "kind": "control",
     "needs": "live agent and an enabled Axis PTZ camera (mock control session: capabilities, position stream), administrator, a second person",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "camera-take-control"
   },
   {
     "id": "camera-refusals",
@@ -3930,7 +4104,8 @@
     ],
     "kind": "feedback",
     "needs": "mock control answers",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-refused"
   },
   {
     "id": "camera-command-failed",
@@ -3948,7 +4123,8 @@
     ],
     "kind": "feedback",
     "needs": "live agent and an enabled Axis PTZ camera (mock control session: capabilities, position stream), administrator that refuses",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-command-failed"
   },
   {
     "id": "camera-deck-tabs",
@@ -3966,7 +4142,8 @@
     ],
     "kind": "navigation",
     "needs": "live agent and an enabled Axis PTZ camera (mock control session: capabilities, position stream), administrator",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-deck-tabs"
   },
   {
     "id": "camera-options",
@@ -3981,7 +4158,8 @@
     "source": ["apps/studio/web/src/components/cameras/control/parts/settings/camera-options.tsx:21"],
     "kind": "control",
     "needs": "live agent and an enabled Axis PTZ camera (mock control session: capabilities, position stream), administrator",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-options"
   },
   {
     "id": "camera-actions",
@@ -3999,7 +4177,8 @@
     ],
     "kind": "control",
     "needs": "live agent and an enabled Axis PTZ camera (mock control session: capabilities, position stream), administrator",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-actions"
   },
   {
     "id": "camera-focus-hold",
@@ -4014,7 +4193,8 @@
     "source": ["apps/studio/web/src/components/cameras/control/parts/settings/camera-controls.tsx:144"],
     "kind": "control",
     "needs": "live agent and an enabled Axis PTZ camera (mock control session: capabilities, position stream), administrator with focus, video",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-focus"
   },
   {
     "id": "camera-position-live",
@@ -4041,7 +4221,8 @@
     ],
     "kind": "live",
     "needs": "live agent and an enabled Axis PTZ camera (mock control session: capabilities, position stream), administrator",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "camera-position"
   },
   {
     "id": "camera-uncontrollable",
@@ -4056,7 +4237,8 @@
     "source": ["apps/studio/web/src/components/cameras/control/parts/settings/camera-controls.tsx:101"],
     "kind": "feedback",
     "needs": "RTSP camera",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-uncontrollable"
   },
   {
     "id": "preset-go",
@@ -4071,7 +4253,8 @@
     "source": ["apps/studio/web/src/components/cameras/control/parts/camera-preset-controls.tsx:74"],
     "kind": "control",
     "needs": "live agent and an enabled Axis PTZ camera (mock control session: capabilities, position stream), administrator, presets with pictures, video",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "preset-go"
   },
   {
     "id": "preset-hover",
@@ -4089,7 +4272,8 @@
     ],
     "kind": "feedback",
     "needs": "presets",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "preset-hover"
   },
   {
     "id": "preset-save",
@@ -4116,7 +4300,8 @@
     ],
     "kind": "flow",
     "needs": "live agent and an enabled Axis PTZ camera (mock control session: capabilities, position stream), administrator, video, writes",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "preset-save"
   },
   {
     "id": "preset-menu",
@@ -4134,7 +4319,8 @@
     ],
     "kind": "control",
     "needs": "presets, administrator",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "preset-menu"
   },
   {
     "id": "preset-overwrite",
@@ -4154,7 +4340,8 @@
     "source": ["apps/studio/web/src/components/cameras/control/parts/camera-preset-controls.tsx:108"],
     "kind": "flow",
     "needs": "live agent and an enabled Axis PTZ camera (mock control session: capabilities, position stream), administrator, video, writes",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "preset-overwrite"
   },
   {
     "id": "preset-rename",
@@ -4169,7 +4356,8 @@
     "source": ["apps/studio/web/src/components/cameras/deck/camera-presets.tsx:257"],
     "kind": "flow",
     "needs": "writes (mock API that accepts the mutation)",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "preset-rename"
   },
   {
     "id": "preset-remove-picture",
@@ -4184,7 +4372,8 @@
     "source": ["apps/studio/web/src/components/cameras/deck/camera-presets.tsx:216"],
     "kind": "control",
     "needs": "writes (mock API that accepts the mutation)",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "preset-remove-picture"
   },
   {
     "id": "preset-delete",
@@ -4199,7 +4388,8 @@
     "source": ["apps/studio/web/src/components/cameras/deck/camera-presets.tsx:310"],
     "kind": "flow",
     "needs": "writes (mock API that accepts the mutation)",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "preset-delete"
   },
   {
     "id": "preset-scroll",
@@ -4214,7 +4404,8 @@
     "source": ["apps/studio/web/src/components/cameras/deck/camera-presets.tsx:66"],
     "kind": "drag",
     "needs": "more presets than fit",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "preset-scroll"
   },
   {
     "id": "controls-open",
@@ -4229,7 +4420,8 @@
     "source": ["apps/studio/web/src/routes/controls.tsx:79", "apps/studio/web/src/routes/controls.tsx:97"],
     "kind": "navigation",
     "needs": "live agent and an enabled Axis PTZ camera (mock control session: capabilities, position stream), administrator, several live cameras",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "controls-open"
   },
   {
     "id": "controls-swap",
@@ -4249,7 +4441,8 @@
     "source": ["apps/studio/web/src/routes/controls.tsx:231", "apps/studio/web/src/routes/controls.tsx:147"],
     "kind": "control",
     "needs": "live agent and an enabled Axis PTZ camera (mock control session: capabilities, position stream), administrator, several live cameras",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "controls-swap"
   },
   {
     "id": "stream-page-load",
@@ -4271,7 +4464,8 @@
     ],
     "kind": "navigation",
     "needs": "mock world",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "stream-open"
   },
   {
     "id": "stream-tabs",
@@ -4286,7 +4480,8 @@
     "source": ["apps/studio/web/src/routes/stream.tsx:223", "packages/ui/src/components/tabs.tsx:53"],
     "kind": "navigation",
     "needs": "mock world",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "stream-tabs"
   },
   {
     "id": "stream-watch-live",
@@ -4310,7 +4505,8 @@
     ],
     "kind": "control",
     "needs": "video",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "stream-watch"
   },
   {
     "id": "player-picture-menu",
@@ -4334,7 +4530,8 @@
     ],
     "kind": "control",
     "needs": "video with several renditions",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "player-picture"
   },
   {
     "id": "player-failover",
@@ -4352,7 +4549,8 @@
     ],
     "kind": "live",
     "needs": "video and a relay failure",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "player-failover"
   },
   {
     "id": "stream-rename",
@@ -4367,7 +4565,8 @@
     "source": ["apps/studio/web/src/components/streams/stream-dialogs.tsx:48"],
     "kind": "flow",
     "needs": "writes (mock API that accepts the mutation)",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "stream-rename"
   },
   {
     "id": "stream-swap-source",
@@ -4385,7 +4584,8 @@
     ],
     "kind": "control",
     "needs": "writes (mock API that accepts the mutation)",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "stream-swap-source"
   },
   {
     "id": "stream-delete",
@@ -4403,7 +4603,8 @@
     ],
     "kind": "flow",
     "needs": "writes (mock API that accepts the mutation)",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "stream-delete"
   },
   {
     "id": "delivery-diagram",
@@ -4425,7 +4626,8 @@
     ],
     "kind": "live",
     "needs": "mock world with status updates",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "delivery-diagram"
   },
   {
     "id": "delivery-add",
@@ -4453,7 +4655,8 @@
     ],
     "kind": "flow",
     "needs": "writes (mock API that accepts the mutation), plan proposals",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "delivery-add"
   },
   {
     "id": "delivery-edit",
@@ -4468,7 +4671,8 @@
     "source": ["apps/studio/web/src/components/streams/exposure-dialogs.tsx:244"],
     "kind": "flow",
     "needs": "writes (mock API that accepts the mutation)",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "delivery-edit"
   },
   {
     "id": "delivery-sizes",
@@ -4483,7 +4687,8 @@
     "source": ["apps/studio/web/src/components/streams/exposure-dialogs.tsx:387"],
     "kind": "control",
     "needs": "writes (mock API that accepts the mutation)",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "delivery-sizes"
   },
   {
     "id": "delivery-remove",
@@ -4498,7 +4703,8 @@
     "source": ["apps/studio/web/src/components/streams/exposure-dialogs.tsx:304"],
     "kind": "flow",
     "needs": "writes (mock API that accepts the mutation)",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "delivery-remove"
   },
   {
     "id": "delivery-decisions",
@@ -4516,7 +4722,8 @@
     ],
     "kind": "control",
     "needs": "mock world with a plan",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "delivery-decisions"
   },
   {
     "id": "delivery-empty",
@@ -4531,7 +4738,8 @@
     "source": ["apps/studio/web/src/routes/stream.tsx:389"],
     "kind": "feedback",
     "needs": "mock world",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "delivery-none"
   },
   {
     "id": "traffic-hover",
@@ -4549,7 +4757,8 @@
     "source": ["apps/studio/web/src/components/streams/stream-chart.tsx:49"],
     "kind": "control",
     "needs": "traffic history",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "traffic-hover"
   },
   {
     "id": "traffic-live",
@@ -4564,7 +4773,8 @@
     "source": ["apps/studio/web/src/components/streams/stream-charts.ts:81"],
     "kind": "live",
     "needs": "traffic history",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "traffic-live"
   },
   {
     "id": "traffic-load",
@@ -4582,7 +4792,8 @@
     ],
     "kind": "feedback",
     "needs": "traffic history",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "traffic-load"
   },
   {
     "id": "recorder-add",
@@ -4600,7 +4811,8 @@
     ],
     "kind": "flow",
     "needs": "writes (mock API that accepts the mutation)",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "recorder-add"
   },
   {
     "id": "recorder-edit",
@@ -4615,7 +4827,8 @@
     "source": ["apps/studio/web/src/components/streams/recorder-dialogs.tsx:100"],
     "kind": "flow",
     "needs": "writes (mock API that accepts the mutation)",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "recorder-edit"
   },
   {
     "id": "recorder-remove",
@@ -4630,7 +4843,8 @@
     "source": ["apps/studio/web/src/components/streams/recorder-dialogs.tsx:154"],
     "kind": "flow",
     "needs": "writes (mock API that accepts the mutation)",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "recorder-remove"
   },
   {
     "id": "connect-show-details",
@@ -4645,7 +4859,8 @@
     "source": ["apps/studio/web/src/components/streams/connect-panel.tsx:143"],
     "kind": "control",
     "needs": "writes (mock API that accepts the mutation)",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "connect-details"
   },
   {
     "id": "connect-stream-key",
@@ -4660,7 +4875,8 @@
     "source": ["apps/studio/web/src/components/streams/connect-panel.tsx:204"],
     "kind": "flow",
     "needs": "writes (mock API that accepts the mutation)",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "connect-key"
   },
   {
     "id": "connect-reveal-copy",
@@ -4678,7 +4894,8 @@
     ],
     "kind": "control",
     "needs": "writes (mock API that accepts the mutation); use a made-up key",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "connect-reveal"
   },
   {
     "id": "outputs-who-reads",
@@ -4693,7 +4910,8 @@
     "source": ["apps/studio/web/src/components/plan/route-list.tsx:44"],
     "kind": "feedback",
     "needs": "mock world with a plan",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "outputs-readers"
   },
   {
     "id": "outputs-copy-url",
@@ -4716,7 +4934,8 @@
     ],
     "kind": "control",
     "needs": "LAN gateway, writes",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "outputs-copy"
   },
   {
     "id": "outputs-whep-dialog",
@@ -4731,7 +4950,8 @@
     "source": ["apps/studio/web/src/components/streams/local-read.tsx:335"],
     "kind": "control",
     "needs": "LAN gateway",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "outputs-whep"
   },
   {
     "id": "outputs-open-browser",
@@ -4746,7 +4966,8 @@
     "source": ["apps/studio/web/src/components/streams/local-read.tsx:420"],
     "kind": "navigation",
     "needs": "LAN gateway",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "outputs-open"
   },
   {
     "id": "outputs-moq-copy",
@@ -4761,7 +4982,8 @@
     "source": ["apps/studio/web/src/components/streams/output-read.tsx:53"],
     "kind": "control",
     "needs": "mock world",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "outputs-moq"
   },
   {
     "id": "stream-new-flow",
@@ -4787,7 +5009,8 @@
     ],
     "kind": "flow",
     "needs": "writes (mock API that accepts the mutation), plan proposals",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "stream-new"
   },
   {
     "id": "stream-new-proposal",
@@ -4811,7 +5034,8 @@
     ],
     "kind": "live",
     "needs": "plan proposals",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "stream-new-drawn"
   },
   {
     "id": "stream-new-source",
@@ -4830,7 +5054,8 @@
     "source": ["apps/studio/web/src/routes/stream-new.tsx:204", "apps/studio/web/src/routes/stream-new.tsx:322"],
     "kind": "control",
     "needs": "mock world",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "stream-new-source"
   },
   {
     "id": "stream-new-camera-search",
@@ -4849,7 +5074,8 @@
     "source": ["apps/studio/web/src/routes/stream-new.tsx:345", "packages/ui/src/components/combobox.tsx:111"],
     "kind": "control",
     "needs": "several cameras",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "stream-new-camera"
   },
   {
     "id": "go-live-camera",
@@ -4876,7 +5102,8 @@
     ],
     "kind": "flow",
     "needs": "browser camera and microphone (or fake media devices), MoQ relay",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "go-live-camera"
   },
   {
     "id": "go-live-screen",
@@ -4897,7 +5124,8 @@
     ],
     "kind": "flow",
     "needs": "desktop browser",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "go-live-screen"
   },
   {
     "id": "go-live-stop",
@@ -4915,7 +5143,8 @@
     ],
     "kind": "control",
     "needs": "browser camera and microphone (or fake media devices), MoQ relay",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "go-live-stop"
   },
   {
     "id": "go-live-devices",
@@ -4930,7 +5159,8 @@
     "source": ["apps/studio/web/src/components/go-live/go-live.tsx:340"],
     "kind": "control",
     "needs": "browser camera and microphone (or fake media devices), more than one device",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "go-live-devices"
   },
   {
     "id": "go-live-lost",
@@ -4953,7 +5183,8 @@
     ],
     "kind": "live",
     "needs": "browser camera and microphone (or fake media devices), droppable relay",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "go-live-lost"
   },
   {
     "id": "go-live-errors",
@@ -4974,7 +5205,8 @@
     "source": ["apps/studio/web/src/components/go-live/go-live.tsx:158"],
     "kind": "feedback",
     "needs": "a browser that refuses",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "go-live-errors"
   },
   {
     "id": "controller-follow",
@@ -4992,7 +5224,8 @@
     ],
     "kind": "live",
     "needs": "controller WebSocket, or mock status changes",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "controller-follow"
   },
   {
     "id": "overview-page-load",
@@ -5023,7 +5256,8 @@
     ],
     "kind": "ambient",
     "needs": "mock world with cameras, a show, an output and channels",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "overview-page-load"
   },
   {
     "id": "overview-go-live",
@@ -5038,7 +5272,8 @@
     "source": ["apps/studio/web/src/components/overview/overview-actions.tsx:43"],
     "kind": "navigation",
     "needs": "mock world",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "overview-go-live"
   },
   {
     "id": "overview-new-menu",
@@ -5081,7 +5316,8 @@
     "source": ["apps/studio/web/src/components/overview/overview-actions.tsx:160"],
     "kind": "flow",
     "needs": "mock world, writes, Twitch",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "overview-new-twitch"
   },
   {
     "id": "overview-broadcast-links",
@@ -5096,7 +5332,8 @@
     "source": ["apps/studio/web/src/components/overview/overview-broadcast.tsx:29"],
     "kind": "navigation",
     "needs": "mock world",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "overview-broadcast-show"
   },
   {
     "id": "overview-broadcast-loading",
@@ -5111,7 +5348,8 @@
     "source": ["apps/studio/web/src/components/overview/overview-broadcast.tsx:62"],
     "kind": "feedback",
     "needs": "mock world",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "overview-broadcast-loading"
   },
   {
     "id": "overview-broadcast-layout",
@@ -5134,7 +5372,8 @@
     ],
     "kind": "control",
     "needs": "mock world, writes",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "overview-broadcast-layout"
   },
   {
     "id": "overview-other-sources-open",
@@ -5159,7 +5398,8 @@
     ],
     "kind": "control",
     "needs": "mock world",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "overview-other-sources-open"
   },
   {
     "id": "overview-source-drag-to-slot",
@@ -5183,7 +5423,8 @@
     ],
     "kind": "drag",
     "needs": "mock world, writes",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "overview-source-drag-to-slot"
   },
   {
     "id": "overview-slot-hold-opens-sources",
@@ -5208,7 +5449,8 @@
     ],
     "kind": "drag",
     "needs": "mock world, writes",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "overview-slot-hold"
   },
   {
     "id": "overview-source-select-slot",
@@ -5226,7 +5468,8 @@
     "source": ["apps/studio/web/src/components/overview/overview-broadcast.tsx:239"],
     "kind": "control",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "overview-source-select"
   },
   {
     "id": "overview-channel-week-scrub",
@@ -5249,7 +5492,8 @@
     ],
     "kind": "control",
     "needs": "mock world with a week of channel metrics",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "overview-week-scrub"
   },
   {
     "id": "overview-channel-week-row",
@@ -5266,7 +5510,8 @@
     "source": ["apps/studio/web/src/components/overview/overview-channels.tsx:100"],
     "kind": "navigation",
     "needs": "mock world with a week of channel metrics",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "overview-week-row"
   },
   {
     "id": "overview-channel-week-live",
@@ -5289,7 +5534,8 @@
     ],
     "kind": "live",
     "needs": "mock world with channel metrics",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "overview-week-live"
   },
   {
     "id": "shows-list",
@@ -5312,7 +5558,8 @@
     "source": ["apps/studio/web/src/routes/shows.tsx:46"],
     "kind": "navigation",
     "needs": "mock world",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "shows-arrive"
   },
   {
     "id": "show-new",
@@ -5336,7 +5583,8 @@
     "source": ["apps/studio/web/src/routes/show-new.tsx:29", "apps/studio/web/src/hooks/use-dialog.ts:44"],
     "kind": "flow",
     "needs": "mock world, writes",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "show-new"
   },
   {
     "id": "show-rename",
@@ -5356,7 +5604,8 @@
     "source": ["apps/studio/web/src/components/shows/show-dialogs.tsx:43"],
     "kind": "flow",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "show-rename"
   },
   {
     "id": "show-delete",
@@ -5375,7 +5624,8 @@
     "source": ["apps/studio/web/src/components/shows/show-dialogs.tsx:82"],
     "kind": "flow",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "show-delete"
   },
   {
     "id": "show-not-found",
@@ -5390,7 +5640,8 @@
     "source": ["apps/studio/web/src/routes/show.tsx:349"],
     "kind": "feedback",
     "needs": "mock world",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "show-not-found"
   },
   {
     "id": "show-pin",
@@ -5409,7 +5660,8 @@
     ],
     "kind": "control",
     "needs": "mock world",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "show-pin"
   },
   {
     "id": "show-outputs-links",
@@ -5424,7 +5676,8 @@
     "source": ["apps/studio/web/src/routes/show.tsx:305"],
     "kind": "navigation",
     "needs": "mock world",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "show-outputs-links"
   },
   {
     "id": "show-desk-mobile",
@@ -5446,7 +5699,8 @@
     ],
     "kind": "ambient",
     "needs": "mock world, video on the stage, mobile viewport",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "show-desk-mobile"
   },
   {
     "id": "stage-first-picture",
@@ -5475,7 +5729,8 @@
     ],
     "kind": "live",
     "needs": "mock world, video on the stage",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "stage-first-picture"
   },
   {
     "id": "stage-sound",
@@ -5498,7 +5753,8 @@
     "source": ["apps/studio/web/src/components/shows/show-stage.tsx:101"],
     "kind": "control",
     "needs": "mock world, video on the stage with sound",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "stage-sound"
   },
   {
     "id": "stage-remote-change",
@@ -5513,7 +5769,8 @@
     "source": ["apps/studio/web/src/components/shows/show-stage.tsx:157", "apps/studio/web/src/queries/shows.ts:95"],
     "kind": "live",
     "needs": "mock world, video on the stage, a second session",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "stage-remote-change"
   },
   {
     "id": "layer-add-menu",
@@ -5534,7 +5791,8 @@
     ],
     "kind": "control",
     "needs": "mock world",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "layer-add-menu"
   },
   {
     "id": "layer-add-clock",
@@ -5555,7 +5813,8 @@
     "source": ["apps/studio/web/src/components/shows/layers/clock.tsx:32", "packages/shows/src/clock.show.tsx:30"],
     "kind": "flow",
     "needs": "mock world, writes, stage",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "layer-add-clock"
   },
   {
     "id": "layer-add-web",
@@ -5575,7 +5834,8 @@
     "source": ["apps/studio/web/src/components/shows/layers/web.tsx:29", "packages/shows/src/web.show.tsx:18"],
     "kind": "flow",
     "needs": "mock world, writes, stage",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "layer-add-web"
   },
   {
     "id": "layer-add-stream",
@@ -5595,7 +5855,8 @@
     "source": ["apps/studio/web/src/components/shows/layers/stream.tsx:24"],
     "kind": "flow",
     "needs": "mock world, writes, a vignette stream",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "layer-add-stream"
   },
   {
     "id": "layer-toggle",
@@ -5613,7 +5874,8 @@
     ],
     "kind": "control",
     "needs": "mock world, writes, stage",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "layer-toggle"
   },
   {
     "id": "layer-reorder-drag",
@@ -5636,7 +5898,8 @@
     ],
     "kind": "drag",
     "needs": "mock world, writes, two or more layers",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "layer-reorder-drag"
   },
   {
     "id": "layer-menu-move",
@@ -5654,7 +5917,8 @@
     ],
     "kind": "control",
     "needs": "mock world, writes, two or more layers",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "layer-menu-move"
   },
   {
     "id": "layer-remove",
@@ -5673,7 +5937,8 @@
     ],
     "kind": "flow",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "layer-remove"
   },
   {
     "id": "layer-clock-ticking",
@@ -5688,7 +5953,8 @@
     "source": ["packages/shows/src/clock.show.tsx:43", "packages/shows/src/clock.frame.tsx:35"],
     "kind": "ambient",
     "needs": "mock world, stage with a clock layer",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "layer-add-clock"
   },
   {
     "id": "show-sound-level",
@@ -5716,7 +5982,8 @@
     ],
     "kind": "control",
     "needs": "mock world, writes",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "show-sound-level"
   },
   {
     "id": "stream-sound-level",
@@ -5734,7 +6001,8 @@
     ],
     "kind": "control",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "stream-sound-level"
   },
   {
     "id": "layout-switch",
@@ -5764,7 +6032,8 @@
     ],
     "kind": "flow",
     "needs": "mock world, writes, video",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "layout-switch"
   },
   {
     "id": "layout-slot-drag",
@@ -5825,7 +6094,8 @@
     ],
     "kind": "control",
     "needs": "mock world, writes",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "layout-slot-press-swap"
   },
   {
     "id": "layout-reach-warning",
@@ -5850,7 +6120,8 @@
     ],
     "kind": "feedback",
     "needs": "mock world with an unreachable stream",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "layout-reach-warning"
   },
   {
     "id": "lineup-select-swap",
@@ -5868,7 +6139,8 @@
     "source": ["apps/studio/web/src/components/shows/show-lineup.tsx:117"],
     "kind": "control",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "lineup-select-swap"
   },
   {
     "id": "lineup-row-drag",
@@ -5893,7 +6165,8 @@
     ],
     "kind": "drag",
     "needs": "mock world, writes",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "lineup-row-drag"
   },
   {
     "id": "lineup-remove",
@@ -5918,7 +6191,8 @@
     ],
     "kind": "control",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "lineup-remove"
   },
   {
     "id": "lineup-add-stream",
@@ -5944,7 +6218,8 @@
     ],
     "kind": "flow",
     "needs": "mock world, writes",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "lineup-add-stream"
   },
   {
     "id": "lineup-locked-row",
@@ -5959,7 +6234,8 @@
     "source": ["apps/studio/web/src/components/shows/show-lineup.tsx:165"],
     "kind": "feedback",
     "needs": "mock world with a locked camera",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "lineup-locked-row"
   },
   {
     "id": "takeover-arm",
@@ -5987,7 +6263,8 @@
     ],
     "kind": "flow",
     "needs": "mock world, writes, video",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "takeover-arm"
   },
   {
     "id": "takeover-go",
@@ -6009,7 +6286,8 @@
     ],
     "kind": "flow",
     "needs": "mock world, writes, video",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "takeover-go"
   },
   {
     "id": "takeover-end",
@@ -6028,7 +6306,8 @@
     "source": ["apps/studio/web/src/components/shows/show-takeover.tsx:92"],
     "kind": "flow",
     "needs": "mock world, writes, video",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "takeover-end"
   },
   {
     "id": "takeover-disarm",
@@ -6043,7 +6322,8 @@
     "source": ["apps/studio/web/src/components/shows/show-takeover.tsx:102"],
     "kind": "control",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "takeover-disarm"
   },
   {
     "id": "live-source-prompt",
@@ -6069,7 +6349,8 @@
     ],
     "kind": "live",
     "needs": "mock world, writes, a pushed live stream",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "live-source-prompt"
   },
   {
     "id": "frame-choose",
@@ -6098,7 +6379,8 @@
     ],
     "kind": "control",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "frame-choose"
   },
   {
     "id": "frame-upload",
@@ -6120,7 +6402,8 @@
     ],
     "kind": "flow",
     "needs": "mock world, writes, a 16:9 PNG",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "frame-upload"
   },
   {
     "id": "outputs-list",
@@ -6147,7 +6430,8 @@
     ],
     "kind": "navigation",
     "needs": "mock world",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "outputs-arrive"
   },
   {
     "id": "output-new",
@@ -6171,7 +6455,8 @@
     "source": ["apps/studio/web/src/routes/output-new.tsx:34"],
     "kind": "flow",
     "needs": "mock world, writes",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "output-new"
   },
   {
     "id": "output-rename",
@@ -6186,7 +6471,8 @@
     "source": ["apps/studio/web/src/components/outputs/output-dialogs.tsx:66"],
     "kind": "flow",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "output-rename"
   },
   {
     "id": "output-delete",
@@ -6201,7 +6487,8 @@
     "source": ["apps/studio/web/src/components/outputs/output-dialogs.tsx:368"],
     "kind": "flow",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "output-delete"
   },
   {
     "id": "output-not-found",
@@ -6216,7 +6503,8 @@
     "source": ["apps/studio/web/src/routes/output.tsx:200"],
     "kind": "feedback",
     "needs": "mock world",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "output-not-found"
   },
   {
     "id": "output-tabs",
@@ -6239,7 +6527,8 @@
     ],
     "kind": "navigation",
     "needs": "mock world",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "output-tabs"
   },
   {
     "id": "output-watch-show",
@@ -6259,7 +6548,8 @@
     "source": ["apps/studio/web/src/routes/output.tsx:253", "apps/studio/web/src/routes/output.tsx:262"],
     "kind": "control",
     "needs": "mock world, video on the stage",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "output-watch-show"
   },
   {
     "id": "output-right-now",
@@ -6289,7 +6579,8 @@
     ],
     "kind": "live",
     "needs": "live agent",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "output-right-now"
   },
   {
     "id": "output-going-out-diagram",
@@ -6317,7 +6608,8 @@
     ],
     "kind": "live",
     "needs": "mock world with statuses",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "output-going-out-diagram"
   },
   {
     "id": "output-go-on-air-agent",
@@ -6344,7 +6636,8 @@
     ],
     "kind": "flow",
     "needs": "mock world, writes, live agent for the status",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "output-choose-agent"
   },
   {
     "id": "output-stop-going-out",
@@ -6363,7 +6656,8 @@
     "source": ["apps/studio/web/src/components/outputs/output-dialogs.tsx:497"],
     "kind": "flow",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "output-stop-going-out"
   },
   {
     "id": "output-standby",
@@ -6381,7 +6675,8 @@
     ],
     "kind": "control",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "output-standby"
   },
   {
     "id": "output-choose-show",
@@ -6399,7 +6694,8 @@
     ],
     "kind": "control",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "output-choose-show"
   },
   {
     "id": "output-drive-from-outside",
@@ -6421,7 +6717,8 @@
     ],
     "kind": "flow",
     "needs": "mock world, writes",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "output-drive-from-outside"
   },
   {
     "id": "output-control-details",
@@ -6448,7 +6745,8 @@
     ],
     "kind": "control",
     "needs": "mock world with an externally driven output",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "output-control-details"
   },
   {
     "id": "output-renderer",
@@ -6470,7 +6768,8 @@
     ],
     "kind": "flow",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "output-renderer"
   },
   {
     "id": "output-input-gateway",
@@ -6492,7 +6791,8 @@
     ],
     "kind": "flow",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "output-input-gateway"
   },
   {
     "id": "output-encoding",
@@ -6515,7 +6815,8 @@
     ],
     "kind": "flow",
     "needs": "mock world, writes",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "output-encoding"
   },
   {
     "id": "output-recording-switch",
@@ -6541,7 +6842,8 @@
     ],
     "kind": "control",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "output-recording-switch"
   },
   {
     "id": "output-add-channel",
@@ -6568,7 +6870,8 @@
     ],
     "kind": "flow",
     "needs": "mock world, writes",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "output-add-channel"
   },
   {
     "id": "output-channel-switch",
@@ -6591,7 +6894,8 @@
     ],
     "kind": "control",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "output-channel-switch"
   },
   {
     "id": "output-remove-channel",
@@ -6606,7 +6910,8 @@
     "source": ["apps/studio/web/src/components/outputs/output-parts.tsx:127"],
     "kind": "flow",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "output-remove-channel"
   },
   {
     "id": "output-chat-control-add",
@@ -6632,7 +6937,8 @@
     ],
     "kind": "flow",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "output-chat-control-add"
   },
   {
     "id": "output-chat-control-remove",
@@ -6647,7 +6953,8 @@
     "source": ["apps/studio/web/src/components/outputs/output-parts.tsx:217"],
     "kind": "flow",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "output-chat-control-remove"
   },
   {
     "id": "output-add-preview",
@@ -6669,7 +6976,8 @@
     ],
     "kind": "flow",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "output-add-preview"
   },
   {
     "id": "output-remove-preview",
@@ -6688,7 +6996,8 @@
     "source": ["apps/studio/web/src/components/outputs/output-parts.tsx:299"],
     "kind": "flow",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "output-remove-preview"
   },
   {
     "id": "output-preview-copy",
@@ -6719,7 +7028,8 @@
     ],
     "kind": "control",
     "needs": "mock world with previews",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "output-preview-copy"
   },
   {
     "id": "output-traffic-load",
@@ -6744,7 +7054,8 @@
     ],
     "kind": "feedback",
     "needs": "mock world with traffic metrics",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "output-traffic-load"
   },
   {
     "id": "output-traffic-hover",
@@ -6766,7 +7077,8 @@
     ],
     "kind": "control",
     "needs": "mock world with traffic metrics",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "output-traffic-hover"
   },
   {
     "id": "output-traffic-advance",
@@ -6784,7 +7096,8 @@
     "source": ["apps/studio/web/src/components/streams/stream-charts.ts:81"],
     "kind": "live",
     "needs": "mock world with traffic metrics",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "output-traffic-advance"
   },
   {
     "id": "channels-list",
@@ -6812,7 +7125,8 @@
     ],
     "kind": "navigation",
     "needs": "mock world",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "channels-arrive"
   },
   {
     "id": "channel-connect-twitch",
@@ -6832,7 +7146,8 @@
     "source": ["apps/studio/web/src/routes/channels.tsx:172", "apps/studio/web/src/routes/channels.tsx:147"],
     "kind": "flow",
     "needs": "mock world, writes, Twitch",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "channel-connect-twitch"
   },
   {
     "id": "channel-add-rtmp",
@@ -6856,7 +7171,8 @@
     "source": ["apps/studio/web/src/routes/channel-rtmp-new.tsx:27"],
     "kind": "flow",
     "needs": "mock world, writes",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "channel-add-rtmp"
   },
   {
     "id": "channel-remove",
@@ -6871,7 +7187,8 @@
     "source": ["apps/studio/web/src/routes/channels.tsx:193"],
     "kind": "flow",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "channel-remove"
   },
   {
     "id": "channel-platform-live",
@@ -6889,7 +7206,8 @@
     ],
     "kind": "live",
     "needs": "mock world with Twitch state",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "channel-live"
   },
   {
     "id": "chat-commands-list",
@@ -6917,7 +7235,8 @@
     ],
     "kind": "navigation",
     "needs": "mock world",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "chat-commands-arrive"
   },
   {
     "id": "chat-command-add",
@@ -6946,7 +7265,8 @@
     ],
     "kind": "flow",
     "needs": "mock world, writes",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "chat-command-add"
   },
   {
     "id": "chat-command-edit",
@@ -6970,7 +7290,8 @@
     ],
     "kind": "flow",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "chat-command-edit"
   },
   {
     "id": "chat-command-switch",
@@ -6988,7 +7309,8 @@
     ],
     "kind": "control",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "chat-command-switch"
   },
   {
     "id": "chat-command-delete",
@@ -7003,7 +7325,8 @@
     "source": ["apps/studio/web/src/components/chat-commands/chat-command-dialogs.tsx:134"],
     "kind": "flow",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "chat-command-delete"
   },
   {
     "id": "chat-command-reset",
@@ -7022,7 +7345,8 @@
     "source": ["apps/studio/web/src/components/chat-commands/chat-command-dialogs.tsx:216"],
     "kind": "flow",
     "needs": "mock world, writes",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "chat-command-reset"
   },
   {
     "id": "agent-launch-brushed-logo",
@@ -7156,7 +7480,8 @@
     ],
     "kind": "flow",
     "needs": "View {screen:\"choose\"} with 2+ options",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "agent-choose"
   },
   {
     "id": "agent-cancel-sign-in",
@@ -7176,7 +7501,8 @@
     ],
     "kind": "flow",
     "needs": "Mocked `view` answer plus a `changed` event (or the real app and a Studio API)",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "agent-cancel"
   },
   {
     "id": "agent-sign-in-error",
@@ -7209,7 +7535,8 @@
     ],
     "kind": "feedback",
     "needs": "View signedOut with an error",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "agent-sign-in-failed"
   },
   {
     "id": "agent-status-loading-to-running",
@@ -7263,7 +7590,8 @@
     ],
     "kind": "feedback",
     "needs": "Snapshot failing with a detail",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "agent-failing"
   },
   {
     "id": "agent-open-in-studio",
@@ -7278,7 +7606,8 @@
     "source": ["apps/agent/desktop/src/app.tsx:160", "apps/agent/desktop/src-tauri/src/main.rs:462"],
     "kind": "navigation",
     "needs": "Agent view; the studio page in a browser",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "agent-open-in-studio"
   },
   {
     "id": "agent-run-in-background",
@@ -7305,7 +7634,8 @@
     ],
     "kind": "flow",
     "needs": "Mocked run_as_service with a delay, then view.service true",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "agent-run-in-background"
   },
   {
     "id": "agent-stop-background",
@@ -7329,7 +7659,8 @@
     ],
     "kind": "flow",
     "needs": "Mocked stop_service with a delay",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "agent-stop-background"
   },
   {
     "id": "agent-background-tooltip",
@@ -7354,7 +7685,8 @@
     ],
     "kind": "control",
     "needs": "Agent view",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "agent-background-tooltip"
   },
   {
     "id": "agent-obs-settings-appear",
@@ -7379,7 +7711,8 @@
     ],
     "kind": "live",
     "needs": "View.obs {port, password}",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "agent-obs-appears"
   },
   {
     "id": "agent-obs-password-reveal",
@@ -7394,7 +7727,8 @@
     "source": ["apps/agent/desktop/src/app.tsx:238"],
     "kind": "control",
     "needs": "View.obs",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "agent-obs-password"
   },
   {
     "id": "agent-obs-copy",
@@ -7413,7 +7747,8 @@
     ],
     "kind": "feedback",
     "needs": "View.obs; clipboard access",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "agent-obs-copy"
   },
   {
     "id": "agent-menu-agent",
@@ -7606,7 +7941,8 @@
     ],
     "kind": "ambient",
     "needs": "View with empty cameras and scans (edit the stand-in state)",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "simulator-empty"
   },
   {
     "id": "sim-drop-files",
@@ -7631,7 +7967,8 @@
     ],
     "kind": "drag",
     "needs": "Real app for the import; stand-in needs simulated Tauri drag events and only answers with a notice",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "simulator-drop"
   },
   {
     "id": "sim-import-folder",
@@ -7658,7 +7995,8 @@
     ],
     "kind": "flow",
     "needs": "Real app; the stand-in's picker answers nothing",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "simulator-import"
   },
   {
     "id": "sim-import-scan",
@@ -7681,7 +8019,8 @@
     ],
     "kind": "flow",
     "needs": "Real app; or browser.ts stand-in with VITE_SCAN and VITE_SCAN_INFO set (a real .ply or .spz), WebGL opened with ?scan",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "scan-import"
   },
   {
     "id": "sim-notice",
@@ -7700,7 +8039,8 @@
     ],
     "kind": "feedback",
     "needs": "browser.ts stand-in (its import_paths sets a notice)",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "simulator-notice"
   },
   {
     "id": "sim-share-network",
@@ -7726,7 +8066,8 @@
     ],
     "kind": "flow",
     "needs": "browser.ts stand-in flips the switch and text only; the restart, LAN address and Discovery need the real app or an extended stand-in",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "simulator-share"
   },
   {
     "id": "sim-running-summary",
@@ -7741,7 +8082,8 @@
     "source": ["apps/simulator/desktop/src/app.tsx:101"],
     "kind": "live",
     "needs": "browser.ts stand-in",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "simulator-running"
   },
   {
     "id": "sim-global-quality",
@@ -7760,7 +8102,8 @@
     ],
     "kind": "control",
     "needs": "browser.ts stand-in (no restart shown)",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "simulator-quality"
   },
   {
     "id": "sim-camera-starting",
@@ -7783,7 +8126,8 @@
     ],
     "kind": "live",
     "needs": "browser.ts stand-in (toggle status in state)",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-starting"
   },
   {
     "id": "sim-live-picture",
@@ -7798,7 +8142,8 @@
     "source": ["apps/simulator/desktop/src/cameras.tsx:287", "apps/simulator/desktop/src/cameras.tsx:32"],
     "kind": "live",
     "needs": "Real app for a changing picture; stand-in serves one still SVG",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-live-picture"
   },
   {
     "id": "sim-camera-failed",
@@ -7821,7 +8166,8 @@
     ],
     "kind": "feedback",
     "needs": "browser.ts stand-in (Tortoise sun courtyard)",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-failed"
   },
   {
     "id": "sim-camera-switch",
@@ -7845,7 +8191,7 @@
     "kind": "control",
     "needs": "browser.ts stand-in (goes straight to Running)",
     "difficulty": "S",
-    "film": "camera-card"
+    "film": "camera-switch"
   },
   {
     "id": "sim-camera-remove",
@@ -7860,7 +8206,8 @@
     "source": ["apps/simulator/desktop/src/cameras.tsx:124", "apps/simulator/desktop/src-tauri/src/app.rs:175"],
     "kind": "control",
     "needs": "browser.ts stand-in",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "simulator-remove"
   },
   {
     "id": "sim-scene-light",
@@ -7884,7 +8231,7 @@
     "kind": "control",
     "needs": "browser.ts stand-in moves the segment but not the mode text or picture; real app for those",
     "difficulty": "M",
-    "film": "camera-card"
+    "film": "camera-light"
   },
   {
     "id": "sim-copy-address",
@@ -7899,7 +8246,8 @@
     "source": ["apps/simulator/desktop/src/cameras.tsx:395", "packages/ui/src/common/copy-button.tsx:16"],
     "kind": "feedback",
     "needs": "browser.ts stand-in",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-copy-address"
   },
   {
     "id": "sim-advanced-open",
@@ -7933,7 +8281,8 @@
     "source": ["apps/simulator/desktop/src/cameras.tsx:232"],
     "kind": "control",
     "needs": "browser.ts stand-in (segment only)",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-ir-cut"
   },
   {
     "id": "sim-ir-light",
@@ -7952,7 +8301,8 @@
     "source": ["apps/simulator/desktop/src/cameras.tsx:239"],
     "kind": "control",
     "needs": "browser.ts stand-in; picture needs the real app",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-ir-light"
   },
   {
     "id": "sim-highlights",
@@ -7970,7 +8320,8 @@
     "source": ["apps/simulator/desktop/src/cameras.tsx:248"],
     "kind": "control",
     "needs": "browser.ts stand-in",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-highlights"
   },
   {
     "id": "sim-audio",
@@ -7994,7 +8345,8 @@
     ],
     "kind": "flow",
     "needs": "Real app; the stand-in ignores it",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "camera-audio"
   },
   {
     "id": "sim-move-from-card",
@@ -8016,7 +8368,8 @@
     ],
     "kind": "navigation",
     "needs": "browser.ts stand-in with VITE_SCAN and VITE_SCAN_INFO set (a real .ply or .spz), WebGL after making a camera",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "scan-move-from-card"
   },
   {
     "id": "sim-camera-editor-open",
@@ -8038,7 +8391,8 @@
     ],
     "kind": "navigation",
     "needs": "browser.ts stand-in (one model only)",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-editor-open"
   },
   {
     "id": "sim-choose-model",
@@ -8060,7 +8414,8 @@
     ],
     "kind": "control",
     "needs": "Real app has five built in: Default PTZ, Outdoor PTZ, 30× zoom, Mini PTZ, close focus, Wall-mount PTZ, 180° pan, Fixed camera; extend the stand-in",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-editor-model"
   },
   {
     "id": "sim-customise-open",
@@ -8079,7 +8434,8 @@
     "source": ["apps/simulator/desktop/src/camera-editor.tsx:500", "apps/simulator/desktop/src/camera-editor.tsx:565"],
     "kind": "control",
     "needs": "browser.ts stand-in",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-editor-customise"
   },
   {
     "id": "sim-edit-scope",
@@ -8103,7 +8459,8 @@
     ],
     "kind": "control",
     "needs": "browser.ts stand-in (always answers with the same scope data)",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-editor-scope"
   },
   {
     "id": "sim-edit-model-number",
@@ -8126,7 +8483,8 @@
     ],
     "kind": "control",
     "needs": "browser.ts stand-in",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-editor-number"
   },
   {
     "id": "sim-model-toggles",
@@ -8149,7 +8507,8 @@
     ],
     "kind": "control",
     "needs": "browser.ts stand-in",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-editor-switches"
   },
   {
     "id": "sim-model-save",
@@ -8171,7 +8530,8 @@
     ],
     "kind": "flow",
     "needs": "browser.ts stand-in closes but changes nothing; extend it for the card",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-editor-save"
   },
   {
     "id": "sim-model-error",
@@ -8194,7 +8554,8 @@
     ],
     "kind": "feedback",
     "needs": "browser.ts stand-in",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-editor-error"
   },
   {
     "id": "sim-model-remove",
@@ -8217,7 +8578,8 @@
     ],
     "kind": "control",
     "needs": "Real app; the stand-in does not answer remove_model",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "camera-editor-remove"
   },
   {
     "id": "sim-match-model",
@@ -8232,7 +8594,8 @@
     "source": ["apps/simulator/desktop/src/camera-editor.tsx:724", "apps/simulator/desktop/src/camera-editor.tsx:430"],
     "kind": "control",
     "needs": "browser.ts stand-in",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "camera-editor-match"
   },
   {
     "id": "sim-video-editor-open",
@@ -8250,7 +8613,8 @@
     "source": ["apps/simulator/desktop/src/video-editor.tsx:71", "apps/simulator/desktop/src/video-editor.tsx:113"],
     "kind": "navigation",
     "needs": "browser.ts stand-in",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "video-editor-open"
   },
   {
     "id": "sim-video-size",
@@ -8273,7 +8637,8 @@
     ],
     "kind": "flow",
     "needs": "browser.ts stand-in closes but changes nothing",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "video-editor-size"
   },
   {
     "id": "sim-video-error",
@@ -8300,7 +8665,8 @@
     ],
     "kind": "feedback",
     "needs": "browser.ts stand-in for whole numbers; limits need the real app",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "video-editor-error"
   },
   {
     "id": "sim-video-quality",
@@ -8315,7 +8681,8 @@
     "source": ["apps/simulator/desktop/src/video-editor.tsx:145"],
     "kind": "control",
     "needs": "browser.ts stand-in",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "video-editor-quality"
   },
   {
     "id": "sim-render-stats",
@@ -8330,7 +8697,8 @@
     "source": ["apps/simulator/desktop/src/video-editor.tsx:80", "apps/simulator/desktop/src/video-editor.tsx:159"],
     "kind": "live",
     "needs": "browser.ts stand-in (random 6–9 ms)",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "video-editor-figures"
   },
   {
     "id": "sim-stream-profiles",
@@ -8349,7 +8717,8 @@
     "source": ["apps/simulator/desktop/src/video-editor.tsx:165"],
     "kind": "control",
     "needs": "browser.ts stand-in",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "video-editor-profiles"
   },
   {
     "id": "sim-scan-open",
@@ -8368,7 +8737,8 @@
     ],
     "kind": "navigation",
     "needs": "browser.ts stand-in with VITE_SCAN and VITE_SCAN_INFO set (a real .ply or .spz), WebGL",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "scan-open"
   },
   {
     "id": "sim-scan-delete",
@@ -8390,7 +8760,8 @@
     ],
     "kind": "flow",
     "needs": "browser.ts stand-in with VITE_SCAN and VITE_SCAN_INFO set (a real .ply or .spz), WebGL",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "scan-delete"
   },
   {
     "id": "sim-scan-loading",
@@ -8413,7 +8784,8 @@
     ],
     "kind": "live",
     "needs": "browser.ts stand-in with VITE_SCAN and VITE_SCAN_INFO set (a real .ply or .spz), WebGL",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "scan-import"
   },
   {
     "id": "sim-scan-look",
@@ -8436,7 +8808,8 @@
     ],
     "kind": "drag",
     "needs": "browser.ts stand-in with VITE_SCAN and VITE_SCAN_INFO set (a real .ply or .spz), WebGL",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "scan-look"
   },
   {
     "id": "sim-scan-fly",
@@ -8463,7 +8836,8 @@
     ],
     "kind": "control",
     "needs": "browser.ts stand-in with VITE_SCAN and VITE_SCAN_INFO set (a real .ply or .spz), WebGL",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "scan-fly"
   },
   {
     "id": "sim-scan-wheel",
@@ -8478,7 +8852,8 @@
     "source": ["apps/simulator/desktop/src/scan-editor.tsx:721"],
     "kind": "control",
     "needs": "browser.ts stand-in with VITE_SCAN and VITE_SCAN_INFO set (a real .ply or .spz), WebGL",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "scan-wheel"
   },
   {
     "id": "sim-scan-step",
@@ -8501,7 +8876,8 @@
     ],
     "kind": "control",
     "needs": "browser.ts stand-in with VITE_SCAN and VITE_SCAN_INFO set (a real .ply or .spz), WebGL",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "scan-step"
   },
   {
     "id": "sim-scan-plan",
@@ -8524,7 +8900,8 @@
     ],
     "kind": "drag",
     "needs": "browser.ts stand-in with VITE_SCAN and VITE_SCAN_INFO set (a real .ply or .spz), WebGL",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "scan-plan"
   },
   {
     "id": "sim-scan-name",
@@ -8543,7 +8920,8 @@
     ],
     "kind": "control",
     "needs": "browser.ts stand-in with VITE_SCAN and VITE_SCAN_INFO set (a real .ply or .spz), WebGL",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "scan-name"
   },
   {
     "id": "sim-camera-name",
@@ -8558,7 +8936,8 @@
     "source": ["apps/simulator/desktop/src/scan-editor.tsx:179"],
     "kind": "control",
     "needs": "browser.ts stand-in with VITE_SCAN and VITE_SCAN_INFO set (a real .ply or .spz), WebGL",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "scan-camera-name"
   },
   {
     "id": "sim-making-options",
@@ -8576,7 +8955,8 @@
     "source": ["apps/simulator/desktop/src/scan-editor.tsx:390", "apps/simulator/desktop/src/scan-editor.tsx:369"],
     "kind": "control",
     "needs": "browser.ts stand-in with VITE_SCAN and VITE_SCAN_INFO set (a real .ply or .spz), WebGL",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "scan-options"
   },
   {
     "id": "sim-surroundings",
@@ -8591,7 +8971,8 @@
     "source": ["apps/simulator/desktop/src/scan-editor.tsx:411", "apps/simulator/desktop/src/splat-view.ts:209"],
     "kind": "control",
     "needs": "browser.ts stand-in with VITE_SCAN and VITE_SCAN_INFO set (a real .ply or .spz), WebGL",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "scan-surroundings"
   },
   {
     "id": "sim-cleanup",
@@ -8610,7 +8991,8 @@
     ],
     "kind": "control",
     "needs": "browser.ts stand-in with VITE_SCAN and VITE_SCAN_INFO set (a real .ply or .spz), WebGL",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "scan-cleanup"
   },
   {
     "id": "sim-detail",
@@ -8625,7 +9007,8 @@
     "source": ["apps/simulator/desktop/src/scan-editor.tsx:423"],
     "kind": "control",
     "needs": "browser.ts stand-in with VITE_SCAN and VITE_SCAN_INFO set (a real .ply or .spz), WebGL",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "scan-detail"
   },
   {
     "id": "sim-scan-up",
@@ -8648,7 +9031,8 @@
     ],
     "kind": "flow",
     "needs": "Real app; the stand-in moves the segment without turning the scan",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "scan-up"
   },
   {
     "id": "sim-make-camera",
@@ -8673,7 +9057,8 @@
     ],
     "kind": "flow",
     "needs": "browser.ts stand-in with VITE_SCAN and VITE_SCAN_INFO set (a real .ply or .spz), WebGL",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "scan-make"
   },
   {
     "id": "sim-move-camera",
@@ -8700,7 +9085,8 @@
     ],
     "kind": "flow",
     "needs": "browser.ts stand-in with VITE_SCAN and VITE_SCAN_INFO set (a real .ply or .spz), WebGL (its text is \"Moved <name>. It has restarted.\")",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "scan-move"
   },
   {
     "id": "sim-remove-scan-camera",
@@ -8715,7 +9101,8 @@
     "source": ["apps/simulator/desktop/src/scan-editor.tsx:202", "apps/simulator/desktop/src/scan-editor.tsx:476"],
     "kind": "control",
     "needs": "browser.ts stand-in with VITE_SCAN and VITE_SCAN_INFO set (a real .ply or .spz), WebGL",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "scan-remove-camera"
   },
   {
     "id": "sim-scan-back",
@@ -8730,7 +9117,8 @@
     "source": ["apps/simulator/desktop/src/scan-editor.tsx:263", "apps/simulator/desktop/src-tauri/src/scans.rs:425"],
     "kind": "navigation",
     "needs": "browser.ts stand-in with VITE_SCAN and VITE_SCAN_INFO set (a real .ply or .spz), WebGL",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "scan-back"
   },
   {
     "id": "sim-window",
@@ -8788,7 +9176,8 @@
     "source": ["packages/ui/src/components/dialog.tsx:26", "packages/ui/src/components/dialog.tsx:42"],
     "kind": "navigation",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "dialog-opens"
   },
   {
     "id": "ui-alert-dialog",
@@ -8811,7 +9200,8 @@
     ],
     "kind": "feedback",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "preset-overwrite"
   },
   {
     "id": "ui-sheet",
@@ -8830,7 +9220,8 @@
     ],
     "kind": "navigation",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "mobile-sidebar"
   },
   {
     "id": "ui-dropdown-menu",
@@ -8849,7 +9240,8 @@
     "source": ["packages/ui/src/styles/globals.css:72", "packages/ui/src/components/dropdown-menu.tsx:20"],
     "kind": "navigation",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "new-menu"
   },
   {
     "id": "ui-menu-item-highlight",
@@ -8868,7 +9260,8 @@
     ],
     "kind": "control",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "new-menu"
   },
   {
     "id": "ui-popover",
@@ -8887,7 +9280,8 @@
     ],
     "kind": "navigation",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "popover-opens"
   },
   {
     "id": "ui-context-menu",
@@ -8908,7 +9302,8 @@
     ],
     "kind": "navigation",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "player-picture"
   },
   {
     "id": "ui-tooltip",
@@ -8930,7 +9325,8 @@
     ],
     "kind": "control",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "rail-tooltips"
   },
   {
     "id": "ui-select",
@@ -8953,7 +9349,8 @@
     ],
     "kind": "control",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "select-opens"
   },
   {
     "id": "ui-native-select",
@@ -8992,7 +9389,8 @@
     ],
     "kind": "control",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "stream-new-camera"
   },
   {
     "id": "ui-tabs",
@@ -9015,7 +9413,8 @@
     ],
     "kind": "navigation",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "stream-tabs"
   },
   {
     "id": "ui-toggle-group",
@@ -9034,7 +9433,8 @@
     ],
     "kind": "control",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "toggle-group-choose"
   },
   {
     "id": "ui-switch",
@@ -9049,7 +9449,8 @@
     "source": ["packages/ui/src/components/switch.tsx:6"],
     "kind": "control",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "switch-slides"
   },
   {
     "id": "ui-checkbox",
@@ -9064,7 +9465,8 @@
     "source": ["packages/ui/src/components/checkbox.tsx:7"],
     "kind": "control",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "checkbox-tick"
   },
   {
     "id": "ui-radio",
@@ -9086,7 +9488,8 @@
     ],
     "kind": "control",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "radio-choose"
   },
   {
     "id": "ui-slider",
@@ -9105,7 +9508,8 @@
     "source": ["packages/ui/src/components/slider.tsx:4", "apps/studio/web/src/components/shows/sound-control.tsx:58"],
     "kind": "drag",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "show-sound-level"
   },
   {
     "id": "ui-button",
@@ -9124,7 +9528,8 @@
     "source": ["packages/ui/src/lib/button-variants.ts:5", "packages/ui/src/components/button.tsx:17"],
     "kind": "control",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "focus-and-press"
   },
   {
     "id": "ui-button-loading",
@@ -9142,7 +9547,8 @@
     "source": ["packages/ui/src/components/button.tsx:36", "packages/ui/src/components/spinner.tsx:4"],
     "kind": "feedback",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "settings-display-name"
   },
   {
     "id": "ui-copy-button",
@@ -9157,7 +9563,8 @@
     "source": ["packages/ui/src/common/copy-button.tsx:16"],
     "kind": "feedback",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "copy-button"
   },
   {
     "id": "ui-input-focus",
@@ -9175,7 +9582,8 @@
     "source": ["packages/ui/src/components/input.tsx:5", "packages/ui/src/components/input-group.tsx:11"],
     "kind": "control",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "field-validation"
   },
   {
     "id": "ui-otp",
@@ -9197,7 +9605,8 @@
     ],
     "kind": "control",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "sign-in-code"
   },
   {
     "id": "ui-sidebar-peek",
@@ -9220,7 +9629,8 @@
     ],
     "kind": "navigation",
     "needs": "Studio signed in, window under 1280px",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "sidebar-peek"
   },
   {
     "id": "ui-sidebar-resize",
@@ -9238,7 +9648,8 @@
     "source": ["packages/ui/src/components/sidebar.tsx:250", "apps/studio/web/src/routes/organisation-layout.tsx:24"],
     "kind": "navigation",
     "needs": "Studio signed in",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "sidebar-resize"
   },
   {
     "id": "ui-list-item-hover",
@@ -9253,7 +9664,8 @@
     "source": ["packages/ui/src/components/item.tsx:37", "packages/ui/src/components/table.tsx:59"],
     "kind": "control",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "devices-row-hover"
   },
   {
     "id": "ui-scroll-to-end",
@@ -9274,7 +9686,8 @@
     ],
     "kind": "navigation",
     "needs": "A list long enough to scroll",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "agent-logs-scroll-back"
   },
   {
     "id": "ui-collapsible",
@@ -9293,7 +9706,8 @@
     ],
     "kind": "control",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "collapsible-folds"
   },
   {
     "id": "ui-scroll-area",
@@ -9308,7 +9722,8 @@
     "source": ["packages/ui/src/components/scroll-area.tsx:4"],
     "kind": "control",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "preset-scroll"
   },
   {
     "id": "ui-progress",
@@ -9323,7 +9738,8 @@
     "source": ["packages/ui/src/components/progress.tsx:40"],
     "kind": "live",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "agent-activity-list"
   },
   {
     "id": "ui-skeleton",
@@ -9338,7 +9754,8 @@
     "source": ["packages/ui/src/components/skeleton.tsx:3"],
     "kind": "ambient",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "overview-broadcast-loading"
   },
   {
     "id": "ui-spinner",
@@ -9353,7 +9770,8 @@
     "source": ["packages/ui/src/components/spinner.tsx:4"],
     "kind": "ambient",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "spinner-turns"
   },
   {
     "id": "ui-chart-hover",
@@ -9368,7 +9786,8 @@
     "source": ["packages/ui/src/components/chart.tsx:116", "apps/studio/web/src/components/streams/stream-chart.tsx:7"],
     "kind": "control",
     "needs": "A stream with bitrate history",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "traffic-hover"
   },
   {
     "id": "ui-brand-mark-sway",
@@ -9383,7 +9802,8 @@
     "source": ["packages/ui/src/styles/brand-mark.css:6", "packages/ui/src/brand/brand-mark.tsx:26"],
     "kind": "ambient",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "S"
+    "difficulty": "S",
+    "film": "brand-mark-sways"
   },
   {
     "id": "ui-brushed-brand-mark",
@@ -9398,7 +9818,8 @@
     "source": ["packages/ui/src/brand/brushed-brand-mark.tsx:25", "packages/ui/src/brand/brushed-brand-mark.tsx:102"],
     "kind": "ambient",
     "needs": "Any page using it; no data of its own",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "sign-in-entrance"
   },
   {
     "id": "cross-agent-sign-in",
@@ -9431,7 +9852,8 @@
     ],
     "kind": "flow",
     "needs": "Studio web and API with a signed-in administrator; or both sides mocked and synced",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "agent-and-studio-sign-in"
   },
   {
     "id": "cross-agent-sign-in-denied",
@@ -9454,7 +9876,8 @@
     ],
     "kind": "flow",
     "needs": "As signing in",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "agent-and-studio-denied"
   },
   {
     "id": "cross-get-started-connector",
@@ -9482,7 +9905,8 @@
     ],
     "kind": "flow",
     "needs": "New organisation in Studio and the real app, or both mocked",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "agent-and-get-started"
   },
   {
     "id": "cross-second-connector",
@@ -9501,7 +9925,8 @@
     "source": ["apps/studio/web/src/components/get-started/publishing-step.tsx:188"],
     "kind": "flow",
     "needs": "Studio with one connector, then two",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "agent-and-second-connector"
   },
   {
     "id": "cross-open-agent-in-studio",
@@ -9523,7 +9948,8 @@
     ],
     "kind": "navigation",
     "needs": "Studio signed in; live agent, or mocked answers",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "agent-and-its-page"
   },
   {
     "id": "cross-agent-idle-to-running",
@@ -9546,7 +9972,8 @@
     ],
     "kind": "live",
     "needs": "Real agent and Studio, or mocked snapshots",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "agent-gets-work"
   },
   {
     "id": "cross-obs-details",
@@ -9569,7 +9996,8 @@
     ],
     "kind": "live",
     "needs": "Real agent running OBS, administrator in Studio; or mocked",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "agent-and-obs-details"
   },
   {
     "id": "cross-simulator-found",
@@ -9598,7 +10026,8 @@
     ],
     "kind": "flow",
     "needs": "Real simulator and agent on one network, plus Studio; or both mocked",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "simulator-found"
   },
   {
     "id": "cross-simulator-add-camera",
@@ -9622,7 +10051,8 @@
     ],
     "kind": "flow",
     "needs": "As finding cameras",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "simulator-camera-added"
   },
   {
     "id": "cross-simulator-ptz",
@@ -9641,7 +10071,8 @@
     ],
     "kind": "live",
     "needs": "Real simulator, agent and Studio",
-    "difficulty": "L"
+    "difficulty": "L",
+    "film": "simulator-moved-from-studio"
   },
   {
     "id": "cross-simulator-address",
@@ -9663,6 +10094,7 @@
     ],
     "kind": "flow",
     "needs": "Simulator (stand-in will do) and Studio",
-    "difficulty": "M"
+    "difficulty": "M",
+    "film": "simulator-address-pasted"
   }
 ]
