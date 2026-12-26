@@ -168,6 +168,7 @@ interface Standing {
 }
 
 interface ScanRenderer {
+  setPixelRatio: (ratio: number) => void;
   render: (scene: object, camera: object) => void;
   readRenderTargetPixels: (...read: unknown[]) => void;
   readRenderTargetPixelsAsync: (...read: unknown[]) => Promise<unknown>;
@@ -467,7 +468,7 @@ function pretend({ view, world, models }: Standing) {
 async function watchScans(path: string) {
   // SAFETY: the path is splat-view.ts's own, as the dev server has it: the same one the window draws with.
   const { SplatView } = (await import(path)) as ScanModule;
-  const { load, invalidate } = SplatView.prototype;
+  const { load, invalidate, resize } = SplatView.prototype;
   let view: ScanView | null = null;
   globalThis.filmScans = 0;
   // The one last drawn is the one there is; what it reads back is had at once, as waiting for it needs the page's clock.
@@ -484,6 +485,11 @@ async function watchScans(path: string) {
   SplatView.prototype.invalidate = function (this: ScanView) {
     watch(this);
     invalidate.call(this);
+  };
+  SplatView.prototype.resize = function (this: ScanView, width: number, height: number) {
+    // A view shown larger than the window has it is drawn as finely as it is shown.
+    this.renderer.setPixelRatio(Math.min(4, 2400 / width));
+    resize.call(this, width, height);
   };
   SplatView.prototype.load = async function (this: ScanView, ...file) {
     globalThis.filmScans! += 1;

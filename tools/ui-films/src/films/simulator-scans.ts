@@ -4,14 +4,53 @@ import type { Point, Stage, Staging } from '../stage.ts';
 
 // The simulator's scans: bringing one in, flying through it, and making cameras in it.
 
-const PLAN = 'aside svg.cursor-crosshair';
+const VIEW = 'main div.bg-black';
+const PLAN = 'aside div.aspect-square';
 const OPTIONS = 'aside [data-slot="collapsible"]';
-const PANEL = 'aside > div:first-child';
 const LOW = { across: 0.85, down: 0.78 };
 const SCAN = { dir: '/scans/holt', name: 'Otter holt', cameras: 0 };
 
-/** Under the picture, clear of everything there. */
-const CLEAR: Point = [700, 722];
+// What the window holds besides, which each film takes out but for what it is about.
+const TITLE = 'main div:has(> [aria-label="Scan name"])';
+const BACK = `${TITLE} > button`;
+const CONTROLS = 'main div:has(> span + p > kbd)';
+const STEPS = `${CONTROLS} > div`;
+const KEYS = `${CONTROLS} > p`;
+const SCAN_ROW = 'main section:first-child > div.bg-card';
+const SCANS = 'main section:has(> div.bg-card)';
+const CARD = 'main section.bg-card';
+const CAMERAS = `main section:has(> ${CARD.slice(5)})`;
+const HEADINGS = 'main section > div:has(> h2)';
+const DETAILS = [
+  `${CARD} div:has(> [aria-label="Scene light"])`,
+  `${CARD} div:has(> div > code):not(:has(h3))`,
+  `${CARD} [data-slot="collapsible"]`
+];
+const FIELD = 'aside div:has(> span + input)';
+const PLACED_ROWS = 'aside div:has(> div > [aria-label="Remove"])';
+const MAKING = 'aside > div:last-child';
+/** The panel's lines of its own: where the view is, and what the panel is for. */
+const LINES = ['aside hr', 'aside > div:first-child > p'];
+const group = (label: string) => `aside div:has(> [aria-label="${label}"])`;
+/** The panel but for one of its options. */
+const allBut = (label: string) => [
+  PLAN,
+  ...LINES,
+  FIELD,
+  PLACED_ROWS,
+  MAKING,
+  `${OPTIONS} > button`,
+  `${OPTIONS} div:has(> [aria-label]):not(:has(> [aria-label="${label}"]))`
+];
+
+/** The panel halfway down, beside the view. */
+const MIDDLE = 'aside > div:first-child { justify-content: center }';
+/** The view and what is made of it both down at the foot of the window. */
+const FOOT = `aside { justify-content: end } aside > div:first-child { flex: none }
+  aside > div:last-child { border-color: transparent }
+  ${CONTROLS} { justify-content: center }
+  main div:has(> div.bg-black) { align-items: end }`;
+const TOP = 'main div:has(> div.bg-black) { align-items: start }';
 
 const settle = ({ page }: Stage) => page.waitForTimeout(150);
 /** A scan being opened, until it can be seen: the app has its file a quarter of a second on, and its measure at 0.9 s. */
@@ -21,49 +60,53 @@ const opening = async (stage: Stage) => {
   await stage.hold(0.4);
 };
 
-interface Scan extends Pick<Film, 'covers' | 'play'> {
+interface Scan extends Pick<Film, 'covers' | 'play' | 'start'> {
   /** Whether it begins in the scan editor, rather than on the list. */
   editing?: boolean;
-  unfolded?: boolean;
-  /** A window tall enough for all of the options. */
-  tall?: boolean;
+  /** Whether the options are shown as it begins, or folded with the room they take left for them. */
+  options?: 'shown' | 'folded';
   world?: World;
-  start?: Film['start'];
-  staging?: Partial<Staging>;
+  /** The window's size, which the view is as large as fits. */
+  size: Point;
+  /** Where what is left of the window goes. */
+  style?: string;
+  staging: Staging;
 }
 
-// Each opens on the list; those in the editor go on to it, wait for the scan, and unfold its options if they are shown.
+// Each opens on the list, and those in the editor go on to it, wait for the scan, and unfold its options if they are shown.
 const film = ({
   covers,
   play,
   editing,
-  unfolded,
-  tall = unfolded,
+  options,
   world = {},
-  start = [700, 722],
+  start,
+  size: [width, height],
+  style,
   staging
 }: Scan): Film => ({
   covers,
   app: 'simulator',
-  viewport: { width: 1100, height: tall ? 860 : 760 },
+  viewport: { width, height },
   start,
-  staging: { parts: [{ at: 'body', as: 'page' }], nudge: [3, 8], ...staging },
-  // It opens on the list, goes on to the editor for the films set there, and unfolds the options for those that show them.
+  staging: { nudge: [2, 5], ...staging },
+  // From the list to the editor for those that begin there, then to its options, where they are part of the film.
   open: async page => {
     await openSimulator(page, { cameras: [FOX], scans: [SCAN], session: session(), ...world });
+    if (style) await page.addStyleTag({ content: style });
     if (editing) {
       await page.locator('button:has-text("a camera…")').click();
       await page.locator('text=above the floor').waitFor();
       await scanLoaded(page);
       await page.locator('text=Opening the scan…').waitFor({ state: 'hidden' });
     }
-    if (tall) await page.locator(OPTIONS).locator('button').first().click();
-    if (tall && !unfolded) {
-      // Folded again, but with the room it takes, as the sheet behind is as large as the film begins.
-      await page.locator(OPTIONS).evaluate((options: HTMLElement) => {
-        options.style.minHeight = `${options.offsetHeight}px`;
+    const fold = page.locator(OPTIONS).locator('button').first();
+    if (options) await fold.click();
+    if (options === 'folded') {
+      await page.locator(OPTIONS).evaluate((all: HTMLElement) => {
+        all.style.minHeight = `${all.offsetHeight}px`;
       });
-      await page.locator(OPTIONS).locator('button').first().click();
+      await fold.click();
     }
     await page.waitForTimeout(editing ? 800 : 300);
   },
@@ -75,17 +118,36 @@ const WITH_CAMERA: World = {
   scans: [{ ...SCAN, cameras: 1 }],
   session: session([PLACED])
 };
-
-/** What a new camera is to be: its name and options. */
-const NEW: Partial<Staging> = { parts: [{ at: 'aside hr ~ *' }], sheet: 24, closest: 3, nudge: [1, 3] };
-
-/** What is set for a camera, and the picture it changes. */
-const SETTING: Partial<Staging> = {
-  parts: [{ at: 'main div.bg-black' }, { at: OPTIONS }],
-  sheet: 24,
-  nudge: [1, 3]
+/** Another, by the fence across from it. */
+const SECOND: typeof PLACED = {
+  ...PLACED,
+  id: 101,
+  title: 'Otter holt · camera 2',
+  pose: { position: [-3.9, -1.4, 1.7], yaw: 48, pitch: -12 }
 };
-const option = (group: string, name: string) => `aside [aria-label="${group}"] >> text="${name}"`;
+
+/** The view by itself. */
+const VIEW_ONLY: Pick<Scan, 'editing' | 'size' | 'staging'> = {
+  editing: true,
+  size: [800, 640],
+  staging: { parts: [{ at: VIEW, as: 'over' }], without: ['header', TITLE, CONTROLS, 'aside'] }
+};
+
+/** One of a camera's options, and the view it changes. */
+const setting = (label: string): Pick<Scan, 'editing' | 'options' | 'size' | 'start' | 'style' | 'staging'> => ({
+  editing: true,
+  options: 'shown',
+  size: [732, 430],
+  start: [690, 330],
+  style: MIDDLE,
+  staging: {
+    parts: [{ at: VIEW }, { at: group(label) }],
+    without: ['header', TITLE, CONTROLS, ...allBut(label)],
+    sheet: 20,
+    nudge: [1, 3]
+  }
+});
+const option = (label: string, name: string) => `aside [aria-label="${label}"] >> text="${name}"`;
 
 /** Holds a key down for a while. */
 async function fly(stage: Stage, key: string, seconds: number) {
@@ -99,30 +161,54 @@ export const area: Area = {
     'scan-import': film({
       covers: ['sim-import-scan', 'sim-scan-loading'],
       world: { scans: [], picks: ['/scans/otter-holt.ply'] },
+      size: [632, 600],
+      start: [230, 170],
+      style: TOP,
+      staging: {
+        parts: [{ at: 'header > button:nth-last-child(2)' }, { at: VIEW, as: 'over' }],
+        without: [
+          'header > div',
+          'header > label',
+          'header > button:last-child',
+          TITLE,
+          CONTROLS,
+          'aside',
+          'main section'
+        ]
+      },
       play: async stage => {
         await stage.hold(0.4);
         await stage.click('header button:has-text("Import scan")', LOW);
         // The system's own picker opens over the window here.
         await opening(stage);
-        await stage.move(CLEAR, 0.7);
-        await stage.hold(1.6);
+        await stage.hold(2);
       }
     }),
     'scan-open': film({
       covers: ['sim-scan-open'],
+      size: [632, 560],
+      start: [380, 130],
+      style: TOP,
+      staging: {
+        parts: [
+          { at: SCAN_ROW, as: 'card' },
+          { at: VIEW, as: 'over' }
+        ],
+        without: ['header', HEADINGS, CAMERAS, TITLE, CONTROLS, 'aside']
+      },
       play: async stage => {
         await stage.hold(0.4);
         await stage.click('button:has-text("Place a camera…")', LOW);
         await opening(stage);
-        await stage.move(CLEAR, 0.7);
-        await stage.hold(1.6);
+        await stage.hold(2);
       }
     }),
     'scan-delete': film({
       covers: ['sim-scan-delete'],
       world: WITH_CAMERA,
-      start: [820, 400],
-      staging: { parts: [{ at: 'main section:not(.bg-card)' }], sheet: 18 },
+      size: [600, 300],
+      start: [440, 120],
+      staging: { parts: [{ at: SCAN_ROW, as: 'card' }], without: ['header', HEADINGS, CAMERAS] },
       play: async stage => {
         await stage.hold(0.4);
         await stage.click('[aria-label="Delete scan"]', { across: 0.65, down: 0.7 });
@@ -130,20 +216,21 @@ export const area: Area = {
         await stage.click('button:text-is("Delete")', { ...LOW, seconds: 0.4 });
         await stage.hold(0.1);
         await settle(stage);
-        await stage.hold(1.5);
+        await stage.hold(0.9);
       }
     }),
     'scan-look': film({
       covers: ['sim-scan-look'],
-      editing: true,
+      ...VIEW_ONLY,
+      start: [600, 470],
       play: async stage => {
         await stage.hold(0.4);
-        await stage.move([520, 380], 0.6);
+        await stage.move([540, 330], 0.6);
         await stage.hold(0.15);
         await stage.grab();
         await stage.hold(0.12);
-        await stage.move([250, 350], 1.4);
-        await stage.move([420, 430], 1);
+        await stage.move([230, 300], 1.4);
+        await stage.move([430, 390], 1);
         await stage.hold(0.2);
         await stage.up();
         await stage.hold(1);
@@ -152,7 +239,15 @@ export const area: Area = {
     'scan-fly': film({
       covers: ['sim-scan-fly'],
       editing: true,
-      staging: { noPointer: true },
+      size: [632, 540],
+      start: [600, 500],
+      style: FOOT,
+      staging: {
+        parts: [{ at: VIEW }, { at: KEYS }],
+        without: ['header', TITLE, STEPS, `${CONTROLS} > span`, 'aside'],
+        sheet: 20,
+        noPointer: true
+      },
       play: async stage => {
         await stage.hold(0.5);
         await fly(stage, 'KeyW', 1);
@@ -167,10 +262,11 @@ export const area: Area = {
     }),
     'scan-wheel': film({
       covers: ['sim-scan-wheel'],
-      editing: true,
+      ...VIEW_ONLY,
+      start: [600, 470],
       play: async stage => {
         await stage.hold(0.3);
-        await stage.move([400, 360], 0.6);
+        await stage.move([430, 340], 0.6);
         await stage.hold(0.2);
         await stage.scroll(-170, 1.5);
         await stage.hold(0.4);
@@ -181,6 +277,14 @@ export const area: Area = {
     'scan-step': film({
       covers: ['sim-scan-step'],
       editing: true,
+      size: [512, 470],
+      start: [470, 380],
+      style: FOOT,
+      staging: {
+        parts: [{ at: VIEW }, { at: STEPS }],
+        without: ['header', TITLE, KEYS, `${CONTROLS} > span`, 'aside'],
+        sheet: 20
+      },
       play: async stage => {
         const step = (help: string) => `[aria-label^="${help}"]`;
         await stage.hold(0.4);
@@ -204,8 +308,16 @@ export const area: Area = {
       covers: ['sim-scan-plan'],
       editing: true,
       world: WITH_CAMERA,
+      size: [808, 480],
+      start: [700, 420],
+      style: MIDDLE,
       // On the plan the marker goes just where the pointer is, which would hide it.
-      staging: { nudge: [11, 11] },
+      staging: {
+        parts: [{ at: VIEW }, { at: PLAN }],
+        without: ['header', TITLE, CONTROLS, ...LINES, FIELD, OPTIONS, PLACED_ROWS, MAKING],
+        sheet: 20,
+        nudge: [8, 8]
+      },
       play: async stage => {
         await stage.hold(0.4);
         await stage.move(await stage.at(PLAN, 0.62, 0.72), 0.7);
@@ -223,6 +335,16 @@ export const area: Area = {
     'scan-name': film({
       covers: ['sim-scan-name'],
       editing: true,
+      size: [780, 480],
+      start: [420, 320],
+      // The two names side by side.
+      style: `${MIDDLE} main div:has(> div > [aria-label="Scan name"]) { justify-content: center }
+        ${TITLE} { justify-content: end }`,
+      staging: {
+        parts: [{ at: '[aria-label="Scan name"]' }, { at: FIELD }],
+        without: ['header', BACK, 'main div:has(> div.bg-black)', CONTROLS, PLAN, ...LINES, OPTIONS, MAKING],
+        sheet: 24
+      },
       play: async stage => {
         await stage.hold(0.4);
         await stage.click('[aria-label="Scan name"]', { across: 0.6, down: 0.7 });
@@ -237,10 +359,11 @@ export const area: Area = {
     'scan-camera-name': film({
       covers: ['sim-camera-name'],
       editing: true,
-      start: [1050, 590],
-      staging: NEW,
+      size: [800, 760],
+      start: [720, 600],
+      staging: { parts: [{ at: FIELD }], sheet: 20, nudge: [1, 3] },
       play: async stage => {
-        const name = 'aside label:has-text("Name") input, aside div:has(> span:text-is("Name")) input';
+        const name = `${FIELD} > input`;
         await stage.hold(0.4);
         await stage.click(name, { across: 0.75, down: 0.7 });
         await stage.page.locator(name).first().selectText();
@@ -252,9 +375,10 @@ export const area: Area = {
     'scan-options': film({
       covers: ['sim-making-options'],
       editing: true,
-      tall: true,
-      start: [1050, 700],
-      staging: NEW,
+      options: 'folded',
+      size: [800, 860],
+      start: [720, 560],
+      staging: { parts: [{ at: OPTIONS }], sheet: 20, nudge: [1, 3] },
       play: async stage => {
         await stage.hold(0.5);
         await stage.click('aside [data-slot="collapsible-trigger"]', { across: 0.2, down: 0.75 });
@@ -263,10 +387,7 @@ export const area: Area = {
     }),
     'scan-surroundings': film({
       covers: ['sim-surroundings'],
-      editing: true,
-      unfolded: true,
-      start: [1060, 690],
-      staging: SETTING,
+      ...setting('Around the scan'),
       play: async stage => {
         await stage.hold(0.4);
         await stage.click(option('Around the scan', 'Indoors'), LOW);
@@ -277,10 +398,7 @@ export const area: Area = {
     }),
     'scan-cleanup': film({
       covers: ['sim-cleanup'],
-      editing: true,
-      unfolded: true,
-      start: [1060, 690],
-      staging: SETTING,
+      ...setting('Clean-up'),
       play: async stage => {
         await stage.hold(0.6);
         await stage.click(option('Clean-up', 'Light'), LOW);
@@ -292,9 +410,10 @@ export const area: Area = {
     'scan-detail': film({
       covers: ['sim-detail'],
       editing: true,
-      unfolded: true,
-      start: [1060, 700],
-      staging: NEW,
+      options: 'shown',
+      size: [800, 860],
+      start: [760, 640],
+      staging: { parts: [{ at: group('Detail') }], sheet: 20, nudge: [1, 3] },
       play: async stage => {
         await stage.hold(0.4);
         await stage.click(option('Detail', 'Fine'), LOW);
@@ -305,10 +424,7 @@ export const area: Area = {
     }),
     'scan-up': film({
       covers: ['sim-scan-up'],
-      editing: true,
-      unfolded: true,
-      start: [1060, 690],
-      staging: SETTING,
+      ...setting('Which way is up'),
       play: async stage => {
         const turn = async (name: string) => {
           await stage.click(option('Which way is up', name), { ...LOW, seconds: 0.5 });
@@ -323,6 +439,14 @@ export const area: Area = {
     'scan-make': film({
       covers: ['sim-make-camera'],
       editing: true,
+      size: [732, 430],
+      start: [600, 290],
+      style: FOOT,
+      staging: {
+        parts: [{ at: VIEW }, { at: PLACED_ROWS }, { at: MAKING }],
+        without: ['header', TITLE, CONTROLS, PLAN, ...LINES, FIELD, OPTIONS],
+        sheet: 20
+      },
       play: async stage => {
         await stage.hold(0.4);
         await stage.click('button:has-text("Create camera here")', LOW);
@@ -335,11 +459,18 @@ export const area: Area = {
       covers: ['sim-move-camera'],
       editing: true,
       world: WITH_CAMERA,
+      size: [732, 430],
+      start: [600, 290],
+      style: FOOT,
+      staging: {
+        parts: [{ at: VIEW }, { at: PLACED_ROWS }, { at: MAKING }],
+        without: ['header', TITLE, CONTROLS, PLAN, ...LINES, FIELD, OPTIONS],
+        sheet: 20
+      },
       play: async stage => {
         await stage.hold(0.4);
         await stage.click('aside button:has-text("Move…")', LOW);
         await stage.hold(0.4);
-        await stage.move(CLEAR, 0.6);
         await fly(stage, 'KeyA', 0.8);
         await stage.hold(0.2);
         await stage.click('button:has-text("Move the camera here")', LOW);
@@ -351,25 +482,41 @@ export const area: Area = {
     'scan-move-from-card': film({
       covers: ['sim-move-from-card'],
       world: { ...WITH_CAMERA, cameras: [IN_SCAN, FOX] },
+      size: [632, 560],
+      start: [400, 180],
+      style: TOP,
+      staging: {
+        parts: [
+          { at: CARD, as: 'card' },
+          { at: VIEW, as: 'over' }
+        ],
+        without: ['header', HEADINGS, SCANS, `${CARD} ~ section`, ...DETAILS, TITLE, CONTROLS, 'aside']
+      },
       play: async stage => {
         await stage.hold(0.4);
         await stage.click('section.bg-card button:has-text("Move…")', LOW);
         await opening(stage);
-        await stage.move(CLEAR, 0.7);
-        await stage.hold(1.6);
+        await stage.hold(2);
       }
     }),
     'scan-remove-camera': film({
       covers: ['sim-remove-scan-camera'],
       editing: true,
-      world: WITH_CAMERA,
-      start: [1060, 610],
-      staging: { parts: [{ at: PANEL }], sheet: 18 },
+      world: {
+        ...WITH_CAMERA,
+        scans: [{ ...SCAN, cameras: 2 }],
+        session: session([PLACED, SECOND])
+      },
+      size: [800, 760],
+      start: [700, 520],
+      staging: {
+        parts: [{ at: PLAN }, { at: PLACED_ROWS }],
+        without: [...LINES, FIELD, OPTIONS],
+        sheet: 20
+      },
       play: async stage => {
         await stage.hold(0.4);
-        await stage.click('aside button:has-text("Move…")', LOW);
-        await stage.hold(0.9);
-        await stage.click('aside [aria-label="Remove"]', { across: 0.65, down: 0.7, seconds: 0.4 });
+        await stage.click('aside [aria-label="Remove"]', { across: 0.65, down: 0.7, seconds: 0.7 });
         await stage.hold(0.1);
         await settle(stage);
         await stage.hold(1.5);
@@ -379,14 +526,19 @@ export const area: Area = {
       covers: ['sim-scan-back'],
       editing: true,
       world: WITH_CAMERA,
+      size: [632, 560],
+      start: [260, 130],
+      style: TOP,
+      staging: {
+        parts: [{ at: BACK }, { at: VIEW, as: 'over' }, { at: CARD, as: 'card' }],
+        without: ['header', '[aria-label="Scan name"]', CONTROLS, 'aside', HEADINGS, SCANS, ...DETAILS]
+      },
       play: async stage => {
         await stage.hold(0.5);
         await stage.click('button:text-is("Cameras")', LOW);
         await stage.hold(0.2);
         await settle(stage);
-        await stage.hold(0.3);
-        await stage.move(CLEAR, 0.8);
-        await stage.hold(1.2);
+        await stage.hold(1.8);
       }
     })
   }
