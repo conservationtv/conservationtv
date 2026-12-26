@@ -1,5 +1,5 @@
 import type { Page } from 'playwright';
-import { withAgent, type Logged } from '../agents.ts';
+import { keepAddress, KEY, withAgent, type Logged } from '../agents.ts';
 import type { Area, Film } from '../film.ts';
 import { answered, isolated, press, under, until } from '../isolated.ts';
 import type { Stage } from '../stage.ts';
@@ -259,20 +259,9 @@ export const area: Area = {
       world: async page => {
         const site = await agents(page);
         const path = `/devices/${HILLTOP_PI}/key-pair`;
-        // Thirty-two bytes of nothing in particular.
-        const privateKey = Buffer.from(Array.from({ length: 32 }, (_, n) => (n * 73 + 41) % 256)).toString('base64url');
-        site.world.serve(path, () => ({ privateKey, publicKey: 'made-up' }));
+        site.world.serve(path, () => ({ privateKey: KEY, publicKey: 'made-up' }));
         site.world.wait(path);
-        // The address it prints is the scenarios' own, on this machine.
-        await page.addInitScript(() => {
-          new MutationObserver(() => {
-            for (const { firstChild } of document.querySelectorAll('pre')) {
-              if (!(firstChild instanceof Text)) continue;
-              const said = firstChild.data.replace(/STUDIO_API_URL=.*/u, 'STUDIO_API_URL=https://studio.example.org');
-              if (said !== firstChild.data) firstChild.data = said;
-            }
-          }).observe(document, { subtree: true, childList: true });
-        });
+        await keepAddress(page);
       },
       play: async stage => {
         const button = `${marked('section')} > :last-child button`;

@@ -15,6 +15,7 @@ export type Logged = [ago: number, level: Level, category: string, message: stri
 
 interface Download {
   name: 'vignette-native' | 'mediamtx' | 'moq' | 'obs';
+  version: string;
   stage: 'downloading' | 'verifying' | 'unpacking' | 'failed';
   receivedBytes: number;
   totalBytes: number;
@@ -72,7 +73,7 @@ export const SYSTEM = {
     runtime: { ...sends, intervalMs: 10_000, subjectId: null, lastScrapedAt: null, samples: 6 },
     apply: applied
   },
-  relayTraffic: { runtime: { ...sends, sources: 0, nodes: 0, lastSampledAt: null }, apply: unused },
+  relayTraffic: { runtime: { ...sends, sources: 0, nodes: 0, pages: 0, lastSampledAt: null }, apply: unused },
   probes: {
     runtime: { ...sends, cameras: 1, unreachable: {}, lastProbedAt: '2026-06-01T10:29:55.000Z' },
     apply: applied
@@ -158,13 +159,15 @@ function install(system: System) {
     return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } });
   };
   const others = globalThis.filmAgent;
-  // The three paths that are its own, once it isn't held, and any other as its cameras answer.
+  // The paths that are its own, once it isn't held, and any other as its cameras answer.
   globalThis.filmAgent = async (input, init) => {
     if (globalThis.filmAgentGone) throw new Error(globalThis.filmAgentGone);
     const { pathname } = new URL(new Request(input, init).url);
-    const own = ['/system', '/logs/events', '/activity/events'].includes(pathname);
+    const own = ['/system', '/logs/events', '/activity/events', '/status', '/configuration/refresh'].includes(pathname);
+    if (own || pathname === '/neighbours') await free();
     if (!own) return others(input, init);
-    await free();
+    if (pathname === '/configuration/refresh') return new Response(null, { status: 204 });
+    if (pathname === '/status') return Response.json({ status: 'ok' });
     if (pathname === '/activity/events') return follow(followers.activity, doing);
     if (pathname === '/logs/events')
       return follow(followers.logs, () => event('lines', { run: 'run-1', lines: logged }));
@@ -177,5 +180,29 @@ function install(system: System) {
 /** Readies a page for such an agent: before what else answers the page, which goes before what this does. */
 export async function withAgent(page: Page, system: System = SYSTEM, cameras: CameraOptions = {}) {
   await withCameras(page, cameras);
-  await page.addInitScript(install, system);
+  await answersFor(page, system);
 }
+
+/** The same for a page that has cameras already. */
+export const answersFor = async (page: Page, system: System = SYSTEM) =>
+  void (await page.addInitScript(install, system));
+
+/** An agent asked to do nothing yet: only what it is given as the film goes on is said of it. */
+export const IDLE: System = Object.fromEntries(
+  Object.entries(SYSTEM).map(([key, status]) => [key, { ...status, apply: unused }])
+);
+
+/** Has an agent's environment name an address of the kind it would, rather than the scenarios' own on this machine. */
+export const keepAddress = async (page: Page) =>
+  void (await page.addInitScript(() => {
+    new MutationObserver(() => {
+      for (const { firstChild } of document.querySelectorAll('pre')) {
+        if (!(firstChild instanceof Text)) continue;
+        const said = firstChild.data.replace(/STUDIO_API_URL=.*/u, 'STUDIO_API_URL=https://studio.example.org');
+        if (said !== firstChild.data) firstChild.data = said;
+      }
+    }).observe(document, { subtree: true, childList: true });
+  }));
+
+/** The private half of a key pair of no device's: thirty-two bytes of nothing in particular. */
+export const KEY = Buffer.from(Array.from({ length: 32 }, (_, n) => (n * 73 + 41) % 256)).toString('base64url');

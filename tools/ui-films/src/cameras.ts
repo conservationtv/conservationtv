@@ -410,6 +410,8 @@ function install({ cameras, operations, day, night, self }: Installed) {
     const plays = globalThis.filmPlayers?.find(own => own.canvas === canvas)?.plays;
     if (globalThis.filmStreams) return globalThis.filmCameras.get(globalThis.filmStreams[String(plays?.peek())] ?? '');
     for (let at = canvas.parentElement; at; at = at.parentElement) {
+      // Or the one a film says, where nothing around it is named after a camera.
+      if (at.dataset.filmCamera) return globalThis.filmCameras.get(at.dataset.filmCamera);
       const named = [...globalThis.filmCameras.values()].filter(({ name }) => at.textContent.includes(name));
       if (named.length > 0) return named[0];
     }

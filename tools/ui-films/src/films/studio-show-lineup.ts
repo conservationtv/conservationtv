@@ -34,7 +34,7 @@ const slide = async (stage: Stage, to: number) => {
 export const area: Area = {
   films: {
     'layout-switch': desk({
-      covers: ['layout-switch'],
+      covers: ['layout-switch', 'getstarted-layout-pick'],
       controls: ['layout', 'map', 'lineup'],
       width: 440,
       tall: 680,

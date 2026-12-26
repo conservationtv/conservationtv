@@ -86,7 +86,7 @@ const choice = (label: string) => `${MENU} [data-slot="dropdown-menu-item"]:has-
 export const area: Area = {
   films: {
     'slot-drag': {
-      covers: ['layout-slot-drag'],
+      covers: ['layout-slot-drag', 'getstarted-layout-swap'],
       app: 'studio',
       viewport: { width: 1440, height: 900 },
       start: [1010, 470],
@@ -329,7 +329,7 @@ export const area: Area = {
         await stage.hold(1.6);
       }
     },
-    'frame-choose': frames(['frame-choose'], async stage => {
+    'frame-choose': frames(['frame-choose', 'getstarted-frame-menu'], async stage => {
       await stage.hold(0.4);
       await stage.click(MENU_BUTTON, { across: 0.6, down: 0.7, seconds: 0.7 });
       await stage.hold(0.6);
