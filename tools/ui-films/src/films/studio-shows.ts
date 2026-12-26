@@ -119,7 +119,12 @@ export const area: Area = {
       app: 'studio',
       viewport: SMALL,
       start: [560, 360],
-      staging: { parts: [{ at: TITLE }, { at: ROWS }, { at: 'main [data-slot="spinner"]' }], sheet: 18, nudge: [6, 6] },
+      staging: {
+        sheetAll: true,
+        parts: [{ at: TITLE }, { at: ROWS }, { at: 'main [data-slot="spinner"]' }],
+        sheet: 18,
+        nudge: [6, 6]
+      },
       open: async page => {
         const { world } = await serveShows(page);
         world.wait('/shows');
@@ -195,7 +200,7 @@ export const area: Area = {
       app: 'studio',
       viewport: SMALL,
       start: [440, 360],
-      staging: { ...ISOLATED, parts: [{ at: TITLE }, { at: ROWS }, ...ISOLATED.parts] },
+      staging: { sheetAll: true, ...ISOLATED, parts: [{ at: TITLE }, { at: ROWS }, ...ISOLATED.parts] },
       open: async page => {
         await serveShows(page);
         await openStudio(page, `/shows/${SHOW}`, 'button:text-is("Delete show")');
@@ -224,6 +229,7 @@ export const area: Area = {
       viewport: SMALL,
       start: [470, 400],
       staging: {
+        sheetAll: true,
         parts: [{ at: 'main [data-slot="empty"]' }, { at: 'main [data-slot="spinner"]' }],
         sheet: 18,
         noPointer: true
@@ -273,7 +279,7 @@ export const area: Area = {
       app: 'studio',
       viewport: SMALL,
       start: [440, 270],
-      staging: { ...ISOLATED, parts: [{ at: TITLE }, ...ISOLATED.parts] },
+      staging: { sheetAll: true, ...ISOLATED, parts: [{ at: TITLE }, ...ISOLATED.parts] },
       open: async page => {
         await serveShows(page);
         await openStudio(page, `/shows/${SHOW}`, 'h2:text-is("Going out through")');

@@ -49,6 +49,7 @@ export const area: Area = {
       viewport: SMALL,
       start: [560, 350],
       staging: {
+        sheetAll: true,
         parts: [
           { at: TITLE },
           { at: 'main [role="list"] > div[data-slot="item"]' },

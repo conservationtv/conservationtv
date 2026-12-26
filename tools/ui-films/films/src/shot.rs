@@ -68,7 +68,11 @@ impl Showing {
         } else {
             take.extent(|page| take.parts_in(&page))
         };
-        showing.first = take.parts_in(&take.page(0.)).unwrap_or(showing.extent);
+        showing.first = if take.staging.sheet_all {
+            take.extent(|page| take.grounds_in(&page))
+        } else {
+            take.parts_in(&take.page(0.)).unwrap_or(showing.extent)
+        };
         showing
     }
 

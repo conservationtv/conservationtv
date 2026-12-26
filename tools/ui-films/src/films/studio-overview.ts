@@ -50,7 +50,11 @@ const link = (label: string): Film => ({
   covers: ['overview-broadcast-links'],
   viewport: { width: 1280, height: 400 },
   start: [900, 330],
-  staging: { ...ISOLATED, parts: [...ISOLATED.parts, { at: `main:not(:has(${marked('kept')})) ${TITLE.slice(5)}` }] },
+  staging: {
+    ...ISOLATED,
+    sheetAll: true,
+    parts: [...ISOLATED.parts, { at: `main:not(:has(${marked('kept')})) ${TITLE.slice(5)}` }]
+  },
   open: async page => {
     await serveShows(page);
     await openStudio(page, '', OTHER_SOURCES);
@@ -128,6 +132,7 @@ const channel = (covers: string[], start: [number, number], play: Film['play'], 
   start,
   staging: {
     ...ISOLATED,
+    sheetAll: true,
     parts: [...ISOLATED.parts, { at: `main:has([data-slot="page-tabs-bar"]) ${TITLE.slice(5)}` }]
   },
   open: async page => {

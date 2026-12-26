@@ -41,6 +41,8 @@ export interface Staging {
   without?: string[];
   /** Puts a lifted panel behind the parts, this far around them, for those with no background of their own. */
   sheet?: number;
+  /** Has that panel go behind everywhere the parts are over the film, rather than where they start: for a page that arrives, or gives way to another. */
+  sheetAll?: boolean;
   /** How close the camera comes at most: 4.2 by default. */
   closest?: number;
   /** How far to hold the pointer from where it was, clear of the words under it. */

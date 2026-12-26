@@ -67,7 +67,12 @@ export const area: Area = {
       app: 'studio',
       viewport: SMALL,
       start: [560, 360],
-      staging: { parts: [{ at: TITLE }, { at: ROWS }, { at: 'main [data-slot="spinner"]' }], sheet: 18, nudge: [6, 6] },
+      staging: {
+        sheetAll: true,
+        parts: [{ at: TITLE }, { at: ROWS }, { at: 'main [data-slot="spinner"]' }],
+        sheet: 18,
+        nudge: [6, 6]
+      },
       open: async page => {
         const { world } = await serveOutputs(page);
         world.wait('/outputs');
@@ -118,7 +123,12 @@ export const area: Area = {
       app: 'studio',
       viewport: SMALL,
       start: [500, 330],
-      staging: { parts: [{ at: TITLE }, { at: marked('kept') }, { at: ROWS }, ...OPENED], sheet: 18, nudge: [6, 6] },
+      staging: {
+        sheetAll: true,
+        parts: [{ at: TITLE }, { at: marked('kept') }, { at: ROWS }, ...OPENED],
+        sheet: 18,
+        nudge: [6, 6]
+      },
       open: async page => {
         await serveOutputs(page);
         await openStudio(page, `/outputs/${OUTPUT}`, 'h2:text-is("Going out")');
@@ -146,7 +156,12 @@ export const area: Area = {
       app: 'studio',
       viewport: SMALL,
       start: [360, 260],
-      staging: { parts: [{ at: 'aside li' }, { at: 'main [data-slot="empty"]' }, ...OPENED], sheet: 18, nudge: [6, 6] },
+      staging: {
+        sheetAll: true,
+        parts: [{ at: 'aside li' }, { at: 'main [data-slot="empty"]' }, ...OPENED],
+        sheet: 18,
+        nudge: [6, 6]
+      },
       open: async page => {
         await serveOutputs(page);
         // Pinned on this browser since before somebody else deleted it.

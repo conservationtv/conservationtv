@@ -111,6 +111,7 @@ export const area: Area = {
       viewport: { width: 860, height: 700 },
       start: [470, 350],
       staging: {
+        sheetAll: true,
         parts: [{ at: 'main [role="alert"]' }, { at: 'main section' }, { at: 'main [data-slot="spinner"]' }],
         sheet: 18,
         noPointer: true

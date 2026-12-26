@@ -49,7 +49,7 @@ Each file of `src/films/` exports an `area`: its films by name, and `leftOut`, t
 - `staging.without`: what is taken out of the page before the film starts, so that the rest closes up: the rows between a
   switch and the picture it changes, say. A narrower `viewport` also brings things closer together.
 - On the stage, `as: 'card'` lifts a part with a background of its own off the ground, `as: 'over'` one that opens over
-  others, and `as: 'page'` shows a whole small window without its backgrounds. `sheet: 18` puts a panel that far around
+  others, and `as: 'page'` shows a whole small window without its backgrounds. `sheet: 18` (with `sheetAll: true` where more arrives than there was at the start) puts a panel that far around
   parts that have none.
 - `open`: brings its app to the state it starts from (`openStudio` and the like), answering what the made-up API doesn't.
 - `play`: what happens. `stage.click`, `move`, `press`, `grab`, `type`, `scroll` and `hold` take film time; nothing on

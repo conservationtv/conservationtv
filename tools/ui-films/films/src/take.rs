@@ -405,6 +405,9 @@ pub struct Part {
 pub struct Staging {
     pub parts: Vec<Part>,
     pub sheet: Option<f64>,
+    /// Whether that is around everywhere its parts are over the film, rather than where they start.
+    #[serde(default)]
+    pub sheet_all: bool,
     pub closest: Option<f64>,
     #[serde(default)]
     pub nudge: (f64, f64),
@@ -510,6 +513,20 @@ impl Take {
                 .kids
                 .iter()
                 .filter_map(|child| self.parts_in(child))
+                .reduce(|a, b| a.with(&b)),
+        }
+    }
+
+    /// The same, without what opens over the others.
+    pub fn grounds_in(&self, node: &Node) -> Option<Rect> {
+        match node.part() {
+            Some(part) if self.staging.parts[part].kind.as_deref() == Some("over") => None,
+            Some(_) => self.parts_in(node),
+            None if node.o == Some(0.) => None,
+            None => node
+                .kids
+                .iter()
+                .filter_map(|child| self.grounds_in(child))
                 .reduce(|a, b| a.with(&b)),
         }
     }

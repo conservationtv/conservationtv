@@ -126,7 +126,12 @@ export const area: Area = {
       app: 'studio',
       viewport: { width: 1330, height: 480 },
       start: [700, 420],
-      staging: { parts: [{ at: SIDEBAR }, { at: BAR }, { at: TITLE }, { at: ROWS }], sheet: 16, noPointer: true },
+      staging: {
+        sheetAll: true,
+        parts: [{ at: SIDEBAR }, { at: BAR }, { at: TITLE }, { at: ROWS }],
+        sheet: 16,
+        noPointer: true
+      },
       open: async page => {
         await serveShows(page);
         await openStudio(page, '/shows', row('Night watch'));
