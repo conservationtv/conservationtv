@@ -7,6 +7,14 @@ import type { Stage, Staging } from '../stage.ts';
 
 const CARD = 'section.bg-card:not(section ~ section)';
 const ADVANCED = `${CARD} >> [data-slot="collapsible-trigger"]`;
+const TRIGGER = `${CARD} [data-slot="collapsible-trigger"]`;
+const HEADING = `${CARD} div:has(> [aria-label="Camera on"])`;
+const LIGHT = `${CARD} div:has(> [aria-label="Scene light"])`;
+const REACH = `${CARD} div:has(> div > code):not(:has(h3))`;
+const FOLDED = `${CARD} [data-slot="collapsible"]`;
+const GROUP = `${CARD} [data-slot="collapsible-content"] div:has(> h3)`;
+/** Everything under Advanced but one of its lines. */
+const allBut = (line: string) => [TRIGGER, `${CARD} h3`, `${GROUP} ~ p`, `${GROUP} > div:not(${line})`];
 const NIGHT: Partial<CameraView> = {
   daynight: { light: 0.1, irCutFilter: 'auto', irLight: true, day: false, mode: 'Night mode · IR lit' },
   snapshot: '/film/night-0.svg'
@@ -18,15 +26,26 @@ const settle = ({ page }: Stage) => page.waitForTimeout(120);
 interface Card extends Pick<Film, 'covers' | 'play'> {
   world?: World;
   advanced?: boolean;
+  width?: number;
   height?: number;
   start?: Film['start'];
   staging?: Partial<Staging>;
 }
 
-const film = ({ covers, play, world = {}, advanced, height = 760, start = [560, 470], staging }: Card): Film => ({
+/** Most films differ only in these, so each has the value most of them want. */
+const film = ({
+  covers,
+  play,
+  world = {},
+  advanced,
+  width = 640,
+  height = 760,
+  start = [560, 470],
+  staging
+}: Card): Film => ({
   covers,
   app: 'simulator',
-  viewport: { width: 800, height },
+  viewport: { width, height },
   start,
   staging: { parts: [{ at: CARD, as: 'card' }], nudge: [3, 8], ...staging },
   open: async page => {
@@ -41,6 +60,7 @@ export const area: Area = {
   films: {
     'camera-card': film({
       covers: ['sim-camera-switch', 'sim-scene-light', 'sim-advanced-open'],
+      width: 800,
       start: [520, 470],
       play: async stage => {
         const light = (name: string) => `[aria-label="Scene light"] >> nth=0 >> text="${name}"`;
@@ -69,10 +89,40 @@ export const area: Area = {
         await stage.hold(0.8);
       }
     }),
+    'camera-light': film({
+      covers: ['sim-scene-light'],
+      staging: { without: [HEADING, REACH, FOLDED] },
+      start: [480, 300],
+      play: async stage => {
+        const light = (name: string) => `[aria-label="Scene light"] >> nth=0 >> text="${name}"`;
+        await stage.hold(0.4);
+        for (const name of ['Dusk', 'Night', 'Day']) {
+          await stage.click(light(name), { across: 0.8, down: 0.8, seconds: 0.4 });
+          await settle(stage);
+          await stage.hold(1.1);
+        }
+      }
+    }),
+    'camera-switch': film({
+      covers: ['sim-camera-switch'],
+      staging: { without: [LIGHT, REACH, FOLDED] },
+      start: [480, 300],
+      play: async stage => {
+        await stage.hold(0.4);
+        await stage.click('[aria-label="Camera on"]', { across: 0.7, down: 0.75 });
+        await settle(stage);
+        await stage.hold(1.2);
+        await stage.press();
+        await settle(stage);
+        await stage.hold(0.6);
+        await settle(stage);
+        await stage.hold(1.2);
+      }
+    }),
     'camera-starting': film({
       covers: ['sim-camera-starting'],
       world: { cameras: [{ ...FOX, status: 'loading' }, SERVAL] },
-      staging: { noPointer: true },
+      staging: { noPointer: true, without: [LIGHT, REACH, FOLDED] },
       play: async stage => {
         await stage.hold(1.4);
         await stage.page.evaluate(() => globalThis.filmChange(view => (view.cameras[0].status = 'running')));
@@ -83,7 +133,7 @@ export const area: Area = {
     }),
     'camera-live-picture': film({
       covers: ['sim-live-picture'],
-      staging: { noPointer: true },
+      staging: { parts: [{ at: `${CARD} div:has(> img)` }], closest: 5, noPointer: true },
       play: async stage => {
         // The camera has panned a little further each time it is asked, from where it is as the film begins.
         let asked = 1;
@@ -100,8 +150,7 @@ export const area: Area = {
     'camera-failed': film({
       covers: ['sim-camera-failed'],
       world: { cameras: [{ ...FOX, status: 'loading' }, SERVAL] },
-      advanced: true,
-      staging: { noPointer: true },
+      staging: { noPointer: true, without: [LIGHT, FOLDED] },
       play: async stage => {
         await stage.hold(1.2);
         await stage.page.evaluate(() =>
@@ -115,6 +164,8 @@ export const area: Area = {
     }),
     'camera-copy-address': film({
       covers: ['sim-copy-address'],
+      start: [480, 330],
+      staging: { parts: [{ at: REACH }], sheet: 18 },
       play: async stage => {
         await stage.hold(0.4);
         await stage.click('[aria-label="Copy the address"]', { across: 0.6, down: 0.7 });
@@ -126,6 +177,7 @@ export const area: Area = {
     'camera-ir-cut': film({
       covers: ['sim-ir-cut'],
       advanced: true,
+      staging: { without: [HEADING, REACH, ...allBut(':has([aria-label="IR cut filter"])')] },
       play: async stage => {
         const filter = (name: string) => `[aria-label="IR cut filter"] >> nth=0 >> text="${name}"`;
         await stage.hold(0.4);
@@ -141,6 +193,7 @@ export const area: Area = {
       covers: ['sim-ir-light'],
       world: { cameras: [{ ...FOX, ...NIGHT }, SERVAL] },
       advanced: true,
+      staging: { without: [HEADING, REACH, ...allBut(':has([aria-label="IR light"])')] },
       play: async stage => {
         await stage.hold(0.4);
         await stage.click('[aria-label="IR light"]', { across: 0.7, down: 0.7 });
@@ -154,6 +207,8 @@ export const area: Area = {
     'camera-highlights': film({
       covers: ['sim-highlights'],
       advanced: true,
+      start: [330, 420],
+      staging: { parts: [{ at: `${GROUP} > div:has([aria-label="Highlight boost"])` }], sheet: 18 },
       play: async stage => {
         await stage.hold(0.4);
         await stage.click('[aria-label="Highlight boost"]', { across: 0.7, down: 0.7 });
@@ -166,6 +221,8 @@ export const area: Area = {
       covers: ['sim-audio'],
       world: { picks: ['/sounds/dawn-chorus.aac'] },
       advanced: true,
+      start: [500, 420],
+      staging: { parts: [{ at: `${GROUP}:first-child > div:last-child` }], sheet: 18 },
       play: async stage => {
         await stage.hold(0.4);
         await stage.click('button:has-text("Choose…")', { across: 0.85, down: 0.75 });

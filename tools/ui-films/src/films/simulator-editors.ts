@@ -11,8 +11,30 @@ const CARD_AND_DIALOG: Staging['parts'] = [
   { at: CARD, as: 'card' },
   { at: DIALOG, as: 'card' }
 ];
-/** The model being edited, without the list of others beside it. */
-const FORM: Partial<Staging> = { parts: [{ at: `${DIALOG} nav + div` }], sheet: 18 };
+const FORM = `${DIALOG} nav + div`;
+const SPECS = `${FORM} > dl`;
+const FOLDED = `${DIALOG} [data-slot="collapsible"]`;
+const TRIGGER = `${FOLDED} [data-slot="collapsible-trigger"]`;
+const FIELDS = `${DIALOG} [data-slot="collapsible-content"] > div`;
+/** A camera's card without what is under Advanced. */
+const DETAILS = 'section.bg-card [data-slot="collapsible"]';
+/** One group of the model's figures and the specs they change. */
+const figures = (...groups: number[]): Partial<Staging> => ({
+  parts: [{ at: SPECS }, ...groups.map(n => ({ at: `${FIELDS} > section:nth-of-type(${n})` }))],
+  without: [
+    TRIGGER,
+    `${FIELDS} > div`,
+    ...[1, 2, 3, 4, 5, 6].filter(n => !groups.includes(n)).map(n => `${FIELDS} > section:nth-of-type(${n})`)
+  ],
+  sheet: 18
+});
+/** The line of the card that opens an editor, and that editor. */
+const opens = (line: number): Partial<Staging> => ({
+  parts: [
+    { at: `${CARD} [data-slot="collapsible-content"] div:has(> h3):first-child > div:nth-of-type(${line})` },
+    { at: DIALOG, as: 'card' }
+  ]
+});
 const button = (name: string) => `${DIALOG} button:has-text("${name}")`;
 const SAVE = `${DIALOG} [data-slot="dialog-footer"] button:text-is("Save")`;
 const field = (label: string) => `${DIALOG} label:has-text("${label}") input`;
@@ -26,14 +48,25 @@ interface Editor extends Pick<Film, 'covers' | 'play'> {
   /** Unfolds Customise, or Advanced. A camera with values of its own opens with it so. */
   unfolded?: boolean;
   world?: World;
+  height?: number;
   start?: Film['start'];
   staging?: Partial<Staging>;
 }
 
-const film = ({ covers, play, opened, unfolded, world = {}, start = [600, 560], staging }: Editor): Film => ({
+/** Most films differ only in these, so each has the value most of them want. */
+const film = ({
+  covers,
+  play,
+  opened,
+  unfolded,
+  world = {},
+  height = 720,
+  start = [480, 520],
+  staging
+}: Editor): Film => ({
   covers,
   app: 'simulator',
-  viewport: { width: 940, height: 760 },
+  viewport: { width: 760, height },
   start,
   staging: { parts: opened ? [{ at: DIALOG, as: 'card' }] : CARD_AND_DIALOG, nudge: [3, 8], ...staging },
   open: async page => {
@@ -67,7 +100,9 @@ export const area: Area = {
   films: {
     'camera-editor-open': film({
       covers: ['sim-camera-editor-open'],
-      start: [620, 620],
+      height: 500,
+      start: [480, 460],
+      staging: opens(1),
       play: async stage => {
         await stage.hold(0.4);
         await stage.click('section.bg-card button:has-text("Edit…") >> nth=0', LOW);
@@ -79,6 +114,7 @@ export const area: Area = {
     'camera-editor-model': film({
       covers: ['sim-choose-model'],
       opened: 'model',
+      staging: { parts: [{ at: `${DIALOG} nav` }, { at: FORM }], without: [FOLDED], sheet: 18 },
       play: async stage => {
         await stage.hold(0.5);
         await stage.click(button('Outdoor PTZ'), LOW);
@@ -94,20 +130,22 @@ export const area: Area = {
     'camera-editor-customise': film({
       covers: ['sim-customise-open'],
       opened: 'model',
-      staging: FORM,
+      staging: {
+        parts: [{ at: FOLDED }],
+        without: [3, 4, 5, 6].map(n => `${FIELDS} > section:nth-of-type(${n})`),
+        sheet: 18
+      },
       play: async stage => {
         await stage.hold(0.5);
         await stage.click(`${DIALOG} [data-slot="collapsible-trigger"]`, { across: 0.1, down: 0.75 });
-        await stage.hold(0.8);
-        await stage.move([560, 470], 0.4);
-        await stage.scroll(420, 1.6);
-        await stage.hold(1);
+        await stage.hold(2);
       }
     }),
     'camera-editor-scope': film({
       covers: ['sim-edit-scope'],
       opened: 'model',
       unfolded: true,
+      staging: { parts: [{ at: `${FIELDS} > div` }], sheet: 18 },
       play: async stage => {
         await stage.hold(0.5);
         await stage.click(`${DIALOG} [aria-label="What to change"] >> text="This camera"`, LOW);
@@ -124,7 +162,7 @@ export const area: Area = {
       covers: ['sim-edit-model-number'],
       opened: 'model',
       world: { modelId: 'outdoor-ptz', own: {} },
-      staging: FORM,
+      staging: figures(2),
       play: async stage => {
         await stage.hold(0.4);
         await retype(stage, 'Widest view', '48');
@@ -137,22 +175,21 @@ export const area: Area = {
       covers: ['sim-model-toggles'],
       opened: 'model',
       world: { modelId: 'outdoor-ptz', own: {} },
-      staging: FORM,
+      staging: figures(1, 2, 3),
       play: async stage => {
         const toggle = (label: string) => `${DIALOG} label:has-text("${label}") [data-slot="switch"]`;
         await stage.hold(0.4);
         await stage.click(toggle('Use the scene'), { across: 0.7, down: 0.75 });
         await stage.hold(1);
         await stage.click(toggle('Pans, tilts and zooms'), { across: 0.7, down: 0.75, seconds: 0.5 });
-        await stage.hold(0.8);
-        await stage.scroll(230, 0.9);
-        await stage.hold(1.3);
+        await stage.hold(1.8);
       }
     }),
     'camera-editor-save': film({
       covers: ['sim-model-save'],
       opened: 'model',
-      staging: { parts: CARD_AND_DIALOG },
+      height: 480,
+      staging: { parts: CARD_AND_DIALOG, without: [DETAILS, FOLDED] },
       play: async stage => {
         await stage.hold(0.4);
         await stage.click(button('Outdoor PTZ'), LOW);
@@ -171,6 +208,8 @@ export const area: Area = {
       covers: ['sim-model-error'],
       opened: 'model',
       world: { modelId: 'outdoor-ptz', own: {} },
+      height: 480,
+      staging: { without: [...figures(2).without!.slice(1), `${DIALOG} nav`, `${FORM} > div:first-child`, SPECS] },
       play: async stage => {
         await stage.hold(0.4);
         await retype(stage, 'Widest view', 'wide');
@@ -180,15 +219,23 @@ export const area: Area = {
         await stage.hold(0.4);
         await stage.click(SAVE, { ...LOW, seconds: 0.7 });
         await stage.hold(0.6);
-        await stage.move([600, 470], 0.4);
-        await stage.scroll(700, 1);
-        await stage.hold(1.4);
+        await stage.hold(1.8);
       }
     }),
     'camera-editor-remove': film({
       covers: ['sim-model-remove'],
       opened: 'model',
       unfolded: true,
+      height: 500,
+      staging: {
+        parts: [
+          { at: `${DIALOG} nav` },
+          { at: FORM },
+          { at: `${DIALOG} [data-slot="dialog-footer"] > div:first-child` }
+        ],
+        without: [FOLDED],
+        sheet: 18
+      },
       world: {
         modelId: 'hide',
         models: [
@@ -224,6 +271,11 @@ export const area: Area = {
     'camera-editor-match': film({
       covers: ['sim-match-model'],
       opened: 'model',
+      height: 440,
+      staging: {
+        ...figures(2),
+        parts: [...figures(2).parts!, { at: `${DIALOG} [data-slot="dialog-footer"] > div:first-child` }]
+      },
       world: {
         modelId: 'outdoor-ptz',
         own: {
@@ -244,7 +296,9 @@ export const area: Area = {
     }),
     'video-editor-open': film({
       covers: ['sim-video-editor-open'],
-      start: [620, 620],
+      height: 500,
+      start: [480, 460],
+      staging: opens(2),
       play: async stage => {
         await stage.hold(0.4);
         await stage.click('section.bg-card button:has-text("Edit…") >> nth=1', LOW);
@@ -256,7 +310,8 @@ export const area: Area = {
     'video-editor-size': film({
       covers: ['sim-video-size'],
       opened: 'video',
-      staging: { parts: CARD_AND_DIALOG },
+      height: 440,
+      staging: { parts: CARD_AND_DIALOG, without: [DETAILS, FOLDED] },
       play: async stage => {
         await stage.hold(0.4);
         await retype(stage, 'Width', '1920');
@@ -273,6 +328,8 @@ export const area: Area = {
     'video-editor-error': film({
       covers: ['sim-video-error'],
       opened: 'video',
+      height: 440,
+      staging: { without: [FOLDED] },
       play: async stage => {
         await stage.hold(0.4);
         await retype(stage, 'Width', '19.5');
@@ -285,6 +342,7 @@ export const area: Area = {
       covers: ['sim-video-quality'],
       opened: 'video',
       unfolded: true,
+      staging: { parts: [{ at: `${DIALOG} div:has(> [aria-label="Rendering quality"])` }], sheet: 18 },
       play: async stage => {
         const quality = (name: string) => `${DIALOG} [aria-label="Rendering quality"] >> text="${name}"`;
         await stage.hold(0.4);
@@ -310,6 +368,11 @@ export const area: Area = {
       covers: ['sim-stream-profiles'],
       opened: 'video',
       unfolded: true,
+      staging: {
+        parts: [{ at: `${FIELDS} > section:last-child` }],
+        without: [`${FIELDS} > section:first-child`, `${FIELDS} > section > p`],
+        sheet: 18
+      },
       play: async stage => {
         const add = button('Add profile');
         await stage.page.locator(add).scrollIntoViewIfNeeded();

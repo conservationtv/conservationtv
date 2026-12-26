@@ -18,6 +18,13 @@ const AGENT: JsonFields = {
 const SIGNED_OUT: JsonFields = { screen: 'signedOut', environment: null, error: null };
 const OBS: JsonFields = { port: 4455, password: 'otter-ferry-41' };
 
+/** The parts of the window a film may have no use for. */
+const LOGO = 'main > div.flex-col.pointer-events-none';
+const NAME = 'main > div > p.truncate';
+const STATUS = 'main > div:has(> p.truncate)';
+const OPEN = '[data-slot="button"]:not(:only-child):first-child';
+const ACTIONS = 'main > div:last-child';
+
 const LOG_IN = '[data-slot="button"]:has-text("Log in")';
 const BACKGROUND = 'button:has-text("in the background")';
 
@@ -43,14 +50,16 @@ async function answer({ page }: Stage, view?: JsonFields) {
 interface Window extends Pick<Film, 'covers' | 'play'> {
   view: JsonFields;
   start?: Film['start'];
+  /** What of the window is left out besides its logo. */
+  without?: string[];
 }
 
-const film = ({ covers, view, play, start = [262, 480] }: Window): Film => ({
+const film = ({ covers, view, play, start = [262, 400], without = [] }: Window): Film => ({
   covers,
   app: 'agent',
   viewport: { width: 330, height: 520 },
   start,
-  staging: { parts: [{ at: 'body', as: 'page' }], closest: 3.6, nudge: [15, 7] },
+  staging: { parts: [{ at: 'body', as: 'page' }], closest: 4.2, nudge: [15, 7], without: [LOGO, ...without] },
   open: open(view),
   play
 });
@@ -115,6 +124,7 @@ export const area: Area = {
       covers: ['agent-status-failing'],
       view: AGENT,
       start: [262, 420],
+      without: [NAME, ACTIONS],
       play: async stage => {
         await stage.hold(0.7);
         await setView(stage.page, {
@@ -132,6 +142,7 @@ export const area: Area = {
     'agent-open-in-studio': film({
       covers: ['agent-open-in-studio'],
       view: AGENT,
+      without: [STATUS, 'main > div > button ~ button'],
       play: async stage => {
         await stage.hold(0.4);
         await stage.click('[data-slot="button"]:has-text("Open in the studio")', { across: 0.88, down: 0.75 });
@@ -143,23 +154,25 @@ export const area: Area = {
     'agent-background-tooltip': film({
       covers: ['agent-background-tooltip'],
       view: AGENT,
+      without: [STATUS, OPEN],
       play: async stage => {
         await stage.hold(0.3);
         await stage.move(await stage.at(BACKGROUND, 0.9, 0.75), 0.6);
         await stage.hold(2.8);
-        await stage.move([280, 496], 0.4);
+        await stage.move([290, 420], 0.4);
         await stage.hold(0.8);
       }
     }),
     'agent-run-in-background': film({
       covers: ['agent-run-in-background'],
       view: AGENT,
+      without: [NAME, OPEN],
       play: async stage => {
         await stage.hold(0.4);
         await stage.click(BACKGROUND, { across: 0.9, down: 0.75 });
         await stage.hold(0.9);
         await answer(stage, { ...AGENT, status: 'loading', service: true });
-        await stage.move([286, 496], 0.5);
+        await stage.move([290, 420], 0.5);
         await stage.hold(1.2);
         await setView(stage.page, { ...AGENT, service: true });
         await stage.hold(1.2);
@@ -168,12 +181,13 @@ export const area: Area = {
     'agent-stop-background': film({
       covers: ['agent-stop-background'],
       view: { ...AGENT, service: true },
+      without: [NAME, OPEN],
       play: async stage => {
         await stage.hold(0.4);
         await stage.click(BACKGROUND, { across: 0.9, down: 0.75 });
         await stage.hold(0.9);
         await answer(stage, { ...AGENT, status: 'loading' });
-        await stage.move([286, 496], 0.5);
+        await stage.move([290, 420], 0.5);
         await stage.hold(1.2);
         await setView(stage.page, AGENT);
         await stage.hold(1.2);
@@ -189,11 +203,12 @@ export const area: Area = {
           await stage.hold(2.2);
         }
       }),
-      staging: { parts: [{ at: 'body', as: 'page' }], closest: 3.6, noPointer: true }
+      staging: { parts: [{ at: 'body', as: 'page' }], closest: 4.2, noPointer: true, without: [LOGO, ACTIONS] }
     },
     'agent-obs-password': film({
       covers: ['agent-obs-password-reveal'],
       view: { ...AGENT, obs: OBS },
+      without: ['main > div > p', 'main > div > div.pointer-events-none', ACTIONS],
       play: async stage => {
         await stage.hold(0.4);
         await stage.click('[aria-label="Show password"]', { across: 0.6, down: 0.7 });
@@ -205,6 +220,7 @@ export const area: Area = {
     'agent-obs-copy': film({
       covers: ['agent-obs-copy'],
       view: { ...AGENT, obs: OBS },
+      without: ['main > div > p', 'main > div > div.pointer-events-none', ACTIONS],
       play: async stage => {
         await stage.hold(0.4);
         await stage.click('[aria-label="Copy port"]', { across: 0.6, down: 0.7 });

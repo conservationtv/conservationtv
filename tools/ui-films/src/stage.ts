@@ -24,9 +24,10 @@ export interface Part {
   /** Every element this finds is shown, for as long as it is there. */
   at: string;
   /**
-   * `card`: it has a background of its own, which is lifted off the ground, and left out of a clear film.
-   * `over`: likewise, but it keeps its background, as it opens over other parts: a dialog, say.
+   * `card`: it has a background of its own, which is lifted off the ground.
+   * `over`: likewise, for one that opens over other parts: a dialog, say.
    * `page`: the whole page, without its backgrounds. Otherwise it is shown just as it is.
+   * In a clear film, the background of any page, card, section or dialog in a part is left out.
    */
   as?: 'card' | 'over' | 'page';
   /** The window it is in, by its frame's name, where a film shows two apps side by side (beside.ts). */
@@ -36,6 +37,8 @@ export interface Part {
 /** How a film is framed. What isn't said is worked out from where its parts go. */
 export interface Staging {
   parts: Part[];
+  /** What is taken out of the page before it starts, so that the rest closes up: what is in or between the parts, but has no part in the film. */
+  without?: string[];
   /** Puts a lifted panel behind the parts, this far around them, for those with no background of their own. */
   sheet?: number;
   /** How close the camera comes at most: 4.2 by default. */
@@ -297,6 +300,12 @@ export class Stage {
 
   /** Stops the clock where it is and puts the pointer on the page: the film starts with the next frame. */
   async begin() {
+    const { without = [] } = this.options.staging;
+    if (without.length > 0) {
+      const content = `${without.join()} { display: none !important }`;
+      for (const frame of this.page.frames()) await frame.addStyleTag({ content });
+      await this.page.waitForTimeout(100);
+    }
     for (const frame of this.page.frames()) {
       if (!frame.parentFrame()) continue;
       const box = await (await frame.frameElement()).boundingBox();

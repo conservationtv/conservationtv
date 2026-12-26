@@ -108,6 +108,14 @@ impl Rect {
         }
     }
 
+    /// What of it is inside the other.
+    pub fn within(&self, other: &Self) -> Option<Self> {
+        let (x, y) = (self.x.max(other.x), self.y.max(other.y));
+        let w = (self.x + self.w).min(other.x + other.w) - x;
+        let h = (self.y + self.h).min(other.y + other.h) - y;
+        (w > 0. && h > 0.).then_some(Self { x, y, w, h })
+    }
+
     pub fn grown(&self, by: f64) -> Self {
         Self {
             x: self.x - by,
@@ -146,6 +154,8 @@ pub struct Node {
     #[serde(default)]
     pub sh: Vec<Shadow>,
     pub o: Option<f64>,
+    /// What it is to those on it: a `panel`, or a `modal` that opens over all the rest.
+    pub s: Option<String>,
     #[serde(default)]
     pub clip: bool,
     #[serde(default)]
@@ -226,6 +236,77 @@ impl Node {
             .iter()
             .filter_map(|child| child.extent(true))
             .reduce(|a, b| a.with(&b))
+    }
+
+    /// Takes its background away, where it is only a surface that others lie on.
+    pub fn unground(&mut self) {
+        if self.s.is_some() {
+            (self.f, self.e) = (None, None);
+            self.g.clear();
+            self.sh.clear();
+            self.special.take_if(|special| special == "grain");
+        }
+    }
+
+    fn opens_over(&self) -> bool {
+        self.s.as_deref() == Some("modal") || self.kids.iter().any(Node::opens_over)
+    }
+
+    /// Fades what a modal opens over as it comes, as with no background they would show through each other. `under` is
+    /// how much of one is over this; gives the same for what is behind it.
+    pub fn give_way(&mut self, under: f64) -> f64 {
+        let own = self.o.unwrap_or(1.);
+        if self.s.as_deref() != Some("modal") && self.opens_over() {
+            return self
+                .kids
+                .iter_mut()
+                .rev()
+                .fold(under, |under, child| child.give_way(under));
+        }
+        if under > 0. {
+            self.o = Some(own * (1. - under));
+        }
+        if self.s.as_deref() == Some("modal") {
+            under.max(own)
+        } else {
+            under
+        }
+    }
+
+    /// The box around just what is painted of it, and not cut off.
+    pub fn painted(&self) -> Option<Rect> {
+        if self.o == Some(0.) {
+            return None;
+        }
+        let whole = self.f.is_some_and(|fill| fill[3] > 0.)
+            || !self.g.is_empty()
+            || !self.v.is_empty()
+            || self.img.is_some()
+            || self.special.is_some()
+            || self
+                .e
+                .as_ref()
+                .is_some_and(|edges| edges.iter().any(|edge| edge.w > 0. && edge.c[3] > 0.));
+        let words = self.t.iter().filter_map(|line| {
+            let (first, last) = (line.xs.first()?, line.xs.last()?);
+            Some(Rect {
+                x: *first,
+                y: line.y - line.size,
+                w: last - first + line.size * 0.6,
+                h: line.size * 1.3,
+            })
+        });
+        let all = whole
+            .then(|| self.rect())
+            .into_iter()
+            .chain(words)
+            .chain(self.kids.iter().filter_map(Node::painted))
+            .reduce(|a, b| a.with(&b))?;
+        if self.clip {
+            all.within(&self.rect())
+        } else {
+            Some(all)
+        }
     }
 
     /// Between this frame's and the next's, for a film slowed down: `p` of the way there, where both hold the same.
@@ -380,14 +461,14 @@ impl Take {
         page
     }
 
-    /// The box around everywhere the film's parts go.
-    pub fn extent(&self) -> Rect {
+    /// The box around everywhere the film's parts go, `around` giving it for a page.
+    pub fn extent(&self, around: impl Fn(Node) -> Option<Rect>) -> Rect {
         let mut seen: Vec<usize> = self.track.clone();
         seen.sort_unstable();
         seen.dedup();
         let around = seen
             .iter()
-            .filter_map(|number| self.parts_in(&self.whole(*number)))
+            .filter_map(|number| around(self.whole(*number)))
             .reduce(|a, b| a.with(&b));
         around.unwrap_or(Rect {
             x: 0.,

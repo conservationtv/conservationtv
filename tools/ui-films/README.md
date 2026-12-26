@@ -21,7 +21,9 @@ A film is a script in `src/films/`, and nothing else: when the app changes, reco
 pnpm record new-menu --theme dark         # or none, for every film in both themes
 pnpm record --list                        # the films, and the interactions still to be filmed
 cd films && FFMPEG_MTUNE= cargo build --release && cd ..
-scripts/sheet.sh new-menu dark 40f,90f    # a few frames of a stage on one sheet, to check it
+scripts/sheet.sh new-menu dark 40f,90f    # a few frames on flat green, to check that nothing is left behind them
+scripts/sheet.sh new-menu dark 40f,90f stage   # the same on its stage
+scripts/look.sh out/f/look.png dark new-menu slot-drag   # four moments of each of several films
 scripts/render.sh new-menu dark           # isolated on a 16:9 stage, with a pointer
 scripts/render.sh new-menu dark clear     # the same on a transparent background: a 4K ProRes 4444 .mov
 JOBS=4 FILMS=/somewhere scripts/all.sh clear   # every film recorded, both themes
@@ -39,9 +41,15 @@ Each file of `src/films/` exports an `area`: its films by name, and `leftOut`, t
 
 - `covers`: the entries it shows. One film may show several that belong together, and an entry that is the same
   interaction as another's is covered by that one's film.
-- `staging.parts`: selectors for what is shown; everything else is left out. Keep to the interaction itself and what it
-  changes. `as: 'card'` is for a part with a background of its own, which is lifted off the ground and left out of the
-  clear film; `as: 'over'` for one that opens over other parts, such as a dialog, which keeps its background; `as: 'page'` for a whole small window, without its backgrounds. `sheet: 18` puts a panel that far around
+- `staging.parts`: selectors for what is shown; everything else is left out. **Only the control used, its label and what
+  visibly changes**, never the page, card or dialog around them, unless that is what opens or is filled in. Words should
+  come out at least 2.2 times their size at 1080p. The transparent film is the one that matters, and it has no
+  backgrounds: those of pages, cards, sections and dialogs in a part are taken out, and only controls, menus, tooltips and
+  pictures keep theirs. What a dialog opens over fades as it comes.
+- `staging.without`: what is taken out of the page before the film starts, so that the rest closes up: the rows between a
+  switch and the picture it changes, say. A narrower `viewport` also brings things closer together.
+- On the stage, `as: 'card'` lifts a part with a background of its own off the ground, `as: 'over'` one that opens over
+  others, and `as: 'page'` shows a whole small window without its backgrounds. `sheet: 18` puts a panel that far around
   parts that have none.
 - `open`: brings its app to the state it starts from (`openStudio` and the like), answering what the made-up API doesn't.
 - `play`: what happens. `stage.click`, `move`, `press`, `grab`, `type`, `scroll` and `hold` take film time; nothing on

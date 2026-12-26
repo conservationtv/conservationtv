@@ -4,26 +4,36 @@ import type { Stage, Staging } from '../stage.ts';
 
 // The simulator's window: what it opens on, bringing scenes in, and what is set for every camera.
 
-const HEADER = 'header';
 const IMPORT = 'header button:has-text("Import folder")';
-const LIST = 'main section:not(.bg-card)';
+const IMPORT_PART = 'header > button:last-child';
+const HEADING = 'main section > div:has(> h2)';
+const SHARE = 'header > label';
+const QUALITY = 'main label:has([aria-label="Rendering quality"])';
+const ROW = 'main .bg-card';
+const FOLDED = `${ROW} [data-slot="collapsible"]`;
+const LIGHT = `${ROW} div:has(> [aria-label="Scene light"])`;
+const REACH = `${ROW} div:has(> div > code):not(:has(h3))`;
+/** What a camera's card holds besides its picture, its name and whether it runs. */
+const DETAILS = [LIGHT, REACH, FOLDED];
+const EMPTY = 'main div.border-dashed';
 const FOLDER = '/scenes/aviaries';
 
 const settle = ({ page }: Stage) => page.waitForTimeout(120);
 
 interface Window extends Pick<Film, 'covers' | 'play'> {
   world: World;
+  width?: number;
   height?: number;
   start?: Film['start'];
   staging?: Partial<Staging>;
 }
 
-const film = ({ covers, play, world, height = 560, start = [470, 430], staging }: Window): Film => ({
+const film = ({ covers, play, world, width = 660, height = 560, start = [470, 430], staging }: Window): Film => ({
   covers,
   app: 'simulator',
-  viewport: { width: 860, height },
+  viewport: { width, height },
   start,
-  staging: { parts: [{ at: 'body', as: 'page' }], nudge: [3, 8], ...staging },
+  staging: { parts: [{ at: ROW, as: 'card' }], nudge: [3, 8], ...staging },
   open: page => openSimulator(page, world),
   play
 });
@@ -33,7 +43,8 @@ export const area: Area = {
     'simulator-empty': film({
       covers: ['sim-empty'],
       world: { cameras: [] },
-      staging: { noPointer: true },
+      height: 360,
+      staging: { parts: [{ at: EMPTY }], noPointer: true },
       play: async stage => {
         await stage.hold(5);
       }
@@ -41,7 +52,9 @@ export const area: Area = {
     'simulator-drop': film({
       covers: ['sim-drop-files'],
       world: { cameras: [], imports: { [FOLDER]: [FOX, SERVAL] } },
-      start: [40, 520],
+      staging: { parts: [{ at: EMPTY }, { at: ROW, as: 'card' }], without: DETAILS },
+      height: 420,
+      start: [40, 400],
       play: async stage => {
         const { page } = stage;
         const drag = (event: string, paths: string[]) =>
@@ -50,9 +63,9 @@ export const area: Area = {
             paths
           ] as const);
         await stage.hold(0.5);
-        await stage.move([170, 420], 0.3);
+        await stage.move([170, 330], 0.3);
         await drag('enter', [FOLDER]);
-        await stage.move([400, 330], 0.6);
+        await stage.move([400, 280], 0.6);
         await stage.hold(0.5);
         await drag('drop', [FOLDER]);
         await stage.hold(0.1);
@@ -69,7 +82,7 @@ export const area: Area = {
         picks: [FOLDER],
         imports: { [FOLDER]: [{ ...SERVAL }, { ...MACAW }] }
       },
-      height: 640,
+      staging: { parts: [{ at: IMPORT_PART }, { at: ROW, as: 'card' }], without: [...DETAILS, QUALITY, HEADING] },
       play: async stage => {
         await stage.hold(0.4);
         await stage.click(IMPORT, { across: 0.85, down: 0.75 });
@@ -84,6 +97,8 @@ export const area: Area = {
     'simulator-notice': film({
       covers: ['sim-notice'],
       world: { picks: ['~/scenes/fox'] },
+      staging: { parts: [{ at: IMPORT_PART }, { at: 'header + div:not(main)' }] },
+      start: [430, 200],
       play: async stage => {
         await stage.hold(0.4);
         await stage.click(IMPORT, { across: 0.85, down: 0.75 });
@@ -97,7 +112,18 @@ export const area: Area = {
     'simulator-share': film({
       covers: ['sim-share-network'],
       world: { cameras: [FOX, SERVAL], starting: 900 },
-      height: 640,
+      height: 460,
+      staging: {
+        parts: [{ at: 'header > div' }, { at: SHARE }, { at: ROW, as: 'card' }],
+        without: [
+          'header > button',
+          HEADING,
+          LIGHT,
+          `${ROW} ~ .bg-card`,
+          `${ROW} [data-slot="collapsible-content"] :is(h3, p)`,
+          `${ROW} [data-slot="collapsible-content"] div:has(> h3):not(:has(code)), ${ROW} [data-slot="collapsible-content"] div:has(> code)`
+        ]
+      },
       play: async stage => {
         await stage.hold(0.4);
         await stage.click('header [data-slot="switch"]', { across: 0.7, down: 0.7, seconds: 0.8 });
@@ -118,7 +144,7 @@ export const area: Area = {
           camera => ({ ...camera, status: 'loading' as const })
         )
       },
-      staging: { parts: [{ at: `${HEADER} > div` }], sheet: 18, noPointer: true },
+      staging: { parts: [{ at: 'header > div' }], sheet: 18, noPointer: true },
       play: async stage => {
         const change = (index: number, status: 'running' | 'disabled') =>
           stage.page.evaluate(
@@ -138,12 +164,14 @@ export const area: Area = {
     'simulator-quality': film({
       covers: ['sim-global-quality'],
       world: { starting: 900 },
-      start: [540, 330],
-      staging: { parts: [{ at: LIST }], sheet: 18 },
+      start: [440, 300],
+      staging: { parts: [{ at: QUALITY }, { at: ROW, as: 'card' }], without: DETAILS },
       play: async stage => {
         await stage.hold(0.4);
         await stage.click('[aria-label="Rendering quality"] >> text="High"', { across: 0.85, down: 0.8 });
-        await stage.hold(1);
+        await stage.hold(0.4);
+        // Off its label, which otherwise lights its first choice too.
+        await stage.move([440, 300], 0.6);
         await settle(stage);
         await stage.hold(0.5);
         await settle(stage);
@@ -153,6 +181,8 @@ export const area: Area = {
     'simulator-remove': film({
       covers: ['sim-camera-remove'],
       world: { cameras: [FOX, SERVAL] },
+      start: [440, 330],
+      staging: { without: DETAILS },
       play: async stage => {
         await stage.hold(0.4);
         await stage.click('[aria-label="Remove"] >> nth=0', { across: 0.65, down: 0.7 });

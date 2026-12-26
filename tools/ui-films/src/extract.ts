@@ -96,6 +96,11 @@ export interface Node {
   e?: [Edge, Edge, Edge, Edge];
   sh?: Shadow[];
   o?: number;
+  /**
+   * A surface that others lie on, rather than something used: `panel`, a page, card or section; `modal`, one that opens
+   * over all the rest. A clear film leaves their backgrounds out.
+   */
+  s?: 'panel' | 'modal';
   /** Cuts what is inside it off at its edges. */
   clip?: boolean;
   t?: Text[];
@@ -910,6 +915,29 @@ export function extractPage({ names, whole }: Wanted): Node {
   const PAINTS = ['f', 'g', 'e', 'sh', 't', 'v', 'img', 'special', 'k'] as const;
   const UNSEEN = ['SCRIPT', 'STYLE', 'LINK', 'NOSCRIPT', 'TEMPLATE'];
 
+  const MODAL = ['dialog', 'alert-dialog', 'sheet', 'drawer'].map(name => `[data-slot="${name}-content"]`).join();
+  const POPUP = ['dropdown-menu', 'dropdown-menu-sub', 'context-menu', 'context-menu-sub', 'select', 'combobox']
+    .concat('popover', 'hover-card', 'tooltip', 'toast', 'menubar')
+    .map(name => `[data-slot="${name}-content"]`)
+    .join();
+  const USED = 'button, a, input, textarea, select, [role="button"], [role="tab"], [role="radio"], [role="option"]';
+  const SURFACE = /(?:^|\s)bg-(?:card|background|sidebar|muted|secondary|canvas)(?:\/\d+)?(?=\s|$)/u;
+
+  /** Whether an element is a surface that others lie on: by its place in the design system, or its size and colour. */
+  const surfaceOf = (element: Element, node: Node, { width, height }: DOMRect): Node['s'] | undefined => {
+    if (element.matches(MODAL)) return 'modal';
+    if (element === document.body || element.matches('[data-slot$="-overlay"], [data-slot="card"]')) return 'panel';
+    if (!(node.f || node.g || node.e || node.sh) || element.closest(`${POPUP}, ${USED}`)) return undefined;
+    // What holds a picture's place is the picture, until it comes.
+    if (/(?:^|\s)(?:aspect-|h-\d+ w-\d)/u.test(element.className)) return undefined;
+    if (width > innerWidth * 0.95 && height > innerHeight * 0.95) return 'panel';
+    const framed = node.e?.every(({ w, c, dashed }) => w > 0 && c[3] > 0 && !dashed) ?? false;
+    const tinted = SURFACE.test(element.getAttribute('class') ?? '');
+    const on = element.parentElement?.closest(`${MODAL}, [data-slot="card"], .bg-card`)?.getBoundingClientRect();
+    const across = on !== undefined && width > on.width * 0.9;
+    return (width >= 120 && height >= 64 && (framed || tinted)) || (tinted && across) ? 'panel' : undefined;
+  };
+
   /** Whether an element is folded away, in a `<details>` that isn't open: laid out all the same, and not painted. */
   const folded = ({ parentElement: fold, tagName }: Element) =>
     fold instanceof HTMLDetailsElement && !fold.open && tagName !== 'SUMMARY';
@@ -938,6 +966,8 @@ export function extractPage({ names, whole }: Wanted): Node {
     if (name) node.n = name;
     const pose = poseOf(style, own, box);
     if (pose) node.p = pose;
+    const surface = hidden || element instanceof SVGElement ? undefined : surfaceOf(element, node, covered);
+    if (surface) node.s = surface;
     const cut = style.overflowX !== 'visible' || style.overflowY !== 'visible';
     if (cut && !(element instanceof SVGElement)) node.clip = true;
     const logo = logoOf(element);

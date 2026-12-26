@@ -50,16 +50,26 @@ pub struct Showing {
 
 impl Showing {
     pub fn new(take: Take, shot: Shot, dark: bool, speed: f64) -> Self {
-        let extent = take.extent();
-        let first = take.parts_in(&take.page(0.)).unwrap_or(extent);
-        Self {
+        let mut showing = Self {
             take,
             shot,
             dark,
             speed,
-            extent,
-            first,
-        }
+            extent: Rect::default(),
+            first: Rect::default(),
+        };
+        let take = &showing.take;
+        showing.extent = if shot == Shot::Clear {
+            // Only what is left of them.
+            take.extent(|mut page| {
+                showing.stage(&mut page);
+                page.painted()
+            })
+        } else {
+            take.extent(|page| take.parts_in(&page))
+        };
+        showing.first = take.parts_in(&take.page(0.)).unwrap_or(showing.extent);
+        showing
     }
 
     pub fn seconds(&self) -> f64 {
@@ -101,16 +111,29 @@ impl Showing {
         svgr!(<g>{behind}<g transform={place}>{parts}</g>{self.pointer(t, look, (w, h))}</g>)
     }
 
-    /// Leaves only the film's parts on the page, on whatever backgrounds they keep.
-    fn stage(&self, node: &mut Node) {
+    /// Leaves only the film's parts on the page: on a stage with their backgrounds, and in a clear film without any that
+    /// are only surfaces.
+    fn stage(&self, page: &mut Node) {
+        self.keep_parts(page);
+        if self.shot == Shot::Clear {
+            page.give_way(0.);
+        }
+    }
+
+    fn keep_parts(&self, node: &mut Node) {
         let Some(part) = node.part() else {
             node.strip();
-            node.kids.iter_mut().for_each(|child| self.stage(child));
+            node.kids
+                .iter_mut()
+                .for_each(|child| self.keep_parts(child));
             return;
         };
         let (kind, whole) = (self.take.staging.parts[part].kind.as_deref(), node.rect());
         let clear = self.shot == Shot::Clear;
         node.lifted = matches!(kind, Some("card" | "over")) && !clear;
+        if clear {
+            node.each(&mut Node::unground);
+        }
         if kind == Some("page") {
             node.each(&mut |inner| {
                 if inner.rect() == whole {
