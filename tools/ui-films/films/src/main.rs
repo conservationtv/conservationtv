@@ -121,15 +121,12 @@ fn main() -> ExitCode {
         (_, (760, 760)) => run::<1520, 1520, false>(args, show(Shot::Plain)),
         (_, (580, 620)) => run::<1160, 1240, false>(args, show(Shot::Plain)),
         (_, (1060, 640)) => run::<2120, 1280, false>(args, show(Shot::Plain)),
-<<<<<<< HEAD
         (_, (1024, 560)) => run::<2048, 1120, false>(args, show(Shot::Plain)),
         (_, (1000, 640)) => run::<2000, 1280, false>(args, show(Shot::Plain)),
-=======
         (_, (860, 560)) => run::<1720, 1120, false>(args, show(Shot::Plain)),
         (_, (980, 560)) => run::<1960, 1120, false>(args, show(Shot::Plain)),
         (_, (1280, 480)) => run::<2560, 960, false>(args, show(Shot::Plain)),
         (_, (1280, 560)) => run::<2560, 1120, false>(args, show(Shot::Plain)),
->>>>>>> 4944798e (UI films: a dragged slot keeps its background, pointers start in sight, and more pages can be compared)
         (_, (1280, 720)) => run::<2560, 1440, false>(args, show(Shot::Plain)),
         _ => run::<2880, 1800, false>(args, show(Shot::Plain)),
     }
