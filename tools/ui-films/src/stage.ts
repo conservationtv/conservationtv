@@ -126,6 +126,8 @@ function dress(markup: string) {
   document.head.append(style);
   for (const event of ['input', 'focusin', 'selectionchange'])
     document.addEventListener(event, () => (globalThis.filmTyped = performance.now()), true);
+  globalThis.filmWheeled = 0;
+  document.addEventListener('wheel', () => (globalThis.filmWheeled! += 1), { capture: true, passive: true });
 }
 
 /** How far into being painted on the brushed logo is: read off how far its gradient has drifted (brushed-brand-mark.tsx). */
@@ -155,6 +157,10 @@ async function settle() {
 
 declare global {
   var filmHeld: WeakSet<Animation> | undefined;
+  /** Has what a page draws in its own time, as a scan is in WebGL, drawn as it is now: each frame waits for it. */
+  var filmDraw: (() => Promise<void>) | undefined;
+  /** How many turns of the wheel the page has had. */
+  var filmWheeled: number | undefined;
 }
 
 /**
@@ -399,7 +405,7 @@ export class Stage {
     const count = Math.round(seconds * FPS);
     for (let i = 1; i <= count; i++) {
       await this.shoot();
-      await this.page.mouse.wheel(0, by * (reach(i / count) - reach((i - 1) / count)));
+      await this.wheel(by * (reach(i / count) - reach((i - 1) / count)));
       await this.advance();
     }
   }
@@ -407,6 +413,18 @@ export class Stage {
   async close() {
     writeFileSync(join(this.folder, 'take.json.gz'), gzipSync(JSON.stringify(this.take)));
     await this.page.context().close();
+  }
+
+  /** Turns the wheel, and waits for the page to have it: the browser hands it over in its own time, before a frame. */
+  private async wheel(by: number) {
+    const had = async () => {
+      const counts = await this.everywhere(frame => frame.evaluate(() => globalThis.filmWheeled ?? 0));
+      return counts.reduce((sum, count) => sum + count, 0);
+    };
+    const before = await had();
+    await this.page.mouse.wheel(0, by);
+    // Some too slight to count never come.
+    for (const until = Date.now() + 100; Date.now() < until && (await had()) === before;);
   }
 
   private async point() {
@@ -430,6 +448,7 @@ export class Stage {
   private async shoot() {
     await this.everywhere(frame => frame.evaluate(settle));
     await this.holdBy(0);
+    await this.everywhere(frame => frame.evaluate(() => globalThis.filmDraw?.()));
     await this.keep();
     if (this.checked) await this.picture();
   }
@@ -463,8 +482,10 @@ export class Stage {
         return found;
       })
     );
-    for (const [id, url] of pictures.flat())
-      writeFileSync(join(this.folder, 'pictures', `${id}.png`), url.slice(url.indexOf(',') + 1), 'base64');
+    for (const [id, url] of pictures.flat()) {
+      const [, kind, data] = /^data:image\/(\w+);base64,(.*)$/su.exec(url)!;
+      writeFileSync(join(this.folder, 'pictures', `${id}.${kind}`), data, 'base64');
+    }
     const cursor = this.gripping ? 'grabbing' : await this.cursor();
     if (cursor !== this.take.cursors.at(-1)?.[1]) this.take.cursors.push([this.take.frames, cursor]);
   }

@@ -56,7 +56,7 @@ function holt(): Splat[] {
       splats.push({ at: [x, y, rise(x, y)], size: [0.045, 0.045, 0.01], colour: shade([0.6, 0.5, 0.37], 0.14) });
     } else {
       const patch = 0.5 + 0.5 * Math.sin(x * 1.7 + 2 * Math.cos(y * 1.3));
-      const colour: Vec3 = [0.3 + 0.1 * patch, 0.44 + 0.07 * patch, 0.2 + 0.03 * patch];
+      const colour: Vec3 = [0.36 + 0.08 * patch, 0.42 + 0.05 * patch, 0.26 + 0.03 * patch];
       splats.push({
         at: [x, y, rise(x, y) + between(0, 0.05)],
         size: [0.032, 0.032, 0.03],
@@ -100,7 +100,7 @@ function holt(): Splat[] {
       1.9 + 1.0 * out * Math.sin(turn),
       1.22 - 0.3 * out * out + between(0, 0.05)
     ];
-    splats.push({ at, size: [0.035, 0.035, 0.03], colour: shade([0.36, 0.47, 0.22], 0.25) });
+    splats.push({ at, size: [0.035, 0.035, 0.03], colour: shade([0.39, 0.45, 0.28], 0.25) });
   }
   // Logs to climb on: a point round each, a pale end.
   const log = ([x0, y0, z0]: Vec3, [x1, y1, z1]: Vec3, thick: number) => {
@@ -132,7 +132,7 @@ function holt(): Splat[] {
         between(-0.12, 0.12),
         between(0.6, 1.15)
       ];
-      const colour = shade([0.44, 0.52, 0.24], 0.22);
+      const colour = shade([0.48, 0.51, 0.31], 0.22);
       for (let k = 0; k < 12; k++) {
         const up = k / 11;
         const head = up > 0.86;
@@ -158,12 +158,12 @@ function holt(): Splat[] {
       splats.push({ at, size: [0.034, 0.034, 0.026], colour: shade(colour, 0.24) });
     }
   };
-  bush(-4.1, -3.1, 0.55, 0.75, [0.27, 0.42, 0.2]);
-  bush(4.1, 3.2, 0.6, 0.8, [0.31, 0.45, 0.2]);
-  bush(-0.6, 3.4, 0.45, 0.55, [0.36, 0.46, 0.23]);
+  bush(-4.1, -3.1, 0.55, 0.75, [0.31, 0.39, 0.25]);
+  bush(4.1, 3.2, 0.6, 0.8, [0.34, 0.42, 0.26]);
+  bush(-0.6, 3.4, 0.45, 0.55, [0.38, 0.43, 0.28]);
   // A birch, its crown over the fence.
   log([3.6, -2.7, 0], [3.65, -2.65, 2.6], 0.09);
-  bush(3.6, -2.7, 2.9, 1.05, [0.42, 0.52, 0.23]);
+  bush(3.6, -2.7, 2.9, 1.05, [0.44, 0.49, 0.3]);
   // And what a phone's scan leaves hanging in the air, large and soft: clean-up's to hide.
   for (let i = 0; i < 46; i++) {
     const large = i < 20;

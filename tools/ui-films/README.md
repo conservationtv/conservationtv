@@ -55,6 +55,10 @@ which it is `in`, and `inside('app', …)` finds something in one. `src/films/cr
 Use names of the kind the made-up world has, never real people's, addresses or keys. Films without a pointer (`noPointer`) are those
 where nobody does anything. A picture the app needs a camera for is a stand-in.
 
+A page that draws in its own time, as the simulator does a scan in WebGL, sets `filmDraw`, which each frame waits for
+(`watchScans` in `src/simulator.ts`). The scan is made up too, in `src/scan.ts`. On a Mac it is drawn on the GPU, at
+about 17 frames a second; without one, a frame takes seconds.
+
 Needs Rust 1.98 (rustup), and fframes' system libraries. On Ubuntu: `sudo apt-get install -y yasm nasm libx264-dev libx265-dev
 libopus-dev libclang-dev clang ninja-build libvpx-dev libasound2-dev pkg-config`. The empty `FFMPEG_MTUNE` builds FFmpeg
 from source, as its prebuilt copy doesn't link with Ubuntu 26.04's x264.

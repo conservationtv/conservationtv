@@ -7,7 +7,7 @@ import { originOf } from './apps.ts';
 import { SCAN_INFO, scanFile } from './scan.ts';
 import { loadFonts } from './studio.ts';
 import { startOn } from './tauri.ts';
-import type { CameraView, SessionView, View } from '../../../apps/simulator/desktop/src/view.ts';
+import type { CameraView, Pose, SessionView, View } from '../../../apps/simulator/desktop/src/view.ts';
 
 // The simulator's window, with a stand-in for its app: made-up cameras, and commands that do to them what the app
 // does (apps/simulator/desktop/src-tauri/src), as long as it takes.
@@ -119,7 +119,10 @@ export const PLACED: SessionView['cameras'][number] = {
   cleanup: 'off',
   faceSize: 2048
 };
-export const IN_SCAN = simulatorCamera(100, PLACED.title, '~/scans/holt/cameras/camera-1', { scan: HOLT });
+export const IN_SCAN = simulatorCamera(100, PLACED.title, '~/scans/holt/cameras/camera-1', {
+  scan: HOLT,
+  snapshot: '/film/scan-100.jpg'
+});
 
 /** What the simulator's window opens on, and what its app will answer. */
 export interface World extends Partial<View> {
@@ -164,7 +167,46 @@ interface Standing {
   models: Kept[];
 }
 
+interface ScanRenderer {
+  render: (scene: object, camera: object) => void;
+  readRenderTargetPixels: (...read: unknown[]) => void;
+  readRenderTargetPixelsAsync: (...read: unknown[]) => Promise<unknown>;
+}
+
+interface ScanSorter {
+  sorting: boolean;
+  readPause: number;
+}
+
+interface ScanViewClass {
+  new (canvas: HTMLCanvasElement): ScanView;
+  prototype: ScanView;
+}
+
+/** What splat-view.ts has, as a page imports it. */
+interface ScanModule {
+  SplatView: ScanViewClass;
+}
+
+/** What the film needs of the app's view of a scan (splat-view.ts), some of which it keeps to itself. */
+interface ScanView {
+  renderer: ScanRenderer;
+  spark: ScanSorter;
+  scene: object;
+  camera: object;
+  mesh: object | null;
+  frame: number;
+  disposed: boolean;
+  load: (...file: unknown[]) => Promise<void>;
+  resize: (width: number, height: number) => void;
+  setPose: (pose: Pose) => void;
+  dispose: () => void;
+  invalidate: () => void;
+}
+
 declare global {
+  /** How many scans are being loaded. */
+  var filmScans: number | undefined;
   /** Changes the made-up app's view as the film says, as if by itself. */
   var filmChange: (change: (view: View) => void) => void;
 }
@@ -214,15 +256,20 @@ function pretend({ view, world, models }: Standing) {
     defocus_scale: 1
   };
   const measured = world.session;
-  const openScan = () => {
-    if (!measured) return;
+  const openScan = (over = false) => {
+    if (!measured?.info) return;
+    const { lo, hi, floor } = measured.info;
+    // Stood on its head, it is turned about X, and its floor is what was its top.
+    const info = over
+      ? { ...measured.info, lo: [lo[0], -hi[1], -hi[2]], hi: [hi[0], -lo[1], -floor], floor: -hi[2] }
+      : measured.info;
     view.scan = structuredClone({ ...measured, file: null, info: null });
     later(250, () => {
       if (view.scan) view.scan.file = measured.file;
       show();
     });
     later(900, () => {
-      if (view.scan) view.scan.info = measured.info;
+      if (view.scan) view.scan.info = info as SessionView['info'];
       show();
     });
   };
@@ -303,7 +350,7 @@ function pretend({ view, world, models }: Standing) {
       changedModel = { modelId: found.builtIn ? modelId : 'default', scope: 'model' };
       return changedModel.modelId;
     },
-    open_scan: openScan,
+    open_scan: () => openScan(),
     close_scan: () => (view.scan = null),
     remove_scan: ({ dir }) => {
       view.scans = view.scans.filter(scan => scan.dir !== dir);
@@ -314,7 +361,7 @@ function pretend({ view, world, models }: Standing) {
       nextName();
     },
     set_scan_up: ({ up }) => {
-      openScan();
+      openScan(up === 'y-up');
       if (view.scan) view.scan.up = up;
       if (view.scan && up !== 'auto') view.scan.axes = up;
     },
@@ -334,6 +381,13 @@ function pretend({ view, world, models }: Standing) {
           const at = scan.cameras.findIndex(camera => camera.id === id);
           if (at < 0) scan.cameras.push(placed);
           else scan.cameras[at] = placed;
+          if (at < 0)
+            view.cameras.push({
+              ...structuredClone(view.cameras[0]),
+              id,
+              title,
+              scan: { dir: scan.dir, name: scan.name }
+            });
           const text =
             at < 0
               ? `Made ${title}. It's running in the camera list.`
@@ -406,6 +460,78 @@ function pretend({ view, world, models }: Standing) {
   };
 }
 
+/**
+ * Runs in the page: has the film's frames wait for the scan to be drawn from where the view is. The app draws it a frame
+ * after the view moves, and then as its blobs are put in order by a worker, whenever that is done.
+ */
+async function watchScans(path: string) {
+  // SAFETY: the path is splat-view.ts's own, as the dev server has it: the same one the window draws with.
+  const { SplatView } = (await import(path)) as ScanModule;
+  const { load, invalidate } = SplatView.prototype;
+  let view: ScanView | null = null;
+  globalThis.filmScans = 0;
+  // The one last drawn is the one there is; what it reads back is had at once, as waiting for it needs the page's clock.
+  const watch = (drawn: ScanView) => {
+    if (view === drawn) return;
+    const { renderer, spark } = drawn;
+    spark.readPause = 0;
+    renderer.readRenderTargetPixelsAsync = (...read) => {
+      renderer.readRenderTargetPixels(...read);
+      return Promise.resolve(read[5]);
+    };
+    view = drawn;
+  };
+  SplatView.prototype.invalidate = function (this: ScanView) {
+    watch(this);
+    invalidate.call(this);
+  };
+  SplatView.prototype.load = async function (this: ScanView, ...file) {
+    globalThis.filmScans! += 1;
+    await load.apply(this, file).finally(() => (globalThis.filmScans! -= 1));
+  };
+  const turn = () =>
+    new Promise<void>(done => {
+      const { port1, port2 } = new MessageChannel();
+      port1.onmessage = () => done();
+      port2.postMessage(null);
+    });
+  globalThis.filmDraw = async () => {
+    // Drawing finds what is out of order and has it sorted, which asks for it to be drawn again, until nothing does.
+    while (view?.mesh && !view.disposed && (view.frame !== 0 || view.spark.sorting)) {
+      if (view.spark.sorting) await turn();
+      else {
+        cancelAnimationFrame(view.frame);
+        view.frame = 0;
+        view.renderer.render(view.scene, view.camera);
+      }
+    }
+  };
+}
+
+/** Runs in the page: what a camera placed in the scan sees, for its card. */
+async function photograph([path, pose]: [string, Pose]) {
+  // SAFETY: as in `watchScans`.
+  const { SplatView } = (await import(path)) as ScanModule;
+  const canvas = document.createElement('canvas');
+  const view = new SplatView(canvas);
+  view.resize(640, 360);
+  await view.load('/film/scan.ply', 'scan.ply', 'y-down');
+  view.setPose(pose);
+  await globalThis.filmDraw?.();
+  const url = canvas.toDataURL('image/jpeg', 0.95);
+  view.dispose();
+  return url;
+}
+
+/** Waits for the scan being opened to be there, which takes this machine's own time: the film's stands still. */
+export async function scanLoaded(page: Page) {
+  const deadline = Date.now() + 30_000;
+  while ((await page.evaluate(() => globalThis.filmScans)) !== 0) {
+    if (Date.now() > deadline) throw new Error('The scan did not load');
+    await page.waitForTimeout(50);
+  }
+}
+
 /** The simulator's window on a made-up world, once it has stopped arriving. */
 export async function openSimulator(page: Page, world: World) {
   const view: View = {
@@ -429,6 +555,11 @@ export async function openSimulator(page: Page, world: World) {
     const body = picture({ day: light === 'day', lit: light !== 'dark', pan: (Number(id) % 3) * 24 - 24 });
     return route.fulfill({ contentType: 'image/svg+xml', body });
   });
+  // The picture of a camera in the scan, which its card waits for.
+  const taken = Promise.withResolvers<Buffer>();
+  await page.route('**/film/scan-100.jpg*', async route =>
+    route.fulfill({ contentType: 'image/jpeg', body: await taken.promise })
+  );
   if (world.session) {
     await page.route('**/film/scan.ply', route => route.fulfill({ body: scanFile() }));
     // The scan is drawn on the GPU, whose picture is otherwise gone by the time the film keeps it.
@@ -445,5 +576,13 @@ export async function openSimulator(page: Page, world: World) {
   await page.locator('header').waitFor();
   await loadFonts(page);
   await page.evaluate(pretend, { view, world, models } satisfies Standing);
+  if (world.session) {
+    const path = '/src/splat-view.ts';
+    await page.evaluate(watchScans, path);
+    if (view.cameras.some(({ scan }) => scan)) {
+      const url = await page.evaluate(photograph, [path, PLACED.pose] satisfies [string, Pose]);
+      taken.resolve(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
+    }
+  }
   await page.waitForTimeout(500);
 }

@@ -799,8 +799,17 @@ export function extractPage({ names, whole }: Wanted): Node {
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(natural[0] * scale));
     canvas.height = Math.max(1, Math.round(natural[1] * scale));
-    canvas.getContext('2d')!.drawImage(element, 0, 0, canvas.width, canvas.height);
-    const url = canvas.toDataURL('image/png');
+    const context = canvas.getContext('2d')!;
+    context.drawImage(element, 0, 0, canvas.width, canvas.height);
+    // A large picture that changes with each frame, as a scan flown through does, is over a megabyte each time: as a
+    // JPEG a sixth of that, and no different to look at. One seen through anywhere has to stay as it is.
+    const heavy = !still && canvas.width * canvas.height > 500_000;
+    const opaque = () => {
+      const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+      for (let i = 3; i < data.length; i += 4) if (data[i] < 255) return false;
+      return true;
+    };
+    const url = heavy && opaque() ? canvas.toDataURL('image/jpeg', 0.95) : canvas.toDataURL('image/png');
     let hash = 5381;
     for (let i = 0; i < url.length; i++) hash = (hash * 33 + url.charCodeAt(i)) | 0;
     const id = `${(hash >>> 0).toString(36)}-${url.length.toString(36)}`;
