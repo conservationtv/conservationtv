@@ -66,28 +66,55 @@ const any = new RegExp(
 );
 const plain = (text: string) => text.replaceAll(any, name => called.get(name) ?? name);
 
-/** A name, or what holds some, in plain words. */
-const plainly = (made: unknown): unknown => {
-  if (typeof made === 'string') return plain(made);
-  if (typeof made !== 'object' || made === null) return made;
-  return Object.fromEntries(Object.entries(made).map(([key, value]) => [key, plainly(value)]));
-};
-const before = new Map(NAMES.toReversed().map(([from, to]) => [to, from]));
+/** What the world knows a thing as, whose other names it chooses by that one. */
+const known = new Map(NAMES.toReversed().map(([from, to]) => [to, from]));
+const knownAs = (name: string) => known.get(name) ?? name;
 
-/** Has the world's namer answer in plain words. It is asked with the names it knows, as it chooses others by them. */
-function rename(namer: { prototype: object }) {
-  for (const key of Object.getOwnPropertyNames(namer.prototype)) {
-    const was: unknown = Reflect.get(namer.prototype, key);
-    if (key === 'constructor' || key === 'styled' || typeof was !== 'function') continue;
-    Reflect.set(namer.prototype, key, function (this: unknown, ...asked: unknown[]) {
-      return plainly(
-        was.apply(
-          this,
-          asked.map(each => (typeof each === 'string' ? (before.get(each) ?? each) : each))
-        )
-      );
-    });
-  }
+interface ChannelName {
+  name: string;
+  login: string | null;
+}
+
+/** What names the world's things: `Namer` in apps/studio/scenarios/src/world/names.ts, by what is renamed of it. */
+interface Namer {
+  organisation: (this: Namer, index: number) => string;
+  network: (this: Namer, index: number) => string;
+  agent: (this: Namer, networkName: string, index: number) => string;
+  camera: (this: Namer, index: number) => string;
+  gateway: (this: Namer, networkName: string, index: number) => string;
+  show: (this: Namer, index: number) => string;
+  output: (this: Namer, showName: string | null, index: number) => string;
+  channel: (this: Namer, index: number, kind: 'twitch' | 'rtmp') => ChannelName;
+}
+
+/** Has the world's namer answer in plain words. */
+function rename(namer: Namer) {
+  const { organisation, network, agent, camera, gateway, show, output, channel } = namer;
+  namer.organisation = function (index) {
+    return plain(organisation.call(this, index));
+  };
+  namer.network = function (index) {
+    return plain(network.call(this, index));
+  };
+  namer.agent = function (networkName, index) {
+    return plain(agent.call(this, knownAs(networkName), index));
+  };
+  namer.camera = function (index) {
+    return plain(camera.call(this, index));
+  };
+  namer.gateway = function (networkName, index) {
+    return plain(gateway.call(this, knownAs(networkName), index));
+  };
+  namer.show = function (index) {
+    return plain(show.call(this, index));
+  };
+  namer.output = function (showName, index) {
+    return plain(output.call(this, showName && knownAs(showName), index));
+  };
+  namer.channel = function (index, kind) {
+    const { name, login } = channel.call(this, index, kind);
+    return { name: plain(name), login: login && plain(login) };
+  };
 }
 Object.assign(globalThis, { filmRename: rename });
 
@@ -97,9 +124,9 @@ registerHooks({
   load(url, context, nextLoad) {
     const loaded = nextLoad(url, context);
     const [path] = url.split('?');
-    const ours = path.startsWith(HERE) && path !== import.meta.url;
-    if ((!ours && !path.endsWith(NAMER)) || !loaded.source) return loaded;
-    const source = typeof loaded.source === 'string' ? loaded.source : new TextDecoder().decode(loaded.source);
-    return { ...loaded, source: ours ? plain(source) : `${source}\nglobalThis.filmRename(Namer);\n` };
+    const source = () => loaded.source?.toString() ?? '';
+    if (path.endsWith(NAMER)) return { ...loaded, source: `${source()}\nglobalThis.filmRename(Namer.prototype);\n` };
+    if (path.startsWith(HERE) && path !== import.meta.url) return { ...loaded, source: plain(source()) };
+    return loaded;
   }
 });
