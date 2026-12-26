@@ -53,12 +53,33 @@ export async function bringTo(page: Page, selector: string, top: number) {
  */
 export async function visited(page: Page, link: string, there: string, back: string) {
   await page.locator(link).first().click();
+  await cameBack(page, there, back);
+}
+
+/** The same, for a page the film comes to without a link to it: `path` is where it is on the studio's site. */
+export async function readAhead(page: Page, path: string, there: string, back: string) {
+  // What React Router leaves for its own tools: the app goes there by itself, and so keeps what it reads.
+  await page.evaluate(path => void globalThis.__reactRouterDataRouter?.navigate(path), path);
+  await cameBack(page, there, back);
+}
+
+async function cameBack(page: Page, there: string, back: string) {
   await page.locator(there).first().waitFor();
+  // Everything on it, not only what is waited for.
+  await page.waitForTimeout(600);
   await page.goBack();
   await page.locator(back).first().waitFor();
   // Off what was pressed, which would begin the film lit; and it rises in on the way back too.
   await page.mouse.move(0, 0);
   await page.waitForTimeout(600);
+}
+
+interface Router {
+  navigate: (path: string) => Promise<void>;
+}
+
+declare global {
+  var __reactRouterDataRouter: Router | undefined;
 }
 
 export const ROOM = marked('room');

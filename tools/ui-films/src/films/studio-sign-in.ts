@@ -36,8 +36,8 @@ const SESSION = {
 async function signedOut(page: Page) {
   let session: Json = null;
   await answer(page, 'GET', /\/auth\/get-session/u, () => session);
-  return () => {
-    session = SESSION;
+  return (signedIn = true) => {
+    session = signedIn ? SESSION : null;
   };
 }
 
@@ -69,6 +69,58 @@ async function openSignedOut(page: Page, { remembers = false, offers = false }: 
   ];
   if (remembers)
     await page.addInitScript(known => localStorage.setItem('studio.accounts', JSON.stringify(known)), accounts);
+  return signIn;
+}
+
+/** As much as `keepRead` needs of what React and TanStack Query keep. */
+interface Client {
+  removeQueries?: () => void;
+}
+interface Props {
+  client?: Client;
+}
+interface Fiber {
+  memoizedProps?: Props;
+  child?: Fiber;
+  sibling?: Fiber;
+}
+
+/**
+ * Runs in the page: has it keep what it reads when who is signed in changes, when it would read it all again. The film
+ * signs the same account in, and React shows nothing for the first 0.3 s of a page that has yet to read something.
+ */
+function keepRead() {
+  const fibers = Object.entries(document).flatMap(([name, root]) =>
+    // SAFETY: what React keeps on the document it draws.
+    name.startsWith('__reactContainer$') ? [root as Fiber] : []
+  );
+  // Down to the client that the whole app reads with, which is near the top.
+  for (let fiber = fibers.pop(); fiber; fiber = fibers.pop()) {
+    const client = fiber.memoizedProps?.client;
+    if (client?.removeQueries) {
+      client.removeQueries = () => undefined;
+      return;
+    }
+    fibers.push(...[fiber.sibling, fiber.child].filter(next => !!next));
+  }
+  throw new Error('The page reads with no client');
+}
+
+/** The same, by signing out of the overview the film goes on to, whose code is then there when it is opened. */
+async function openSignedOutOf(page: Page, ready: string, start?: Start) {
+  const signIn = await openSignedOut(page, start);
+  signIn();
+  await answer(page, 'POST', /\/auth\/sign-out/u, () => {
+    signIn(false);
+    return { success: true };
+  });
+  await openSite(page, '/organisations', 'main h1');
+  await nameTitle(page);
+  await page.evaluate(keepRead);
+  await page.locator('[aria-label="Account"]').click();
+  await page.locator('[role="menuitem"]:has-text("Sign out")').click();
+  await page.locator(ready).first().waitFor();
+  await page.waitForTimeout(3500);
 }
 
 const submit = 'main button[type="submit"]';
@@ -161,10 +213,8 @@ export const area: Area = {
       ...thenStudio(form),
       covers: ['signin-code', 'ui-otp'],
       open: async page => {
-        await openSignedOut(page);
-        await openSite(page, '/sign-in', submit);
+        await openSignedOutOf(page, submit);
         await toCode(page);
-        await nameTitle(page);
       },
       play: async stage => {
         await stage.hold(1.1);
@@ -178,11 +228,9 @@ export const area: Area = {
       ...thenStudio(card),
       covers: ['signin-remember-device'],
       open: async page => {
-        await openSignedOut(page, { offers: true });
-        await openSite(page, '/sign-in', submit);
+        await openSignedOutOf(page, submit, { offers: true });
         await toCode(page);
         await page.keyboard.type(CODE.slice(0, 5));
-        await nameTitle(page);
       },
       play: async stage => {
         await stage.hold(0.3);
@@ -215,9 +263,7 @@ export const area: Area = {
       ...thenStudio(form),
       covers: ['signin-passkey'],
       open: async page => {
-        await openSignedOut(page, { remembers: true });
-        await openSite(page, '/sign-in', button(EMAIL));
-        await nameTitle(page);
+        await openSignedOutOf(page, button(EMAIL), { remembers: true });
       },
       play: async stage => {
         await stage.hold(0.3);

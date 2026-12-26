@@ -2,7 +2,7 @@ import type { Page } from 'playwright';
 import { answerOther } from '../other-organisation.ts';
 import type { Area, Film } from '../film.ts';
 import { answered, isolated, press } from '../isolated.ts';
-import { ALERT, DIALOG, marked, retype } from '../studio-parts.ts';
+import { ALERT, DIALOG, marked, readAhead, retype } from '../studio-parts.ts';
 import { answer, MADE, madeId, World } from '../studio-world.ts';
 
 const ADMINISTRATOR = { id: '@shared/organisationAdmin', label: 'Administrator' };
@@ -18,7 +18,7 @@ interface Member {
 }
 
 /** The organisation's settings, which keep what is changed in them. */
-async function answerSettings(page: Page, onLeave?: () => void) {
+async function answerSettings(page: Page) {
   const world = await World.over(page);
   const [organisation, said, invited] = await Promise.all([
     World.read(''),
@@ -29,11 +29,10 @@ async function answerSettings(page: Page, onLeave?: () => void) {
   world.serve('/members', () => said);
   world.serve('/invitations', () => invited);
   world.on('PATCH', /^$/u, body => Object.assign(organisation, body));
-  world.on('DELETE', /^$/u, () => onLeave?.());
+  world.on('DELETE', /^$/u, () => undefined);
   const member = (id: string) => said.members.find((each: Member) => each.userId === id);
   world.on('PATCH', /^\/members\/me$/u, body => Object.assign(said.members[0], body));
   world.on('DELETE', /^\/members\/([^/]+)$/u, (_, [id]) => {
-    if (id === 'me') onLeave?.();
     said.members = said.members.filter((each: Member) => each.userId !== id);
   });
   for (const [path, role] of [
@@ -85,14 +84,13 @@ const goes = (covers: string, words: string) =>
     path: '/settings',
     ready: ROW,
     world: async page => {
-      let left = false;
-      await answerOther(page, () => left);
-      await answerSettings(page, () => {
-        left = true;
-      });
+      // Already the only one there will be, and read before the film: nothing it shows says otherwise.
+      await answerOther(page, () => true);
+      await answerSettings(page);
     },
     names: { row: [ROW, new RegExp(`^${words}`, 'u')], other: ['main header h1', 'Riverbank Trust'] },
     parts: [`${marked('row')} [data-slot="item-title"]`, `${marked('row')} button`, marked('other')],
+    arrange: page => readAhead(page, '/organisations', marked('other'), marked('row')),
     start: [420, 120],
     play: async stage => {
       await stage.hold(0.4);

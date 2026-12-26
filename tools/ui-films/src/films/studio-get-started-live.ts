@@ -5,9 +5,9 @@ import type { Area } from '../film.ts';
 import { INTRO, ONWARDS, starting, STEP } from '../get-started.ts';
 import { answered, until } from '../isolated.ts';
 import type { Stage } from '../stage.ts';
-import { SHOW } from '../studio.ts';
+import { ORGANISATION, SHOW } from '../studio.ts';
 import { SPARE, serveOutputs } from '../studio-outputs.ts';
-import { choose, marked, TOOLTIP } from '../studio-parts.ts';
+import { choose, marked, readAhead, TOOLTIP } from '../studio-parts.ts';
 import { answer } from '../studio-world.ts';
 
 // Getting started's steps that an agent answers in: finding cameras, one coming in, and the show going out.
@@ -72,17 +72,17 @@ const added = async (page: Page) => {
 };
 const ACTIVITY = `${STEP} section`;
 
-/** Scrolls to the deck as it comes, where the form it takes the place of was. */
-const deckInView = (page: Page) =>
-  page.evaluate(deck => {
+/** Scrolls to something as it comes: to the deck, where the form it takes the place of was. */
+const inViewAsItComes = (page: Page, selector: string) =>
+  page.evaluate(selector => {
     new MutationObserver((_, observer) => {
-      const come = document.querySelector(deck);
+      const come = document.querySelector(selector);
       if (!come) return;
       observer.disconnect();
       const scrolled = come.closest('[data-slot="scroll-area-viewport"]')!;
       scrolled.scrollTop += come.getBoundingClientRect().top - 64;
-    }).observe(document.body, { subtree: true, childList: true });
-  }, DECK);
+    }).observe(document.body, { subtree: true, childList: true, attributeFilter: ['data-film'] });
+  }, selector);
 
 /** A show ready to go out, that nothing sends yet. */
 const sending = async (page: Page) => {
@@ -187,7 +187,7 @@ export const area: Area = {
       ],
       arrange: async page => {
         await onlyOnDeck(page, ['picture', 'name', 'stick', 'zoom'], 460);
-        await deckInView(page);
+        await inViewAsItComes(page, DECK);
       },
       viewport: { width: 560, height: 700 },
       start: [430, 330],
@@ -291,6 +291,8 @@ export const area: Area = {
       viewport: { width: 440, height: 620 },
       start: [330, 200],
       arrange: async page => {
+        await readAhead(page, `/organisations/${ORGANISATION}/shows/${SHOW}`, marked('show'), `${ONWARDS} button`);
+        await inViewAsItComes(page, marked('show'));
         await page.evaluate(() => void (document.body.dataset.filmCamera = 'Capybara east'));
         // How the programme does is only worth saying once there is one.
         await page.addStyleTag({

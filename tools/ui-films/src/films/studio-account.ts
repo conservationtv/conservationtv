@@ -3,13 +3,15 @@ import { answer, change, fields, holdBack, keepName, letGo, refusal, type Json, 
 import type { Area, Film } from '../film.ts';
 import { answerOther, OTHER } from '../other-organisation.ts';
 import { answerPasskeys, unlock } from '../passkeys.ts';
-import { visited } from '../studio-parts.ts';
+import { readAhead, visited } from '../studio-parts.ts';
 import { openSite, ORGANISATION, OVERVIEW } from '../studio.ts';
 
 // Narrow, so what is at either end of a row is close.
 const viewport = { width: 520, height: 620 };
 const nameTitle = (page: Page) => keepName(page, 'overview', 'main h1', 'Simulo');
 const clear = { across: 0.85, down: 0.75 };
+/** The organisation's overview, which joining it goes on to. */
+const HOME = `/organisations/${ORGANISATION}`;
 const named = (film: string) => `[data-film="${film}"]`;
 const button = (words: string) => `button:has-text("${words}")`;
 
@@ -237,9 +239,10 @@ export const area: Area = {
       open: async page => {
         await answerInvitation(page, false);
         await openSite(page, '/organisations', button('Accept'));
+        await nameTitle(page);
+        await readAhead(page, HOME, OVERVIEW, button('Accept'));
         await keepName(page, 'section', 'main section', 'Organisations that have invited');
         await scrollTo(page, named('section'), 20);
-        await nameTitle(page);
       },
       play: async stage => {
         await stage.hold(0.3);
@@ -279,6 +282,7 @@ export const area: Area = {
         await answer(page, 'GET', INVITED, () => ({ ...invitation, needsCode: true }));
         await openLink(page);
         await nameTitle(page);
+        await readAhead(page, HOME, OVERVIEW, button('Accept'));
       },
       play: async stage => {
         await stage.hold(0.8);
@@ -348,7 +352,7 @@ export const area: Area = {
       start: [450, 330],
       staging: { parts: [{ at: named('page') }] },
       open: async page => {
-        let step: Json = null;
+        let step: Json = 'connector';
         await answer(page, 'GET', /\/setup$/u, () => ({ step }));
         await answer(page, 'GET', /\/agents$/u, () => ({ agents: [] }));
         await holdBack(page, 'create', 'POST', /\/w\/typical\/organisations$/u, () => {
@@ -356,6 +360,7 @@ export const area: Area = {
           return { id: ORGANISATION, name: 'Hillside Sanctuary', createdAt: '2026-06-01T10:30:00.000Z' };
         });
         await openSite(page, '/organisations/new', 'form');
+        await readAhead(page, `${HOME}/get-started`, 'main nav[aria-label="Steps"]', 'main form');
         // The form, and then getting started in its place.
         await keepName(
           page,
