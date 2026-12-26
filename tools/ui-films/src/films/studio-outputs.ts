@@ -16,6 +16,7 @@ import {
   TITLE,
   without
 } from '../studio-parts.ts';
+import { serveShows } from '../studio-shows.ts';
 import { answer, MADE, madeId, reread, tell } from '../studio-world.ts';
 
 const press = { across: 0.8, down: 0.75 };
@@ -29,8 +30,38 @@ interface Going {
 /** Every output of the list, and only there: a page of one has rows of its own. */
 const ROWS = 'main [role="list"] > a[data-slot="item"]';
 
+const WATCH = 'button:has-text("Watch show")';
+const TABS = marked('kept');
+
 export const area: Area = {
   films: {
+    'output-watch-show': {
+      covers: ['output-watch-show'],
+      app: 'studio',
+      viewport: { width: 860, height: 560 },
+      start: [560, 200],
+      staging: ISOLATED,
+      open: async page => {
+        await serveShows(page, { stage: true });
+        await openStudio(page, `/outputs/${OUTPUT}`, WATCH);
+        // The page scrolls to the show as it opens: here it opens in sight.
+        await page.addStyleTag({
+          content: `${TABS} { gap: 14px !important; width: 560px } ${TABS} > :first-child { border: 0 }`
+        });
+        await isolate(page, '[data-slot="tabs"]:has([data-slot="page-tabs-bar"])', {
+          gone: [`${TABS} [role="tablist"]`, `${TABS} [role="tabpanel"]`],
+          below: 380
+        });
+      },
+      play: async stage => {
+        await stage.hold(0.4);
+        await stage.click(WATCH, { across: 0.7, down: 0.7, seconds: 0.6 });
+        await stage.page.waitForTimeout(1500);
+        await stage.hold(3);
+        await stage.click('button:has-text("Close show")', { across: 0.7, down: 0.7, seconds: 0.4 });
+        await stage.hold(1);
+      }
+    },
     'outputs-arrive': {
       covers: ['outputs-list'],
       app: 'studio',
