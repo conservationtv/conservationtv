@@ -22,7 +22,7 @@ args = parser.parse_args()
 film = args.film or root / 'out/films' / f'{args.take}-clear.mov'
 name, theme = args.take.rsplit('-', 1)
 with tempfile.TemporaryDirectory() as folder:
-    subprocess.run([root / 'films/target/release/films', 'frame', f'{args.frame}f', '--film', name, '--theme', theme,
+    subprocess.run([root / 'films/target/release/films', 'frame', f'{args.frame}f', '--takes', root / 'out', '--film', name, '--theme', theme,
                     '--shot', 'clear', '--scale', '2', '-o', folder], check=True, capture_output=True)
     lossless = Image.open(next(Path(folder).glob('*.png'))).convert('RGBA')
     decoded = f'{folder}/decoded.png'

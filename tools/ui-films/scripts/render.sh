@@ -12,7 +12,7 @@ esac
 mkdir -p "$folder"
 # Under another name until it is whole, so one cut short is never taken for a film.
 part=$folder/part-$file
-if films/target/release/films render --film "$1" --theme "$2" --shot "${3:-stage}" --scale $scale -o "$part" >"$part.log" 2>&1; then
+if films/target/release/films render --takes out --film "$1" --theme "$2" --shot "${3:-stage}" --scale $scale -o "$part" >"$part.log" 2>&1; then
   mv "$part" "$folder/$file" && rm "$part.log" && echo "$file"
 else
   echo "$1 $2 failed: $part.log" >&2

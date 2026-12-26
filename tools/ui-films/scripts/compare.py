@@ -32,7 +32,7 @@ def draw(take, frames, folder):
     film, theme = take.rsplit('-', 1)
     if frames:
         times = ','.join(f'{i}f' for i in frames)
-        command = [root / 'films/target/release/films', 'frame', times, '--film', film, '--theme', theme, '--shot', 'plain', '-o', folder]
+        command = [root / 'films/target/release/films', 'frame', times, '--takes', root / 'out', '--film', film, '--theme', theme, '--shot', 'plain', '-o', folder]
         subprocess.run(command, check=True, capture_output=True)
 
 
