@@ -274,25 +274,27 @@ def line(start, end, y, size, runs, left=None):
 INK, SOFT = [60, 49, 40, 1], [110, 93, 77, 1]
 line(0.45, 3.35, 640, 84, [('Getting started with conservation.tv,', 600, INK)])
 line(0.6, 3.35, 750, 84, [('in 60 seconds', 600, INK)])
-# At the end the logo is beside what the project is, and both are over where to read more.
+# The end is two screens. First the logo, beside what the project is.
 ABOUT = ['Open source, non-commercial and free', 'for conservation organisations']
-MARK, GAP, beside = 232, 44, 365
-left = 960 - (MARK + GAP + max(font(500, 42).getlength(text) for text in ABOUT)) / 2
+MARK, GAP, beside, TURN = 340, 64, 540, 50.0
+left = 960 - (MARK + GAP + max(font(500, 58).getlength(text) for text in ABOUT)) / 2
 # The mark painted at 500 wide has 10 clear on its left and above it, and is 502 by 173.
 k = MARK / 502
 mark = fit((776, 250, 360), (left - 10 * k, beside - (10 + 173 / 2) * k, 500 * k))
 piece('mark', 'sign-in-entrance', [(46.6, 0.3), (47.4, 1.4), (55, 1.6)],
-      [key(46.6, mark), key(55, mark)], only='brushed')
+      [key(46.6, mark), key(TURN - 0.2, mark), key(TURN + 0.1, mark, 0)], only='brushed')
 pieces[-1]['unscaled'] = True
 for number, text in enumerate(ABOUT):
-    line(46.95, 60, beside - 11 + 52 * number, 42, [(text, 500, INK)], left + MARK + GAP)
-line(47.35, 60, 625, 104, [('A little too fast?', 600, INK)])
-line(47.6, 60, 745, 46, [('Read more at ', 400, SOFT), ('conservation.tv/hello', 600, INK), (' or email ', 400, SOFT), ('hello@conservation.tv.', 600, INK)])
+    line(46.95, TURN, beside - 16 + 72 * number, 58, [(text, 500, INK)], left + MARK + GAP)
+# Then only where to go next, the address largest after the question.
+line(TURN + 0.1, 60, 455, 120, [('A little too fast?', 600, INK)])
+line(TURN + 0.4, 60, 600, 64, [('Read more at ', 400, SOFT), ('conservation.tv/hello', 600, INK)])
+line(TURN + 0.65, 60, 690, 40, [('or email ', 400, SOFT), ('hello@conservation.tv', 600, INK)])
 
 # The title and the end are on the videos' canvas, and everything between them on white.
 CANVAS = [(0, 1), (2.95, 1), (3.75, 0), (46.35, 0), (47.15, 1)]
 
-reel = {'seconds': 54.4, 'words': words, 'background': [255, 255, 255, 1], 'canvas': CANVAS, 'theme': 'light', 'pieces': pieces, 'pointer': sorted(hands, key=lambda h: h['from'])}
+reel = {'seconds': 55.4, 'words': words, 'background': [255, 255, 255, 1], 'canvas': CANVAS, 'theme': 'light', 'pieces': pieces, 'pointer': sorted(hands, key=lambda h: h['from'])}
 for name, number in names.items():
     times = [k['t'] for k in pieces[number]['keys']]
     assert times == sorted(times), f'{name}: {times}'
