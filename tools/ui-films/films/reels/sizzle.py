@@ -260,12 +260,12 @@ for each in hands:
     each['from'], each['to'] = breathed(each['from']), breathed(each['to'])
 
 
-def line(start, end, y, size, runs):
-    """A line of the reel's own words across the middle, in runs of a weight and a colour each."""
+def line(start, end, y, size, runs, left=None):
+    """A line of the reel's own words from `left` or across the middle, in runs of a weight and a colour each."""
     # Tightened where it is large, as the videos' own type is.
     tracking = -0.028 * size if size >= 60 else 0
     widths = [font(weight, size).getlength(text) + tracking * len(text) for text, weight, _ in runs]
-    x = 960 - (sum(widths) - tracking) / 2
+    x = 960 - (sum(widths) - tracking) / 2 if left is None else left
     for (text, weight, color), width in zip(runs, widths):
         words.append({'from': start, 'to': end, 'text': text, 'x': round(x, 1), 'y': y, 'size': size, 'weight': weight, 'tracking': round(tracking, 3), 'color': color})
         x += width
@@ -274,13 +274,25 @@ def line(start, end, y, size, runs):
 INK, SOFT = [60, 49, 40, 1], [110, 93, 77, 1]
 line(0.45, 3.35, 640, 84, [('Getting started with conservation.tv,', 600, INK)])
 line(0.6, 3.35, 750, 84, [('in 60 seconds', 600, INK)])
-line(46.6, 60, 490, 104, [('A little too fast?', 600, INK)])
-line(46.8, 60, 610, 46, [('Read more at ', 400, SOFT), ('conservation.tv/hello', 600, INK), (' or email ', 400, SOFT), ('hello@conservation.tv.', 600, INK)])
+# At the end the logo is beside what the project is, and both are over where to read more.
+ABOUT = ['Open source, non-commercial and free', 'for conservation organisations']
+MARK, GAP, beside = 232, 44, 365
+left = 960 - (MARK + GAP + max(font(500, 42).getlength(text) for text in ABOUT)) / 2
+# The mark painted at 500 wide has 10 clear on its left and above it, and is 502 by 173.
+k = MARK / 502
+mark = fit((776, 250, 360), (left - 10 * k, beside - (10 + 173 / 2) * k, 500 * k))
+piece('mark', 'sign-in-entrance', [(46.6, 0.3), (47.4, 1.4), (55, 1.6)],
+      [key(46.6, mark), key(55, mark)], only='brushed')
+pieces[-1]['unscaled'] = True
+for number, text in enumerate(ABOUT):
+    line(46.95, 60, beside - 11 + 52 * number, 42, [(text, 500, INK)], left + MARK + GAP)
+line(47.35, 60, 625, 104, [('A little too fast?', 600, INK)])
+line(47.6, 60, 745, 46, [('Read more at ', 400, SOFT), ('conservation.tv/hello', 600, INK), (' or email ', 400, SOFT), ('hello@conservation.tv.', 600, INK)])
 
 # The title and the end are on the videos' canvas, and everything between them on white.
 CANVAS = [(0, 1), (2.95, 1), (3.75, 0), (46.35, 0), (47.15, 1)]
 
-reel = {'seconds': 52.2, 'words': words, 'background': [255, 255, 255, 1], 'canvas': CANVAS, 'theme': 'light', 'pieces': pieces, 'pointer': sorted(hands, key=lambda h: h['from'])}
+reel = {'seconds': 54.4, 'words': words, 'background': [255, 255, 255, 1], 'canvas': CANVAS, 'theme': 'light', 'pieces': pieces, 'pointer': sorted(hands, key=lambda h: h['from'])}
 for name, number in names.items():
     times = [k['t'] for k in pieces[number]['keys']]
     assert times == sorted(times), f'{name}: {times}'

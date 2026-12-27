@@ -66,6 +66,9 @@ struct Piece {
     crop: Option<Crop>,
     /// Only what the film draws specially by this name (`brushed`, the logo), without the page around it.
     only: Option<String>,
+    /// It goes with the reel's own words, which are the same size whatever `scale` the rest is.
+    #[serde(default)]
+    unscaled: bool,
     keys: Vec<Key>,
     /// When in the reel it is when in the film. Two at one moment of the reel are a cut.
     time: Vec<(f64, f64)>,
@@ -341,6 +344,7 @@ impl Reel {
     fn draw<'a>(&'a self, t: f64, media: &'a FilmsMedia) -> Svgr<'a> {
         let mut ids = 0;
         let mut drawn: Vec<Svgr<'a>> = Vec::new();
+        let mut unscaled: Vec<Svgr<'a>> = Vec::new();
         for (number, piece) in self.pieces.iter().enumerate() {
             let Some(place) = piece.at(t).filter(|place| place.o > 0. && place.wipe > 0.) else {
                 continue;
@@ -395,7 +399,12 @@ impl Reel {
                     </g>
                 );
             }
-            drawn.push(svgr!(<g opacity={place.o} transform={put}>{within}</g>));
+            let layer = if piece.unscaled {
+                &mut unscaled
+            } else {
+                &mut drawn
+            };
+            layer.push(svgr!(<g opacity={place.o} transform={put}>{within}</g>));
         }
         let ground = css(self.background);
         let smaller = format!(
@@ -403,7 +412,7 @@ impl Reel {
             960. * (1. - self.scale),
             self.scale
         );
-        svgr!(<g><rect width="1920" height="1080" fill={ground} />{self.ground(t, media)}<g transform={smaller}>{drawn}{self.pointer(t)}</g>{self.written(t)}{self.subtitle(t)}</g>)
+        svgr!(<g><rect width="1920" height="1080" fill={ground} />{self.ground(t, media)}<g transform={smaller}>{drawn}{self.pointer(t)}</g>{unscaled}{self.written(t)}{self.subtitle(t)}</g>)
     }
 }
 
