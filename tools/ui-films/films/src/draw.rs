@@ -380,26 +380,7 @@ impl<'a> Painter<'a> {
 
     /// The canvas's grain, tiled `side` square from the box's corner.
     pub fn grain(&mut self, rect: Rect, side: f64) -> Svgr<'a> {
-        let image = &self.media.grain_png;
-        let id = self.id("grain");
-        let mut tiles: Vec<Svgr<'a>> = Vec::new();
-        let mut y = rect.y;
-        while y < rect.y + rect.h {
-            let mut x = rect.x;
-            while x < rect.x + rect.w {
-                tiles.push(
-                    svgr!(<image href={image.href()} x={x} y={y} width={side} height={side} />),
-                );
-                x += side;
-            }
-            y += side;
-        }
-        svgr!(
-            <g>
-                <defs><clipPath id={id.clone()}><path d={rounded(rect, [0.; 4])} /></clipPath></defs>
-                <g clip-path={format!("url(#{id})")}>{tiles}</g>
-            </g>
-        )
+        grain(self.media, self.id("grain"), rect, side)
     }
 }
 
@@ -577,4 +558,25 @@ fn whitened(gradient: &Gradient) -> Gradient {
         stop.c = [255., 255., 255., stop.c[3]];
     }
     white
+}
+
+/// The canvas's grain, tiled `side` square from the box's corner.
+pub fn grain<'a>(media: &'a FilmsMedia, id: String, rect: Rect, side: f64) -> Svgr<'a> {
+    let image = &media.grain_png;
+    let mut tiles: Vec<Svgr<'a>> = Vec::new();
+    let mut y = rect.y;
+    while y < rect.y + rect.h {
+        let mut x = rect.x;
+        while x < rect.x + rect.w {
+            tiles.push(svgr!(<image href={image.href()} x={x} y={y} width={side} height={side} />));
+            x += side;
+        }
+        y += side;
+    }
+    svgr!(
+        <g>
+            <defs><clipPath id={id.clone()}><path d={rounded(rect, [0.; 4])} /></clipPath></defs>
+            <g clip-path={format!("url(#{id})")}>{tiles}</g>
+        </g>
+    )
 }

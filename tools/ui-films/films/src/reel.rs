@@ -1,8 +1,9 @@
 //! Many films in one: pieces of them on a timeline, each moving from place to place, under one pointer that goes from each
 //! film's own to the next's. `--reel` names the JSON that says what is where, when.
 
+use crate::canvas::canvas;
 use crate::cursor::{self, Cursor};
-use crate::draw::{Painter, rounded};
+use crate::draw::{Painter, grain, rounded};
 use crate::ease::{Bezier, EASE_IN_OUT, lerp};
 use crate::shot::{Shot, Showing};
 use crate::take::{Rect, Take};
@@ -103,6 +104,9 @@ struct Words {
     y: f64,
     size: f64,
     weight: u16,
+    /// What is between its letters, over their own.
+    #[serde(default)]
+    tracking: f64,
     color: [f64; 4],
 }
 
@@ -110,6 +114,9 @@ struct Words {
 pub struct Reel {
     seconds: f64,
     background: [f64; 4],
+    /// How much of the videos' canvas is over the background, by when.
+    #[serde(default)]
+    canvas: Vec<(f64, f64)>,
     theme: String,
     pieces: Vec<Piece>,
     pointer: Vec<Hand>,
@@ -272,6 +279,22 @@ impl Reel {
         svgr!(<g opacity={opacity}>{drawn}</g>)
     }
 
+    fn ground<'a>(&'a self, t: f64, media: &'a FilmsMedia) -> Svgr<'a> {
+        let after = self.canvas.partition_point(|(at, _)| *at <= t);
+        let before = after.checked_sub(1).and_then(|i| self.canvas.get(i));
+        let there = match (before, self.canvas.get(after)) {
+            (Some((a, from)), Some((b, to))) => lerp(*from, *to, EASE_IN_OUT.at((t - a) / (b - a))),
+            (Some((_, only)), None) | (None, Some((_, only))) => *only,
+            (None, None) => 0.,
+        };
+        if there <= 0. {
+            return Svgr::empty();
+        }
+        // Too fine to see, it keeps such soft light from showing in steps.
+        let grain = grain(media, "canvas-grain".to_owned(), WHOLE, 360.);
+        svgr!(<g opacity={there}>{canvas(t)}<g opacity="0.15">{grain}</g></g>)
+    }
+
     /// They rise a little into place, and go where they are.
     fn written<'a>(&self, t: f64) -> Vec<Svgr<'a>> {
         let there = self
@@ -284,7 +307,7 @@ impl Reel {
                 let goes = EASE_IN_OUT.at((words.to - t) / 0.25);
                 let y = words.y + (1. - comes) * 24.;
                 svgr!(
-                    <text x={words.x} y={y} opacity={comes.min(goes)} font-family="Figtree" font-size={words.size} font-weight={words.weight.to_string()} fill={css(words.color)}>{words.text.clone()}</text>
+                    <text x={words.x} y={y} opacity={comes.min(goes)} font-family="Figtree" font-size={words.size} font-weight={words.weight.to_string()} letter-spacing={words.tracking} fill={css(words.color)}>{words.text.clone()}</text>
                 )
             })
             .collect()
@@ -380,7 +403,7 @@ impl Reel {
             960. * (1. - self.scale),
             self.scale
         );
-        svgr!(<g><rect width="1920" height="1080" fill={ground} /><g transform={smaller}>{drawn}{self.pointer(t)}</g>{self.written(t)}{self.subtitle(t)}</g>)
+        svgr!(<g><rect width="1920" height="1080" fill={ground} />{self.ground(t, media)}<g transform={smaller}>{drawn}{self.pointer(t)}</g>{self.written(t)}{self.subtitle(t)}</g>)
     }
 }
 

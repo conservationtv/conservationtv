@@ -81,7 +81,8 @@ fn play(
             preferred_encoder: Some("libx264"),
             // What players take HD video to be in.
             color_matrix: YuvMatrix::Bt709,
-            codec_params: Some(&[("crf", "14"), ("preset", "fast"), ("tune", "animation")]),
+            // With its grain, which softly lit parts show in steps and blocks without.
+            codec_params: Some(&[("crf", "13"), ("preset", "medium"), ("tune", "grain")]),
             ..Default::default()
         }
     };

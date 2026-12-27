@@ -2,6 +2,7 @@
 //! own layout in every frame (`take`), drawn as shapes and text (`draw`) at any size, on a stage (`shot`).
 
 pub mod brand;
+pub mod canvas;
 pub mod cursor;
 pub mod draw;
 pub mod ease;

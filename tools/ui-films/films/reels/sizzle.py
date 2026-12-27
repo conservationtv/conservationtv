@@ -262,10 +262,12 @@ for each in hands:
 
 def line(start, end, y, size, runs):
     """A line of the reel's own words across the middle, in runs of a weight and a colour each."""
-    widths = [font(weight, size).getlength(text) for text, weight, _ in runs]
-    x = 960 - sum(widths) / 2
+    # Tightened where it is large, as the videos' own type is.
+    tracking = -0.028 * size if size >= 60 else 0
+    widths = [font(weight, size).getlength(text) + tracking * len(text) for text, weight, _ in runs]
+    x = 960 - (sum(widths) - tracking) / 2
     for (text, weight, color), width in zip(runs, widths):
-        words.append({'from': start, 'to': end, 'text': text, 'x': round(x, 1), 'y': y, 'size': size, 'weight': weight, 'color': color})
+        words.append({'from': start, 'to': end, 'text': text, 'x': round(x, 1), 'y': y, 'size': size, 'weight': weight, 'tracking': round(tracking, 3), 'color': color})
         x += width
 
 
@@ -275,7 +277,10 @@ line(0.6, 3.35, 750, 84, [('in 60 seconds', 600, INK)])
 line(46.6, 60, 490, 104, [('A little too fast?', 600, INK)])
 line(46.8, 60, 610, 46, [('Read more at ', 400, SOFT), ('conservation.tv/hello', 600, INK), (' or email ', 400, SOFT), ('hello@conservation.tv.', 600, INK)])
 
-reel = {'seconds': 52.2, 'words': words, 'background': [255, 255, 255, 1], 'theme': 'light', 'pieces': pieces, 'pointer': sorted(hands, key=lambda h: h['from'])}
+# The title and the end are on the videos' canvas, and everything between them on white.
+CANVAS = [(0, 1), (2.95, 1), (3.75, 0), (46.35, 0), (47.15, 1)]
+
+reel = {'seconds': 52.2, 'words': words, 'background': [255, 255, 255, 1], 'canvas': CANVAS, 'theme': 'light', 'pieces': pieces, 'pointer': sorted(hands, key=lambda h: h['from'])}
 for name, number in names.items():
     times = [k['t'] for k in pieces[number]['keys']]
     assert times == sorted(times), f'{name}: {times}'
