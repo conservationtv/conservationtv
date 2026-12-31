@@ -379,7 +379,7 @@ through the admin API, and the admin service token (`gatekeeperAdminServiceToken
 `STACK_OUTPUT_JSON`. CI releases it on pushes to `main`, as described in the
 [controlplane README](../infrastructure/README.md#release-gatekeeper), which also covers key rotation.
 
-A cron trigger (every minute) samples each relay's traffic, machine and links, keeps the Iroh relays' name on one that
+A cron trigger (every minute) samples each relay's machine, links and traffic, keeps the Iroh relays' name on one that
 answers, and purges leases that expired over a day ago. It writes observations and collects garbage only: no decision
 waits on it to write a conclusion. Grant audit records, sessions and usage are kept.
 

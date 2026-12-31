@@ -40,16 +40,21 @@ const address = stand.address();
 if (address === null || typeof address === 'string') throw new Error('The stand-in relay has no port');
 
 const NODE = 'relay-1';
-const RELAYS = [
-  {
-    node: NODE,
-    url: `http://127.0.0.1:${String(address.port)}/${NODE}/`,
-    latitude: 51.51,
-    longitude: -0.13,
-    capacity_kbps: 100_000
-  }
-];
-const BINDINGS = { MOQ_RELAYS: JSON.stringify(RELAYS), MOQ_REVALIDATE_SECONDS: '60' };
+const OTHER_NODE = 'relay-2';
+/** The Worker's bindings, with each of `nodes` a relay the stand-in answers for. */
+const bindingsFor = (...nodes: string[]) => ({
+  MOQ_RELAYS: JSON.stringify(
+    nodes.map(node => ({
+      node,
+      url: `http://127.0.0.1:${String(address.port)}/${node}/`,
+      latitude: 51.51,
+      longitude: -0.13,
+      capacity_kbps: 100_000
+    }))
+  ),
+  MOQ_REVALIDATE_SECONDS: '60'
+});
+const BINDINGS = bindingsFor(NODE);
 
 const databaseUrl = inject('databaseUrl');
 const database = connectTestDatabase(databaseUrl);
@@ -69,7 +74,8 @@ afterAll(async () => {
   await new Promise(resolve => stand.close(resolve));
 });
 
-const NODE_STATS = `.stats/node/${NODE}`;
+const statsOf = (node: string) => `.stats/node/${node}`;
+const NODE_STATS = statsOf(NODE);
 /** A root's view of the node, as the relay names it: the root's slashes escaped. */
 const viewOf = (root: string) => `.stats/root/${root.replaceAll('/', '\\/')}/node/${NODE}`;
 
@@ -86,10 +92,10 @@ interface TierTotals extends ReturnType<typeof tier> {
   sessions?: Record<string, number | Record<string, number>>;
 }
 
-/** The node's totals the stand-in answers: the snapshot, then a patch, as the relay folds them. */
-function nodeTotals(totals: Record<string, TierTotals>): void {
+/** A node's totals the stand-in answers: the snapshot, then a patch, as the relay folds them. */
+function nodeTotals(totals: Record<string, TierTotals>, node = NODE): void {
   // The last patch carries what changed since the snapshot, which only the folded value has.
-  answers.set(NODE_STATS, { status: 200, values: [{ '': { sessions: { requests: 1 } } }, totals] });
+  answers.set(statsOf(node), { status: 200, values: [{ '': { sessions: { requests: 1 } } }, totals] });
 }
 
 const tierRows = async () =>
@@ -183,6 +189,22 @@ describe("a node's totals", () => {
       expect.objectContaining({ organisation: 'org-a', meteredBytesSent: 800, meteredBytesReceived: 300 }),
       expect.objectContaining({ organisation: 'org-b', meteredBytesSent: 7, meteredBytesReceived: 0 })
     ]);
+    // With a second relay, each relay's usage is recorded whole or not at all. The first one's session count is more
+    // than its column holds, which fails its record after its usage was added: none of that stands, and the second
+    // relay is metered regardless.
+    await worker.restart(bindingsFor(NODE, OTHER_NODE));
+    const orgA = async () => (await usageRows()).find(row => row.organisation === 'org-a');
+    nodeTotals({
+      cluster: tier(4_000, 4_000),
+      'test/org-a': { ...tier(1_000, 400), sessions: { sessions_started: 3_000_000_000 } }
+    });
+    nodeTotals({ 'test/org-a': tier(60, 30) }, OTHER_NODE);
+    await worker.scheduled();
+    expect(await orgA()).toMatchObject({ meteredBytesSent: 860, meteredBytesReceived: 330 });
+    // Recorded again, the first is metered from its last whole sample: once, with nothing lost.
+    nodeTotals({ cluster: tier(4_000, 4_000), 'test/org-a': tier(1_100, 450) });
+    await worker.scheduled();
+    expect(await orgA()).toMatchObject({ meteredBytesSent: 1_160, meteredBytesReceived: 480 });
   });
 
   it('counts a tier whose counter went backwards, or every tier of a restarted node, again from zero', async () => {

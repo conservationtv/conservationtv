@@ -489,26 +489,45 @@ export async function recordRelayUnread(db: Database, node: string, at: Date) {
     });
 }
 
+/** Record what a run read of `node` at `at`: its sample, or that it could not be read. */
+async function recordRead(db: Database, node: string, sample: NodeSample | undefined, at: Date) {
+  if (sample === undefined) await recordRelayUnread(db, node, at);
+  else await recordRelayTraffic(db, node, sample, at);
+}
+
 /**
  * Sample every configured relay's traffic. A relay whose totals cannot be read keeps its last sample, which placement
  * stops trusting once it is old, and is passed over from now until it is read again (load.ts): a relay that does not
  * answer here does not answer anyone. The others are sampled regardless.
+ *
+ * The relays are read at once, then recorded one after another: a run has one connection, and transactions that overlap
+ * on it commit or roll back parts of each other. Nothing else may use the connection meanwhile (`maintain()`). A relay
+ * that cannot be recorded is left as it was, and metered from its last sample by the next run.
  */
 export async function sampleRelayTraffic(): Promise<void> {
   const environment = useEnvironment();
   const db = await environment.database();
   const token = await readerToken();
   const limit = limiter(READ_CONCURRENCY);
-  await Promise.all(
+  const reads = await Promise.all(
     environment.variables.MOQ_RELAYS.map(async relay => {
       const sample = await readNode(db, { relay, token, limit }).catch((error: Error) => {
         console.warn(JSON.stringify({ event: 'relay_traffic_unread', node: relay.node, error: String(error) }));
         return undefined;
       });
+      // When this relay was read, not when its turn to be recorded comes: rates are measured between these times.
       const at = new Date(environment.clock());
-      if (sample === undefined) await recordRelayUnread(db, relay.node, at);
-      else await recordRelayTraffic(db, relay.node, sample, at);
+      return { node: relay.node, sample, at };
     })
   );
+  for (const { node, sample, at } of reads) {
+    try {
+      await recordRead(db, node, sample, at);
+    } catch (error) {
+      // Drizzle's error names the query that failed; Postgres's reason is its cause.
+      const cause = error instanceof Error ? String(error.cause ?? '') : '';
+      console.error(JSON.stringify({ event: 'relay_traffic_unrecorded', node, error: String(error), cause }));
+    }
+  }
   await db.delete(relayTraffic).where(lt(relayTraffic.sampledAt, new Date(environment.clock() - TRAFFIC_RETENTION_MS)));
 }
