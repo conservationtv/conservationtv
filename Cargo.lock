@@ -1354,6 +1354,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "ctv-agent-app"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "conservationtv-studio-sdk",
+ "ctv-agent",
+ "ctv-agent-core",
+ "parking_lot",
+ "rand 0.9.5",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sysinfo",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "ctv-agent-cameras"
 version = "0.1.0"
 dependencies = [
@@ -1468,17 +1490,12 @@ name = "ctv-agent-desktop"
 version = "2.0.1"
 dependencies = [
  "anyhow",
- "base64 0.23.1",
- "conservationtv-studio-sdk",
  "ctv-agent",
- "ctv-agent-core",
+ "ctv-agent-app",
  "libc",
  "parking_lot",
- "rand 0.9.5",
- "reqwest",
  "serde",
  "serde_json",
- "sysinfo",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
@@ -1488,8 +1505,25 @@ dependencies = [
  "tokio-util",
  "tracing",
  "tracing-subscriber",
- "url",
- "uuid",
+]
+
+[[package]]
+name = "ctv-agent-dev"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "clap",
+ "ctv-agent",
+ "ctv-agent-app",
+ "dotenvy",
+ "futures-util",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-stream",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

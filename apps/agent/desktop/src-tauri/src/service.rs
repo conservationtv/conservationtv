@@ -1,6 +1,6 @@
 //! Running the agent as a service: started when the person logs in and kept running, whether or not the app is
 //! open, until they turn it off. It is this executable, run as `<exe> service --data <dir> --logs <dir>` without a
-//! window ([`run`]), with the app's own settings and secrets (store.rs), and it logs to `service.log` beside the app's
+//! window ([`run`]), with the app's own settings and secrets (ctv_agent_app's store.rs), and it logs to `service.log` beside the app's
 //! log.
 //!
 //! It runs as the person, in their session, as OBS does, by each OS's own manager of a user's services:
@@ -32,14 +32,13 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, bail};
+use ctv_agent_app::runner::{Runner, Snapshot, Status};
+use ctv_agent_app::store::Store;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
-
-use crate::runner::{Runner, Snapshot, Status};
-use crate::store::Store;
 
 /// The argument that runs this executable as the service.
 pub const ARGUMENT: &str = "service";
@@ -688,7 +687,7 @@ async fn serve(host: ctv_agent::Host, data: PathBuf) -> anyhow::Result<()> {
         return Ok(());
     }
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "The service started");
-    let runner = Runner::new(host, store, || {});
+    let runner = Runner::new(host, store, None, || {});
     let stop = CancellationToken::new();
 
     let snapshots = runner.subscribe();

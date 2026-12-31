@@ -18,7 +18,7 @@ keeps running.
 | Studio API       | <http://localhost:6421>        | yes   | yes           |
 | Gatekeeper       | <http://localhost:6422>        | yes   | staging's     |
 | Gatekeeper admin | <http://localhost:6424/admin/> | yes   | no            |
-| Agent            |                                | yes   | yes           |
+| Agent, its UI    | <http://localhost:6430>        | yes   | yes           |
 | Review tool      | <http://localhost:6423>        | asked | asked         |
 | Camera simulator | <http://localhost:6431>        | asked | asked         |
 | Emails           | <http://localhost:3030>        | asked | asked         |
@@ -27,8 +27,9 @@ keeps running.
 - **Secrets** (`.dev.vars`) the API and gatekeeper need are made from their examples when there are none, and never
   changed after. `pnpm dev:staging` reads the API's `.dev.vars.staging`, with staging's token
   ([the API's README](../../apps/studio/api/README.md#develop)), and `.env.staging.local` at the root.
-- **The agent** is rebuilt when any crate it is made of changes, and restarted once the build is good: while one fails,
-  the last good build keeps running.
+- **The agent** is the desktop app's, with its UI in the browser
+  ([docs/rust-agent.md](../../docs/rust-agent.md#in-a-browser)). It is rebuilt when any crate it is made of changes, and
+  restarted once the build is good: while one fails, the last good build keeps running.
 - **On Linux**, containers can't reach a server on loopback, so a forwarder on Docker's bridge
   ([`src/bridge.ts`](src/bridge.ts)) lets the relays call gatekeeper.
 

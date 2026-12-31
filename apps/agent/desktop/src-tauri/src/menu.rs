@@ -3,13 +3,13 @@
 //! - Agent: open the log folder, open the agent's data folder, and forget the agent;
 //! - Environment: the studio to sign in to, prod unless changed, while signed out.
 
+use ctv_agent_app::store::Environment;
 use tauri::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, MenuItemBuilder, SubmenuBuilder};
 use tauri::{AppHandle, Manager as _, Wry};
 use tauri_plugin_dialog::{DialogExt as _, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt as _;
 
-use crate::store::Environment;
-use crate::{App, changed};
+use crate::{Desktop, changed};
 
 const LOGS: &str = "logs";
 const DATA: &str = "data";
@@ -78,12 +78,12 @@ pub fn build(app: &AppHandle) -> tauri::Result<(Menu<Wry>, Items)> {
 
 /// Follow the app's state: the agent's items while set up, and the environment only while signed out.
 pub fn refresh(app: &AppHandle) {
-    let Some(state) = app.try_state::<App>() else {
+    let Some(state) = app.try_state::<Desktop>() else {
         return;
     };
-    let set_up = state.store().settings().is_some();
-    let signed_out = !set_up && state.setup.lock().step.is_none();
-    let chosen = state.store().environment();
+    let set_up = state.app.is_set_up();
+    let signed_out = !set_up && !state.app.is_setting_up();
+    let chosen = state.app.store().environment();
     let items = &state.menu;
     let _ = items.data.set_enabled(set_up);
     let _ = items.forget.set_enabled(set_up);
@@ -95,7 +95,7 @@ pub fn refresh(app: &AppHandle) {
 
 pub fn on_event(app: &AppHandle, event: MenuEvent) {
     let id = event.id().as_ref();
-    let state = app.state::<App>();
+    let state = app.state::<Desktop>();
     match id {
         LOGS => {
             if let Err(error) = app.opener().reveal_item_in_dir(&state.log_file) {
@@ -103,10 +103,10 @@ pub fn on_event(app: &AppHandle, event: MenuEvent) {
             }
         }
         DATA => {
-            let Some(settings) = state.store().settings() else {
+            let Some(settings) = state.app.store().settings() else {
                 return;
             };
-            let directory = state.store().agent_directory(&settings.id);
+            let directory = state.app.store().agent_directory(&settings.id);
             let opened = std::fs::create_dir_all(&directory)
                 .map_err(|error| error.to_string())
                 .and_then(|()| {
@@ -121,14 +121,13 @@ pub fn on_event(app: &AppHandle, event: MenuEvent) {
         FORGET => forget(app),
         _ => {
             if let Some(label) = id.strip_prefix(ENVIRONMENT) {
-                let signed_out =
-                    state.store().settings().is_none() && state.setup.lock().step.is_none();
+                let signed_out = !state.app.is_set_up() && !state.app.is_setting_up();
                 let chosen = Environment::ALL
                     .into_iter()
                     .find(|environment| environment.label().to_lowercase() == label);
                 if let Some(environment) = chosen
                     && signed_out
-                    && let Err(error) = state.store().set_environment(environment)
+                    && let Err(error) = state.app.store().set_environment(environment)
                 {
                     tracing::warn!(error = %format!("{error:#}"), "The environment can't be kept");
                 }
@@ -141,7 +140,7 @@ pub fn on_event(app: &AppHandle, event: MenuEvent) {
 
 /// Stop the agent and forget it, once the person agrees. The studio keeps it.
 fn forget(app: &AppHandle) {
-    let Some(settings) = app.state::<App>().store().settings() else {
+    let Some(settings) = app.state::<Desktop>().app.store().settings() else {
         return;
     };
     let name = settings.name.clone();
@@ -161,7 +160,7 @@ fn forget(app: &AppHandle) {
                 return;
             }
             tauri::async_runtime::spawn(async move {
-                let state = handle.state::<App>();
+                let state = handle.state::<Desktop>();
                 // The service first, so nothing runs the agent any more.
                 if crate::service::installed(&state.data) {
                     if let Err(error) = crate::service::uninstall(&state.data).await {
@@ -171,8 +170,8 @@ fn forget(app: &AppHandle) {
                     }
                     state.service.stop();
                 }
-                state.runner.stop().await;
-                match state.store().forget(&settings.id) {
+                state.app.runner.stop().await;
+                match state.app.store().forget(&settings.id) {
                     Ok(()) => tracing::info!(name = %settings.name, "Forgot the agent"),
                     Err(error) => {
                         tracing::error!(error = %format!("{error:#}"), "The agent can't be forgotten");

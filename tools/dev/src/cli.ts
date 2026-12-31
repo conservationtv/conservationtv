@@ -37,12 +37,6 @@ const { values } = parseArgs({
 
 const mode: Mode = values.staging ? 'staging' : 'local';
 
-function agentMissing(): string | null {
-  return existsSync(path.join(ROOT, 'apps/agent/runner/.env'))
-    ? null
-    : 'apps/agent/runner/.env is missing: it needs AGENT_NAME and AGENT_SECRET_KEY, from an agent made in the studio';
-}
-
 /** Opens the page in the browser, where there is one. */
 function open() {
   if (process.platform === 'linux' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) return;
@@ -85,7 +79,7 @@ if (mode === 'local' || !existsSync(path.join(ROOT, 'apps/studio/api/.dev.vars')
   for (const file of makeSecrets(ROOT)) console.log(`Made ${file}, with new local secrets`);
 }
 const env = mode === 'staging' ? withShellFile(process.env, path.join(ROOT, '.env.staging.local')) : process.env;
-const stack = new Stack(ROOT, env, servicesOf(mode, agentMissing));
+const stack = new Stack(ROOT, env, servicesOf(mode));
 for (const name of values.with) {
   if (!stack.has(name))
     throw new Error(

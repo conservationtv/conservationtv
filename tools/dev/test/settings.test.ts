@@ -56,13 +56,8 @@ test("Cargo's messages give the executable, and only sources start a build", () 
 });
 
 test('each mode has everything its services need', () => {
-  for (const mode of ['local', 'staging'] as const)
-    new Stack(
-      '/',
-      {},
-      servicesOf(mode, () => null)
-    );
-  const staging = servicesOf('staging', () => null).map(({ name }) => name);
+  for (const mode of ['local', 'staging'] as const) new Stack('/', {}, servicesOf(mode));
+  const staging = servicesOf('staging').map(({ name }) => name);
   expect(staging).not.toContain('gatekeeper');
 });
 
