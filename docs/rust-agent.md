@@ -158,10 +158,9 @@ without NAT traversal.
 
 ## Running it
 
-Run `pnpm dev:staging` to start the studio API, web app and Rust agent. The agent waits for the API to answer,
-then runs `cargo run --locked -p ctv-agent -- --env-file .env` from `apps/agent/runner`. The existing
-`pnpm dev:staging:rust` command also uses this runner. The directory keeps its `.env` and `data` between
-upgrades. The agent reads `AGENT_NAME`, `AGENT_SECRET_KEY`, `STUDIO_API_URL` and `MEDIAMTX_PATHS`.
+Run `pnpm dev`, or `pnpm dev:staging`, to start it with the rest of the stack ([tools/dev](../tools/dev/README.md)),
+rebuilt and restarted as its crates change. It runs from `apps/agent/runner`, which keeps its `.env` and `data`, once
+the API answers. The agent reads `AGENT_NAME`, `AGENT_SECRET_KEY`, `STUDIO_API_URL` and `MEDIAMTX_PATHS`.
 Output hosts can also set the following variables.
 
 - `AGENT_OBS_URL`: obs-websocket, `ws://127.0.0.1:4455` by default;

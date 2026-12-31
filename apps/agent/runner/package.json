@@ -7,8 +7,6 @@
   "scripts": {
     "start": "cargo run --locked -p ctv-agent --",
     "dev": "cargo run --locked -p ctv-agent --",
-    "dev:staging": "until curl -sf -o /dev/null http://localhost:6421/health; do sleep 1; done && AGENT_MODE=conservationtv STUDIO_API_URL=http://localhost:6421 cargo run --locked -p ctv-agent -- --env-file .env",
-    "dev:staging:rust": "pnpm run dev:staging",
     "build": "cargo build --locked -p ctv-agent",
     "seed": "cargo run --locked -p ctv-agent -- seed",
     "keygen": "node -e \"console.log(require('node:crypto').randomBytes(32).toString('hex'))\""

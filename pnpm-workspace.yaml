@@ -1,6 +1,7 @@
 packages:
   - apps/**
   - packages/**
+  - tools/dev
   - tools/ha-lab
   - tools/review
   - tools/runner

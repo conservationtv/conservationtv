@@ -1,0 +1,20 @@
+{
+  "name": "@conservationtv/dev",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "`pnpm dev`: starts the services, servers and UIs in order, and one page to follow and restart them on.",
+  "scripts": {
+    "dev": "node src/cli.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "typescript": "catalog:",
+    "vitest": "5.0.3"
+  }
+}

@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dev</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --line: light-dark(#ddd, #333);
+        --soft: light-dark(#666, #999);
+        --pick: light-dark(#eef2ee, #232a25);
+        --good: light-dark(#1f7a3f, #5cc98a);
+        --busy: light-dark(#9a6200, #e0ac4f);
+        --bad: light-dark(#b3261e, #ff8a80);
+        font:
+          14px/1.45 system-ui,
+          sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        display: grid;
+        grid-template-columns: minmax(300px, 400px) 1fr;
+        height: 100dvh;
+      }
+      nav {
+        border-right: 1px solid var(--line);
+        overflow: auto;
+      }
+      h1 {
+        font-size: 15px;
+        margin: 14px 16px;
+      }
+      ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      li {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 2px 12px;
+        padding: 9px 16px;
+        border-top: 1px solid var(--line);
+      }
+      li.picked {
+        background: var(--pick);
+      }
+      .name {
+        all: unset;
+        cursor: pointer;
+        font-weight: 600;
+      }
+      .name:focus-visible {
+        outline: 2px solid var(--good);
+      }
+      .status {
+        color: var(--soft);
+      }
+      .ready .status,
+      .done .status {
+        color: var(--good);
+      }
+      .waiting .status,
+      .building .status,
+      .starting .status {
+        color: var(--busy);
+      }
+      .failed .status,
+      .failed .detail {
+        color: var(--bad);
+      }
+      .about,
+      .detail {
+        grid-column: 1 / -1;
+        color: var(--soft);
+        font-size: 12px;
+        overflow-wrap: anywhere;
+      }
+      .detail:empty {
+        display: none;
+      }
+      .actions {
+        grid-column: 1 / -1;
+        display: flex;
+        gap: 12px;
+        font-size: 12px;
+      }
+      .actions button {
+        all: unset;
+        cursor: pointer;
+        text-decoration: underline;
+      }
+      .actions button:focus-visible {
+        outline: 2px solid var(--good);
+      }
+      main {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--line);
+      }
+      pre {
+        flex: 1;
+        margin: 0;
+        padding: 12px 16px;
+        overflow: auto;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        font:
+          12px/1.5 ui-monospace,
+          monospace;
+      }
+      @media (max-width: 760px) {
+        body {
+          grid-template-columns: 1fr;
+          grid-template-rows: 50dvh 50dvh;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <nav>
+      <h1 id="title">Dev</h1>
+      <ul id="services"></ul>
+    </nav>
+    <main>
+      <header><strong id="picked"></strong><span id="connection" role="status"></span></header>
+      <pre id="log" tabindex="0"></pre>
+    </main>
+    <script type="module">
+      const KEPT = 2000;
+      const byId = id => document.getElementById(id);
+      const services = new Map();
+      const logs = new Map();
+      let picked = location.hash.slice(1);
+
+      const make = (tag, className, text = '') =>
+        Object.assign(document.createElement(tag), { className, textContent: text });
+
+      const ask = (name, action) =>
+        fetch(`/api/services/${name}/${action}`, { method: 'POST', headers: { 'content-type': 'application/json' } });
+
+      const button = (label, act) => {
+        const made = make('button', '', label);
+        made.onclick = act;
+        return made;
+      };
+
+      const row = service => {
+        const { name, title, about, status, detail, link } = service;
+        const item = make('li', `${status}${name === picked ? ' picked' : ''}`);
+        item.id = `service-${name}`;
+        const pick = button(title, () => choose(name));
+        pick.className = 'name';
+        const actions = make('div', 'actions');
+        if (link !== null) {
+          const anchor = make('a', '', 'Open');
+          Object.assign(anchor, { href: link, target: '_blank', rel: 'noreferrer' });
+          if (status === 'ready') actions.append(anchor);
+        }
+        if (status === 'off') actions.append(button('Start', () => ask(name, 'start')));
+        else {
+          actions.append(button(service.kind === 'task' ? 'Run again' : 'Restart', () => ask(name, 'restart')));
+          if (status !== 'done' && status !== 'failed') actions.append(button('Stop', () => ask(name, 'stop')));
+        }
+        item.append(
+          pick,
+          make('span', 'status', status),
+          make('span', 'about', about),
+          make('span', 'detail', detail ?? ''),
+          actions
+        );
+        return item;
+      };
+
+      const showService = service => {
+        services.set(service.name, service);
+        const before = byId(`service-${service.name}`);
+        const focused = before?.contains(document.activeElement) ? document.activeElement.textContent : null;
+        const after = row(service);
+        if (before) before.replaceWith(after);
+        else byId('services').append(after);
+        // The row is made again: keep the keyboard where it was.
+        if (focused) [...after.querySelectorAll('button, a')].find(made => made.textContent === focused)?.focus();
+      };
+
+      const showLog = () => {
+        byId('picked').textContent = services.get(picked)?.title ?? '';
+        byId('log').textContent = (logs.get(picked) ?? []).map(line => `${line}\n`).join('');
+        byId('log').scrollTop = byId('log').scrollHeight;
+      };
+
+      const choose = name => {
+        picked = name;
+        history.replaceState(null, '', `#${name}`);
+        for (const service of services.values()) showService(service);
+        showLog();
+      };
+
+      const addLine = (name, line) => {
+        const lines = logs.get(name) ?? [];
+        lines.push(line);
+        if (lines.length > KEPT) lines.shift();
+        logs.set(name, lines);
+        if (name !== picked) return;
+        const log = byId('log');
+        // Follows the end, unless it has been scrolled away from.
+        const following = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+        log.append(`${line}\n`);
+        if (log.childNodes.length > KEPT) log.firstChild.remove();
+        if (following) log.scrollTop = log.scrollHeight;
+      };
+
+      const happened = {
+        all: ({ title, services: all, logs: lines }) => {
+          document.title = byId('title').textContent = title;
+          byId('services').replaceChildren();
+          services.clear();
+          logs.clear();
+          for (const [name, kept] of Object.entries(lines)) logs.set(name, kept);
+          if (!all.some(service => service.name === picked)) picked = all[0].name;
+          all.forEach(showService);
+          showLog();
+        },
+        service: ({ service }) => showService(service),
+        log: ({ name, line }) => addLine(name, line)
+      };
+
+      const events = new EventSource('/api/events');
+      events.onopen = () => (byId('connection').textContent = '');
+      events.onerror = () => (byId('connection').textContent = 'Not running');
+      events.onmessage = ({ data }) => {
+        const event = JSON.parse(data);
+        happened[event.type](event);
+      };
+    </script>
+  </body>
+</html>

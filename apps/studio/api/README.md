@@ -159,6 +159,9 @@ grants table. Umbrella refuses to run request sessions on a connection that coul
 
 ## Develop
 
+`pnpm dev` at the root does all of this, and starts the rest of the stack ([tools/dev](../../../tools/dev/README.md)).
+By hand:
+
 ```sh
 pnpm install
 pnpm --filter @conservationtv/studio-api db:up       # Postgres 18/TimescaleDB on :5434, PgBouncer on :6434
