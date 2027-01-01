@@ -8,7 +8,7 @@ order: 1
 
 # Add your first camera
 
-> A camera reaches the studio in one of two ways: through an [[agent]] on the [[network]] it's on, or straight from a
+> A camera reaches the studio in one of two ways: through a [[connector]] on the [[network]] it's on, or straight from a
 > browser that goes live. Either way it ends up under **Cameras**, ready to operate from **Controls**.
 
 ## Pick how the camera reaches the studio
@@ -17,9 +17,9 @@ order: 1
 :::option[A camera at a site]
 Good for a camera that stays put: a nest box, a waterhole, a feeder.
 
-- ! The site needs a computer that stays on, to run the agent.
+- ! The site needs a computer that stays on, to run the connector.
 
-[Put an agent on the site](#agent-on-site)
+[Put a connector on the site](#connector-on-site)
 :::
 
 :::option[A phone or a laptop]
@@ -31,11 +31,11 @@ Good for trying things out, or for a camera that moves with you.
 :::
 ::::
 
-### An agent on the site {#agent-on-site}
+### A connector on the site {#connector-on-site}
 
-- Add the site under **Networks** first: the agent and its cameras belong to it.
-- Then add an agent on that network, and run it on a computer at the site.
-- ! An agent only reaches cameras on its own network.
+- Add the site under **Networks** first: the connector and its cameras belong to it.
+- Then add a connector on that network, and run it on a computer at the site.
+- ! A connector only reaches cameras on its own network.
 
 ### From a browser {#from-a-browser}
 
@@ -58,7 +58,7 @@ The camera keeps the stream it came with, so it's only added once.
 
 :::checklist
 
-- The site is added under Networks, with an agent on it.
+- The site is added under Networks, with a connector on it.
 - The camera is added under Cameras.
 - Its picture loads in Controls.
   :::

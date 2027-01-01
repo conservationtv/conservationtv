@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Conservation.tv Agent",
+  "productName": "Conservation.tv Connector",
   "identifier": "tv.conservation.agent",
   "build": {
     "frontendDist": "../dist",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Conservation.tv Agent",
+        "title": "Conservation.tv Connector",
         "width": 330,
         "height": 520,
         "resizable": false,

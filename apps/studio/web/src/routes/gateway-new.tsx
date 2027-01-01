@@ -54,8 +54,8 @@ const GatewayNewRoute: FC = () => {
           <DialogHeader>
             <DialogTitle>Add a MediaMTX gateway</DialogTitle>
             <DialogDescription>
-              A MediaMTX server on one of your networks, run by that network’s active agent. Streams delivered to it can
-              be watched there without leaving the network.
+              A MediaMTX server on one of your networks, run by that network’s active connector. Streams delivered to it
+              can be watched there without leaving the network.
             </DialogDescription>
           </DialogHeader>
           <FieldGroup className="py-4">

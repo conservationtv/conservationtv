@@ -59,14 +59,14 @@ const AgentNotice: FC = () => {
     return (
       <Alert>
         <CloudSlashIcon />
-        <AlertTitle>The camera’s agent doesn’t answer</AlertTitle>
+        <AlertTitle>The camera’s connector doesn’t answer</AlertTitle>
         <AlertDescription>{ability.failure} Trying again shortly.</AlertDescription>
       </Alert>
     );
   }
   return (
     <p className="text-custom-13 text-custom-text-secondary">
-      Waiting for the camera to tell its agent what it can do. This takes a few seconds after the agent starts.
+      Waiting for the camera to tell its connector what it can do. This takes a few seconds after the connector starts.
     </p>
   );
 };

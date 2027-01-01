@@ -44,7 +44,7 @@ import { networkListQueryOptions } from '@/queries/networks';
 import { organisationStatusQueryOptions } from '@/queries/organisations';
 import type { RouteHandle } from '@/lib/page-prefetch';
 
-export const meta: Route.MetaFunction = () => [{ title: 'Agents · conservation.tv studio' }];
+export const meta: Route.MetaFunction = () => [{ title: 'Connectors · conservation.tv studio' }];
 
 /** What the page reads as it opens, started from a link to it before it is pressed (page-prefetch.ts). */
 export const handle = {
@@ -65,10 +65,10 @@ const AgentsRoute: FC = () => {
     <>
       <PageHeader>
         <PageHeading>
-          <PageTitle>Agents</PageTitle>
+          <PageTitle>Connectors</PageTitle>
           <PageDescription>
-            An agent runs on a machine at one of your sites. The active agent on a network pulls from its cameras and
-            delivers their streams; the others stand by.
+            A connector runs on a machine at one of your sites. The active connector on a network pulls from its cameras
+            and delivers their streams; the others stand by.
           </PageDescription>
         </PageHeading>
         <Suspense fallback={null}>
@@ -94,7 +94,7 @@ const AddAgentAction: FC = () => {
     <PageActions>
       <Button nativeButton={false} render={<Link to="new" />}>
         <PlusIcon />
-        Add agent
+        Add connector
       </Button>
     </PageActions>
   );
@@ -121,11 +121,11 @@ const AgentList: FC = () => {
             <EmptyMedia variant="icon">
               <HardDrivesIcon />
             </EmptyMedia>
-            <EmptyTitle>No agents yet</EmptyTitle>
+            <EmptyTitle>No connectors yet</EmptyTitle>
             <EmptyDescription>
               {networks.length > 0
-                ? 'Add an agent to a network, then start it on a machine there with the key it is given.'
-                : 'An agent belongs to a network. Add the network it will run on first.'}
+                ? 'Add a connector to a network, then start it on a machine there with the key it is given.'
+                : 'A connector belongs to a network. Add the network it will run on first.'}
             </EmptyDescription>
           </EmptyHeader>
           {networks.length === 0 && (
@@ -173,7 +173,7 @@ const NetworkAgents: FC<NetworkAgentsProps> = ({ network, agents }) => {
             </ItemMedia>
             <ItemContent>
               <ItemTitle>
-                {agent.device?.name ?? 'Unnamed agent'}
+                {agent.device?.name ?? 'Unnamed connector'}
                 {agent.active ? <Badge variant="secondary">Active</Badge> : <Badge variant="outline">Standby</Badge>}
               </ItemTitle>
               <ItemDescription>Priority {agent.priority}</ItemDescription>

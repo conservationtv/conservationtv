@@ -36,7 +36,7 @@ const EndpointTable: FC<EndpointTableProps> = ({ gatewayId }) => {
   if (endpoints.length === 0) {
     return (
       <p className="text-custom-12 text-custom-text-secondary">
-        Nothing is registered: no agent is running it right now.
+        Nothing is registered: no connector is running it right now.
       </p>
     );
   }

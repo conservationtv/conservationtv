@@ -60,7 +60,7 @@ export const AddChatCommandDialog: FC = () => {
           <DialogTitle>Add a chat command</DialogTitle>
           <DialogDescription>
             Viewers use it in the chat of the channels that control your outputs, from the next time those outputs’
-            agents are configured.
+            connectors are configured.
           </DialogDescription>
         </DialogHeader>
         <ChatCommandForm defaultValues={NEW_CHAT_COMMAND} onSubmit={command => dialog.mutate(command)}>
@@ -92,7 +92,7 @@ export const EditChatCommandDialog: FC<ChatCommandDialogProps> = ({ command }) =
         <DialogHeader>
           <DialogTitle className="truncate">Change !{command.name}</DialogTitle>
           <DialogDescription>
-            Chat picks the change up the next time the outputs’ agents are configured.
+            Chat picks the change up the next time the outputs’ connectors are configured.
           </DialogDescription>
         </DialogHeader>
         {/* The dialog's contents are only there while it is open, so the form starts again from the command each time. */}
@@ -191,7 +191,7 @@ export const EditStandardChatCommandDialog: FC<StandardChatCommandDialogProps> =
         <DialogHeader>
           <DialogTitle className="truncate">Change !{command.name}</DialogTitle>
           <DialogDescription>
-            What it does stays the standard’s. Chat picks the change up the next time the outputs’ agents are
+            What it does stays the standard’s. Chat picks the change up the next time the outputs’ connectors are
             configured.
           </DialogDescription>
         </DialogHeader>

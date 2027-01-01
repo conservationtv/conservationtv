@@ -7,7 +7,7 @@
 //!
 //! - macOS: a launchd agent, `~/Library/LaunchAgents/tv.conservation.agent.service.plist`;
 //! - Linux: a systemd user unit, `~/.config/systemd/user/tv.conservation.agent.service`;
-//! - Windows: a scheduled task run at logon, `Conservation.tv Agent`.
+//! - Windows: a scheduled task run at logon, `Conservation.tv Connector`.
 //!
 //! launchd and systemd restart it when it fails, not when it ends on purpose: it ends on purpose when another already
 //! runs, or when the app isn't set up. Task Scheduler restarts a task only when it fails to launch, not when it exits
@@ -319,7 +319,7 @@ mod os {
             .collect::<Vec<_>>()
             .join(" ");
         let text = format!(
-            "[Unit]\nDescription=Conservation.tv Agent\nAfter=network-online.target\n\n\
+            "[Unit]\nDescription=Conservation.tv Connector\nAfter=network-online.target\n\n\
              [Service]\nExecStart={start}\nRestart=on-failure\nRestartSec=5\nKillMode=mixed\nTimeoutStopSec=30\n\n\
              [Install]\nWantedBy=default.target\n"
         );
@@ -357,7 +357,7 @@ mod os {
     use std::path::Path;
     use std::time::Instant;
 
-    const TASK: &str = "Conservation.tv Agent";
+    const TASK: &str = "Conservation.tv Connector";
 
     /// The person the task runs as.
     fn user() -> String {
@@ -384,7 +384,7 @@ mod os {
             r#"<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>Runs the Conservation.tv agent while you're logged in, until it's turned off in the app.</Description>
+    <Description>Runs the Conservation.tv connector while you're logged in, until it's turned off in the app.</Description>
   </RegistrationInfo>
   <Triggers>
     <LogonTrigger>

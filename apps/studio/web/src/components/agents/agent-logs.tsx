@@ -71,7 +71,7 @@ export const AgentLogsLink: FC<ComponentProps<'span'>> = props => {
   }
   return (
     <StatusLabel status="degraded" title={failure ?? undefined} {...props}>
-      Lost the agent, trying again
+      Lost the connector, trying again
     </StatusLabel>
   );
 };
@@ -121,11 +121,11 @@ export const AgentLogsLines: FC<ComponentProps<'div'>> = ({ className, ...props 
     <div className={cn('relative h-96 rounded-md border bg-muted/30', className)} {...props}>
       <MessageScrollerProvider autoScroll defaultScrollPosition="end">
         <MessageScroller>
-          <MessageScrollerViewport aria-label="Agent logs">
+          <MessageScrollerViewport aria-label="Connector logs">
             <MessageScrollerContent className="gap-0 py-2 font-mono text-custom-12">
               {shown.length === 0 && (
                 <p className="px-3 text-muted-foreground">
-                  {link === 'following' ? 'Nothing logged yet.' : 'Waiting for the agent…'}
+                  {link === 'following' ? 'Nothing logged yet.' : 'Waiting for the connector…'}
                 </p>
               )}
               {shown.map(line => (

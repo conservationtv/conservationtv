@@ -309,7 +309,7 @@ const ShowOutputs: FC<ShowOutputsProps> = ({ show }) => {
         <SectionHeading>
           <SectionTitle>Going out through</SectionTitle>
           <SectionDescription>
-            The outputs following the show: each runs OBS on an agent, which the show’s scenes drive, and sends it to
+            The outputs following the show: each runs OBS on a connector, which the show’s scenes drive, and sends it to
             its channels and previews.
           </SectionDescription>
         </SectionHeading>

@@ -310,8 +310,8 @@ const ConfigurationPanel: FC<OutputTabsProps> = ({ detail, choices }) => {
           <SectionHeading>
             <SectionTitle>Going out</SectionTitle>
             <SectionDescription>
-              What drives its scenes, the agent that runs OBS for it, the programme OBS encodes, and the channels and
-              previews it goes to.
+              What drives its scenes, the connector that runs OBS for it, the programme OBS encodes, and the channels
+              and previews it goes to.
             </SectionDescription>
           </SectionHeading>
         </SectionHeader>
@@ -320,7 +320,7 @@ const ConfigurationPanel: FC<OutputTabsProps> = ({ detail, choices }) => {
             <TopologyDiagram topology={detail.topology} statuses={detail.statuses} />
           ) : (
             <p className="text-custom-13 text-muted-foreground">
-              Nothing sends it out until it has an agent: choose one below.
+              Nothing sends it out until it has a connector: choose one below.
             </p>
           )}
         </div>
@@ -423,23 +423,23 @@ const ControlSection: FC<RowProps> = ({ detail }) => {
         <SectionHeading>
           <SectionTitle>Driving it from outside</SectionTitle>
           <SectionDescription>
-            Whatever drives it (a script, a vision mixer, a control surface) connects to obs-websocket on the agent’s
-            network and switches the scenes in the scene collection below. To play one of the organisation’s streams in
-            OBS, add a media source reading the stream input, with the stream’s ID in place of{' '}
-            <code>{'{streamId}'}</code> (and an older agent’s delivery’s ID in place of <code>{'{exposureId}'}</code>),
-            and its reconnect delay set to 1 second: the first time a stream is read, OBS is dropped from it once as it
-            is set up, and OBS’s default delay leaves it blank for 10 seconds. The studio still keeps OBS running,
-            streaming, forwarded, previewed and recorded.
+            Whatever drives it (a script, a vision mixer, a control surface) connects to obs-websocket on the
+            connector’s network and switches the scenes in the scene collection below. To play one of the organisation’s
+            streams in OBS, add a media source reading the stream input, with the stream’s ID in place of{' '}
+            <code>{'{streamId}'}</code> (and an older connector’s delivery’s ID in place of{' '}
+            <code>{'{exposureId}'}</code>), and its reconnect delay set to 1 second: the first time a stream is read,
+            OBS is dropped from it once as it is set up, and OBS’s default delay leaves it blank for 10 seconds. The
+            studio still keeps OBS running, streaming, forwarded, previewed and recorded.
           </SectionDescription>
         </SectionHeading>
       </SectionHeader>
       {agent ? (
-        <Suspense fallback={<PendingNote>Reading what its agent reported…</PendingNote>}>
+        <Suspense fallback={<PendingNote>Reading what its connector reported…</PendingNote>}>
           <OutputControlDetails output={output} deviceId={agent.deviceId} />
         </Suspense>
       ) : (
         <p className="text-custom-13 text-muted-foreground">
-          Choose the agent it runs on first: that agent reports how to reach its OBS.
+          Choose the connector it runs on first: that connector reports how to reach its OBS.
         </p>
       )}
     </Section>
@@ -715,13 +715,13 @@ const AgentRow: FC<AgentRowProps> = ({ detail, choices }) => {
       </ItemMedia>
       <ItemContent className="min-w-0">
         <ItemTitle className="flex-wrap">
-          {agent ? agent.name : 'No agent'}
+          {agent ? agent.name : 'No connector'}
           {agent && <StatusLabel status={agent.status}>{statusLabels[agent.status]}</StatusLabel>}
         </ItemTitle>
         <ItemDescription>
           {agent
             ? 'Runs OBS for the output: it encodes the programme and sends it out.'
-            : 'An agent on Windows or macOS runs OBS for the output. Until one is chosen, nothing sends it out.'}
+            : 'A connector on Windows or macOS runs OBS for the output. Until one is chosen, nothing sends it out.'}
         </ItemDescription>
       </ItemContent>
       {(canSetDevice || clearable) && (
@@ -753,13 +753,13 @@ const StandbyRow: FC<AgentRowProps> = ({ detail, choices }) => {
         <ItemTitle className="flex-wrap">
           Standby
           <span className="font-normal text-muted-foreground">
-            {standbyId === null ? 'None' : (standby?.device?.name ?? 'Unnamed agent')}
+            {standbyId === null ? 'None' : (standby?.device?.name ?? 'Unnamed connector')}
           </span>
         </ItemTitle>
         <ItemDescription>
           {standbyId === null
-            ? 'Choose another agent to take the output over if its own stops answering.'
-            : 'Takes the output over in under half a minute if its agent stops answering. The two then swap places.'}
+            ? 'Choose another connector to take the output over if its own stops answering.'
+            : 'Takes the output over in under half a minute if its connector stops answering. The two then swap places.'}
         </ItemDescription>
       </ItemContent>
       {canSetStandby && (
@@ -854,7 +854,7 @@ const RecorderRow: FC<RowProps> = ({ detail }) => {
         </ItemTitle>
         <ItemDescription>
           {recorder
-            ? `OBS records the programme alongside streaming it, on ${agent?.name ?? 'its agent'}.`
+            ? `OBS records the programme alongside streaming it, on ${agent?.name ?? 'its connector'}.`
             : 'Off: nothing keeps a copy of the programme.'}
         </ItemDescription>
       </ItemContent>
@@ -944,7 +944,7 @@ const PreviewSummary: FC<PreviewSummaryProps> = ({ part, agent, children }) => {
         </ItemTitle>
         <ItemDescription>
           {internet ? 'Read from anywhere' : `Read on ${part.network}`} ·{' '}
-          {agent ? `published by ${agent}` : 'nothing publishes it without an agent'}
+          {agent ? `published by ${agent}` : 'nothing publishes it without a connector'}
         </ItemDescription>
         <PlannedLeg deliveryId={part.preview.id} />
         {children}
@@ -1073,7 +1073,7 @@ const RecordingPanel: FC<RowProps> = ({ detail }) => {
         <SectionHeading>
           <SectionTitle>Recording</SectionTitle>
           <SectionDescription>
-            With recording on, OBS records the programme alongside streaming it, into its agent’s data directory
+            With recording on, OBS records the programme alongside streaming it, into its connector’s data directory
             {agent ? ` on ${agent.name}` : ''}. Recordings stay on that machine: the studio doesn’t list or play them
             back.
           </SectionDescription>
@@ -1084,7 +1084,7 @@ const RecordingPanel: FC<RowProps> = ({ detail }) => {
       </ItemGroup>
       {!agent && (
         <p className="text-custom-13 text-muted-foreground">
-          Nothing records until the output has an agent: OBS runs there.
+          Nothing records until the output has a connector: OBS runs there.
         </p>
       )}
     </Section>

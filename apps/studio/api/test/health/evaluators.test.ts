@@ -158,7 +158,7 @@ describe('exposure', () => {
     const opinion = await agent.minute(report(relayMetrics.ingestBitrate, 0), report(relayMetrics.viewers, 2));
     expect(opinion).toMatchObject({ health: 'unknown', activity: 'active' });
     expect(findingOf(opinion, relayMetrics.announced.name)?.summary).toBe(
-      "Its agent doesn't say whether the relay has it"
+      "Its connector doesn't say whether the relay has it"
     );
   });
 

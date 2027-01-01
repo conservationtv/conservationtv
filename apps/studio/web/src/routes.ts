@@ -48,7 +48,7 @@ export default [
         // What the cameras and broadcasts run on, as one page under a line of tabs: each tab is a list at the address
         // it always had. Adding one is a dialog routed over its list, at `new`, so it can be linked to.
         layout('./routes/infrastructure-layout.tsx', [
-          route('agents', './routes/agents.tsx', [route('new', './routes/agent-new.tsx')]),
+          route('connectors', './routes/agents.tsx', [route('new', './routes/agent-new.tsx')]),
           route('gateways', './routes/gateways.tsx', [
             route('new', './routes/gateway-new.tsx'),
             route('new/irlrelays', './routes/gateway-new-relay.tsx'),
@@ -58,7 +58,9 @@ export default [
           route('devices', './routes/devices.tsx'),
           route('networks', './routes/networks.tsx', [route('new', './routes/network-new.tsx')])
         ]),
-        route('agents/:agentId', './routes/agent.tsx'),
+        route('connectors/:agentId', './routes/agent.tsx'),
+        // Where connectors were before they were called that.
+        route('agents/*', './routes/agents-moved.tsx'),
         // The cameras, each with the stream it came with, and the streams that are published to instead.
         route('cameras', './routes/cameras.tsx', [route('new', './routes/camera-new.tsx')]),
         route('cameras/:cameraId', './routes/camera.tsx'),

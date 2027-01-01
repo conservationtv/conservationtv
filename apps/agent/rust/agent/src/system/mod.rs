@@ -372,7 +372,7 @@ impl ChatEffects for Carrier {
         let camera_command = match recast(&command.command) {
             Ok(camera_command) => camera_command,
             Err(error) => {
-                tracing::warn!(camera_id = %command.camera_id, "A camera command the agent can't read: {error}");
+                tracing::warn!(camera_id = %command.camera_id, "A camera command the connector can't read: {error}");
                 return CarryResult::Failed;
             }
         };

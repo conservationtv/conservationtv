@@ -173,7 +173,7 @@ async fn set_up(handle: &AppHandle, cancel: &CancellationToken) -> anyhow::Resul
     let name = signin::computer_name();
     show(handle, Step::Working(format!("Setting up {name}…")));
     let id = signin::create_agent(&studio, &organisation.id, &network.id, &name).await?;
-    tracing::info!(%id, %name, network = %network.name, "Made a new agent");
+    tracing::info!(%id, %name, network = %network.name, "Made a new connector");
     let key = signin::agent_key(&studio, &organisation.id, &id).await?;
 
     let store = app.store();
@@ -189,7 +189,7 @@ async fn set_up(handle: &AppHandle, cancel: &CancellationToken) -> anyhow::Resul
     // Made now, so OBS can be set up with it before the agent first starts.
     store.obs_password(&settings.id)?;
     store.write_settings(&settings)?;
-    tracing::info!(name = %settings.name, api = %settings.api_url, "Set up as the agent");
+    tracing::info!(name = %settings.name, api = %settings.api_url, "Set up as the connector");
     Ok(())
 }
 

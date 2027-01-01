@@ -27,7 +27,7 @@ pub fn from_env() -> anyhow::Result<Environment> {
     // n0's relays) is refused here as the TypeScript agent refuses it when it starts.
     match var("AGENT_MODE").as_deref() {
         None | Some("conservationtv") => {}
-        Some("direct") => bail!("Agents cannot currently be started in direct mode."),
+        Some("direct") => bail!("Connectors cannot currently be started in direct mode."),
         Some(other) => bail!("AGENT_MODE must be conservationtv or direct, not {other}"),
     }
     let studio_url = var("STUDIO_API_URL")

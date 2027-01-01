@@ -12,7 +12,7 @@ const RETRY_MAX_MS = 30_000;
 /** The stream went quiet: the agent stopped pinging, so the connection beneath is probably gone. */
 export class StreamQuiet extends Error {
   constructor() {
-    super('The agent stopped answering.');
+    super('The connector stopped answering.');
   }
 }
 

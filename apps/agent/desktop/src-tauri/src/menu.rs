@@ -25,7 +25,7 @@ pub struct Items {
 
 pub fn build(app: &AppHandle) -> tauri::Result<(Menu<Wry>, Items)> {
     let data = MenuItemBuilder::with_id(DATA, "Open Data Folder").build(app)?;
-    let forget = MenuItemBuilder::with_id(FORGET, "Forget This Agent…").build(app)?;
+    let forget = MenuItemBuilder::with_id(FORGET, "Forget This Connector…").build(app)?;
     let environments = Environment::ALL
         .into_iter()
         .map(|environment| {
@@ -35,7 +35,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<(Menu<Wry>, Items)> {
         })
         .collect::<tauri::Result<Vec<_>>>()?;
 
-    let application = SubmenuBuilder::new(app, "Conservation.tv Agent")
+    let application = SubmenuBuilder::new(app, "Conservation.tv Connector")
         .about(None)
         .separator()
         .services()
@@ -50,7 +50,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<(Menu<Wry>, Items)> {
         .copy()
         .select_all()
         .build()?;
-    let agent = SubmenuBuilder::new(app, "Agent")
+    let agent = SubmenuBuilder::new(app, "Connector")
         .text(LOGS, "Open Log Folder")
         .item(&data)
         .separator()
@@ -148,7 +148,7 @@ fn forget(app: &AppHandle) {
     let handle = app.clone();
     app.dialog()
         .message(
-            "The agent stops, its service if it runs as one is removed, and this computer forgets its key, its OBS password, its settings and everything it downloaded. The studio keeps the agent: delete it there if it's no longer wanted. Log in again to set this computer up as a new agent.",
+            "The connector stops, its service if it runs as one is removed, and this computer forgets its key, its OBS password, its settings and everything it downloaded. The studio keeps the connector: delete it there if it's no longer wanted. Log in again to set this computer up as a new connector.",
         )
         .title(format!("Forget {name}?"))
         .kind(MessageDialogKind::Warning)
@@ -166,16 +166,16 @@ fn forget(app: &AppHandle) {
                 if crate::service::installed(&state.data) {
                     if let Err(error) = crate::service::uninstall(&state.data).await {
                         tracing::error!(error = %format!("{error:#}"), "The service can't be uninstalled");
-                        crate::alert(&handle, "The agent can't be forgotten", &error);
+                        crate::alert(&handle, "The connector can't be forgotten", &error);
                         return;
                     }
                     state.service.stop();
                 }
                 state.runner.stop().await;
                 match state.store().forget(&settings.id) {
-                    Ok(()) => tracing::info!(name = %settings.name, "Forgot the agent"),
+                    Ok(()) => tracing::info!(name = %settings.name, "Forgot the connector"),
                     Err(error) => {
-                        tracing::error!(error = %format!("{error:#}"), "The agent can't be forgotten");
+                        tracing::error!(error = %format!("{error:#}"), "The connector can't be forgotten");
                     }
                 }
                 changed(&handle);

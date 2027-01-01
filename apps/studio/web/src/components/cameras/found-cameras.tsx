@@ -110,7 +110,7 @@ const FoundCameraList: FC<FoundCameraListProps> = ({ agents, cameras: registered
           {cameras.length > 0
             ? 'Found on your networks. Pick one to fill in its details.'
             : 'No cameras found on your networks that aren’t added already.'}
-          {unanswered > 0 && ` ${unanswered === 1 ? 'An agent' : `${unanswered} agents`} didn’t answer.`}
+          {unanswered > 0 && ` ${unanswered === 1 ? 'A connector' : `${unanswered} connectors`} didn’t answer.`}
         </p>
         <Button type="button" variant="ghost" size="sm" onClick={() => void lookAgain()} disabled={looking}>
           {looking ? <Spinner /> : <ArrowClockwiseIcon />}

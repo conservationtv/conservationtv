@@ -59,7 +59,7 @@ export const CameraSettingsDialog: FC<CameraSettingsDialogProps> = ({ camera, na
           <DialogHeader>
             <DialogTitle className="truncate">How {name} is reached</DialogTitle>
             <DialogDescription>
-              Its streams pick the change up the next time its network’s agent is configured.
+              Its streams pick the change up the next time its network’s connector is configured.
             </DialogDescription>
           </DialogHeader>
           <FieldGroup className="py-4">

@@ -63,8 +63,8 @@ export const GatewayUrlFields: FC<GatewayUrlFieldsProps> = ({ children }) => {
     <FieldSet>
       <FieldLegend variant="label">URL overrides</FieldLegend>
       <FieldDescription>
-        Where each protocol’s server is reached, in place of what its agent registers: for a reverse proxy in front of
-        it, say. Leave them empty to use what it registers.
+        Where each protocol’s server is reached, in place of what its connector registers: for a reverse proxy in front
+        of it, say. Leave them empty to use what it registers.
       </FieldDescription>
       <div className="grid grid-cols-2 gap-4">{children}</div>
     </FieldSet>
@@ -156,7 +156,7 @@ export const EditGatewayDialog: FC<EditGatewayDialogProps> = ({ gateway, network
         >
           <DialogHeader>
             <DialogTitle className="truncate">Edit {gateway.name}</DialogTitle>
-            <DialogDescription>Its network’s active agent runs it.</DialogDescription>
+            <DialogDescription>Its network’s active connector runs it.</DialogDescription>
           </DialogHeader>
           <FieldGroup className="py-4">
             <form.Field name="name">{field => <TextField field={field} label="Name" autoComplete="off" />}</form.Field>

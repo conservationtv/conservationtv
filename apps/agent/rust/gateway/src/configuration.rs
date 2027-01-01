@@ -387,7 +387,7 @@ fn publish_target(
             // by, or a URL it cannot read, saying nothing of the URL: it is a secret.
             let pushable = Protocol::parse(protocol)
                 .filter(|protocol| protocol.is_url() && PUBLISH_PROTOCOLS.contains(protocol))
-                .ok_or_else(|| anyhow::anyhow!("Exposure {exposure_id} is published by {protocol}, which the agent cannot push by"))?;
+                .ok_or_else(|| anyhow::anyhow!("Exposure {exposure_id} is published by {protocol}, which the connector cannot push by"))?;
             if url::Url::parse(url).is_err() {
                 anyhow::bail!("Exposure {exposure_id} is pushed to a URL that can't be read");
             }
@@ -541,7 +541,7 @@ async fn ask_publish(studio: &Client, ask: &PublishConnect) -> anyhow::Result<Co
             Ok(connect.v2(params).await?.into())
         }
         _ => anyhow::bail!(
-            "The studio API serves organisations.streams.exposures.connect at no version this agent asks"
+            "The studio API serves organisations.streams.exposures.connect at no version this connector asks"
         ),
     }
 }

@@ -445,7 +445,7 @@ const RecordingPanel: FC<PanelProps> = ({ detail }) => {
           <SectionTitle>Recorders</SectionTitle>
           <SectionDescription>
             A recorder names one delivery to keep, at the largest picture it carries. Nothing acts on recorders yet: no
-            agent records, and there are no archives to play back.
+            connector records, and there are no archives to play back.
           </SectionDescription>
         </SectionHeading>
         {canCreateRecorders && <AddRecorderDialog streamId={stream.id} deliveries={deliveries} />}

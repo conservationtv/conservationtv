@@ -218,7 +218,7 @@ function variantsOf(url: string, name: GatewayName | null): Variant[] {
   const parsed = new URL(url);
   if (!name || name.address === null || parsed.hostname !== name.hostname) {
     return [
-      { label: parsed.hostname, url, mismatched: false, reason: 'Where the agent running the gateway serves it.' }
+      { label: parsed.hostname, url, mismatched: false, reason: 'Where the connector running the gateway serves it.' }
     ];
   }
   const atAddress = new URL(url);
@@ -228,13 +228,14 @@ function variantsOf(url: string, name: GatewayName | null): Variant[] {
       label: 'Hostname',
       url,
       mismatched: false,
-      reason: 'By the gateway’s name, which finds the agent even if its address changes, and matches its certificate.'
+      reason:
+        'By the gateway’s name, which finds the connector even if its address changes, and matches its certificate.'
     },
     {
       label: name.address,
       url: atAddress.href,
       mismatched: ENCRYPTED_SCHEMES.has(parsed.protocol),
-      reason: `At ${name.address}, the agent’s own address on the network: for a device whose DNS can’t look the name up.`
+      reason: `At ${name.address}, the connector’s own address on the network: for a device whose DNS can’t look the name up.`
     }
   ];
 }

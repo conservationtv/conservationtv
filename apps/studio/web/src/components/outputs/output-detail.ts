@@ -128,7 +128,7 @@ export function outputDetailOf({
   const agent = output.device && {
     deviceId: output.device.deviceId,
     agent: outputAgent,
-    name: outputAgent?.device?.name ?? 'Removed agent',
+    name: outputAgent?.device?.name ?? 'Removed connector',
     status: statusOf(AGENT_ID)
   };
   return {
@@ -185,7 +185,7 @@ function outputNodes({ output, outputAgent, channels, gateways }: OutputNodeInpu
   const agent: UnplacedNode = {
     id: AGENT_ID,
     subjectId: deviceSubjectId(output.device.deviceId),
-    label: outputAgent?.device?.name ?? 'Removed agent',
+    label: outputAgent?.device?.name ?? 'Removed connector',
     kind: 'server',
     networkId,
     parentId: null,
@@ -246,7 +246,7 @@ const outputLabels = {
 
 /** The output's status: without an agent it isn't going out at all; otherwise, its parts' that are on (`overallStatus`). */
 function livenessOf(output: Output, topology: Topology, statuses: Map<string, NodeStatus>): OutputLiveness {
-  if (!output.device) return { status: 'unknown', label: 'No agent' };
+  if (!output.device) return { status: 'unknown', label: 'No connector' };
   const on = topology.nodes.filter(node => !node.off).map(node => statuses.get(node.id) ?? 'unknown');
   const status = overallStatus(on);
   return { status, label: outputLabels[status] };
@@ -268,11 +268,11 @@ export const RENDERERS = {
  */
 export function inputGatewayHintOf(gatewayId: string, gateways: ListedGateway[], networks: Network[]): string {
   if (gatewayId === '') {
-    return 'Each stream from the nearest delivery its agent reaches: its own site’s gateway, then conservation.tv, then the rest of the internet.';
+    return 'Each stream from the nearest delivery its connector reaches: its own site’s gateway, then conservation.tv, then the rest of the internet.';
   }
   const gateway = gateways.find(candidate => candidate.id === gatewayId);
   const name = gateway?.name ?? 'that gateway';
   const network = networks.find(candidate => candidate.id === gateway?.networkId);
-  const where = network ? `, which only an agent on ${network.name} reaches` : ', over the internet';
+  const where = network ? `, which only a connector on ${network.name} reaches` : ', over the internet';
   return `Every stream from ${name} alone${where}. A stream not delivered there shows its card on this output.`;
 }

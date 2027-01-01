@@ -270,7 +270,7 @@ impl Inner {
                 {
                     continue;
                 }
-                tracing::info!(%exposure_id, "Stopping the transcoder an earlier agent left running for the exposure");
+                tracing::info!(%exposure_id, "Stopping the transcoder an earlier connector left running for the exposure");
                 let process = Arc::new(Self::make(this, &exposure_id));
                 state.processes.insert(exposure_id, process);
                 orphaned = true;

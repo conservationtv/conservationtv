@@ -166,7 +166,7 @@ export const InstallCommand: FC<InstallCommandProps> = ({ where, className }) =>
       <InputGroup>
         <InputGroupInput
           readOnly
-          value="curl -fsSL ctv.sh/agent | sh -s ab3f-91"
+          value="curl -fsSL ctv.sh/connector | sh -s ab3f-91"
           className="font-mono text-custom-11"
         />
         <InputGroupAddon align="inline-end">
@@ -243,7 +243,7 @@ export const NetworkFields: FC<NetworkFieldsProps> = ({ prefix }) => {
   return (
     <FieldGroup className="gap-4">
       <FieldSet>
-        <FieldLegend variant="label">Agents</FieldLegend>
+        <FieldLegend variant="label">Connectors</FieldLegend>
         <RadioGroup defaultValue="pi-04" className="gap-2">
           {AGENTS.map(([agent, note]) => (
             <Field key={agent} orientation="horizontal">
@@ -258,7 +258,7 @@ export const NetworkFields: FC<NetworkFieldsProps> = ({ prefix }) => {
             </Field>
           ))}
         </RadioGroup>
-        <AddRow>Add a standby agent</AddRow>
+        <AddRow>Add a standby connector</AddRow>
       </FieldSet>
       <FieldDescription>Move or remove its cameras before removing the network.</FieldDescription>
     </FieldGroup>
@@ -347,7 +347,7 @@ export const BroadcastFields: FC<BroadcastFieldsProps> = ({ prefix, name, portra
       <Field>
         <FieldLabel htmlFor={`${prefix}-agent`}>Rendered by</FieldLabel>
         <NativeSelect id={`${prefix}-agent`} defaultValue="windows">
-          <NativeSelectOption value="windows">Windows OBS agent</NativeSelectOption>
+          <NativeSelectOption value="windows">Windows OBS connector</NativeSelectOption>
           <NativeSelectOption value="cloud">Cloud renderer</NativeSelectOption>
         </NativeSelect>
       </Field>
@@ -401,7 +401,7 @@ export const ChannelFields: FC = () => {
             <Kbd>⌘V</Kbd>
           </InputGroupAddon>
         </InputGroup>
-        <FieldDescription>Kept apart from everything else; only the output’s agent reads it.</FieldDescription>
+        <FieldDescription>Kept apart from everything else; only the output’s connector reads it.</FieldDescription>
       </Field>
     </FieldGroup>
   );

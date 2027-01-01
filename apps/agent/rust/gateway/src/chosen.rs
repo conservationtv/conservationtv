@@ -14,7 +14,7 @@ use crate::ports::{DEFAULT_MEDIAMTX_PORTS, MediamtxPortPins, MediamtxPorts, PORT
 const REMEMBERED_FILE: &str = "ports.json";
 
 /// Who pins a port, as a failure to have it says.
-const PINNED_BY: &str = "the agent's configuration (AGENT_MEDIAMTX_PORTS)";
+const PINNED_BY: &str = "the connector's configuration (AGENT_MEDIAMTX_PORTS)";
 
 /// How much of MediaMTX's log from a start on says whether it could listen: it binds everything as it starts.
 const STARTING_LOG_BYTES: u64 = 64 * 1024;

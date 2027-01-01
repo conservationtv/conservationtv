@@ -181,13 +181,13 @@ const ServerChoice: FC = () => {
         On a server
       </ChoiceTitle>
       <ChoiceDescription>
-        Run the agent’s Docker image on a Linux server or a small computer, such as a Raspberry Pi, that stays on at the
-        site.
+        Run the connector’s Docker image on a Linux server or a small computer, such as a Raspberry Pi, that stays on at
+        the site.
       </ChoiceDescription>
       {/* Once made, its environment and how to start it; before, making it, for those who may. */}
       {made ? (
         <div className="flex flex-col gap-3">
-          <ChoiceDescription>Save its environment as agent.env, then start it:</ChoiceDescription>
+          <ChoiceDescription>Save its environment as connector.env, then start it:</ChoiceDescription>
           <AgentSetup agentId={made.id} name={made.name} />
           <DockerCommand />
         </div>
@@ -221,9 +221,9 @@ const ServerChoice: FC = () => {
  */
 const DockerCommand: FC = () => {
   const command = [
-    'docker run -d --name conservationtv-agent \\',
+    'docker run -d --name conservationtv-connector \\',
     '  --network host --restart unless-stopped \\',
-    '  --env-file agent.env \\',
+    '  --env-file connector.env \\',
     `  ${AGENT_IMAGE}`
   ].join('\n');
   return (

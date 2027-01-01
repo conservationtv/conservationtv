@@ -77,8 +77,9 @@ pub fn verify_grant(token: Option<&str>, check: &GrantCheck<'_>) -> Result<Admit
         .ok_or_else(|| GrantRefused::new("none was presented"))?;
     let public = check.identity.verifying_key();
     let x = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(public.as_bytes());
-    let forged =
-        || GrantRefused::new("it is not one the studio signed for this agent, or it has expired");
+    let forged = || {
+        GrantRefused::new("it is not one the studio signed for this connector, or it has expired")
+    };
     let key = DecodingKey::from_ed_components(&x).map_err(|_| forged())?;
     let mut validation = Validation::new(Algorithm::EdDSA);
     validation.set_issuer(&[check.issuer]);

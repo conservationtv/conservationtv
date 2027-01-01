@@ -258,7 +258,7 @@ const AddSourceForm: FC = () => {
       </SignalFormHeader>
       <SignalFormBody>
         <div className="flex flex-col gap-2">
-          <Choice icon={<VideoCameraIcon />} title="Camera" description="On a network an agent already serves">
+          <Choice icon={<VideoCameraIcon />} title="Camera" description="On a network a connector already serves">
             <div className="ml-6.5 flex flex-wrap gap-1">
               {system.networks.map(network => (
                 <Button
@@ -275,7 +275,7 @@ const AddSourceForm: FC = () => {
           <Choice
             icon={<NetworkIcon />}
             title="Network"
-            description="Somewhere new: install an agent on a machine there"
+            description="Somewhere new: install a connector on a machine there"
             onClick={() => go({ kind: 'add-network' })}
           />
           <Choice
@@ -303,7 +303,7 @@ const AddCameraForm: FC<AddCameraFormProps> = ({ network: id }) => {
       <SignalFormHeader>
         <SignalFormTitle>{`New camera on ${network?.name ?? 'a network'}`}</SignalFormTitle>
         <SignalFormDescription>
-          {`Axis M3088 at 10.0.3.41, found by ${network?.agent ?? 'its agent'}.`}
+          {`Axis M3088 at 10.0.3.41, found by ${network?.agent ?? 'its connector'}.`}
         </SignalFormDescription>
       </SignalFormHeader>
       <SignalFormBody>
@@ -322,7 +322,7 @@ const AddNetworkForm: FC = () => {
     <>
       <SignalFormHeader>
         <SignalFormTitle>New network</SignalFormTitle>
-        <SignalFormDescription>Somewhere with cameras: an agent there finds them.</SignalFormDescription>
+        <SignalFormDescription>Somewhere with cameras: a connector there finds them.</SignalFormDescription>
       </SignalFormHeader>
       <SignalFormBody>
         <FieldGroup className="gap-4">
@@ -335,7 +335,7 @@ const AddNetworkForm: FC = () => {
       </SignalFormBody>
       <SignalFormFooter>
         <SignalFormWaiting>
-          <Connecting>Waiting for its agent</Connecting>
+          <Connecting>Waiting for its connector</Connecting>
         </SignalFormWaiting>
         <SignalFormSubmit>Done</SignalFormSubmit>
       </SignalFormFooter>

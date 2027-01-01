@@ -299,7 +299,7 @@ async function relayPart(judged: Judged): Promise<Part | undefined> {
     return { demanded: asked.length > 0, findings };
   }
   if (carried.length === 0) return undefined;
-  const summary = "Its agent doesn't say whether the relay has it";
+  const summary = "Its connector doesn't say whether the relay has it";
   return { demanded: true, findings: [unknownFinding(ANNOUNCED.name, summary)] };
 }
 

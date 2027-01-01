@@ -24,10 +24,10 @@ import { useOrganisationId } from '@/hooks/use-organisation';
 import { useCreateAgent } from '@/queries/agents';
 import { networkListQueryOptions } from '@/queries/networks';
 
-export const meta: Route.MetaFunction = () => [{ title: 'Add an agent · conservation.tv studio' }];
+export const meta: Route.MetaFunction = () => [{ title: 'Add a connector · conservation.tv studio' }];
 
 /**
- * Adding an agent to a network, as a dialog over the agents page at `agents/new`. Once it is made, its page opens in
+ * Adding an agent to a network, as a dialog over the agents page at `connectors/new`. Once it is made, its page opens in
  * the dialog's place, where its key is: the agent is only a record until a machine is started with it.
  */
 const AgentNewRoute: FC = () => {
@@ -57,14 +57,14 @@ const AgentNewRoute: FC = () => {
           }}
         >
           <DialogHeader>
-            <DialogTitle>Add an agent</DialogTitle>
+            <DialogTitle>Add a connector</DialogTitle>
             <DialogDescription>
               It gets an identity of its own. Its page then shows the key to start it with on a machine at the site.
             </DialogDescription>
           </DialogHeader>
           <FieldGroup className="py-4">
             <form.Field name="name">
-              {field => <TextField field={field} label="Name" placeholder="Hide agent" autoComplete="off" />}
+              {field => <TextField field={field} label="Name" placeholder="Hide connector" autoComplete="off" />}
             </form.Field>
             {/* Most organisations have one network, which the agent is then on: there is nothing to choose. */}
             {networks.length > 1 && (
@@ -85,7 +85,7 @@ const AgentNewRoute: FC = () => {
                 <TextField
                   field={field}
                   label="Priority"
-                  description="Among a network’s agents, the highest is preferred as the active one."
+                  description="Among a network’s connectors, the highest is preferred as the active one."
                   inputMode="numeric"
                   autoComplete="off"
                 />
@@ -95,7 +95,7 @@ const AgentNewRoute: FC = () => {
           </FieldGroup>
           <DialogFooter>
             <Button type="submit" loading={create.isPending}>
-              Add agent
+              Add connector
             </Button>
           </DialogFooter>
         </form>

@@ -103,7 +103,7 @@ export const CameraControlRefusal: FC<CameraControlRefusalProps> = ({ cameraId }
         <VideoCameraSlashIcon />
         <AlertTitle>This camera can’t be controlled right now</AlertTitle>
         <AlertDescription>
-          It isn’t enabled, or its network has no active agent to reach it through. Checking again shortly.
+          It isn’t enabled, or its network has no active connector to reach it through. Checking again shortly.
         </AlertDescription>
       </Alert>
     );

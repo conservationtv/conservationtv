@@ -127,7 +127,7 @@ async fn ask_configuration(ctx: &Ctx) -> anyhow::Result<DeviceConfiguration> {
     }
     if get.version()?.is_none_or(|version| version != 6) {
         anyhow::bail!(
-            "The studio API doesn't serve deviceConfiguration.get at version 6, the only one this agent asks for"
+            "The studio API doesn't serve deviceConfiguration.get at version 6, the only one this connector asks for"
         );
     }
     Ok(get.v6().await?)

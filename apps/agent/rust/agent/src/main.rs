@@ -85,7 +85,7 @@ async fn run() -> ExitCode {
     let started = tokio::select! {
         started = host.start(environment.agent) => started,
         signal = shutdown_signal() => {
-            tracing::info!(signal, "Stopping before the agent started");
+            tracing::info!(signal, "Stopping before the connector started");
             ctv_agent::stop_processes().await;
             return ExitCode::SUCCESS;
         }
@@ -93,7 +93,7 @@ async fn run() -> ExitCode {
     let agent = match started {
         Ok(agent) => agent,
         Err(error) => {
-            tracing::error!(error = %format!("{error:#}"), "The agent could not start");
+            tracing::error!(error = %format!("{error:#}"), "The connector could not start");
             return ExitCode::FAILURE;
         }
     };
@@ -103,7 +103,7 @@ async fn run() -> ExitCode {
     let code = tokio::select! {
         () = agent.stop() => ExitCode::SUCCESS,
         () = tokio::time::sleep(shutdown_delay) => {
-            tracing::warn!(seconds = shutdown_delay.as_secs_f64(), "The agent did not stop in time");
+            tracing::warn!(seconds = shutdown_delay.as_secs_f64(), "The connector did not stop in time");
             ExitCode::FAILURE
         }
         signal = shutdown_signal() => {

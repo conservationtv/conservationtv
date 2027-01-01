@@ -108,7 +108,7 @@ export const OrganisationSidebar: FC = () => {
       <SidebarFooter>
         <SidebarMenu>
           {/* What it all runs on, as one page: its tabs are the lists that were each a page here. */}
-          <SidebarNavItem to="agents" also={['gateways', 'publishers', 'devices', 'networks']}>
+          <SidebarNavItem to="connectors" also={['gateways', 'publishers', 'devices', 'networks']}>
             <HardDrivesIcon />
             <span>Infrastructure</span>
           </SidebarNavItem>

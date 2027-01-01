@@ -342,7 +342,7 @@ const CameraSettingsItems: FC<CameraSettingsItemsProps> = ({ camera, name }) => 
       <Item variant="outline">
         <ItemContent>
           <ItemTitle>How it’s reached</ItemTitle>
-          <ItemDescription>Its driver, and the address its network’s agent pulls from.</ItemDescription>
+          <ItemDescription>Its driver, and the address its network’s connector pulls from.</ItemDescription>
         </ItemContent>
         <ItemActions>
           <CameraSettingsDialog camera={camera} name={name} />

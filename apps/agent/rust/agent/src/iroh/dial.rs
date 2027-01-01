@@ -80,7 +80,7 @@ impl AgentDialler {
             let endpoint = state
                 .endpoint
                 .clone()
-                .context("The agent's endpoint is not up yet")?;
+                .context("The connector's endpoint is not up yet")?;
             let cell = state
                 .clients
                 .entry(endpoint_id.to_owned())
@@ -105,8 +105,8 @@ impl AgentDialler {
                 .await
                 {
                     Ok(connection) => connection
-                        .with_context(|| format!("Dialling agent {endpoint_id} failed"))?,
-                    Err(_) => anyhow::bail!("Agent {endpoint_id} did not answer"),
+                        .with_context(|| format!("Dialling connector {endpoint_id} failed"))?,
+                    Err(_) => anyhow::bail!("Connector {endpoint_id} did not answer"),
                 };
                 // Over iroh only the path is sent; the authority is the one iroh-http gives requests it serves.
                 let base_url = format!("http://{endpoint_id}{}", iroh_http::wire::ORIGIN_SUFFIX);

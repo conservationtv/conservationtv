@@ -59,7 +59,7 @@ export const ConnectPanel: FC<ConnectPanelProps> = ({ deliveries, choices, names
           <SectionDescription>
             {pushed
               ? 'Nothing of the organisation’s makes this stream: it is published to. Each delivery that takes it from outside gives what to paste into an encoder, a phone’s streaming app or a backpack.'
-              : 'This stream comes from a camera, so its agents publish it and there is nothing to connect. Each delivery is shown as it is planned.'}
+              : 'This stream comes from a camera, so its connectors publish it and there is nothing to connect. Each delivery is shown as it is planned.'}
           </SectionDescription>
         </SectionHeading>
         {canCreateExposures && <AddExposureDialog choices={choices} />}
@@ -241,7 +241,7 @@ const PublishNote: FC<PublishNoteProps> = ({ publishing }) => {
   }
   return (
     <p className="text-custom-12 text-muted-foreground">
-      None of this gateway’s servers is known yet: they are, once an agent is running it.
+      None of this gateway’s servers is known yet: they are, once a connector is running it.
     </p>
   );
 };

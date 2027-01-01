@@ -16,7 +16,7 @@ interface DevicePageInput {
 
 /** The page of the agent or camera a device is the identity of; none for a browser, which has no page of its own. */
 export function devicePathOf(organisationId: string, device: DevicePageInput): string | undefined {
-  if (device.kind === 'agent') return `/organisations/${organisationId}/agents/${device.id}`;
+  if (device.kind === 'agent') return `/organisations/${organisationId}/connectors/${device.id}`;
   if (device.kind === 'camera') return `/organisations/${organisationId}/cameras/${device.id}`;
   return undefined;
 }

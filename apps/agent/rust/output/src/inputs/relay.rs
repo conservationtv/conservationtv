@@ -1295,7 +1295,7 @@ async fn read_delivery(
     };
     match answer {
         Err(conservationtv_studio_sdk::Error::OperationVersionUnavailable { negotiated: None, .. }) => Err(RelayError {
-            message: "the studio API is older than this agent: it does not serve organisations.streams.connect"
+            message: "the studio API is older than this connector: it does not serve organisations.streams.connect"
                 .to_owned(),
             studio_too_old: true,
             refused: true,

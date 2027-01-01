@@ -33,7 +33,7 @@ export const PERSON_ROLES: readonly RoleDefinition[] = [
   {
     id: MEMBER_ROLE,
     label: 'Member',
-    description: 'See the organisation, its members, its stream topology and what its agents observe.'
+    description: 'See the organisation, its members, its stream topology and what its connectors observe.'
   },
   {
     id: ADMINISTRATOR_ROLE,
@@ -54,13 +54,13 @@ export const FOLLOWING_ROLES: readonly RoleDefinition[] = [
     id: '@shared/channelBroadcaster',
     label: 'Broadcaster',
     description:
-      'Read the organisation’s stream keys and channel tokens, to send its outputs out. Administrators have it as part of their role, and the agent running an output holds it while it does.'
+      'Read the organisation’s stream keys and channel tokens, to send its outputs out. Administrators have it as part of their role, and the connector running an output holds it while it does.'
   },
   {
     id: '@shared/organisationDevice',
     label: 'Device',
     description:
-      'Read the organisation’s devices and their public identities. Every agent, camera and browser in the organisation holds it, from when it is added until it is removed.'
+      'Read the organisation’s devices and their public identities. Every connector, camera and browser in the organisation holds it, from when it is added until it is removed.'
   }
 ];
 

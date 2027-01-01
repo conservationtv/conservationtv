@@ -80,8 +80,8 @@ const NetworksRoute: FC = () => {
         <PageHeading>
           <PageTitle>Networks</PageTitle>
           <PageDescription>
-            The sites your cameras and agents are on. One agent on each network is active: it pulls from the cameras
-            there and delivers their streams.
+            The sites your cameras and connectors are on. One connector on each network is active: it pulls from the
+            cameras there and delivers their streams.
           </PageDescription>
         </PageHeading>
         <Suspense fallback={null}>
@@ -138,7 +138,7 @@ const NetworkList: FC = () => {
               <NetworkIcon />
             </EmptyMedia>
             <EmptyTitle>No networks yet</EmptyTitle>
-            <EmptyDescription>Add the site your cameras are on, then put an agent on it.</EmptyDescription>
+            <EmptyDescription>Add the site your cameras are on, then put a connector on it.</EmptyDescription>
           </EmptyHeader>
         </Empty>
       )}
@@ -174,7 +174,7 @@ const NetworkRow: FC<NetworkRowProps> = ({ network, agents, cameraCount, gateway
         <ItemTitle>{network.name}</ItemTitle>
         <ItemDescription>
           <CountLink to="../cameras">{counted(cameraCount, 'camera')}</CountLink> ·{' '}
-          <CountLink to="../agents">{counted(agents.length, 'agent')}</CountLink> ·{' '}
+          <CountLink to="../connectors">{counted(agents.length, 'connector')}</CountLink> ·{' '}
           <CountLink to="../gateways">{counted(gatewayCount, 'gateway')}</CountLink>
         </ItemDescription>
       </ItemContent>
@@ -185,7 +185,7 @@ const NetworkRow: FC<NetworkRowProps> = ({ network, agents, cameraCount, gateway
         </ItemActions>
       )}
       <ItemFooter className="justify-start gap-3 border-t border-border pt-2.5">
-        <span className="text-custom-12 text-custom-text-secondary">Active agent</span>
+        <span className="text-custom-12 text-custom-text-secondary">Active connector</span>
         {canChooseActiveAgent ? (
           <ActiveAgentSelect network={network} agents={agents} />
         ) : (
@@ -216,7 +216,7 @@ const ActiveAgentSelect: FC<ActiveAgentSelectProps> = ({ network, agents }) => {
     <>
       <NativeSelect
         size="sm"
-        aria-label={`Active agent on ${network.name}`}
+        aria-label={`Active connector on ${network.name}`}
         value={value}
         disabled={setActive.isPending || agents.length === 0}
         onChange={event => setActive.mutate({ networkId: network.id, agentId: event.target.value || null })}
@@ -224,7 +224,7 @@ const ActiveAgentSelect: FC<ActiveAgentSelectProps> = ({ network, agents }) => {
         <NativeSelectOption value="">None</NativeSelectOption>
         {agents.map(agent => (
           <NativeSelectOption key={agent.id} value={agent.id}>
-            {agent.device?.name ?? 'Unnamed agent'}
+            {agent.device?.name ?? 'Unnamed connector'}
           </NativeSelectOption>
         ))}
       </NativeSelect>
@@ -288,7 +288,7 @@ const DeleteNetworkDialog: FC<NetworkDialogProps> = ({ network }) => {
         <AlertDialogHeader>
           <AlertDialogTitle>Delete {network.name}?</AlertDialogTitle>
           <AlertDialogDescription>
-            A network can only be deleted once its cameras, agents and gateways have been moved or removed.
+            A network can only be deleted once its cameras, connectors and gateways have been moved or removed.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <FormError error={remove.error} />

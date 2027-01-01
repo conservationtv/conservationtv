@@ -590,7 +590,7 @@ impl Core {
         if recording.kind != OBS_RECORDER {
             tracing::error!(
                 recorder = %recording.recorder_id,
-                "Recorder {} is of a kind this agent cannot record: {}",
+                "Recorder {} is of a kind this connector cannot record: {}",
                 recording.recorder_id,
                 recording.kind
             );

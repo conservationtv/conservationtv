@@ -179,8 +179,8 @@ const ServiceToggle: FC<ServiceToggleProps> = ({ service }) => (
     />
     <TooltipContent className="max-w-64">
       {service
-        ? 'The agent runs from login, whether or not this app is open. Stop it to run the agent only while the app is open.'
-        : 'Keep the agent running from login, whether or not this app is open, until this is turned off.'}
+        ? 'The connector runs from login, whether or not this app is open. Stop it to run the connector only while the app is open.'
+        : 'Keep the connector running from login, whether or not this app is open, until this is turned off.'}
     </TooltipContent>
   </Tooltip>
 );

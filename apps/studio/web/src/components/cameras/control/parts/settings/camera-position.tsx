@@ -56,12 +56,12 @@ export const CameraPosition: FC = () => {
       </Facts>
       {link.status === 'lost' && (
         <p className="text-custom-12 text-custom-text-secondary">
-          Lost the camera’s agent: {link.failure} Trying again shortly.
+          Lost the camera’s connector: {link.failure} Trying again shortly.
         </p>
       )}
       {link.status === 'stale' && (
         <p className="text-custom-12 text-custom-text-secondary">
-          The camera’s agent stopped answering, so this may be out of date. Asking it again.
+          The camera’s connector stopped answering, so this may be out of date. Asking it again.
         </p>
       )}
     </div>
