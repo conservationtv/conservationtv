@@ -165,7 +165,7 @@ impl Runner {
             }
             Err(error) => {
                 let error = format!("{error:#}");
-                tracing::error!(%error, "The agent could not start");
+                tracing::error!(%error, "The connector could not start");
                 // Whatever it started before failing.
                 ctv_agent::stop_processes().await;
                 self.update(|now| {
@@ -187,7 +187,7 @@ impl Runner {
             return;
         };
         self.update(|now| now.state = State::Stopping);
-        tracing::info!("Stopping the agent");
+        tracing::info!("Stopping the connector");
         agent.stop_within(STOP_DEADLINE).await;
         watching.abort();
         self.update(|now| {

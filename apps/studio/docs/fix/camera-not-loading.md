@@ -7,16 +7,16 @@ order: 2
 
 # A camera won't load
 
-> Follow the picture from the camera to your screen: the camera, the [[agent]] that reaches it, then your browser.
+> Follow the picture from the camera to your screen: the camera, the [[connector]] that reaches it, then your browser.
 > The first part that isn't working is the one to fix.
 
 ## Every camera at the site stopped {#whole-site}
 
-When all of a site's cameras stop together, the agent is the likely cause, not the cameras.
+When all of a site's cameras stop together, the connector is the likely cause, not the cameras.
 
-- Open **Agents** and check the site's agent is online.
+- Open **Connectors** and check the site's connector is online.
 - If it isn't, check the computer it runs on is on and connected.
-- ! A power cut at the site stops the agent too. It comes back on its own once the computer starts again.
+- ! A power cut at the site stops the connector too. It comes back on its own once the computer starts again.
 
 ## One camera stopped {#one-camera}
 

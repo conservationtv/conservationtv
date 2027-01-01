@@ -116,7 +116,7 @@ impl RunningAgent {
         if !stopped {
             tracing::warn!(
                 seconds = deadline.as_secs_f64(),
-                "The agent did not stop in time"
+                "The connector did not stop in time"
             );
         }
         stop_processes().await;

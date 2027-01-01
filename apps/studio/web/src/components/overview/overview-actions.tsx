@@ -123,8 +123,8 @@ const NewInfrastructure: FC = () => {
       <DropdownMenuGroup>
         <DropdownMenuLabel>Infrastructure</DropdownMenuLabel>
         {canCreateAgents && (
-          <NewItem to="agents/new" icon={<HardDrivesIcon />}>
-            Agent
+          <NewItem to="connectors/new" icon={<HardDrivesIcon />}>
+            Connector
           </NewItem>
         )}
         {canCreateGateways && (

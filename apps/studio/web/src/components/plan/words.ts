@@ -12,21 +12,21 @@ const nameOf = (names: PlanNames, id: string | null, fallback: string) =>
 /** Why a leg cannot run, as a sentence. */
 export function reasonText({ code, about }: LegReason, names: PlanNames): string {
   const sentences = {
-    no_carrier: 'Nothing is placed to send it to this gateway: pin an agent that can reach both ends.',
-    carrier_runs_no_gateway: `${nameOf(names, about, 'The pinned agent')} runs no gateway, so it has nothing to send from.`,
+    no_carrier: 'Nothing is placed to send it to this gateway: pin a connector that can reach both ends.',
+    carrier_runs_no_gateway: `${nameOf(names, about, 'The pinned connector')} runs no gateway, so it has nothing to send from.`,
     camera_off: `${nameOf(names, about, 'Its camera')} is switched off.`,
     gateway_missing: 'Its gateway is no longer there.',
     gateway_accepts_nothing: `${nameOf(names, about, 'Its gateway')} is not published to.`,
     gateway_holds_another: `${nameOf(names, about, 'Its gateway')} holds one stream at a time, and already has another.`,
     gateway_takes_publishers_only: `${nameOf(names, about, 'Its gateway')} takes only what a publisher sends straight to it, or a copy from another gateway: not a camera’s stream from its source, or anything a device is pinned to send.`,
-    pinned_cannot_send: `${nameOf(names, about, 'The device pinned to send it')} is a camera, which sends nothing: pin an agent or a browser.`,
+    pinned_cannot_send: `${nameOf(names, about, 'The device pinned to send it')} is a camera, which sends nothing: pin a connector or a browser.`,
     feed_sends_nothing_on: `Nothing is sent on from ${nameOf(names, about, 'the gateway it takes the stream from')}: it holds one stream, for readers there.`,
     feed_missing: 'The delivery it takes the stream from is no longer there.',
     feed_not_running: `The delivery it takes the stream from (${nameOf(names, about, 'another delivery')}) does not run.`,
-    feed_carried_elsewhere: `The delivery it takes the stream from (${nameOf(names, about, 'another delivery')}) is sent by another device, which this agent cannot read from.`,
+    feed_carried_elsewhere: `The delivery it takes the stream from (${nameOf(names, about, 'another delivery')}) is sent by another device, which this connector cannot read from.`,
     publisher_needs_own_gateway:
-      'An agent takes what is published to this stream only at the gateway it runs: publish to it there, or straight to this gateway.',
-    no_agent: `${nameOf(names, about, 'Its output')} has no agent to make its programme.`
+      'A connector takes what is published to this stream only at the gateway it runs: publish to it there, or straight to this gateway.',
+    no_agent: `${nameOf(names, about, 'Its output')} has no connector to make its programme.`
   } satisfies Record<LegReason['code'], string>;
   return sentences[code];
 }
@@ -81,7 +81,7 @@ export function carrierText(leg: Leg, names: PlanNames): string {
 export function observerText(leg: Leg, names: PlanNames): string {
   const { means, agentId } = leg.observer;
   if (means === 'none' || agentId === null) return 'Nothing reports its health.';
-  const name = nameOf(names, agentId, 'an agent');
+  const name = nameOf(names, agentId, 'a connector');
   if (means === 'stats') return `Health reported by ${name}, from the relays’ stats.`;
   if (means === 'statsPage') return `Health reported by ${name}, from the relay’s stats page.`;
   return `Health reported by ${name}.`;

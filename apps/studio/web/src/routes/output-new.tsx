@@ -60,7 +60,7 @@ const OutputNewRoute: FC = () => {
           <DialogHeader>
             <DialogTitle>New output</DialogTitle>
             <DialogDescription>
-              It goes out at 1080p and 30 frames a second until you change it. Choose the agent it runs on, and the
+              It goes out at 1080p and 30 frames a second until you change it. Choose the connector it runs on, and the
               channels it goes to, on its page.
             </DialogDescription>
           </DialogHeader>

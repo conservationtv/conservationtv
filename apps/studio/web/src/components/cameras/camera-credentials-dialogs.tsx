@@ -98,7 +98,7 @@ export const ClearCredentialsDialog: FC<CameraCredentialsDialogProps> = ({ camer
         <AlertDialogHeader>
           <AlertDialogTitle className="truncate">Clear {name}’s credentials?</AlertDialogTitle>
           <AlertDialogDescription>
-            Its agent will connect without a username or password. If the camera asks for them, its streams stop.
+            Its connector will connect without a username or password. If the camera asks for them, its streams stop.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <FormError error={update.error} />

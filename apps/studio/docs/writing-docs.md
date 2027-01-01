@@ -44,7 +44,7 @@ checked: 2026-12-06 # only when every claim was checked that day
 
 ## Links
 
-- `[[agent]]` links a word to its entry in the [glossary](glossary), and `[[agent|agents]]` shows other text.
+- `[[connector]]` links a word to its entry in the [glossary](glossary), and `[[connector|connectors]]` shows other text.
 - `[text](fix/camera-not-loading)` links to another document by its path, and `[text](#lists)` to a heading.
 - ! Each link is checked: a document or heading that doesn't exist stops the build.
 
@@ -59,7 +59,7 @@ When it fits.
 
 - ! What to watch out for.
 
-[Where to go next](#agent-on-site)
+[Where to go next](#connector-on-site)
 :::
 ::::
 ```

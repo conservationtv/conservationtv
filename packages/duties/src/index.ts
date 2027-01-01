@@ -16,7 +16,7 @@ export const DutySourceSchema = z
     kind: z
       .enum(['camera', 'publisher', 'delivery'])
       .describe(
-        'What the agent takes it from: a camera it pulls, a publisher that pushes it to the gateway the agent runs, or another delivery it already has.'
+        'What the connector takes it from: a camera it pulls, a publisher that pushes it to the gateway the connector runs, or another delivery it already has.'
       ),
     id: z.string().nullable().describe("The camera's device ID, or the delivery it reads: null for a publisher.")
   })
@@ -30,7 +30,7 @@ export const CarriedDutySchema = z.object({
   does: z
     .enum(['hold', 'send'])
     .describe(
-      'What the agent does: `hold` serves the delivery at the gateway it runs; `send` publishes it to a gateway someone else runs.'
+      'What the connector does: `hold` serves the delivery at the gateway it runs; `send` publishes it to a gateway someone else runs.'
     ),
   source: DutySourceSchema,
   gatewayId: z.string().describe('The gateway the delivery is at.')
@@ -58,7 +58,7 @@ export const SendingSchema = z.object({
   deliveryId: z.string(),
   streamId: z.string(),
   gatewayId: z.string().describe('The gateway it is sent to.'),
-  reads: z.string().describe('The place on its own gateway the agent reads to send it.')
+  reads: z.string().describe('The place on its own gateway the connector reads to send it.')
 });
 /** A delivery an agent sends to a gateway someone else runs, read from a place on its own. */
 export type Sending = z.output<typeof SendingSchema>;
@@ -79,9 +79,9 @@ function filledBy({ source }: CarriedDuty): ServedPlace['source'] {
 
 export const ServeDutiesRule = rule({
   id: 'agent.serve',
-  title: 'What an agent’s gateway serves and sends for its duties',
+  title: 'What a connector’s gateway serves and sends for its duties',
   description:
-    'A delivery the agent serves has a place on its gateway, filled from the camera, by the publisher, or from the place of the delivery it copies. A delivery it sends has a sending, which reads a place: the place of the delivery it copies, or, sent straight from a camera or a publisher, a place of its own made for it. So a copy that is only sent on costs no place, and nothing is sent that is not first somewhere to be read.',
+    'A delivery the connector serves has a place on its gateway, filled from the camera, by the publisher, or from the place of the delivery it copies. A delivery it sends has a sending, which reads a place: the place of the delivery it copies, or, sent straight from a camera or a publisher, a place of its own made for it. So a copy that is only sent on costs no place, and nothing is sent that is not first somewhere to be read.',
   input: z.object({ duties: z.array(CarriedDutySchema) }),
   output: ServedDutiesSchema,
   run: ({ duties }) => {

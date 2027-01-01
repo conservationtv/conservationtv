@@ -242,7 +242,7 @@ run as `<exe> service --data <data folder> --logs <log folder>` with no window, 
 background" (`service.rs`). It runs as the person, in their session, as OBS does: a launchd agent on macOS
 (`~/Library/LaunchAgents/tv.conservation.agent.service.plist`), a systemd user unit on Linux
 (`~/.config/systemd/user/tv.conservation.agent.service`), a scheduled task at logon on Windows (`Conservation.tv
-Agent`). Each restarts it when it fails, not when it ends on purpose; it retries an agent that fails to start every 30
+Connector`). Each restarts it when it fails, not when it ends on purpose; it retries an agent that fails to start every 30
 seconds, as the network may not be up at login. It logs to `service.log` beside `agent.log`.
 
 The agent runs in one process at a time: while the service is installed the app doesn't run one, but follows the
@@ -261,7 +261,7 @@ Each release (`.github/workflows/release.yml`) attaches, at its version:
 
 | File                                                            | What it is                                                         | Signed                                             |
 | --------------------------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------------- |
-| `Conservation.tv-Agent-<version>-macos.zip`                     | the desktop app, one app for Apple silicon and Intel               | Developer ID, hardened runtime, notarized, stapled |
+| `Conservation.tv-Connector-<version>-macos.zip`                 | the desktop app, one app for Apple silicon and Intel               | Developer ID, hardened runtime, notarized, stapled |
 | `ctv-agent-<version>-{aarch64,x86_64}-apple-darwin.tar.gz`      | the agent binary for macOS                                         | Developer ID, hardened runtime, notarized          |
 | `ctv-agent-<version>-{x86_64,aarch64}-unknown-linux-gnu.tar.gz` | the agent binary for Linux (glibc 2.36 and later): the image's own | through `SHA256SUMS`                               |
 | `ctv-agent-<version>-x86_64-pc-windows-msvc.zip`                | the agent binary for Windows                                       | through `SHA256SUMS` only: no Authenticode yet     |

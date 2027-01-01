@@ -148,7 +148,7 @@ jobs:
           images: ${{ env.IMAGE }}
           tags: type=semver,pattern={{version}},value=${{ env.TAG }}
           labels: |
-            org.opencontainers.image.title=conservation.tv agent (${{ matrix.variant }})
+            org.opencontainers.image.title=conservation.tv connector (${{ matrix.variant }})
             tv.conservation.agent.variant=${{ matrix.variant }}
       - id: build
         uses: docker/build-push-action@v6
@@ -407,12 +407,12 @@ jobs:
         run: APPLE_API_KEY="$APPLE_API_KEY_ID" pnpm --filter @conservationtv/agent-desktop build --target universal-apple-darwin
       - name: Check and archive
         run: |
-          app="target/universal-apple-darwin/release/bundle/macos/Conservation.tv Agent.app"
+          app="target/universal-apple-darwin/release/bundle/macos/Conservation.tv Connector.app"
           codesign --verify --deep --strict --verbose=2 "$app"
           xcrun stapler validate "$app"
           spctl --assess --type execute --verbose=2 "$app"
           mkdir -p "$RUNNER_TEMP/files"
-          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/files/Conservation.tv-Agent-${TAG#v}-macos.zip"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/files/Conservation.tv-Connector-${TAG#v}-macos.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: release-files-desktop
@@ -446,7 +446,7 @@ jobs:
         run: |
           version="${TAG#v}"
           expected=(
-            "Conservation.tv-Agent-$version-macos.zip"
+            "Conservation.tv-Connector-$version-macos.zip"
             "ctv-agent-$version-aarch64-apple-darwin.tar.gz"
             "ctv-agent-$version-x86_64-apple-darwin.tar.gz"
             "ctv-agent-$version-aarch64-unknown-linux-gnu.tar.gz"
@@ -466,12 +466,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" ./* --clobber --repo "$GITHUB_REPOSITORY"
       # The desktop app again under a name without its version, so the studio's getting started links to the newest one
-      # as releases/latest/download/Conservation.tv-Agent-macos.zip: this repository's latest release is its newest
-      # `vX.Y.Z` (simulator-release.yml keeps it so). Not summed: it is the same file as the one SHA256SUMS names.
+      # as releases/latest/download/Conservation.tv-Connector-macos.zip: this repository's latest release is its newest
+      # `vX.Y.Z` (simulator-release.yml keeps it so). Not summed: it is the same file as the one SHA256SUMS names. Also
+      # under its name from before it was the connector, which the studio still links to.
       - name: Attach the desktop app under a lasting name
         working-directory: ${{ runner.temp }}/files
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp "Conservation.tv-Agent-${TAG#v}-macos.zip" "${{ runner.temp }}/Conservation.tv-Agent-macos.zip"
-          gh release upload "$TAG" "${{ runner.temp }}/Conservation.tv-Agent-macos.zip" --clobber --repo "$GITHUB_REPOSITORY"
+          for name in Connector Agent; do
+            cp "Conservation.tv-Connector-${TAG#v}-macos.zip" "${{ runner.temp }}/Conservation.tv-$name-macos.zip"
+            gh release upload "$TAG" "${{ runner.temp }}/Conservation.tv-$name-macos.zip" --clobber --repo "$GITHUB_REPOSITORY"
+          done

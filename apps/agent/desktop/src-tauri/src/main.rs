@@ -468,7 +468,7 @@ fn open_studio(handle: AppHandle, app: State<App>) -> Result<()> {
             Environment::of_api(&settings.api_url)
                 .map(|environment| environment.web_url().to_owned())
         })
-        .ok_or("The studio's web app isn't known for this agent")?;
+        .ok_or("The studio's web app isn't known for this connector")?;
     let page = format!(
         "{}/organisations/{}/agents/{}",
         web.trim_end_matches('/'),
@@ -493,7 +493,7 @@ async fn run_as_service(handle: AppHandle, app: State<'_, App>) -> Result<()> {
         Ok(()) => follow_service(&handle),
         Err(error) => {
             tracing::error!(error = %format!("{error:#}"), "The service can't be installed");
-            alert(&handle, "The agent can't run as a service", &error);
+            alert(&handle, "The connector can't run as a service", &error);
             app.runner.start().await;
         }
     }

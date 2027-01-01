@@ -88,8 +88,8 @@ const GatewaysRoute: FC = () => {
           <PageTitle>Gateways</PageTitle>
           <PageDescription>
             Where your streams are delivered. conservation.tv carries them to viewers anywhere; a MediaMTX gateway on
-            one of your networks serves them there, run by that network’s active agent; an IRLrelays relay carries one
-            phone or bonded encoder’s stream to your outputs; a Cloudflare MoQ relay carries them from your own
+            one of your networks serves them there, run by that network’s active connector; an IRLrelays relay carries
+            one phone or bonded encoder’s stream to your outputs; a Cloudflare MoQ relay carries them from your own
             Cloudflare account.
           </PageDescription>
         </PageHeading>
@@ -364,7 +364,7 @@ const GatewayRow: FC<GatewayRowProps> = ({ gateway, networks, streamCount, runne
               <SubjectHealth subjectId={deviceSubjectId(runner.id)} />
             </>
           ) : (
-            <span className="text-custom-12 text-custom-text-secondary">No active agent on its network</span>
+            <span className="text-custom-12 text-custom-text-secondary">No active connector on its network</span>
           )}
         </span>
         <CollapsibleTrigger render={<Button variant="ghost" size="sm" className="group/trigger" />}>
@@ -389,13 +389,15 @@ const GatewayOverrides: FC<GatewayOverridesProps> = ({ gateway }) => {
   const overrides = gatewayOverridesOf(gateway);
   if (overrides.length === 0) {
     return (
-      <p className="text-custom-12 text-custom-text-secondary">No URL overrides: it uses what its agent registers.</p>
+      <p className="text-custom-12 text-custom-text-secondary">
+        No URL overrides: it uses what its connector registers.
+      </p>
     );
   }
   return (
     <div className="flex flex-col gap-2">
       <p className="text-custom-12 text-custom-text-secondary">
-        Its settings use these in place of what its agent registers:
+        Its settings use these in place of what its connector registers:
       </p>
       <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1">
         {overrides.map(override => (

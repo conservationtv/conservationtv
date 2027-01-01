@@ -147,7 +147,7 @@
       "agentMemory": {
         "name": "agent.memory.rss",
         "unit": "bytes",
-        "label": "Agent memory"
+        "label": "Connector memory"
       },
       "clockOffset": {
         "name": "machine.clock.offset",

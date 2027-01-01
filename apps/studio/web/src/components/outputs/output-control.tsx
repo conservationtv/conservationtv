@@ -90,8 +90,8 @@ export const ControlDialog: FC<ControlDialogProps> = ({ output }) => {
           </AlertDialogTitle>
           <AlertDialogDescription>
             {external
-              ? 'OBS restarts on the studio’s own scene collection, following no show until you choose one, and its agent reads only what that show places. The external scene collection stays, for when you switch back.'
-              : 'An advanced mode: OBS restarts on a scene collection of its own, for something outside the studio to drive over obs-websocket, and its agent may read any of the organisation’s streams. It stops following its show, and OBS draws it again if the native renderer did. It keeps going out to its channels, previews and recorder.'}
+              ? 'OBS restarts on the studio’s own scene collection, following no show until you choose one, and its connector reads only what that show places. The external scene collection stays, for when you switch back.'
+              : 'An advanced mode: OBS restarts on a scene collection of its own, for something outside the studio to drive over obs-websocket, and its connector may read any of the organisation’s streams. It stops following its show, and OBS draws it again if the native renderer did. It keeps going out to its channels, previews and recorder.'}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <FormError error={update.error} />
@@ -141,7 +141,7 @@ export const OutputControlDetails: FC<OutputControlDetailsProps> = ({ output, de
         <EmptyHeader>
           <EmptyTitle>Not reported yet</EmptyTitle>
           <EmptyDescription>
-            Its agent reports how to reach OBS once it is running it. Check back once the agent is on.
+            Its connector reports how to reach OBS once it is running it. Check back once the connector is on.
           </EmptyDescription>
         </EmptyHeader>
       </Empty>

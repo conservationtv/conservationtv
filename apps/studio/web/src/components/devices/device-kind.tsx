@@ -15,7 +15,7 @@ interface DeviceKindName {
 
 /** Each kind's name, as a list's filter and a row's label read it. */
 export const DEVICE_KINDS = [
-  { kind: 'agent', label: 'Agent', plural: 'Agents' },
+  { kind: 'agent', label: 'Connector', plural: 'Connectors' },
   { kind: 'camera', label: 'Camera', plural: 'Cameras' },
   { kind: 'browser', label: 'Browser', plural: 'Browsers' }
 ] as const satisfies readonly DeviceKindName[];

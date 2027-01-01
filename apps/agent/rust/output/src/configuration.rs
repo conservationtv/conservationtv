@@ -278,7 +278,7 @@ async fn preview_target(
                 .filter(|parsed| *parsed != Protocol::Moq && PUBLISH_PROTOCOLS.contains(parsed));
             let Some(protocol) = pushed else {
                 anyhow::bail!(
-                    "Preview {} is published by {protocol}, which the agent cannot push by",
+                    "Preview {} is published by {protocol}, which the connector cannot push by",
                     ask.preview_id
                 );
             };

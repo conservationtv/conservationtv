@@ -67,8 +67,8 @@ const OutputsRoute: FC = () => {
         <PageHeading>
           <PageTitle>Outputs</PageTitle>
           <PageDescription>
-            Each output is OBS on one of the organisation’s agents, sending its programme to channels and previews. A
-            show drives its scenes, or, in the advanced mode, something outside the studio does.
+            Each output is OBS on one of the organisation’s connectors, sending its programme to channels and previews.
+            A show drives its scenes, or, in the advanced mode, something outside the studio does.
           </PageDescription>
         </PageHeading>
         <PageActions>
@@ -122,7 +122,7 @@ const OutputList: FC = () => {
           </EmptyMedia>
           <EmptyTitle>No outputs yet</EmptyTitle>
           <EmptyDescription>
-            An output sends a show out: an agent runs OBS for it and forwards the programme to your channels.
+            An output sends a show out: a connector runs OBS for it and forwards the programme to your channels.
           </EmptyDescription>
         </EmptyHeader>
       </Empty>
@@ -166,7 +166,7 @@ const OutputRow: FC<OutputRowProps> = ({ detail }) => {
           <StatusLabel status={detail.liveness.status}>{detail.liveness.label}</StatusLabel>
         </ItemTitle>
         <ItemDescription>
-          {drivenByOf(detail)} · {detail.agent ? `On ${detail.agent.name}` : 'No agent'} · {detail.encoding}
+          {drivenByOf(detail)} · {detail.agent ? `On ${detail.agent.name}` : 'No connector'} · {detail.encoding}
         </ItemDescription>
         <ItemDescription>
           {channelsOf(detail)} · {previewsOf(detail)} · {detail.recorder ? 'Recorded' : 'Not recorded'}

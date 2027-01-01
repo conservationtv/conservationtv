@@ -48,8 +48,8 @@ const DevicesRoute: FC = () => {
         <PageHeading>
           <PageTitle>Devices</PageTitle>
           <PageDescription>
-            The identities your agents, cameras and members’ browsers act as, each with its own key. Agents and cameras
-            are added and removed on their own pages; a browser is added when a member signs in on it.
+            The identities your connectors, cameras and members’ browsers act as, each with its own key. Connectors and
+            cameras are added and removed on their own pages; a browser is added when a member signs in on it.
           </PageDescription>
         </PageHeading>
       </PageHeader>
@@ -126,7 +126,9 @@ const DeviceTable: FC<DeviceTableProps> = ({ devices, networks }) => {
             <DevicesIcon />
           </EmptyMedia>
           <EmptyTitle>No devices here</EmptyTitle>
-          <EmptyDescription>Add an agent or a camera, or sign in on a browser, and it appears here.</EmptyDescription>
+          <EmptyDescription>
+            Add a connector or a camera, or sign in on a browser, and it appears here.
+          </EmptyDescription>
         </EmptyHeader>
       </Empty>
     );

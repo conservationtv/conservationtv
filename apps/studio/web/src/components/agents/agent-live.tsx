@@ -36,7 +36,7 @@ export const AgentLive: FC<AgentLiveProps> = ({ publicId }) => {
     return (
       <Alert>
         <CloudSlashIcon />
-        <AlertTitle>Can’t reach this agent</AlertTitle>
+        <AlertTitle>Can’t reach this connector</AlertTitle>
         <AlertDescription>
           {live.failure} Trying again shortly. What it last reported to the studio is still shown above.
         </AlertDescription>
@@ -79,7 +79,7 @@ function availableMemory(memory: NonNullable<MachineSample>['memory']): number {
 /** The machine the agent runs on, as it last sampled it. */
 const Machine: FC<MachineProps> = ({ machine }) => {
   if (!machine)
-    return <p className="text-custom-13 text-muted-foreground">The agent hasn’t sampled its machine yet.</p>;
+    return <p className="text-custom-13 text-muted-foreground">The connector hasn’t sampled its machine yet.</p>;
   const address = machine.addresses.find(candidate => candidate.preferred) ?? machine.addresses[0];
   return (
     <Facts>
@@ -113,7 +113,7 @@ const Machine: FC<MachineProps> = ({ machine }) => {
         <FactValue>{formatDuration(machine.uptimeSeconds)}</FactValue>
       </Fact>
       <Fact>
-        <FactLabel>Agent memory</FactLabel>
+        <FactLabel>Connector memory</FactLabel>
         <FactValue>{formatBytes(machine.agentRss)}</FactValue>
       </Fact>
       <Fact>
@@ -212,7 +212,7 @@ const ObsRuntime: FC<ObsRuntimeProps> = ({ obs }) => {
       apply={apply}
       error={runtime.lastError}
     >
-      {idle ? 'This agent doesn’t run an output.' : (runtime.version ?? 'No version yet')}
+      {idle ? 'This connector doesn’t run an output.' : (runtime.version ?? 'No version yet')}
       {runtime.control === 'external' ? ' · driven from outside' : null}
       {runtime.streaming ? ` · ${runtime.streaming}` : null}
       {runtime.program ? ` · forwarding to ${runtime.program.forwards.length} channels` : null}

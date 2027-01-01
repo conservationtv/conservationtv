@@ -105,7 +105,7 @@ function broadcastOf(
     width: output.width,
     height: output.height,
     recording: output.recorders.length > 0,
-    agent: agent?.name ?? 'No agent',
+    agent: agent?.name ?? 'No connector',
     held: heldOf(decisions.get(output.id), devices),
     showId: output.control === 'show' ? (output.showId ?? undefined) : undefined,
     // With no agent, nothing runs it to report on it.
@@ -152,7 +152,7 @@ function networksOf(
     return {
       id: network.id,
       name: network.name,
-      agent: agent?.name ?? 'No active agent',
+      agent: agent?.name ?? 'No active connector',
       agentId: agent?.id,
       held: heldOf(decisions.get(network.id), devices),
       // With no active agent, nothing on the network is being looked after, nor known to be down.

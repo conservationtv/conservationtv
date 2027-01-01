@@ -164,8 +164,8 @@ export const CameraDeckPanel: FC<CameraDeckPanelProps> = ({ camera }) => {
       {control && (
         <TabsContent value="camera" className="flex flex-col gap-4 p-4">
           <p className="max-w-2xl text-custom-13 text-custom-text-secondary">
-            Moved through the active agent on its network, straight from this browser. Whoever moved it last holds it
-            for a moment: chat commands wait for someone at these controls.
+            Moved through the active connector on its network, straight from this browser. Whoever moved it last holds
+            it for a moment: chat commands wait for someone at these controls.
           </p>
           <CameraSettings />
         </TabsContent>

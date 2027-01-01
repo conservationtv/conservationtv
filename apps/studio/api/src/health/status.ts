@@ -344,7 +344,7 @@ function sourceNode(stream: StreamInput, { devices, cameras }: StatusInputs, pro
   if (source === undefined) return undefined;
   const kind = source.kind === 'camera' ? 'Camera' : 'Source';
   const unreported =
-    switchedOff(source.id, cameras) ?? (probed ? undefined : 'No agent delivers its stream, so nothing probes it');
+    switchedOff(source.id, cameras) ?? (probed ? undefined : 'No connector delivers its stream, so nothing probes it');
   return { subjectId: deviceSubject(source.id), kind, name: source.name, fedBy: [], unreported };
 }
 
@@ -387,12 +387,12 @@ function streamNodes(stream: StreamInput, inputs: StatusInputs): PlacedNode[] {
 function agentNode(output: OutputInput, devices: DeviceInput[]): Node | undefined {
   const agent = devices.find(device => device.id === output.device?.deviceId);
   if (agent === undefined) return undefined;
-  return { subjectId: deviceSubject(agent.id), kind: 'Agent', name: agent.name, fedBy: [] };
+  return { subjectId: deviceSubject(agent.id), kind: 'Connector', name: agent.name, fedBy: [] };
 }
 
 /** Why nothing reports about an output's parts, when no agent runs it. */
 function unrun(output: OutputInput): string | undefined {
-  return output.device === null ? 'No agent runs its output' : undefined;
+  return output.device === null ? 'No connector runs its output' : undefined;
 }
 
 /** What an output's programme goes to: its forwards, previews and recorders, each fed by the programme. */
@@ -444,7 +444,7 @@ function channelNode(channel: NamedInput, outputs: OutputInput[]): Node {
     kind: 'Channel',
     name: channel.name,
     fedBy: feeding.map(({ forward }) => forwardSubject(forward.id)),
-    unreported: feeding.some(({ run }) => run) ? undefined : 'No output with an agent forwards to it'
+    unreported: feeding.some(({ run }) => run) ? undefined : 'No output with a connector forwards to it'
   };
 }
 
@@ -623,7 +623,7 @@ export function organisationStatus(inputs: StatusInputs): OrganisationStatus {
       : undefined;
     return {
       subjectId: deviceSubject(device.id),
-      kind: camera ? 'Camera' : 'Agent',
+      kind: camera ? 'Camera' : 'Connector',
       name: device.name,
       fedBy: [],
       unreported

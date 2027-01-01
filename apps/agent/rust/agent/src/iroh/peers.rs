@@ -115,10 +115,10 @@ impl PeerList {
                 self.set(Some(peers));
             }
             Ok(Err(error)) => {
-                tracing::warn!(error = %format!("{error:#}"), "Asking who the agent serves failed")
+                tracing::warn!(error = %format!("{error:#}"), "Asking who the connector serves failed")
             }
             Err(_) => tracing::warn!(
-                "Asking who the agent serves failed: the studio API did not answer in time"
+                "Asking who the connector serves failed: the studio API did not answer in time"
             ),
         }
     }

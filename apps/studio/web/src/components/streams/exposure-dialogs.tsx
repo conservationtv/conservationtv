@@ -404,8 +404,8 @@ const SizesField: FC<SizesFieldProps> = ({ field }) => {
       </ToggleGroup>
       <FieldDescription>
         Pictures beside the source’s own, for readers that draw it smaller. The camera makes each where it can,
-        otherwise the agent sending it does, and only while someone watches that size. A size as large as the source’s
-        is left out.
+        otherwise the connector sending it does, and only while someone watches that size. A size as large as the
+        source’s is left out.
       </FieldDescription>
     </Field>
   );

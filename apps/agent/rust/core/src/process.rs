@@ -712,7 +712,7 @@ impl Inner {
     async fn spawn(self: &Arc<Self>, run: &Run, cancel: &Cancel) -> anyhow::Result<u32> {
         let name = &self.definition.name;
         if stopping() {
-            bail!("{name} is not started: the agent is stopping");
+            bail!("{name} is not started: the connector is stopping");
         }
         self.update(|status| {
             status.state = ProcessState::Starting;
@@ -836,7 +836,7 @@ impl Inner {
         }
         if stopping() {
             drop(state);
-            tracing::info!(process = %self.definition.name, "{} exited as the agent stops ({how})", self.definition.name);
+            tracing::info!(process = %self.definition.name, "{} exited as the connector stops ({how})", self.definition.name);
             return;
         }
         let Some(wanted) = state.wanted.clone() else {

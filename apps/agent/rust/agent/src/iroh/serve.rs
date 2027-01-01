@@ -84,7 +84,7 @@ pub async fn serve_over_iroh(
     }
 
     let lease = LeaseRenewal::start(ctx.studio.clone(), bound.relay_url, bound.session);
-    tracing::info!(name = %ctx.config.name, endpoint_id = %endpoint.id(), "Started the agent");
+    tracing::info!(name = %ctx.config.name, endpoint_id = %endpoint.id(), "Started the connector");
     Ok(Serving {
         endpoint,
         stop,

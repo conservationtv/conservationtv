@@ -210,7 +210,7 @@ impl Inner {
             return Ok(());
         }
         if ctv_agent_core::process::stopping() {
-            anyhow::bail!("The agent is stopping");
+            anyhow::bail!("The connector is stopping");
         }
         let binary = self
             .binary

@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { withConnectorPath } from '@/lib/connector-path';
+
 // The pages pinned to the app's rail on this browser: a stream, show or output to keep an eye on, an agent being set
 // up. Pins belong to the browser, not the account, until the studio API keeps them.
 //
@@ -15,8 +17,8 @@ export const PIN_KINDS = ['stream', 'show', 'output', 'camera', 'agent', 'networ
 
 const PinsSchema = z.array(
   z.object({
-    /** The page's path in the app. */
-    to: z.string().startsWith('/'),
+    /** The page's path in the app. One pinned before connectors' pages moved is read as where they are now. */
+    to: z.string().startsWith('/').transform(withConnectorPath),
     label: z.string().min(1),
     kind: z.enum(PIN_KINDS)
   })

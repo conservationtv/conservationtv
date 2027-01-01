@@ -330,6 +330,6 @@ pub fn render_yaml(config: &MediamtxConfig) -> anyhow::Result<String> {
     }
     let body = serde_json::to_string_pretty(config)?;
     Ok(format!(
-        "# Written by the conservation.tv agent: JSON, which MediaMTX reads as YAML.\n{body}\n"
+        "# Written by the conservation.tv connector: JSON, which MediaMTX reads as YAML.\n{body}\n"
     ))
 }

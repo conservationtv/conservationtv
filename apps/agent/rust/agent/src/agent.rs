@@ -55,7 +55,7 @@ impl Agent {
         logs: LogTail,
         journal: &watch::Sender<Option<Journal>>,
     ) -> anyhow::Result<Self> {
-        tracing::info!(name = %config.name, "Starting the agent");
+        tracing::info!(name = %config.name, "Starting the connector");
         let identity = DeviceIdentity::from_secret_key(config.secret_key);
         let studio = Client::new(
             ClientConfig::new(config.studio_url.clone())

@@ -87,7 +87,7 @@ pub trait CameraApi: Send + Sync {
 
 fn control(state: &ApiState) -> Result<&dyn CameraApi, ApiError> {
     state.cameras.as_deref().ok_or_else(|| {
-        CameraError::UnknownCamera("The agent controls no cameras".to_owned()).into()
+        CameraError::UnknownCamera("The connector controls no cameras".to_owned()).into()
     })
 }
 

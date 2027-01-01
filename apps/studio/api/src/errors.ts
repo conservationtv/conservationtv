@@ -60,7 +60,7 @@ const categories = {
   gateway_unavailable: { status: 503, description: 'The gateway cannot be connected to right now.' },
   channel_unavailable: { status: 503, description: 'The channel cannot be reached right now.' },
   unsupported_channel: { status: 422, description: 'That channel publishes no stats through this API.' },
-  camera_unavailable: { status: 503, description: 'No agent can control the camera right now.' },
+  camera_unavailable: { status: 503, description: 'No connector can control the camera right now.' },
   invalid_receipt: {
     status: 400,
     description: 'The receipt is not valid: forged, lapsed, or for another use or device.'

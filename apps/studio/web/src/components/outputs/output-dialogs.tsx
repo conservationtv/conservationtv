@@ -277,8 +277,8 @@ export const InputGatewayDialog: FC<OutputDialogProps> = ({ output }) => {
           <DialogHeader>
             <DialogTitle>Where {output.name} reads streams from</DialogTitle>
             <DialogDescription>
-              Its agent reads each stream the show places, to play it in OBS. A stream it cannot reach keeps its slot
-              and shows its card, and the show’s controls say so.
+              Its connector reads each stream the show places, to play it in OBS. A stream it cannot reach keeps its
+              slot and shows its card, and the show’s controls say so.
             </DialogDescription>
           </DialogHeader>
           <FieldGroup className="py-4">
@@ -378,8 +378,8 @@ export const DeleteOutputDialog: FC<OutputDialogProps> = ({ output }) => {
         <AlertDialogHeader>
           <AlertDialogTitle>Delete {output.name}?</AlertDialogTitle>
           <AlertDialogDescription>
-            It stops going out at once: its agent stops running OBS for it, and its channels go offline. Its forwards,
-            previews and recorder go with it. The channels and the show it follows stay.
+            It stops going out at once: its connector stops running OBS for it, and its channels go offline. Its
+            forwards, previews and recorder go with it. The channels and the show it follows stay.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <FormError error={remove.error} />
@@ -425,14 +425,14 @@ export const DeviceSelect: FC<DeviceSelectProps> = ({ output, agents, outputs })
     <div className="flex flex-col gap-1">
       <NativeSelect
         size="sm"
-        aria-label={`The agent ${output.name} runs on`}
+        aria-label={`The connector ${output.name} runs on`}
         value={value}
         disabled={set.isPending}
         onChange={event => {
           if (event.target.value) set.mutate({ outputId: output.id, deviceId: event.target.value });
         }}
       >
-        {stored === '' && <NativeSelectOption value="">Choose an agent</NativeSelectOption>}
+        {stored === '' && <NativeSelectOption value="">Choose a connector</NativeSelectOption>}
         {agents.map(agent => {
           // Taken, and by what: an agent that runs another output, or stands by for another. This one's own standby
           // is a choice: the two swap places.
@@ -443,7 +443,7 @@ export const DeviceSelect: FC<DeviceSelectProps> = ({ output, agents, outputs })
           const taken = runs ? ` (runs ${runs.name})` : standsBy ? ` (stands by for ${standsBy.name})` : '';
           return (
             <NativeSelectOption key={agent.id} value={agent.id} disabled={taken !== ''}>
-              {agent.device?.name ?? 'Unnamed agent'}
+              {agent.device?.name ?? 'Unnamed connector'}
               {taken}
             </NativeSelectOption>
           );
@@ -467,7 +467,7 @@ export const StandbySelect: FC<DeviceSelectProps> = ({ output, agents, outputs }
     <div className="flex flex-col gap-1">
       <NativeSelect
         size="sm"
-        aria-label={`The agent that stands by for ${output.name}`}
+        aria-label={`The connector that stands by for ${output.name}`}
         value={value}
         disabled={set.isPending}
         onChange={event => set.mutate({ outputId: output.id, deviceId: event.target.value || null })}
@@ -482,7 +482,7 @@ export const StandbySelect: FC<DeviceSelectProps> = ({ output, agents, outputs }
           const taken = runs ? ` (runs ${runs.name})` : standsBy ? ` (stands by for ${standsBy.name})` : '';
           return (
             <NativeSelectOption key={agent.id} value={agent.id} disabled={taken !== ''}>
-              {agent.device?.name ?? 'Unnamed agent'}
+              {agent.device?.name ?? 'Unnamed connector'}
               {taken}
             </NativeSelectOption>
           );
@@ -505,8 +505,8 @@ export const ClearDeviceDialog: FC<OutputDialogProps> = ({ output }) => {
         <AlertDialogHeader>
           <AlertDialogTitle>Stop {output.name} going out?</AlertDialogTitle>
           <AlertDialogDescription>
-            Its agent stops running OBS for it, so its channels go offline and its previews stop. Its forwards, previews
-            and recorder stay, for when you choose an agent again.
+            Its connector stops running OBS for it, so its channels go offline and its previews stop. Its forwards,
+            previews and recorder stay, for when you choose a connector again.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <FormError error={clear.error} />

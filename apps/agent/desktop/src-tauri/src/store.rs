@@ -157,15 +157,14 @@ impl Store {
 
     /// The agent's secret key.
     pub fn agent_key(&self, id: &str) -> anyhow::Result<[u8; 32]> {
-        let text = self
-            .secrets(id)?
-            .agent_key
-            .context("This computer no longer has the agent's key: log in again to set it up")?;
+        let text = self.secrets(id)?.agent_key.context(
+            "This computer no longer has the connector's key: log in again to set it up",
+        )?;
         let bytes = URL_SAFE_NO_PAD
             .decode(text.trim())
             .ok()
             .filter(|bytes| bytes.len() == 32)
-            .context("The agent's key kept on this computer is not 32 bytes")?;
+            .context("The connector's key kept on this computer is not 32 bytes")?;
         let mut key = [0u8; 32];
         key.copy_from_slice(&bytes);
         Ok(key)

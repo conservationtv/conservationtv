@@ -41,7 +41,7 @@ const OPERATION_VERSION_HEADER = 'Operation-Version';
 /** An agent that was dialled and didn't answer in time: off, or offline. The endpoint itself is fine. */
 class AgentUnanswered extends Error {
   constructor() {
-    super('The agent didn’t answer. It may be off or offline.');
+    super('The connector didn’t answer. It may be off or offline.');
   }
 }
 

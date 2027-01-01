@@ -185,7 +185,7 @@ pub async fn networks(studio: &Client, organisation: &str) -> anyhow::Result<Vec
         .collect())
 }
 
-const ADMINISTRATORS_ONLY: &str = "Only an organisation's administrators can set up an agent.";
+const ADMINISTRATORS_ONLY: &str = "Only an organisation's administrators can set up a connector.";
 
 /// Make a new agent named `name` on the network, with the studio's default priority, as the web app's new agent form
 /// does: its id. Administrators only.
@@ -197,13 +197,13 @@ pub async fn create_agent(
 ) -> anyhow::Result<String> {
     let name = name
         .parse()
-        .map_err(|error| anyhow!("{name} can't name an agent: {error}"))?;
+        .map_err(|error| anyhow!("{name} can't name a connector: {error}"))?;
     let mut params = AgentCreateV1Params::new(uuid(organisation)?, name, uuid(network)?);
     params.priority = Some(0);
     match studio.organisations().agents().create().v1(params).await {
         Ok(agent) => Ok(agent.id),
         Err(Error::Forbidden(_)) => bail!(ADMINISTRATORS_ONLY),
-        Err(error) => Err(error).context("The agent can't be made"),
+        Err(error) => Err(error).context("The connector can't be made"),
     }
 }
 
@@ -250,8 +250,8 @@ pub async fn agent_key(studio: &Client, organisation: &str, agent: &str) -> anyh
     {
         Ok(pair) => Ok(pair.private_key),
         Err(Error::Forbidden(_)) => bail!(ADMINISTRATORS_ONLY),
-        Err(Error::NotFound(_)) => bail!("The studio no longer has this agent"),
-        Err(error) => Err(error).context("The agent's key can't be fetched"),
+        Err(Error::NotFound(_)) => bail!("The studio no longer has this connector"),
+        Err(error) => Err(error).context("The connector's key can't be fetched"),
     }
 }
 

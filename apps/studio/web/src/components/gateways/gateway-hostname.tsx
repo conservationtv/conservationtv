@@ -52,7 +52,7 @@ export const GatewayHostname: FC<GatewayHostnameProps> = ({ tls }) => {
   if (!tls) {
     return (
       <p className="text-custom-12 text-custom-text-secondary">
-        No hostname yet. The studio gives it one when its agent next asks for its configuration.
+        No hostname yet. The studio gives it one when its connector next asks for its configuration.
       </p>
     );
   }

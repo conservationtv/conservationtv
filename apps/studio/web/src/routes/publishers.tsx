@@ -47,7 +47,7 @@ const PublishersRoute: FC = () => {
         <PageHeading>
           <PageTitle>Publishers</PageTitle>
           <PageDescription>
-            The devices publishing your streams to gateways: an agent pushing a stream up to conservation.tv, say, or
+            The devices publishing your streams to gateways: a connector pushing a stream up to conservation.tv, say, or
             someone’s browser. A delivery’s publisher is chosen on its stream’s page.
           </PageDescription>
         </PageHeading>
@@ -93,8 +93,8 @@ const PublisherList: FC = () => {
             </EmptyMedia>
             <EmptyTitle>Nothing is publishing</EmptyTitle>
             <EmptyDescription>
-              No delivery has a publisher. Choose one for a delivery on its stream’s page, such as the agent that pushes
-              it up to conservation.tv.
+              No delivery has a publisher. Choose one for a delivery on its stream’s page, such as the connector that
+              pushes it up to conservation.tv.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>

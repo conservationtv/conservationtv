@@ -152,7 +152,7 @@ export const machineMetrics = {
   /** The filesystem the agent's working directory is on. */
   diskTotal: { name: 'machine.disk.total', unit: 'bytes', label: 'Disk' },
   diskFree: { name: 'machine.disk.free', unit: 'bytes', label: 'Free disk' },
-  agentMemory: { name: 'agent.memory.rss', unit: 'bytes', label: 'Agent memory' },
+  agentMemory: { name: 'agent.memory.rss', unit: 'bytes', label: 'Connector memory' },
   /**
    * The machine's clock against the time servers it follows, as its time service says (`chronyc tracking`, `w32tm
    * /stripchart`): positive when the machine's is ahead. Only where one is installed and answers.

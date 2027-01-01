@@ -54,7 +54,7 @@ export const AgentSetup: FC<AgentSetupProps> = ({ agentId, name }) => {
       </div>
       <div className="flex items-center gap-3">
         <p className="text-custom-12 text-custom-text-secondary">
-          Keep the secret key private: whoever has it is this agent.
+          Keep the secret key private: whoever has it is this connector.
         </p>
         <Button variant="ghost" size="sm" onClick={() => reveal.reset()}>
           Hide

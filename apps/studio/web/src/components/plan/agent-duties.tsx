@@ -72,8 +72,8 @@ export const AgentDuties: FC<AgentDutiesProps> = ({ agentId }) => {
           <EmptyTitle>Nothing to serve or send</EmptyTitle>
           <EmptyDescription>
             {mine?.gatewayId
-              ? 'No delivery that runs is this agent’s to serve or send.'
-              : 'It runs no gateway: only its network’s active agent serves and sends streams.'}
+              ? 'No delivery that runs is this connector’s to serve or send.'
+              : 'It runs no gateway: only its network’s active connector serves and sends streams.'}
           </EmptyDescription>
         </EmptyHeader>
       </Empty>

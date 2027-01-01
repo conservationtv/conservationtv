@@ -71,7 +71,7 @@ import { networkListQueryOptions, useSetActiveAgent } from '@/queries/networks';
 import { outputListQueryOptions } from '@/queries/outputs';
 import { organisationStatusQueryOptions } from '@/queries/organisations';
 
-export const meta: Route.MetaFunction = () => [{ title: 'Agent · conservation.tv studio' }];
+export const meta: Route.MetaFunction = () => [{ title: 'Connector · conservation.tv studio' }];
 
 /**
  * One agent: what the studio knows about it, and what it says about itself when asked directly. The studio's side (its
@@ -82,7 +82,7 @@ const AgentRoute: FC<Route.ComponentProps> = ({ params }) => {
   return (
     <Page>
       <BackLink to=".." relative="path">
-        Agents
+        Connectors
       </BackLink>
       <Suspense fallback={<PageLoading />}>
         <AgentView key={params.agentId} agentId={params.agentId} />
@@ -115,7 +115,7 @@ const AgentView: FC<AgentViewProps> = ({ agentId }) => {
           <EmptyMedia variant="icon">
             <HardDrivesIcon />
           </EmptyMedia>
-          <EmptyTitle>Agent not found</EmptyTitle>
+          <EmptyTitle>Connector not found</EmptyTitle>
           <EmptyDescription>It may have been removed, or it belongs to another organisation.</EmptyDescription>
         </EmptyHeader>
       </Empty>
@@ -136,11 +136,11 @@ const AgentView: FC<AgentViewProps> = ({ agentId }) => {
           <SectionHeading>
             <SectionTitle>Right now</SectionTitle>
             <SectionDescription>
-              Asked of the agent itself, from this browser, over an encrypted peer-to-peer connection.
+              Asked of the connector itself, from this browser, over an encrypted peer-to-peer connection.
             </SectionDescription>
           </SectionHeading>
         </SectionHeader>
-        <Suspense fallback={<PendingNote>Asking the agent…</PendingNote>}>
+        <Suspense fallback={<PendingNote>Asking the connector…</PendingNote>}>
           <AgentLive publicId={agent.device.publicId} />
         </Suspense>
       </Section>
@@ -151,8 +151,8 @@ const AgentView: FC<AgentViewProps> = ({ agentId }) => {
             <SectionHeading>
               <SectionTitle>Logs</SectionTitle>
               <SectionDescription>
-                What the agent writes as it runs, followed from this browser as it writes it. It keeps its last thousand
-                lines.
+                What the connector writes as it runs, followed from this browser as it writes it. It keeps its last
+                thousand lines.
               </SectionDescription>
             </SectionHeading>
           </SectionHeader>
@@ -239,7 +239,7 @@ const AgentManagement: FC<AgentManagementProps> = ({ agent, name }) => {
               <SectionDescription>
                 Start it on a machine at its site with this environment. One machine at a time: a second one started
                 with the same key takes over from the first. The desktop app needs none of this: signing in there
-                registers an agent of its own.
+                registers a connector of its own.
               </SectionDescription>
             </SectionHeading>
           </SectionHeader>
@@ -399,7 +399,7 @@ const EditAgentDialog: FC<EditAgentDialogProps> = ({ agent, name }) => {
                 <TextField
                   field={field}
                   label="Priority"
-                  description="Among a network’s agents, the highest is preferred as the active one."
+                  description="Among a network’s connectors, the highest is preferred as the active one."
                   inputMode="numeric"
                   autoComplete="off"
                 />
@@ -431,7 +431,7 @@ const DeleteAgentDialog: FC<DeleteAgentDialogProps> = ({ agent, name }) => {
   const unpin = useUnpinPage();
   return (
     <AlertDialog {...dialog.props}>
-      <AlertDialogTrigger render={<Button variant="destructive" />}>Remove agent</AlertDialogTrigger>
+      <AlertDialogTrigger render={<Button variant="destructive" />}>Remove connector</AlertDialogTrigger>
       <AlertDialogContent size="sm">
         <AlertDialogHeader>
           <AlertDialogTitle>Remove {name}?</AlertDialogTitle>

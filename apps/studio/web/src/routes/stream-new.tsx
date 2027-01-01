@@ -246,7 +246,7 @@ const NewStreamForm: FC = () => {
                 field={field}
                 label="Published by"
                 className="max-w-md"
-                description="The device that sends it: an agent running OBS, or a browser. Nothing sends it until one is pinned, here or later on its page."
+                description="The device that sends it: a connector running OBS, or a browser. Nothing sends it until one is pinned, here or later on its page."
               >
                 <NativeSelectOption value="">None yet</NativeSelectOption>
                 <PublisherOptions devices={devicesQuery.data} />
@@ -259,8 +259,8 @@ const NewStreamForm: FC = () => {
             <FieldSet>
               <FieldLegend>Delivery</FieldLegend>
               <FieldDescription>
-                Where it goes from the start. On a network, the agent serves it to readers there; conservation.tv makes
-                it watchable anywhere.
+                Where it goes from the start. On a network, the connector serves it to readers there; conservation.tv
+                makes it watchable anywhere.
               </FieldDescription>
               <div className="flex flex-col gap-2">
                 {candidates.map(gateway => {

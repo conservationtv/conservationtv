@@ -30,6 +30,7 @@ export interface Download {
  * on a server, with Docker, until theirs are made.
  */
 export const AGENT_DOWNLOADS: readonly Download[] = [
+  // Its name before it was the connector, which every release still carries: v2.1.0 and earlier have no other.
   { platform: 'macos', url: `${RELEASES}/latest/download/Conservation.tv-Agent-macos.zip` }
 ];
 

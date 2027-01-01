@@ -28,7 +28,7 @@ export const OutputTraffic: FC<OutputTrafficProps> = ({ detail }) => {
           <BitrateChart lines={OUTPUT_LINES} rows={rows} from={chartWindow.from} to={chartWindow.to} className="h-52" />
           {!anyReported(rows) && (
             <p className="text-custom-12 text-muted-foreground">
-              Nothing has reported traffic in the last three hours. Its agent reports it while OBS runs.
+              Nothing has reported traffic in the last three hours. Its connector reports it while OBS runs.
             </p>
           )}
         </div>

@@ -72,7 +72,7 @@ async fn warnings(state: &ApiState) -> Vec<StatusWarning> {
     let named: Vec<String> = sizes.iter().rev().map(|size| format!("{size}p")).collect();
     let encoder = report.encoder.as_deref().unwrap_or("no encoder");
     let message = format!(
-        "Sizes this agent makes ({}) are encoded in software ({encoder}): about a CPU core for each size while it is \
+        "Sizes this connector makes ({}) are encoded in software ({encoder}): about a CPU core for each size while it is \
          watched. This machine has no hardware H.264 encoder the moq CLI can use.",
         named.join(", ")
     );

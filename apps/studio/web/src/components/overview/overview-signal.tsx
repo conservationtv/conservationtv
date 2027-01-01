@@ -67,7 +67,7 @@ function pageOf(pages: Map<string, string>, thing: SignalThing): string | undefi
     case 'gateway':
       return 'gateways';
     case 'agent':
-      return `agents/${thing.id}`;
+      return `connectors/${thing.id}`;
     default:
       return pages.get(thing.id);
   }

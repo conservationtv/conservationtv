@@ -185,9 +185,12 @@ export const cameraAbilityQueryOptions = (organisationId: string, agentPublicId:
 /** What the agent's refusals of a command mean to someone at the controls, by the code each carries. */
 const COMMAND_REFUSALS = new Map([
   ['camera_held', 'Someone else is controlling this camera. It takes your commands once they let go.'],
-  ['grant_refused', 'The camera’s agent didn’t accept this session’s permission to control it. Try again in a moment.'],
+  [
+    'grant_refused',
+    'The camera’s connector didn’t accept this session’s permission to control it. Try again in a moment.'
+  ],
   ['unsupported_command', 'This camera can’t do that.'],
-  ['camera_failed', 'The camera didn’t take the command. It may be busy, or unreachable from its agent.']
+  ['camera_failed', 'The camera didn’t take the command. It may be busy, or unreachable from its connector.']
 ]);
 
 /** A failed command, saying what it means here where the agent's code is one of those known. */

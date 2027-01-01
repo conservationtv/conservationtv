@@ -39,8 +39,8 @@ export interface EditDeviceDialogProps {
 
 /** What can change about each kind of device, and why. */
 const editNotes = {
-  camera: 'Move a camera to the network it is plugged into: that network’s active agent pulls from it.',
-  agent: 'An agent stays on the network it was set up on, so only its name changes here.',
+  camera: 'Move a camera to the network it is plugged into: that network’s active connector pulls from it.',
+  agent: 'A connector stays on the network it was set up on, so only its name changes here.',
   browser: 'A browser stays on the internet, so only its name changes here.'
 } satisfies Record<DeviceKind, string>;
 

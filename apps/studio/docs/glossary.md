@@ -7,7 +7,7 @@ order: 10
 
 > The studio's words for the parts of a broadcast, from the camera to the channel it goes out on.
 
-## Agent {#agent}
+## Connector {#connector}
 
 A small program on a computer at a site. It reaches the site's cameras and sends their pictures to the studio, and it
 runs the parts of a broadcast that happen there.
@@ -19,7 +19,7 @@ with its [stream](#stream).
 
 ## Network {#network}
 
-A site your cameras and agents are on. An agent reaches only the cameras on its own network.
+A site your cameras and connectors are on. A connector reaches only the cameras on its own network.
 
 ## Stream {#stream}
 
@@ -31,7 +31,7 @@ What's on screen, composed from streams: which ones, where they sit, and what yo
 
 ## Output {#output}
 
-What goes out: OBS on one agent, with its programme, previews and recorder, sent to a [channel](#channel).
+What goes out: OBS on one connector, with its programme, previews and recorder, sent to a [channel](#channel).
 
 ## Channel {#channel}
 

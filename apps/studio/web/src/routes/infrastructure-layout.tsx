@@ -19,7 +19,7 @@ const InfrastructureLayoutRoute: FC = () => {
     <Page>
       <BackLink to=".">Overview</BackLink>
       <SettingsTabs layout="routes/infrastructure-layout">
-        <SettingsTab to="agents">Agents</SettingsTab>
+        <SettingsTab to="connectors">Connectors</SettingsTab>
         <SettingsTab to="gateways">Gateways</SettingsTab>
         <SettingsTab to="publishers">Publishers</SettingsTab>
         <SettingsTab to="devices">Devices</SettingsTab>
