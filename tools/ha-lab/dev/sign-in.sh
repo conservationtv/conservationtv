@@ -20,4 +20,6 @@ curl -fsS -D "$headers" -o /dev/null -X POST "$api/auth/sign-in/email-otp" -H 'c
 mkdir -p "$state"
 (umask 077; grep -i '^set-auth-token:' "$headers" | cut -d' ' -f2 | tr -d '\r\n' > "$state/dev-token")
 rm -f "$headers"
+# Only global administrators create organisations, and the lab makes its own.
+STUDIO_LOCAL_POSTGRES_PORT=5444 pnpm --filter @conservationtv/studio-api grant:global-admin "$email"
 echo signed in

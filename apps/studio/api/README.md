@@ -18,9 +18,10 @@ releases it the way gatekeeper is released. Locally, the Hyperdrive and KV IDs a
 | ------------------------------------------------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `GET /health`                                                                               | anyone                                       | `health.get`, versionless                                                                                   |
 | `GET /account`                                                                              | accounts                                     | `account.get` v1: the signed-in account                                                                     |
+| `GET /account/permissions`                                                                  | accounts                                     | `account.permissions.get` v1: whether it may create organisations                                           |
 | `PATCH /account`                                                                            | accounts                                     | `account.update` v1: its profile fields (`name`, `image`)                                                   |
 | `GET /organisations`                                                                        | accounts                                     | `organisations.list` v1: the organisations it is a member of                                                |
-| `POST /organisations`                                                                       | accounts                                     | `organisations.create` v1: a new organisation, administered by its creator                                  |
+| `POST /organisations`                                                                       | global administrators                        | `organisations.create` v1: a new organisation, administered by its creator                                  |
 | `GET /organisations/{id}`                                                                   | members                                      | `organisations.get` v1                                                                                      |
 | `PATCH /organisations/{id}`                                                                 | administrators                               | `organisations.update` v1: its `name`                                                                       |
 | `DELETE /organisations/{id}`                                                                | global administrators                        | `organisations.delete` v1: with its memberships, profiles, invitations and grants                           |
@@ -227,9 +228,10 @@ Postgres's `uuidv7()` (so Postgres 18 or newer):
 
 Access comes from shared roles granted at the organisation (`src/db/roles.ts`): `organisationMember` (read the
 organisation, its memberships and directory) and `organisationAdmin` (rename the organisation, manage invitations,
-remove members, edit profiles). Deleting an organisation needs `globalAdmin`, granted only at the global scope and only
-by trusted code: nothing in the API grants it, so make an operator one with
-`authorization.access(admin).root().grant({ principal: user(id), role: globalAdmin })`. The creator of an organisation
+remove members, edit profiles). Creating or deleting an organisation needs `globalAdmin`, granted only at the global
+scope and only by trusted code: nothing in the API grants it, so make an operator one, once they have signed in, with
+`pnpm --filter @conservationtv/studio-api grant:global-admin <email>` (on the local database, or the one `DATABASE_URL`
+names, as its owning role). The creator of an organisation
 is its first administrator, and administrators make others (`organisations.members.grantAdmin`). They also give a
 member `streamPublisher` on its own (`organisations.members.grantPublisher`): going live from a browser, and reading
 and replacing stream keys (docs/shows.md, Going live), which administrators hold as part of their role. The member

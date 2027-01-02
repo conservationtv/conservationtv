@@ -26,7 +26,7 @@ export const organisationQueryOptions = (organisationId: string) =>
     }
   });
 
-/** Start an organisation, administered by the signed-in account, which goes by `displayName` there. */
+/** Start an organisation (global administrators only), administered by the signed-in account, which goes by `displayName` there. */
 export function useCreateOrganisation() {
   const client = useQueryClient();
   return useMutation({

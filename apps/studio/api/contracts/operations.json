@@ -3,6 +3,9 @@
     "account.get": [
       1
     ],
+    "account.permissions.get": [
+      1
+    ],
     "account.update": [
       1
     ],

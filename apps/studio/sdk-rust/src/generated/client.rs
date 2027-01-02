@@ -3,6 +3,7 @@
 /// The versions this client has of each versioned operation.
 pub const SUPPORTED: ::versioned_api_client::Supported = &[
     ("account.get", &[1u32]),
+    ("account.permissions.get", &[1u32]),
     ("account.update", &[1u32]),
     ("deviceAddresses.replace", &[1u32]),
     ("deviceConfiguration.get", &[1u32, 2u32, 3u32, 4u32, 5u32, 6u32]),
@@ -7277,6 +7278,59 @@ impl<'a> AccountGet<'a> {
             .await
     }
 }
+/// Read what you may do outside an organisation
+///
+/// What the signed-in account may do that belongs to no organisation: whether it may create organisations, as global administrators may. What it may do in one is `organisations.access.get`.
+#[derive(Clone, Copy)]
+pub struct AccountPermissionsGet<'a> {
+    core: &'a ::versioned_api_client::ClientCore,
+}
+impl<'a> AccountPermissionsGet<'a> {
+    pub const OPERATION_ID: &'static str = "account.permissions.get";
+    /// The version negotiated with the server, or `None` if it serves none of the versions this client
+    /// has. Errors before a handshake.
+    pub fn version(
+        &self,
+    ) -> ::std::result::Result<
+        ::std::option::Option<u32>,
+        ::versioned_api_client::HandshakeRequiredError,
+    > {
+        self.core.version_of(Self::OPERATION_ID)
+    }
+    /// Read what you may do outside an organisation
+    ///
+    /// What the signed-in account may do that belongs to no organisation: whether it may create organisations, as global administrators may. What it may do in one is `organisations.access.get`.
+    pub async fn v1(
+        &self,
+    ) -> ::std::result::Result<
+        super::versions::account_permissions_get_v1::PermissionGetV1Response,
+        ::versioned_api_client::Error,
+    > {
+        self.core
+            .versioned(
+                Self::OPERATION_ID,
+                1u32,
+                super::versions::account_permissions_get_v1::PermissionGetV1Params::default()
+                    .request(),
+            )
+            .await
+    }
+}
+/// The `account.permissions` operations.
+#[derive(Clone, Copy)]
+pub struct AccountPermissions<'a> {
+    core: &'a ::versioned_api_client::ClientCore,
+}
+impl<'a> AccountPermissions<'a> {
+    /// Read what you may do outside an organisation
+    ///
+    /// What the signed-in account may do that belongs to no organisation: whether it may create organisations, as global administrators may. What it may do in one is `organisations.access.get`.
+    pub fn get(&self) -> AccountPermissionsGet<'a> {
+        AccountPermissionsGet {
+            core: self.core,
+        }
+    }
+}
 /// Update your account
 ///
 /// Changes the profile fields of the signed-in account. Email and verification change through `/auth`.
@@ -7320,6 +7374,12 @@ impl<'a> Account<'a> {
     /// The signed-in account, as its row-level security lets it see itself.
     pub fn get(&self) -> AccountGet<'a> {
         AccountGet { core: self.core }
+    }
+    /// The `account.permissions` operations.
+    pub fn permissions(&self) -> AccountPermissions<'a> {
+        AccountPermissions {
+            core: self.core,
+        }
     }
     /// Update your account
     ///

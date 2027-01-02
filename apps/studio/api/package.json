@@ -27,7 +27,8 @@
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
     "db:generate": "drizzle-kit generate && umbrella generate --role studio_app",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "drizzle-kit migrate",
+    "grant:global-admin": "tsx scripts/grant-global-admin.ts"
   },
   "dependencies": {
     "@arkenv/standard": "catalog:",
@@ -71,6 +72,7 @@
     "auth": "1.7.7",
     "cf": "catalog:",
     "drizzle-kit": "catalog:",
+    "tsx": "4.23.15",
     "typescript": "catalog:",
     "vite": "^8.3.0",
     "vitest": "5.0.3"

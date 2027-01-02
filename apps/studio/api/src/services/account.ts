@@ -1,6 +1,8 @@
+import { user } from '@conservationtv/umbrella';
 import { eq } from 'drizzle-orm';
+import { globalAdmin } from '../db/roles.ts';
 import { users } from '../db/schema.ts';
-import { useDB } from '../db/transaction.ts';
+import { useAccess, useDB } from '../db/transaction.ts';
 
 // An account's own row, in the transaction the caller is in: in a request session, row-level security decides whether
 // the account is visible to it.
@@ -39,4 +41,12 @@ export async function updateAccount(userId: string, changes: AccountChanges) {
     createdAt: users.createdAt
   });
   return account;
+}
+
+/** Whether the account operates the service: a global administrator, who alone may create organisations. Trusted code. */
+export async function isGlobalAdmin(userId: string): Promise<boolean> {
+  const access = useAccess();
+  // The role is only ever granted at the global scope, so any active grant of it is one there.
+  const grants = await access.grantsQuery({ principal: user(userId), role: globalAdmin, active: true }).limit(1);
+  return grants.length > 0;
 }

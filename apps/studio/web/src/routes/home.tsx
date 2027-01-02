@@ -22,13 +22,13 @@ import {
   SectionHeading,
   SectionTitle
 } from '@/components/common/page';
-import { accountQueryOptions } from '@/queries/account';
+import { accountAccessQueryOptions, accountQueryOptions } from '@/queries/account';
 import { ownInvitationListQueryOptions } from '@/queries/invitations';
 import { organisationListQueryOptions } from '@/queries/organisations';
 
 /**
  * Until the app keeps a current organisation, home opens the first one the account belongs to. An account in none
- * stays here, to start one or accept an invitation waiting for it.
+ * stays here, to start one (global administrators) or accept an invitation waiting for it.
  */
 const HomeRoute: FC = () => {
   const organisationsQuery = useSuspenseQuery(organisationListQueryOptions());
@@ -39,12 +39,13 @@ const HomeRoute: FC = () => {
 
 export default HomeRoute;
 
-/** Home for an account in no organisation: starting one, and the invitations waiting for it, if there are any. */
+/** Home for an account in no organisation: starting one, if it may, and the invitations waiting for it, if there are any. */
 const NoOrganisation: FC = () => {
-  const [accountQuery, invitationsQuery] = useSuspenseQueries({
-    queries: [accountQueryOptions(), ownInvitationListQueryOptions()]
+  const [accountQuery, accessQuery, invitationsQuery] = useSuspenseQueries({
+    queries: [accountQueryOptions(), accountAccessQueryOptions(), ownInvitationListQueryOptions()]
   });
   const invitations = invitationsQuery.data;
+  const { createOrganisations } = accessQuery.data;
   return (
     <Page className="pt-12 @2xl/page:pt-20">
       <Empty className="border">
@@ -54,15 +55,20 @@ const NoOrganisation: FC = () => {
           </EmptyMedia>
           <EmptyTitle>You’re not in an organisation yet</EmptyTitle>
           <EmptyDescription>
-            An organisation holds a group’s cameras, streams and people. Start one, or join one you’ve been invited to.
+            An organisation holds a group’s cameras, streams and people.{' '}
+            {createOrganisations
+              ? 'Start one, or join one you’ve been invited to.'
+              : 'To join one, ask its administrator to invite you.'}
           </EmptyDescription>
         </EmptyHeader>
-        <EmptyContent>
-          <Button nativeButton={false} render={<Link to="/organisations/new" />}>
-            <PlusIcon />
-            Start an organisation
-          </Button>
-        </EmptyContent>
+        {createOrganisations && (
+          <EmptyContent>
+            <Button nativeButton={false} render={<Link to="/organisations/new" />}>
+              <PlusIcon />
+              Start an organisation
+            </Button>
+          </EmptyContent>
+        )}
       </Empty>
       {invitations.length > 0 && (
         <Section>

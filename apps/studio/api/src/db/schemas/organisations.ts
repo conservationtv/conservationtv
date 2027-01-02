@@ -7,7 +7,7 @@ import { users } from './users.ts';
 
 /**
  * Each organisation is its own `organisation` scope. Members may read it, its administrators rename it,
- * and only global administrators delete it. Creating and deleting organisations are trusted operations
+ * and only global administrators create or delete one. Creating and deleting organisations are trusted operations
  * (src/organisations/); `remove` is declared so that they can ask umbrella who may, but the application role has no
  * `delete` privilege. Deleting one is soft: it sets `deleted_at` and leaves the row, its topology and its reports
  * (deleteOrganisation), so no single transaction deletes an organisation's whole history.

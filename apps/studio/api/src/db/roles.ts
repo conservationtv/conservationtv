@@ -15,7 +15,7 @@ export const self = role('self', {
  */
 export const globalAdmin = role('globalAdmin', {
   label: 'Global administrator',
-  description: 'Operate the service: delete any organisation.',
+  description: 'Operate the service: create organisations, and delete any.',
   assignableScopes: ['global']
 });
 

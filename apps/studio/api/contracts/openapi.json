@@ -282,6 +282,17 @@
           "createdAt"
         ]
       },
+      "Permission": {
+        "type": "object",
+        "properties": {
+          "createOrganisations": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "createOrganisations"
+        ]
+      },
       "Organisation": {
         "type": "object",
         "properties": {
@@ -6827,6 +6838,59 @@
         ]
       }
     },
+    "/account/permissions": {
+      "get": {
+        "operationId": "account.permissions.get",
+        "x-operation-version": 1,
+        "summary": "Read what you may do outside an organisation",
+        "description": "What the signed-in account may do that belongs to no organisation: whether it may create organisations, as global administrators may. What it may do in one is `organisations.access.get`.",
+        "responses": {
+          "200": {
+            "description": "What the signed-in account may do",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Permission"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session was presented",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The selected operation version is not served",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-operation-versions": [
+          1
+        ]
+      }
+    },
     "/organisations": {
       "get": {
         "operationId": "organisations.list",
@@ -6929,7 +6993,7 @@
         "operationId": "organisations.create",
         "x-operation-version": 1,
         "summary": "Create an organisation",
-        "description": "Creates an organisation with the signed-in account as its first member and administrator. It starts with what almost every organisation has one of: a network (Main network) with its gateway on site, and a broadcast, which is a show (Main) and an output (Main) that follows it. Each is an ordinary row, renamed or removed like any other.",
+        "description": "Global administrators only. Creates an organisation with the signed-in account as its first member and administrator. It starts with what almost every organisation has one of: a network (Main network) with its gateway on site, and a broadcast, which is a show (Main) and an output (Main) that follows it. Each is an ordinary row, renamed or removed like any other.",
         "responses": {
           "201": {
             "description": "The new organisation",
@@ -6953,6 +7017,16 @@
           },
           "401": {
             "description": "No signed-in session was presented",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The resource is visible, but this account may not do this to it",
             "content": {
               "application/json": {
                 "schema": {
@@ -30459,6 +30533,120 @@
               "error_description"
             ]
           },
+          "Permission": {
+            "type": "object",
+            "properties": {
+              "createOrganisations": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "createOrganisations"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/account/permissions": {
+          "get": {
+            "operationId": "account.permissions.get",
+            "x-operation-version": 1,
+            "summary": "Read what you may do outside an organisation",
+            "description": "What the signed-in account may do that belongs to no organisation: whether it may create organisations, as global administrators may. What it may do in one is `organisations.access.get`.",
+            "responses": {
+              "200": {
+                "description": "What the signed-in account may do",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Permission"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "No signed-in session was presented",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "The database is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "1"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
           "Account": {
             "type": "object",
             "properties": {
@@ -30831,7 +31019,7 @@
             "operationId": "organisations.create",
             "x-operation-version": 1,
             "summary": "Create an organisation",
-            "description": "Creates an organisation with the signed-in account as its first member and administrator. It starts with what almost every organisation has one of: a network (Main network) with its gateway on site, and a broadcast, which is a show (Main) and an output (Main) that follows it. Each is an ordinary row, renamed or removed like any other.",
+            "description": "Global administrators only. Creates an organisation with the signed-in account as its first member and administrator. It starts with what almost every organisation has one of: a network (Main network) with its gateway on site, and a broadcast, which is a show (Main) and an output (Main) that follows it. Each is an ordinary row, renamed or removed like any other.",
             "responses": {
               "201": {
                 "description": "The new organisation",
@@ -30855,6 +31043,16 @@
               },
               "401": {
                 "description": "No signed-in session was presented",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "403": {
+                "description": "The resource is visible, but this account may not do this to it",
                 "content": {
                   "application/json": {
                     "schema": {

@@ -84,6 +84,10 @@ export const AccountSchema = z.object({
     createdAt: z.string()
 });
 
+export const PermissionSchema = z.object({
+    createOrganisations: z.boolean()
+});
+
 export const OrganisationSchema = z.object({
     id: z.string(),
     name: z.string(),
@@ -1842,6 +1846,11 @@ export const PatchAccountBodySchema = z.object({
  * The updated account
  */
 export const PatchAccountResponseSchema = AccountSchema;
+
+/**
+ * What the signed-in account may do
+ */
+export const GetAccountPermissionsResponseSchema = PermissionSchema;
 
 /**
  * The organisations, oldest first

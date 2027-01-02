@@ -1,0 +1,22 @@
+{
+  "accepted": [
+    {
+      "operation": "organisations.create@1",
+      "frozenBy": "v1.0.0",
+      "contract": "d53225e438ede696029941b5619c45cc77761ed7e561602a75f0ff81c68fc673",
+      "reason": "Only global administrators create organisations, in every version, so it documents the 403 (#92). Its request and its 201 are unchanged."
+    },
+    {
+      "operation": "organisations.create@1",
+      "frozenBy": "v2.0.0",
+      "contract": "d53225e438ede696029941b5619c45cc77761ed7e561602a75f0ff81c68fc673",
+      "reason": "Only global administrators create organisations, in every version, so it documents the 403 (#92). Its request and its 201 are unchanged."
+    },
+    {
+      "operation": "organisations.create@1",
+      "frozenBy": "v2.1.0",
+      "contract": "d53225e438ede696029941b5619c45cc77761ed7e561602a75f0ff81c68fc673",
+      "reason": "Only global administrators create organisations, in every version, so it documents the 403 (#92). Its request and its 201 are unchanged."
+    }
+  ]
+}

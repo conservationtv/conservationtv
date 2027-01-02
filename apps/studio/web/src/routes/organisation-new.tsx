@@ -1,7 +1,7 @@
 import type { FC } from 'react';
 import { useForm } from '@tanstack/react-form';
-import { useSuspenseQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router';
+import { useSuspenseQueries } from '@tanstack/react-query';
+import { Navigate, useNavigate } from 'react-router';
 import { Button } from '@conservationtv/ui/components/button';
 import { Field, FieldGroup } from '@conservationtv/ui/components/field';
 
@@ -10,7 +10,7 @@ import { FormError } from '@/components/common/form-error';
 import { Page, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/common/page';
 import { NewOrganisationSchema, type NewOrganisationInput } from '@/forms/schemas';
 import { TextField } from '@/forms/text-field';
-import { accountQueryOptions } from '@/queries/account';
+import { accountAccessQueryOptions, accountQueryOptions } from '@/queries/account';
 import { useCreateOrganisation } from '@/queries/organisations';
 
 export const meta: Route.MetaFunction = () => [{ title: 'New organisation · conservation.tv studio' }];
@@ -18,10 +18,13 @@ export const meta: Route.MetaFunction = () => [{ title: 'New organisation · con
 /**
  * Starting an organisation: its name, and the name the signed-in account goes by there, which starts from the
  * account's own. The account becomes its first member and administrator, and the new organisation opens on getting started.
+ * Only global administrators may, so anyone else is sent home.
  */
 const OrganisationNewRoute: FC = () => {
   const navigate = useNavigate();
-  const accountQuery = useSuspenseQuery(accountQueryOptions());
+  const [accountQuery, accessQuery] = useSuspenseQueries({
+    queries: [accountQueryOptions(), accountAccessQueryOptions()]
+  });
   const create = useCreateOrganisation();
   const defaultValues: NewOrganisationInput = { name: '', displayName: accountQuery.data.name };
   const form = useForm({
@@ -32,6 +35,7 @@ const OrganisationNewRoute: FC = () => {
         onSuccess: organisation => navigate(`/organisations/${organisation.id}/get-started`)
       })
   });
+  if (!accessQuery.data.createOrganisations) return <Navigate to="/" replace />;
   return (
     <Page>
       <PageHeader>
