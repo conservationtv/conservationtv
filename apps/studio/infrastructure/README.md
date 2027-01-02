@@ -32,6 +32,7 @@ pulumi config set --secret twitchClientSecret <client secret>
 ```
 
 Its OAuth redirect URLs must include the stack's `https://<apiDomain>/channels/twitch/callback` (and its clones').
+Prod and staging share one application, so rotating its secret means setting it on both.
 
 The tokens are the controlplane stack's (see [its README](../../controlplane/infrastructure/README.md#configure-and-deploy)).
 The Cloudflare token additionally needs `Workers KV Storage Write` on the account. The PlanetScale token may create

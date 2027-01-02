@@ -3,4 +3,7 @@ config:
   studio:apiDomain: api.studio.conservation.tv
   studio:webDomain: conservation.tv
   studio:planetscaleOrganization: conservationtv
+  studio:twitchClientId: 27vnqwvut8486rm9x4e29fh2gixnwy
+  studio:twitchClientSecret:
+    secure: v1:dgYq48s24tGDTgJk:rk9grFn29I/H1ipanwnvamSvHZl8GCIUGsdiyDArJT0/8C8GFgiTlKdbviaX8Q==
 encryptionsalt: v1:bNtHvD5PnBs=:v1:FtmHqjYTqDU37B6h:mGeMPz6PDc7jEgKfvk9R5cdBAPk7ew==
