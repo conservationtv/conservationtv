@@ -76,6 +76,9 @@ export default defineConfig({
     compatibilityDate: '2026-09-25',
     compatibilityFlags: ['nodejs_compat'],
     entrypoint,
+    // Beside the database, whose region ../infrastructure/index.ts sets: an admission makes up to a dozen round trips to
+    // it, one after another. The two regions must agree. Scheduled runs are never placed.
+    placement: { region: 'aws:eu-west-2' },
     // Every minute: sessions that stopped revalidating are closed as lost and their relays marked silent.
     triggers: [triggers.scheduled({ schedule: '* * * * *' })],
     // The admin UI (apps/controlplane/admin, built into .admin/, see vite.config.ts) beneath /admin/. Every request goes
