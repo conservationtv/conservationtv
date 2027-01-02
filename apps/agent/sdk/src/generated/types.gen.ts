@@ -679,6 +679,7 @@ export type GetSystemSpecResponses = {
             layers?: Array<{
                 id: string;
                 url: string;
+                transport: 'sse' | 'websocket' | 'poll';
                 external: boolean;
             }>;
         };

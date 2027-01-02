@@ -21,18 +21,6 @@ export type Relay = {
     authToken?: string;
 };
 
-export type MediamtxAuth = {
-    issuer: string;
-    audience: string;
-};
-
-export type MediamtxTls = {
-    hostname: string;
-    certificate: string;
-    privateKey: string;
-    notAfter: string;
-};
-
 export type PreviewPublishConnect = {
     id: string;
     outputId: string;
@@ -62,6 +50,18 @@ export type RelayPage = {
     exposureId: string;
     format: 'srt-live-server';
     url: string;
+};
+
+export type MediamtxAuth = {
+    issuer: string;
+    audience: string;
+};
+
+export type MediamtxTls = {
+    hostname: string;
+    certificate: string;
+    privateKey: string;
+    notAfter: string;
 };
 
 export type Health = {
@@ -959,6 +959,7 @@ export type Show = {
             [key: string]: unknown;
         } | null;
         id: string;
+        transport: 'sse' | 'websocket' | 'poll' | null;
         url: string | null;
         enabled: boolean;
         position: number;
@@ -987,6 +988,7 @@ export type Layer = {
             [key: string]: unknown;
         } | null;
         id: string;
+        transport: 'sse' | 'websocket' | 'poll' | null;
         url: string | null;
         enabled: boolean;
         position: number;
@@ -1124,28 +1126,15 @@ export type IrohSession = {
 };
 
 export type DeviceConfiguration = {
-    gateway?: {
-        gatewayId: string;
-        organisationId: string;
-        auth: MediamtxAuth;
-        tls?: MediamtxTls;
-        duties: Array<{
-            admission: {
-                revision: string;
-                keySha256: string | null;
-            };
-            sizes: Array<360 | 1080 | 720 | 540>;
-            deliveryId: string;
-            streamId: string;
-            does: 'send' | 'hold';
-            source: {
-                kind: 'camera' | 'publisher' | 'delivery';
-                id: string | null;
-            };
-            gatewayId: string;
+    show?: {
+        layers: Array<{
+            transport: 'sse' | 'websocket' | 'poll';
+            id: string;
+            url: string;
+            external: boolean;
         }>;
-        cameraIds: Array<string>;
-        previewIds: Array<string>;
+        id: string;
+        url: string;
     };
     output?: {
         renderer: 'obs' | 'native';
@@ -1184,15 +1173,6 @@ export type DeviceConfiguration = {
             };
         };
     };
-    show?: {
-        layers: Array<{
-            id: string;
-            url: string;
-            external: boolean;
-        }>;
-        id: string;
-        url: string;
-    };
     cameras?: {
         cameras: Array<{
             id: string;
@@ -1219,6 +1199,29 @@ export type DeviceConfiguration = {
         stats: Array<StatsConnect>;
         watched: Array<WatchedExposure>;
         pages?: Array<RelayPage>;
+    };
+    gateway?: {
+        gatewayId: string;
+        organisationId: string;
+        auth: MediamtxAuth;
+        tls?: MediamtxTls;
+        duties: Array<{
+            admission: {
+                revision: string;
+                keySha256: string | null;
+            };
+            sizes: Array<360 | 1080 | 720 | 540>;
+            deliveryId: string;
+            streamId: string;
+            does: 'send' | 'hold';
+            source: {
+                kind: 'camera' | 'publisher' | 'delivery';
+                id: string | null;
+            };
+            gatewayId: string;
+        }>;
+        cameraIds: Array<string>;
+        previewIds: Array<string>;
     };
     chat?: {
         standard: Array<{
@@ -6832,6 +6835,17 @@ export type GetOrganisationsByIdShowsResponses = {
      */
     200: {
         shows: Array<{
+            layers: Array<{
+                name: string;
+                params: {
+                    [key: string]: unknown;
+                } | null;
+                id: string;
+                url: string | null;
+                enabled: boolean;
+                position: number;
+                composition: string | null;
+            }>;
             name: string;
             id: string;
             createdAt: string;
@@ -6843,17 +6857,6 @@ export type GetOrganisationsByIdShowsResponses = {
             outputs: Array<{
                 name: string;
                 id: string;
-            }>;
-            layers: Array<{
-                name: string;
-                params: {
-                    [key: string]: unknown;
-                } | null;
-                id: string;
-                url: string | null;
-                enabled: boolean;
-                position: number;
-                composition: string | null;
             }>;
         }>;
     };
@@ -7534,9 +7537,13 @@ export type PostOrganisationsByIdShowsByShowIdLayersData = {
             [key: string]: Schema0;
         };
         /**
-         * A vignette stream composed elsewhere, by `wss:` (or `ws:`). Followed by every member watching the show and every output sending it out, so it is no secret.
+         * A vignette stream composed elsewhere, at an address its `transport` reads: `wss:` (or `ws:`) for `websocket`, `https:` (or `http:`) for `sse` and `poll`, which must let other origins read it (CORS), as members watching follow it from the studio. Followed by every member watching the show and every output sending it out, so it is no secret.
          */
         url?: string;
+        /**
+         * How the stream is followed: `sse`, server-sent events; `websocket`, a WebSocket; `poll`, one JSON document, `[setup, update]`, read again every few seconds.
+         */
+        transport?: 'sse' | 'websocket' | 'poll';
     };
     path: {
         /**
@@ -7652,7 +7659,19 @@ export type PutOrganisationsByIdShowsByShowIdLayersOrderResponses = {
     /**
      * The show's layers after
      */
-    200: Layer;
+    200: {
+        layers: Array<{
+            name: string;
+            params: {
+                [key: string]: unknown;
+            } | null;
+            id: string;
+            url: string | null;
+            enabled: boolean;
+            position: number;
+            composition: string | null;
+        }>;
+    };
 };
 
 export type PutOrganisationsByIdShowsByShowIdLayersOrderResponse = PutOrganisationsByIdShowsByShowIdLayersOrderResponses[keyof PutOrganisationsByIdShowsByShowIdLayersOrderResponses];
@@ -7710,7 +7729,19 @@ export type DeleteOrganisationsByIdShowsByShowIdLayersByLayerIdResponses = {
     /**
      * The show's layers after
      */
-    200: Layer;
+    200: {
+        layers: Array<{
+            name: string;
+            params: {
+                [key: string]: unknown;
+            } | null;
+            id: string;
+            url: string | null;
+            enabled: boolean;
+            position: number;
+            composition: string | null;
+        }>;
+    };
 };
 
 export type DeleteOrganisationsByIdShowsByShowIdLayersByLayerIdResponse = DeleteOrganisationsByIdShowsByShowIdLayersByLayerIdResponses[keyof DeleteOrganisationsByIdShowsByShowIdLayersByLayerIdResponses];
@@ -7773,7 +7804,19 @@ export type PatchOrganisationsByIdShowsByShowIdLayersByLayerIdResponses = {
     /**
      * The show's layers after
      */
-    200: Layer;
+    200: {
+        layers: Array<{
+            name: string;
+            params: {
+                [key: string]: unknown;
+            } | null;
+            id: string;
+            url: string | null;
+            enabled: boolean;
+            position: number;
+            composition: string | null;
+        }>;
+    };
 };
 
 export type PatchOrganisationsByIdShowsByShowIdLayersByLayerIdResponse = PatchOrganisationsByIdShowsByShowIdLayersByLayerIdResponses[keyof PatchOrganisationsByIdShowsByShowIdLayersByLayerIdResponses];

@@ -24,7 +24,7 @@ use axum::http::StatusCode;
 use axum::routing::{get, post};
 use base64::Engine as _;
 use conservationtv_studio_sdk::DeviceIdentity;
-use conservationtv_studio_sdk::versions::device_configuration_get_v6::MediamtxAuth;
+use conservationtv_studio_sdk::versions::device_configuration_get_v7::MediamtxAuth;
 use ed25519_dalek::{Signature, VerifyingKey};
 use parking_lot::RwLock;
 use serde::Deserialize;

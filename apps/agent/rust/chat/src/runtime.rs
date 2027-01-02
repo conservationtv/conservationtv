@@ -22,7 +22,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use conservationtv_agent_sdk::versions::system_get_v3::SystemChatRuntime;
-use conservationtv_agent_sdk::versions::system_spec_v3::SystemChat;
+use conservationtv_agent_sdk::versions::system_spec_v4::SystemChat;
 use ctv_agent_core::{Cancel, Ctx, Runtime};
 use tokio::sync::{mpsc, watch};
 

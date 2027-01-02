@@ -1,7 +1,7 @@
 //! How the agent learns what to run. Whenever its organisation's controller says to (system/controller.rs), which is
 //! whenever something that concerns it changed, and otherwise only every [`ASK_EVERY`], it:
 //!
-//!   1. asks the studio API for its configuration (`deviceConfiguration.get` v6, signed as the agent's device): a section
+//!   1. asks the studio API for its configuration (`deviceConfiguration.get` v7, signed as the agent's device): a section
 //!      for each part of the agent it is to run, and none for those it isn't;
 //!   2. has each part turn its section into its keys' specs (each domain crate's `specs`, wired in system/mod.rs);
 //!   3. hands them to converge, where each key changes what runs only when its spec changed, and is finalised when its
@@ -18,7 +18,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use conservationtv_studio_sdk::versions::device_configuration_get_v6::DeviceConfiguration;
+use conservationtv_studio_sdk::versions::device_configuration_get_v7::DeviceConfiguration;
 use ctv_agent_core::converge::System;
 use ctv_agent_core::{Cancel, Ctx};
 use tokio::sync::Notify;
@@ -116,7 +116,7 @@ pub async fn watch_studio_configuration(
     }
 }
 
-/// One answer from the studio API, signed as the agent's device, at version 6: what the plan has it do. Which versions
+/// One answer from the studio API, signed as the agent's device, at version 7: what the plan has it do. Which versions
 /// the API serves is read when the controller's socket opens (system/controller.rs), and by the first call of any
 /// kind; a call the API refuses as no longer served reads them again itself.
 async fn ask_configuration(ctx: &Ctx) -> anyhow::Result<DeviceConfiguration> {
@@ -127,8 +127,8 @@ async fn ask_configuration(ctx: &Ctx) -> anyhow::Result<DeviceConfiguration> {
     }
     if get.version()?.is_none_or(|version| version != 6) {
         anyhow::bail!(
-            "The studio API doesn't serve deviceConfiguration.get at version 6, the only one this agent asks for"
+            "The studio API doesn't serve deviceConfiguration.get at version 7, the only one this agent asks for"
         );
     }
-    Ok(get.v6().await?)
+    Ok(get.v7().await?)
 }

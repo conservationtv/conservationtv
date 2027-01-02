@@ -91,44 +91,6 @@
           "url"
         ]
       },
-      "MediamtxAuth": {
-        "type": "object",
-        "properties": {
-          "issuer": {
-            "type": "string"
-          },
-          "audience": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "issuer",
-          "audience"
-        ]
-      },
-      "MediamtxTls": {
-        "type": "object",
-        "properties": {
-          "hostname": {
-            "type": "string"
-          },
-          "certificate": {
-            "type": "string"
-          },
-          "privateKey": {
-            "type": "string"
-          },
-          "notAfter": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "hostname",
-          "certificate",
-          "privateKey",
-          "notAfter"
-        ]
-      },
       "PreviewPublishConnect": {
         "type": "object",
         "properties": {
@@ -230,6 +192,44 @@
           "exposureId",
           "format",
           "url"
+        ]
+      },
+      "MediamtxAuth": {
+        "type": "object",
+        "properties": {
+          "issuer": {
+            "type": "string"
+          },
+          "audience": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "issuer",
+          "audience"
+        ]
+      },
+      "MediamtxTls": {
+        "type": "object",
+        "properties": {
+          "hostname": {
+            "type": "string"
+          },
+          "certificate": {
+            "type": "string"
+          },
+          "privateKey": {
+            "type": "string"
+          },
+          "notAfter": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "hostname",
+          "certificate",
+          "privateKey",
+          "notAfter"
         ]
       },
       "Health": {
@@ -5073,6 +5073,21 @@
                 "id": {
                   "type": "string"
                 },
+                "transport": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "sse",
+                        "websocket",
+                        "poll"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "url": {
                   "anyOf": [
                     {
@@ -5104,6 +5119,7 @@
                 "name",
                 "params",
                 "id",
+                "transport",
                 "url",
                 "enabled",
                 "position",
@@ -5239,6 +5255,21 @@
                 "id": {
                   "type": "string"
                 },
+                "transport": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "sse",
+                        "websocket",
+                        "poll"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "url": {
                   "anyOf": [
                     {
@@ -5270,6 +5301,7 @@
                 "name",
                 "params",
                 "id",
+                "transport",
                 "url",
                 "enabled",
                 "position",
@@ -5911,146 +5943,51 @@
       "DeviceConfiguration": {
         "type": "object",
         "properties": {
-          "gateway": {
+          "show": {
             "type": "object",
             "properties": {
-              "gatewayId": {
-                "type": "string"
-              },
-              "organisationId": {
-                "type": "string"
-              },
-              "auth": {
-                "$ref": "#/components/schemas/MediamtxAuth"
-              },
-              "tls": {
-                "$ref": "#/components/schemas/MediamtxTls"
-              },
-              "duties": {
+              "layers": {
                 "type": "array",
                 "items": {
                   "type": "object",
                   "properties": {
-                    "admission": {
-                      "type": "object",
-                      "properties": {
-                        "revision": {
-                          "type": "string"
-                        },
-                        "keySha256": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        }
-                      },
-                      "required": [
-                        "revision",
-                        "keySha256"
-                      ]
-                    },
-                    "sizes": {
-                      "type": "array",
-                      "items": {
-                        "anyOf": [
-                          {
-                            "type": "number",
-                            "const": 360
-                          },
-                          {
-                            "type": "number",
-                            "const": 1080
-                          },
-                          {
-                            "type": "number",
-                            "const": 720
-                          },
-                          {
-                            "type": "number",
-                            "const": 540
-                          }
-                        ]
-                      }
-                    },
-                    "deliveryId": {
-                      "type": "string"
-                    },
-                    "streamId": {
-                      "type": "string"
-                    },
-                    "does": {
+                    "transport": {
                       "type": "string",
                       "enum": [
-                        "send",
-                        "hold"
+                        "sse",
+                        "websocket",
+                        "poll"
                       ]
                     },
-                    "source": {
-                      "type": "object",
-                      "properties": {
-                        "kind": {
-                          "type": "string",
-                          "enum": [
-                            "camera",
-                            "publisher",
-                            "delivery"
-                          ]
-                        },
-                        "id": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        }
-                      },
-                      "required": [
-                        "kind",
-                        "id"
-                      ]
-                    },
-                    "gatewayId": {
+                    "id": {
                       "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "external": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
-                    "admission",
-                    "sizes",
-                    "deliveryId",
-                    "streamId",
-                    "does",
-                    "source",
-                    "gatewayId"
+                    "transport",
+                    "id",
+                    "url",
+                    "external"
                   ]
                 }
               },
-              "cameraIds": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
+              "id": {
+                "type": "string"
               },
-              "previewIds": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
+              "url": {
+                "type": "string"
               }
             },
             "required": [
-              "gatewayId",
-              "organisationId",
-              "auth",
-              "duties",
-              "cameraIds",
-              "previewIds"
+              "layers",
+              "id",
+              "url"
             ]
           },
           "output": {
@@ -6213,44 +6150,6 @@
               "program"
             ]
           },
-          "show": {
-            "type": "object",
-            "properties": {
-              "layers": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string"
-                    },
-                    "url": {
-                      "type": "string"
-                    },
-                    "external": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "url",
-                    "external"
-                  ]
-                }
-              },
-              "id": {
-                "type": "string"
-              },
-              "url": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "layers",
-              "id",
-              "url"
-            ]
-          },
           "cameras": {
             "type": "object",
             "properties": {
@@ -6381,6 +6280,148 @@
             "required": [
               "stats",
               "watched"
+            ]
+          },
+          "gateway": {
+            "type": "object",
+            "properties": {
+              "gatewayId": {
+                "type": "string"
+              },
+              "organisationId": {
+                "type": "string"
+              },
+              "auth": {
+                "$ref": "#/components/schemas/MediamtxAuth"
+              },
+              "tls": {
+                "$ref": "#/components/schemas/MediamtxTls"
+              },
+              "duties": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "admission": {
+                      "type": "object",
+                      "properties": {
+                        "revision": {
+                          "type": "string"
+                        },
+                        "keySha256": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "revision",
+                        "keySha256"
+                      ]
+                    },
+                    "sizes": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "const": 360
+                          },
+                          {
+                            "type": "number",
+                            "const": 1080
+                          },
+                          {
+                            "type": "number",
+                            "const": 720
+                          },
+                          {
+                            "type": "number",
+                            "const": 540
+                          }
+                        ]
+                      }
+                    },
+                    "deliveryId": {
+                      "type": "string"
+                    },
+                    "streamId": {
+                      "type": "string"
+                    },
+                    "does": {
+                      "type": "string",
+                      "enum": [
+                        "send",
+                        "hold"
+                      ]
+                    },
+                    "source": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "camera",
+                            "publisher",
+                            "delivery"
+                          ]
+                        },
+                        "id": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "id"
+                      ]
+                    },
+                    "gatewayId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "admission",
+                    "sizes",
+                    "deliveryId",
+                    "streamId",
+                    "does",
+                    "source",
+                    "gatewayId"
+                  ]
+                }
+              },
+              "cameraIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "previewIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "gatewayId",
+              "organisationId",
+              "auth",
+              "duties",
+              "cameraIds",
+              "previewIds"
             ]
           },
           "chat": {
@@ -19259,55 +19300,6 @@
                       "items": {
                         "type": "object",
                         "properties": {
-                          "name": {
-                            "type": "string"
-                          },
-                          "id": {
-                            "type": "string"
-                          },
-                          "createdAt": {
-                            "type": "string"
-                          },
-                          "slots": {
-                            "type": "number"
-                          },
-                          "volumeDb": {
-                            "type": "number"
-                          },
-                          "muted": {
-                            "type": "boolean"
-                          },
-                          "takeoverStreamId": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "takeoverLive": {
-                            "type": "boolean"
-                          },
-                          "outputs": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "name": {
-                                  "type": "string"
-                                },
-                                "id": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "name",
-                                "id"
-                              ]
-                            }
-                          },
                           "layers": {
                             "type": "array",
                             "items": {
@@ -19367,9 +19359,59 @@
                                 "composition"
                               ]
                             }
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "slots": {
+                            "type": "number"
+                          },
+                          "volumeDb": {
+                            "type": "number"
+                          },
+                          "muted": {
+                            "type": "boolean"
+                          },
+                          "takeoverStreamId": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "takeoverLive": {
+                            "type": "boolean"
+                          },
+                          "outputs": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "id"
+                              ]
+                            }
                           }
                         },
                         "required": [
+                          "layers",
                           "name",
                           "id",
                           "createdAt",
@@ -19378,8 +19420,7 @@
                           "muted",
                           "takeoverStreamId",
                           "takeoverLive",
-                          "outputs",
-                          "layers"
+                          "outputs"
                         ]
                       }
                     }
@@ -19576,9 +19617,9 @@
     "/organisations/{id}/shows/{showId}": {
       "get": {
         "operationId": "organisations.shows.get",
-        "x-operation-version": 2,
+        "x-operation-version": 3,
         "summary": "Read a show",
-        "description": "How it is operated (`slots`, its layout; `volumeDb` and `muted`, its own mix; `takeoverStreamId`, the stream armed to take over, and `takeoverLive`, whether it has), the outputs following it, and its `lineup`: the streams its operators put in it, in order (the first `slots` with a position are on screen), each with its position (from 1), or none while it is skipped because its camera is locked (`absence: locked`; it keeps its place, and the rest move up), and each with how the show mixes its sound. Anything else in the lineup keeps its place, showing its offline card while it has nothing to show, until it is removed (`organisations.shows.lineup.remove`). A camera stream new to the show joins at the end once it is enabled and delivered; anything else is added (`organisations.shows.lineup.add`). `addable` is what could be: every camera stream out of the lineup (`state`: `ready`, `locked`, which cannot be added, `disabled` or `undelivered`) and every pushed stream someone is publishing (`live`, as the health of its deliveries says). `takeoverMix` is how the show mixes the stream armed to take over, as a lineup entry says it but for where it is (null with none armed): a stream not in the lineup has its level and mute here. `unreachable` says, for each output following the show that has an agent (an output with none reads nothing, and is left out), which of the streams the show needs its agent reaches no delivery of (`streamIds`, empty when it reaches them all): the cameras on screen, the stream armed to take over, and any stream one of those brings the sound of, each with at least one delivery but none at a gateway the agent reaches, from its network or the internet, and only at the gateway the output reads from when it names one (`inputGatewayId`). The output still places such a stream, so its card shows there. Protocols are not considered: which an agent asks with is its own.",
+        "description": "As version 2 says it, and for each of its `layers` that is a stream composed elsewhere, the `transport` it is followed by at its `url`: `sse`, `websocket` or `poll`. Null for a layer this API composes.",
         "responses": {
           "200": {
             "description": "The show",
@@ -19667,7 +19708,8 @@
         ],
         "x-operation-versions": [
           1,
-          2
+          2,
+          3
         ]
       },
       "patch": {
@@ -21120,9 +21162,9 @@
     "/organisations/{id}/shows/{showId}/layers": {
       "post": {
         "operationId": "organisations.shows.layers.add",
-        "x-operation-version": 1,
+        "x-operation-version": 2,
         "summary": "Add a layer to a show",
-        "description": "Administrators only. Adds a layer at the top of the show, over its base and every other layer, shown at once: one of the compositions in packages/shows' registry (`composition`, with its `params`, which its schema checks), or a vignette stream composed elsewhere (`url`). A page or stream from elsewhere runs in every OBS sending the show out and on every member's screen watching it, so add only what you trust. What a layer is cannot be changed: remove it and add another. Returns the show's layers after, bottom first.",
+        "description": "Administrators only. Adds a layer at the top of the show, over its base and every other layer, shown at once: one of the compositions in packages/shows' registry (`composition`, with its `params`, which its schema checks), or a vignette stream composed elsewhere (`url`, with the `transport` it is followed by there: server-sent events, a WebSocket, or one JSON document read again every few seconds, which file storage can serve). A page or stream from elsewhere runs in every OBS sending the show out and on every member's screen watching it, so add only what you trust. What a layer is cannot be changed: remove it and add another. Returns the show's layers after, bottom first, each stream with its `transport`.",
         "responses": {
           "200": {
             "description": "The show's layers after",
@@ -21265,7 +21307,16 @@
                     "type": "string",
                     "maxLength": 2048,
                     "format": "uri",
-                    "description": "A vignette stream composed elsewhere, by `wss:` (or `ws:`). Followed by every member watching the show and every output sending it out, so it is no secret."
+                    "description": "A vignette stream composed elsewhere, at an address its `transport` reads: `wss:` (or `ws:`) for `websocket`, `https:` (or `http:`) for `sse` and `poll`, which must let other origins read it (CORS), as members watching follow it from the studio. Followed by every member watching the show and every output sending it out, so it is no secret."
+                  },
+                  "transport": {
+                    "type": "string",
+                    "enum": [
+                      "sse",
+                      "websocket",
+                      "poll"
+                    ],
+                    "description": "How the stream is followed: `sse`, server-sent events; `websocket`, a WebSocket; `poll`, one JSON document, `[setup, update]`, read again every few seconds."
                   }
                 },
                 "additionalProperties": false
@@ -21274,7 +21325,8 @@
           }
         },
         "x-operation-versions": [
-          1
+          1,
+          2
         ]
       }
     },
@@ -21290,7 +21342,72 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Layer"
+                  "type": "object",
+                  "properties": {
+                    "layers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "params": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "additionalProperties": {}
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "position": {
+                            "type": "number"
+                          },
+                          "composition": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "params",
+                          "id",
+                          "url",
+                          "enabled",
+                          "position",
+                          "composition"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "layers"
+                  ]
                 }
               }
             }
@@ -21434,7 +21551,72 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Layer"
+                  "type": "object",
+                  "properties": {
+                    "layers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "params": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "additionalProperties": {}
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "position": {
+                            "type": "number"
+                          },
+                          "composition": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "params",
+                          "id",
+                          "url",
+                          "enabled",
+                          "position",
+                          "composition"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "layers"
+                  ]
                 }
               }
             }
@@ -21570,7 +21752,72 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Layer"
+                  "type": "object",
+                  "properties": {
+                    "layers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "params": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "additionalProperties": {}
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "position": {
+                            "type": "number"
+                          },
+                          "composition": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "params",
+                          "id",
+                          "url",
+                          "enabled",
+                          "position",
+                          "composition"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "layers"
+                  ]
                 }
               }
             }
@@ -29998,9 +30245,9 @@
     "/device-configuration": {
       "get": {
         "operationId": "deviceConfiguration.get",
-        "x-operation-version": 6,
+        "x-operation-version": 7,
         "summary": "Read the signing device's configuration",
-        "description": "What the plan has the signing device do (`organisations.plan.get`), in the plan's words: a section for each part it has, and none for those it hasn't. Nothing here names what a device runs to do it: that is the device's own. `gateway`, for the agent that runs a gateway: the gateway, its organisation, how it checks readers' tokens (`auth`) and its certificate (`tls`), and its `duties`, one for each delivery that is its business. A duty says what it `does` (`hold`: serve the delivery at the gateway it runs; `send`: publish it to the gateway it is at, `gatewayId`, which someone else runs) and its `source` (a `camera` it pulls, a `publisher` that pushes to its gateway, or another `delivery` it already has), with what admits the stream (`admission`): the `revision` to ask for a credential again under when it changes, and the digest of the stream's key, if it has one, which admits its publisher; and for a `send`, the `sizes` its delivery carries beside its source's picture, each by its shorter side, largest first: made by the camera where its driver can, otherwise by the agent, and none when empty. To send, it asks `organisations.streams.exposures.connect` (version 3, `action: publish`) with every protocol it can send. What a gateway serves to do its duties is one rule, `agent.serve` (`plan.rules.list`). `cameraIds`: the cameras its duties come from, to probe, each in `cameras`. `previewIds`: the previews of outputs' programmes delivered to its gateway, which it holds for whoever publishes them. `output`, for the agent an output runs on: the `output` and who drives its scenes, the `encoding`, the `forwards`, the `previews` it publishes the programme to, the `recording`, and the `program`'s subject, as version 5's `obs` says them; and its `renderer`, what draws the programme: `obs`, OBS, or `native`, vignette's experimental native runtime, which draws the `show` itself without OBS, only ever under `show` control. `relays`, `show`, `cameras`, `chat` and `peers` are as version 5 says them. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`, over an empty body.",
+        "description": "What the plan has the signing device do (`organisations.plan.get`), in the plan's words: a section for each part it has, and none for those it hasn't. Nothing here names what a device runs to do it: that is the device's own. `gateway`, for the agent that runs a gateway: the gateway, its organisation, how it checks readers' tokens (`auth`) and its certificate (`tls`), and its `duties`, one for each delivery that is its business. A duty says what it `does` (`hold`: serve the delivery at the gateway it runs; `send`: publish it to the gateway it is at, `gatewayId`, which someone else runs) and its `source` (a `camera` it pulls, a `publisher` that pushes to its gateway, or another `delivery` it already has), with what admits the stream (`admission`): the `revision` to ask for a credential again under when it changes, and the digest of the stream's key, if it has one, which admits its publisher; and for a `send`, the `sizes` its delivery carries beside its source's picture, each by its shorter side, largest first: made by the camera where its driver can, otherwise by the agent, and none when empty. To send, it asks `organisations.streams.exposures.connect` (version 3, `action: publish`) with every protocol it can send. What a gateway serves to do its duties is one rule, `agent.serve` (`plan.rules.list`). `cameraIds`: the cameras its duties come from, to probe, each in `cameras`. `previewIds`: the previews of outputs' programmes delivered to its gateway, which it holds for whoever publishes them. `output`, for the agent an output runs on: the `output` and who drives its scenes, the `encoding`, the `forwards`, the `previews` it publishes the programme to, the `recording`, and the `program`'s subject, as version 5's `obs` says them; and its `renderer`, what draws the programme: `obs`, OBS, or `native`, vignette's experimental native runtime, which draws the `show` itself without OBS, only ever under `show` control. `relays`, `show`, `cameras`, `chat` and `peers` are as version 5 says them. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`, over an empty body. From this version each of `show`'s `layers` says the `transport` its stream is followed by at its `url`: `websocket`, always for a layer the studio API composes (`external: false`); or, for one composed elsewhere, `sse`, server-sent events, or `poll`, one JSON document, `[setup, update]`, read again every few seconds. Version 6 is told only of the layers followed by WebSocket.",
         "responses": {
           "200": {
             "description": "The configuration",
@@ -30049,7 +30296,8 @@
           3,
           4,
           5,
-          6
+          6,
+          7
         ]
       }
     },
@@ -60699,55 +60947,6 @@
                 "items": {
                   "type": "object",
                   "properties": {
-                    "name": {
-                      "type": "string"
-                    },
-                    "id": {
-                      "type": "string"
-                    },
-                    "createdAt": {
-                      "type": "string"
-                    },
-                    "slots": {
-                      "type": "number"
-                    },
-                    "volumeDb": {
-                      "type": "number"
-                    },
-                    "muted": {
-                      "type": "boolean"
-                    },
-                    "takeoverStreamId": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "takeoverLive": {
-                      "type": "boolean"
-                    },
-                    "outputs": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "name": {
-                            "type": "string"
-                          },
-                          "id": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "name",
-                          "id"
-                        ]
-                      }
-                    },
                     "layers": {
                       "type": "array",
                       "items": {
@@ -60807,9 +61006,59 @@
                           "composition"
                         ]
                       }
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "slots": {
+                      "type": "number"
+                    },
+                    "volumeDb": {
+                      "type": "number"
+                    },
+                    "muted": {
+                      "type": "boolean"
+                    },
+                    "takeoverStreamId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "takeoverLive": {
+                      "type": "boolean"
+                    },
+                    "outputs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "id"
+                        ]
+                      }
                     }
                   },
                   "required": [
+                    "layers",
                     "name",
                     "id",
                     "createdAt",
@@ -60818,8 +61067,7 @@
                     "muted",
                     "takeoverStreamId",
                     "takeoverLive",
-                    "outputs",
-                    "layers"
+                    "outputs"
                   ]
                 }
               }
@@ -61313,6 +61561,494 @@
           "Show": {
             "type": "object",
             "properties": {
+              "layers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "position": {
+                      "type": "number"
+                    },
+                    "composition": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "params",
+                    "id",
+                    "url",
+                    "enabled",
+                    "position",
+                    "composition"
+                  ]
+                }
+              },
+              "lineup": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "streamId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "position": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "absence": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "locked"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "volumeDb": {
+                      "type": "number"
+                    },
+                    "muted": {
+                      "type": "boolean"
+                    },
+                    "syncOffsetMs": {
+                      "type": "number"
+                    },
+                    "audioStreamId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "streamId",
+                    "name",
+                    "code",
+                    "position",
+                    "absence",
+                    "volumeDb",
+                    "muted",
+                    "syncOffsetMs",
+                    "audioStreamId"
+                  ]
+                }
+              },
+              "addable": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "streamId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "camera",
+                        "pushed"
+                      ]
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "live",
+                        "locked",
+                        "disabled",
+                        "ready",
+                        "undelivered"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "streamId",
+                    "name",
+                    "code",
+                    "source",
+                    "state"
+                  ]
+                }
+              },
+              "takeoverMix": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "streamId": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "code": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "volumeDb": {
+                        "type": "number"
+                      },
+                      "muted": {
+                        "type": "boolean"
+                      },
+                      "syncOffsetMs": {
+                        "type": "number"
+                      },
+                      "audioStreamId": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "streamId",
+                      "name",
+                      "code",
+                      "volumeDb",
+                      "muted",
+                      "syncOffsetMs",
+                      "audioStreamId"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "unreachable": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "outputId": {
+                      "type": "string"
+                    },
+                    "inputGatewayId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "streamIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "outputId",
+                    "inputGatewayId",
+                    "streamIds"
+                  ]
+                }
+              },
+              "name": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "slots": {
+                "type": "number"
+              },
+              "volumeDb": {
+                "type": "number"
+              },
+              "muted": {
+                "type": "boolean"
+              },
+              "takeoverStreamId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "takeoverLive": {
+                "type": "boolean"
+              },
+              "outputs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "id"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "layers",
+              "lineup",
+              "addable",
+              "takeoverMix",
+              "unreachable",
+              "name",
+              "id",
+              "createdAt",
+              "slots",
+              "volumeDb",
+              "muted",
+              "takeoverStreamId",
+              "takeoverLive",
+              "outputs"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/organisations/{id}/shows/{showId}": {
+          "get": {
+            "operationId": "organisations.shows.get",
+            "x-operation-version": 2,
+            "summary": "Read a show",
+            "description": "How it is operated (`slots`, its layout; `volumeDb` and `muted`, its own mix; `takeoverStreamId`, the stream armed to take over, and `takeoverLive`, whether it has), the outputs following it, and its `lineup`: the streams its operators put in it, in order (the first `slots` with a position are on screen), each with its position (from 1), or none while it is skipped because its camera is locked (`absence: locked`; it keeps its place, and the rest move up), and each with how the show mixes its sound. Anything else in the lineup keeps its place, showing its offline card while it has nothing to show, until it is removed (`organisations.shows.lineup.remove`). A camera stream new to the show joins at the end once it is enabled and delivered; anything else is added (`organisations.shows.lineup.add`). `addable` is what could be: every camera stream out of the lineup (`state`: `ready`, `locked`, which cannot be added, `disabled` or `undelivered`) and every pushed stream someone is publishing (`live`, as the health of its deliveries says). `takeoverMix` is how the show mixes the stream armed to take over, as a lineup entry says it but for where it is (null with none armed): a stream not in the lineup has its level and mute here. `unreachable` says, for each output following the show that has an agent (an output with none reads nothing, and is left out), which of the streams the show needs its agent reaches no delivery of (`streamIds`, empty when it reaches them all): the cameras on screen, the stream armed to take over, and any stream one of those brings the sound of, each with at least one delivery but none at a gateway the agent reaches, from its network or the internet, and only at the gateway the output reads from when it names one (`inputGatewayId`). The output still places such a stream, so its card shows there. Protocols are not considered: which an agent asks with is its own.",
+            "responses": {
+              "200": {
+                "description": "The show",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Show"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "No signed-in session was presented",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "404": {
+                "description": "The resource does not exist or is not visible to this account",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "The database is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "path",
+                "name": "id",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The organisation."
+              },
+              {
+                "in": "path",
+                "name": "showId",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The show."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "2"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "Show": {
+            "type": "object",
+            "properties": {
               "lineup": {
                 "type": "array",
                 "items": {
@@ -61597,6 +62333,21 @@
                     "id": {
                       "type": "string"
                     },
+                    "transport": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "sse",
+                            "websocket",
+                            "poll"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "url": {
                       "anyOf": [
                         {
@@ -61628,6 +62379,7 @@
                     "name",
                     "params",
                     "id",
+                    "transport",
                     "url",
                     "enabled",
                     "position",
@@ -61659,9 +62411,9 @@
         "/organisations/{id}/shows/{showId}": {
           "get": {
             "operationId": "organisations.shows.get",
-            "x-operation-version": 2,
+            "x-operation-version": 3,
             "summary": "Read a show",
-            "description": "How it is operated (`slots`, its layout; `volumeDb` and `muted`, its own mix; `takeoverStreamId`, the stream armed to take over, and `takeoverLive`, whether it has), the outputs following it, and its `lineup`: the streams its operators put in it, in order (the first `slots` with a position are on screen), each with its position (from 1), or none while it is skipped because its camera is locked (`absence: locked`; it keeps its place, and the rest move up), and each with how the show mixes its sound. Anything else in the lineup keeps its place, showing its offline card while it has nothing to show, until it is removed (`organisations.shows.lineup.remove`). A camera stream new to the show joins at the end once it is enabled and delivered; anything else is added (`organisations.shows.lineup.add`). `addable` is what could be: every camera stream out of the lineup (`state`: `ready`, `locked`, which cannot be added, `disabled` or `undelivered`) and every pushed stream someone is publishing (`live`, as the health of its deliveries says). `takeoverMix` is how the show mixes the stream armed to take over, as a lineup entry says it but for where it is (null with none armed): a stream not in the lineup has its level and mute here. `unreachable` says, for each output following the show that has an agent (an output with none reads nothing, and is left out), which of the streams the show needs its agent reaches no delivery of (`streamIds`, empty when it reaches them all): the cameras on screen, the stream armed to take over, and any stream one of those brings the sound of, each with at least one delivery but none at a gateway the agent reaches, from its network or the internet, and only at the gateway the output reads from when it names one (`inputGatewayId`). The output still places such a stream, so its card shows there. Protocols are not considered: which an agent asks with is its own.",
+            "description": "As version 2 says it, and for each of its `layers` that is a stream composed elsewhere, the `transport` it is followed by at its `url`: `sse`, `websocket` or `poll`. Null for a layer this API composes.",
             "responses": {
               "200": {
                 "description": "The show",
@@ -61754,7 +62506,7 @@
                 "description": "Selects this immutable operation contract.",
                 "schema": {
                   "type": "string",
-                  "const": "2"
+                  "const": "3"
                 }
               }
             ]
@@ -63791,7 +64543,7 @@
             "operationId": "organisations.shows.layers.add",
             "x-operation-version": 1,
             "summary": "Add a layer to a show",
-            "description": "Administrators only. Adds a layer at the top of the show, over its base and every other layer, shown at once: one of the compositions in packages/shows' registry (`composition`, with its `params`, which its schema checks), or a vignette stream composed elsewhere (`url`). A page or stream from elsewhere runs in every OBS sending the show out and on every member's screen watching it, so add only what you trust. What a layer is cannot be changed: remove it and add another. Returns the show's layers after, bottom first.",
+            "description": "Administrators only. Adds a layer at the top of the show, over its base and every other layer, shown at once: one of the compositions in packages/shows' registry (`composition`, with its `params`, which its schema checks), or a vignette stream composed elsewhere, followed by WebSocket (`url`). A page or stream from elsewhere runs in every OBS sending the show out and on every member's screen watching it, so add only what you trust. What a layer is cannot be changed: remove it and add another. Returns the show's layers after, bottom first.",
             "responses": {
               "200": {
                 "description": "The show's layers after",
@@ -63945,6 +64697,339 @@
                         "maxLength": 2048,
                         "format": "uri",
                         "description": "A vignette stream composed elsewhere, by `wss:` (or `ws:`). Followed by every member watching the show and every output sending it out, so it is no secret."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/__schema0"
+                }
+              }
+            ]
+          },
+          "Layer": {
+            "type": "object",
+            "properties": {
+              "layers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "transport": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "sse",
+                            "websocket",
+                            "poll"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "url": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "position": {
+                      "type": "number"
+                    },
+                    "composition": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "params",
+                    "id",
+                    "transport",
+                    "url",
+                    "enabled",
+                    "position",
+                    "composition"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "layers"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/organisations/{id}/shows/{showId}/layers": {
+          "post": {
+            "operationId": "organisations.shows.layers.add",
+            "x-operation-version": 2,
+            "summary": "Add a layer to a show",
+            "description": "Administrators only. Adds a layer at the top of the show, over its base and every other layer, shown at once: one of the compositions in packages/shows' registry (`composition`, with its `params`, which its schema checks), or a vignette stream composed elsewhere (`url`, with the `transport` it is followed by there: server-sent events, a WebSocket, or one JSON document read again every few seconds, which file storage can serve). A page or stream from elsewhere runs in every OBS sending the show out and on every member's screen watching it, so add only what you trust. What a layer is cannot be changed: remove it and add another. Returns the show's layers after, bottom first, each stream with its `transport`.",
+            "responses": {
+              "200": {
+                "description": "The show's layers after",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Layer"
+                    }
+                  }
+                }
+              },
+              "400": {
+                "description": "The request is malformed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "No signed-in session was presented",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "403": {
+                "description": "The resource is visible, but this account may not do this to it",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "404": {
+                "description": "The resource does not exist or is not visible to this account",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "409": {
+                "description": "The change conflicts with the current state of the resource",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "The database is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "path",
+                "name": "id",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The organisation."
+              },
+              {
+                "in": "path",
+                "name": "showId",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "required": true,
+                "description": "The show."
+              },
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "2"
+                }
+              }
+            ],
+            "requestBody": {
+              "required": true,
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120,
+                        "description": "What the layer is called in the studio: its composition's name, or `Vignette stream`, unless given."
+                      },
+                      "composition": {
+                        "type": "string",
+                        "enum": [
+                          "clock",
+                          "web"
+                        ],
+                        "description": "The composition it draws, from packages/shows' registry: `clock`, the time in a zone (`timeZone`), in the top right corner; `web`, a page (`url`) over the whole canvas, such as an overlay from Pogly or StreamElements."
+                      },
+                      "params": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "maxLength": 120
+                        },
+                        "additionalProperties": {
+                          "$ref": "#/components/schemas/__schema0"
+                        },
+                        "description": "Its composition's params, as that composition's schema in packages/shows takes them."
+                      },
+                      "url": {
+                        "type": "string",
+                        "maxLength": 2048,
+                        "format": "uri",
+                        "description": "A vignette stream composed elsewhere, at an address its `transport` reads: `wss:` (or `ws:`) for `websocket`, `https:` (or `http:`) for `sse` and `poll`, which must let other origins read it (CORS), as members watching follow it from the studio. Followed by every member watching the show and every output sending it out, so it is no secret."
+                      },
+                      "transport": {
+                        "type": "string",
+                        "enum": [
+                          "sse",
+                          "websocket",
+                          "poll"
+                        ],
+                        "description": "How the stream is followed: `sse`, server-sent events; `websocket`, a WebSocket; `poll`, one JSON document, `[setup, update]`, read again every few seconds."
                       }
                     },
                     "additionalProperties": false
@@ -84009,6 +85094,906 @@
                 "schema": {
                   "type": "string",
                   "const": "6"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "openapi": "3.1.0",
+      "info": {
+        "title": "Studio API",
+        "description": "The conservation.tv studio API. Sign in through the Better Auth routes under `/auth`; the operations below run as the signed-in account, and the database shows each account only the rows it may see.",
+        "version": "0.1.0"
+      },
+      "components": {
+        "responses": {
+          "InvalidRequest": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "schemas": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "error_description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "error_description"
+            ]
+          },
+          "PreviewPublishConnect": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "outputId": {
+                "type": "string"
+              },
+              "previewId": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string",
+                "const": "publish"
+              }
+            },
+            "required": [
+              "id",
+              "outputId",
+              "previewId",
+              "action"
+            ]
+          },
+          "StatsConnect": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "gatewayId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "gatewayId"
+            ]
+          },
+          "WatchedExposure": {
+            "type": "object",
+            "properties": {
+              "exposureId": {
+                "type": "string"
+              },
+              "connect": {
+                "$ref": "#/components/schemas/WatchConnect"
+              }
+            },
+            "required": [
+              "exposureId",
+              "connect"
+            ]
+          },
+          "WatchConnect": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "streamId": {
+                "type": "string"
+              },
+              "exposureId": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string",
+                "const": "read"
+              },
+              "protocol": {
+                "type": "string",
+                "const": "moq"
+              }
+            },
+            "required": [
+              "id",
+              "streamId",
+              "exposureId",
+              "action",
+              "protocol"
+            ]
+          },
+          "RelayPage": {
+            "type": "object",
+            "properties": {
+              "exposureId": {
+                "type": "string"
+              },
+              "format": {
+                "type": "string",
+                "const": "srt-live-server"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "exposureId",
+              "format",
+              "url"
+            ]
+          },
+          "MediamtxAuth": {
+            "type": "object",
+            "properties": {
+              "issuer": {
+                "type": "string"
+              },
+              "audience": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "issuer",
+              "audience"
+            ]
+          },
+          "MediamtxTls": {
+            "type": "object",
+            "properties": {
+              "hostname": {
+                "type": "string"
+              },
+              "certificate": {
+                "type": "string"
+              },
+              "privateKey": {
+                "type": "string"
+              },
+              "notAfter": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "hostname",
+              "certificate",
+              "privateKey",
+              "notAfter"
+            ]
+          },
+          "DeviceConfiguration": {
+            "type": "object",
+            "properties": {
+              "show": {
+                "type": "object",
+                "properties": {
+                  "layers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "transport": {
+                          "type": "string",
+                          "enum": [
+                            "sse",
+                            "websocket",
+                            "poll"
+                          ]
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": "string"
+                        },
+                        "external": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "transport",
+                        "id",
+                        "url",
+                        "external"
+                      ]
+                    }
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "layers",
+                  "id",
+                  "url"
+                ]
+              },
+              "output": {
+                "type": "object",
+                "properties": {
+                  "renderer": {
+                    "type": "string",
+                    "enum": [
+                      "obs",
+                      "native"
+                    ]
+                  },
+                  "previews": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "connect": {
+                          "$ref": "#/components/schemas/PreviewPublishConnect"
+                        },
+                        "gatewayId": {
+                          "type": "string"
+                        },
+                        "signer": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "previewId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "connect",
+                        "gatewayId",
+                        "signer",
+                        "previewId"
+                      ]
+                    }
+                  },
+                  "output": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "organisationId": {
+                        "type": "string"
+                      },
+                      "control": {
+                        "type": "string",
+                        "enum": [
+                          "external",
+                          "show"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "organisationId",
+                      "control"
+                    ]
+                  },
+                  "encoding": {
+                    "type": "object",
+                    "properties": {
+                      "width": {
+                        "type": "number"
+                      },
+                      "height": {
+                        "type": "number"
+                      },
+                      "fps": {
+                        "type": "number"
+                      },
+                      "bitrateKbps": {
+                        "type": "number"
+                      },
+                      "keyframeSeconds": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "width",
+                      "height",
+                      "fps",
+                      "bitrateKbps",
+                      "keyframeSeconds"
+                    ]
+                  },
+                  "forwards": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "organisationId": {
+                          "type": "string"
+                        },
+                        "channelId": {
+                          "type": "string"
+                        },
+                        "forwardId": {
+                          "type": "string"
+                        },
+                        "stats": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "organisationId",
+                        "channelId",
+                        "forwardId",
+                        "stats"
+                      ]
+                    }
+                  },
+                  "program": {
+                    "type": "object",
+                    "properties": {
+                      "subjectId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "subjectId"
+                    ]
+                  },
+                  "recording": {
+                    "type": "object",
+                    "properties": {
+                      "recorderId": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "params": {
+                        "type": "object",
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "recorderId",
+                      "kind",
+                      "params"
+                    ]
+                  }
+                },
+                "required": [
+                  "renderer",
+                  "previews",
+                  "output",
+                  "encoding",
+                  "forwards",
+                  "program"
+                ]
+              },
+              "cameras": {
+                "type": "object",
+                "properties": {
+                  "cameras": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "settings": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "driver": {
+                                  "type": "string",
+                                  "const": "axis"
+                                },
+                                "host": {
+                                  "type": "string"
+                                },
+                                "resolutions": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "rtspPort": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "driver",
+                                "host",
+                                "resolutions"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "driver": {
+                                  "type": "string",
+                                  "const": "rtsp"
+                                },
+                                "url": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "driver",
+                                "url"
+                              ]
+                            }
+                          ]
+                        },
+                        "credentials": {
+                          "type": "object",
+                          "properties": {
+                            "username": {
+                              "type": "string"
+                            },
+                            "password": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "username",
+                            "password"
+                          ]
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "enabled",
+                            "locked",
+                            "disabled"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "settings",
+                        "state"
+                      ]
+                    }
+                  },
+                  "grants": {
+                    "type": "object",
+                    "properties": {
+                      "issuer": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "issuer"
+                    ]
+                  }
+                },
+                "required": [
+                  "cameras",
+                  "grants"
+                ]
+              },
+              "relays": {
+                "type": "object",
+                "properties": {
+                  "stats": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/StatsConnect"
+                    }
+                  },
+                  "watched": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/WatchedExposure"
+                    }
+                  },
+                  "pages": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/RelayPage"
+                    }
+                  }
+                },
+                "required": [
+                  "stats",
+                  "watched"
+                ]
+              },
+              "gateway": {
+                "type": "object",
+                "properties": {
+                  "gatewayId": {
+                    "type": "string"
+                  },
+                  "organisationId": {
+                    "type": "string"
+                  },
+                  "auth": {
+                    "$ref": "#/components/schemas/MediamtxAuth"
+                  },
+                  "tls": {
+                    "$ref": "#/components/schemas/MediamtxTls"
+                  },
+                  "duties": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "admission": {
+                          "type": "object",
+                          "properties": {
+                            "revision": {
+                              "type": "string"
+                            },
+                            "keySha256": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "revision",
+                            "keySha256"
+                          ]
+                        },
+                        "sizes": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "const": 360
+                              },
+                              {
+                                "type": "number",
+                                "const": 1080
+                              },
+                              {
+                                "type": "number",
+                                "const": 720
+                              },
+                              {
+                                "type": "number",
+                                "const": 540
+                              }
+                            ]
+                          }
+                        },
+                        "deliveryId": {
+                          "type": "string"
+                        },
+                        "streamId": {
+                          "type": "string"
+                        },
+                        "does": {
+                          "type": "string",
+                          "enum": [
+                            "send",
+                            "hold"
+                          ]
+                        },
+                        "source": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "camera",
+                                "publisher",
+                                "delivery"
+                              ]
+                            },
+                            "id": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "id"
+                          ]
+                        },
+                        "gatewayId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "admission",
+                        "sizes",
+                        "deliveryId",
+                        "streamId",
+                        "does",
+                        "source",
+                        "gatewayId"
+                      ]
+                    }
+                  },
+                  "cameraIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "previewIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "gatewayId",
+                  "organisationId",
+                  "auth",
+                  "duties",
+                  "cameraIds",
+                  "previewIds"
+                ]
+              },
+              "chat": {
+                "type": "object",
+                "properties": {
+                  "standard": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "enum": [
+                            "slots",
+                            "ptzhome",
+                            "ptzload",
+                            "ptzlist",
+                            "ptzpan",
+                            "ptztilt",
+                            "ptzzoom",
+                            "ptzset",
+                            "ptzseta",
+                            "ptzmove",
+                            "ptzcenter",
+                            "ptzfocusa",
+                            "swap",
+                            "scenecams",
+                            "takeover",
+                            "livecams",
+                            "mute",
+                            "unmute",
+                            "setvolume",
+                            "getvolume",
+                            "resetvolume"
+                          ]
+                        },
+                        "words": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "audience": {
+                          "type": "string",
+                          "enum": [
+                            "broadcaster",
+                            "everyone",
+                            "subscriber",
+                            "vip",
+                            "moderator"
+                          ]
+                        },
+                        "cooldownSeconds": {
+                          "type": "number"
+                        },
+                        "target": {
+                          "type": "string",
+                          "enum": [
+                            "camera",
+                            "show"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "words",
+                        "audience",
+                        "cooldownSeconds",
+                        "target"
+                      ]
+                    }
+                  },
+                  "organisationId": {
+                    "type": "string"
+                  },
+                  "channels": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "channelId": {
+                          "type": "string"
+                        },
+                        "platform": {
+                          "type": "string",
+                          "const": "twitch"
+                        },
+                        "login": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "channelId",
+                        "platform",
+                        "login"
+                      ]
+                    }
+                  },
+                  "commands": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "audience": {
+                          "type": "string",
+                          "enum": [
+                            "broadcaster",
+                            "everyone",
+                            "subscriber",
+                            "vip",
+                            "moderator"
+                          ]
+                        },
+                        "cooldownSeconds": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "audience",
+                        "cooldownSeconds"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "standard",
+                  "organisationId",
+                  "channels",
+                  "commands"
+                ]
+              },
+              "peers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "endpointId": {
+                      "type": "string"
+                    },
+                    "allow": {
+                      "type": "object",
+                      "properties": {
+                        "relayed": {
+                          "type": "boolean"
+                        },
+                        "direct": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "relayed",
+                        "direct"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "endpointId",
+                    "allow"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "peers"
+            ]
+          }
+        }
+      },
+      "paths": {
+        "/device-configuration": {
+          "get": {
+            "operationId": "deviceConfiguration.get",
+            "x-operation-version": 7,
+            "summary": "Read the signing device's configuration",
+            "description": "What the plan has the signing device do (`organisations.plan.get`), in the plan's words: a section for each part it has, and none for those it hasn't. Nothing here names what a device runs to do it: that is the device's own. `gateway`, for the agent that runs a gateway: the gateway, its organisation, how it checks readers' tokens (`auth`) and its certificate (`tls`), and its `duties`, one for each delivery that is its business. A duty says what it `does` (`hold`: serve the delivery at the gateway it runs; `send`: publish it to the gateway it is at, `gatewayId`, which someone else runs) and its `source` (a `camera` it pulls, a `publisher` that pushes to its gateway, or another `delivery` it already has), with what admits the stream (`admission`): the `revision` to ask for a credential again under when it changes, and the digest of the stream's key, if it has one, which admits its publisher; and for a `send`, the `sizes` its delivery carries beside its source's picture, each by its shorter side, largest first: made by the camera where its driver can, otherwise by the agent, and none when empty. To send, it asks `organisations.streams.exposures.connect` (version 3, `action: publish`) with every protocol it can send. What a gateway serves to do its duties is one rule, `agent.serve` (`plan.rules.list`). `cameraIds`: the cameras its duties come from, to probe, each in `cameras`. `previewIds`: the previews of outputs' programmes delivered to its gateway, which it holds for whoever publishes them. `output`, for the agent an output runs on: the `output` and who drives its scenes, the `encoding`, the `forwards`, the `previews` it publishes the programme to, the `recording`, and the `program`'s subject, as version 5's `obs` says them; and its `renderer`, what draws the programme: `obs`, OBS, or `native`, vignette's experimental native runtime, which draws the `show` itself without OBS, only ever under `show` control. `relays`, `show`, `cameras`, `chat` and `peers` are as version 5 says them. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`, over an empty body. From this version each of `show`'s `layers` says the `transport` its stream is followed by at its `url`: `websocket`, always for a layer the studio API composes (`external: false`); or, for one composed elsewhere, `sse`, server-sent events, or `poll`, one JSON document, `[setup, update]`, read again every few seconds. Version 6 is told only of the layers followed by WebSocket.",
+            "responses": {
+              "200": {
+                "description": "The configuration",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/DeviceConfiguration"
+                    }
+                  }
+                }
+              },
+              "401": {
+                "description": "The signature is missing, wrong, stale or replayed, its device is unknown, or the body does not match its digest",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "412": {
+                "description": "The selected operation version is not served",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "503": {
+                "description": "The database is unavailable",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            },
+            "parameters": [
+              {
+                "in": "header",
+                "name": "Operation-Version",
+                "required": true,
+                "description": "Selects this immutable operation contract.",
+                "schema": {
+                  "type": "string",
+                  "const": "7"
                 }
               }
             ]

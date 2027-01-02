@@ -19,6 +19,7 @@ import { requirePrincipal, usePrincipal } from '../middleware/principal.ts';
 import { audited } from '../audit/audit.ts';
 import { selectDeviceOutput } from '../services/outputs.ts';
 import { checkLayerParams } from '../shows/layers.ts';
+import { STREAM_TRANSPORTS, transportReads } from '../shows/transports.ts';
 import {
   frameAsset,
   frameHash,
@@ -53,7 +54,8 @@ import {
   updateShowControls,
   updateShowLayer,
   updateShowStream,
-  withoutControls
+  withoutControls,
+  withoutTransports
 } from '../services/shows.ts';
 import {
   conflict,
@@ -150,6 +152,30 @@ const NewShowLayerSchema = NewShowLayerFieldsSchema.superRefine((layer, context)
   for (const issue of layerIssues(layer)) context.addIssue({ code: 'custom', ...issue });
 });
 export type NewShowLayer = z.output<typeof NewShowLayerSchema>;
+const StreamTransportSchema = z
+  .enum(STREAM_TRANSPORTS)
+  .describe(
+    'How the stream is followed: `sse`, server-sent events; `websocket`, a WebSocket; `poll`, one JSON document, `[setup, update]`, read again every few seconds.'
+  );
+export type StreamTransport = z.output<typeof StreamTransportSchema>;
+const TransportedUrlSchema = z
+  .url({ protocol: /^(?:https?|wss?)$/u })
+  .max(2048)
+  .describe(
+    'A vignette stream composed elsewhere, at an address its `transport` reads: `wss:` (or `ws:`) for `websocket`, `https:` (or `http:`) for `sse` and `poll`, which must let other origins read it (CORS), as members watching follow it from the studio. Followed by every member watching the show and every output sending it out, so it is no secret.'
+  );
+export type TransportedUrl = z.output<typeof TransportedUrlSchema>;
+const NewTransportedLayerFieldsSchema = NewShowLayerFieldsSchema.extend({
+  url: TransportedUrlSchema.optional(),
+  transport: StreamTransportSchema.optional()
+});
+export type NewTransportedLayerFields = z.output<typeof NewTransportedLayerFieldsSchema>;
+const NewTransportedLayerSchema = NewTransportedLayerFieldsSchema.superRefine((layer, context) => {
+  for (const issue of [...layerIssues(layer), ...transportIssues(layer)]) {
+    context.addIssue({ code: 'custom', ...issue });
+  }
+});
+export type NewTransportedLayer = z.output<typeof NewTransportedLayerSchema>;
 /** A frame's picture, from its base64. */
 function framePicture(data: string): Uint8Array<ArrayBuffer> {
   return new Uint8Array(Buffer.from(data, 'base64'));
@@ -233,6 +259,17 @@ function layerIssues(layer: NewShowLayerFields): LayerIssue[] {
   return checked.issues.map(issue => ({ path: ['params', ...issue.path], message: issue.message }));
 }
 
+/** What is wrong with how a new layer is followed: a stream has a transport that reads its URL; nothing else has one. */
+function transportIssues({ url, transport }: NewTransportedLayerFields): LayerIssue[] {
+  if (url === undefined) {
+    return transport === undefined ? [] : [{ path: ['transport'], message: 'Only a stream from elsewhere has one' }];
+  }
+  if (transport === undefined) return [{ path: ['transport'], message: 'Say how the stream is followed' }];
+  if (transportReads(transport, url)) return [];
+  const schemes = transport === 'websocket' ? '`wss:` (or `ws:`)' : '`https:` (or `http:`)';
+  return [{ path: ['url'], message: `A stream followed by \`${transport}\` has an address by ${schemes}` }];
+}
+
 /** What a layout of a show is drawn with, as the frame operations answer: its default, none, or the show's own. */
 interface FrameView {
   slots: FramedLayout;
@@ -291,6 +328,23 @@ async function requireFollower(organisationId: string, showId: string) {
   if (output?.organisationId !== organisationId || output.showId !== showId) throw new ApiFailure('not_found');
 }
 
+/**
+ * The show, its lineup, its takeover's mix and what its outputs cannot reach, as the caller's transaction sees them;
+ * nothing for one it cannot see.
+ */
+async function readShow(organisationId: string, showId: string) {
+  const show = await getShow(organisationId, showId);
+  if (!show) return undefined;
+  const mixed = await getShowLineup(organisationId, showId);
+  return {
+    ...show,
+    lineup: mixed?.lineup ?? [],
+    addable: mixed?.addable ?? [],
+    takeoverMix: mixed?.takeover ?? null,
+    unreachable: mixed?.unreachable ?? []
+  };
+}
+
 /** Refuse a show the caller cannot see (`not_found`). */
 async function requireShow(organisationId: string, showId: string) {
   const visible = await transaction(() => showVisible(organisationId, showId));
@@ -347,7 +401,8 @@ export default new Hono()
       const { id } = c.req.valid('param');
       const rows = await transaction(() => listShows(id));
       c.header('Cache-Control', 'no-store');
-      return c.json({ shows: rows }, 200);
+      const listed = rows.map(row => ({ ...row, layers: withoutTransports(row.layers) }));
+      return c.json({ shows: listed }, 200);
     }
   )
   .post(
@@ -426,21 +481,34 @@ export default new Hono()
     validator('param', ShowParamsSchema),
     async c => {
       const { id, showId } = c.req.valid('param');
-      const row = await transaction(async () => {
-        // The show, its lineup, its takeover's mix and what its outputs cannot reach, as one transaction sees them;
-        // nothing for one it cannot see.
-        const show = await getShow(id, showId);
-        if (!show) return undefined;
-        const mixed = await getShowLineup(id, showId);
-        const unreachable = mixed?.unreachable ?? [];
-        return {
-          ...show,
-          lineup: mixed?.lineup ?? [],
-          addable: mixed?.addable ?? [],
-          takeoverMix: mixed?.takeover ?? null,
-          unreachable
-        };
-      });
+      const row = await transaction(() => readShow(id, showId));
+      if (!row) throw new ApiFailure('not_found');
+      c.header('Cache-Control', 'no-store');
+      return c.json({ ...row, layers: withoutTransports(row.layers) }, 200);
+    }
+  )
+  .get(
+    '/:showId',
+    describeRoute({
+      operationId: 'organisations.shows.get',
+      ...operationVersion(3),
+      summary: 'Read a show',
+      description:
+        'As version 2 says it, and for each of its `layers` that is a stream composed elsewhere, the `transport` it is followed by at its `url`: `sse`, `websocket` or `poll`. Null for a layer this API composes.',
+      responses: {
+        200: { description: 'The show' },
+        400: invalidRequest,
+        401: unauthenticated,
+        404: notFound,
+        412: versionMismatch,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    validator('param', ShowParamsSchema),
+    async c => {
+      const { id, showId } = c.req.valid('param');
+      const row = await transaction(() => readShow(id, showId));
       if (!row) throw new ApiFailure('not_found');
       c.header('Cache-Control', 'no-store');
       return c.json(row, 200);
@@ -694,7 +762,7 @@ export default new Hono()
       ...operationVersion(1),
       summary: 'Add a layer to a show',
       description:
-        "Administrators only. Adds a layer at the top of the show, over its base and every other layer, shown at once: one of the compositions in packages/shows' registry (`composition`, with its `params`, which its schema checks), or a vignette stream composed elsewhere (`url`). A page or stream from elsewhere runs in every OBS sending the show out and on every member's screen watching it, so add only what you trust. What a layer is cannot be changed: remove it and add another. Returns the show's layers after, bottom first.",
+        "Administrators only. Adds a layer at the top of the show, over its base and every other layer, shown at once: one of the compositions in packages/shows' registry (`composition`, with its `params`, which its schema checks), or a vignette stream composed elsewhere, followed by WebSocket (`url`). A page or stream from elsewhere runs in every OBS sending the show out and on every member's screen watching it, so add only what you trust. What a layer is cannot be changed: remove it and add another. Returns the show's layers after, bottom first.",
       responses: {
         200: { description: "The show's layers after" },
         400: invalidRequest,
@@ -710,6 +778,39 @@ export default new Hono()
     audited('configuration'),
     validator('param', ShowParamsSchema),
     validator('json', NewShowLayerSchema),
+    async c => {
+      const { id, showId } = c.req.valid('param');
+      const body = c.req.valid('json');
+      const layers = await transaction(() =>
+        addShowLayer(id, showId, body.url === undefined ? body : { ...body, transport: 'websocket' })
+      );
+      c.header('Cache-Control', 'no-store');
+      return c.json({ layers: withoutTransports(layers) }, 200);
+    }
+  )
+  .post(
+    '/:showId/layers',
+    describeRoute({
+      operationId: 'organisations.shows.layers.add',
+      ...operationVersion(2),
+      summary: 'Add a layer to a show',
+      description:
+        "Administrators only. Adds a layer at the top of the show, over its base and every other layer, shown at once: one of the compositions in packages/shows' registry (`composition`, with its `params`, which its schema checks), or a vignette stream composed elsewhere (`url`, with the `transport` it is followed by there: server-sent events, a WebSocket, or one JSON document read again every few seconds, which file storage can serve). A page or stream from elsewhere runs in every OBS sending the show out and on every member's screen watching it, so add only what you trust. What a layer is cannot be changed: remove it and add another. Returns the show's layers after, bottom first, each stream with its `transport`.",
+      responses: {
+        200: { description: "The show's layers after" },
+        400: invalidRequest,
+        401: unauthenticated,
+        403: forbidden,
+        404: notFound,
+        409: conflict,
+        412: versionMismatch,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    audited('configuration'),
+    validator('param', ShowParamsSchema),
+    validator('json', NewTransportedLayerSchema),
     async c => {
       const { id, showId } = c.req.valid('param');
       const body = c.req.valid('json');
@@ -751,7 +852,7 @@ export default new Hono()
       const { layerIds } = c.req.valid('json');
       const layers = await transaction(() => orderShowLayers(id, showId, layerIds));
       c.header('Cache-Control', 'no-store');
-      return c.json({ layers }, 200);
+      return c.json({ layers: withoutTransports(layers) }, 200);
     }
   )
   .patch(
@@ -781,7 +882,7 @@ export default new Hono()
       const body = c.req.valid('json');
       const layers = await transaction(() => updateShowLayer(id, showId, layerId, body));
       c.header('Cache-Control', 'no-store');
-      return c.json({ layers }, 200);
+      return c.json({ layers: withoutTransports(layers) }, 200);
     }
   )
   .delete(
@@ -809,7 +910,7 @@ export default new Hono()
       const { id, showId, layerId } = c.req.valid('param');
       const layers = await transaction(() => removeShowLayer(id, showId, layerId));
       c.header('Cache-Control', 'no-store');
-      return c.json({ layers }, 200);
+      return c.json({ layers: withoutTransports(layers) }, 200);
     }
   )
   .get(

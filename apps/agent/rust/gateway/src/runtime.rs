@@ -23,7 +23,7 @@ use conservationtv_agent_sdk::versions::system_get_v3::{
     SystemStreamsRuntime, SystemStreamsRuntimeState,
 };
 use conservationtv_studio_sdk::DeviceIdentity;
-use conservationtv_studio_sdk::versions::device_configuration_get_v6::MediamtxAuth;
+use conservationtv_studio_sdk::versions::device_configuration_get_v7::MediamtxAuth;
 use ctv_agent_core::binaries::manifests::{
     EncoderProbe, VERSION_ARGS, mediamtx_manifest, moq_manifest,
 };

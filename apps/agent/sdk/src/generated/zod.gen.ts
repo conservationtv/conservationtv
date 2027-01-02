@@ -705,6 +705,11 @@ export const GetSystemSpecResponseSchema = z.object({
         layers: z.array(z.object({
             id: z.string(),
             url: z.string(),
+            transport: z.enum([
+                'sse',
+                'websocket',
+                'poll'
+            ]),
             external: z.boolean()
         })).optional()
     }).optional(),

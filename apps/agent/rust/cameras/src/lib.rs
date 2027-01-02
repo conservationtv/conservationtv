@@ -5,7 +5,7 @@
 //!
 //! # What the bin calls
 //!
-//! - [`specs`] turns the studio configuration (`deviceConfiguration` v6) into the two keys' specs, every poll.
+//! - [`specs`] turns the studio configuration (`deviceConfiguration` v7) into the two keys' specs, every poll.
 //! - [`ProbesRuntime::new`]`(ctx, clocks)` is the `probes` key's runtime. It feeds `clocks`, one [`CameraClocks`] for
 //!   the agent, whose [`CameraClocks::trusted`] the gateway's MediaMTX config follows (which cameras' own capture times
 //!   are passed on; hosts as [`camera_host_of`] names them).
@@ -17,7 +17,7 @@
 //! - [`CameraCourier::new`]`(identity, control, dialler)` carries a chat command's camera command to the agent that
 //!   reaches the camera, dialling it through an [`AgentDialler`] the bin implements over iroh-http.
 //!
-//! The specs are the generated `conservationtv_agent_sdk::versions::system_spec_v3::{SystemProbes, SystemCameras}`,
+//! The specs are the generated `conservationtv_agent_sdk::versions::system_spec_v4::{SystemProbes, SystemCameras}`,
 //! and the statuses serialise as `system_get_v3::{SystemProbesRuntime, SystemCamerasRuntime}`.
 
 mod axis;
@@ -36,11 +36,11 @@ mod store;
 
 use std::collections::HashMap;
 
-use conservationtv_agent_sdk::versions::system_spec_v3::{
+use conservationtv_agent_sdk::versions::system_spec_v4::{
     SystemCameras, SystemProbes, SystemProbesCamerasItem,
 };
 use conservationtv_schema::reports::device_subject;
-use conservationtv_studio_sdk::versions::device_configuration_get_v6::DeviceConfiguration;
+use conservationtv_studio_sdk::versions::device_configuration_get_v7::DeviceConfiguration;
 use ctv_agent_core::Ctx;
 use ctv_agent_core::reporting::REPORT_INTERVAL;
 

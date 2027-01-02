@@ -10,6 +10,7 @@ import type { DeviceConfigurationGetV3Output } from '../versions/deviceConfigura
 import type { DeviceConfigurationGetV4Output } from '../versions/deviceConfiguration.get-v4/flat-params.gen.js';
 import type { DeviceConfigurationGetV5Output } from '../versions/deviceConfiguration.get-v5/flat-params.gen.js';
 import type { DeviceConfigurationGetV6Output } from '../versions/deviceConfiguration.get-v6/flat-params.gen.js';
+import type { DeviceConfigurationGetV7Output } from '../versions/deviceConfiguration.get-v7/flat-params.gen.js';
 import type { GatewayEndpointReplaceV1Input, GatewayEndpointReplaceV1Output } from '../versions/gatewayEndpoints.replace-v1/flat-params.gen.js';
 import type { InvitationAcceptV1Input, InvitationAcceptV1Output } from '../versions/invitations.accept-v1/flat-params.gen.js';
 import type { InvitationDeclineV1Input, InvitationDeclineV1Output } from '../versions/invitations.decline-v1/flat-params.gen.js';
@@ -147,7 +148,9 @@ import type { FrameListV1Input, FrameListV1Output } from '../versions/organisati
 import type { FrameSetV1Input, FrameSetV1Output } from '../versions/organisations.shows.frames.set-v1/flat-params.gen.js';
 import type { ShowGetV1Input, ShowGetV1Output } from '../versions/organisations.shows.get-v1/flat-params.gen.js';
 import type { ShowGetV2Input, ShowGetV2Output } from '../versions/organisations.shows.get-v2/flat-params.gen.js';
+import type { ShowGetV3Input, ShowGetV3Output } from '../versions/organisations.shows.get-v3/flat-params.gen.js';
 import type { LayerAddV1Input, LayerAddV1Output } from '../versions/organisations.shows.layers.add-v1/flat-params.gen.js';
+import type { LayerAddV2Input, LayerAddV2Output } from '../versions/organisations.shows.layers.add-v2/flat-params.gen.js';
 import type { LayerOrderV1Input, LayerOrderV1Output } from '../versions/organisations.shows.layers.order-v1/flat-params.gen.js';
 import type { LayerRemoveV1Input, LayerRemoveV1Output } from '../versions/organisations.shows.layers.remove-v1/flat-params.gen.js';
 import type { LayerUpdateV1Input, LayerUpdateV1Output } from '../versions/organisations.shows.layers.update-v1/flat-params.gen.js';
@@ -255,6 +258,18 @@ export class Client extends ClientCore {
                             { in: 'body', key: 'params' },
                             { in: 'body', key: 'url' }
                         ]
+                    }), v2: operation<LayerAddV2Output, LayerAddV2Input>({
+                        method: 'POST',
+                        url: '/organisations/{id}/shows/{showId}/layers',
+                        fields: [
+                            { in: 'path', key: 'id' },
+                            { in: 'path', key: 'showId' },
+                            { in: 'body', key: 'name' },
+                            { in: 'body', key: 'composition' },
+                            { in: 'body', key: 'params' },
+                            { in: 'body', key: 'url' },
+                            { in: 'body', key: 'transport' }
+                        ]
                     }) }),
                 order: this.versioned('organisations.shows.layers.order', { v1: operation<LayerOrderV1Output, LayerOrderV1Input>({
                         method: 'PUT',
@@ -309,15 +324,23 @@ export class Client extends ClientCore {
                     url: '/organisations/{id}/shows',
                     fields: [{ in: 'path', key: 'id' }, { in: 'body', key: 'name' }]
                 }) }),
-            get: this.versioned('organisations.shows.get', { v1: operation<ShowGetV1Output, ShowGetV1Input>({
+            get: this.versioned('organisations.shows.get', {
+                v1: operation<ShowGetV1Output, ShowGetV1Input>({
                     method: 'GET',
                     url: '/organisations/{id}/shows/{showId}',
                     fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'showId' }]
-                }), v2: operation<ShowGetV2Output, ShowGetV2Input>({
+                }),
+                v2: operation<ShowGetV2Output, ShowGetV2Input>({
                     method: 'GET',
                     url: '/organisations/{id}/shows/{showId}',
                     fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'showId' }]
-                }) }),
+                }),
+                v3: operation<ShowGetV3Output, ShowGetV3Input>({
+                    method: 'GET',
+                    url: '/organisations/{id}/shows/{showId}',
+                    fields: [{ in: 'path', key: 'id' }, { in: 'path', key: 'showId' }]
+                })
+            }),
             update: this.versioned('organisations.shows.update', { v1: operation<ShowUpdateV1Output, ShowUpdateV1Input>({
                     method: 'PATCH',
                     url: '/organisations/{id}/shows/{showId}',
@@ -1826,7 +1849,8 @@ export class Client extends ClientCore {
             v3: operation<DeviceConfigurationGetV3Output>({ method: 'GET', url: '/device-configuration' }),
             v4: operation<DeviceConfigurationGetV4Output>({ method: 'GET', url: '/device-configuration' }),
             v5: operation<DeviceConfigurationGetV5Output>({ method: 'GET', url: '/device-configuration' }),
-            v6: operation<DeviceConfigurationGetV6Output>({ method: 'GET', url: '/device-configuration' })
+            v6: operation<DeviceConfigurationGetV6Output>({ method: 'GET', url: '/device-configuration' }),
+            v7: operation<DeviceConfigurationGetV7Output>({ method: 'GET', url: '/device-configuration' })
         })
     };
     readonly deviceAddresses = {

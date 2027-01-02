@@ -11,7 +11,7 @@
 
 use axum::extract::State;
 use axum::response::Response;
-use ctv_agent_contract::types::spec::{SystemSpecV1, SystemSpecV2, SystemSpecV3};
+use ctv_agent_contract::types::spec::{SystemSpecV1, SystemSpecV2, SystemSpecV3, SystemSpecV4};
 use ctv_agent_contract::types::system::{SystemStatusV1, SystemStatusV2, SystemStatusV3};
 use http::HeaderMap;
 use serde::de::DeserializeOwned;
@@ -54,10 +54,11 @@ pub async fn spec(State(state): State<ApiState>, headers: HeaderMap) -> Result<R
     let version = SYSTEM_SPEC.select(&headers)?;
     let mut spec = Value::Object(state.system.spec().await);
     speak_connects(&mut spec);
-    let spec: SystemSpecV3 = read(spec, "The system's spec")?;
+    let spec: SystemSpecV4 = read(spec, "The system's spec")?;
     Ok(match version {
         1 => no_store(SystemSpecV1::from(spec)),
         2 => no_store(SystemSpecV2::from(spec)),
+        3 => no_store(SystemSpecV3::from(spec)),
         _ => no_store(spec),
     })
 }

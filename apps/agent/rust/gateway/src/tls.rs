@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use conservationtv_studio_sdk::versions::device_configuration_get_v6::MediamtxTls;
+use conservationtv_studio_sdk::versions::device_configuration_get_v7::MediamtxTls;
 use sha2::{Digest as _, Sha256};
 
 /// Where MediaMTX reads the certificate and key from.

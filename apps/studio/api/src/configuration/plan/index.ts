@@ -47,8 +47,9 @@ import type {
   ProbingConfiguration,
   RelaysConfiguration,
   ShowConfiguration,
-  ShowLayerConfiguration,
-  SignedObsConfiguration
+  SignedObsConfiguration,
+  TransportedDutiesConfiguration,
+  TransportedShowLayer
 } from './types.ts';
 
 export type * from './types.ts';
@@ -84,12 +85,12 @@ export type * from './types.ts';
 
 /**
  * A device's configuration as planned, with its gateway's duties as the plan says them, and the layers of the show
- * its output follows and what draws its output's programme, which version 6 tells it.
+ * its output follows and what draws its output's programme, which the versions from 6 tell it.
  */
 interface PlannedDevice {
   configuration: PlannedDeviceConfiguration;
   duties?: AgentDuty[];
-  layers?: ShowLayerConfiguration[];
+  layers?: TransportedShowLayer[];
   renderer?: OutputRenderer;
 }
 
@@ -113,13 +114,13 @@ export async function planConfiguration(device: AuthenticatedDevice): Promise<Pl
 }
 
 /**
- * The signing device's configuration as version 6 returns it: what the plan has it do, in the plan's words, with
+ * The signing device's configuration as version 7 returns it: what the plan has it do, in the plan's words, with
  * nothing named for what it runs. The same plan as the versions before it are said from.
  */
-export async function planDuties(device: AuthenticatedDevice): Promise<DutiesConfiguration> {
+export async function planDuties(device: AuthenticatedDevice): Promise<TransportedDutiesConfiguration> {
   const { configuration, duties, layers, renderer } = await planDevice(device);
   const { mediamtx, obs, show, ...rest } = withNegotiation(configuration);
-  const told: DutiesConfiguration = rest;
+  const told: TransportedDutiesConfiguration = rest;
   if (obs !== undefined) told.output = { ...obs, renderer: renderer ?? 'obs' };
   if (show !== undefined) told.show = { ...show, layers: layers ?? [] };
   if (mediamtx === undefined || duties === undefined) return told;
@@ -134,6 +135,18 @@ export async function planDuties(device: AuthenticatedDevice): Promise<DutiesCon
     previewIds: (previews ?? []).map(preview => preview.previewId)
   };
   return told;
+}
+
+/**
+ * The configuration as version 6 returns it: the show's layers without their transports. Agents that ask for it follow
+ * every layer by WebSocket, so a stream followed any other way is left out of what they are told.
+ */
+export function withWebSocketLayers({ show, ...rest }: TransportedDutiesConfiguration): DutiesConfiguration {
+  if (show === undefined) return rest;
+  const layers = show.layers
+    .filter(layer => layer.transport === 'websocket')
+    .map(({ transport: _transport, ...layer }) => layer);
+  return { ...rest, show: { ...show, layers } };
 }
 
 /**
@@ -329,7 +342,7 @@ interface PlannedOutput {
   obs?: PlannedObsConfiguration;
   renderer?: OutputRenderer;
   show?: ShowConfiguration;
-  layers?: ShowLayerConfiguration[];
+  layers?: TransportedShowLayer[];
   chat?: StandardChatConfiguration;
 }
 
@@ -382,9 +395,11 @@ async function planOutput(device: AuthenticatedDevice): Promise<PlannedOutput> {
   const apiUrl = environment.variables.APP_URL;
   const show = `/organisations/${organisationId}/shows/${showId}`;
   const url = new URL(`${show}/follow`, apiUrl);
-  const layers = shown.map(layer => {
-    if (layer.url !== null) return { id: layer.id, url: layer.url, external: true };
-    return { id: layer.id, url: new URL(`${show}/layers/${layer.id}/follow`, apiUrl).href, external: false };
+  const layers = shown.map((layer): TransportedShowLayer => {
+    const { id, url, transport } = layer;
+    if (url !== null && transport !== null) return { id, url, transport, external: true };
+    const follow = new URL(`${show}/layers/${id}/follow`, apiUrl);
+    return { id, url: follow.href, transport: 'websocket', external: false };
   });
   return { obs, renderer, show: { id: showId, url: url.href }, layers, chat };
 }

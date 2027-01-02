@@ -5,6 +5,7 @@ import type { CameraCredentials, CameraSettings } from '@conservationtv/cameras'
 import type { ChatAudience, StandardCommandName, StandardTarget } from '@conservationtv/chat';
 import { z } from 'zod';
 import type { CameraState } from '../../cameras/states.ts';
+import type { StreamTransport } from '../../shows/transports.ts';
 import type { OutputControl, OutputRenderer } from '../../topology/output-recorder-kinds.ts';
 import { RenditionSchema, type Rendition } from '../../topology/renditions.ts';
 import type { Settings } from '../../topology/settings.ts';
@@ -659,7 +660,8 @@ export interface GatewayDutiesConfiguration {
  * One of the show's layers, from version 6, as its agent stacks it in OBS over the show's base: by its ID, the vignette
  * stream at `url`. A layer this API composes (`external: false`) is followed as the show is, its `https:` (or, locally, `http:`) URL
  * signed as the device and dialled as `wss:` (`ws:`); a stream composed elsewhere (`external: true`) is dialled at its
- * `wss:` (or `ws:`) URL as it is, unsigned, and its sources are vignette's own alone.
+ * `wss:` (or `ws:`) URL as it is, unsigned, and its sources are vignette's own alone. Version 6 is told of no stream
+ * followed any other way.
  */
 export interface ShowLayerConfiguration {
   id: string;
@@ -693,4 +695,22 @@ export interface DutiesConfiguration extends Omit<NegotiatingConfiguration, 'med
   gateway?: GatewayDutiesConfiguration;
   output?: OutputDutiesConfiguration;
   show?: LayeredShowConfiguration;
+}
+
+/**
+ * A show's layer from version 7: with how the stream at its `url` is followed. Always `websocket` for a layer this API
+ * composes; for one composed elsewhere what it was added with, its address being one that transport reads.
+ */
+export interface TransportedShowLayer extends ShowLayerConfiguration {
+  transport: StreamTransport;
+}
+
+/** The `show` runtime from version 7: as version 6 says it, each layer with its transport. */
+export interface TransportedShowConfiguration extends ShowConfiguration {
+  layers: TransportedShowLayer[];
+}
+
+/** A device's configuration from version 7: as version 6 says it, but for how the show's layers are followed. */
+export interface TransportedDutiesConfiguration extends Omit<DutiesConfiguration, 'show'> {
+  show?: TransportedShowConfiguration;
 }

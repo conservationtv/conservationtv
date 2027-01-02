@@ -203,3 +203,6 @@ export * from './organisations.outputs.list-v3/index.js';
 export * from './organisations.outputs.get-v3/index.js';
 export * from './organisations.outputs.setStandby-v1/index.js';
 export * from './account.permissions.get-v1/index.js';
+export * from './organisations.shows.get-v3/index.js';
+export * from './organisations.shows.layers.add-v2/index.js';
+export * from './deviceConfiguration.get-v7/index.js';

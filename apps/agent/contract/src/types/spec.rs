@@ -2,7 +2,7 @@
 //! credential the spec carries (a pushed path's key digest, a token beside a relay URL, a standby relay that goes with
 //! one): reading a spec into these types leaves them out.
 //!
-//! The current version's types ([`SystemSpecV3`]) are also each key's spec as the agent takes it, from the studio's
+//! The current version's types ([`SystemSpecV4`]) are also each key's spec as the agent takes it, from the studio's
 //! configuration or a spec file written by hand: what it may leave out, it says on the input side ([`crate::Side`]),
 //! with the default it takes (`#[serde(default)]`).
 
@@ -11,10 +11,10 @@ use serde::{Deserialize, Serialize};
 use crate::types::system::OutputControl;
 use crate::{Describe, literal};
 
-/// `system.spec` v3: every key, each optional.
+/// `system.spec` v4: every key, each optional.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Describe)]
 #[serde(rename_all = "camelCase")]
-pub struct SystemSpecV3 {
+pub struct SystemSpecV4 {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub obs: Option<ObsSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -450,7 +450,21 @@ pub struct ShowSpec {
 pub struct ShowLayer {
     pub id: String,
     pub url: String,
+    /// How the stream at `url` is followed. A spec that doesn't say follows it by WebSocket.
+    #[serde(default)]
+    pub transport: StreamTransport,
     pub external: bool,
+}
+
+/// How a layer's stream is followed: by server-sent events, a WebSocket, or one JSON document read again every few
+/// seconds. Always a WebSocket for a layer the studio composes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Describe)]
+#[serde(rename_all = "lowercase")]
+pub enum StreamTransport {
+    Sse,
+    #[default]
+    WebSocket,
+    Poll,
 }
 
 /// `chat`: the chat the agent listens to for commands.
@@ -530,6 +544,50 @@ pub struct Peer {
 pub struct PeerAllowance {
     pub relayed: bool,
     pub direct: bool,
+}
+
+/// `system.spec` v3: every key, before a show's layer said how it is followed.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Describe)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemSpecV3 {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub obs: Option<ObsSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_traffic: Option<RelayTrafficSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub streams: Option<StreamsSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<MachineSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metrics: Option<MetricsSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probes: Option<ProbesSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cameras: Option<CamerasSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channels: Option<ChannelsSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show: Option<ShowSpecV3>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat: Option<ChatSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peers: Option<PeersSpec>,
+}
+
+/// `show` v3: its layers, without how each is followed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Describe)]
+pub struct ShowSpecV3 {
+    pub id: String,
+    pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layers: Option<Vec<ShowLayerV3>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Describe)]
+pub struct ShowLayerV3 {
+    pub id: String,
+    pub url: String,
+    pub external: bool,
 }
 
 // The versions released before an exposure was one path (v1 and v2): each path and publisher names the rendition it
@@ -822,8 +880,48 @@ impl From<ShowSpec> for ShowSpecV1 {
     }
 }
 
-impl From<SystemSpecV3> for SystemSpecV2 {
-    fn from(spec: SystemSpecV3) -> Self {
+impl From<ShowLayer> for ShowLayerV3 {
+    fn from(layer: ShowLayer) -> Self {
+        Self {
+            id: layer.id,
+            url: layer.url,
+            external: layer.external,
+        }
+    }
+}
+
+impl From<ShowSpec> for ShowSpecV3 {
+    fn from(show: ShowSpec) -> Self {
+        Self {
+            id: show.id,
+            url: show.url,
+            layers: show
+                .layers
+                .map(|layers| layers.into_iter().map(Into::into).collect()),
+        }
+    }
+}
+
+impl From<SystemSpecV4> for SystemSpecV3 {
+    fn from(spec: SystemSpecV4) -> Self {
+        Self {
+            obs: spec.obs,
+            relay_traffic: spec.relay_traffic,
+            streams: spec.streams,
+            machine: spec.machine,
+            metrics: spec.metrics,
+            probes: spec.probes,
+            cameras: spec.cameras,
+            channels: spec.channels,
+            show: spec.show.map(Into::into),
+            chat: spec.chat,
+            peers: spec.peers,
+        }
+    }
+}
+
+impl From<SystemSpecV4> for SystemSpecV2 {
+    fn from(spec: SystemSpecV4) -> Self {
         Self {
             obs: spec.obs.map(Into::into),
             relay_traffic: spec.relay_traffic.map(Into::into),
@@ -840,8 +938,8 @@ impl From<SystemSpecV3> for SystemSpecV2 {
     }
 }
 
-impl From<SystemSpecV3> for SystemSpecV1 {
-    fn from(spec: SystemSpecV3) -> Self {
+impl From<SystemSpecV4> for SystemSpecV1 {
+    fn from(spec: SystemSpecV4) -> Self {
         Self {
             channels: spec.channels,
             show: spec.show.map(Into::into),

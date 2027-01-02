@@ -564,7 +564,8 @@ function startingLayers(rng: Rng, created: Date): ShowRow['layers'] {
       enabled: true,
       composition: 'clock',
       params: { timeZone: 'America/Chicago' },
-      url: null
+      url: null,
+      transport: null
     }
   ];
 }

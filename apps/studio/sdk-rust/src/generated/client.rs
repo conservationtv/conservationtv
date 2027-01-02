@@ -6,7 +6,7 @@ pub const SUPPORTED: ::versioned_api_client::Supported = &[
     ("account.permissions.get", &[1u32]),
     ("account.update", &[1u32]),
     ("deviceAddresses.replace", &[1u32]),
-    ("deviceConfiguration.get", &[1u32, 2u32, 3u32, 4u32, 5u32, 6u32]),
+    ("deviceConfiguration.get", &[1u32, 2u32, 3u32, 4u32, 5u32, 6u32, 7u32]),
     ("gatewayEndpoints.replace", &[1u32]),
     ("invitations.accept", &[1u32]),
     ("invitations.decline", &[1u32]),
@@ -118,8 +118,8 @@ pub const SUPPORTED: ::versioned_api_client::Supported = &[
     ("organisations.shows.delete", &[1u32]),
     ("organisations.shows.frames.list", &[1u32]),
     ("organisations.shows.frames.set", &[1u32]),
-    ("organisations.shows.get", &[1u32, 2u32]),
-    ("organisations.shows.layers.add", &[1u32]),
+    ("organisations.shows.get", &[1u32, 2u32, 3u32]),
+    ("organisations.shows.layers.add", &[1u32, 2u32]),
     ("organisations.shows.layers.order", &[1u32]),
     ("organisations.shows.layers.remove", &[1u32]),
     ("organisations.shows.layers.update", &[1u32]),
@@ -324,7 +324,7 @@ impl<'a> OrganisationsController<'a> {
 }
 /// Add a layer to a show
 ///
-/// Administrators only. Adds a layer at the top of the show, over its base and every other layer, shown at once: one of the compositions in packages/shows' registry (`composition`, with its `params`, which its schema checks), or a vignette stream composed elsewhere (`url`). A page or stream from elsewhere runs in every OBS sending the show out and on every member's screen watching it, so add only what you trust. What a layer is cannot be changed: remove it and add another. Returns the show's layers after, bottom first.
+/// Administrators only. Adds a layer at the top of the show, over its base and every other layer, shown at once: one of the compositions in packages/shows' registry (`composition`, with its `params`, which its schema checks), or a vignette stream composed elsewhere (`url`, with the `transport` it is followed by there: server-sent events, a WebSocket, or one JSON document read again every few seconds, which file storage can serve). A page or stream from elsewhere runs in every OBS sending the show out and on every member's screen watching it, so add only what you trust. What a layer is cannot be changed: remove it and add another. Returns the show's layers after, bottom first, each stream with its `transport`.
 #[derive(Clone, Copy)]
 pub struct OrganisationsShowsLayersAdd<'a> {
     core: &'a ::versioned_api_client::ClientCore,
@@ -352,6 +352,18 @@ impl<'a> OrganisationsShowsLayersAdd<'a> {
         ::versioned_api_client::Error,
     > {
         self.core.versioned(Self::OPERATION_ID, 1u32, params.request()).await
+    }
+    /// Add a layer to a show
+    ///
+    /// Administrators only. Adds a layer at the top of the show, over its base and every other layer, shown at once: one of the compositions in packages/shows' registry (`composition`, with its `params`, which its schema checks), or a vignette stream composed elsewhere (`url`, with the `transport` it is followed by there: server-sent events, a WebSocket, or one JSON document read again every few seconds, which file storage can serve). A page or stream from elsewhere runs in every OBS sending the show out and on every member's screen watching it, so add only what you trust. What a layer is cannot be changed: remove it and add another. Returns the show's layers after, bottom first, each stream with its `transport`.
+    pub async fn v2(
+        &self,
+        params: super::versions::organisations_shows_layers_add_v2::LayerAddV2Params,
+    ) -> ::std::result::Result<
+        super::versions::organisations_shows_layers_add_v2::LayerAddV2Response,
+        ::versioned_api_client::Error,
+    > {
+        self.core.versioned(Self::OPERATION_ID, 2u32, params.request()).await
     }
 }
 /// Put a show's layers in order
@@ -470,7 +482,7 @@ impl<'a> OrganisationsShowsLayers<'a> {
     }
     /// Add a layer to a show
     ///
-    /// Administrators only. Adds a layer at the top of the show, over its base and every other layer, shown at once: one of the compositions in packages/shows' registry (`composition`, with its `params`, which its schema checks), or a vignette stream composed elsewhere (`url`). A page or stream from elsewhere runs in every OBS sending the show out and on every member's screen watching it, so add only what you trust. What a layer is cannot be changed: remove it and add another. Returns the show's layers after, bottom first.
+    /// Administrators only. Adds a layer at the top of the show, over its base and every other layer, shown at once: one of the compositions in packages/shows' registry (`composition`, with its `params`, which its schema checks), or a vignette stream composed elsewhere (`url`, with the `transport` it is followed by there: server-sent events, a WebSocket, or one JSON document read again every few seconds, which file storage can serve). A page or stream from elsewhere runs in every OBS sending the show out and on every member's screen watching it, so add only what you trust. What a layer is cannot be changed: remove it and add another. Returns the show's layers after, bottom first, each stream with its `transport`.
     pub fn add(&self) -> OrganisationsShowsLayersAdd<'a> {
         OrganisationsShowsLayersAdd {
             core: self.core,
@@ -579,7 +591,7 @@ impl<'a> OrganisationsShowsCreate<'a> {
 }
 /// Read a show
 ///
-/// How it is operated (`slots`, its layout; `volumeDb` and `muted`, its own mix; `takeoverStreamId`, the stream armed to take over, and `takeoverLive`, whether it has), the outputs following it, and its `lineup`: the streams its operators put in it, in order (the first `slots` with a position are on screen), each with its position (from 1), or none while it is skipped because its camera is locked (`absence: locked`; it keeps its place, and the rest move up), and each with how the show mixes its sound. Anything else in the lineup keeps its place, showing its offline card while it has nothing to show, until it is removed (`organisations.shows.lineup.remove`). A camera stream new to the show joins at the end once it is enabled and delivered; anything else is added (`organisations.shows.lineup.add`). `addable` is what could be: every camera stream out of the lineup (`state`: `ready`, `locked`, which cannot be added, `disabled` or `undelivered`) and every pushed stream someone is publishing (`live`, as the health of its deliveries says). `takeoverMix` is how the show mixes the stream armed to take over, as a lineup entry says it but for where it is (null with none armed): a stream not in the lineup has its level and mute here. `unreachable` says, for each output following the show that has an agent (an output with none reads nothing, and is left out), which of the streams the show needs its agent reaches no delivery of (`streamIds`, empty when it reaches them all): the cameras on screen, the stream armed to take over, and any stream one of those brings the sound of, each with at least one delivery but none at a gateway the agent reaches, from its network or the internet, and only at the gateway the output reads from when it names one (`inputGatewayId`). The output still places such a stream, so its card shows there. Protocols are not considered: which an agent asks with is its own.
+/// As version 2 says it, and for each of its `layers` that is a stream composed elsewhere, the `transport` it is followed by at its `url`: `sse`, `websocket` or `poll`. Null for a layer this API composes.
 #[derive(Clone, Copy)]
 pub struct OrganisationsShowsGet<'a> {
     core: &'a ::versioned_api_client::ClientCore,
@@ -619,6 +631,18 @@ impl<'a> OrganisationsShowsGet<'a> {
         ::versioned_api_client::Error,
     > {
         self.core.versioned(Self::OPERATION_ID, 2u32, params.request()).await
+    }
+    /// Read a show
+    ///
+    /// As version 2 says it, and for each of its `layers` that is a stream composed elsewhere, the `transport` it is followed by at its `url`: `sse`, `websocket` or `poll`. Null for a layer this API composes.
+    pub async fn v3(
+        &self,
+        params: super::versions::organisations_shows_get_v3::ShowGetV3Params,
+    ) -> ::std::result::Result<
+        super::versions::organisations_shows_get_v3::ShowGetV3Response,
+        ::versioned_api_client::Error,
+    > {
+        self.core.versioned(Self::OPERATION_ID, 3u32, params.request()).await
     }
 }
 /// Rename a show
@@ -1047,7 +1071,7 @@ impl<'a> OrganisationsShows<'a> {
     }
     /// Read a show
     ///
-    /// How it is operated (`slots`, its layout; `volumeDb` and `muted`, its own mix; `takeoverStreamId`, the stream armed to take over, and `takeoverLive`, whether it has), the outputs following it, and its `lineup`: the streams its operators put in it, in order (the first `slots` with a position are on screen), each with its position (from 1), or none while it is skipped because its camera is locked (`absence: locked`; it keeps its place, and the rest move up), and each with how the show mixes its sound. Anything else in the lineup keeps its place, showing its offline card while it has nothing to show, until it is removed (`organisations.shows.lineup.remove`). A camera stream new to the show joins at the end once it is enabled and delivered; anything else is added (`organisations.shows.lineup.add`). `addable` is what could be: every camera stream out of the lineup (`state`: `ready`, `locked`, which cannot be added, `disabled` or `undelivered`) and every pushed stream someone is publishing (`live`, as the health of its deliveries says). `takeoverMix` is how the show mixes the stream armed to take over, as a lineup entry says it but for where it is (null with none armed): a stream not in the lineup has its level and mute here. `unreachable` says, for each output following the show that has an agent (an output with none reads nothing, and is left out), which of the streams the show needs its agent reaches no delivery of (`streamIds`, empty when it reaches them all): the cameras on screen, the stream armed to take over, and any stream one of those brings the sound of, each with at least one delivery but none at a gateway the agent reaches, from its network or the internet, and only at the gateway the output reads from when it names one (`inputGatewayId`). The output still places such a stream, so its card shows there. Protocols are not considered: which an agent asks with is its own.
+    /// As version 2 says it, and for each of its `layers` that is a stream composed elsewhere, the `transport` it is followed by at its `url`: `sse`, `websocket` or `poll`. Null for a layer this API composes.
     pub fn get(&self) -> OrganisationsShowsGet<'a> {
         OrganisationsShowsGet {
             core: self.core,
@@ -7721,7 +7745,7 @@ impl<'a> IrohSessions<'a> {
 }
 /// Read the signing device's configuration
 ///
-/// What the plan has the signing device do (`organisations.plan.get`), in the plan's words: a section for each part it has, and none for those it hasn't. Nothing here names what a device runs to do it: that is the device's own. `gateway`, for the agent that runs a gateway: the gateway, its organisation, how it checks readers' tokens (`auth`) and its certificate (`tls`), and its `duties`, one for each delivery that is its business. A duty says what it `does` (`hold`: serve the delivery at the gateway it runs; `send`: publish it to the gateway it is at, `gatewayId`, which someone else runs) and its `source` (a `camera` it pulls, a `publisher` that pushes to its gateway, or another `delivery` it already has), with what admits the stream (`admission`): the `revision` to ask for a credential again under when it changes, and the digest of the stream's key, if it has one, which admits its publisher; and for a `send`, the `sizes` its delivery carries beside its source's picture, each by its shorter side, largest first: made by the camera where its driver can, otherwise by the agent, and none when empty. To send, it asks `organisations.streams.exposures.connect` (version 3, `action: publish`) with every protocol it can send. What a gateway serves to do its duties is one rule, `agent.serve` (`plan.rules.list`). `cameraIds`: the cameras its duties come from, to probe, each in `cameras`. `previewIds`: the previews of outputs' programmes delivered to its gateway, which it holds for whoever publishes them. `output`, for the agent an output runs on: the `output` and who drives its scenes, the `encoding`, the `forwards`, the `previews` it publishes the programme to, the `recording`, and the `program`'s subject, as version 5's `obs` says them; and its `renderer`, what draws the programme: `obs`, OBS, or `native`, vignette's experimental native runtime, which draws the `show` itself without OBS, only ever under `show` control. `relays`, `show`, `cameras`, `chat` and `peers` are as version 5 says them. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`, over an empty body.
+/// What the plan has the signing device do (`organisations.plan.get`), in the plan's words: a section for each part it has, and none for those it hasn't. Nothing here names what a device runs to do it: that is the device's own. `gateway`, for the agent that runs a gateway: the gateway, its organisation, how it checks readers' tokens (`auth`) and its certificate (`tls`), and its `duties`, one for each delivery that is its business. A duty says what it `does` (`hold`: serve the delivery at the gateway it runs; `send`: publish it to the gateway it is at, `gatewayId`, which someone else runs) and its `source` (a `camera` it pulls, a `publisher` that pushes to its gateway, or another `delivery` it already has), with what admits the stream (`admission`): the `revision` to ask for a credential again under when it changes, and the digest of the stream's key, if it has one, which admits its publisher; and for a `send`, the `sizes` its delivery carries beside its source's picture, each by its shorter side, largest first: made by the camera where its driver can, otherwise by the agent, and none when empty. To send, it asks `organisations.streams.exposures.connect` (version 3, `action: publish`) with every protocol it can send. What a gateway serves to do its duties is one rule, `agent.serve` (`plan.rules.list`). `cameraIds`: the cameras its duties come from, to probe, each in `cameras`. `previewIds`: the previews of outputs' programmes delivered to its gateway, which it holds for whoever publishes them. `output`, for the agent an output runs on: the `output` and who drives its scenes, the `encoding`, the `forwards`, the `previews` it publishes the programme to, the `recording`, and the `program`'s subject, as version 5's `obs` says them; and its `renderer`, what draws the programme: `obs`, OBS, or `native`, vignette's experimental native runtime, which draws the `show` itself without OBS, only ever under `show` control. `relays`, `show`, `cameras`, `chat` and `peers` are as version 5 says them. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`, over an empty body. From this version each of `show`'s `layers` says the `transport` its stream is followed by at its `url`: `websocket`, always for a layer the studio API composes (`external: false`); or, for one composed elsewhere, `sse`, server-sent events, or `poll`, one JSON document, `[setup, update]`, read again every few seconds. Version 6 is told only of the layers followed by WebSocket.
 #[derive(Clone, Copy)]
 pub struct DeviceConfigurationGet<'a> {
     core: &'a ::versioned_api_client::ClientCore,
@@ -7846,6 +7870,24 @@ impl<'a> DeviceConfigurationGet<'a> {
             )
             .await
     }
+    /// Read the signing device's configuration
+    ///
+    /// What the plan has the signing device do (`organisations.plan.get`), in the plan's words: a section for each part it has, and none for those it hasn't. Nothing here names what a device runs to do it: that is the device's own. `gateway`, for the agent that runs a gateway: the gateway, its organisation, how it checks readers' tokens (`auth`) and its certificate (`tls`), and its `duties`, one for each delivery that is its business. A duty says what it `does` (`hold`: serve the delivery at the gateway it runs; `send`: publish it to the gateway it is at, `gatewayId`, which someone else runs) and its `source` (a `camera` it pulls, a `publisher` that pushes to its gateway, or another `delivery` it already has), with what admits the stream (`admission`): the `revision` to ask for a credential again under when it changes, and the digest of the stream's key, if it has one, which admits its publisher; and for a `send`, the `sizes` its delivery carries beside its source's picture, each by its shorter side, largest first: made by the camera where its driver can, otherwise by the agent, and none when empty. To send, it asks `organisations.streams.exposures.connect` (version 3, `action: publish`) with every protocol it can send. What a gateway serves to do its duties is one rule, `agent.serve` (`plan.rules.list`). `cameraIds`: the cameras its duties come from, to probe, each in `cameras`. `previewIds`: the previews of outputs' programmes delivered to its gateway, which it holds for whoever publishes them. `output`, for the agent an output runs on: the `output` and who drives its scenes, the `encoding`, the `forwards`, the `previews` it publishes the programme to, the `recording`, and the `program`'s subject, as version 5's `obs` says them; and its `renderer`, what draws the programme: `obs`, OBS, or `native`, vignette's experimental native runtime, which draws the `show` itself without OBS, only ever under `show` control. `relays`, `show`, `cameras`, `chat` and `peers` are as version 5 says them. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`, over an empty body. From this version each of `show`'s `layers` says the `transport` its stream is followed by at its `url`: `websocket`, always for a layer the studio API composes (`external: false`); or, for one composed elsewhere, `sse`, server-sent events, or `poll`, one JSON document, `[setup, update]`, read again every few seconds. Version 6 is told only of the layers followed by WebSocket.
+    pub async fn v7(
+        &self,
+    ) -> ::std::result::Result<
+        super::versions::device_configuration_get_v7::DeviceConfigurationGetV7Response,
+        ::versioned_api_client::Error,
+    > {
+        self.core
+            .versioned(
+                Self::OPERATION_ID,
+                7u32,
+                super::versions::device_configuration_get_v7::DeviceConfigurationGetV7Params::default()
+                    .request(),
+            )
+            .await
+    }
 }
 /// The `deviceConfiguration` operations.
 #[derive(Clone, Copy)]
@@ -7855,7 +7897,7 @@ pub struct DeviceConfiguration<'a> {
 impl<'a> DeviceConfiguration<'a> {
     /// Read the signing device's configuration
     ///
-    /// What the plan has the signing device do (`organisations.plan.get`), in the plan's words: a section for each part it has, and none for those it hasn't. Nothing here names what a device runs to do it: that is the device's own. `gateway`, for the agent that runs a gateway: the gateway, its organisation, how it checks readers' tokens (`auth`) and its certificate (`tls`), and its `duties`, one for each delivery that is its business. A duty says what it `does` (`hold`: serve the delivery at the gateway it runs; `send`: publish it to the gateway it is at, `gatewayId`, which someone else runs) and its `source` (a `camera` it pulls, a `publisher` that pushes to its gateway, or another `delivery` it already has), with what admits the stream (`admission`): the `revision` to ask for a credential again under when it changes, and the digest of the stream's key, if it has one, which admits its publisher; and for a `send`, the `sizes` its delivery carries beside its source's picture, each by its shorter side, largest first: made by the camera where its driver can, otherwise by the agent, and none when empty. To send, it asks `organisations.streams.exposures.connect` (version 3, `action: publish`) with every protocol it can send. What a gateway serves to do its duties is one rule, `agent.serve` (`plan.rules.list`). `cameraIds`: the cameras its duties come from, to probe, each in `cameras`. `previewIds`: the previews of outputs' programmes delivered to its gateway, which it holds for whoever publishes them. `output`, for the agent an output runs on: the `output` and who drives its scenes, the `encoding`, the `forwards`, the `previews` it publishes the programme to, the `recording`, and the `program`'s subject, as version 5's `obs` says them; and its `renderer`, what draws the programme: `obs`, OBS, or `native`, vignette's experimental native runtime, which draws the `show` itself without OBS, only ever under `show` control. `relays`, `show`, `cameras`, `chat` and `peers` are as version 5 says them. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`, over an empty body.
+    /// What the plan has the signing device do (`organisations.plan.get`), in the plan's words: a section for each part it has, and none for those it hasn't. Nothing here names what a device runs to do it: that is the device's own. `gateway`, for the agent that runs a gateway: the gateway, its organisation, how it checks readers' tokens (`auth`) and its certificate (`tls`), and its `duties`, one for each delivery that is its business. A duty says what it `does` (`hold`: serve the delivery at the gateway it runs; `send`: publish it to the gateway it is at, `gatewayId`, which someone else runs) and its `source` (a `camera` it pulls, a `publisher` that pushes to its gateway, or another `delivery` it already has), with what admits the stream (`admission`): the `revision` to ask for a credential again under when it changes, and the digest of the stream's key, if it has one, which admits its publisher; and for a `send`, the `sizes` its delivery carries beside its source's picture, each by its shorter side, largest first: made by the camera where its driver can, otherwise by the agent, and none when empty. To send, it asks `organisations.streams.exposures.connect` (version 3, `action: publish`) with every protocol it can send. What a gateway serves to do its duties is one rule, `agent.serve` (`plan.rules.list`). `cameraIds`: the cameras its duties come from, to probe, each in `cameras`. `previewIds`: the previews of outputs' programmes delivered to its gateway, which it holds for whoever publishes them. `output`, for the agent an output runs on: the `output` and who drives its scenes, the `encoding`, the `forwards`, the `previews` it publishes the programme to, the `recording`, and the `program`'s subject, as version 5's `obs` says them; and its `renderer`, what draws the programme: `obs`, OBS, or `native`, vignette's experimental native runtime, which draws the `show` itself without OBS, only ever under `show` control. `relays`, `show`, `cameras`, `chat` and `peers` are as version 5 says them. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`, over an empty body. From this version each of `show`'s `layers` says the `transport` its stream is followed by at its `url`: `websocket`, always for a layer the studio API composes (`external: false`); or, for one composed elsewhere, `sse`, server-sent events, or `poll`, one JSON document, `[setup, update]`, read again every few seconds. Version 6 is told only of the layers followed by WebSocket.
     pub fn get(&self) -> DeviceConfigurationGet<'a> {
         DeviceConfigurationGet {
             core: self.core,

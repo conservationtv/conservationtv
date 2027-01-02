@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Weak};
 
 use async_trait::async_trait;
-use conservationtv_agent_sdk::versions::system_spec_v3::{
+use conservationtv_agent_sdk::versions::system_spec_v4::{
     SystemCameras, SystemCamerasCamerasItem, SystemCamerasCamerasItemState,
 };
 use ctv_agent_core::{Cancel, Runtime};

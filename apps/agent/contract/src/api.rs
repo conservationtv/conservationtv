@@ -16,7 +16,7 @@ use crate::types::cameras::{CameraList, CameraParams, CameraState, RunCommand};
 use crate::types::downloads::Download;
 use crate::types::logs::{LogList, LogsQuery};
 use crate::types::neighbours::NeighbourList;
-use crate::types::spec::{SystemSpecV1, SystemSpecV2, SystemSpecV3};
+use crate::types::spec::{SystemSpecV1, SystemSpecV2, SystemSpecV3, SystemSpecV4};
 use crate::types::status::{StatusV1, StatusV2};
 use crate::types::system::{SystemStatusV1, SystemStatusV2, SystemStatusV3};
 
@@ -223,6 +223,17 @@ pub static OPERATIONS: &[Operation] = &[
             error(412, VERSION_MISMATCH),
         ],
         ..get("system.spec", 3, "/system/spec")
+    },
+    Operation {
+        summary: SPEC_SUMMARY,
+        description: Some(
+            "With `probes`: the cameras it asks whether they are there. An exposure is one path: no path names a rendition, and each of `streams`'s `publishers` names the one `path` it publishes; and `relayTraffic` names the exposures it covers without publishing them, which it watches on the relay (`watched`); and `show` names the show's `layers` stacked in OBS, bottom first, each with the `transport` its stream is followed by from this version: `sse`, `websocket` or `poll`.",
+        ),
+        responses: &[
+            json(200, SPEC_STATUS, <SystemSpecV4 as Describe>::describe),
+            error(412, VERSION_MISMATCH),
+        ],
+        ..get("system.spec", 4, "/system/spec")
     },
     Operation {
         summary: "List the cameras the agent controls",

@@ -19,7 +19,7 @@ use serde_json::{Map, Value, json};
 
 use crate::api::{Content, OPERATIONS, Operation};
 use crate::types::error::ErrorBody;
-use crate::types::spec::SystemSpecV3;
+use crate::types::spec::SystemSpecV4;
 use crate::{Describe, Side};
 
 /// The header that selects an operation's version.
@@ -88,7 +88,7 @@ pub fn manifest() -> Value {
 
 /// The responses an SDK also reads as input, by operation: `system.spec`'s, as each key's spec is taken.
 pub fn inputs() -> Value {
-    json!({ "system.spec": SystemSpecV3::describe(Side::Input) })
+    json!({ "system.spec": SystemSpecV4::describe(Side::Input) })
 }
 
 /// Every document, as its file holds it.

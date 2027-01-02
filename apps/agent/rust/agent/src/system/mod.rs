@@ -26,7 +26,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use conservationtv_schema::chat::CarryResult;
-use conservationtv_studio_sdk::versions::device_configuration_get_v6::DeviceConfiguration;
+use conservationtv_studio_sdk::versions::device_configuration_get_v7::DeviceConfiguration;
 use ctv_agent_chat::{CarriedCommand, ChatEffects, ChatRuntime};
 use ctv_agent_core::converge::{System, SystemBuilder, SystemSpec};
 use ctv_agent_core::reporting::REPORT_INTERVAL;
