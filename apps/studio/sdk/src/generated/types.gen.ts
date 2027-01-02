@@ -77,6 +77,10 @@ export type Account = {
     createdAt: string;
 };
 
+export type Permission = {
+    createOrganisations: boolean;
+};
+
 export type Organisation = {
     id: string;
     name: string;
@@ -1374,6 +1378,39 @@ export type PatchAccountResponses = {
 
 export type PatchAccountResponse = PatchAccountResponses[keyof PatchAccountResponses];
 
+export type GetAccountPermissionsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/account/permissions';
+};
+
+export type GetAccountPermissionsErrors = {
+    /**
+     * No signed-in session was presented
+     */
+    401: Error;
+    /**
+     * The selected operation version is not served
+     */
+    412: Error;
+    /**
+     * The database is unavailable
+     */
+    503: Error;
+};
+
+export type GetAccountPermissionsError = GetAccountPermissionsErrors[keyof GetAccountPermissionsErrors];
+
+export type GetAccountPermissionsResponses = {
+    /**
+     * What the signed-in account may do
+     */
+    200: Permission;
+};
+
+export type GetAccountPermissionsResponse = GetAccountPermissionsResponses[keyof GetAccountPermissionsResponses];
+
 export type GetOrganisationsData = {
     body?: never;
     path?: never;
@@ -1442,6 +1479,10 @@ export type PostOrganisationsErrors = {
      * No signed-in session was presented
      */
     401: Error;
+    /**
+     * The resource is visible, but this account may not do this to it
+     */
+    403: Error;
     /**
      * The selected operation version is not served
      */

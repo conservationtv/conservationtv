@@ -19,6 +19,7 @@ import {
   type Recipient,
   sendInvitation
 } from '../services/invitations.ts';
+import { isGlobalAdmin } from '../services/account.ts';
 import { createOrganisationDefaults } from '../services/defaults.ts';
 import { SETUP_STEPS } from '../organisations/setup-steps.ts';
 import {
@@ -99,11 +100,12 @@ export default new Hono()
       ...operationVersion(1),
       summary: 'Create an organisation',
       description:
-        'Creates an organisation with the signed-in account as its first member and administrator. It starts with what almost every organisation has one of: a network (Main network) with its gateway on site, and a broadcast, which is a show (Main) and an output (Main) that follows it. Each is an ordinary row, renamed or removed like any other.',
+        'Global administrators only. Creates an organisation with the signed-in account as its first member and administrator. It starts with what almost every organisation has one of: a network (Main network) with its gateway on site, and a broadcast, which is a show (Main) and an output (Main) that follows it. Each is an ordinary row, renamed or removed like any other.',
       responses: {
         201: { description: 'The new organisation' },
         400: invalidRequest,
         401: unauthenticated,
+        403: forbidden,
         412: versionMismatch,
         503: unavailable
       }
@@ -122,6 +124,8 @@ export default new Hono()
       const principal = useUser();
       // The creator is its first member and administrator.
       const organisation = await trustedTransaction(async () => {
+        const mayCreate = await isGlobalAdmin(principal.id);
+        if (!mayCreate) throw new ApiFailure('forbidden');
         const created = await createOrganisation({ name: body.name });
         await addMember(created.id, principal.id, { displayName: body.displayName });
         await grantAdmin(created.id, principal.id);

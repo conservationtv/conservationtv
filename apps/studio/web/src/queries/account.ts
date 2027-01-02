@@ -27,3 +27,14 @@ export function useUpdateAccount() {
     onSuccess: account => queryClient.setQueryData(accountQueryOptions().queryKey, account)
   });
 }
+
+/** What the signed-in account may do outside any organisation: whether it may create one, as global administrators may. */
+export const accountAccessQueryOptions = () =>
+  queryOptions({
+    queryKey: ['account', 'access'] as const,
+    queryFn: async () => {
+      const access = await api.account.permissions.get.v1();
+      if (access instanceof Error) throw access;
+      return access;
+    }
+  });

@@ -41,7 +41,7 @@ import {
 import { AccountNameSchema, PasskeyNameSchema, type AccountNameInput, type PasskeyNameInput } from '@/forms/schemas';
 import { TextField } from '@/forms/text-field';
 import { useSignOutOfStudio } from '@/hooks/use-sign-out-of-studio';
-import { accountQueryOptions, useUpdateAccount } from '@/queries/account';
+import { accountAccessQueryOptions, accountQueryOptions, useUpdateAccount } from '@/queries/account';
 import { ownInvitationListQueryOptions } from '@/queries/invitations';
 import { organisationListQueryOptions } from '@/queries/organisations';
 import { passkeyListQueryOptions, useAddPasskey, useDeletePasskey, type ListedPasskey } from '@/queries/passkeys';
@@ -261,8 +261,9 @@ interface OrganisationsSectionProps {
   organisations: OwnOrganisation[];
 }
 
-/** The organisations the account is in, each opening it, with the roles the account holds there; and starting one. */
+/** The organisations the account is in, each opening it, with the roles the account holds there; and starting one, for those who may. */
 const OrganisationsSection: FC<OrganisationsSectionProps> = ({ organisations }) => {
+  const accessQuery = useSuspenseQuery(accountAccessQueryOptions());
   return (
     <Section>
       <SectionHeader>
@@ -270,10 +271,12 @@ const OrganisationsSection: FC<OrganisationsSectionProps> = ({ organisations }) 
           <SectionTitle>Organisations</SectionTitle>
           <SectionDescription>The organisations you’re in, and what you are in each.</SectionDescription>
         </SectionHeading>
-        <Button variant="outline" nativeButton={false} render={<Link to="/organisations/new" />}>
-          <PlusIcon />
-          New organisation
-        </Button>
+        {accessQuery.data.createOrganisations && (
+          <Button variant="outline" nativeButton={false} render={<Link to="/organisations/new" />}>
+            <PlusIcon />
+            New organisation
+          </Button>
+        )}
       </SectionHeader>
       {organisations.length > 0 ? (
         <ItemGroup className="gap-2">
@@ -303,7 +306,11 @@ const OrganisationsSection: FC<OrganisationsSectionProps> = ({ organisations }) 
               <BuildingsIcon />
             </EmptyMedia>
             <EmptyTitle>Not in an organisation yet</EmptyTitle>
-            <EmptyDescription>Start one, or accept an invitation to one.</EmptyDescription>
+            <EmptyDescription>
+              {accessQuery.data.createOrganisations
+                ? 'Start one, or accept an invitation to one.'
+                : 'To join one, ask its administrator to invite you.'}
+            </EmptyDescription>
           </EmptyHeader>
         </Empty>
       )}

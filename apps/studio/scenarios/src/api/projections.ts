@@ -1,6 +1,7 @@
 import { STANDARD_COMMANDS } from '@conservationtv/chat';
 import {
   MetricQueryV1ParamsSchema,
+  type PermissionGetV1Output,
   type AccountGetV1Output,
   type AgentListV1Output,
   type CameraListV2Output,
@@ -84,6 +85,7 @@ export interface Call {
 
 /** What a projection answers with: one of the contract's responses. */
 export type ProjectedResponse =
+  | PermissionGetV1Output
   | AccountGetV1Output
   | AgentListV1Output
   | CameraListV2Output
@@ -292,6 +294,7 @@ export const PROJECTIONS = new Map(
       image: null,
       createdAt: world.viewer.createdAt
     }),
+    'account.permissions.get@1': (): PermissionGetV1Output => ({ createOrganisations: true }),
     'invitations.listMine@1': ({ world }): InvitationListMineV1Output => ({ invitations: world.myInvitations }),
     'invitations.get@1': ({ world, params }): InvitationGetV1Output => {
       const invitation = world.myInvitations.find(candidate => candidate.id === params.id);

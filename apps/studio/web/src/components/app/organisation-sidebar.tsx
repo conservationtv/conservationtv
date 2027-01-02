@@ -1,5 +1,5 @@
 import { Suspense, type FC, type ReactNode } from 'react';
-import { useSuspenseQuery } from '@tanstack/react-query';
+import { useSuspenseQueries } from '@tanstack/react-query';
 import {
   BroadcastIcon,
   BuildingsIcon,
@@ -45,6 +45,7 @@ import { BrandLockup, BrandName } from '@conservationtv/ui/brand/brand-lockup';
 import { BrandMark } from '@conservationtv/ui/brand/brand-mark';
 import { useOrganisation, useOrganisationId } from '@/hooks/use-organisation';
 import { usePagePrefetch } from '@/lib/page-prefetch';
+import { accountAccessQueryOptions } from '@/queries/account';
 import { organisationListQueryOptions } from '@/queries/organisations';
 
 /**
@@ -203,14 +204,16 @@ const OrganisationSwitcherPlaceholder: FC = () => {
 };
 
 /**
- * The organisation the sidebar is in, by name, opening the account's other organisations and a way to start one.
+ * The organisation the sidebar is in, by name, opening the account's other organisations and, for those who may, a way to start one.
  * Suspends until the organisation and the list have loaded.
  */
 const OrganisationSwitcher: FC = () => {
   const sidebar = useSidebar();
   const organisationId = useOrganisationId();
   const organisation = useOrganisation();
-  const organisationsQuery = useSuspenseQuery(organisationListQueryOptions());
+  const [organisationsQuery, accessQuery] = useSuspenseQueries({
+    queries: [organisationListQueryOptions(), accountAccessQueryOptions()]
+  });
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<SidebarMenuButton />}>
@@ -233,13 +236,17 @@ const OrganisationSwitcher: FC = () => {
             </DropdownMenuItem>
           ))}
         </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuItem render={<Link to="/organisations/new" />} onClick={() => sidebar.setOpenMobile(false)}>
-            <PlusIcon />
-            New organisation
-          </DropdownMenuItem>
-        </DropdownMenuGroup>
+        {accessQuery.data.createOrganisations && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuItem render={<Link to="/organisations/new" />} onClick={() => sidebar.setOpenMobile(false)}>
+                <PlusIcon />
+                New organisation
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

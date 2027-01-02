@@ -1,10 +1,10 @@
 import { Hono } from 'hono';
 import { describeRoute } from 'hono-openapi';
 import { z } from 'zod';
-import { transaction } from '../db/transaction.ts';
+import { transaction, trustedTransaction } from '../db/transaction.ts';
 import { ApiFailure } from '../errors.ts';
 import { requirePrincipal, useUser } from '../middleware/principal.ts';
-import { getAccount, updateAccount } from '../services/account.ts';
+import { getAccount, isGlobalAdmin, updateAccount } from '../services/account.ts';
 import {
   invalidRequest,
   notFound,
@@ -40,6 +40,29 @@ export default new Hono()
       if (!row) throw new ApiFailure('not_found');
       c.header('Cache-Control', 'no-store');
       return c.json(row, 200);
+    }
+  )
+  .get(
+    '/permissions',
+    describeRoute({
+      operationId: 'account.permissions.get',
+      ...operationVersion(1),
+      summary: 'Read what you may do outside an organisation',
+      description:
+        'What the signed-in account may do that belongs to no organisation: whether it may create organisations, as global administrators may. What it may do in one is `organisations.access.get`.',
+      responses: {
+        200: { description: 'What the signed-in account may do' },
+        401: unauthenticated,
+        412: versionMismatch,
+        503: unavailable
+      }
+    }),
+    requirePrincipal,
+    async c => {
+      const principal = useUser();
+      const createOrganisations = await trustedTransaction(() => isGlobalAdmin(principal.id));
+      c.header('Cache-Control', 'no-store');
+      return c.json({ createOrganisations }, 200);
     }
   )
   .patch(

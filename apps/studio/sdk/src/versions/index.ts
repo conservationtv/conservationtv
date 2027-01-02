@@ -202,3 +202,4 @@ export * from './organisations.access.get-v2/index.js';
 export * from './organisations.outputs.list-v3/index.js';
 export * from './organisations.outputs.get-v3/index.js';
 export * from './organisations.outputs.setStandby-v1/index.js';
+export * from './account.permissions.get-v1/index.js';
