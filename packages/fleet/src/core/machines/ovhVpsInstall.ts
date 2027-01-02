@@ -8,7 +8,9 @@
  *   VPS is erased.
  *
  * It signs in as an OVH service account: `OVH_CLIENT_ID` and `OVH_CLIENT_SECRET`, on `OVH_ENDPOINT` (`ovh-eu` unless
- * set). An IAM policy gives the account its rights; it needs `vps:apiovh:get`, `vps:apiovh:ips/get`,
+ * set). OVHcloud US is a company of its own, whose accounts and API are apart from the rest of OVH's, so a VPS there
+ * (`….vps.ovh.us`) is reached on `ovh-us` with `OVH_US_CLIENT_ID` and `OVH_US_CLIENT_SECRET` instead.
+ * An IAM policy gives each account its rights; it needs `vps:apiovh:get`, `vps:apiovh:ips/get`,
  * `vps:apiovh:images/available/get`, `vps:apiovh:tasks/get` and `vps:apiovh:rebuild` on each VPS.
  */
 
@@ -60,6 +62,24 @@ export interface Installed {
   ipv6?: string;
 }
 
+/** The API a VPS is reached on, and the variables holding the service account for it. */
+interface Account {
+  endpoint: string;
+  clientId: string;
+  clientSecret: string;
+}
+
+/** A US VPS belongs to an OVHcloud US account; any other to the account on `OVH_ENDPOINT`. */
+function accountFor(vps: string): Account {
+  return vps.endsWith('.ovh.us')
+    ? { endpoint: 'ovh-us', clientId: 'OVH_US_CLIENT_ID', clientSecret: 'OVH_US_CLIENT_SECRET' }
+    : {
+        endpoint: process.env.OVH_ENDPOINT ?? 'ovh-eu',
+        clientId: 'OVH_CLIENT_ID',
+        clientSecret: 'OVH_CLIENT_SECRET'
+      };
+}
+
 function required(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is not set.`);
@@ -75,9 +95,10 @@ class OvhApi {
     private readonly accessToken: string
   ) {}
 
-  /** Signs in as the service account in the environment. */
-  public static async signIn(): Promise<OvhApi> {
-    const name = process.env.OVH_ENDPOINT ?? 'ovh-eu';
+  /** Signs in as the service account in the environment that holds `vps`. */
+  public static async signIn(vps: string): Promise<OvhApi> {
+    const account = accountFor(vps);
+    const name = account.endpoint;
     const endpoint = ENDPOINTS.get(name);
     if (!endpoint) throw new Error(`OVH_ENDPOINT "${name}" is not one of ${[...ENDPOINTS.keys()].join(', ')}.`);
     const response = await fetch(endpoint.token, {
@@ -85,8 +106,8 @@ class OvhApi {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         grant_type: 'client_credentials',
-        client_id: required('OVH_CLIENT_ID'),
-        client_secret: required('OVH_CLIENT_SECRET'),
+        client_id: required(account.clientId),
+        client_secret: required(account.clientSecret),
         scope: 'all'
       })
     });
@@ -179,7 +200,7 @@ async function main(): Promise<void> {
   const action = process.argv[2];
   if (action !== 'install' && action !== 'describe') throw new Error('Usage: ovhVpsInstall.js install|describe');
   const vps = required('FLEET_OVH_SERVICE');
-  const api = await OvhApi.signIn();
+  const api = await OvhApi.signIn(vps);
   const installed = action === 'install' ? await install(api, vps) : await describe(api, vps);
   process.stdout.write(`${JSON.stringify(installed)}\n`);
 }
