@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use conservationtv_studio_sdk::versions::device_configuration_get_v6::MediamtxAuth;
+use conservationtv_studio_sdk::versions::device_configuration_get_v7::MediamtxAuth;
 use ctv_agent_core::binaries::manifests::{
     MoqCliSockets, PublishedCameraSize, PublishedSizes, moq_publish_command,
 };

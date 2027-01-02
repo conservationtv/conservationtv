@@ -1,0 +1,132 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e50a24ff-4d9e-4adb-972e-91e2f3947dab",
+  "prevIds": [
+    "1c18b715-1c9f-462f-add1-6d8e435fa508"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "show_layer",
+        "transport"
+      ],
+      "writes": [
+        "s|col|public.show_layer.transport",
+        "n|col|public.show_layer.transport",
+        "e|col|public.show_layer.transport"
+      ],
+      "reads": [
+        "n|tbl|public.show_layer",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "show_layer"
+      ],
+      "writes": [
+        "s|ck|public.show_layer.show_layer_transport",
+        "n|ck|public.show_layer.show_layer_transport",
+        "e|ck|public.show_layer.show_layer_transport",
+        "n|con|public.show_layer.show_layer_transport"
+      ],
+      "reads": [
+        "n|tbl|public.show_layer",
+        "n|sch|public",
+        "n|col|public.show_layer.url",
+        "n|col|public.show_layer.transport"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "show_layer"
+      ],
+      "writes": [
+        "s|ck|public.show_layer.show_layer_transport_known",
+        "n|ck|public.show_layer.show_layer_transport_known",
+        "e|ck|public.show_layer.show_layer_transport_known",
+        "n|con|public.show_layer.show_layer_transport_known"
+      ],
+      "reads": [
+        "n|tbl|public.show_layer",
+        "n|sch|public",
+        "n|col|public.show_layer.transport"
+      ]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "show_layer"
+      ],
+      "writes": [
+        "s|ck|public.show_layer.show_layer_url_scheme"
+      ],
+      "reads": [
+        "n|tbl|public.show_layer",
+        "n|sch|public",
+        "n|col|public.show_layer.url",
+        "n|col|public.show_layer.transport",
+        "e|col|public.show_layer.url"
+      ],
+      "sqlHash": "cad90def570ebd72"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "transport",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "show_layer_transport",
+        "value": "(\"url\" is null) = (\"transport\" is null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "show_layer",
+        "name": "show_layer_transport_known",
+        "value": "\"transport\" is null or \"transport\" in ('sse', 'websocket', 'poll')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"show_layer\",\"show_layer_url_scheme\"]",
+      "set": {
+        "value": "\"url\" is null or \"url\" ~ (case when \"transport\" = 'websocket' then '^wss?://' else '^https?://' end)"
+      }
+    }
+  ]
+}

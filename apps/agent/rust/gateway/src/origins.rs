@@ -3,7 +3,7 @@
 //! camera builds these from its settings and credentials; and which camera a URL reaches, as its clock is known by
 //! (cameras/clock.ts, `cameraHostOf`).
 
-use conservationtv_studio_sdk::versions::device_configuration_get_v6::{
+use conservationtv_studio_sdk::versions::device_configuration_get_v7::{
     DeviceConfigurationCamerasCamerasItemCredentials as CameraCredentials,
     DeviceConfigurationCamerasCamerasItemSettings as CameraSettings,
 };

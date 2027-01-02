@@ -14,13 +14,15 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use conservationtv_agent_sdk::versions::system_spec_v3::{
+use conservationtv_agent_sdk::versions::system_spec_v4::{
     SystemChannels, SystemChannelsChannelsItem, SystemShow, SystemShowLayersItem,
+    SystemShowLayersItemTransport,
 };
 use conservationtv_schema::protocols::Protocol;
-use conservationtv_studio_sdk::versions::device_configuration_get_v6::{
+use conservationtv_studio_sdk::versions::device_configuration_get_v7::{
     DeviceConfiguration, DeviceConfigurationOutput, DeviceConfigurationOutputOutputControl,
     DeviceConfigurationOutputPreviewsItem, DeviceConfigurationOutputRenderer,
+    DeviceConfigurationShowLayersItemTransport,
 };
 use conservationtv_studio_sdk::versions::organisations_outputs_previews_connect_v3::{
     PreviewConnectV3Action, PreviewConnectV3Params, PreviewConnectV3ProtocolsItem,
@@ -87,6 +89,7 @@ pub async fn specs(
             .map(|layer| SystemShowLayersItem {
                 id: layer.id.clone(),
                 url: layer.url.clone(),
+                transport: transport_of(layer.transport),
                 external: layer.external,
             })
             .collect(),
@@ -96,6 +99,19 @@ pub async fn specs(
         channels: channels_spec(output),
         show,
     })
+}
+
+/// How a layer's stream is followed.
+fn transport_of(
+    transport: DeviceConfigurationShowLayersItemTransport,
+) -> SystemShowLayersItemTransport {
+    match transport {
+        DeviceConfigurationShowLayersItemTransport::Sse => SystemShowLayersItemTransport::Sse,
+        DeviceConfigurationShowLayersItemTransport::Websocket => {
+            SystemShowLayersItemTransport::Websocket
+        }
+        DeviceConfigurationShowLayersItemTransport::Poll => SystemShowLayersItemTransport::Poll,
+    }
 }
 
 /// The `channels` key's spec: each channel the `output` section forwards to that has stats, once; absent for none.

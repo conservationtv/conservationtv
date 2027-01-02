@@ -270,7 +270,19 @@ drawn over the base and the layers under it. What a layer draws is fixed when it
   | `clock`     | the time in a zone, in the top right corner                                | `{ timeZone }`       |
   | `web`       | a page over the whole canvas: an overlay from Pogly or StreamElements, say | `{ url }` (`https:`) |
 
-- **a stream from elsewhere**: a vignette stream composed by whoever serves it, at its `url` (`wss:`).
+- **a stream from elsewhere**: a vignette stream composed by whoever serves it, at its `url`, followed by its
+  `transport`, which its address cannot say:
+
+  | Transport   | How it is followed                                               | `url`    |
+  | ----------- | ---------------------------------------------------------------- | -------- |
+  | `websocket` | a WebSocket                                                      | `wss:`   |
+  | `sse`       | server-sent events                                               | `https:` |
+  | `poll`      | one JSON document, `[setup, update]`, read again every 5 seconds | `https:` |
+
+  They are vignette's own (`@strangecyan/vignette/transports`). A polled document needs no server: a composition can
+  write `JSON.stringify(await composer.bootstrap())` to file storage on each change. It carries no one-shot events, such
+  as a media restart. The studio's page follows `sse` and `poll` from the browser, so whoever serves them must allow
+  other origins to read them (CORS). Every layer the API composes is followed by WebSocket.
 
 ```
  OBS on the output's agent                       vignette
@@ -299,13 +311,15 @@ drawn over the base and the layers under it. What a layer draws is fixed when it
   composed, so turning it on shows it at once, but nothing follows it.
 - Members turn layers on and off and set their order (the whole list, bottom first, so two orders at once cannot
   leave a mix of both); administrators add a layer, at the top, and remove one. What a layer is (composition and
-  params, URL, name) cannot change: remove it and add another.
+  params, URL, transport, name) cannot change: remove it and add another.
 - The agent follows the base and the layers shown now, each with a target of its own, and nests them in
   `vignette/program`, which goes on program once (the watchdog restores it after a crash). Its stack is all that
   converges vignette shows in that OBS, so the scenes of a layer it no longer follows are removed, and their inputs
   with them: a layer removed or turned off, and the base and layers of a show the output stopped following.
-- `deviceConfiguration.get` v6 says the layers shown over the base in `show.layers`, bottom first, each
-  `{ id, url, external }`; `show.url` is the base. An agent from before layers follows `show.url` alone.
+- `deviceConfiguration.get` v7 says the layers shown over the base in `show.layers`, bottom first, each
+  `{ id, url, transport, external }`; `show.url` is the base. An agent that asks for v6 follows every layer by
+  WebSocket, so v6 leaves out a stream followed any other way: it is missing from what that agent sends out until the
+  agent is updated. An agent from before layers follows `show.url` alone.
 - A stream from elsewhere is followed at its own URL, unsigned: the device's signature is for the API alone. It is
   given vignette's own sources only (no `ctv-stream`), so it can show pages, text and pictures but none of the
   organisation's exposures. A `web` layer's page runs in every OBS sending the show out and on every member's screen
@@ -380,7 +394,7 @@ release drops them.
 
 ### How an exposure's sizes are made
 
-The agent sending the exposure is told its `sizes` on its duty (`deviceConfiguration.get` version 6) and publishes it
+The agent sending the exposure is told its `sizes` on its duty (`deviceConfiguration.get`, from version 6) and publishes it
 with the moq CLI it runs for every MoQ job, conservation.tv's build of it (https://github.com/conservationtv/moq,
 CONSERVATIONTV.md there): `import rtsp` with `--camera-size`, reading the exposure's path from the agent's MediaMTX
 over RTSP. That makes one broadcast, `<exposure>/live.hang`, with one catalog in the shape Go live gives readers:
@@ -517,6 +531,9 @@ decode its picture for the sizes they make.
 | `organisations.shows.layers.remove`           | administrators   | the layer's followers are closed with 4404                                                |
 | `organisations.shows.layers.follow`           | members, devices | versionless WebSocket: one layer the API composes, as `follow` is the base                |
 | `deviceConfiguration.get` v6                  | devices          | `show.layers`: those shown over the base, bottom first, each `{ id, url, external }`      |
+| `organisations.shows.get` v3                  | members          | each of `layers` gains `transport`: null for one the API composes                         |
+| `organisations.shows.layers.add` v2           | administrators   | a `url` comes with its `transport`: `sse`, `websocket` or `poll`                          |
+| `deviceConfiguration.get` v7                  | devices          | each of `show.layers` gains `transport`; v6 is told only of those followed by WebSocket   |
 | `organisations.shows.frames.list`             | members          | each layout of 2–6 slots: `frame` (`default`, `none`, `custom`) and its picture's `url`   |
 | `organisations.shows.frames.set`              | administrators   | `{ frame: 'default' }`, `{ frame: 'none' }`, or `{ frame: 'custom', data }` (PNG, base64) |
 

@@ -71,7 +71,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Context as _;
-use conservationtv_agent_sdk::versions::system_spec_v3::{SystemChat, SystemChatStandardItem};
+use conservationtv_agent_sdk::versions::system_spec_v4::{SystemChat, SystemChatStandardItem};
 use conservationtv_schema::chat::{CarryResult, ChatAudience, in_audience};
 use conservationtv_studio_sdk::versions::organisations_chat_commands_uses_create_v1 as create;
 use conservationtv_studio_sdk::versions::organisations_chat_commands_uses_settle_v1 as settle;

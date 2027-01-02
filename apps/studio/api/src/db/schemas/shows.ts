@@ -15,6 +15,7 @@ import {
   unique,
   uuid
 } from 'drizzle-orm/pg-core';
+import type { StreamTransport } from '../../shows/transports.ts';
 import type { Settings } from '../../topology/settings.ts';
 import { organisationAdmin, organisationMember } from '../roles.ts';
 import { organisations } from './organisations.ts';
@@ -241,6 +242,7 @@ export const showLayers = withAccess(
       composition: text('composition'),
       params: jsonb('params').$type<Settings>(),
       url: text('url'),
+      transport: text('transport').$type<StreamTransport>(),
       createdAt: timestamp('created_at').defaultNow().notNull()
     },
     t => [
@@ -252,7 +254,16 @@ export const showLayers = withAccess(
       // A composition with its params, or a stream from elsewhere at its URL: one or the other.
       check('show_layer_source', sql`(${t.composition} is null) <> (${t.url} is null)`),
       check('show_layer_params', sql`(${t.composition} is null) = (${t.params} is null)`),
-      check('show_layer_url_scheme', sql`${t.url} is null or ${t.url} ~ '^wss?://'`),
+      // How that stream is followed (src/shows/transports.ts), at an address it reads.
+      check('show_layer_transport', sql`(${t.url} is null) = (${t.transport} is null)`),
+      check(
+        'show_layer_transport_known',
+        sql`${t.transport} is null or ${t.transport} in ('sse', 'websocket', 'poll')`
+      ),
+      check(
+        'show_layer_url_scheme',
+        sql`${t.url} is null or ${t.url} ~ (case when ${t.transport} = 'websocket' then '^wss?://' else '^https?://' end)`
+      ),
       check('show_layer_name', sql`length(${t.name}) between 1 and 120`),
       index('show_layer_show_idx').on(t.showId, t.position),
       index('show_layer_organisation_idx').on(t.organisationId)
@@ -261,7 +272,7 @@ export const showLayers = withAccess(
   t => ({
     name: 'showLayers',
     scope: organisations.$access.scope.via(t.organisationId),
-    immutable: [t.showId, t.composition, t.params, t.name, t.url, t.createdAt],
+    immutable: [t.showId, t.composition, t.params, t.name, t.url, t.transport, t.createdAt],
     actions: { read: ['select'], create: ['insert'], operate: ['update'], remove: ['delete'] },
     roles: {
       member: {

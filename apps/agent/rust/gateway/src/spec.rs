@@ -4,10 +4,10 @@
 //!
 //! They carry what the agent contract's `system.spec` never says (api/routes/system.ts): a pushed path's key digest,
 //! and each token beside a relay URL, with a publisher's standby relay. [`spoken_streams`] and
-//! [`spoken_relay_traffic`] give them as it says them: the generated `system_spec_v3` types.
+//! [`spoken_relay_traffic`] give them as it says them: the generated `system_spec_v4` types.
 
-use conservationtv_agent_sdk::versions::system_spec_v3 as contract;
-use conservationtv_studio_sdk::versions::device_configuration_get_v6::{MediamtxAuth, MediamtxTls};
+use conservationtv_agent_sdk::versions::system_spec_v4 as contract;
+use conservationtv_studio_sdk::versions::device_configuration_get_v7::{MediamtxAuth, MediamtxTls};
 use serde::{Deserialize, Serialize};
 
 use ctv_agent_core::redact::spoken_connect;

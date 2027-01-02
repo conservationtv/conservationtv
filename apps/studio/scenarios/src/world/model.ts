@@ -13,6 +13,7 @@ import type {
   OrganisationListV1Output,
   OutputListV2Output,
   PersonalEnsureV1Params,
+  ShowGetV3Output,
   ShowListV2Output,
   StreamListV2Output,
   TopologyGetV2Output
@@ -41,8 +42,8 @@ interface WithCertificate {
 export type GatewayRow = Extract<Topology['gateways'][number], WithCertificate>;
 /** A stream as the current stream list has it: its short code, and deliveries that name no rendition. */
 export type StreamRow = StreamListV2Output['streams'][number];
-/** A show as the current show list has it: its layout, its own mix and its takeover. */
-export type ShowRow = ShowListV2Output['shows'][number];
+/** A show as the current show list has it (its layout, its own mix and its takeover), with its layers as a read does. */
+export type ShowRow = Omit<ShowListV2Output['shows'][number], 'layers'> & Pick<ShowGetV3Output, 'layers'>;
 /** One stream's membership of one show (`show_stream`): its rank in the lineup, and its channel in the show's mix. */
 export type ShowStreamRow = MemberFact;
 /** An output as the current output list has it, with the gateway it reads every stream from, if it names one. */

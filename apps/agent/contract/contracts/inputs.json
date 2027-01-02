@@ -699,6 +699,15 @@
                 "url": {
                   "type": "string"
                 },
+                "transport": {
+                  "type": "string",
+                  "enum": [
+                    "sse",
+                    "websocket",
+                    "poll"
+                  ],
+                  "default": "websocket"
+                },
                 "external": {
                   "type": "boolean"
                 }

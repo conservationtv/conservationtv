@@ -26,10 +26,11 @@ desktop app (apps/agent/desktop, [below](#the-desktop-app)).
   their own) behind. Once the agent is stopping nothing is started or restarted, and whatever a key didn't get to stop
   by the shutdown delay is stopped then, and killed with what it started if it doesn't go (`process::stop_all`). A
   MediaMTX that crashes outright still orphans its hooks; running moq in the agent ends that.
-- **OBS shows use Vignette 4.** The `vignette-obs` crate's `ObsRuntime`
-  follows the show's layer streams, and `stack::ObsStack` stacks them. `ctv-stream` is a source plugin
+- **OBS shows use Vignette 5.** The `vignette-obs` crate's `ObsRuntime`
+  follows the show's layer streams (the studio's by WebSocket, one from elsewhere by its own transport), and
+  `stack::ObsStack` stacks them. `ctv-stream` is a source plugin
   (`ObsSourcePlugin`) in this crate, which places each exposure as an input reading its relay.
-- **One generation of contracts.** The agent asks only for `deviceConfiguration` v6, where the API has already worked
+- **One generation of contracts.** The agent asks only for `deviceConfiguration` v7, where the API has already worked
   out the agent's duties. It serves every version of the agent API over iroh, and its contract is defined here
   ([below](#the-agent-apis-contract)).
 
@@ -37,7 +38,7 @@ desktop app (apps/agent/desktop, [below](#the-desktop-app)).
 
 An output's `renderer` (studio: `output.renderer`, `obs` or `native`; `native` only under `show` control) reaches the
 agent in the device configuration's `output` section and the `obs` key's spec (`output.renderer`, `system.spec` v3).
-Under `native`, the agent uses [Vignette 4.0.1](https://github.com/changesbyjames/vignette/releases/tag/v4.0.1).
+Under `native`, the agent uses [Vignette 5.0.0](https://github.com/changesbyjames/vignette/releases/tag/v5.0.0).
 Its driver, OBS runtime and shared target crates all come from that tag.
 
 - **Runtime selection.** An explicit `AGENT_VIGNETTE_NATIVE` executable takes priority. Otherwise the first native
@@ -285,7 +286,7 @@ with cosign, as before.
 
 ## Not ported yet
 
-- **Older contract versions**: only `deviceConfiguration` v6 and `previews.connect` v3 are asked for.
+- **Older contract versions**: only `deviceConfiguration` v7 and `previews.connect` v3 are asked for.
 
 Reading back through the relays (relay check, uplink reports, relay traffic) uses the `ctv-agent-moq` crate, on
 conservationtv/moq's Rust crates at the generation the rest runs (`v0.22.2-ctv.1`), which need the pinned toolchain

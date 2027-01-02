@@ -1,6 +1,6 @@
 //! The `obs` key's spec, as the TypeScript agent's `ObsSpecSchema` (output/obs/runtime.ts) shapes it.
 //!
-//! Hand-written rather than the generated `system_spec_v3::SystemObs`: that contract leaves out what admits a MoQ
+//! Hand-written rather than the generated `system_spec_v4::SystemObs`: that contract leaves out what admits a MoQ
 //! preview (`token`, `standby`), which the agent needs and the TypeScript agent writes into `spec.json`. It serialises
 //! exactly as the contract's shape otherwise, so a spec either agent saved restores into the other.
 

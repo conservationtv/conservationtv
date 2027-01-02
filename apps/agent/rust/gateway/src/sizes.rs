@@ -5,7 +5,7 @@
 //! as long as it runs, into the same broadcast. The rest (`transcoded`) are made apart from the publisher, by upstream's
 //! `moq transcode` decoding the source's picture and encoding each size only while it is watched.
 
-use conservationtv_studio_sdk::versions::device_configuration_get_v6::{
+use conservationtv_studio_sdk::versions::device_configuration_get_v7::{
     DeviceConfigurationCamerasCamerasItemCredentials as CameraCredentials,
     DeviceConfigurationCamerasCamerasItemSettings as CameraSettings,
 };

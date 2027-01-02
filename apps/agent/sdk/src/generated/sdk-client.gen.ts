@@ -17,6 +17,7 @@ import type { SystemGetV3Output } from '../versions/system.get-v3/flat-params.ge
 import type { SystemSpecV1Output } from '../versions/system.spec-v1/flat-params.gen.js';
 import type { SystemSpecV2Output } from '../versions/system.spec-v2/flat-params.gen.js';
 import type { SystemSpecV3Output } from '../versions/system.spec-v3/flat-params.gen.js';
+import type { SystemSpecV4Output } from '../versions/system.spec-v4/flat-params.gen.js';
 import { buildClientParams, createClient, mergeHeaders } from './client/index.js';
 import { ClientCore, operation } from '@conservationtv/versioned-api/client';
 
@@ -41,7 +42,8 @@ export class Client extends ClientCore {
         spec: this.versioned('system.spec', {
             v1: operation<SystemSpecV1Output>({ method: 'GET', url: '/system/spec' }),
             v2: operation<SystemSpecV2Output>({ method: 'GET', url: '/system/spec' }),
-            v3: operation<SystemSpecV3Output>({ method: 'GET', url: '/system/spec' })
+            v3: operation<SystemSpecV3Output>({ method: 'GET', url: '/system/spec' }),
+            v4: operation<SystemSpecV4Output>({ method: 'GET', url: '/system/spec' })
         })
     };
     readonly cameras = {

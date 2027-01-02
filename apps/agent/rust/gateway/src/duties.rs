@@ -14,9 +14,9 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use conservationtv_agent_sdk::versions::system_spec_v3::SystemProbesCamerasItem;
+use conservationtv_agent_sdk::versions::system_spec_v4::SystemProbesCamerasItem;
 use conservationtv_schema::reports::device_subject;
-use conservationtv_studio_sdk::versions::device_configuration_get_v6::{
+use conservationtv_studio_sdk::versions::device_configuration_get_v7::{
     DeviceConfiguration, DeviceConfigurationCamerasCamerasItem as Camera,
     DeviceConfigurationGateway, DeviceConfigurationGatewayDutiesItem as Duty,
     DeviceConfigurationGatewayDutiesItemDoes as Does,

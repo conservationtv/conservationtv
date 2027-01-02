@@ -859,8 +859,8 @@ importers:
         specifier: 2.10.0
         version: 2.10.0
       '@strangecyan/vignette':
-        specifier: 4.0.0
-        version: 4.0.0(@tanstack/react-query@5.104.2(react@19.3.0))(playwright@1.65.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vite@8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
+        specifier: 5.0.0
+        version: 5.0.0(@tanstack/react-query@5.104.2(react@19.3.0))(playwright@1.65.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vite@8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
       better-auth:
         specifier: 'catalog:'
         version: 1.7.7(@opentelemetry/api@1.9.1)(@prisma/client@5.22.0)(drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(patch_hash=c0175cc637a7363bd36571075d8c2ae289183394bf5c1feaa08c3a2e094fbdf8)(@electric-sql/pglite@0.5.8)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(pg@8.23.1)(valibot@1.5.0)(zod@4.6.2)))(drizzle-orm@1.0.0-rc.6(patch_hash=c0175cc637a7363bd36571075d8c2ae289183394bf5c1feaa08c3a2e094fbdf8)(@electric-sql/pglite@0.5.8)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(pg@8.23.1)(valibot@1.5.0)(zod@4.6.2))(next@16.4.3(@babel/core@7.29.7(supports-color@10.2.2))(@opentelemetry/api@1.9.1)(@types/node@24.10.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(pg@8.23.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(solid-js@1.9.17)(vitest@5.0.3(@opentelemetry/api@1.9.1)(@types/node@24.10.1)(vite@8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0)))
@@ -1128,8 +1128,8 @@ importers:
         specifier: 'catalog:'
         version: 0.4.0
       '@strangecyan/vignette':
-        specifier: 4.0.0
-        version: 4.0.0(@tanstack/react-query@5.104.2(react@19.3.0))(playwright@1.65.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vite@8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
+        specifier: 5.0.0
+        version: 5.0.0(@tanstack/react-query@5.104.2(react@19.3.0))(playwright@1.65.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vite@8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
       '@tanstack/react-form':
         specifier: 1.33.5
         version: 1.33.5(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -1545,8 +1545,8 @@ importers:
   packages/shows:
     dependencies:
       '@strangecyan/vignette':
-        specifier: 4.0.0
-        version: 4.0.0(@tanstack/react-query@5.104.2(react@19.3.0))(playwright@1.65.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vite@8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
+        specifier: 5.0.0
+        version: 5.0.0(@tanstack/react-query@5.104.2(react@19.3.0))(playwright@1.65.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vite@8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
       react-dom:
         specifier: ^19.3.0
         version: 19.3.0(react@19.3.0)
@@ -4538,8 +4538,8 @@ packages:
     resolution: {integrity: sha512-o1+r+WD3kdl9oii0DhOp9iNZq2FKSSto3rsRh/3kFLwhOKe7TOpS2RZRe0bDoTwbScy+Lup8fa5Hb9LPiKr/yA==}
     engines: {node: '>= 20.3.0'}
 
-  '@strangecyan/vignette@4.0.0':
-    resolution: {integrity: sha512-v1tAJwnnYNK+4NTs99EkjGaWX0Y5zHNILuHPwiE/AHYcR0vwK7m4oSHESzNmEIWnh55sQHWM3DpmrY+brG8Oqw==}
+  '@strangecyan/vignette@5.0.0':
+    resolution: {integrity: sha512-DLvyjXJLWDoX7e3Ffgv5m0X6Pa7Fj+Ku0kyDCkYsYdwYNA682i37kruYJixZUKHvFElNfAShYrBq6VxotdKjuA==}
     engines: {node: '>=22'}
     hasBin: true
     peerDependencies:
@@ -11493,7 +11493,7 @@ snapshots:
       '@strangecyan/iroh-linux-x64-musl': 1.1.0-relayed.1
       '@strangecyan/iroh-win32-x64-msvc': 1.1.0-relayed.1
 
-  '@strangecyan/vignette@4.0.0(@tanstack/react-query@5.104.2(react@19.3.0))(playwright@1.65.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vite@8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))':
+  '@strangecyan/vignette@5.0.0(@tanstack/react-query@5.104.2(react@19.3.0))(playwright@1.65.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vite@8.3.4(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))':
     dependencies:
       react: 19.3.0
       react-reconciler: 0.33.0(react@19.3.0)

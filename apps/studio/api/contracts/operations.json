@@ -306,7 +306,8 @@
     ],
     "organisations.shows.get": [
       1,
-      2
+      2,
+      3
     ],
     "organisations.shows.update": [
       1
@@ -330,7 +331,8 @@
       1
     ],
     "organisations.shows.layers.add": [
-      1
+      1,
+      2
     ],
     "organisations.shows.layers.order": [
       1
@@ -508,7 +510,8 @@
       3,
       4,
       5,
-      6
+      6,
+      7
     ],
     "deviceAddresses.replace": [
       1

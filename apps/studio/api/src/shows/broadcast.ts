@@ -62,8 +62,8 @@ export const SHOW_BUNDLE_PATH = '/show/';
 /**
  * Where what the targets of the show's base, or of one of its layers, fetch is served, all by this API: the bundle's
  * assets and frame page, and the stream a frame page follows (narrowed to its own source), at the show's or the
- * layer's. The stream is a WebSocket (`wss:`, or `ws:` for a local API on `http:`), which is how a frame page knows to
- * follow it by one.
+ * layer's. The stream is a WebSocket (`wss:`, or `ws:` for a local API on `http:`), which the frame page is built to
+ * follow it by (`--transport websocket`, packages/shows' `bundle`).
  */
 export function showServe(organisationId: string, showId: string, layerId: string | undefined, apiUrl: string): Serve {
   const bundle = new URL(SHOW_BUNDLE_PATH, apiUrl);

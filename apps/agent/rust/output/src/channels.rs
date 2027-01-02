@@ -18,7 +18,7 @@
 use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
 
-use conservationtv_agent_sdk::versions::system_spec_v3::{
+use conservationtv_agent_sdk::versions::system_spec_v4::{
     SystemChannels, SystemChannelsChannelsItem,
 };
 use conservationtv_schema::reports::metrics::channel;

@@ -8573,8 +8573,8 @@ dependencies = [
 
 [[package]]
 name = "vignette-native-process"
-version = "4.0.1"
-source = "git+https://github.com/changesbyjames/vignette?tag=v4.0.1#6b7263480ec13b030c523fa18d80067b613a7bd7"
+version = "5.0.0"
+source = "git+https://github.com/changesbyjames/vignette?tag=v5.0.0#503bf7dc96fa8a379ad4071626e3f83583729b55"
 dependencies = [
  "futures-util",
  "indexmap 2.14.2",
@@ -8589,8 +8589,8 @@ dependencies = [
 
 [[package]]
 name = "vignette-obs"
-version = "4.0.1"
-source = "git+https://github.com/changesbyjames/vignette?tag=v4.0.1#6b7263480ec13b030c523fa18d80067b613a7bd7"
+version = "5.0.0"
+source = "git+https://github.com/changesbyjames/vignette?tag=v5.0.0#503bf7dc96fa8a379ad4071626e3f83583729b55"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -8613,8 +8613,8 @@ dependencies = [
 
 [[package]]
 name = "vignette-target"
-version = "4.0.1"
-source = "git+https://github.com/changesbyjames/vignette?tag=v4.0.1#6b7263480ec13b030c523fa18d80067b613a7bd7"
+version = "5.0.0"
+source = "git+https://github.com/changesbyjames/vignette?tag=v5.0.0#503bf7dc96fa8a379ad4071626e3f83583729b55"
 dependencies = [
  "base64 0.22.1",
  "futures-util",

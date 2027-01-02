@@ -2,7 +2,7 @@
 //! at the bottom, under the show's ID as agents before layers followed it, so its scenes carry over, and its layers
 //! over it. Each is a vignette stream with a target of its own: those the studio API composes followed as the agent's
 //! device, with the `ctv-stream` plugin playing the exposures they place from the `obs` key's relays; those composed
-//! elsewhere followed unsigned, with nothing but vignette's own sources, so they can place none of the organisation's
+//! elsewhere followed unsigned, by the transport the spec gives each, with nothing but vignette's own sources, so they can place none of the organisation's
 //! exposures. The stack nests each layer's scenes in one, `vignette/program`, which it puts on program, and which the
 //! `obs` key's renderer restores after OBS comes back.
 //!
@@ -38,7 +38,9 @@ use vignette_native_process::{NativeProcess, ProcessPhase};
 use conservationtv_agent_sdk::versions::system_get_v3::{
     SystemShowRuntime, SystemShowRuntimePhase,
 };
-use conservationtv_agent_sdk::versions::system_spec_v3::{SystemShow, SystemShowLayersItem};
+use conservationtv_agent_sdk::versions::system_spec_v4::{
+    SystemShow, SystemShowLayersItem, SystemShowLayersItemTransport,
+};
 use ctv_agent_core::Ctx;
 use ctv_agent_core::converge::{Cancel, Runtime};
 use parking_lot::Mutex;
@@ -56,7 +58,7 @@ use crate::native::NativeRenderer;
 use crate::obs::{ObsRenderer, ObsRuntime};
 use crate::spec::Renderer;
 use ctv_stream::{CtvStreamPlugin, drawn_sizes_of};
-use stream::{Places, show_stream};
+use stream::{Places, ShowStream, show_stream};
 
 /// The stack's ID: its scene, `vignette/program`, is what goes on program. Never a show's ID, which are UUIDs.
 const STACK_ID: &str = "program";
@@ -101,7 +103,7 @@ struct Stacking {
 struct NativeLayer {
     /// Its layer ID in the process: the show it is of.
     id: String,
-    /// What it was followed as: its ID, URL and whether it was composed elsewhere.
+    /// What it was followed as: its ID, transport, URL and whether it was composed elsewhere.
     key: String,
     follow: JoinHandle<()>,
     stream: CancellationToken,
@@ -211,7 +213,7 @@ impl Runtime for ShowRuntime {
     }
 
     /// Follow the spec's base, and its layers over it, with the renderer the `obs` key draws with: each keeps its
-    /// target while its URL is the same.
+    /// target while its URL and transport are the same.
     async fn execute(&self, spec: SystemShow, _cancel: Cancel) -> anyhow::Result<()> {
         *self.inner.spec.lock() = Some(spec);
         self.inner.apply().await
@@ -234,6 +236,7 @@ fn wanted_layers(spec: &SystemShow) -> Vec<SystemShowLayersItem> {
     let base = SystemShowLayersItem {
         id: spec.id.clone(),
         url: spec.url.clone(),
+        transport: SystemShowLayersItemTransport::Websocket,
         external: false,
     };
     std::iter::once(base)
@@ -280,7 +283,7 @@ impl Inner {
             let mut current: Vec<Following> = std::mem::take(&mut stacking.layers);
             let mut layers = Vec::new();
             for layer in &wanted {
-                let id = format!("{} {}", layer.id, layer.url);
+                let id = format!("{} {} {}", layer.id, layer.transport, layer.url);
                 match current.iter().position(|following| following.id == id) {
                     Some(index) => layers.push(current.remove(index)),
                     None => match Inner::follow(inner, id, layer) {
@@ -342,7 +345,10 @@ impl Inner {
             }
             let mut current = std::mem::take(&mut stacking.layers);
             for layer in &wanted {
-                let key = format!("{} {} {}", layer.id, layer.url, layer.external);
+                let key = format!(
+                    "{} {} {} {}",
+                    layer.id, layer.transport, layer.url, layer.external
+                );
                 match current.iter().position(|following| following.key == key) {
                     Some(index) => stacking.layers.push(current.remove(index)),
                     None => {
@@ -393,13 +399,14 @@ impl Inner {
         } else {
             Places::NoExposures
         };
-        let messages = show_stream(
-            layer.url.clone(),
+        let followed = ShowStream {
+            url: layer.url.clone(),
+            transport: layer.transport,
             identity,
             on_snapshot,
             places,
-            cancel.clone(),
-        );
+        };
+        let messages = show_stream(followed, cancel.clone());
         let follow = process.follow_layer(&layer.id, messages);
         NativeLayer {
             id: layer.id.clone(),
@@ -555,13 +562,14 @@ impl Inner {
         });
         let identity = (!layer.external).then(|| Arc::new(this.ctx.identity.clone()));
         let cancel = CancellationToken::new();
-        let messages = show_stream(
-            layer.url.clone(),
+        let followed = ShowStream {
+            url: layer.url.clone(),
+            transport: layer.transport,
             identity,
-            Some(on_snapshot),
-            Places::Anything,
-            cancel.clone(),
-        );
+            on_snapshot: Some(on_snapshot),
+            places: Places::Anything,
+        };
+        let messages = show_stream(followed, cancel.clone());
         let following = runtime.follow(messages);
         let mut status = runtime.watch_status();
         let weak: Weak<Self> = Arc::downgrade(this);

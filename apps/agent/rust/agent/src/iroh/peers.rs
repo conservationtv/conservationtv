@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use conservationtv_agent_sdk::versions::system_get_v3::SystemPeersRuntime;
-use conservationtv_agent_sdk::versions::system_spec_v3::SystemPeers;
+use conservationtv_agent_sdk::versions::system_spec_v4::SystemPeers;
 use conservationtv_studio_sdk::Client;
 use ctv_agent_core::config::{Peer, PeerAllow};
 use ctv_agent_core::{Cancel, Runtime};
@@ -97,7 +97,7 @@ impl PeerList {
         *rechecked_at = Some(Instant::now());
         let get = self.inner.studio.device_configuration();
         let asked =
-            tokio::time::timeout(RECHECK_TIMEOUT, async { anyhow::Ok(get.get().v6().await?) })
+            tokio::time::timeout(RECHECK_TIMEOUT, async { anyhow::Ok(get.get().v7().await?) })
                 .await;
         match asked {
             Ok(Ok(configuration)) => {

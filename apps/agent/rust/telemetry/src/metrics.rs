@@ -26,7 +26,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use conservationtv_agent_sdk::versions::system_get_v3::SystemMetricsRuntime;
-use conservationtv_agent_sdk::versions::system_spec_v3::{SystemMetrics, SystemMetricsPathsItem};
+use conservationtv_agent_sdk::versions::system_spec_v4::{SystemMetrics, SystemMetricsPathsItem};
 use conservationtv_schema::reports::metrics::path as metric;
 use conservationtv_schema::reports::{Metric, SubjectKind, subject};
 use ctv_agent_core::reporting::{

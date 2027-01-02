@@ -82,7 +82,7 @@ export const showQueryOptions = (organisationId: string, showId: string) =>
     queryKey: ['shows', organisationId, 'get', showId] as const,
     queryFn: async ({ client, queryKey }) => {
       const asked = Date.now();
-      const result = await api.organisations.shows.get.v2({ id: organisationId, showId });
+      const result = await api.organisations.shows.get.v3({ id: organisationId, showId });
       if (result instanceof Error) throw result;
       // A read asked before the API answered an operation from here (one on the half-minute, on focus, or after
       // another operation) may not have it: answering with it would undo the change shown at once, until the
@@ -384,7 +384,7 @@ export function useAddShowLayer(organisationId: string, showId: string) {
   return useMutation({
     mutationKey: showOperationMutationKey(organisationId, showId),
     mutationFn: async (layer: NewShowLayer) => {
-      const result = await api.organisations.shows.layers.add.v1({ id: organisationId, showId, ...layer });
+      const result = await api.organisations.shows.layers.add.v2({ id: organisationId, showId, ...layer });
       if (result instanceof Error) throw result;
       return result;
     },

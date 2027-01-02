@@ -17,3 +17,4 @@ export * from './logs.events-v1/index.js';
 export * from './neighbours.list-v1/index.js';
 export * from './configuration.refresh-v1/index.js';
 export * from './activity.events-v1/index.js';
+export * from './system.spec-v4/index.js';

@@ -30,7 +30,7 @@ import {
   type PlanProposeV1Output,
   PlanProposeV1ParamsSchema,
   type PublishingGetV1Output,
-  type ShowGetV2Output,
+  type ShowGetV3Output,
   type ShowListV2Output,
   type StateListV2Output,
   type StatusGetV1Output,
@@ -57,7 +57,7 @@ import { addableStreams, lineupEntries, takeoverMix } from '../../../api/src/sho
 import { withStreamRenditions } from '../../../api/src/topology/renditions.ts';
 import { BUILTIN_GATEWAY_ID } from '../world/generate.ts';
 import { queryMetrics } from '../world/metrics.ts';
-import { focusOrganisation, type World } from '../world/model.ts';
+import { focusOrganisation, type ShowRow, type World } from '../world/model.ts';
 import { deliveryProposalOf, plannedStatusOf, planOf, planRules, proposalOf, publishingOf } from '../world/plan.ts';
 import { placedStreamsOf, showFactsOf, unreachableOf, type ShowSources } from '../world/shows.ts';
 
@@ -112,7 +112,7 @@ export type ProjectedResponse =
   | PlanProposeV1Output
   | DeliveryProposeV1Output
   | PublishingGetV1Output
-  | ShowGetV2Output
+  | ShowGetV3Output
   | ShowListV2Output
   | StateListV2Output
   | StatusGetV1Output
@@ -229,11 +229,16 @@ export function liveOf(world: World): LiveListV1Output {
   return { exposures: exposures.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) };
 }
 
+/** A show as `organisations.shows.list` v2 has it: its layers without how each is followed. */
+function listedShow(show: ShowRow): ShowListV2Output['shows'][number] {
+  return { ...show, layers: show.layers.map(({ transport: _transport, ...layer }) => layer) };
+}
+
 /**
- * A show as `organisations.shows.get` v2 reads it: its row, its lineup, how it mixes its takeover, and which of the
+ * A show as `organisations.shows.get` v3 reads it: its row, its lineup, how it mixes its takeover, and which of the
  * streams it needs each output following it with an agent cannot reach.
  */
-function showOf(world: World, showId: string): ShowGetV2Output {
+function showOf(world: World, showId: string): ShowGetV3Output {
   const show = world.shows.find(candidate => candidate.id === showId);
   if (!show) throw notFound('show');
   const sources = sourcesOf(world);
@@ -348,8 +353,8 @@ export const PROJECTIONS = new Map(
       return publishing;
     },
     'organisations.streams.live.list@1': (call): LiveListV1Output => liveOf(scope(call)),
-    'organisations.shows.list@2': (call): ShowListV2Output => ({ shows: scope(call).shows }),
-    'organisations.shows.get@2': (call): ShowGetV2Output => showOf(scope(call), call.params.showId ?? ''),
+    'organisations.shows.list@2': (call): ShowListV2Output => ({ shows: scope(call).shows.map(listedShow) }),
+    'organisations.shows.get@3': (call): ShowGetV3Output => showOf(scope(call), call.params.showId ?? ''),
     'organisations.outputs.list@2': (call): OutputListV2Output => ({ outputs: scope(call).outputs }),
     'organisations.outputs.control.get@1': (call): ControlGetV1Output => {
       const world = scope(call);

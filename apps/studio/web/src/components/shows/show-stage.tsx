@@ -2,6 +2,7 @@ import { createContext, use, useEffect, useState, type ComponentProps, type FC, 
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { SpeakerHighIcon, SpeakerSlashIcon } from '@phosphor-icons/react';
 import { Stack, StackStage, useStack, type StackLayerState, type StackStream } from '@strangecyan/vignette/react';
+import { poll, sse, websocket, type TransportStream } from '@strangecyan/vignette/transports';
 import { Button } from '@conservationtv/ui/components/button';
 import { cn } from '@conservationtv/ui/lib/utils';
 
@@ -18,7 +19,7 @@ import { showOperationMutationKey, showQueryOptions, type ShowLayer } from '@/qu
 // the read refresh.
 //
 // The base and the layers the API composes are followed from the show's object; a stream composed elsewhere at its
-// own URL, with vignette's own sources alone, so it can play none of the organisation's exposures.
+// own URL and by its own transport, with vignette's own sources alone, so it can play none of the organisation's exposures.
 
 /** Nothing placed: no stream sources for a layer from elsewhere. */
 const NO_SOURCES: StackStream['sources'] = [];
@@ -44,7 +45,7 @@ export interface ShowStackProps {
 
 /**
  * A show's base and its layers shown now, followed and stacked by vignette's React target, for the parts placed inside
- * it. The API's are followed at the WebSocket addresses the SDK gives, which `<Stream>` follows by their scheme; every
+ * it. The API's are followed by WebSocket at the addresses the SDK gives; every
  * connection is sent setup and the latest update first (a show never composed is composed for it), so each stream
  * simply redials with backoff when it drops. The session cookie travels with the upgrade, as with every call to the
  * API. A layer turned on, off or moved changes the stack, not its streams: each is keyed by its layer, the base by the
@@ -73,17 +74,39 @@ export const ShowStack: FC<ShowStackProps> = ({ showId, children }) => {
   );
 };
 
+const TRANSPORTS = { sse, websocket, poll } satisfies Record<
+  NonNullable<ShowLayer['transport']>,
+  (url: string) => TransportStream
+>;
+
+/** The streams made so far, by transport and address. */
+const STREAMS = new Map<string, TransportStream>();
+
+/**
+ * The stream at `url`, the same one each time it is asked for: vignette follows a layer afresh when it is given another
+ * stream, and the layers are read again every half minute. A stream holds no connection of its own until it is followed.
+ */
+function streamAt(transport: keyof typeof TRANSPORTS, url: string): TransportStream {
+  const key = `${transport} ${url}`;
+  const known = STREAMS.get(key);
+  if (known !== undefined) return known;
+  const stream = TRANSPORTS[transport](url);
+  STREAMS.set(key, stream);
+  return stream;
+}
+
 /** The base, by the address the SDK gives, then the layers shown, bottom first: the API's likewise, others' at theirs. */
 function shownStreams(organisationId: string, showId: string, layers: readonly ShowLayer[]): StackStream[] {
-  const base: StackStream = { id: showId, url: api.organisations.shows.follow({ id: organisationId, showId }) };
+  const follow = api.organisations.shows.follow({ id: organisationId, showId });
+  const base: StackStream = { id: showId, stream: streamAt('websocket', follow) };
   const shown = layers
     .filter(layer => layer.enabled)
     .map((layer): StackStream => {
-      if (layer.url !== null) return { id: layer.id, url: layer.url, sources: NO_SOURCES };
-      return {
-        id: layer.id,
-        url: api.organisations.shows.layers.follow({ id: organisationId, showId, layerId: layer.id })
-      };
+      if (layer.url !== null && layer.transport !== null) {
+        return { id: layer.id, stream: streamAt(layer.transport, layer.url), sources: NO_SOURCES };
+      }
+      const url = api.organisations.shows.layers.follow({ id: organisationId, showId, layerId: layer.id });
+      return { id: layer.id, stream: streamAt('websocket', url) };
     });
   return [base, ...shown];
 }

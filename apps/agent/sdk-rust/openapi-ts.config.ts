@@ -35,7 +35,7 @@ writeFileSync(
 
 // The Rust agent's runtimes take their specs as `system.spec`'s types, from the studio's configuration or a spec file
 // written by hand, so its response is also read as input: with the defaults each key's spec has. The agent contract
-// writes that input side beside its bundle (apps/agent/contract: `SystemSpecV3`, on its input side).
+// writes that input side beside its bundle (apps/agent/contract: `SystemSpecV4`, on its input side).
 const inputSchemas = InputSchemasSchema.parse(
   JSON.parse(readFileSync(require.resolve('@conservationtv/agent-contract/inputs.json'), 'utf8'))
 );

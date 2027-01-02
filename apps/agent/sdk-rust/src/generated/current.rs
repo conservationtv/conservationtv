@@ -2526,7 +2526,74 @@ pub struct SystemSpecResponseShow {
 pub struct SystemSpecResponseShowLayersItem {
     pub id: ::std::string::String,
     pub url: ::std::string::String,
+    #[serde(default = "defaults::system_spec_response_show_layers_item_transport")]
+    pub transport: SystemSpecResponseShowLayersItemTransport,
     pub external: bool,
+}
+///`SystemSpecResponseShowLayersItemTransport`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum SystemSpecResponseShowLayersItemTransport {
+    #[serde(rename = "sse")]
+    Sse,
+    #[serde(rename = "websocket")]
+    Websocket,
+    #[serde(rename = "poll")]
+    Poll,
+}
+impl ::std::fmt::Display for SystemSpecResponseShowLayersItemTransport {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Sse => f.write_str("sse"),
+            Self::Websocket => f.write_str("websocket"),
+            Self::Poll => f.write_str("poll"),
+        }
+    }
+}
+impl ::std::str::FromStr for SystemSpecResponseShowLayersItemTransport {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "sse" => Ok(Self::Sse),
+            "websocket" => Ok(Self::Websocket),
+            "poll" => Ok(Self::Poll),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for SystemSpecResponseShowLayersItemTransport {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for SystemSpecResponseShowLayersItemTransport {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::default::Default for SystemSpecResponseShowLayersItemTransport {
+    fn default() -> Self {
+        SystemSpecResponseShowLayersItemTransport::Websocket
+    }
 }
 ///`SystemSpecResponseStreams`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default, PartialEq)]
@@ -2758,6 +2825,9 @@ pub mod defaults {
     pub(super) fn system_spec_response_obs_output_renderer() -> super::SystemSpecResponseObsOutputRenderer {
         super::SystemSpecResponseObsOutputRenderer::Obs
     }
+    pub(super) fn system_spec_response_show_layers_item_transport() -> super::SystemSpecResponseShowLayersItemTransport {
+        super::SystemSpecResponseShowLayersItemTransport::Websocket
+    }
 }
 /// Error types.
 pub mod error {
@@ -2845,7 +2915,7 @@ impl SystemGetParams {
         )
     }
 }
-/// The parameters of `system.spec` v3.
+/// The parameters of `system.spec` v4.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SystemSpecParams {}
 impl SystemSpecParams {

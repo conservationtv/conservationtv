@@ -7,6 +7,7 @@ import { ApiFailure } from '../errors.ts';
 import { selectGatewayNetworks, selectShowReaders } from '../gateways/connect.ts';
 import { checkLayerParams, STREAM_LAYER_NAME } from '../shows/layers.ts';
 import type { Settings } from '../topology/settings.ts';
+import { transportReads, type StreamTransport } from '../shows/transports.ts';
 import { unreachableStreams } from '../shows/reach.ts';
 import {
   addableStreams,
@@ -51,13 +52,14 @@ export interface ShowControls {
 
 /**
  * A layer to add to a show, and what it is called: one of packages/shows' compositions with its params, or a vignette
- * stream composed elsewhere, at its URL; one or the other.
+ * stream composed elsewhere, at its URL, and how it is followed; one or the other.
  */
 export interface NewShowLayer {
   name?: string;
   composition?: string;
   params?: Settings;
   url?: string;
+  transport?: StreamTransport;
 }
 
 /** What operating a layer changes. */
@@ -93,7 +95,8 @@ const LAYER_COLUMNS = {
   enabled: true,
   composition: true,
   params: true,
-  url: true
+  url: true,
+  transport: true
 } as const;
 
 /** The outputs following a show, and its layers bottom first, as its reads return them. */
@@ -126,6 +129,19 @@ export function withoutControls<Show extends OperatedShow>(show: Show) {
     ...rest
   } = show;
   return rest;
+}
+
+/** A layer as it is read: how it is followed, if it is a stream from elsewhere. */
+interface TransportedLayer {
+  transport: StreamTransport | null;
+}
+
+/**
+ * Layers as the operations that don't tell a stream's transport return them: those released before it had one
+ * (`organisations.shows.get` v2, `list` v2 and `layers.*` v1).
+ */
+export function withoutTransports<Layer extends TransportedLayer>(layers: readonly Layer[]) {
+  return layers.map(({ transport: _transport, ...layer }) => layer);
 }
 
 /** The organisation's shows, oldest first, each with the outputs following it. */
@@ -210,12 +226,13 @@ function selectShowLayers(organisationId: string, showId: string) {
 
 /**
  * The show's layers shown now, bottom first, as trusted code reads them for the agents of the outputs following it
- * (src/configuration/plan): each with its URL if it is a stream from elsewhere, none if this API composes it.
+ * (src/configuration/plan): each with its URL and transport if it is a stream from elsewhere, none if this API composes
+ * it.
  */
 export function selectShownLayers(organisationId: string, showId: string) {
   const db = useDB();
   return db
-    .select({ id: showLayers.id, url: showLayers.url })
+    .select({ id: showLayers.id, url: showLayers.url, transport: showLayers.transport })
     .from(showLayers)
     .where(
       and(eq(showLayers.organisationId, organisationId), eq(showLayers.showId, showId), eq(showLayers.enabled, true))
@@ -251,15 +268,17 @@ export async function addShowLayer(organisationId: string, showId: string, layer
 
 /**
  * What a new layer draws, as its row keeps it, and what it is called unless it is given a name: a stream at its URL,
- * or a composition with its params. `invalid_reference` for both, neither, or a composition that isn't there or
- * refuses its params (the route refuses all of these first).
+ * by its transport, or a composition with its params. `invalid_reference` for both, neither, a URL its transport does
+ * not read, or a composition that isn't there or refuses its params (the route refuses all of these first).
  */
-function layerSource({ composition: key, params, url }: NewShowLayer) {
+function layerSource({ composition: key, params, url, transport }: NewShowLayer) {
   if (url !== undefined) {
+    // A stream has a transport that reads its URL, and nothing of a composition's.
     if (key !== undefined || params !== undefined) throw new ApiFailure('invalid_reference');
-    return { name: STREAM_LAYER_NAME, row: { url } };
+    if (transport === undefined || !transportReads(transport, url)) throw new ApiFailure('invalid_reference');
+    return { name: STREAM_LAYER_NAME, row: { url, transport } };
   }
-  if (key === undefined) throw new ApiFailure('invalid_reference');
+  if (key === undefined || transport !== undefined) throw new ApiFailure('invalid_reference');
   return composedSource(key, params ?? {});
 }
 

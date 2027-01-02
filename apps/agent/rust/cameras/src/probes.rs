@@ -14,7 +14,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use conservationtv_agent_sdk::versions::system_spec_v3::SystemProbes;
+use conservationtv_agent_sdk::versions::system_spec_v4::SystemProbes;
 use conservationtv_schema::reports::metrics::camera as camera_metrics;
 use ctv_agent_core::reporting::{IntervalSamples, Journal, Monitor, SampledStatus, Sampler};
 use ctv_agent_core::{Cancel, Ctx, Runtime};

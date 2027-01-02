@@ -9,9 +9,9 @@
 //!
 //! What the host calls:
 //!
-//! - [`MachineRuntime::new`]`(&ctx)`: spec `system_spec_v3::SystemMachine`, status `system_get_v3::SystemMachineRuntime`.
+//! - [`MachineRuntime::new`]`(&ctx)`: spec `system_spec_v4::SystemMachine`, status `system_get_v3::SystemMachineRuntime`.
 //!   Every agent runs it; its spec is the agent's own (`intervalMs`), not the configuration's.
-//! - [`MetricsRuntime::new`]`(&ctx, &gateway_setup)`: spec `system_spec_v3::SystemMetrics` (made by
+//! - [`MetricsRuntime::new`]`(&ctx, &gateway_setup)`: spec `system_spec_v4::SystemMetrics` (made by
 //!   `ctv_agent_gateway::specs`), status `system_get_v3::SystemMetricsRuntime`. It reads the metrics page where the
 //!   gateway MediaMTX listens at each read (`GatewaySetup.listening.reach().metrics`); [`MetricsRuntime::with_url`]
 //!   takes any other source of that URL.

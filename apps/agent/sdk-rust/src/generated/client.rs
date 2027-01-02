@@ -13,7 +13,7 @@ pub const SUPPORTED: ::versioned_api_client::Supported = &[
     ("neighbours.list", &[1u32]),
     ("status.get", &[1u32, 2u32]),
     ("system.get", &[1u32, 2u32, 3u32]),
-    ("system.spec", &[1u32, 2u32, 3u32]),
+    ("system.spec", &[1u32, 2u32, 3u32, 4u32]),
 ];
 /// The SDK for servers running any release since the oldest supported snapshot. Versioned calls handshake
 /// themselves; call `handshake()` first to read `version()` or to fail early. Cloning it is cheap, and clones
@@ -212,7 +212,7 @@ impl<'a> SystemGet<'a> {
 }
 /// Read the agent's currently defined spec
 ///
-/// With `probes`: the cameras it asks whether they are there. From this version an exposure is one path: no path names a rendition, and each of `streams`'s `publishers` names the one `path` it publishes; and `relayTraffic` names the exposures it covers without publishing them, which it watches on the relay (`watched`); and `show` names the show's `layers` stacked in OBS, bottom first.
+/// With `probes`: the cameras it asks whether they are there. An exposure is one path: no path names a rendition, and each of `streams`'s `publishers` names the one `path` it publishes; and `relayTraffic` names the exposures it covers without publishing them, which it watches on the relay (`watched`); and `show` names the show's `layers` stacked in OBS, bottom first, each with the `transport` its stream is followed by from this version: `sse`, `websocket` or `poll`.
 #[derive(Clone, Copy)]
 pub struct SystemSpec<'a> {
     core: &'a ::versioned_api_client::ClientCore,
@@ -278,6 +278,23 @@ impl<'a> SystemSpec<'a> {
             )
             .await
     }
+    /// Read the agent's currently defined spec
+    ///
+    /// With `probes`: the cameras it asks whether they are there. An exposure is one path: no path names a rendition, and each of `streams`'s `publishers` names the one `path` it publishes; and `relayTraffic` names the exposures it covers without publishing them, which it watches on the relay (`watched`); and `show` names the show's `layers` stacked in OBS, bottom first, each with the `transport` its stream is followed by from this version: `sse`, `websocket` or `poll`.
+    pub async fn v4(
+        &self,
+    ) -> ::std::result::Result<
+        super::versions::system_spec_v4::SystemSpecV4Response,
+        ::versioned_api_client::Error,
+    > {
+        self.core
+            .versioned(
+                Self::OPERATION_ID,
+                4u32,
+                super::versions::system_spec_v4::SystemSpecV4Params::default().request(),
+            )
+            .await
+    }
 }
 /// The `system` operations.
 #[derive(Clone, Copy)]
@@ -293,7 +310,7 @@ impl<'a> System<'a> {
     }
     /// Read the agent's currently defined spec
     ///
-    /// With `probes`: the cameras it asks whether they are there. From this version an exposure is one path: no path names a rendition, and each of `streams`'s `publishers` names the one `path` it publishes; and `relayTraffic` names the exposures it covers without publishing them, which it watches on the relay (`watched`); and `show` names the show's `layers` stacked in OBS, bottom first.
+    /// With `probes`: the cameras it asks whether they are there. An exposure is one path: no path names a rendition, and each of `streams`'s `publishers` names the one `path` it publishes; and `relayTraffic` names the exposures it covers without publishing them, which it watches on the relay (`watched`); and `show` names the show's `layers` stacked in OBS, bottom first, each with the `transport` its stream is followed by from this version: `sse`, `websocket` or `poll`.
     pub fn spec(&self) -> SystemSpec<'a> {
         SystemSpec { core: self.core }
     }

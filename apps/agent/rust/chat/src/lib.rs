@@ -3,7 +3,7 @@
 //! The public surface, for the agent binary:
 //!
 //! - [`ChatRuntime::new`]`(ctx, effects)`: the `chat` key's runtime. Its spec is the generated
-//!   `system_spec_v3::SystemChat`, its status `system_get_v3::SystemChatRuntime`. It calls the studio API through
+//!   `system_spec_v4::SystemChat`, its status `system_get_v3::SystemChatRuntime`. It calls the studio API through
 //!   `ctx.studio`, and carries camera commands through `effects`.
 //! - [`ChatEffects`]: what a use does beyond the studio API, which the binary implements: carrying a camera command
 //!   the studio API planned to the agent that reaches the camera (the cameras crate's courier).
@@ -12,9 +12,9 @@
 //! - [`parse_chat_message`] and [`chat_name`]: reading a line of Twitch's IRC, and a camera's name as chat writes it.
 
 use async_trait::async_trait;
-use conservationtv_agent_sdk::versions::system_spec_v3::SystemChat;
+use conservationtv_agent_sdk::versions::system_spec_v4::SystemChat;
 use conservationtv_schema::chat::CarryResult;
-use conservationtv_studio_sdk::versions::device_configuration_get_v6::DeviceConfiguration;
+use conservationtv_studio_sdk::versions::device_configuration_get_v7::DeviceConfiguration;
 use conservationtv_studio_sdk::versions::organisations_chat_commands_uses_create_v1::UseCreateV1ResponseCameraCommandsItem;
 use ctv_agent_core::Cancel;
 

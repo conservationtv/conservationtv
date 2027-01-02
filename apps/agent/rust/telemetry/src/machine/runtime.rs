@@ -18,7 +18,7 @@ use conservationtv_agent_sdk::versions::system_get_v3::{
     SystemMachineRuntime, SystemMachineRuntimeLatest, SystemMachineRuntimeLatestAddressesItem,
     SystemMachineRuntimeLatestDisk, SystemMachineRuntimeLatestMemory,
 };
-use conservationtv_agent_sdk::versions::system_spec_v3::SystemMachine;
+use conservationtv_agent_sdk::versions::system_spec_v4::SystemMachine;
 use conservationtv_schema::reports::metrics::machine as metric;
 use ctv_agent_core::reporting::{
     Dimensions, MetricPayload, MetricQueue, QueueListener, Submission, gauge,

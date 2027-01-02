@@ -37,12 +37,12 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use conservationtv_agent_sdk::versions::system_spec_v3::{
+use conservationtv_agent_sdk::versions::system_spec_v4::{
     SystemMetrics, SystemMetricsPathsItem, SystemProbes,
 };
 use conservationtv_schema::protocols::Protocol;
 use conservationtv_studio_sdk::Client;
-use conservationtv_studio_sdk::versions::device_configuration_get_v6::{
+use conservationtv_studio_sdk::versions::device_configuration_get_v7::{
     DeviceConfiguration, DeviceConfigurationRelays, StatsConnect, WatchConnect,
 };
 use conservationtv_studio_sdk::versions::organisations_gateways_stats_connect_v2::{

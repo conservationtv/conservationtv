@@ -9,7 +9,8 @@ import {
   withCameraUrls,
   withNegotiation,
   withPathRenditions,
-  withRelays
+  withRelays,
+  withWebSocketLayers
 } from '../configuration/plan/index.ts';
 import { withMoqPublishers } from '../configuration/protocols.ts';
 import { requireDevice, useDevice } from '../middleware/device.ts';
@@ -50,6 +51,10 @@ const NEGOTIATION_DESCRIPTION =
 /** Version 6, said whole: it names nothing an agent runs. */
 const DUTIES_DESCRIPTION =
   "What the plan has the signing device do (`organisations.plan.get`), in the plan's words: a section for each part it has, and none for those it hasn't. Nothing here names what a device runs to do it: that is the device's own. `gateway`, for the agent that runs a gateway: the gateway, its organisation, how it checks readers' tokens (`auth`) and its certificate (`tls`), and its `duties`, one for each delivery that is its business. A duty says what it `does` (`hold`: serve the delivery at the gateway it runs; `send`: publish it to the gateway it is at, `gatewayId`, which someone else runs) and its `source` (a `camera` it pulls, a `publisher` that pushes to its gateway, or another `delivery` it already has), with what admits the stream (`admission`): the `revision` to ask for a credential again under when it changes, and the digest of the stream's key, if it has one, which admits its publisher; and for a `send`, the `sizes` its delivery carries beside its source's picture, each by its shorter side, largest first: made by the camera where its driver can, otherwise by the agent, and none when empty. To send, it asks `organisations.streams.exposures.connect` (version 3, `action: publish`) with every protocol it can send. What a gateway serves to do its duties is one rule, `agent.serve` (`plan.rules.list`). `cameraIds`: the cameras its duties come from, to probe, each in `cameras`. `previewIds`: the previews of outputs' programmes delivered to its gateway, which it holds for whoever publishes them. `output`, for the agent an output runs on: the `output` and who drives its scenes, the `encoding`, the `forwards`, the `previews` it publishes the programme to, the `recording`, and the `program`'s subject, as version 5's `obs` says them; and its `renderer`, what draws the programme: `obs`, OBS, or `native`, vignette's experimental native runtime, which draws the `show` itself without OBS, only ever under `show` control. `relays`, `show`, `cameras`, `chat` and `peers` are as version 5 says them. Any device: the request carries an RFC 9421 HTTP Message Signature by the device's Ed25519 identity, as for `reports.submit`, over an empty body.";
+
+/** What version 7 changes. */
+const TRANSPORTS_DESCRIPTION =
+  "From this version each of `show`'s `layers` says the `transport` its stream is followed by at its `url`: `websocket`, always for a layer the studio API composes (`external: false`); or, for one composed elsewhere, `sse`, server-sent events, or `poll`, one JSON document, `[setup, update]`, read again every few seconds. Version 6 is told only of the layers followed by WebSocket.";
 
 const responses = {
   200: { description: 'The configuration' },
@@ -157,6 +162,23 @@ export default new Hono()
       ...operationVersion(6),
       summary: "Read the signing device's configuration",
       description: DUTIES_DESCRIPTION,
+      responses
+    }),
+    requireDevice,
+    async c => {
+      const device = useDevice();
+      const configuration = withWebSocketLayers(await planDuties(device));
+      c.header('Cache-Control', 'no-store');
+      return c.json(configuration, 200);
+    }
+  )
+  .get(
+    '/',
+    describeRoute({
+      operationId: 'deviceConfiguration.get',
+      ...operationVersion(7),
+      summary: "Read the signing device's configuration",
+      description: `${DUTIES_DESCRIPTION} ${TRANSPORTS_DESCRIPTION}`,
       responses
     }),
     requireDevice,

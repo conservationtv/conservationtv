@@ -67,17 +67,33 @@ export const LayerNameSchema = z
   .transform(name => (name === '' ? undefined : name));
 export type LayerName = z.output<typeof LayerNameSchema>;
 
+/** The addresses a stream followed by each transport has. */
+const STREAM_ADDRESSES = {
+  websocket: z.url({ protocol: /^wss?$/u }),
+  sse: z.url({ protocol: /^https?$/u }),
+  poll: z.url({ protocol: /^https?$/u })
+};
+
 /**
- * A vignette stream from elsewhere to add as a layer: what it is called, and its address, by WebSocket. A composition's
- * params are checked by its own schema, in packages/shows (src/components/shows/layers/add-show-layer.tsx).
+ * A vignette stream from elsewhere to add as a layer: what it is called, how it is followed, and its address, which is
+ * one that transport reads. A composition's params are checked by its own schema, in packages/shows
+ * (src/components/shows/layers/add-show-layer.tsx).
  */
-export const StreamLayerSchema = z.object({
-  name: LayerNameSchema,
-  url: z
-    .string()
-    .trim()
-    .pipe(z.url({ protocol: /^wss?$/u, error: 'Enter the stream’s address, such as wss://example.com/stream.' }))
-});
+export const StreamLayerSchema = z
+  .object({
+    name: LayerNameSchema,
+    transport: z.enum(['websocket', 'sse', 'poll']),
+    url: z.string().trim()
+  })
+  .superRefine(({ transport, url }, context) => {
+    if (STREAM_ADDRESSES[transport].safeParse(url).success) return;
+    const example = transport === 'websocket' ? 'wss://example.com/stream' : 'https://example.com/stream';
+    context.addIssue({
+      code: 'custom',
+      path: ['url'],
+      message: `Enter the stream’s address, such as ${example}.`
+    });
+  });
 export type StreamLayer = z.output<typeof StreamLayerSchema>;
 export type StreamLayerInput = z.input<typeof StreamLayerSchema>;
 

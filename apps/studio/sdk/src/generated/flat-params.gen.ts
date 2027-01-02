@@ -1671,7 +1671,8 @@ export const LayerAddParamsSchema = z.object({
     name: PostOrganisationsByIdShowsByShowIdLayersBodySchema.shape.name.optional().describe('What the layer is called in the studio: its composition\'s name, or `Vignette stream`, unless given.'),
     composition: PostOrganisationsByIdShowsByShowIdLayersBodySchema.shape.composition.optional().describe('The composition it draws, from packages/shows\' registry: `clock`, the time in a zone (`timeZone`), in the top right corner; `web`, a page (`url`) over the whole canvas, such as an overlay from Pogly or StreamElements.'),
     params: PostOrganisationsByIdShowsByShowIdLayersBodySchema.shape.params.optional().describe('Its composition\'s params, as that composition\'s schema in packages/shows takes them.'),
-    url: PostOrganisationsByIdShowsByShowIdLayersBodySchema.shape.url.optional().describe('A vignette stream composed elsewhere, by `wss:` (or `ws:`). Followed by every member watching the show and every output sending it out, so it is no secret.')
+    url: PostOrganisationsByIdShowsByShowIdLayersBodySchema.shape.url.optional().describe('A vignette stream composed elsewhere, at an address its `transport` reads: `wss:` (or `ws:`) for `websocket`, `https:` (or `http:`) for `sse` and `poll`, which must let other origins read it (CORS), as members watching follow it from the studio. Followed by every member watching the show and every output sending it out, so it is no secret.'),
+    transport: PostOrganisationsByIdShowsByShowIdLayersBodySchema.shape.transport.optional().describe('How the stream is followed: `sse`, server-sent events; `websocket`, a WebSocket; `poll`, one JSON document, `[setup, update]`, read again every few seconds.')
 });
 
 export type LayerAddParams = z.infer<typeof LayerAddParamsSchema>;
@@ -1685,6 +1686,7 @@ export type LayerAddInput = {
         [key: string]: Schema0;
     };
     url?: string;
+    transport?: 'sse' | 'websocket' | 'poll';
 };
 
 export type LayerAddOutput = PostOrganisationsByIdShowsByShowIdLayersResponse;
