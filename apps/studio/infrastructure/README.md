@@ -4,7 +4,7 @@ The [studio API](../api)'s Cloudflare Worker, its KV cache, its PlanetScale Post
 configs umbrella needs, and all of its secrets; and the [web app](../web)'s Worker. Both release like [gatekeeper](../../controlplane/infrastructure#release-gatekeeper):
 versions are uploaded from their builds, and this stack routes traffic to one of each and owns their custom domains.
 
-There are three stacks: `prod` (`studio.conservation.tv`, with the API on `api.studio.conservation.tv`), `staging`
+There are three stacks: `prod` (`conservation.tv`, with the API on `api.studio.conservation.tv`), `staging`
 (`studio.staging.conservation.tv` and `api.studio.staging.conservation.tv`), and `preview`
 (`studio.preview.conservation.tv` and `api.studio.preview.conservation.tv`), a clone of staging that runs one pull
 request at a time (see [Preview](#preview)). Each reads the [controlplane](../../controlplane/infrastructure) stack of
@@ -32,6 +32,7 @@ pulumi config set --secret twitchClientSecret <client secret>
 ```
 
 Its OAuth redirect URLs must include the stack's `https://<apiDomain>/channels/twitch/callback` (and its clones').
+Prod and staging share one application, so rotating its secret means setting it on both.
 
 The tokens are the controlplane stack's (see [its README](../../controlplane/infrastructure/README.md#configure-and-deploy)).
 The Cloudflare token additionally needs `Workers KV Storage Write` on the account. The PlanetScale token may create
