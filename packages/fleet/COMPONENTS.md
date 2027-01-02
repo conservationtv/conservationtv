@@ -63,7 +63,8 @@ its address does not, so that everything deployed to it is deployed again.
 The common args apply, except `enableIpv6` only exposes the address the VPS already has. The VPS is reinstalled again
 when its service name, image or the fleet key changes. Removing the machine leaves the VPS and its subscription. The
 install signs in as an OVH service account from `OVH_CLIENT_ID` and `OVH_CLIENT_SECRET` (`OVH_ENDPOINT` if not
-`ovh-eu`), which needs `vps:apiovh:get`, `ips/get`, `images/available/get`, `tasks/get` and `rebuild` on the VPS.
+`ovh-eu`), or for an OVHcloud US VPS (`….vps.ovh.us`) from `OVH_US_CLIENT_ID` and `OVH_US_CLIENT_SECRET`. The account
+needs `vps:apiovh:get`, `ips/get`, `images/available/get`, `tasks/get` and `rebuild` on the VPS.
 
 ### `MachineIngress`
 

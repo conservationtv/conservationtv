@@ -44,6 +44,9 @@ jobs:
       # The OVH service account that reinstalls this stack's relay machines when the stack first takes them over.
       OVH_CLIENT_ID: ${{ secrets.OVH_CLIENT_ID }}
       OVH_CLIENT_SECRET: ${{ secrets.OVH_CLIENT_SECRET }}
+      # The same for its US machines, which belong to a separate OVHcloud US account. Only prod has any.
+      OVH_US_CLIENT_ID: ${{ secrets.OVH_US_CLIENT_ID }}
+      OVH_US_CLIENT_SECRET: ${{ secrets.OVH_US_CLIENT_SECRET }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       # Pulumi downloads github:// provider plugins through the GitHub API; unauthenticated, runners share its rate limit.
       GITHUB_TOKEN: ${{ github.token }}

@@ -249,7 +249,7 @@ const gatekeeperWorker = new cloudflare.Worker('gatekeeper', {
   observability: { enabled: true },
   subdomain: { enabled: false }
 });
-// Gatekeeper's PlanetScale Postgres database, next to the relays in London. Creating its main branch creates the
+// Gatekeeper's PlanetScale Postgres database, in London, where the Worker runs beside it. Creating its main branch creates the
 // database. PS-5, the default, runs as HA (a primary and two replicas): the provider cannot choose single-node.
 const planetscaleOrganization = config.require('planetscaleOrganization');
 const gatekeeperDatabase = new planetscale.PostgresBranch(
