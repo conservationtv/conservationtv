@@ -47,7 +47,7 @@ export const OrganisationInvitationEmail: FC<OrganisationInvitationEmailProps> =
 const preview: OrganisationInvitationEmailProps = {
   organisationName: 'Simulo Sanctuary',
   invitedBy: 'Ada Okafor',
-  link: 'https://studio.conservation.tv/invitations/7f3c2a9e?code=QK4M-82TZ',
+  link: 'https://conservation.tv/invitations/7f3c2a9e?code=QK4M-82TZ',
   expiresAt: new Date('2026-11-30T12:00:00Z')
 };
 

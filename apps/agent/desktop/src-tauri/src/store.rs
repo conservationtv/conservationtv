@@ -73,7 +73,7 @@ impl Environment {
     /// Its studio web app (apps/studio/infrastructure's stacks, and the web app's dev server).
     pub fn web_url(self) -> &'static str {
         match self {
-            Self::Prod => "https://studio.conservation.tv",
+            Self::Prod => "https://conservation.tv",
             Self::Staging => "https://studio.staging.conservation.tv",
             Self::Local => "http://localhost:6420",
         }

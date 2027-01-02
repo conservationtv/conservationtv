@@ -37,7 +37,7 @@ export const CliSignedInEmail: FC<CliSignedInEmailProps> = ({ approvedFrom, appr
 const preview: CliSignedInEmailProps = {
   approvedFrom: 'Chrome on Windows',
   approvedAt: new Date('2026-11-16T09:15:00Z'),
-  accountUrl: 'https://studio.conservation.tv/account'
+  accountUrl: 'https://conservation.tv/account'
 };
 
 export default Object.assign(CliSignedInEmail, { PreviewProps: preview });
